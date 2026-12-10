@@ -15,7 +15,7 @@
 | Agent 分工 | 导演 Agent 加实体 Agent：每个角色、道具、带表演的元素各是一个独立 Agent，只能写自己名下的轨，交出自己的动作、参考需求和提示词片段 | FilmAgent 每个角色一个演员 Agent，导演汇总裁决；道具 Agent 没查到先例 |
 | Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
 | Prompt Compiler | 模型无关的中间表示（带类型和优先级的参考槽位），按每个模型的能力配置裁剪和改写引用写法 | 各模型参考上限从 3 到 50 不等，引用写法各不相同 |
-| 可复用代码 | Kunpeng Director 的 `core` 与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
+| 可复用代码 | Blockout（Apache-2.0，同技术栈，底座候选，S12 评估）；Kunpeng Director 的 `core` 与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
 
 ## 2. 两个主打方向由谁承担
 
@@ -54,6 +54,9 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 | 项目 | 许可证 | 星数 / 最后推送 | 实际做什么 | ForeLens 怎么用 |
 |---|---|---|---|---|
+| [Blockout](https://github.com/wassermanproductions/blockout) | Apache-2.0 | 251 / 2026-08-05 | Electron + React + Three.js + TypeScript 桌面应用；真实镜头光学、按走位点编排、一个场景多个镜头各有相机、194 种人物动作、39 种经典运镜、确定性导出；自带 MCP server，Claude Code 和 Codex 可驱动；「生成器配置」按模型写时长、分辨率、参考方式和提示词模板；导出参考视频、深度图、走位点截图和按模型定制的提示词；项目文件是 JSON | 技术栈与本方案一致、许可证允许复用代码，作为底座候选，第 0 阶段评估（S12） |
+| [CozyClay](https://github.com/HaD0Yun/CozyClay) | AGPL-3.0 | 1943 / 2026-12-10 | 浏览器应用（React、react-three-fiber、three-mesh-bvh）；Agent 搭场景、编动作并检查脚踩地和手拿住东西；导出把白模人偶隐藏掉、只留机位和走位的参考视频和逐镜头提示词，演示用 Seedance 2.5 | 同类里最活跃；只学做法，尤其「隐藏人偶的参考视频」，放进 S6 对比 |
+| [ATAS](https://github.com/ziplab/ATAS) | MIT | 285 / 2026-11-03 | 研究代码：剧本编译成镜头请求，每个镜头从同一个世界状态投影生成，保证跨镜头一致 | 学它的世界状态编译做法，用于延长主线 |
 | [Kunpeng Director](https://github.com/pengfeiqiao/kunpeng-director) | MIT | 59 / 2026-07-15 | 白模预演：24fps 关键帧、56 种动作模板、28 种运镜、锁定、撤销、导出 MP4；15 个 MCP 工具（`director_get_state`、`director_apply_camera`、`director_set_lock`、`director_validate` 等） | 复用 `core` 和工具面设计：稳定 ID、整数帧、Agent 必须遵守的人工锁定、校验工具 |
 | [Continuity Studio](https://github.com/momorzq-oss/Continuity-Studio) | Apache-2.0 | 2 / 2026-09-03 | 规划和提示词工具，没有 3D；每个平台一份模型配置（如 `seedance_2_5.json` 写参考上限、首尾帧、`@Image {position}`），每个序列出 `reference_manifest.json` | 复用模型配置和参考清单格式 |
 | [framewright](https://github.com/raydeStar/framewright) | MIT | 11 / 2026-12-09 | .NET 后端的分镜审批台，镜头合约冻结成「生成包」，记录每次生成附带了哪些参考 | 借鉴生成包和审批记录 |
@@ -167,16 +170,17 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 ### 9.1 每个实体一个 Agent
 
-借动画片的分工：导演定镜头和节奏，每个角色有自己的动画师，道具有道具组，最后合成。ForeLens 里场景中的每个角色、每个道具、每个带表演的元素（动物、车辆、会动的布景）各是一个独立的实体 Agent，和用户对话的主 Agent 担任导演。
+借动画片的分工：导演定镜头和节奏，每个角色有自己的动画师，道具有道具组，每台机位有自己的摄影师，最后合成。ForeLens 里场景中的每个角色、每个道具、每个带表演的元素（动物、车辆、会动的布景）、每台相机各是一个独立的 Agent，和用户对话的主 Agent 担任导演。
 
 | Agent | 负责 | 只能写 | 交出 |
 |---|---|---|---|
-| 导演（主 Agent） | 理解用户意图、拆镜头、机位、节奏、剪辑、声音总体安排；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」这类指令；裁决冲突 | Shot、ShotVariant、Camera、StoryEvent、时间轴结构 | 镜头方案 |
+| 导演（主 Agent） | 理解用户意图、拆镜头、节奏、剪辑、声音总体安排；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、给相机 Agent 派「跟谁、什么景别」这类指令；决定哪台相机上画；裁决冲突 | Shot、ShotVariant、StoryEvent、时间轴结构、上画相机 | 镜头方案 |
 | 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段自己需要的参考（如「第 40–80 帧被看到背面，要背面参考」）；自己那段提示词（外观、服装、表情、动作） |
 | 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；自己那段提示词；发声事件（纸张摩擦声） |
 | 表演元素 Agent | 同角色 Agent，按元素类型裁剪 | 自己的 Action 轨 | 同上 |
+| 相机 Agent | 一台相机一个 Agent：按导演指令跟拍对象、定景别和焦距、设计运镜，保证构图（主体在画内、不穿模、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机看到的实体和部件（交给 Asset Analyzer）；运镜那段提示词（景别、运动方向、速度） |
 
-依据：FilmAgent 每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。
+依据：FilmAgent 每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。
 
 ### 9.2 协作方式
 
@@ -280,6 +284,20 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 没有延长接口的模型，用上一段的尾帧做本段首帧来接，衔接效果在 spike S6 里一起测。
 
+### 12.4 实时生成（远期）
+
+产品定位见 [../product/vision.md](../product/vision.md) 第 2.1 节。生成速度快过播放速度时，延长主线就变成实时生成，机制不变，多了调度：
+
+| 环节 | 做法 |
+|---|---|
+| 世界运行 | 中间世界按时间轴持续推进，实体 Agent 提前若干秒排好自己的动作，世界状态始终领先生成一个缓冲区 |
+| 多机位 | 每个相机 Agent 持续给出自己的取景，白模画面在多机位监视器上实时可见 |
+| 上画调度 | 导演 Agent 或用户实时选择上画相机；切换规则（硬切或过渡、最短停留时长）照 Cinemachine 的 Brain：按优先级选当前相机，相机之间按规则切换 |
+| 生成调度 | 生成任务按段排队：上画相机的下一段优先；预算允许时为候选相机预生成；每段带上一段的结尾和完整身份参考，跟离线延长同一套输入 |
+| 延迟 | 生成一段的耗时小于这段的播放时长，才能连续实时播放；不够快时自动退回离线延长（先预演、确认后生成） |
+
+现状：gateway 上的视频模型生成一段需要分钟级时间（2026-12-10 实测 Seedance 2.5 生成 4 秒 480p，从排队到成功约 2 分 47 秒）。研究里已有实时、可控相机的生成模型，例如 MotionStream 单张 H100 29.5 帧/秒（[arXiv 2511.01266](https://arxiv.org/html/2511.01266v5)，许可证非商用）、Matrix-Game 3.0 720p 40 帧/秒（[arXiv 2604.08995](https://arxiv.org/abs/2604.08995)），数字都是作者自报。MVP 做离线延长；按段生成、世界状态跨段延续、相机 Agent 和上画调度这几处数据结构从一开始就按实时的需要设计，模型够快时接上即可。
+
 ## 13. 模块与进程
 
 ```
@@ -306,7 +324,7 @@ Electron 主进程（Node）
 |---|---|---|
 | 0 | 第 15 节的 spike | 验证关键假设 |
 | 1 | Electron 壳、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听 | Agent 能读写项目 |
-| 2 | 场景 JSON 和求值、导演与实体 Agent（每个角色、道具一个）、白模人物与 5 个基础动作、道具状态、机位、多机位监视器、时间轴、声音同步、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏，导演能看能听 |
+| 2 | 场景 JSON 和求值、导演与实体 Agent（每个角色、道具、相机一个）、白模人物与 5 个基础动作、道具状态、机位、多机位监视器、时间轴、声音同步、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏，导演能看能听 |
 | 3 | ShotVariant、锁定、局部修改、方案同步比较、分支 | 导演改意见，未改部分不动 |
 | 4 | Asset Analyzer、素材索引、缺失识别、生图提示词、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
 | 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、生成结果与中间世界的核对、费用记录 | 正式生成一段并回收结果 |
@@ -329,6 +347,7 @@ Electron 主进程（Node）
 | S9 | 取消 Agent 时它启动的 Blender、FFmpeg 子进程树被一起清掉 | 原型 | 主进程按进程组自管 |
 | S10 | 在 TB 级素材目录旁监听项目目录，不占满 CPU 或 inotify | `@parcel/watcher` 实测 | 只监听项目目录，素材按需建索引 |
 | S11 | 实体 Agent 分工后，动作冲突能靠 `validate` 加导演裁决在 2–3 轮内收敛；比单个导演 Agent 包办时动作和提示词更准 | 读信场景加一个双人对话场景，同一指令分别用「单 Agent」和「导演 + 实体 Agent」各跑一遍，比对结果和调用次数 | 只保留角色 Agent，道具改由导演直接维护 |
+| S12 | Blockout 的代码质量和数据结构能撑起实体 Agent、Asset Analyzer 和延长主线；用它当底座比从头写更快到达阶段 2 | 通读代码，按阶段 1、2 的内容逐项对照 | 从头写，复用 Kunpeng 的 core |
 
 ## 16. 需要决定和确认的事
 
