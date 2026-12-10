@@ -1,0 +1,341 @@
+# ForeLens 调研与架构方案（草案）
+
+依据：[requirements.md](requirements.md) 第 1 节的 12 项要求。调研日期 2026-12-10；仓库许可证、星数、最后推送时间用 `gh api` 当天查过，模型能力只认官方文档。标「待验证」的结论没有拿到直接证据，列在第 15 节的 spike 里。
+
+## 1. 结论
+
+| 项 | 方案 | 主要依据 |
+|---|---|---|
+| 桌面壳 | Electron + React + TypeScript | 三个平台同一个 Chromium，WebGL/WebGPU、H.264 解码表现一致；Node 主进程直接管子进程和 MCP |
+| 三维引擎 | Three.js 做实时预览和白模导出（同一个渲染器）；Blender 作为可选外部程序做重型导入和重定向 | Three.js 生态 MIT；能在应用内画多机位；Blender 调用脚本必须 GPL，只能单独成组件 |
+| 模型接入 | ForeLens 用到的所有 AI 模型（Coding Agent 自己的语言模型、图像、视频、声音）都走我们的 gateway，地址和 key 由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | gateway 同时提供 Anthropic 格式（`/v1/messages`）、OpenAI Chat Completions 格式和生成任务接口，覆盖全部用途 |
+| Agent 接入 | Claude Code 走 Claude Agent SDK，Codex 走 `codex app-server`；两者的语言模型请求都指向 gateway | 两者都有流式输出、取消、逐次审批 |
+| 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
+| 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、骨骼、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
+| Agent 分工 | 导演 Agent 加实体 Agent：每个角色、道具、带表演的元素各是一个独立 Agent，只能写自己名下的轨，交出自己的动作、参考需求和提示词片段 | FilmAgent 每个角色一个演员 Agent，导演汇总裁决；道具 Agent 没查到先例 |
+| Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
+| Prompt Compiler | 模型无关的中间表示（带类型和优先级的参考槽位），按每个模型的能力配置裁剪和改写引用写法 | 各模型参考上限从 3 到 50 不等，引用写法各不相同 |
+| 可复用代码 | Kunpeng Director 的 `core` 与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
+
+## 2. 两个主打方向由谁承担
+
+两个方向的产品定义见 [../product/vision.md](../product/vision.md) 第 2 节。
+
+| 方向 | 方案里由谁承担 |
+|---|---|
+| 一次生成到位，不抽卡 | 实体 Agent（第 9 节）+ Asset Analyzer（第 10 节）+ Prompt Compiler（第 11 节） |
+| 视频一直往下延长 | 延长主线（第 12 节）：中间世界的状态跨段延续，上一段的结尾就是下一段的开头 |
+
+## 3. 产品核心循环
+
+```
+导演输入剧情和素材
+        ↓
+Agent 搭中间世界（场景 JSON + 动作 + 机位）
+        ↓
+多机位、多方案同步预览（Three.js）
+        ↓
+导演反馈 → Agent 局部修改（锁定的部分不动）
+        ↓
+导演确认方案
+        ↓
+Asset Analyzer：这个镜头需要哪些参考、缺哪些
+        ↓
+补齐缺失素材（出生图提示词或调用图像模型）
+        ↓
+Prompt Compiler：中间表示 → 具体模型请求
+        ↓
+调用视频模型（或导出生成方案），结果回到项目
+```
+
+[requirements.md](requirements.md) 第 1 节要求「先完成创作闭环」。MVP 的每个阶段都要让这条循环至少走通一次，再加深单个模块。
+
+## 4. 现有项目
+
+| 项目 | 许可证 | 星数 / 最后推送 | 实际做什么 | ForeLens 怎么用 |
+|---|---|---|---|---|
+| [Kunpeng Director](https://github.com/pengfeiqiao/kunpeng-director) | MIT | 59 / 2026-07-15 | 白模预演：24fps 关键帧、56 种动作模板、28 种运镜、锁定、撤销、导出 MP4；15 个 MCP 工具（`director_get_state`、`director_apply_camera`、`director_set_lock`、`director_validate` 等） | 复用 `core` 和工具面设计：稳定 ID、整数帧、Agent 必须遵守的人工锁定、校验工具 |
+| [Continuity Studio](https://github.com/momorzq-oss/Continuity-Studio) | Apache-2.0 | 2 / 2026-09-03 | 规划和提示词工具，没有 3D；每个平台一份模型配置（如 `seedance_2_5.json` 写参考上限、首尾帧、`@Image {position}`），每个序列出 `reference_manifest.json` | 复用模型配置和参考清单格式 |
+| [framewright](https://github.com/raydeStar/framewright) | MIT | 11 / 2026-12-09 | .NET 后端的分镜审批台，镜头合约冻结成「生成包」，记录每次生成附带了哪些参考 | 借鉴生成包和审批记录 |
+| [shotblock](https://github.com/shanghaicellcenter/shotblock) | 无许可证 | 6 / 2026-06-11 | 浏览器 3D 站位、真实镜头数学、180° 规则检查、5 机位对话覆盖、正侧背转身渲染 | 只学思路，代码不能用 |
+| [CodeV](https://codev-project.github.io/)（[代码](https://github.com/robingg1/CodeV)） | 无许可证；渲染模型闭源 | 49 / 2026-12-08 | 6 个角色的 Harness；人物时间表和相机时间表分开、共用一个时钟；Verifier 同时看运行元数据和渲染预览；用元数据（可见性、朝向、动作时间）改写提示词 | 只学方法；它的可见性和朝向元数据正是 Asset Analyzer 的原料 |
+| [mcp-for-blender](https://github.com/ahujasid/mcp-for-blender)（原名 blender-mcp） | GPL-3.0 | 38158 / 2026-12-08 | `execute_blender_code`、`look`（多角度截图）、`get_scene_info` 等 12 个工具 | 「Agent 写代码、截图自查」的标准做法；只能作为单独程序调用 |
+| [reference-asset-compiler](https://github.com/raydeStar/reference-asset-compiler) | MIT | 52 | 参考图转带绑定的 GLB | 以后白模升级成带骨骼资产时作为外部程序 |
+| [Intangible](https://www.intangible.ai/) | 商业、云端 | — | Agent 写场景代码、摆相机构图，提供 MCP | 最接近的商业产品；文档没写参考素材分析 |
+| LTX Studio、Katalist | 商业 | — | 剧本转分镜、角色一致性 | 只学流程，没有 3D 预演 |
+| [VideoClaw](https://github.com/HITsz-TMG/FilmAgent)（原 FilmAgent） | MIT | 1.9k | 剧本 → 分镜 → 参考图 → 视频 | 阶段划分可参考 |
+
+已核实的项目里，没有一个能按机位推算「这个镜头需要哪些参考素材」，例如信件的正反两面。
+
+## 5. 三维执行环境
+
+| 维度 | Three.js 生态 | Blender | Godot 4 |
+|---|---|---|---|
+| 许可 | three、react-three-fiber、three-mesh-bvh 都是 MIT | GPL；官方 FAQ：调用 Blender Python API 的脚本发布时必须 GPL | MIT |
+| 应用内多机位实时预览 | 一个渲染器用 `setViewport`/`setScissor` 画多个机位，有官方示例 | 没有能嵌进第三方界面的视口 | LibGodot 4.6 刚合入，嵌入宿主界面还在提案（godot-proposals#14435） |
+| Agent 驱动 | Agent 写 TS/JSON，截图反馈靠 Electron 离屏渲染 | 最成熟（mcp-for-blender 38k 星、官方 MCP、BlenderGym 基准） | godot-mcp 只能启动、跑项目、抓日志 |
+| 人物动作 | glTF + `AnimationMixer`；`SkeletonUtils.retargetClip` 处理 Mixamo 骨架有已知问题；拿物体要自己写挂点和 IK | 最完整 | 完整 |
+| 音画同步与 seek | Web Audio 按采样精度调度，以我们自己的时间轴时钟为主，seek 时重排；导出用 `OfflineAudioContext` | 只在渲染时对齐 | seek 时跳过音频轨 |
+| 白模视频导出 | WebCodecs 按帧给时间戳，Mediabunny（MPL-2.0）封装 MP4；或主进程管道给 FFmpeg | CLI 渲染最成熟 | Movie Maker 确定性录制，但无头模式出不了画面 |
+| 可见性分析 | three-mesh-bvh 射线和视锥裁剪；ID 缓冲读像素 | `Scene.ray_cast` | `is_position_in_frustum` |
+
+结论：Three.js 是唯一引擎，预览和导出走同一个渲染器，保证「看到的就是导出的」。Blender 由用户自行安装，ForeLens 以子进程调用，负责 FBX/USD 转 glTF 和骨骼重定向，相关 bpy 脚本单独放进一个 GPL 组件。时间轴不用 theatre.js：它的编辑界面 `@theatre/studio` 是 AGPL-3.0-only，仓库 2024-08-14 后再没推送。时间轴数据模型自己定义，界面层只用 MIT 库。
+
+## 6. 桌面壳
+
+| 维度 | Electron | Tauri 2 |
+|---|---|---|
+| 渲染一致性 | 三个平台同一个 Chromium | macOS 用 WKWebView（WebGPU 要 macOS 26）、Linux 用 WebKitGTK（WebGPU 不支持、没人在做） |
+| 视频解码 | 内置 FFmpeg，含 H.264 | Linux 播 H.264 要用户装 `gst-libav` |
+| Node 生态 | 主进程直接用 MCP SDK、Agent SDK、Codex SDK | Node 代码要编成 sidecar 二进制 |
+| 体积 | 大 | 小 |
+| 先例 | AionUi（Apache-2.0）、Crystal（MIT） | opcode（AGPL）、CodexMonitor（MIT），都只显示文字 |
+
+结论：Electron。ForeLens 本来就要管理几十 GB 到 TB 的素材，安装包体积不是主要矛盾；三个平台实时 3D 和视频预览一致才是。
+
+## 7. Coding Agent 接入
+
+### 7.1 Claude Code
+
+- 用 `@anthropic-ai/claude-agent-sdk`。启动时把 `ANTHROPIC_BASE_URL` 设为 gateway 地址、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，Claude Code 的模型请求全部走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。
+- 用到的选项：`cwd`、`additionalDirectories`、`canUseTool`（逐次审批）、`abortController`/`interrupt()`、`includePartialMessages`（流式）、`mcpServers` + `createSdkMcpServer()`（把 ForeLens 工具以进程内 MCP 交给 Claude）、`settingSources: []`（不加载用户全局配置）。
+- 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在 `canUseTool` 里做路径白名单（只允许项目目录和用户授权的素材目录），并配 Read 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
+
+### 7.2 Codex
+
+- 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`turn/start`、`turn/interrupt`；服务端发 `item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 由我们回 accept / decline。
+- 模型请求指向 gateway：在 Codex 配置里加一个自定义 model provider，`base_url` 为 gateway 地址，`env_key` 为 `ORIME_API_KEY`。新版 Codex 的自定义 provider 只支持 `wire_api = "responses"`（[openai/codex#7782](https://github.com/openai/codex/discussions/7782)），gateway 目前没有 Responses 接口，所以 Codex 接入要等 gateway 补上 `/v1/responses`（第 16 节）。
+- 沙箱用 `workspaceWrite`，只允许写项目目录。
+
+### 7.3 使用条款
+
+Claude Agent SDK 概览写明：除非事先获批，第三方开发者不得在自己的产品里提供 claude.ai 登录或订阅额度，应使用 API key 认证。ForeLens 的 Agent 用 gateway key 认证，不涉及 claude.ai 登录和订阅额度。Codex 本身是 Apache-2.0，app-server 是官方给富客户端用的接口。
+
+### 7.4 对外暴露 ForeLens 的 MCP
+
+MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程开 Streamable HTTP，只绑 127.0.0.1 并要求 token；另带一个很薄的 stdio 启动程序，给外部 Claude Code、Codex 作为 `command` 配置。内置会话直接用 `createSdkMcpServer` 进程内暴露。三条路共用同一套工具实现。
+
+## 8. 项目数据结构
+
+### 8.1 原则
+
+- 唯一真相源是项目目录里的 JSON 文件，由 zod schema 定义并校验，每个实体有稳定 ID。
+- 时间统一用整数帧加项目帧率（参照 Kunpeng 的 24fps 整数帧、OTIO 的 `RationalTime`），不用浮点秒。
+- 人物时间表和相机时间表分开，共用一条时间轴（参照 CodeV）。
+- Shot 下挂多个 ShotVariant，在原位切换（参照 Unreal Sequencer 的 Shot / Take）。
+- ShotVariant 和 Branch 记录为对共享 World 的「稀疏覆盖」：只存改了的字段（参照 USD 的 variant 和 layer）。
+- Asset 是「引用 + 内容哈希」，大文件留在原位不进 Git（参照 OpenAssetIO 的 entity reference）。
+- 人工锁定是数据的一部分，Agent 的写工具必须遵守（参照 Kunpeng `director_set_lock`）。
+
+### 8.2 实体
+
+| 实体 | 关键字段 |
+|---|---|
+| Project | id、fps、分辨率、`worldId`、当前 `branchId` |
+| World | 人物、场景、道具的基础定义 |
+| Character | id、骨架、`parts`（正面、侧面、背面、头部等语义部件）、身份参考组 id、声音身份 |
+| Prop | id、`parts`（如信件 `front`、`back`）、`states`（如 `folded`、`open`）、参考组 id |
+| Scene | 空间布局、固定物体、灯光（只用于可读性） |
+| Action | 主体 id、帧范围、动作模板或关键帧、挂点（如手骨拿信） |
+| Camera | id、焦距、画幅、位姿关键帧 |
+| Shot | id、帧范围、使用的 camera id、包含的 Action、当前 variant id |
+| ShotVariant | id、父 shot id、对 Action/Camera/AudioEvent 的覆盖、确认状态 |
+| AudioEvent | id、帧范围、类型（对白、音效、环境、音乐、沉默）、关联主体或动作、音量、空间位置、描述、提示词、参考音频 |
+| StoryEvent | id、帧范围、文字描述、关联实体 |
+| Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、派生自哪个 asset 和提示词 |
+| AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、匹配到的 asset id 或「缺失」 |
+| ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
+| GenerationPlan | shot id、中间表示、目标模型、编译后的请求、预计时长 |
+| GenerationTask | plan id、模型、状态、费用、结果 asset id |
+| Branch | id、父 branch、基于的剧情节点、覆盖集合 |
+| Render | 类型（白模预览、正式生成）、shot/variant id、文件引用 |
+
+### 8.3 目录
+
+沿用 [requirements.md](requirements.md) 第 5 节的建议目录，加一个 `forelens.lock`（锁定清单）和 `index/assets.json`（素材索引：路径、哈希、尺寸、时长）。
+
+### 8.4 导出
+
+| 格式 | 内容 | 用途 |
+|---|---|---|
+| OTIO | 镜头、声音轨的剪辑时间，ForeLens ID 放进 metadata | 交给剪辑软件 |
+| glTF/GLB | 几何、骨骼、机位动画 | 交给其他三维工具 |
+| USD（可选） | World + variant | 交给 Blender、Unreal、Omniverse 流程 |
+| Fountain | 剧本 | 导入 |
+
+## 9. 实体 Agent 与场景接口
+
+### 9.1 每个实体一个 Agent
+
+借动画片的分工：导演定镜头和节奏，每个角色有自己的动画师，道具有道具组，最后合成。ForeLens 里场景中的每个角色、每个道具、每个带表演的元素（动物、车辆、会动的布景）各是一个独立的实体 Agent，和用户对话的主 Agent 担任导演。
+
+| Agent | 负责 | 只能写 | 交出 |
+|---|---|---|---|
+| 导演（主 Agent） | 理解用户意图、拆镜头、机位、节奏、剪辑、声音总体安排；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」这类指令；裁决冲突 | Shot、ShotVariant、Camera、StoryEvent、时间轴结构 | 镜头方案 |
+| 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段自己需要的参考（如「第 40–80 帧被看到背面，要背面参考」）；自己那段提示词（外观、服装、表情、动作） |
+| 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；自己那段提示词；发声事件（纸张摩擦声） |
+| 表演元素 Agent | 同角色 Agent，按元素类型裁剪 | 自己的 Action 轨 | 同上 |
+
+依据：FilmAgent 每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。
+
+### 9.2 协作方式
+
+- 所有 Agent 共享同一个世界状态和时间轴（项目 JSON），各自只能写自己名下的轨，由 MCP 工具按 Agent 身份检查，跟人工锁定走同一套检查。
+- 导演派指令 → 各实体 Agent 并行产出自己的轨 → `validate` 查穿模、出画、两个实体抢同一个挂点、时间对不上 → 导演把错误发回对应实体 Agent 修。参照 FilmAgent 的 Critique-Correct-Verify 循环。
+- 实体 Agent 的「记忆」存在项目文件里（`characters/<id>/agent.md`、`props/<id>/agent.md`：设定、外观、声音、到目前为止的状态和已确认的表演），每次调用时读入。延长到下一段时，实体从自己记下的结束状态接着演（第 12 节）。
+- 实现：Claude Agent SDK 的 `agents` 参数定义子 Agent，各自有独立上下文、可并行，工具集可单独限定（[官方文档](https://code.claude.com/docs/en/agent-sdk/subagents.md)）。每个实体 Agent 拿到的 MCP 工具只作用于它自己的实体。Codex 侧的对应做法在 spike S8 里确认。
+
+### 9.3 工具与反馈
+
+[../product/vision.md](../product/vision.md) 第 4.4 节要求「Coding 是原生能力」，现有项目有两种成熟做法：结构化工具加锁定加校验（Kunpeng），以及直接写代码再截图自查（mcp-for-blender、Intangible、CodeV）。ForeLens 两者都用：
+
+| 层 | 内容 |
+|---|---|
+| 结构化工具（MCP） | `get_project_state`、`create_shot`、`create_shot_variant`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
+| 代码层 | 复杂动作和运镜允许 Agent 写 TS 动作脚本（项目目录 `actions/*.ts`），脚本输出的仍是帧上的关键帧数据，执行后结果写回 JSON；脚本在 Worker 里跑，没有文件和网络权限 |
+| 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如穿模、人物出画、锁定冲突），Agent 据此自查后再交给导演 |
+| 文件监听 | 主进程用 `@parcel/watcher` 监听项目目录，Agent 改了 JSON 或脚本后热重载预览 |
+
+## 10. Asset Analyzer
+
+输入：已确认的 ShotVariant。输出：该镜头的 AssetRequirement 列表和缺失清单。
+
+1. 按镜头采样帧（默认每 6 帧一次，加上动作关键帧）。
+2. 视锥裁剪出候选实体（three-mesh-bvh）。
+3. 对每个采样帧渲染一张低分辨率离屏「语义部件 ID 缓冲」：每个实体的每个语义部件（信件正面、背面，人物正面、侧面、背面、头部）画成编码其 ID 的纯色，读回像素统计每个部件的可见像素数。遮挡自动算进去。
+4. 人物额外比较机位方向和人物前向轴，分成正面、四分之三、侧面、背面四档；头部屏幕占比超过阈值的帧标「需要面部近景参考」。
+5. 道具状态（如 `folded` → `open`）跨越的帧范围各自生成需求。
+6. 合并成 `(实体, 部件, 角度档, 状态, 帧范围, 最大占比)`，逐条到素材索引里匹配已有 asset；匹配不到的标「缺失」，并按原始参考 asset 加目标角度或状态生成生图提示词。
+
+语义部件靠建模时标注（`parts` 字段），几何本身判断不了哪一面是「背面」。白模资产库自带人物和常见道具的部件标注；Agent 新建道具时必须给出部件，`validate` 会检查。
+
+和实体 Agent 的分工：ID 缓冲给出客观的「被看到了什么」；每个实体 Agent 拿到自己那部分结果，补上它知道而几何看不出的需求（例如信件背面虽然空白，但要求「背面没有文字」也写进参考和提示词），并对照自己的记忆判断已有素材够不够。两边结果合并成最终的 AssetRequirement。
+
+## 11. Prompt Compiler
+
+### 11.1 中间表示
+
+| 字段 | 内容 |
+|---|---|
+| `text` | 镜头描述、动作、运镜、情绪；里面的参考写成占位符 `{{ref:<slotId>}}` |
+| `slots[]` | 每个参考槽位：类型（identity、scene、prop_state、motion、camera、keyframe_first、keyframe_last、voice、sfx、music、previous_shot）、优先级、asset id、媒体种类、时长 |
+| `proxyVideo` | 白模视频，标明「软参考」还是「严格控制」 |
+| `audio` | AudioEvent 列表转成的声音描述和时间点 |
+| `timing` | 目标时长、帧率 |
+| `continuity` | 是否延长上一镜头、上一镜头视频 |
+| `fragments[]` | 每个实体 Agent 交来的提示词片段（外观、服装、动作、表情、状态变化）和它对应的槽位 |
+
+提示词由导演的镜头描述加各实体 Agent 的片段拼成，片段按时间顺序和画面重要程度排序；模型的提示词长度不够时，按 `slots` 的优先级同步删减片段。
+
+### 11.2 适配器
+
+每个模型一份能力配置（照 Continuity Studio 的格式），适配器做三件事：按上限和优先级裁剪槽位；把占位符改写成该模型的引用写法；检查互斥约束。
+
+| 能力 | Seedance 2.5 | Seedance 2.5 flash | Kling 4.0 | Veo 3.1 | MiniMax-H3 | Wan2.1-VACE（本地） |
+|---|---|---|---|---|---|---|
+| 参考图 | 30 | 10 | 10（总数 ≤15） | 3，且时长必须 8 秒 | 9 | 有 |
+| 参考视频 | 10（每段 4–30 秒） | 5 | 5（`feature_video` 借运镜和动作） | 无 | 3（合计 ≤15 秒） | 严格控制视频 |
+| 参考音频 | 10 | 5 | 只有 `voice_id` | 无 | 3 | 无 |
+| 首尾帧 | 有 | 有 | 首、中、尾 | 有 | 有 | — |
+| 延长 | `extend`，可向前向后 | 同左 | 待上线 | 每次 +7 秒，最多 20 次，720p | 无 | — |
+| 时长 | 4–30 秒或 -1 | 4–30 秒 | 3–30 秒 | 4/6/8 秒 | 4–15 秒 | 约 81 帧 |
+| 引用写法 | `@Image 1` | 同左 | `@image_1`（按 id） | 无标签 | 文字描述顺序 | 无 |
+
+来源：[Seedance 2.5](https://docs.byteplus.com/docs/en/modelark/seedance-2-5.md)、[Kling 4.0](https://kling.ai/document-api/api/usage-guide/kling-4-0.md)、[Veo](https://aistudio.google.com/docs/veo.md.txt)（Gemini API 上的 Veo 3.1 Preview 已于 2026-10-22 停用）、[MiniMax](https://platform.minimax.io/docs/guides/video-generation.md)、[VACE](https://github.com/ali-vilab/VACE)。
+
+[../product/features.md](../product/features.md) 第 2.1 节要求每次延长都重新附带完整身份参考：Seedance、Kling 可以做到；Veo 的延长接口不收参考图（据参数表推断，待验证）。
+
+适配器的目标是 gateway 的生成任务接口（`POST /v1/tasks`，按 gateway 目录里的模型 id 和参数）。上表是各厂商官方能力；gateway 目录逐个模型声明了实际开放的参数和上限，能力配置以 gateway 目录为准。例如 gateway 的 `seedance-2.5-text-to-video` 收 `images`（≤30）、`videos`（≤10）、`audios`（≤10）。
+
+第一个视频适配器做 gateway 上的 Seedance 2.5，因为它的参考容量最大。
+
+## 12. 延长主线
+
+视频按段往下长：每一段都是「上一段视频 + 本段素材」生成的，往哪个方向延长由用户选。用户看到的流程见 [../product/features.md](../product/features.md) 第 2.2 节；下面是工程上怎么接。向前延长用 Seedance 2.5 `extend` 的向前模式。
+
+### 12.1 每一段的输入
+
+| 输入 | 来源 |
+|---|---|
+| 上一段视频 | 上一段确认的生成结果（Seedance 2.5 `extend` 的 `reference_video`，每段 4–30 秒） |
+| 本段出场实体的完整身份参考 | [../product/features.md](../product/features.md) 第 2.1 节：每次都重新附带，不靠模型从上一段推断 |
+| 本段需要的场景、道具、状态参考 | Asset Analyzer 对本段的结果 |
+| 本段的白模视频 | 中间世界从上一段结束的那一帧接着演 |
+| 本段提示词和声音 | Prompt Compiler |
+
+### 12.2 衔接
+
+- 中间世界是跨段连续的：上一段结束时每个实体的位置、姿态、道具状态、服装，就是下一段的开始。实体 Agent 在自己的记忆文件里记下结束状态，下一段从这里接着演。
+- 生成结果和中间世界可能对不上（模型把信放在了桌子另一边）。每段生成回来后，导演 Agent 看末尾几帧，对照中间世界的结束状态；不一致时先报给用户，由用户选「按生成结果改中间世界」或「重新生成这一段」，再接着往下长。
+- 分支：同一段之后可以挂多个下一段方向（[../product/features.md](../product/features.md) 第 2.3 节），每个方向共享到分叉点为止的全部状态；只有用户确认生成的方向才花视频生成费用。
+
+### 12.3 模型支持
+
+| 模型 | 延长 |
+|---|---|
+| Seedance 2.5 / 2.5 flash | 官方接口 `omni_reference_task_type: extend` 可以向前或向后延长，同时附带参考图、视频、音频。gateway 的 `seedance-2.5-video-extend` 目前只收 `video` 和 `prompt`，不收参考图，满足不了「每次延长都附带完整身份参考」（第 16 节） |
+| Kling 4.0 | 官方写「待上线」，总长上限 2 分钟 |
+| Veo 3.1 | 每次 +7 秒，最多 20 次，720p，只接受 Veo 自己生成的视频 |
+| MiniMax-H3 | 没有延长 |
+
+没有延长接口的模型，用上一段的尾帧做本段首帧来接，衔接效果在 spike S6 里一起测。
+
+## 13. 模块与进程
+
+```
+Electron 主进程（Node）
+  ├─ 项目存储：JSON 读写、zod 校验、锁定检查、文件监听
+  ├─ Agent 运行器：Claude Agent SDK / codex app-server，审批回调，路径白名单
+  ├─ MCP 服务：Streamable HTTP（127.0.0.1 + token）+ stdio 启动程序
+  ├─ 外部工具：FFmpeg、Blender（可选，GPL 组件）、gateway 客户端（语言模型和生成任务）
+  └─ 生成编排：任务队列、结果回收、费用记录
+        ↓ IPC（白名单）
+渲染进程（React）
+  ├─ Agent 对话区
+  ├─ 多机位监视器（Three.js，同一个渲染器画多个视口）
+  ├─ 视听时间轴（Web Audio 时钟）
+  ├─ 资产面板 / 生成输入检查器 / 分支管理区
+  └─ 离屏渲染：白模导出（WebCodecs + Mediabunny）、ID 缓冲分析
+```
+
+模块只通过项目 JSON 和主进程接口共享状态。Asset Analyzer 的离屏渲染和预览共用场景求值代码，保证分析的就是导演看到的那一版。
+
+## 14. MVP 分阶段
+
+| 阶段 | 内容 | 走通的循环 |
+|---|---|---|
+| 0 | 第 15 节的 spike | 验证关键假设 |
+| 1 | Electron 壳、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听 | Agent 能读写项目 |
+| 2 | 场景 JSON 和求值、导演与实体 Agent（每个角色、道具一个）、白模人物与 5 个基础动作、道具状态、机位、多机位监视器、时间轴、声音同步、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏，导演能看能听 |
+| 3 | ShotVariant、锁定、局部修改、方案同步比较、分支 | 导演改意见，未改部分不动 |
+| 4 | Asset Analyzer、素材索引、缺失识别、生图提示词、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
+| 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、生成结果与中间世界的核对、费用记录 | 正式生成一段并回收结果 |
+| 6 | 延长主线：中间世界跨段延续、实体 Agent 记忆、按上一段视频加本段素材生成下一段、段后分支 | 视频一段接一段往下长 |
+
+两个主打方向分别在阶段 5（一次生成到位）和阶段 6（往下延长）兑现；验收用例的读信那场戏要连续延长至少两段。阶段 2、3 的范围只做到阶段 4 用得上为止，不追求动作库和编辑功能完整。
+
+## 15. 风险与 spike
+
+| 编号 | 要验证的假设 | 方法 | 不成立时 |
+|---|---|---|---|
+| S1 | 同一份场景在实时 seek 到第 t 帧和导出第 t 帧时画面一致；4–6 个机位加 3 个蒙皮人物时 seek 流畅 | Electron 里跑 Three.js 原型，逐像素比较，量帧率 | 预览降级（隐藏非焦点机位） |
+| S2 | 白模人物能做齐坐下、拿起物体挂到手骨、拆信、在 3.5 秒转身 15°、走位，Agent 靠工具一次写对的比例够高 | CC0 或 Mixamo 风格 glTF 角色 + 重定向 + 手部 IK | 动作模板库增加、Blender 外部程序承担重定向 |
+| S3 | 对白、音效、音乐三轨在 seek 后重新调度，误差小于 1 帧；导出的音视频在 `ffprobe` 里对齐 | 原型 + `OfflineAudioContext` + WebCodecs | 导出改走 FFmpeg 混音 |
+| S4 | 1080p、24fps、10 秒、每个机位一条，三平台导出速度可接受 | WebCodecs + Mediabunny（确认 MPL-2.0 文件级 copyleft 可接受） | 主进程管道给 FFmpeg |
+| S5 | ID 缓冲能正确判出信件正反面和人物角度档 | 读信场景，对比人工标注 | 加射线采样复核 |
+| S6 | 闭源视频模型把白模视频当软参考时能跟住运镜（Seedance `reference_video`、Kling `feature_video`） | 同一个白模视频各调一次，最低档参数 | 改用首尾帧加文字描述运镜，或本地 VACE 严格控制 |
+| S7 | Claude Agent SDK 经 gateway `/v1/messages` 跑通完整的工具调用、流式输出和子 Agent；路径白名单在 macOS、Linux、原生 Windows 都关得住 | 原型 | 不一致的请求格式交 gateway 补齐；Windows 默认只读 |
+| S8 | gateway 补上 Responses 接口后，`codex app-server` 的审批往返、`turn/interrupt`、`workspaceWrite` 全流程可用 | 原型 | Codex 推迟到阶段 1 之后 |
+| S9 | 取消 Agent 时它启动的 Blender、FFmpeg 子进程树被一起清掉 | 原型 | 主进程按进程组自管 |
+| S10 | 在 TB 级素材目录旁监听项目目录，不占满 CPU 或 inotify | `@parcel/watcher` 实测 | 只监听项目目录，素材按需建索引 |
+| S11 | 实体 Agent 分工后，动作冲突能靠 `validate` 加导演裁决在 2–3 轮内收敛；比单个导演 Agent 包办时动作和提示词更准 | 读信场景加一个双人对话场景，同一指令分别用「单 Agent」和「导演 + 实体 Agent」各跑一遍，比对结果和调用次数 | 只保留角色 Agent，道具改由导演直接维护 |
+
+## 16. 需要决定和确认的事
+
+| 事项 | 现状 | 谁定 |
+|---|---|---|
+| ForeLens 的开源许可证 | 已定：Apache-2.0。Blender 相关脚本必须 GPL，单独成组件 | 已定 |
+| 模型接入 | 已定：所有 AI 模型都走我们的 gateway，环境变量配置地址和 key | 已定 |
+| gateway 补 Responses 接口（`/v1/responses`） | Codex 的自定义 provider 只支持 Responses API，gateway 补上之前 ForeLens 只能接 Claude Code | gateway 维护方 |
+| gateway 的 Seedance 2.5 延长收参考图 | `seedance-2.5-video-extend` 目前只收视频和提示词；ForeLens 每次延长都要附带完整身份参考 | gateway 维护方 |
+| 第 4 节没读的论文 | Video-Coder（arXiv 2611.09894）、VibeVideoAgent（2611.34237）、Coda-DaVinci（2611.26595）只在搜索结果出现过 | 进入阶段 0 前补读 |
