@@ -8,7 +8,7 @@
 |---|---|---|
 | 桌面壳 | Electron + React + TypeScript | 三个平台同一个 Chromium，WebGL/WebGPU、H.264 解码表现一致；Node 主进程直接管子进程和 MCP |
 | 三维引擎 | Three.js 做实时预览和白模导出（同一个渲染器）；Blender 作为可选外部程序做重型导入和重定向 | Three.js 生态 MIT；能在应用内画多机位；Blender 调用脚本必须 GPL，只能单独成组件 |
-| 模型接入 | Coding Agent 优先用用户自己的会员账号；没有会员时用 API key 或我们的 gateway。图像、视频、声音生成走我们的 gateway，地址和 key 由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
+| 模型接入 | Coding Agent 优先用用户自己的会员账号；没有会员时用 API key 或我们的 gateway。图像、视频、声音生成走我们的 gateway，地址和 key 在设置页填，或由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
 | Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）和 Codex（`codex app-server`） | 两者都有流式输出、取消、逐次审批 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
 | 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、骨骼、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
@@ -115,8 +115,8 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 ### 7.1 Claude Code
 
-- ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。
-- 没有会员的用户：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。
+- ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。首次设置时用 `claude auth status` 看有没有登录，没登录就引导用户在终端里登录。
+- 没有会员的用户：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
 - 审批、工作目录、MCP 用命令行参数和项目配置传入（审批走 `--permission-prompt-tool` 或 PermissionRequest hook）；每个 Agent 一个独立会话（第 9.2 节），在 S7 里验证。
 - 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在审批环节做路径白名单（只允许项目目录和用户授权的素材目录），并配 Read 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
 
@@ -186,9 +186,9 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、用到的 asset id 和用法（直接用、当参考），没有合适的标「待生成」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
 | Annotation | 用户的批注：id、scene id、帧、看法（分镜师切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、画面位置（屏幕坐标，以及能求出时的实体和部件 id）、文字。派给 Agent 的部分记在对应的 Task 里 |
-| Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、导演核实中、已派出、已完成、没做成）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
+| Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、导演核实中、已派出、已完成、没做成、已撤销）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
 | GenerationPlan | shot id、中间表示、目标模型、编译后的请求、预计时长 |
-| GenerationTask | plan id、模型、状态、费用、结果 asset id |
+| GenerationTask | plan id、模型、状态、费用、结果 asset id、生成时的输入指纹（本场预演的内容哈希、画风、上一场的 scene id 和它用的 GenerationTask id） |
 | Render | 类型（白模预览、正式生成）、shot/variant id、文件引用 |
 
 ### 8.3 目录
@@ -202,6 +202,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | OTIO | 镜头、声音轨的剪辑时间，ForeLens ID 放进 metadata | 交给剪辑软件 |
 | glTF/GLB | 几何、骨骼、机位动画 | 交给其他三维工具 |
 | USD（可选） | World + variant | 交给 Blender、Unreal、Omniverse 流程 |
+| MP4 | 整部片：各场用的那一版视频按 Scene 顺序由 FFmpeg 接好、混入音乐；没生成的场用白模视频 | 用户拿走整部片 |
 | Fountain | 剧本 | 导入 |
 
 ## 9. Agent 剧组与场景接口
@@ -214,8 +215,8 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 | Agent | 负责 | 只能写 | 交出 |
 |---|---|---|---|
-| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
-| 编剧 | 故事、结构、人物、对白；每场戏的内容和先后顺序 | Script、Scene 的文字部分和顺序 | 剧本 |
+| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）和场次（加场、删场、调顺序）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、Scene 的增删和顺序、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
+| 编剧 | 故事、结构、人物、对白；每场戏的内容 | Script、Scene 的文字部分 | 剧本 |
 | 美术 | 全片画风；人物、场景、道具的造型 | World 里的画风和外观定义、ReferenceGroup 里选用哪些图 | 画风说明、造型说明、要补的参考图 |
 | 分镜师 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切 | Shot、上画相机 | 上画机位轨 |
 | 音效 | 音效、环境音及其同步 | 音效、环境音的 AudioEvent（提示词除外） | 音效轨、对音效的说明 |
@@ -235,7 +236,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 ### 9.2 协作方式
 
 - 所有 Agent 共享同一个世界状态和时间轴（项目 JSON），各自只能写自己名下的轨，由 MCP 工具按 Agent 身份检查，跟人工锁定走同一套检查。
-- 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是地点的部件就交给场景 Agent。
+- 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。每条 Task 写数据时记下改了哪些字段和改之前的值，撤销时写回去；字段后来又被别的 Task 改过，就交给导演说明影响、等用户确认。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是地点的部件就交给场景 Agent。
 - 导演核实：Agent 做完后，ForeLens 在导演的会话里开一轮，交给它任务原文、项目 JSON 改动前后的差异、批注那一帧（没有批注时取改动涉及的帧）改动前后的截图、`validate` 的结果。导演用 MCP 工具 `review_task` 给出通过，或者退回加原因；退回后 Task 排到那个 Agent 的最前面。退回次数的上限写在配置里，默认 2 次，超过就标成没做成。通过或没做成时，ForeLens 以导演的名义通知用户：应用内通知，窗口不在前台时用 Electron 的系统通知。没有改动项目数据的 Task 不核实。
 - 用户在 Agent 忙时发的消息由 ForeLens 自己排队，这一轮结束后再发给 Agent，所以排队期间可以撤回和删除。「立即发送」插进正在跑的这一轮：Claude Agent SDK 往流式输入里推一条 `priority: "next"` 的用户消息，当前工具调用结束后在同一轮里读到（[官方文档](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md)），第 7.1 节的 `claude -p` 流式模式是否同样支持在 S7 里验证；Codex 用 `turn/steer`，带 `expectedTurnId`（Codex 0.144.4 导出的协议定义）。
 - 导演派指令 → 各实体 Agent 并行产出自己的轨 → `validate` 查穿模、出画、两个实体抢同一个挂点、时间对不上 → 导演把错误发回对应实体 Agent 修。参照 FilmAgent 的 Critique-Correct-Verify 循环。
@@ -248,7 +249,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 | 层 | 内容 |
 |---|---|
-| 结构化工具（MCP） | `get_project_state`、`add_agent`、`assign_task`、`review_task`、`create_shot`、`create_shot_variant`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
+| 结构化工具（MCP） | `get_project_state`、`add_agent`、`assign_task`、`review_task`、`set_scenes`（加场、删场、调顺序，只有导演能用）、`undo_task`、`create_shot`、`create_shot_variant`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
 | 代码层 | 复杂动作和运镜允许 Agent 写 TS 动作脚本（项目目录 `actions/*.ts`），脚本输出的仍是帧上的关键帧数据，执行后结果写回 JSON；脚本在 Worker 里跑，没有文件和网络权限 |
 | 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如穿模、人物出画、锁定冲突），Agent 据此自查后再交给导演 |
 | 文件监听 | 主进程用 `@parcel/watcher` 监听项目目录，Agent 改了 JSON 或脚本后热重载预览 |
@@ -324,6 +325,8 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 - 中间世界是跨场连续的：上一场结束时每个实体的位置、姿态、道具状态、服装，就是下一场的开始。实体 Agent 在自己的记忆文件里记下结束状态，下一场从这里接着演。
 - 生成结果和中间世界可能对不上（模型把信放在了桌子另一边）。每场生成回来后，导演 Agent 看末尾几帧，对照中间世界的结束状态；不一致时先报给用户，由用户选「按生成结果改中间世界」或「重新生成这一场」，再接着往下演。
+- 成品过时：拿 GenerationTask 的输入指纹跟现在比。本场预演、画风、上一场是谁有变化，直接标成过时。上一场换了一版时，导演比对新一版的末尾几帧和本场开头几帧，接不上才标。过时只提醒，用户确认才重新生成。
+- 加场、删场、调顺序：改 Scene 的顺序，后面各场的起始状态按新的上一场重新求值；导演检查接得上，接不上的派给对应 Agent 改。
 - 改剧情：用户或编剧改了某一场的剧本，这一场和后面的场从新的状态接着演，旧版本留在历史记录里；只有用户确认生成的场才花视频生成费用。
 
 ### 12.3 音乐
@@ -366,6 +369,7 @@ Electron 主进程（Node）
   └─ 生成编排：任务队列、结果回收、费用记录
         ↓ IPC（白名单）
 渲染进程（React）
+  ├─ 首次设置和设置页
   ├─ 首页：项目面板 + 新建项目的输入框
   ├─ Agent 头像栏（添加、改名、删除）
   ├─ 选中的 Agent（产出、对话与消息排队、任务列表）
@@ -385,12 +389,12 @@ Electron 主进程（Node）
 | 阶段 | 内容 | 走通的循环 |
 |---|---|---|
 | 0 | 第 15 节的 spike | 验证关键假设 |
-| 1 | Electron 壳、首页（项目面板和输入框）、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听、Agent 名单（导演默认存在，添加、改名、删除）、给 Agent 发消息与排队、任务列表、剧本文档 | 用户输入想法，导演写出剧本、按需添加 Agent |
+| 1 | Electron 壳、首次设置、首页（项目面板和输入框）、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听、Agent 名单（导演默认存在，添加、改名、删除）、给 Agent 发消息与排队、任务列表与撤销、剧本文档 | 用户输入想法，导演写出剧本、按需添加 Agent |
 | 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、预制白模（第 5.1 节）、人物与 5 个基础动作、道具状态、机位、白模打光（方向、明暗、冷暖）、主屏三种看法、右上角小窗与各相机缩略图、时间轴（灯光、对白、音效、音乐分轨）、批注派活、导演核实与通知、声音同步、全片的镜头思维导图、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注，Agent 改完、导演核实后通知用户 |
 | 3 | ShotVariant、锁定、局部修改、方案同步比较 | 导演改意见，未改部分不动 |
 | 4 | Asset Analyzer、素材索引、待生成识别、AIGC Agent、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
-| 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、主屏的预演和成品切换与版本、生成结果与中间世界的核对、费用记录 | 正式生成一段并回收结果 |
-| 6 | 一场接一场：Scene 的先后顺序、中间世界跨场延续、实体 Agent 记忆、按上一场视频加本场素材生成下一场、整部片的音乐、连续预演（点「开始」，演完自动接下一场） | 一场一场往下演，可以从头连着看 |
+| 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、主屏的预演和成品切换与版本、生成结果与中间世界的核对、成品过时的标记、生成前的价格预估（按 gateway 公布的价格规则算，只是预估）和费用记录 | 正式生成一段并回收结果 |
+| 6 | 一场接一场：Scene 的先后顺序、中间世界跨场延续、实体 Agent 记忆、按上一场视频加本场素材生成下一场、加场、删场、调顺序，整部片的音乐、连续预演（点「开始」，演完自动接下一场）、导出整部片的 MP4 | 一场一场往下演，可以从头连着看 |
 
 两个主打方向分别在阶段 5（一次生成到位）和阶段 6（往下延长）兑现；验收用例的读信那场戏之后要至少连续接两场。阶段 2、3 的范围只做到阶段 4 用得上为止，不追求动作库和编辑功能完整。
 
