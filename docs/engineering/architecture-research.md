@@ -450,6 +450,7 @@ Electron 主进程（Node）
 | ForeLens 的开源许可证 | 已定：Apache-2.0。Blender 相关脚本必须 GPL，单独成组件 | 已定 |
 | 模型接入 | 已定：Coding Agent 优先用用户自己的会员账号，没有会员时用 API key 或 gateway；图像、视频、声音生成走 gateway | 已定 |
 | gateway 补 Responses 接口（`/v1/responses`） | 没有 ChatGPT 会员、又想让 Codex 走 gateway 的用户需要它 | gateway 维护方 |
+| gateway 提供文件上传 | 生成任务的素材只收链接，而白模视频、参考图都在用户电脑上：要能用 gateway key 上传，拿到一个有时效的链接 | gateway 维护方 |
 | gateway 支持 Seedance 2.5 Draft 样片 | 先出 480p 样片、确认后按样片出高清；gateway 目录目前没有 `draft` 参数 | gateway 维护方 |
 | gateway 的 Seedance 2.5 延长收参考图 | `seedance-2.5-video-extend` 目前只收视频和提示词；ForeLens 每次延长都要附带完整身份参考 | gateway 维护方 |
 | Agent 产出的展示形式 | 导演等 Agent 交出方案时，除了文字还能用什么形式展示，例如生成一个 HTML 静态页给用户打开看效果 | 另行讨论 |
