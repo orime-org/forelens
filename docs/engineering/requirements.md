@@ -34,14 +34,14 @@
 |---|---|
 | Desktop Application | 桌面窗口、用户界面、本地文件系统访问、本地项目管理、Agent 进程管理、MCP 连接管理、外部程序调用、权限控制。候选：Electron + React + TypeScript、Tauri + React + TypeScript 或其他经过验证的桌面技术；说明里倾向 Electron（Node.js 生态适合本地进程管理、MCP 集成及 Coding Agent 接入），最终由调研定 |
 | Local Agent Runtime | 接入 Claude Code、Codex、其他 Coding Agent、MCP Servers、Skills、CLI 工具、本地脚本；支持启动及管理 Agent、获取执行结果、流式输出、任务取消、用户确认、工作目录隔离、项目上下文注入、文件变化监听、Agent 生成内容的重新加载。第一版不要求自研完整 Agent 框架，尽可能复用成熟 Coding Agent |
-| World State Engine | 维护统一的影视世界状态：人物、场景、道具、空间关系、资产身份、剧情事件、对象状态、时间状态、镜头状态。同一个世界可以拥有多个摄像机和多个表达分支 |
+| World State Engine | 维护统一的影视世界状态：人物、场景、道具、空间关系、资产身份、剧情事件、对象状态、时间状态、镜头状态。同一个世界可以拥有多个摄像机 |
 | Scene and Motion Engine | 基础三维场景、模型导入、人物骨骼、动作动画、人物走位、道具动画、关键帧、时间定位、场景执行。不要求重新开发完整的三维建模软件 |
-| Camera Engine | 摄像机位置、朝向、焦距、视野、景别、摄像机运动、运镜速度、多机位、镜头切换、表达方案分支 |
+| Camera Engine | 摄像机位置、朝向、焦距、视野、景别、摄像机运动、运镜速度、多机位、镜头切换 |
 | Audiovisual Timeline Engine | 统一时间基准，同步三维场景、人物动作、摄像机、剧情事件、对白、音效、音乐、参考素材、已生成视频；支持精确时间定位和确定性播放 |
 | Asset Analyzer | 镜头可见对象分析、参考素材需求分析、物体观察角度分析、道具状态分析、已有资产匹配、缺失资产识别、资产分组、资产生成任务规划。核心自主研发模块之一 |
 | Prompt Compiler | 把导演意图、场景状态、镜头设计及资产需求转换为生成模型输入：生图、视频、音效、音乐提示词，对白生成参数，参考素材组合，时间约束，模型调用参数。采用模型无关的中间表示，通过适配器转换成具体模型格式 |
 | Generation Orchestrator | 调用图像、视频、音频生成模型；视频延长；局部生成；异步任务管理；生成结果回收；生成记录；成本记录；资产归档 |
-| Branch and Version Manager | 表达方案分支、场景版本、用户确认状态、修改历史、局部更新、回退、资产版本、生成结果关联。可以借鉴 Git 的设计思想，不要求第一版直接用 Git Worktree 实现所有分支 |
+| Version Manager | 场景版本、用户确认状态、修改历史、局部更新、回退、资产版本、生成结果关联 |
 
 ## 3. 三维引擎选型原则
 
@@ -63,7 +63,7 @@ ForeLens 同时支持 MCP Client 和 MCP Server。
 
 **MCP Server：** 把 ForeLens 的核心能力暴露给外部 Claude Code、Codex 等 Agent。建议的工具接口（具体命名及参数由工程设计）：
 
-`create_project`、`get_project_state`、`create_scene`、`add_character`、`add_prop`、`set_object_transform`、`set_character_pose`、`create_action`、`create_camera`、`set_camera_motion`、`create_shot`、`create_shot_variant`、`add_audio_event`、`update_timeline`、`preview_shot`、`render_proxy_video`、`analyze_asset_requirements`、`compile_image_prompts`、`compile_video_inputs`、`compile_audio_inputs`、`generate_asset`、`generate_video`、`extend_video`、`create_branch`、`select_branch`、`export_timeline`
+`create_project`、`get_project_state`、`create_scene`、`add_character`、`add_prop`、`set_object_transform`、`set_character_pose`、`create_action`、`create_camera`、`set_camera_motion`、`create_shot`、`add_audio_event`、`update_timeline`、`preview_shot`、`render_proxy_video`、`analyze_asset_requirements`、`compile_image_prompts`、`compile_video_inputs`、`compile_audio_inputs`、`generate_asset`、`generate_video`、`extend_video`、`export_timeline`
 
 ## 5. 项目数据结构
 
@@ -80,7 +80,6 @@ ForeLens 同时支持 MCP Client 和 MCP Server。
 | Action | 人物或物体动作 |
 | Camera | 摄像机 |
 | Shot | 镜头 |
-| ShotVariant | 镜头表达方案 |
 | Timeline | 统一时间轴 |
 | AudioEvent | 声音事件 |
 | StoryEvent | 剧情事件 |
@@ -88,10 +87,9 @@ ForeLens 同时支持 MCP Client 和 MCP Server。
 | ReferenceGroup | 分组参考素材 |
 | GenerationPlan | 生成方案 |
 | GenerationTask | 模型生成任务 |
-| Branch | 创作分支 |
 | Render | 演示或正式生成结果 |
 
-核心数据设计支持：稳定 ID、时间范围、对象关联、资产来源、生成提示词、版本关系、分支关系、用户确认状态、可追溯性。
+核心数据设计支持：稳定 ID、时间范围、对象关联、资产来源、生成提示词、版本关系、用户确认状态、可追溯性。
 
 场景代码可以是项目的重要组成部分，但不应让整个项目的状态只能通过阅读任意程序代码才能理解。应设计明确的数据接口，使 Agent、渲染引擎、资产分析器和模型适配器共享必要状态。
 
@@ -114,8 +112,6 @@ film-project/
 ├── cameras/
 ├── shots/
 ├── timelines/
-├── variants/
-├── branches/
 ├── prompts/
 ├── generation-plans/
 ├── renders/
