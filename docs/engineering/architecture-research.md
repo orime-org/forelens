@@ -132,7 +132,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 - 时间统一用整数帧加项目帧率（参照 Kunpeng 的 24fps 整数帧、OTIO 的 `RationalTime`），不用浮点秒。
 - 人物时间表和相机时间表分开，共用一条时间轴（参照 CodeV）。
 - Shot 下挂多个 ShotVariant，在原位切换（参照 Unreal Sequencer 的 Shot / Take）。
-- 一场戏（Scene）是预演和生成的单位；延长是下一场，分支是一场戏结尾的多条跳转（SceneLink），产品定义见 [../product/features.md](../product/features.md) 第 2 节。下一场的起始状态取自上一场的结束状态；ShotVariant 记录为对共享 World 的「稀疏覆盖」：只存改了的字段（参照 USD 的 variant 和 layer）。
+- 一场戏（Scene）是预演和生成的单位；场与场按顺序连成一条线，延长就是接下一场，产品定义见 [../product/features.md](../product/features.md) 第 2 节。下一场的起始状态取自上一场的结束状态；ShotVariant 记录为对共享 World 的「稀疏覆盖」：只存改了的字段（参照 USD 的 variant 和 layer）。
 - Asset 是「引用 + 内容哈希」，大文件留在原位不进 Git（参照 OpenAssetIO 的 entity reference）。
 - 人工锁定是数据的一部分，Agent 的写工具必须遵守（参照 Kunpeng `director_set_lock`）。
 
@@ -149,8 +149,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | Set | 场景地点（布景）：id、空间布局、固定物体、`parts`（各面墙、门口、窗外等语义部件）、参考组 id，可被多场戏共用 |
 | Action | 主体 id、帧范围、动作模板或关键帧、挂点（如手骨拿信） |
 | Camera | id、焦距、画幅、位姿关键帧 |
-| Scene | 一场戏：id、地点（Set id）、时间、天气、光线、出场角色和道具、本场相机、起始状态（引用上一场的结束状态）、包含的 Shot、生成结果 |
-| SceneLink | 场与场的跳转：id、从哪一场、到哪一场、标签（A、B、C、D）、顺序 |
+| Scene | 一场戏：id、顺序、地点（Set id）、时间、天气、光线、出场角色和道具、本场相机、起始状态（引用上一场的结束状态）、包含的 Shot、生成结果 |
 | Shot | id、所属 scene、帧范围、使用的 camera id、包含的 Action、当前 variant id |
 | ShotVariant | id、父 shot id、对 Action/Camera/AudioEvent 的覆盖、确认状态 |
 | AudioEvent | id、帧范围、类型（对白、音效、环境、音乐、沉默）、关联主体或动作、音量、空间位置、描述、提示词、参考音频 |
@@ -186,10 +185,10 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 | Agent | 负责 | 只能写 | 交出 |
 |---|---|---|---|
-| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、给相机 Agent 派「跟谁、什么景别」这类指令；审核各 Agent 的产出，裁决冲突 | Agent 名单、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
-| 编剧 | 故事、结构、人物、对白；每场戏的内容；场与场之间的跳转 | Script、Scene 的文字部分、SceneLink | 剧本 |
+| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；审核各 Agent 的产出，裁决冲突 | Agent 名单、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
+| 编剧 | 故事、结构、人物、对白；每场戏的内容和先后顺序 | Script、Scene 的文字部分和顺序 | 剧本 |
 | 美术 | 全片画风；人物、场景、道具的造型；补齐缺失的参考图（调用图片模型） | World 里的画风和外观定义、ReferenceGroup、生成的 Asset | 画风说明、参考图和造型说明 |
-| 分镜师 | 每场戏的镜头拆分、每段时间用哪台相机、景别和切点 | Shot、上画相机 | 机位轨 |
+| 分镜师 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切 | Shot、上画相机 | 上画机位轨 |
 | 声音 | 对白以外的环境音、音效、配乐及其同步 | 对白以外的 AudioEvent（提示词除外） | 声音轨、对声音的说明 |
 | 技术导演 | 把定下的内容写成代码并跑通：布景、模板做不了的动作和运镜、程序效果（雨、人群、车流）、模型导入；运行 `validate`、截图自查、渲染导出 | Set 的几何、`actions/*.ts` 等脚本、导出的 Render；其他 Agent 名下的轨只能经对应 Agent 或导演同意后改 | 场景代码、校验结果、白模视频和交付包 |
 | 提示词 | 写所有图片、视频、声音的提示词：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、AssetRequirement 的生图提示词、AudioEvent 的提示词 | 每次生成用的提示词 |
@@ -197,7 +196,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段自己需要的参考（如「第 40–80 帧被看到背面，要背面参考」）；对自己那部分的说明（外观、服装、表情、动作） |
 | 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；对自己那部分的说明；发声事件（纸张摩擦声） |
 | 表演元素 Agent | 同角色 Agent，按元素类型裁剪 | 自己的 Action 轨 | 同上 |
-| 相机 Agent | 一台相机一个 Agent：按导演指令跟拍对象、定景别和焦距、设计运镜，保证构图（主体在画内、不穿模、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机看到的实体和部件（交给 Asset Analyzer）；对运镜的说明（景别、运动方向、速度） |
+| 相机 Agent | 一台相机一个 Agent：自己决定跟拍谁、什么景别、焦距和运镜，整场一直在拍，用不用由分镜师定；导演有要求时照要求改；保证构图（主体在画内、不穿模、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机看到的实体和部件（交给 Asset Analyzer）；对运镜的说明（景别、运动方向、速度） |
 
 依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent；作者列出的下一步要加美术指导、调色、灯光、音乐（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)、[GitHub](https://github.com/andyzlys/FilmAgent)）；MovieAgent 由导演、编剧、分镜师、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、分镜师、演员，ForeLens 加声音、道具、相机、技术导演、提示词、场景）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。
 
@@ -275,7 +274,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 ## 12. 一场接一场
 
-延长就是下一场戏，分支就是一场戏结尾的多条跳转；每一场都是「上一场视频 + 本场素材」生成的，跳到哪一场由用户选。用户看到的流程见 [../product/features.md](../product/features.md) 第 2 节；下面是工程上怎么接。往前补前情用 Seedance 2.5 `extend` 的向前模式。正式出高清之前，可以先出 Seedance 2.5 Draft 样片（480p），确认后按样片出高清，成片沿用样片的提示词、素材和 seed。
+延长就是接下一场戏，场与场按顺序连成一条线；每一场都是「上一场视频 + 本场素材」生成的。用户看到的流程见 [../product/features.md](../product/features.md) 第 2 节；下面是工程上怎么接。往前补前情用 Seedance 2.5 `extend` 的向前模式。正式出高清之前，可以先出 Seedance 2.5 Draft 样片（480p），确认后按样片出高清，成片沿用样片的提示词、素材和 seed。
 
 ### 12.1 每一场的输入
 
@@ -291,7 +290,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 - 中间世界是跨场连续的：上一场结束时每个实体的位置、姿态、道具状态、服装，就是下一场的开始。实体 Agent 在自己的记忆文件里记下结束状态，下一场从这里接着演。
 - 生成结果和中间世界可能对不上（模型把信放在了桌子另一边）。每场生成回来后，导演 Agent 看末尾几帧，对照中间世界的结束状态；不一致时先报给用户，由用户选「按生成结果改中间世界」或「重新生成这一场」，再接着往下演。
-- 分支：一场戏结尾可以接多场下一场（SceneLink 标 A、B、C、D），每场共享到分叉点为止的全部状态；预演时演到结尾由用户点选跳转；只有用户确认生成的场才花视频生成费用。
+- 改剧情：用户或编剧改了某一场的剧本，这一场和后面的场从新的状态接着演，旧版本留在历史记录里；只有用户确认生成的场才花视频生成费用。
 
 ### 12.3 模型支持
 
@@ -311,7 +310,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | 环节 | 做法 |
 |---|---|
 | 世界运行 | 中间世界按时间轴持续推进，实体 Agent 提前若干秒排好自己的动作，世界状态始终领先生成一个缓冲区 |
-| 多机位 | 每个相机 Agent 持续给出自己的取景；主屏播放分镜师切出的成片，各相机的实时画面在旁边列出 |
+| 多机位 | 每个相机 Agent 持续给出自己的取景；主屏播放分镜师切出的成片，各相机的实时画面在旁边列出；主屏换成某台相机或自由视角时，成片在右上角继续播 |
 | 上画调度 | 分镜师 Agent（没有时是导演）或用户实时选择上画相机；切换规则（硬切或过渡、最短停留时长）照 Cinemachine 的 Brain：按优先级选当前相机，相机之间按规则切换 |
 | 生成调度 | 生成任务按段排队：上画相机的下一段优先；预算允许时为候选相机预生成；每段带上一段的结尾和完整身份参考，跟离线的一场接一场同一套输入 |
 | 延迟 | 生成一段的耗时小于这段的播放时长，才能连续实时播放；不够快时自动退回离线延长（先预演、确认后生成） |
@@ -332,7 +331,7 @@ Electron 主进程（Node）
   ├─ 首页：项目面板 + 新建项目的输入框
   ├─ Agent 头像栏（添加、改名、删除）+ 选中 Agent 的输出
   ├─ 剧本文档（BlockNote，点编剧弹出）
-  ├─ 主屏（成片、跟随某台相机、自由视角）+ 各相机缩略图（Three.js，同一个渲染器画多个视口）
+  ├─ 主屏（成片、跟随某台相机、自由视角）+ 右上角成片（主屏不是成片时）+ 各相机缩略图（Three.js，同一个渲染器画多个视口）
   ├─ 批注层（钉在画面上的批注，@ Agent）
   ├─ 视听时间轴（Web Audio 时钟）
   ├─ 场次条 / 公共资产库 / 生成输入检查器
@@ -347,13 +346,13 @@ Electron 主进程（Node）
 |---|---|---|
 | 0 | 第 15 节的 spike | 验证关键假设 |
 | 1 | Electron 壳、首页（项目面板和输入框）、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听、Agent 名单（导演默认存在，添加、改名、删除）、剧本文档 | 用户输入想法，导演写出剧本、按需添加 Agent |
-| 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、白模人物与 5 个基础动作、道具状态、机位、主屏三种看法与各相机缩略图、时间轴、批注派活、声音同步、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注 @ Agent，Agent 改完回复 |
+| 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、白模人物与 5 个基础动作、道具状态、机位、主屏三种看法、右上角成片与各相机缩略图、时间轴、批注派活、声音同步、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注 @ Agent，Agent 改完回复 |
 | 3 | ShotVariant、锁定、局部修改、方案同步比较 | 导演改意见，未改部分不动 |
 | 4 | Asset Analyzer、素材索引、缺失识别、提示词 Agent、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
 | 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、生成结果与中间世界的核对、费用记录 | 正式生成一段并回收结果 |
-| 6 | 一场接一场：Scene 和 SceneLink、中间世界跨场延续、实体 Agent 记忆、按上一场视频加本场素材生成下一场、场尾分叉跳转、连续预演（点「开始」、结尾选 A/B/C/D 跳转） | 一场一场往下演，可以从头连着看 |
+| 6 | 一场接一场：Scene 的先后顺序、中间世界跨场延续、实体 Agent 记忆、按上一场视频加本场素材生成下一场、连续预演（点「开始」，演完自动接下一场） | 一场一场往下演，可以从头连着看 |
 
-两个主打方向分别在阶段 5（一次生成到位）和阶段 6（往下延长）兑现；验收用例的读信那场戏之后要至少连续接两场，其中一处有分叉。阶段 2、3 的范围只做到阶段 4 用得上为止，不追求动作库和编辑功能完整。
+两个主打方向分别在阶段 5（一次生成到位）和阶段 6（往下延长）兑现；验收用例的读信那场戏之后要至少连续接两场。阶段 2、3 的范围只做到阶段 4 用得上为止，不追求动作库和编辑功能完整。
 
 ## 15. 风险与 spike
 
