@@ -160,9 +160,9 @@ Prompt Compiler：中间表示 → 具体模型请求
 | Anthropic | 法务页：在产品里运行 Claude Code，Claude Code 程序不得修改，不得去掉它自带的任何登录方式；每个终端用户用自己的 Anthropic API key、Claude 订阅凭据或云厂商凭据认证，费用直接记在用户自己名下（[法务页](https://code.claude.com/docs/en/legal-and-compliance)）。Agent SDK 概览另写：基于 SDK 做的产品，未经批准不得提供 claude.ai 登录或订阅额度 | 调用用户自己安装、自己登录的原版 `claude` 程序；ForeLens 不提供登录、不经手凭据、不替用户付费；SDK 只在用户用 API key 时使用 |
 | OpenAI | Sign in with ChatGPT：开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，付费或远程托管的应用需另行申请（[文档](https://developers.openai.com/siwc/token-sharing-open-source)） | ForeLens 是开源本地应用，按文档接入；Codex 本身是 Apache-2.0 |
 
-### 7.4 外部 skill
+### 7.4 skill
 
-用 [Agent Skills](https://agentskills.io/) 格式。每个 skill 存一份在项目的 `skills/<名字>/`，哪个 Agent 装了就记在它的 `agents/<id>/agent.md` 里，启动它的会话时只开放这些：
+用 [Agent Skills](https://agentskills.io/) 格式。只给这部片用的存在项目的 `skills/<名字>/`，所有项目都能用的存在 ForeLens 目录的 `skills/<名字>/`（第 8.3 节）；哪个 Agent 装了就记在它的 `agents/<id>/agent.md` 里，启动它的会话时只开放这些：
 
 | 家 | 怎么只给某个会话开放 |
 |---|---|
@@ -218,6 +218,24 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 ### 8.3 目录
 
+每部片一个文件夹，里面每个 Agent 一个：
+
+```
+ForeLens/                 首次设置里选的位置
+├── skills/               所有项目都能用的 skill
+└── 读信/                 一部片
+    ├── project.json
+    ├── skills/           只给这部片用的 skill
+    ├── assets/
+    ├── …                 其余按 requirements.md 第 5 节
+    └── agents/
+        └── <id>/
+            ├── agent.md     角色说明和记忆
+            └── chat.jsonl   和用户的对话
+```
+
+对话由 ForeLens 写进 `chat.jsonl`，界面上的对话从这里读。Claude Code、Codex 自己的会话记录在它们自己的目录里，ForeLens 只记会话 id；记录不在了（换了电脑、被清理）就开新会话，把 `agent.md` 和最近的对话给它，接着干。
+
 沿用 [requirements.md](requirements.md) 第 5 节的建议目录，加一个 `forelens.lock`（锁定清单）和 `index/assets.json`（素材索引：路径、哈希、尺寸、时长）。用户传的文件算内容哈希，已有同样内容就指向已有的 asset；小于配置里的大小就复制进 `assets/originals/`，更大的只记原路径，原文件找不到时标成缺失。收文件、算哈希、写索引由 ForeLens 的代码做，完成后给资产 Agent 派一条 Task 去看内容、写说明。文件名只是线索之一，不要求按格式命名。
 
 ### 8.4 导出
@@ -260,6 +278,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 ### 9.2 协作方式
 
 - 所有 Agent 共享同一个世界状态和时间轴（项目 JSON），各自只能写自己名下的轨，由 MCP 工具按 Agent 身份检查，跟人工锁定走同一套检查。
+- Agent 之间不互相聊天，靠 Task 和项目 JSON 知道彼此的进展。每次开始一条 Task 前，ForeLens 在给它的内容里附上「从你上次干活到现在，谁改了什么」：由程序从已完成的 Task 的改动记录里汇总，只列跟它的数据有关的（同一场、同一时间段、引用到的实体）。派出去的 Task 做完，结果回到派活的 Agent 那里。
 - 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。每条 Task 写数据时记下改了哪些字段和改之前的值，撤销时写回去，脚本换回改之前的版本；字段后来又被别的 Task 改过，就交给导演说明影响、等用户确认。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是地点的部件就交给场景 Agent。
 - 导演核实：Agent 做完后，ForeLens 在导演的会话里开一轮，交给它任务原文、项目 JSON 改动前后的差异、批注那一帧（没有批注时取改动涉及的帧）改动前后的截图、`validate` 的结果。导演用 MCP 工具 `review_task` 给出通过，或者退回加原因；退回后 Task 排到那个 Agent 的最前面。退回次数的上限写在配置里，默认 2 次，超过就标成没做成。通过或没做成时，ForeLens 以导演的名义通知用户：应用内通知，窗口不在前台时用 Electron 的系统通知。没有改动项目数据的 Task 不核实。
 - 用户在 Agent 忙时发的消息由 ForeLens 自己排队，这一轮结束后再发给 Agent，所以排队期间可以撤回和删除。「立即发送」插进正在跑的这一轮：Claude Agent SDK 往流式输入里推一条 `priority: "next"` 的用户消息，当前工具调用结束后在同一轮里读到（[官方文档](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md)），第 7.1 节的 `claude -p` 流式模式是否同样支持在 S7 里验证；Codex 用 `turn/steer`，带 `expectedTurnId`（Codex 0.144.4 导出的协议定义）。
