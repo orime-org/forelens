@@ -12,7 +12,7 @@
 | Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）和 Codex（`codex app-server`） | 两者都有流式输出、取消、逐次审批 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
 | 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、骨骼、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
-| Agent 分工 | 新建项目只有导演 Agent；导演或用户按需添加主创（编剧、美术、分镜师、声音、灯光、技术导演、资产、提示词）和戏里的 Agent（场景、演员、道具、相机），名字由用户起、角色说明从模板复制。每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板）；道具 Agent 没查到先例（第 9 节） |
+| Agent 分工 | 新建项目只有导演 Agent；导演或用户按需添加主创（编剧、美术、分镜师、音效、音乐、灯光、技术导演、资产、AIGC）和戏里的 Agent（场景、演员、道具、相机），名字由用户起、角色说明从模板复制。每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板）；道具 Agent 没查到先例（第 9 节） |
 | 剧本编辑 | BlockNote 0.57（`@blocknote/core`、`@blocknote/react`，MPL-2.0），与 breatic Document Space 同一套；`xl-` 开头的包是 GPL-3.0 或商业授权，不用 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
 | Prompt Compiler | 模型无关的中间表示（带类型和优先级的参考槽位），按每个模型的能力配置裁剪和改写引用写法 | 各模型参考上限从 3 到 50 不等，引用写法各不相同 |
@@ -134,7 +134,20 @@ Prompt Compiler：中间表示 → 具体模型请求
 | Anthropic | 法务页：在产品里运行 Claude Code，Claude Code 程序不得修改，不得去掉它自带的任何登录方式；每个终端用户用自己的 Anthropic API key、Claude 订阅凭据或云厂商凭据认证，费用直接记在用户自己名下（[法务页](https://code.claude.com/docs/en/legal-and-compliance)）。Agent SDK 概览另写：基于 SDK 做的产品，未经批准不得提供 claude.ai 登录或订阅额度 | 调用用户自己安装、自己登录的原版 `claude` 程序；ForeLens 不提供登录、不经手凭据、不替用户付费；SDK 只在用户用 API key 时使用 |
 | OpenAI | Sign in with ChatGPT：开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，付费或远程托管的应用需另行申请（[文档](https://developers.openai.com/siwc/token-sharing-open-source)） | ForeLens 是开源本地应用，按文档接入；Codex 本身是 Apache-2.0 |
 
-### 7.4 对外暴露 ForeLens 的 MCP
+### 7.4 外部 skill
+
+用 [Agent Skills](https://agentskills.io/) 格式。每个 skill 存一份在项目的 `skills/<名字>/`，哪个 Agent 装了就记在它的 `agents/<id>/agent.md` 里，启动它的会话时只开放这些：
+
+| 家 | 怎么只给某个会话开放 |
+|---|---|
+| Claude Code | Agent SDK 的 `skills` 选项列出允许的名字，没列的模型看不到（[文档](https://code.claude.com/docs/en/agent-sdk/skills.md)）；`claude -p` 用 `--add-dir agents/<id>`，该目录的 `.claude/skills/` 里放这个 Agent 的 skill |
+| Codex | 从会话工作目录往上找 `.agents/skills/`，支持软链；`[[skills.config]]` 可以关掉指定的 skill（[文档](https://developers.openai.com/codex/skills)） |
+
+两家的做法在 S16 里验证。用户在 Claude Code、Codex 里已经装好的 skill，由导演挑给某个 Agent 后才对它生效。
+
+安全：公开的 skill 里有恶意的，Snyk 扫描 3984 个，13.4% 有严重问题（[报告](https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/)）。导演先读全部文件再装；skill 目录里的脚本要运行时，走第 7.1、7.2 节的审批，由用户同意；Agent 能写的数据仍按第 9.1 节检查。
+
+### 7.5 对外暴露 ForeLens 的 MCP
 
 MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程开 Streamable HTTP，只绑 127.0.0.1 并要求 token；另带一个很薄的 stdio 启动程序，给外部 Claude Code、Codex 作为 `command` 配置。内置会话直接用 `createSdkMcpServer` 进程内暴露。三条路共用同一套工具实现。
 
@@ -169,8 +182,8 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | LightCue | 灯光轨上的一段：id、scene id、帧范围、用到的光源、主光方向、明暗、冷暖、照到的实体、描述 |
 | AudioEvent | id、帧范围、类型（对白、音效、环境、音乐、沉默）、关联主体或动作、音量、空间位置、描述、提示词、参考音频。音乐挂在 Project 上，起止各用「场 id + 帧」，可以跨场；其余类型挂在 Scene 上 |
 | StoryEvent | id、帧范围、文字描述、关联实体 |
-| Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、归属（实体 id 和部件，认不准时为空）、派生自哪个 asset 和提示词 |
-| AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、匹配到的 asset id 或「缺失」 |
+| Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、内容说明和归属（资产 Agent 看内容写的，可以为空）、派生自哪个 asset 和提示词 |
+| AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、用到的 asset id 和用法（直接用、当参考），没有合适的标「待生成」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
 | Annotation | 用户的批注：id、scene id、帧、看法（成片、某台相机、自由视角）、画面位置（屏幕坐标，以及能求出时的实体和部件 id）、文字。派给 Agent 的部分记在对应的 Task 里 |
 | Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、导演核实中、已派出、已完成、没做成）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
@@ -180,7 +193,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 ### 8.3 目录
 
-沿用 [requirements.md](requirements.md) 第 5 节的建议目录，加一个 `forelens.lock`（锁定清单）和 `index/assets.json`（素材索引：路径、哈希、尺寸、时长）。用户传的文件算内容哈希，已有同样内容就指向已有的 asset；小于配置里的大小就复制进 `assets/originals/`，更大的只记原路径，原文件找不到时标成缺失。收文件、算哈希、写索引由 ForeLens 的代码做，完成后给资产 Agent 派一条 Task 去归类。
+沿用 [requirements.md](requirements.md) 第 5 节的建议目录，加一个 `forelens.lock`（锁定清单）和 `index/assets.json`（素材索引：路径、哈希、尺寸、时长）。用户传的文件算内容哈希，已有同样内容就指向已有的 asset；小于配置里的大小就复制进 `assets/originals/`，更大的只记原路径，原文件找不到时标成缺失。收文件、算哈希、写索引由 ForeLens 的代码做，完成后给资产 Agent 派一条 Task 去看内容、写说明。文件名只是线索之一，不要求按格式命名。
 
 ### 8.4 导出
 
@@ -203,13 +216,14 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 |---|---|---|---|
 | 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
 | 编剧 | 故事、结构、人物、对白；每场戏的内容和先后顺序 | Script、Scene 的文字部分和顺序 | 剧本 |
-| 美术 | 全片画风；人物、场景、道具的造型；补齐缺失的参考图（调用图片模型） | World 里的画风和外观定义、ReferenceGroup 里选用哪些图、生成的 Asset | 画风说明、参考图和造型说明 |
+| 美术 | 全片画风；人物、场景、道具的造型 | World 里的画风和外观定义、ReferenceGroup 里选用哪些图 | 画风说明、造型说明、要补的参考图 |
 | 分镜师 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切 | Shot、上画相机 | 上画机位轨 |
-| 声音 | 音效、环境音、音乐及其同步 | 对白以外的 AudioEvent（提示词除外） | 音效轨、音乐轨、对声音的说明 |
+| 音效 | 音效、环境音及其同步 | 音效、环境音的 AudioEvent（提示词除外） | 音效轨、对音效的说明 |
+| 音乐 | 整部片的背景音乐 | 音乐的 AudioEvent（提示词除外） | 音乐轨、对音乐的说明 |
 | 灯光 | 每场戏的光怎么用：用场景里已有的光源，定主光方向、明暗、冷暖，以及在哪一刻变化；同一场各台相机的光一致 | LightCue、打光参考图的 AssetRequirement | 灯光轨、打光参考图的需求、对灯光的说明 |
 | 技术导演 | 把定下的内容写成代码并跑通：布景、模板做不了的动作和运镜、程序效果（雨、人群、车流）、模型导入；运行 `validate`、截图自查、渲染导出 | Set 的几何、`actions/*.ts` 等脚本、导出的 Render；其他 Agent 名下的轨只能经对应 Agent 或导演同意后改 | 场景代码、校验结果、白模视频和交付包 |
-| 资产 | 管公共资产库：看用户传来的文件，定类别、对应的实体和部件；合并重复的；列出缺失；素材替换后用引用关系找出受影响的场 | Asset 的类别和归属、素材索引、ReferenceGroup 的归类 | 归好类的素材、缺失清单、受影响的场 |
-| 提示词 | 写所有图片、视频、声音的提示词：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、AssetRequirement 的生图提示词、AudioEvent 的提示词 | 每次生成用的提示词 |
+| 资产 | 管公共资产库：看用户传来的文件，写内容说明；合并重复的；素材替换后用引用关系找出受影响的场 | Asset 的内容说明和归属、素材索引、ReferenceGroup 的归类 | 可以取用的素材和说明、受影响的场 |
+| AIGC | 写所有图片、视频、声音的提示词，用户确认后调用模型生成：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、GenerationTask、AssetRequirement 的生图提示词、AudioEvent 的提示词、生成的 Asset | 提示词，生成的图片、视频、音乐 |
 | 场景 Agent | 一个地点一个 Agent：布局、固定物件、每场戏的光源、时间和天气、环境音，多场戏共用时保持一致；核对各相机会拍到地点的哪些部分 | 自己那个 Set 的布局和 `parts`、发生在这个地点的 Scene 的时间、天气、光源 | 布局和光源；本段被看到的角度对应的参考（如反打时的另一面墙）；对地点的说明 |
 | 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段自己需要的参考（如「第 40–80 帧被看到背面，要背面参考」）；对自己那部分的说明（外观、服装、表情、动作） |
 | 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；对自己那部分的说明；发声事件（纸张摩擦声） |
@@ -241,14 +255,14 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 ## 10. Asset Analyzer
 
-输入：已确认的 ShotVariant。输出：该镜头的 AssetRequirement 列表和缺失清单。
+输入：已确认的 ShotVariant。输出：该镜头的 AssetRequirement 列表和待生成清单。
 
 1. 按镜头采样帧（默认每 6 帧一次，加上动作关键帧）。
 2. 视锥裁剪出候选实体（three-mesh-bvh）。
 3. 对每个采样帧渲染一张低分辨率离屏「语义部件 ID 缓冲」：每个实体和地点的每个语义部件（信件正面、背面，人物正面、侧面、背面、头部，房间的各面墙）画成编码其 ID 的纯色，读回像素统计每个部件的可见像素数。遮挡自动算进去。
 4. 人物额外比较机位方向和人物前向轴，分成正面、四分之三、侧面、背面四档；头部屏幕占比超过阈值的帧标「需要面部近景参考」。
 5. 道具状态（如 `folded` → `open`）跨越的帧范围各自生成需求。
-6. 合并成 `(实体, 部件, 角度档, 状态, 帧范围, 最大占比)`，逐条到素材索引里匹配已有 asset；匹配不到的标「缺失」，由提示词 Agent 按原始参考 asset 加目标角度或状态写生图提示词。
+6. 合并成 `(实体, 部件, 角度档, 状态, 帧范围, 最大占比)`，由 Agent 对照素材索引和图片内容判断：能直接用的直接用，能参考的当参考，没有合适的标「待生成」。待生成的由 AIGC Agent 按最接近的参考 asset 加目标角度或状态写提示词并生成；没有参考就按造型说明生成。
 
 语义部件靠建模时标注（`parts` 字段），几何本身判断不了哪一面是「背面」。白模资产库自带人物和常见道具的部件标注；Agent 新建道具时必须给出部件，`validate` 会检查。
 
@@ -260,15 +274,15 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 | 字段 | 内容 |
 |---|---|
-| `text` | 提示词 Agent 写的完整提示词：画风、镜头、动作、运镜、灯光、情绪；里面的参考写成占位符 `{{ref:<slotId>}}` |
+| `text` | AIGC Agent 写的完整提示词：画风、镜头、动作、运镜、灯光、情绪；里面的参考写成占位符 `{{ref:<slotId>}}` |
 | `slots[]` | 每个参考槽位：类型（identity、scene、lighting、prop_state、motion、camera、keyframe_first、keyframe_last、voice、sfx、music、previous_shot）、优先级、asset id、媒体种类、时长 |
 | `proxyVideo` | 白模视频，标明「软参考」还是「严格控制」 |
 | `audio` | 对白、音效、环境音的 AudioEvent 转成的声音描述和时间点，并写明不要音乐 |
 | `timing` | 目标时长、帧率 |
 | `continuity` | 是否延长上一镜头、上一镜头视频 |
-| `notes[]` | 每个实体 Agent 交来的说明（外观、服装、动作、表情、状态变化、地点、灯光）和它对应的槽位，是提示词 Agent 写 `text` 的材料 |
+| `notes[]` | 每个实体 Agent 交来的说明（外观、服装、动作、表情、状态变化、地点、灯光）和它对应的槽位，是AIGC Agent 写 `text` 的材料 |
 
-分工：提示词 Agent 写文字，Prompt Compiler 是代码，负责检查和转换。提示词 Agent 读导演的镜头描述、分镜师的镜头表、美术的画风和 `notes[]`，写成 `text`；Prompt Compiler 检查占位符是否都有对应槽位、长度是否超过目标模型的上限，不合格就把错误返回给提示词 Agent 改。项目里没有提示词 Agent 时由导演写。
+分工：AIGC Agent 写文字，Prompt Compiler 是代码，负责检查和转换。AIGC Agent 读导演的镜头描述、分镜师的镜头表、美术的画风和 `notes[]`，写成 `text`；Prompt Compiler 检查占位符是否都有对应槽位、长度是否超过目标模型的上限，不合格就把错误返回给AIGC Agent 改。项目里没有AIGC Agent 时由导演写。
 
 ### 11.2 适配器
 
@@ -373,7 +387,7 @@ Electron 主进程（Node）
 | 1 | Electron 壳、首页（项目面板和输入框）、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听、Agent 名单（导演默认存在，添加、改名、删除）、给 Agent 发消息与排队、任务列表、剧本文档 | 用户输入想法，导演写出剧本、按需添加 Agent |
 | 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、预制白模（第 5.1 节）、人物与 5 个基础动作、道具状态、机位、白模打光（方向、明暗、冷暖）、主屏三种看法、成片小窗与各相机缩略图、时间轴（灯光、对白、音效、音乐分轨）、批注派活、导演核实与通知、声音同步、全片的镜头思维导图、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注，Agent 改完、导演核实后通知用户 |
 | 3 | ShotVariant、锁定、局部修改、方案同步比较 | 导演改意见，未改部分不动 |
-| 4 | Asset Analyzer、素材索引、缺失识别、提示词 Agent、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
+| 4 | Asset Analyzer、素材索引、待生成识别、AIGC Agent、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
 | 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、生成结果与中间世界的核对、费用记录 | 正式生成一段并回收结果 |
 | 6 | 一场接一场：Scene 的先后顺序、中间世界跨场延续、实体 Agent 记忆、按上一场视频加本场素材生成下一场、整部片的音乐、连续预演（点「开始」，演完自动接下一场） | 一场一场往下演，可以从头连着看 |
 
@@ -398,6 +412,7 @@ Electron 主进程（Node）
 | S13 | 3D 白模视频加 2D 画风参考图，视频模型能生成 2D 动画画面，走位和运镜跟住白模，画面不带白模的立体质感 | 读信场景的同一段白模视频，配 2D 画风参考图和提示词调 Seedance 2.5，最低档参数 | 由美术先把关键帧画成 2D 画面，当首尾帧参考 |
 | S14 | 提示词写明不要音乐后，视频模型生成的视频里只有对白、音效和环境音 | 读信场景调 Seedance 2.5，最低档参数，听生成结果 | 关掉模型的声音输出，对白、音效单独生成后混入 |
 | S15 | 提示词加打光参考图能让视频模型按灯光轨打光，同一场切镜头不跳光；白模视频里带上打光时效果更好 | 读信场景的同一段，分别用「平光白模」和「打光白模」加同一份提示词、打光参考图调 Seedance 2.5，最低档参数 | 白模一律平光，打光只靠参考图和提示词 |
+| S16 | 两家都能让每个 Agent 的会话只看到装给它的 skill，skill 里的脚本运行前一定经过审批 | 装两个测试 skill 分给两个会话，各问一遍能用哪些 skill；skill 里放一个写文件的脚本 | 把 skill 正文写进该 Agent 的角色说明，脚本一律不运行 |
 
 ## 16. 需要决定和确认的事
 
