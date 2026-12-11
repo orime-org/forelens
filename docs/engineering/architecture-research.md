@@ -388,7 +388,7 @@ ForeLens/                 首次设置里选的位置
 | Veo 3.1 | 每次 +7 秒，最多 20 次，720p，只接受 Veo 自己生成的视频 |
 | MiniMax-H3 | 没有延长 |
 
-没有延长接口的模型，用上一场的尾帧做本场首帧来接，衔接效果在 spike S6 里一起测。
+没有延长接口的模型，用上一场的尾帧做本场首帧来接，人、衣服、光线接得上（spike S6）。
 
 ### 12.5 实时生成（远期）
 
@@ -453,7 +453,7 @@ Electron 主进程（Node）
 | S3 | 对白、音效、音乐三轨在 seek 后重新调度，误差小于 1 帧；导出的音视频在 `ffprobe` 里对齐 | 原型 + `OfflineAudioContext` + WebCodecs | 导出改走 FFmpeg 混音 |
 | S4 | 1080p、24fps、10 秒、每个机位一条，三平台导出速度可接受 | WebCodecs + Mediabunny（确认 MPL-2.0 文件级 copyleft 可接受） | 主进程管道给 FFmpeg |
 | S5 | ID 缓冲能正确判出信件正反面和人物角度档 | 读信场景，对比人工标注 | 加射线采样复核 |
-| S6 | 闭源视频模型把白模视频当软参考时能跟住运镜（Seedance `reference_video`、Kling `feature_video`） | 同一个白模视频各调一次，再用隐藏人偶的参考视频调一次对比；没有延长接口的模型测用上一场尾帧做本场首帧的衔接；最低档参数 | 改用首尾帧加文字描述运镜，或本地 VACE 严格控制 |
+| S6 | 闭源视频模型把白模视频当软参考时能跟住运镜 | **已验证（2026-12-11）：成立。** 同一段 8 秒、三个镜头的白模视频，Seedance 2.5 和可灵 4.0 Flash 各生成一次：切镜头的时间和白模差不超过 1 帧，房间布局、走位、机位和运镜都跟住了；只给文字的对照组，这些全由模型自己定。白模的错也会照抄：人偶的手没抓住信，两个模型都生成了信悬空、两手张开的画面。隐藏人偶只留布景和运镜，Seedance 2.5 的镜头照样跟住，手和表情由模型发挥，抓住了信。用上一段的尾帧做首帧接着生成，人、衣服、光线接得上，尾帧里的错也会带过去 | 不需要 |
 | S7 | 原版 `claude -p` 流式模式（会员登录）和 Claude Agent SDK（API key 或经 gateway `/v1/messages`）都能跑通工具调用、审批、流式输出，多个会话并行时能分别插话和停下；路径白名单在 macOS、Linux、原生 Windows 都关得住 | 原型 | 不一致的请求格式交 gateway 补齐；Windows 默认只读 |
 | S8 | gateway 补上 Responses 接口后，`codex app-server` 的审批往返、`turn/steer`、`turn/interrupt`、`workspaceWrite` 全流程可用 | 原型 | Codex 推迟到阶段 1 之后 |
 | S9 | 取消 Agent 时它启动的 Blender、FFmpeg 子进程树被一起清掉 | 原型 | 主进程按进程组自管 |
@@ -472,8 +472,6 @@ Electron 主进程（Node）
 | ForeLens 的开源许可证 | 已定：Apache-2.0。Blender 相关脚本必须 GPL，单独成组件 | 已定 |
 | 模型接入 | 已定：Coding Agent 优先用用户自己的会员账号，没有会员时用 API key 或 gateway；图像、视频、声音生成走 gateway | 已定 |
 | gateway 补 Responses 接口（`/v1/responses`） | 没有 ChatGPT 会员、又想让 Codex 走 gateway 的用户需要它 | gateway 维护方 |
-| gateway 提供文件上传 | 生成任务的素材只收链接，而白模视频、参考图都在用户电脑上：要能用 gateway key 上传，拿到一个有时效的链接 | gateway 维护方 |
 | gateway 支持 Seedance 2.5 Draft 样片 | 先出 480p 样片、确认后按样片出高清；gateway 目录目前没有 `draft` 参数 | gateway 维护方 |
 | gateway 的 Seedance 2.5 延长收参考图 | `seedance-2.5-video-extend` 目前只收视频和提示词；ForeLens 每次延长都要附带完整身份参考 | gateway 维护方 |
-| Agent 产出的展示形式 | 导演等 Agent 交出方案时，除了文字还能用什么形式展示，例如生成一个 HTML 静态页给用户打开看效果 | 另行讨论 |
 | 第 4 节没读的论文 | Video-Coder（arXiv 2611.09894）、VibeVideoAgent（2611.34237）、Coda-DaVinci（2611.26595）只在搜索结果出现过 | 进入阶段 0 前补读 |
