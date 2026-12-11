@@ -85,6 +85,20 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 结论：Three.js 是唯一引擎，预览和导出走同一个渲染器，保证「看到的就是导出的」。Blender 由用户自行安装，ForeLens 以子进程调用，负责 FBX/USD 转 glTF 和骨骼重定向，相关 bpy 脚本单独放进一个 GPL 组件。时间轴不用 theatre.js：它的编辑界面 `@theatre/studio` 是 AGPL-3.0-only，仓库 2024-08-14 后再没推送。时间轴数据模型自己定义，界面层只用 MIT 库。
 
+### 5.1 预制白模
+
+随应用一起发布，Agent 直接选用。每个预制件带真实尺寸、`parts`（正面、背面等语义部件）和挂点（椅子的坐点、杯子的握点、门的转轴），这样动作和可见性分析才能用。
+
+| 内容 | 来源 | 许可证 |
+|---|---|---|
+| 人物 | Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html)，6 个基础体型 | CC0 |
+| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，120 多个 | CC0 |
+| 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
+| 布景、车辆、其他道具和动作 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景、194 个动作和道具 | Apache-2.0，保留 NOTICE |
+| 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
+
+新增来源只收 CC0 或与 Apache-2.0 兼容、允许把原始文件放进开源仓库的素材。
+
 ## 6. 桌面壳
 
 | 维度 | Electron | Tauri 2 |
@@ -159,7 +173,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、匹配到的 asset id 或「缺失」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
 | Annotation | 用户的批注：id、scene id、帧、看法（成片、某台相机、自由视角）、画面位置（屏幕坐标，以及能求出时的实体和部件 id）、文字。派给 Agent 的部分记在对应的 Task 里 |
-| Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、已完成）、进度（第几步、共几步）、结果说明和改动记录、annotation id（来源是批注时） |
+| Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、导演核实中、已派出、已完成、没做成）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
 | GenerationPlan | shot id、中间表示、目标模型、编译后的请求、预计时长 |
 | GenerationTask | plan id、模型、状态、费用、结果 asset id |
 | Render | 类型（白模预览、正式生成）、shot/variant id、文件引用 |
@@ -187,7 +201,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 | Agent | 负责 | 只能写 | 交出 |
 |---|---|---|---|
-| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；审核各 Agent 的产出，裁决冲突 | Agent 名单、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
+| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、ShotVariant、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
 | 编剧 | 故事、结构、人物、对白；每场戏的内容和先后顺序 | Script、Scene 的文字部分和顺序 | 剧本 |
 | 美术 | 全片画风；人物、场景、道具的造型；补齐缺失的参考图（调用图片模型） | World 里的画风和外观定义、ReferenceGroup、生成的 Asset | 画风说明、参考图和造型说明 |
 | 分镜师 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切 | Shot、上画相机 | 上画机位轨 |
@@ -206,7 +220,8 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 ### 9.2 协作方式
 
 - 所有 Agent 共享同一个世界状态和时间轴（项目 JSON），各自只能写自己名下的轨，由 MCP 工具按 Agent 身份检查，跟人工锁定走同一套检查。
-- 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果并把状态改成已完成；导演能看到所有 Task，可以改派或补充。删除进行中的 Task 时先停掉这一轮。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。
+- 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是地点的部件就交给场景 Agent。
+- 导演核实：Agent 做完后，ForeLens 在导演的会话里开一轮，交给它任务原文、项目 JSON 改动前后的差异、批注那一帧（没有批注时取改动涉及的帧）改动前后的截图、`validate` 的结果。导演用 MCP 工具 `review_task` 给出通过，或者退回加原因；退回后 Task 排到那个 Agent 的最前面。退回次数的上限写在配置里，默认 2 次，超过就标成没做成。通过或没做成时，ForeLens 以导演的名义通知用户：应用内通知，窗口不在前台时用 Electron 的系统通知。没有改动项目数据的 Task 不核实。
 - 用户在 Agent 忙时发的消息由 ForeLens 自己排队，这一轮结束后再发给 Agent，所以排队期间可以撤回和删除。「立即发送」插进正在跑的这一轮：Claude Agent SDK 往流式输入里推一条 `priority: "next"` 的用户消息，当前工具调用结束后在同一轮里读到（[官方文档](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md)），第 7.1 节的 `claude -p` 流式模式是否同样支持在 S7 里验证；Codex 用 `turn/steer`，带 `expectedTurnId`（Codex 0.144.4 导出的协议定义）。
 - 导演派指令 → 各实体 Agent 并行产出自己的轨 → `validate` 查穿模、出画、两个实体抢同一个挂点、时间对不上 → 导演把错误发回对应实体 Agent 修。参照 FilmAgent 的 Critique-Correct-Verify 循环。
 - 每个 Agent 的「记忆」存在项目文件里（`agents/<id>/agent.md`：角色说明、设定、外观、声音、到目前为止的状态和已确认的表演或决定），每次调用时读入。演到下一场时，实体从自己记下的结束状态接着演（第 12 节）。
@@ -218,7 +233,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 | 层 | 内容 |
 |---|---|
-| 结构化工具（MCP） | `get_project_state`、`add_agent`、`assign_task`、`create_shot`、`create_shot_variant`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
+| 结构化工具（MCP） | `get_project_state`、`add_agent`、`assign_task`、`review_task`、`create_shot`、`create_shot_variant`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
 | 代码层 | 复杂动作和运镜允许 Agent 写 TS 动作脚本（项目目录 `actions/*.ts`），脚本输出的仍是帧上的关键帧数据，执行后结果写回 JSON；脚本在 Worker 里跑，没有文件和网络权限 |
 | 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如穿模、人物出画、锁定冲突），Agent 据此自查后再交给导演 |
 | 文件监听 | 主进程用 `@parcel/watcher` 监听项目目录，Agent 改了 JSON 或脚本后热重载预览 |
@@ -355,7 +370,7 @@ Electron 主进程（Node）
 |---|---|---|
 | 0 | 第 15 节的 spike | 验证关键假设 |
 | 1 | Electron 壳、首页（项目面板和输入框）、项目创建与目录、Claude Code 接入（Codex 次之）、MCP 服务、文件监听、Agent 名单（导演默认存在，添加、改名、删除）、给 Agent 发消息与排队、任务列表、剧本文档 | 用户输入想法，导演写出剧本、按需添加 Agent |
-| 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、白模人物与 5 个基础动作、道具状态、机位、白模打光（方向、明暗、冷暖）、主屏三种看法、成片小窗与各相机缩略图、时间轴（灯光、对白、音效、音乐分轨）、批注派活、声音同步、全片的镜头思维导图、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注 @ Agent，Agent 改完回复 |
+| 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、预制白模（第 5.1 节）、人物与 5 个基础动作、道具状态、机位、白模打光（方向、明暗、冷暖）、主屏三种看法、成片小窗与各相机缩略图、时间轴（灯光、对白、音效、音乐分轨）、批注派活、导演核实与通知、声音同步、全片的镜头思维导图、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注，Agent 改完、导演核实后通知用户 |
 | 3 | ShotVariant、锁定、局部修改、方案同步比较 | 导演改意见，未改部分不动 |
 | 4 | Asset Analyzer、素材索引、缺失识别、提示词 Agent、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
 | 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、生成结果与中间世界的核对、费用记录 | 正式生成一段并回收结果 |
@@ -368,7 +383,7 @@ Electron 主进程（Node）
 | 编号 | 要验证的假设 | 方法 | 不成立时 |
 |---|---|---|---|
 | S1 | 同一份场景在实时 seek 到第 t 帧和导出第 t 帧时画面一致；4–6 个机位加 3 个蒙皮人物时 seek 流畅 | Electron 里跑 Three.js 原型，逐像素比较，量帧率 | 预览降级（隐藏非焦点机位） |
-| S2 | 白模人物能做齐坐下、拿起物体挂到手骨、拆信、在 3.5 秒转身 15°、走位，Agent 靠工具一次写对的比例够高 | CC0 或 Mixamo 风格 glTF 角色 + 重定向 + 手部 IK | 动作模板库增加、Blender 外部程序承担重定向 |
+| S2 | 白模人物能做齐坐下、拿起物体挂到手骨、拆信、在 3.5 秒转身 15°、走位，Agent 靠工具一次写对的比例够高 | 第 5.1 节的 CC0 人物和动作 + 重定向 + 手部 IK | 动作模板库增加、Blender 外部程序承担重定向 |
 | S3 | 对白、音效、音乐三轨在 seek 后重新调度，误差小于 1 帧；导出的音视频在 `ffprobe` 里对齐 | 原型 + `OfflineAudioContext` + WebCodecs | 导出改走 FFmpeg 混音 |
 | S4 | 1080p、24fps、10 秒、每个机位一条，三平台导出速度可接受 | WebCodecs + Mediabunny（确认 MPL-2.0 文件级 copyleft 可接受） | 主进程管道给 FFmpeg |
 | S5 | ID 缓冲能正确判出信件正反面和人物角度档 | 读信场景，对比人工标注 | 加射线采样复核 |
