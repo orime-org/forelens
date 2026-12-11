@@ -16,7 +16,7 @@
 | 剧本编辑 | BlockNote 0.57（`@blocknote/core`、`@blocknote/react`，MPL-2.0），与 breatic Document Space 同一套；`xl-` 开头的包是 GPL-3.0 或商业授权，不用 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
 | Prompt Compiler | 模型无关的中间表示（带类型和优先级的参考槽位），按每个模型的能力配置裁剪和改写引用写法 | 各模型参考上限从 3 到 50 不等，引用写法各不相同 |
-| 可复用代码 | Blockout（Apache-2.0，同技术栈，底座候选，S12 评估）；Kunpeng Director 的 `core` 与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
+| 可复用代码 | 主程序从头写；搬用 Blockout 的布景、道具、运镜和镜头光学（Apache-2.0，同技术栈）；借鉴 Kunpeng Director 的锁定做法与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
 
 ## 2. 两个主打方向由谁承担
 
@@ -57,10 +57,10 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 | 项目 | 许可证 | 星数 / 最后推送 | 实际做什么 | ForeLens 怎么用 |
 |---|---|---|---|---|
-| [Blockout](https://github.com/wassermanproductions/blockout) | Apache-2.0 | 251 / 2026-08-05 | Electron + React + Three.js + TypeScript 桌面应用；真实镜头光学、按走位点编排、一个场景多个镜头各有相机、194 种人物动作、39 种经典运镜、确定性导出；自带 MCP server，Claude Code 和 Codex 可驱动；「生成器配置」按模型写时长、分辨率、参考方式和提示词模板；导出参考视频、深度图、走位点截图和按模型定制的提示词；项目文件是 JSON | 技术栈与本方案一致、许可证允许复用代码，作为底座候选，第 0 阶段评估（S12） |
+| [Blockout](https://github.com/wassermanproductions/blockout) | Apache-2.0 | 251 / 2026-08-05 | Electron + React + Three.js + TypeScript 桌面应用；真实镜头光学、按走位点编排、一个场景多个镜头各有相机、194 种人物动作、39 种经典运镜、确定性导出；自带 MCP server，Claude Code 和 Codex 可驱动；「生成器配置」按模型写时长、分辨率、参考方式和提示词模板；导出参考视频、深度图、走位点截图和按模型定制的提示词；项目文件是 JSON | S12 已读完代码：不当底座，搬用布景、道具、运镜和镜头光学，理由见第 4.1 节 |
 | [CozyClay](https://github.com/HaD0Yun/CozyClay) | AGPL-3.0 | 1943 / 2026-12-10 | 浏览器应用（React、react-three-fiber、three-mesh-bvh）；Agent 搭场景、编动作并检查脚踩地和手拿住东西；导出把白模人偶隐藏掉、只留机位和走位的参考视频和逐镜头提示词，演示用 Seedance 2.5 | 同类里最活跃；只学做法，尤其「隐藏人偶的参考视频」，放进 S6 对比 |
 | [ATAS](https://github.com/ziplab/ATAS) | MIT | 285 / 2026-11-03 | 研究代码：剧本编译成镜头请求，每个镜头从同一个世界状态投影生成，保证跨镜头一致 | 学它的世界状态编译做法，用于一场接一场 |
-| [Kunpeng Director](https://github.com/pengfeiqiao/kunpeng-director) | MIT | 59 / 2026-07-15 | 白模预演：24fps 关键帧、56 种动作模板、28 种运镜、锁定、撤销、导出 MP4；15 个 MCP 工具（`director_get_state`、`director_apply_camera`、`director_set_lock`、`director_validate` 等） | 复用 `core` 和工具面设计：稳定 ID、整数帧、Agent 必须遵守的人工锁定、校验工具 |
+| [Kunpeng Director](https://github.com/pengfeiqiao/kunpeng-director) | MIT | 59 / 2026-07-15 | 白模预演：24fps 关键帧、56 种动作模板、28 种运镜、锁定、撤销、导出 MP4；15 个 MCP 工具（`director_get_state`、`director_apply_camera`、`director_set_lock`、`director_validate` 等） | 借鉴工具面设计：稳定 ID、整数帧的工具参数、Agent 必须遵守的人工锁定、校验工具。`core` 不搬：同样一个镜头一台相机，存的时间是浮点秒，自带测试 9 项 |
 | [Continuity Studio](https://github.com/momorzq-oss/Continuity-Studio) | Apache-2.0 | 2 / 2026-09-03 | 规划和提示词工具，没有 3D；每个平台一份模型配置（如 `seedance_2_5.json` 写参考上限、首尾帧、`@Image {position}`），每个序列出 `reference_manifest.json` | 复用模型配置和参考清单格式 |
 | [framewright](https://github.com/raydeStar/framewright) | MIT | 11 / 2026-12-09 | .NET 后端的分镜审批台，镜头合约冻结成「生成包」，记录每次生成附带了哪些参考 | 借鉴生成包和审批记录 |
 | [shotblock](https://github.com/shanghaicellcenter/shotblock) | 无许可证 | 6 / 2026-06-11 | 浏览器 3D 站位、真实镜头数学、180° 规则检查、5 机位对话覆盖、正侧背转身渲染 | 只学思路，代码不能用 |
@@ -72,6 +72,30 @@ Prompt Compiler：中间表示 → 具体模型请求
 | [VideoClaw](https://github.com/HITsz-TMG/VideoClaw)（原 FilmAgent） | MIT | 1.9k | 剧本 → 分镜 → 参考图 → 视频 | 阶段划分可参考 |
 
 已核实的项目里，没有一个能按机位推算「这个镜头需要哪些参考素材」，例如信件的正反两面。
+
+### 4.1 为什么不拿 Blockout 当底座
+
+版本 5.1.1（提交 `3f2d056`）的代码质量不差：TypeScript 严格模式、886 项单元测试全过、引擎不依赖界面。不合的是数据结构，都在核心处：
+
+| ForeLens 要的 | Blockout 的做法 |
+|---|---|
+| 每台相机整场都在拍，分镜师在画面里取舍 | 一个 Shot 只有一台在用的相机（`Shot.camera`），其余存在 `cameraBank` 里备用，播放和导出只认前者；涉及镜头和相机的代码分布在 16 个文件里 |
+| 按 Task 撤销某个 Agent 的改动 | 撤销栈存整个项目的 JSON 快照，只能整体退回上一步 |
+| 主进程写数据，按 Agent 身份和锁定检查 | 数据在界面进程的 store 里，控制接口不带身份，没有锁定 |
+| 场与场连成一条线，下一场从上一场的结束状态开始 | Scene 之间没有关系 |
+| 灯光随时间变化 | 一场一个静态的灯光预设 |
+| 对白、音效、音乐分轨 | 没有声音 |
+| 手里拿信，分得出正面、侧面、背面 | 人物由胶囊体拼成，没有手和脸，部件没有名字 |
+
+能搬的是和界面无关的部分，已在一个独立页面里验证过布景、人物、动作数据和焦距换算可以脱离 Blockout 使用，四台相机同时渲染正常：
+
+| 搬什么 | 文件 |
+|---|---|
+| 布景、道具、家具 | `src/renderer/viewport/builders.ts`、`src/engine/assets.ts` |
+| 运镜 | `src/engine/camera-moves.ts` |
+| 镜头光学（画幅、焦距换算、景别） | `src/engine/camera.ts` |
+
+194 个动作是它自己那种人物的关节角度，用到 Quaternius 的骨架上要换算，还没验证。搬来的文件保留版权头，NOTICE 随应用发布，文档和「关于」页写明作者（Apache-2.0 第 4 条和它的 NOTICE）。
 
 ## 5. 三维执行环境
 
@@ -93,8 +117,8 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html)，6 个基础体型 | CC0 |
-| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，120 多个 | CC0 |
+| 人物 | 下面动作包自带的中性人偶。它和 Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) 是同一套骨架，后者免费版有男、女各一个体型，没穿衣服，要先加上衣服才能导出参考视频 | CC0 |
+| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，免费版 43 个，有走路、坐下、从桌上拿东西等；读信、难过这类没有的动作，在这些动作上叠加骨骼旋转和手的位置 | CC0 |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
 | 布景、车辆、其他道具和动作 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景、194 个动作和道具 | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
@@ -413,7 +437,7 @@ Electron 主进程（Node）
 | S9 | 取消 Agent 时它启动的 Blender、FFmpeg 子进程树被一起清掉 | 原型 | 主进程按进程组自管 |
 | S10 | 在 TB 级素材目录旁监听项目里的脚本目录，不占满 CPU 或 inotify | `@parcel/watcher` 实测 | 只监听项目目录，素材按需建索引 |
 | S11 | 实体 Agent 分工后，动作冲突能靠 `validate` 加导演裁决在 2–3 轮内收敛；比单个导演 Agent 包办时动作和提示词更准 | 读信场景加一个双人对话场景，同一指令分别用「单 Agent」和「导演 + 实体 Agent」各跑一遍，比对结果和调用次数 | 只保留角色 Agent，道具改由导演直接维护 |
-| S12 | Blockout 的代码质量和数据结构能撑起实体 Agent、Asset Analyzer 和一场接一场；用它当底座比从头写更快到达阶段 2 | 通读代码，按阶段 1、2 的内容逐项对照 | 从头写，复用 Kunpeng 的 core |
+| S12 | Blockout 的代码质量和数据结构能撑起实体 Agent、Asset Analyzer 和一场接一场 | 通读代码，按阶段 1、2 的内容逐项对照 | 已完成：不当底座，主程序从头写，搬用布景、道具、运镜和镜头光学（第 4.1 节） |
 | S13 | 3D 白模视频加 2D 画风参考图，视频模型能生成 2D 动画画面，走位和运镜跟住白模，画面不带白模的立体质感 | 读信场景的同一段白模视频，配 2D 画风参考图和提示词调 Seedance 2.5，最低档参数 | 由美术先把关键帧画成 2D 画面，当首尾帧参考 |
 | S14 | 提示词写明不要音乐后，视频模型生成的视频里只有对白、音效和环境音 | 读信场景调 Seedance 2.5，最低档参数，听生成结果 | 关掉模型的声音输出，对白、音效单独生成后混入 |
 | S15 | 提示词加打光参考图能让视频模型按灯光轨打光，同一场切镜头不跳光；白模视频里带上打光时效果更好 | 读信场景的同一段，分别用「平光白模」和「打光白模」加同一份提示词、打光参考图调 Seedance 2.5，最低档参数 | 白模一律平光，打光只靠参考图和提示词 |
