@@ -144,14 +144,14 @@ Prompt Compiler：中间表示 → 具体模型请求
 - ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。首次设置时用 `claude auth status` 看有没有登录，没登录就引导用户在终端里登录。
 - 没有会员的用户：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
 - 审批、工作目录、MCP 用命令行参数和项目配置传入（审批走 `--permission-prompt-tool` 或 PermissionRequest hook）；每个 Agent 一个独立会话（第 9.2 节），在 S7 里验证。
-- 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在审批环节做路径白名单（可读项目目录和用户授权的素材目录，可写只有 `actions/`），并配 Read 和 Edit 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
+- 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在审批环节做路径白名单（可读项目目录和用户授权的素材目录，可写只有 `actions/` 和 `pages/`），并配 Read 和 Edit 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
 
 ### 7.2 Codex
 
 - 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`turn/start`、`turn/interrupt`；服务端发 `item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 由我们回 accept / decline。
 - 会员账号：按 OpenAI 的 Sign in with ChatGPT 接入（开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，[文档](https://developers.openai.com/siwc/token-sharing-open-source)）。ForeLens 完成登录，把 access token 作为 `ACCESS_TOKEN` 传给 `codex app-server`，provider 设为 Responses 接口（[app-server 接法](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)）；token 续期由 ForeLens 负责，续期后重启 app-server 并用 `thread/resume` 接上。预览期限制：只能用 Responses API，部分字段和托管工具不支持（[限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)）。
 - 没有会员的用户：用自己的 OpenAI API key，或在 Codex 配置里加自定义 provider 指向我们的 gateway。新版 Codex 的自定义 provider 只支持 `wire_api = "responses"`（[openai/codex#7782](https://github.com/openai/codex/discussions/7782)），gateway 补上 `/v1/responses` 之后这条路才通（第 16 节）。
-- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/`（第 8.1 节）。
+- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/` 和 `pages/`（第 8.1 节）。
 
 ### 7.3 使用条款
 
@@ -182,7 +182,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 ### 8.1 原则
 
 - 唯一真相源是项目目录里的 JSON 文件，由 zod schema 定义并校验，每个实体有稳定 ID。
-- 项目 JSON 只由 ForeLens 主进程写。Agent 一律通过 MCP 工具改，按 Agent 身份检查、锁定检查和撤销都在这里做。Agent 能直接写的只有 `actions/` 这类脚本目录，主进程按 Task 留下脚本改之前的版本。
+- 项目 JSON 只由 ForeLens 主进程写。Agent 一律通过 MCP 工具改，按 Agent 身份检查、锁定检查和撤销都在这里做。Agent 能直接写的只有 `actions/`（脚本）和 `pages/`（页面），主进程按 Task 留下改之前的版本。
 - 时间统一用整数帧加项目帧率（参照 Kunpeng 的 24fps 整数帧、OTIO 的 `RationalTime`），不用浮点秒。
 - 人物时间表和相机时间表分开，共用一条时间轴（参照 CodeV）。
 - 一场戏（Scene）是预演和生成的单位；场与场按顺序连成一条线，延长就是接下一场，产品定义见 [../product/features.md](../product/features.md) 第 2 节。下一场的起始状态取自上一场的结束状态。
@@ -210,7 +210,8 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、内容说明和归属（资产 Agent 看内容写的，可以为空）、派生自哪个 asset 和提示词 |
 | AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、用到的 asset id 和用法（直接用、当参考），没有合适的标「待生成」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
-| Annotation | 用户的批注：id、scene id、帧、看法（分镜师切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、画面位置（屏幕坐标，以及能求出时的实体和部件 id）、文字。派给 Agent 的部分记在对应的 Task 里 |
+| Annotation | 用户的批注：id、批在什么上（画面、图片、剧本或文档、时间轴的一段、页面）、位置、文字。位置按批在什么上各记各的：画面是 scene id、帧、看法（分镜师切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、屏幕坐标，以及能求出时的实体和部件 id；图片是 asset id 和图上坐标；剧本和文档是选中的文字和它在文档里的位置；时间轴是轨和那一段；页面是 Page id、点到的元素和它的文字。派给 Agent 的部分记在对应的 Task 里 |
+| Page | Agent 做给用户看的一页：id、标题、哪个 Agent 做的、文件（`pages/<id>/index.html`） |
 | Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、导演核实中、已派出、已完成、没做成、已撤销）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
 | GenerationPlan | scene id（音乐是 project id）、中间表示、目标模型、编译后的请求、预计时长 |
 | GenerationTask | plan id、模型、状态、费用、结果 asset id、生成时的输入指纹（本场预演的内容哈希、画风、用到的参考图、上一场的 scene id 和它用的 GenerationTask id） |
@@ -227,6 +228,7 @@ ForeLens/                 首次设置里选的位置
     ├── project.json
     ├── skills/           只给这部片用的 skill
     ├── assets/
+    ├── pages/            Agent 做给用户看的页面
     ├── …                 其余按 requirements.md 第 5 节
     └── agents/
         └── <id>/
@@ -295,7 +297,8 @@ ForeLens/                 首次设置里选的位置
 | 结构化工具（MCP） | `get_project_state`、`add_agent`、`assign_task`、`review_task`、`set_scenes`（加场、删场、调顺序，只有导演能用）、`undo_task`、`create_shot`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
 | 代码层 | 复杂动作和运镜允许 Agent 写 TS 动作脚本（项目目录 `actions/*.ts`），脚本输出的仍是帧上的关键帧数据，执行后由主进程把结果写回 JSON；脚本在 Worker 里跑，没有文件和网络权限 |
 | 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如穿模、人物出画、锁定冲突），Agent 据此自查后再交给导演 |
-| 文件监听 | 主进程用 `@parcel/watcher` 监听 `actions/`，脚本改了就重新运行并刷新预览 |
+| 文件监听 | 主进程用 `@parcel/watcher` 监听 `actions/` 和 `pages/`：脚本改了就重新运行并刷新预览，正在看的页面改了就刷新 |
+| 页面 | Agent 把页面写进 `pages/<id>/`，用 MCP 工具 `show_page` 登记，任务做完后用户在主屏看到。页面放在沙箱 iframe 里（不给 `allow-scripts`，页面里的脚本不运行），由自定义协议提供，CSP 只允许页面自带的样式和图片；批注由外层界面求出点到的元素 |
 
 ## 10. Asset Analyzer
 
