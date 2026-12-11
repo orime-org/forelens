@@ -63,7 +63,7 @@ ForeLens 同时支持 MCP Client 和 MCP Server。
 
 **MCP Server：** 把 ForeLens 的核心能力暴露给外部 Claude Code、Codex 等 Agent。建议的工具接口（具体命名及参数由工程设计）：
 
-`create_project`、`get_project_state`、`create_scene`、`add_character`、`add_prop`、`set_object_transform`、`set_character_pose`、`create_action`、`create_camera`、`set_camera_motion`、`create_shot`、`add_audio_event`、`update_timeline`、`preview_shot`、`render_proxy_video`、`analyze_asset_requirements`、`compile_image_prompts`、`compile_video_inputs`、`compile_audio_inputs`、`generate_asset`、`generate_video`、`extend_video`、`create_branch`、`select_branch`、`export_timeline`
+`create_project`、`get_project_state`、`create_scene`、`add_character`、`add_prop`、`set_object_transform`、`set_character_pose`、`create_action`、`create_camera`、`set_camera_motion`、`create_shot`、`add_audio_event`、`update_timeline`、`preview_shot`、`render_proxy_video`、`analyze_asset_requirements`、`compile_image_prompts`、`compile_video_inputs`、`compile_audio_inputs`、`generate_asset`、`generate_video`、`extend_video`、`export_timeline`
 
 ## 5. 项目数据结构
 
