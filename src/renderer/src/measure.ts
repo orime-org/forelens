@@ -1,0 +1,84 @@
+// Spike S1 measurement page, opened only by the end-to-end tests (e2e/s1.spec.ts). It drives the same renderer
+// factories, view painter and world builder as the app, so a mismatch here is a mismatch the user would see.
+import './zod-config.js'
+import { cameraAt } from '../../shared/edit-version.js'
+import { evaluateFrame } from '../../shared/evaluate.js'
+import { bridge } from './bridge.js'
+import { paintView } from './engine/paint.js'
+import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
+import { applyFrame } from './engine/scene-graph.js'
+import { buildWorld } from './engine/world.js'
+
+export interface S1Result {
+  frame: number
+  camera: string
+  differingPixels: number
+  firstDifference: { x: number; y: number } | null
+  matricesEqual: boolean
+}
+
+function read(gl: WebGLRenderingContext | WebGL2RenderingContext, width: number, height: number): Uint8Array {
+  const pixels = new Uint8Array(width * height * 4)
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  return pixels
+}
+
+async function s1(targets: number[], scrubsPerTarget: number, seed: number): Promise<S1Result[]> {
+  const bundle = await bridge.getScene()
+  const { width, height, scene, cut } = bundle
+  const length = scene.lengthFrames
+  const aspect = width / height
+  let state = seed >>> 0
+  const random = (): number => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state % length
+  }
+
+  const previewCanvas = document.createElement('canvas')
+  const preview = createPreviewRenderer(previewCanvas)
+  preview.setPixelRatio(1)
+  preview.setSize(width, height, false)
+  const previewWorld = buildWorld(bundle)
+  const showPreview = (frame: number): void => {
+    applyFrame(previewWorld.graph, evaluateFrame(scene, frame))
+    paintView(preview, previewWorld.scene, previewWorld.cameras[cameraAt(cut, length, frame)]!, { x: 0, y: 0, width, height }, height, aspect)
+  }
+
+  const exportCanvas = document.createElement('canvas')
+  const exporter = createExportRenderer(exportCanvas, width, height)
+  const exportWorld = buildWorld(bundle)
+  const exported = new Map<number, Uint8Array>()
+  const wanted = new Set(targets)
+  for (let t = 0; t <= Math.max(...targets); t++) {
+    applyFrame(exportWorld.graph, evaluateFrame(scene, t))
+    exporter.render(exportWorld.scene, exportWorld.cameras[cameraAt(cut, length, t)]!)
+    if (wanted.has(t)) exported.set(t, read(exporter.getContext(), width, height))
+  }
+
+  const results: S1Result[] = []
+  for (const t of targets) {
+    for (let k = 0; k < scrubsPerTarget; k++) showPreview(random())
+    showPreview(t)
+    const a = read(preview.getContext(), width, height)
+    const b = exported.get(t)!
+    let differing = 0
+    let first: S1Result['firstDifference'] = null
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) {
+        differing++
+        first ??= { x: (i / 4) % width, y: height - 1 - Math.floor(i / 4 / width) }
+      }
+    }
+    const camera = cameraAt(cut, length, t)
+    const pc = previewWorld.cameras[camera]!
+    const ec = exportWorld.cameras[camera]!
+    const matricesEqual =
+      pc.projectionMatrix.equals(ec.projectionMatrix) && pc.matrixWorldInverse.equals(ec.matrixWorldInverse)
+    results.push({ frame: t, camera, differingPixels: differing, firstDifference: first, matricesEqual })
+  }
+  preview.dispose()
+  exporter.dispose()
+  return results
+}
+
+;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1 }
