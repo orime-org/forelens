@@ -12,5 +12,9 @@
   "settings.appearance": "Appearance",
   "theme.system": "Match system",
   "theme.light": "Light",
-  "theme.dark": "Dark"
+  "theme.dark": "Dark",
+  "settings.about": "About",
+  "about.credits": "Includes code from Blockout by {author} ({site}), licensed under the Apache License 2.0.",
+  "viewer.cut": "Cut",
+  "timeline.frame": "Frame {frame}"
 }

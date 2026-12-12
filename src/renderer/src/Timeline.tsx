@@ -1,0 +1,82 @@
+import { useRef, type JSX, type PointerEvent } from 'react'
+import { frameAtPointer, timelineRows } from '../../shared/timeline.js'
+import type { Sample } from '../../shared/samples/reading.js'
+import type { Translate } from './i18n.js'
+
+interface Props {
+  sample: Sample
+  frame: number
+  playing: boolean
+  onFrame(frame: number): void
+  onTogglePlay(): void
+  t: Translate
+  formatSeconds(seconds: number): string
+}
+
+const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', 'prop-state': 'track-prop' } as const
+
+export function Timeline({ sample, frame, playing, onFrame, onTogglePlay, t, formatSeconds }: Props): JSX.Element {
+  const lanes = useRef<HTMLDivElement>(null)
+  const length = sample.scene.lengthFrames
+  const pct = (f: number): string => `${(f / length) * 100}%`
+  const seek = (e: PointerEvent<HTMLDivElement>): void => {
+    const box = lanes.current!.getBoundingClientRect()
+    onFrame(frameAtPointer(e.clientX - box.left, box.width, length))
+  }
+  const seconds = Math.floor(length / sample.fps)
+  return (
+    <div className="timeline">
+      <div className="controls">
+        <button className="play-button" data-testid="play" onClick={onTogglePlay}>
+          {playing ? `❚❚ ${t('timeline.pause')}` : `▶ ${t('timeline.play')}`}
+        </button>
+        <span className="timecode" data-testid="time">
+          {t('timeline.time', { current: formatSeconds(frame / sample.fps), total: formatSeconds(length / sample.fps) })}
+        </span>
+        <span className="hint">{t('timeline.frame', { frame })}</span>
+      </div>
+      <div className="tracks">
+        <div className="names">
+          <div className="row ruler" />
+          {timelineRows(sample.scene, sample.cut).map((row) => (
+            <div className="row name" key={row.entityId ?? 'cut'}>
+              {row.kind === 'cut' ? t('timeline.cut') : row.entityId}
+            </div>
+          ))}
+        </div>
+        <div
+          className="lanes"
+          ref={lanes}
+          data-testid="timeline-lanes"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            seek(e)
+          }}
+          onPointerMove={(e) => e.buttons === 1 && seek(e)}
+        >
+          <div className="row ruler">
+            {Array.from({ length: seconds + 1 }, (_, s) => (
+              <span key={s} style={{ left: pct(s * sample.fps) }}>
+                {s}
+              </span>
+            ))}
+          </div>
+          {timelineRows(sample.scene, sample.cut).map((row) => (
+            <div className="row" key={row.entityId ?? 'cut'}>
+              {row.blocks.map((b) => (
+                <div
+                  key={`${b.label}-${b.startFrame}`}
+                  className={`timeline-block ${TRACK_CLASS[row.kind]}`}
+                  style={{ left: pct(b.startFrame), width: `calc(${pct(b.endFrame - b.startFrame)} - var(--spacing-2xs))` }}
+                >
+                  {b.label}
+                </div>
+              ))}
+            </div>
+          ))}
+          <div className="playhead" style={{ left: pct(frame) }} />
+        </div>
+      </div>
+    </div>
+  )
+}

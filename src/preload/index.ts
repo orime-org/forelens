@@ -1,3 +1,7 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 
-contextBridge.exposeInMainWorld('forelens', { version: 1 })
+contextBridge.exposeInMainWorld('forelens', {
+  version: 1,
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (settings: unknown) => ipcRenderer.invoke('settings:set', settings),
+})

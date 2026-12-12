@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
+import { loadSettings, saveSettings, type Settings } from './settings.js'
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -18,5 +19,16 @@ function createWindow(): void {
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
 
-void app.whenReady().then(createWindow)
+void app.whenReady().then(() => {
+  const dir = app.getPath('userData')
+  nativeTheme.themeSource = loadSettings(dir).theme
+  ipcMain.handle('settings:get', (): Settings => loadSettings(dir))
+  ipcMain.handle('settings:set', (_event, next: unknown): Settings => {
+    saveSettings(dir, next as Settings)
+    const saved = loadSettings(dir)
+    nativeTheme.themeSource = saved.theme
+    return saved
+  })
+  createWindow()
+})
 app.on('window-all-closed', () => app.quit())

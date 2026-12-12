@@ -1,14 +1,83 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
-test('opens the main window with a 3D viewport and the preload bridge', async () => {
-  const app = await electron.launch({ args: ['.'] })
-  const errors: string[] = []
+async function launch(userData = mkdtempSync(join(tmpdir(), 'forelens-e2e-'))): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
+  const app = await electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${userData}`], colorScheme: null })
   const win = await app.firstWindow()
+  const errors: string[] = []
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   win.on('pageerror', (e) => errors.push(e.message))
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  return { app, win, userData, errors }
+}
+
+test('opens the main screen with the viewer, every camera and the cut on air', async () => {
+  const { app, win, errors } = await launch()
   await expect(win).toHaveTitle('ForeLens')
-  await expect(win.getByTestId('viewport')).toBeVisible()
-  expect(await win.evaluate(() => (window as unknown as { forelens?: { version: number } }).forelens?.version)).toBe(1)
+  for (const id of ['cam-a', 'cam-b', 'cam-c']) await expect(win.getByTestId(`thumb-${id}`)).toBeVisible()
+  await expect(win.getByTestId('thumb-cam-a')).toHaveClass(/live/)
+  await expect(win.getByTestId('time')).toHaveText('0.0 / 10.0 s')
+  expect(await win.evaluate(() => (window as unknown as { forelens: { version: number } }).forelens.version)).toBe(1)
   expect(errors).toEqual([])
+  await app.close()
+})
+
+test('scrubbing the timeline moves the picture, the time and the camera on air', async () => {
+  const { app, win } = await launch()
+  const before = await win.getByTestId('viewer').screenshot()
+  const lanes = win.getByTestId('timeline-lanes')
+  const box = (await lanes.boundingBox())!
+  await win.mouse.click(box.x + box.width * 0.5 + 1, box.y + box.height - 4)
+  await expect(win.getByTestId('time')).toHaveText('5.0 / 10.0 s')
+  await expect(win.getByText('Frame 120')).toBeVisible()
+  await expect(win.getByTestId('thumb-cam-b')).toHaveClass(/live/)
+  const after = await win.getByTestId('viewer').screenshot()
+  expect(after.equals(before)).toBe(false)
+  await app.close()
+})
+
+test('play advances the frame and pause stops it', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('play').click()
+  await expect(win.getByTestId('play')).toHaveText(/Pause/)
+  await expect(win.getByTestId('time')).not.toHaveText('0.0 / 10.0 s', { timeout: 3000 })
+  await win.getByTestId('play').click()
+  const stopped = await win.getByTestId('time').textContent()
+  await win.waitForTimeout(400)
+  await expect(win.getByTestId('time')).toHaveText(stopped!)
+  await app.close()
+})
+
+test('the chosen language applies at once and survives a restart', async () => {
+  const first = await launch()
+  await first.win.getByTestId('settings').click()
+  await first.win.getByTestId('language-select').selectOption('zh-CN')
+  await expect(first.win.getByTestId('play')).toHaveText('▶ 播放')
+  await first.app.close()
+  const second = await launch(first.userData)
+  await expect(second.win.getByTestId('play')).toHaveText('▶ 播放')
+  await second.app.close()
+})
+
+test('the theme setting switches the interface colours and leaves the viewport black', async () => {
+  const { app, win } = await launch()
+  const background = (): Promise<string> => win.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const insideViewer = async (): Promise<Buffer> => {
+    const b = (await win.getByTestId('viewer').boundingBox())!
+    return win.screenshot({ clip: { x: b.x + 4, y: b.y + 30, width: b.width - 8, height: b.height - 34 } })
+  }
+  const pick = async (theme: string, bg: string): Promise<Buffer> => {
+    await win.getByTestId('settings').click()
+    await win.getByTestId('theme-select').selectOption(theme)
+    await expect.poll(background).toBe(bg)
+    await win.getByTestId('settings').click()
+    await expect(win.getByTestId('settings-panel')).toBeHidden()
+    return insideViewer()
+  }
+  const dark = await pick('dark', 'rgb(17, 19, 23)')
+  const light = await pick('light', 'rgb(244, 245, 247)')
+  expect(light.equals(dark)).toBe(true)
   await app.close()
 })

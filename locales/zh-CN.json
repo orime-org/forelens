@@ -12,5 +12,9 @@
   "settings.appearance": "外观",
   "theme.system": "跟随系统",
   "theme.light": "浅色",
-  "theme.dark": "深色"
+  "theme.dark": "深色",
+  "settings.about": "关于",
+  "about.credits": "包含 {author}（{site}）的 Blockout 代码，按 Apache License 2.0 授权。",
+  "viewer.cut": "剪辑",
+  "timeline.frame": "第 {frame} 帧"
 }
