@@ -6,12 +6,16 @@ import { _electron as electron, expect, type ElectronApplication, type Page } fr
 export const REPORT_DIR = 'test-results/spikes'
 
 // Starts the built app with its own user data folder. Pass `ready: false` when the main screen is not expected.
-export async function launch(options: { userData?: string; lang?: string; ready?: boolean } = {}): Promise<{ app: ElectronApplication; win: Page; userData: string }> {
+// Console errors and page errors are collected in `errors`.
+export async function launch(options: { userData?: string; lang?: string; ready?: boolean } = {}): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
   const userData = options.userData ?? mkdtempSync(join(tmpdir(), 'forelens-'))
   const app = await electron.launch({ args: ['.', `--lang=${options.lang ?? 'en-US'}`, `--user-data-dir=${userData}`], colorScheme: null })
   const win = await app.firstWindow()
+  const errors: string[] = []
+  win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  win.on('pageerror', (e) => errors.push(e.message))
   if (options.ready !== false) await expect(win.getByTestId('viewer')).toBeVisible()
-  return { app, win, userData }
+  return { app, win, userData, errors }
 }
 
 export function report(name: string, data: unknown): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadSoundBuffers } from '../sound.js'
+import { audioClockFrame, loadSoundBuffers } from '../sound.js'
 
 describe('loadSoundBuffers', () => {
   it('keeps the clips that load and names the ones that do not', async () => {
@@ -14,5 +14,22 @@ describe('loadSoundBuffers', () => {
     ], read)
     expect(Object.keys(result.buffers)).toEqual(['a'])
     expect(result.missing).toEqual(['b'])
+  })
+})
+
+describe('audioClockFrame', () => {
+  const ctx = (currentTime: number, outputLatency: number): AudioContext => ({ currentTime, outputLatency }) as AudioContext
+
+  it('holds the start frame until the first sound reaches the speakers', () => {
+    expect(audioClockFrame(ctx(10.02, 0.03), 10, 48, 24, 240)).toEqual({ frame: 48, ended: false })
+  })
+
+  it('shows the frame whose sound is being heard now', () => {
+    // 0.5 s heard after start = 12 frames at 24 fps.
+    expect(audioClockFrame(ctx(10.53, 0.03), 10, 48, 24, 240)).toEqual({ frame: 60, ended: false })
+  })
+
+  it('ends at the last frame', () => {
+    expect(audioClockFrame(ctx(30, 0.03), 10, 48, 24, 240)).toEqual({ frame: 239, ended: true })
   })
 })

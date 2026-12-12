@@ -3,11 +3,13 @@
 import './zod-config.js'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
+import { exportPlan } from '../../shared/export-plan.js'
 import { angleBin, countColors, visibleFace, type AngleBin } from '../../shared/id-analysis.js'
 import { bridge } from './bridge.js'
 import { paintView } from './engine/paint.js'
 import { createExportRenderer, createIdRenderer, createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
+import { renderExportFrame } from './engine/export-video.js'
 import { paintIds, tintFaces } from './engine/id-buffer.js'
 import { loadSoundBuffers, startSounds } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
@@ -52,9 +54,9 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
   const exportWorld = buildWorld(bundle)
   const exported = new Map<number, Uint8Array>()
   const wanted = new Set(targets)
+  const plan = exportPlan(bundle, { kind: 'cut' })
   for (let t = 0; t <= Math.max(...targets); t++) {
-    applyFrame(exportWorld.graph, evaluateFrame(scene, t))
-    exporter.render(exportWorld.scene, exportWorld.cameras[cameraAt(cut, length, t)]!)
+    renderExportFrame(exportWorld, exporter, bundle, plan, t)
     if (wanted.has(t)) exported.set(t, read(exporter.getContext(), width, height))
   }
 

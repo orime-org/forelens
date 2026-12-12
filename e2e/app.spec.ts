@@ -1,18 +1,10 @@
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { execFileSync } from 'node:child_process'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { readingSample } from '../src/shared/samples/reading.js'
+import { launch } from './launch.js'
+import { expect, test } from '@playwright/test'
 
-async function launch(userData = mkdtempSync(join(tmpdir(), 'forelens-e2e-'))): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
-  const app = await electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${userData}`], colorScheme: null })
-  const win = await app.firstWindow()
-  const errors: string[] = []
-  win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  win.on('pageerror', (e) => errors.push(e.message))
-  await expect(win.getByTestId('viewer')).toBeVisible()
-  return { app, win, userData, errors }
-}
 
 test('opens the main screen with the viewer, every camera and the cut on air', async () => {
   const { app, win, errors } = await launch()
@@ -58,7 +50,7 @@ test('the chosen language applies at once and survives a restart', async () => {
   await first.win.getByTestId('language-select').selectOption('zh-CN')
   await expect(first.win.getByTestId('play')).toHaveText('▶ 播放')
   await first.app.close()
-  const second = await launch(first.userData)
+  const second = await launch({ userData: first.userData })
   await expect(second.win.getByTestId('play')).toHaveText('▶ 播放')
   await second.app.close()
 })
@@ -93,7 +85,7 @@ test('the scene is read from the project folder on every launch', async () => {
   const scene = JSON.parse(readFileSync(file, 'utf8')) as { editVersions: { shots: { cameraId: string }[] }[] }
   scene.editVersions[0]!.shots[0]!.cameraId = 'cam-b'
   writeFileSync(file, JSON.stringify(scene))
-  const second = await launch(first.userData)
+  const second = await launch({ userData: first.userData })
   await expect(second.win.getByTestId('thumb-cam-b')).toHaveClass(/live/)
   await second.app.close()
 })
@@ -105,8 +97,7 @@ test('a damaged scene file shows what is wrong', async () => {
   const scene = JSON.parse(readFileSync(file, 'utf8')) as { lengthFrames: number }
   scene.lengthFrames = -1
   writeFileSync(file, JSON.stringify(scene))
-  const app = await electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${first.userData}`], colorScheme: null })
-  const win = await app.firstWindow()
+  const { app, win } = await launch({ userData: first.userData, ready: false })
   await expect(win.getByTestId('load-error')).toContainText('This scene could not be opened.')
   await expect(win.getByTestId('load-error')).toContainText('lengthFrames')
   await app.close()
@@ -132,3 +123,31 @@ for (const [label, button] of [['white-model video', 'export-cut'], ['one camera
     await app.close()
   })
 }
+
+test('a scrub repaints the stage once', async () => {
+  const { app, win } = await launch()
+  const box = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.evaluate(() => performance.clearMarks('forelens-draw'))
+  await win.mouse.click(box.x + box.width * 0.3, box.y + 8)
+  await win.waitForTimeout(300)
+  expect(await win.evaluate(() => performance.getEntriesByName('forelens-draw').length)).toBe(1)
+  await app.close()
+})
+
+test('the white-model video cuts where the final edit version cuts', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('export').click()
+  await win.getByTestId('export-cut').click()
+  const result = win.getByTestId('export-result')
+  await expect(result).toContainText('Saved', { timeout: 120_000 })
+  const file = (await result.getAttribute('title'))!
+  // ffmpeg's scene-change score for every frame; the cuts are the frames with the highest scores.
+  const log = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-vf', 'scdet=threshold=0,metadata=print', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
+  const scores = [...log.matchAll(/frame:(\d+)[^\n]*\n[^\n]*lavfi\.scd\.mafd=[\d.]+\n[^\n]*lavfi\.scd\.score=([\d.]+)/g)].map((m) => ({ frame: Number(m[1]), score: Number(m[2]) }))
+  const expected = readingSample().cut.shots.slice(1).map((s) => s.startFrame)
+  const cuts = [...scores].sort((a, b) => b.score - a.score).slice(0, expected.length).map((s) => s.frame).sort((a, b) => a - b)
+  expect(scores.length).toBeGreaterThan(200)
+  cuts.forEach((c, i) => expect(Math.abs(c - expected[i]!), `cut ${i}`).toBeLessThanOrEqual(1))
+  await app.close()
+})
+

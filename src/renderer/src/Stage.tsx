@@ -67,12 +67,15 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
     return () => r.dispose()
   }, [])
 
+  // One observer for the life of the stage; it always calls the latest draw.
+  const latestDraw = useRef(draw)
+  latestDraw.current = draw
   useEffect(() => {
-    draw()
-    const observer = new ResizeObserver(draw)
+    const observer = new ResizeObserver(() => latestDraw.current())
     if (host.current) observer.observe(host.current)
     return () => observer.disconnect()
-  }, [draw])
+  }, [])
+  useEffect(() => draw(), [draw])
 
   const focal = sample.cameras.find((c) => c.id === viewerCamera)?.focalLength
   return (
