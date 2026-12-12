@@ -1,12 +1,9 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
+import type { Shape, Shapes } from '../../../shared/prefab.js'
 
-export interface Shape {
-  size: Vec3
-  attachPoints: Record<string, Vec3>
-}
-export type Shapes = Record<string, Shape>
+export type { Shape, Shapes }
 
 export interface SceneGraph {
   root: THREE.Group
