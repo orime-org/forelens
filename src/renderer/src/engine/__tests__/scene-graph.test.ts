@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
 import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
+import { readingSample } from '../../../../shared/samples/reading.js'
 import { applyFrame, buildSceneGraph, type Shapes } from '../scene-graph.js'
 
 const readingShapes: Shapes = {
@@ -167,5 +168,28 @@ describe('white-model room', () => {
     const ceiling = g.root.getObjectByName('ceiling')!
     expect(ceiling).toBeDefined()
     expect(ceiling.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(2.8, 6)
+  })
+
+  it('seats Lin on the chair in the reading sample: centred on the seat point, seated height above the seat', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    const frame = 96
+    applyFrame(g, evaluateFrame(sample.scene, frame))
+    g.root.updateMatrixWorld(true)
+    const seat = g.nodes.chair!.getObjectByName('point:seat')!
+    const lin = worldPosition(g.nodes.lin!)
+    const seatAt = worldPosition(seat)
+    expect([lin[0], lin[2]]).toEqual([seatAt[0], seatAt[2]])
+    const visibleTop = (o: THREE.Object3D): number => {
+      const box = new THREE.Box3()
+      o.traverseVisible((m) => {
+        if (m instanceof THREE.Mesh) box.expandByObject(m)
+      })
+      return box.max.y
+    }
+    const chairTop = visibleTop(g.nodes.chair!)
+    expect(chairTop).toBeCloseTo(seatAt[1]!, 2)
+    expect(visibleTop(g.nodes.lin!) - chairTop).toBeCloseTo(sample.shapes.lin!.clipHeights!.sit! - seatAt[1]!, 2)
+    expect(visibleTop(g.nodes.lin!) - chairTop).toBeGreaterThan(0.6)
   })
 })

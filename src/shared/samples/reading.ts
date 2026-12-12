@@ -97,7 +97,7 @@ export function readingSample(): Sample {
       mei: { size: [0.42, 1.6, 0.28], attachPoints: hands },
       tao: { size: [0.5, 1.8, 0.32], attachPoints: hands },
       letter: { size: [0.21, 0.01, 0.15], attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] } },
-      chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
+      chair: { size: [0.5, 0.45, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
       table: { size: [1.2, 0.75, 0.7], attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
       lamp: { size: [0.2, 0.45, 0.2], attachPoints: {} },
       // An open door is drawn swung back against the wall.
