@@ -1,0 +1,106 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { evaluateFrame } from '../../../../shared/evaluate.js'
+import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
+import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
+import { applyFrame, buildSceneGraph, type Shapes } from '../scene-graph.js'
+
+const readingShapes: Shapes = {
+  lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: [-0.25, 0.9, 0.2], hand_r: [0.25, 0.9, 0.2] } },
+  letter: { size: [0.21, 0.01, 0.15], attachPoints: {} },
+  chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: [0, 0.45, 0] } },
+}
+const cosmeticsShapes: Shapes = {
+  model: { size: [0.45, 1.7, 0.3], attachPoints: { hand_l: [-0.25, 0.9, 0.2], hand_r: [0.25, 0.9, 0.2] } },
+  bottle: { size: [0.06, 0.18, 0.06], attachPoints: { cap: [0, 0.18, 0] } },
+  turntable: { size: [0.4, 0.05, 0.4], attachPoints: { top: [0.1, 0.05, 0] } },
+}
+
+function build(scene: SceneData, ops: Operation[]): SceneData {
+  return ops.reduce(applyOperation, scene)
+}
+
+function worldPosition(o: THREE.Object3D): number[] {
+  return o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000)
+}
+
+describe('white-model scene graph', () => {
+  it('makes one node per entity, a pillar and cone for people and a box for props', () => {
+    const g = buildSceneGraph(readingScene(), readingShapes)
+    expect(Object.keys(g.nodes).sort()).toEqual(['chair', 'letter', 'lin'])
+    expect(g.nodes.lin?.getObjectByName('pillar')).toBeDefined()
+    expect(g.nodes.lin?.getObjectByName('cone')).toBeDefined()
+    expect(g.nodes.chair?.getObjectByName('box')).toBeDefined()
+    const box = new THREE.Box3().setFromObject(g.nodes.lin!)
+    expect(box.max.y - box.min.y).toBeCloseTo(1.65, 2)
+  })
+
+  it('gives every entity its own colour', () => {
+    const g = buildSceneGraph(cosmeticsScene(), cosmeticsShapes)
+    const colours = Object.values(g.nodes).map((n) => {
+      let hex = -1
+      n.traverse((o) => {
+        if (o instanceof THREE.Mesh && hex === -1) hex = (o.material as THREE.MeshStandardMaterial).color.getHex()
+      })
+      return hex
+    })
+    expect(new Set(colours).size).toBe(colours.length)
+  })
+
+  it('places each entity at its evaluated position and facing', () => {
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 24, position: [1, 0, 0.4], yawDeg: 90 }] },
+    ])
+    const g = buildSceneGraph(scene, readingShapes)
+    applyFrame(g, evaluateFrame(scene, 24))
+    expect(worldPosition(g.nodes.lin!)).toEqual([1, 0, 0.4])
+    expect(g.nodes.lin!.rotation.y).toBeCloseTo(Math.PI / 2, 6)
+  })
+
+  it('moves an attached prop with the attach point of its holder', () => {
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [1, 0, 0], yawDeg: 90 }] },
+      { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
+    ])
+    const g = buildSceneGraph(scene, readingShapes)
+    applyFrame(g, evaluateFrame(scene, 60))
+    // hand_r is at (0.25, 0.9, 0.2) in lin's frame; turning 90 degrees about Y maps it to (0.2, 0.9, -0.25).
+    expect(worldPosition(g.nodes.letter!)).toEqual([1.2, 0.9, -0.25])
+    applyFrame(g, evaluateFrame(scene, 59))
+    expect(worldPosition(g.nodes.letter!)).toEqual([1, 0.75, 0.2])
+  })
+
+  it('follows a chain of attachments whatever order the entities are listed in', () => {
+    const scene = build(cosmeticsScene(), [
+      { op: 'move', entityId: 'turntable', keys: [{ frame: 0, position: [0, 0.85, 0], yawDeg: 0 }, { frame: 72, position: [0, 0.85, 0], yawDeg: 180 }] },
+    ])
+    const g = buildSceneGraph(scene, cosmeticsShapes)
+    applyFrame(g, evaluateFrame(scene, 72))
+    expect(worldPosition(g.nodes.bottle!)).toEqual([-0.1, 0.9, 0])
+  })
+
+  it('shows only the mesh of the current prop state', () => {
+    const scene = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+    const g = buildSceneGraph(scene, readingShapes)
+    applyFrame(g, evaluateFrame(scene, 119))
+    expect(g.nodes.letter!.getObjectByName('state:folded')!.visible).toBe(true)
+    expect(g.nodes.letter!.getObjectByName('state:open')!.visible).toBe(false)
+    applyFrame(g, evaluateFrame(scene, 120))
+    expect(g.nodes.letter!.getObjectByName('state:folded')!.visible).toBe(false)
+    expect(g.nodes.letter!.getObjectByName('state:open')!.visible).toBe(true)
+  })
+
+  it('ends up with the same world transforms whatever order frames are applied in', () => {
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 100, position: [1, 0, 0.4], yawDeg: 90 }] },
+      { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
+    ])
+    const snapshot = (g: ReturnType<typeof buildSceneGraph>): number[][] => Object.values(g.nodes).map((n) => n.matrixWorld.toArray())
+    const fresh = buildSceneGraph(scene, readingShapes)
+    applyFrame(fresh, evaluateFrame(scene, 80))
+    const expected = snapshot(fresh)
+    const scrubbed = buildSceneGraph(scene, readingShapes)
+    for (const t of [200, 3, 61, 59, 150, 80]) applyFrame(scrubbed, evaluateFrame(scene, t))
+    expect(snapshot(scrubbed)).toEqual(expected)
+  })
+})
