@@ -83,7 +83,7 @@ function storeFor(root: string, initial: Project, db: DatabaseSync): ProjectStor
   }
 }
 
-function writeJsonAtomic(file: string, value: unknown): void {
+export function writeJsonAtomic(file: string, value: unknown): void {
   const tmp = `${file}.${process.pid}.tmp`
   writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`)
   renameSync(tmp, file)

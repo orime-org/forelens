@@ -16,5 +16,6 @@
   "settings.about": "About",
   "about.credits": "Includes code from Blockout by {author} ({site}), licensed under the Apache License 2.0.",
   "viewer.cut": "Cut",
-  "timeline.frame": "Frame {frame}"
+  "timeline.frame": "Frame {frame}",
+  "project.loadFailed": "This scene could not be opened."
 }

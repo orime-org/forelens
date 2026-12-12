@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { fitAspect } from '../../shared/camera.js'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
-import type { Sample } from '../../shared/samples/reading.js'
+import type { SceneBundle } from '../../shared/scene-file.js'
 import { buildThreeCamera } from './engine/camera-view.js'
 import { applyFrame, buildSceneGraph } from './engine/scene-graph.js'
 import type { Translate } from './i18n.js'
@@ -11,7 +11,7 @@ import type { Translate } from './i18n.js'
 export type View = 'cut' | string
 
 interface Props {
-  sample: Sample
+  sample: SceneBundle
   frame: number
   view: View
   onSelect(view: View): void

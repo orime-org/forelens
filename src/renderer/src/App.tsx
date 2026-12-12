@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
 import { playbackFrame } from '../../shared/timeline.js'
-import { readingSample } from '../../shared/samples/reading.js'
+import type { SceneBundle } from '../../shared/scene-file.js'
 import { bridge, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { Settings } from './Settings.js'
@@ -8,7 +8,8 @@ import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
 
 export function App(): JSX.Element {
-  const sample = useMemo(readingSample, [])
+  const [sample, setSample] = useState<SceneBundle | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [frame, setFrame] = useState(0)
   const [view, setView] = useState<View>('cut')
@@ -19,6 +20,7 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     void bridge.getSettings().then(setSettings)
+    bridge.getScene().then(setSample, (e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
   }, [])
 
   const locale = settings?.language ?? pickLocale(navigator.languages)
@@ -29,7 +31,7 @@ export function App(): JSX.Element {
   }, [locale])
 
   useEffect(() => {
-    if (playFrom === null) return
+    if (playFrom === null || !sample) return
     const startedAtMs = performance.now()
     let id = requestAnimationFrame(function tick(now) {
       const p = playbackFrame({ fromFrame: playFrom, startedAtMs, nowMs: now, fps: sample.fps, lengthFrames: sample.scene.lengthFrames })
@@ -40,7 +42,15 @@ export function App(): JSX.Element {
     return () => cancelAnimationFrame(id)
   }, [playFrom, sample])
 
-  if (!settings) return <div className="app" />
+  if (settings && loadError) {
+    return (
+      <div className="app load-error" data-testid="load-error">
+        <h1>{t('project.loadFailed')}</h1>
+        <pre>{loadError}</pre>
+      </div>
+    )
+  }
+  if (!settings || !sample) return <div className="app" />
   return (
     <div className="app">
       <div className="vwrap">

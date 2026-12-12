@@ -16,5 +16,6 @@
   "settings.about": "정보",
   "about.credits": "{author}({site})의 Blockout 코드를 포함하며 Apache License 2.0에 따라 제공됩니다.",
   "viewer.cut": "편집",
-  "timeline.frame": "{frame}프레임"
+  "timeline.frame": "{frame}프레임",
+  "project.loadFailed": "이 장면을 열 수 없습니다."
 }

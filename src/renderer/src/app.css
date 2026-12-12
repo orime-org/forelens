@@ -256,3 +256,17 @@ button.on {
   background: var(--color-on-air);
   pointer-events: none;
 }
+.load-error {
+  padding: var(--spacing-xl);
+  gap: var(--spacing-md);
+}
+.load-error h1 {
+  font: var(--font-title);
+  margin: 0;
+}
+.load-error pre {
+  font: var(--font-label);
+  color: var(--color-on-surface-muted);
+  white-space: pre-wrap;
+  margin: 0;
+}

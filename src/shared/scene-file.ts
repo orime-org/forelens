@@ -1,0 +1,95 @@
+import { z } from 'zod'
+import { CameraSchema, type Camera } from './camera.js'
+import { validateEditVersion, type EditVersion } from './edit-version.js'
+import { OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
+import type { Shapes } from './prefab.js'
+
+const vec3 = z.tuple([z.number(), z.number(), z.number()])
+
+// world/prefabs/<id>.json (design 6.2).
+export const PrefabSchema = z.object({
+  kind: z.enum(['character', 'prop']),
+  size: vec3,
+  attachPoints: z.record(z.string(), vec3),
+  states: z.array(z.string()),
+  clips: z.array(z.string()),
+})
+export type Prefab = z.infer<typeof PrefabSchema>
+
+const EditVersionSchema = z.object({
+  id: z.string().min(1),
+  shots: z.array(z.object({ shotId: z.string().min(1), startFrame: z.number().int().nonnegative(), cameraId: z.string().min(1) })),
+})
+
+// scenes/<id>/scene.json (design 6.1).
+export const SceneFileSchema = z
+  .object({
+    id: z.string().min(1),
+    lengthFrames: z.number().int().positive(),
+    entities: z.record(z.string(), z.object({ prefab: z.string().min(1) })),
+    startState: StartStateSchema,
+    tracks: z.record(z.string(), z.array(OperationSchema)),
+    cameras: z.array(CameraSchema),
+    editVersions: z.array(EditVersionSchema).min(1),
+    finalCutId: z.string().min(1),
+  })
+  .superRefine((s, ctx) => {
+    if (!s.editVersions.some((v) => v.id === s.finalCutId)) {
+      ctx.addIssue({ code: 'custom', path: ['finalCutId'], message: `finalCutId ${s.finalCutId} is not one of the edit versions` })
+    }
+    const cameraIds = new Set(s.cameras.map((c) => c.id))
+    s.editVersions.forEach((v, i) => {
+      for (const problem of validateEditVersion(v, s.lengthFrames)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: problem })
+      for (const shot of v.shots) {
+        if (!cameraIds.has(shot.cameraId)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: `shot ${shot.shotId} uses unknown camera ${shot.cameraId}` })
+      }
+    })
+  })
+export type SceneFile = z.infer<typeof SceneFileSchema>
+
+// Everything the renderer needs to show one scene.
+export interface SceneBundle {
+  fps: number
+  width: number
+  height: number
+  scene: SceneData
+  cameras: Camera[]
+  cut: EditVersion
+  shapes: Shapes
+}
+
+export function toBundle(project: { fps: number; width: number; height: number }, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {
+  const entities: Record<string, Entity> = {}
+  const shapes: Shapes = {}
+  for (const [id, { prefab }] of Object.entries(file.entities)) {
+    const p = prefabs[prefab]
+    if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
+    entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
+    shapes[id] = { size: p.size, attachPoints: p.attachPoints }
+  }
+  const scene: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: file.tracks }
+  const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
+  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes }
+}
+
+export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
+  const prefabs: Record<string, Prefab> = {}
+  for (const [id, e] of Object.entries(sample.scene.entities)) {
+    const shape = sample.shapes[id]!
+    prefabs[id] = { kind: e.kind, size: shape.size, attachPoints: shape.attachPoints, states: e.states, clips: e.clips }
+  }
+  const s = sample.scene
+  return {
+    file: {
+      id: s.id,
+      lengthFrames: s.lengthFrames,
+      entities: Object.fromEntries(Object.keys(s.entities).map((id) => [id, { prefab: id }])),
+      startState: s.startState,
+      tracks: s.tracks,
+      cameras: sample.cameras,
+      editVersions: [sample.cut],
+      finalCutId: sample.cut.id,
+    },
+    prefabs,
+  }
+}

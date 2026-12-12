@@ -1,0 +1,80 @@
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { applyOperation as apply, type Operation } from '../shared/operations.js'
+import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
+import { createProject, openProject, writeJsonAtomic } from './project-store.js'
+
+export interface TaskInput {
+  id: string
+  source: string
+  assignedBy: string
+  agentId: string
+  content: string
+}
+
+export interface SceneProject {
+  bundle(sceneId: string): SceneBundle
+  createTask(task: TaskInput): void
+  applyOperation(sceneId: string, taskId: string, op: Operation): SceneBundle
+  close(): void
+}
+
+const sceneFile = (root: string, sceneId: string): string => join(root, 'scenes', sceneId, 'scene.json')
+
+export function seedProject(root: string, sample: SceneBundle): void {
+  const store = createProject(root, { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height })
+  const { file, prefabs } = fromSample(sample)
+  mkdirSync(join(root, 'world', 'prefabs'), { recursive: true })
+  for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${id}.json`), prefab)
+  mkdirSync(join(root, 'scenes', file.id), { recursive: true })
+  writeJsonAtomic(sceneFile(root, file.id), file)
+  store.close()
+}
+
+function readValid<T>(file: string, schema: z.ZodType<T>, label: string): T {
+  const parsed = schema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
+  if (!parsed.success) throw new Error(`${label} is invalid:\n${z.prettifyError(parsed.error)}`)
+  return parsed.data
+}
+
+export function openSceneProject(root: string): SceneProject {
+  const store = openProject(root)
+  const readScene = (sceneId: string): SceneFile => readValid(sceneFile(root, sceneId), SceneFileSchema, `scenes/${sceneId}/scene.json`)
+  const bundleOf = (file: SceneFile): SceneBundle => {
+    const prefabs: Record<string, Prefab> = {}
+    for (const { prefab } of Object.values(file.entities)) {
+      prefabs[prefab] ??= readValid(join(root, 'world', 'prefabs', `${prefab}.json`), PrefabSchema, `world/prefabs/${prefab}.json`)
+    }
+    return toBundle(store.project, file, prefabs)
+  }
+  return {
+    bundle: (sceneId) => bundleOf(readScene(sceneId)),
+    createTask(task) {
+      const now = new Date().toISOString()
+      store.db
+        .prepare('insert into tasks (id, source, assigned_by, agent_id, content, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(task.id, task.source, task.assignedBy, task.agentId, task.content, 'running', now, now)
+    },
+    applyOperation(sceneId, taskId, op) {
+      const file = readScene(sceneId)
+      const next = apply(bundleOf(file).scene, op)
+      const entityId = op.entityId
+      const updated: SceneFile = { ...file, tracks: next.tracks }
+      // The change record and the file move together: the record is rolled back if the file cannot be written.
+      store.db.exec('begin')
+      try {
+        store.db
+          .prepare('insert into task_changes (task_id, target, field_path, before_value, after_value) values (?, ?, ?, ?, ?)')
+          .run(taskId, `scenes/${sceneId}/scene.json`, `tracks.${entityId}`, JSON.stringify(file.tracks[entityId] ?? []), JSON.stringify(next.tracks[entityId]))
+        writeJsonAtomic(sceneFile(root, sceneId), updated)
+        store.db.exec('commit')
+      } catch (error) {
+        store.db.exec('rollback')
+        throw error
+      }
+      return bundleOf(updated)
+    },
+    close: () => store.close(),
+  }
+}

@@ -1,4 +1,5 @@
 import type { Locale } from '../../shared/locales.js'
+import type { SceneBundle } from '../../shared/scene-file.js'
 
 export interface AppSettings {
   language: Locale | null
@@ -9,6 +10,7 @@ interface ForeLensBridge {
   version: number
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
+  getScene(): Promise<SceneBundle>
 }
 
 export const bridge = (window as unknown as { forelens: ForeLensBridge }).forelens

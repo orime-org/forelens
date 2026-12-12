@@ -1,10 +1,10 @@
 import { useRef, type JSX, type PointerEvent } from 'react'
 import { frameAtPointer, timelineRows } from '../../shared/timeline.js'
-import type { Sample } from '../../shared/samples/reading.js'
+import type { SceneBundle } from '../../shared/scene-file.js'
 import type { Translate } from './i18n.js'
 
 interface Props {
-  sample: Sample
+  sample: SceneBundle
   frame: number
   playing: boolean
   onFrame(frame: number): void

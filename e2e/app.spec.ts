@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -79,5 +79,33 @@ test('the theme setting switches the interface colours and leaves the viewport b
   const dark = await pick('dark', 'rgb(17, 19, 23)')
   const light = await pick('light', 'rgb(244, 245, 247)')
   expect(light.equals(dark)).toBe(true)
+  await app.close()
+})
+
+const sceneFile = (userData: string): string => join(userData, 'projects', 'reading', 'scenes', 'reading', 'scene.json')
+
+test('the scene is read from the project folder on every launch', async () => {
+  const first = await launch()
+  await first.app.close()
+  const file = sceneFile(first.userData)
+  const scene = JSON.parse(readFileSync(file, 'utf8')) as { editVersions: { shots: { cameraId: string }[] }[] }
+  scene.editVersions[0]!.shots[0]!.cameraId = 'cam-b'
+  writeFileSync(file, JSON.stringify(scene))
+  const second = await launch(first.userData)
+  await expect(second.win.getByTestId('thumb-cam-b')).toHaveClass(/live/)
+  await second.app.close()
+})
+
+test('a damaged scene file shows what is wrong', async () => {
+  const first = await launch()
+  await first.app.close()
+  const file = sceneFile(first.userData)
+  const scene = JSON.parse(readFileSync(file, 'utf8')) as { lengthFrames: number }
+  scene.lengthFrames = -1
+  writeFileSync(file, JSON.stringify(scene))
+  const app = await electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${first.userData}`], colorScheme: null })
+  const win = await app.firstWindow()
+  await expect(win.getByTestId('load-error')).toContainText('This scene could not be opened.')
+  await expect(win.getByTestId('load-error')).toContainText('lengthFrames')
   await app.close()
 })

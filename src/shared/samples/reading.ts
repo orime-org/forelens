@@ -1,18 +1,7 @@
-import type { Camera } from '../camera.js'
-import type { EditVersion } from '../edit-version.js'
 import { applyOperation, type Operation, type SceneData } from '../operations.js'
-import type { Shapes } from '../prefab.js'
+import type { SceneBundle } from '../scene-file.js'
 
-export interface Sample {
-  fps: number
-  width: number
-  height: number
-  scene: SceneData
-  operations: Operation[]
-  cameras: Camera[]
-  cut: EditVersion
-  shapes: Shapes
-}
+export type Sample = SceneBundle & { operations: Operation[] }
 
 // The letter-reading scene used to validate the engine: Lin walks to the table, sits, picks up the letter and reads it.
 export function readingSample(): Sample {

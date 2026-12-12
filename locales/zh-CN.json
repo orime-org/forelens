@@ -16,5 +16,6 @@
   "settings.about": "关于",
   "about.credits": "包含 {author}（{site}）的 Blockout 代码，按 Apache License 2.0 授权。",
   "viewer.cut": "剪辑",
-  "timeline.frame": "第 {frame} 帧"
+  "timeline.frame": "第 {frame} 帧",
+  "project.loadFailed": "这一场打不开。"
 }

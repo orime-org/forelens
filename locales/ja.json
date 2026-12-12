@@ -16,5 +16,6 @@
   "settings.about": "このアプリについて",
   "about.credits": "{author}（{site}）による Blockout のコードを含みます。Apache License 2.0 で提供されています。",
   "viewer.cut": "編集",
-  "timeline.frame": "{frame} フレーム"
+  "timeline.frame": "{frame} フレーム",
+  "project.loadFailed": "このシーンを開けませんでした。"
 }

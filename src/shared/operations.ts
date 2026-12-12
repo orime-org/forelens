@@ -3,6 +3,7 @@ import { z } from 'zod'
 const frame = z.number().int().nonnegative()
 const id = z.string().min(1)
 const vec3 = z.tuple([z.number(), z.number(), z.number()])
+const transform = z.object({ position: vec3, yawDeg: z.number() })
 
 export const OperationSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('play_clip'), entityId: id, clip: id, startFrame: frame, frames: frame.positive(), loop: z.boolean().optional() }),
@@ -34,6 +35,12 @@ export interface AttachTarget {
   entityId: string
   point: string
 }
+
+export const StartStateSchema = z.object({
+  transforms: z.record(z.string(), transform),
+  propStates: z.record(z.string(), z.string()),
+  attachments: z.record(z.string(), z.object({ entityId: id, point: id })),
+})
 
 export interface StartState {
   transforms: Record<string, { position: Vec3; yawDeg: number }>
