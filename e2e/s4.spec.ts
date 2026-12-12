@@ -22,11 +22,27 @@ test('S4: exports the cut and one file per camera and records how long each take
   const exports: { target: string; exportSeconds: number; video: ReturnType<typeof probe> }[] = []
   for (const target of ['cut', ...readingSample().cameras.map((c) => c.id)]) {
     await win.getByTestId('export').click()
-    const started = Date.now()
+    // Timed inside the page, from the click to the moment the saved file is shown.
+    const timing = win.evaluate(
+      (id) =>
+        new Promise<number>((done) => {
+          const before = document.querySelector('[data-testid="export-result"]')?.getAttribute('title')
+          let started = 0
+          document.querySelector(`[data-testid="export-${id}"]`)!.addEventListener('click', () => (started = performance.now()), { capture: true, once: true })
+          const observer = new MutationObserver(() => {
+            const el = document.querySelector('[data-testid="export-result"]')
+            if (started && el?.textContent?.includes('Saved') && el.getAttribute('title') !== before) {
+              observer.disconnect()
+              done(performance.now() - started)
+            }
+          })
+          observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+        }),
+      target,
+    )
     await win.getByTestId(`export-${target}`).click()
     const result = win.getByTestId('export-result')
-    await expect(result).toContainText('Saved', { timeout: 600_000 })
-    const took = (Date.now() - started) / 1000
+    const took = (await timing) / 1000
     const file = (await result.getAttribute('title'))!
     const video = probe(file)
     expect(video, target).toMatchObject({ width: 1920, height: 1080, frameRate: '24/1', frames: 240 })
