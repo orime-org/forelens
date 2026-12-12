@@ -65,4 +65,10 @@ describe('evaluateFrame', () => {
     expect(() => evaluateFrame(reading, -1)).toThrow(/outside the scene/)
     expect(() => evaluateFrame(reading, 1.5)).toThrow(/integer frame/)
   })
+
+  it('starts a prop in its first state when the scene names none', () => {
+    const scene = readingScene()
+    scene.startState.propStates = {}
+    expect(evaluateFrame(scene, 0).letter?.state).toBe(scene.entities.letter!.states[0])
+  })
 })

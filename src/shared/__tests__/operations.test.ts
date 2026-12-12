@@ -71,4 +71,18 @@ describe('apply_operation', () => {
   it('rejects non-integer frames', () => {
     expect(() => applyOperation(readingScene(), { op: 'set_state', entityId: 'letter', frame: 1.5, state: 'open' })).toThrow()
   })
+
+  it('rejects an attachment that would form a cycle at any frame', () => {
+    const scene = readingScene()
+    scene.entities.letter = { ...scene.entities.letter!, attachPoints: ['corner'] }
+    const s = applyOperation(scene, { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 10 })
+    expect(() => applyOperation(s, { op: 'attach', entityId: 'lin', to: { entityId: 'letter', point: 'corner' }, startFrame: 50 })).toThrow(/attachment cycle/)
+  })
+
+  it('allows attaching the other way once the first attachment has ended', () => {
+    const scene = readingScene()
+    scene.entities.letter = { ...scene.entities.letter!, attachPoints: ['corner'] }
+    const s = applyOperation(scene, { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 10, endFrame: 40 })
+    expect(() => applyOperation(s, { op: 'attach', entityId: 'lin', to: { entityId: 'letter', point: 'corner' }, startFrame: 50 })).not.toThrow()
+  })
 })

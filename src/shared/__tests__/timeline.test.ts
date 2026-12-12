@@ -83,3 +83,12 @@ describe('playbackFrame', () => {
     expect(playbackFrame({ fromFrame: 230, startedAtMs: 0, nowMs: 5000, fps: 24, lengthFrames: 240 })).toEqual({ frame: 239, ended: true })
   })
 })
+
+describe('timeline and evaluation agree', () => {
+  it('shows the state the frame evaluates to when the scene names no start state', () => {
+    const scene = readingScene()
+    scene.startState.propStates = {}
+    const row = timelineRows(scene, { id: 'c', shots: [{ shotId: 's', startFrame: 0, cameraId: 'cam' }] }).find((r) => r.entityId === 'letter')!
+    expect(row.blocks[0]!.label).toBe(scene.entities.letter!.states[0])
+  })
+})
