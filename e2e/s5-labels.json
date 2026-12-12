@@ -6,7 +6,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -16,7 +20,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -26,7 +34,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -36,7 +48,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -46,7 +62,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -56,7 +76,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -66,7 +90,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -76,7 +104,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -86,7 +118,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -96,7 +132,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -106,7 +146,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -116,7 +160,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -126,7 +174,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -136,7 +188,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -146,7 +202,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -156,7 +216,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -166,7 +230,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -176,7 +244,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -186,7 +258,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -196,7 +272,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": true
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
   }
  },
  {
@@ -206,7 +286,11 @@
    "letter": false,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -216,7 +300,11 @@
    "letter": false,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -226,7 +314,11 @@
    "letter": false,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -236,7 +328,11 @@
    "letter": false,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -246,7 +342,11 @@
    "letter": false,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -256,7 +356,11 @@
    "letter": false,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -266,7 +370,11 @@
    "letter": false,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -276,7 +384,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -286,7 +398,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -296,7 +412,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -306,7 +426,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -316,7 +440,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -326,7 +454,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -336,7 +468,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -346,7 +482,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -356,7 +496,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -366,7 +510,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -376,7 +524,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -386,7 +538,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -396,7 +552,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
   }
  },
  {
@@ -406,7 +566,11 @@
    "letter": true,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -416,7 +580,11 @@
    "letter": true,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -426,7 +594,11 @@
    "letter": true,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -436,7 +608,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -446,7 +622,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -456,7 +636,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -466,7 +650,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -476,7 +664,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -486,7 +678,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -496,7 +692,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -506,7 +706,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -516,7 +720,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -526,7 +734,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -536,7 +748,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -546,7 +762,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -556,7 +776,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -566,7 +790,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -576,7 +804,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -586,7 +818,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -596,7 +832,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -606,7 +846,11 @@
    "letter": false,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -616,7 +860,11 @@
    "letter": false,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -626,7 +874,11 @@
    "letter": false,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -636,7 +888,11 @@
    "letter": false,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -646,7 +902,11 @@
    "letter": false,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -656,7 +916,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -666,7 +930,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -676,7 +944,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -686,7 +958,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -696,7 +972,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -706,7 +986,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -716,7 +1000,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -726,7 +1014,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -736,7 +1028,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -746,7 +1042,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -756,7 +1056,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -766,7 +1070,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -776,7 +1084,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -786,7 +1098,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -796,7 +1112,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -806,7 +1126,11 @@
    "letter": true,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -816,7 +1140,11 @@
    "letter": true,
    "lin": false,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -826,7 +1154,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -836,7 +1168,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -846,7 +1182,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -856,7 +1196,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -866,7 +1210,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -876,7 +1224,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -886,7 +1238,11 @@
    "letter": true,
    "lin": true,
    "mei": false,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -896,7 +1252,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -906,7 +1266,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -916,7 +1280,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -926,7 +1294,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -936,7 +1308,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -946,7 +1322,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -956,7 +1336,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -966,7 +1350,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -976,7 +1364,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -986,7 +1378,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -996,7 +1392,11 @@
    "letter": true,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
   }
  },
  {
@@ -1006,7 +1406,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1016,7 +1420,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1026,7 +1434,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1036,7 +1448,11 @@
    "letter": false,
    "lin": true,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1046,7 +1462,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1056,7 +1476,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1066,7 +1490,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1076,7 +1504,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1086,7 +1518,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1096,7 +1532,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1106,7 +1546,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1116,7 +1560,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1126,7 +1574,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1136,7 +1588,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1146,7 +1602,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1156,7 +1616,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1166,7 +1630,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1176,7 +1644,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1186,7 +1658,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  },
  {
@@ -1196,7 +1672,11 @@
    "letter": false,
    "lin": false,
    "mei": true,
-   "tao": false
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
   }
  }
 ]

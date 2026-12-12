@@ -35,6 +35,7 @@ test('S5: the ID pass finds the same people and props in each shot as a person l
   const rows = results.flatMap((r) => {
     const label = labels.find((l) => l.frame === r.frame && l.camera === r.camera)
     expect(label, `${r.camera} frame ${r.frame} has a label`).toBeDefined()
+    expect(Object.keys(label!.visible).sort(), `${r.camera} frame ${r.frame} labels every entity`).toEqual(Object.keys(sample.scene.entities).sort())
     return Object.entries(label!.visible).map(([entity, labelled]) => ({ camera: r.camera, frame: r.frame, entity, labelled, measured: r.visible[entity] }))
   })
   const disagreements = rows.filter((r) => r.labelled !== r.measured)
