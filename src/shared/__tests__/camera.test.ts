@@ -7,11 +7,11 @@ const deg = (r: number): number => (r * 180) / Math.PI
 describe('lens optics (from Blockout)', () => {
   it('crops the sensor height for a wide delivery aspect', () => {
     // Super 35 gate 24.89 x 18.66 mm; at 16:9 the used height is 24.89 / (16 / 9) = 14.0006 mm.
-    expect(deg(verticalFov('super35', 35, 16 / 9))).toBeCloseTo(22.63, 2)
+    expect(deg(verticalFov('super35', 35, 16 / 9))).toBeCloseTo(22.62, 2)
   })
 
   it('keeps the full gate height for a portrait aspect', () => {
-    expect(deg(verticalFov('super35', 35, 9 / 16))).toBeCloseTo(29.86, 2)
+    expect(deg(verticalFov('super35', 35, 9 / 16))).toBeCloseTo(29.85, 2)
   })
 
   it('backs the camera off further for a wider shot size', () => {
