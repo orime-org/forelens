@@ -21,7 +21,7 @@ function build(scene: SceneData, ops: Operation[]): SceneData {
 }
 
 function worldPosition(o: THREE.Object3D): number[] {
-  return o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000)
+  return o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000 || 0)
 }
 
 describe('white-model scene graph', () => {
