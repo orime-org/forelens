@@ -26,6 +26,7 @@ export function App(): JSX.Element {
   const [exportOpen, setExportOpen] = useState(false)
   // Export progress 0-1 while running; the saved file or the failure afterwards.
   const [exporting, setExporting] = useState<number | null>(null)
+  const [projectError, setProjectError] = useState<string | null>(null)
   const [exportResult, setExportResult] = useState<{ file: string } | { error: string } | null>(null)
 
   useEffect(() => {
@@ -66,6 +67,10 @@ export function App(): JSX.Element {
     }
   }, [playFrom, sample, audio])
 
+  function showProjectError(error: unknown): void {
+    setProjectError(error instanceof Error ? error.message : String(error))
+  }
+
   async function runExport(target: ExportTarget): Promise<void> {
     if (!sample) return
     setExportOpen(false)
@@ -103,6 +108,12 @@ export function App(): JSX.Element {
             </button>
           ))}
           <span className="sp" />
+          <button data-testid="project-new" onClick={() => void bridge.newProject().catch(showProjectError)}>
+            {t('project.new')}
+          </button>
+          <button data-testid="project-open" onClick={() => void bridge.openProject().catch(showProjectError)}>
+            {t('project.open')}
+          </button>
           <button data-testid="export" disabled={exporting !== null} className={exportOpen ? 'on' : ''} onClick={() => setExportOpen(!exportOpen)}>
             {exporting === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(exporting * 100) })}
           </button>
@@ -125,6 +136,11 @@ export function App(): JSX.Element {
         {exportResult && (
           <div className="export-result" data-testid="export-result" title={'file' in exportResult ? exportResult.file : undefined}>
             {'file' in exportResult ? t('export.done', { file: exportResult.file.split(/[\\/]/).pop() ?? '' }) : t('export.failed', { reason: exportResult.error })}
+          </div>
+        )}
+        {projectError && (
+          <div className="export-result" data-testid="project-error">
+            {t('project.failed', { reason: projectError })}
           </div>
         )}
         {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}

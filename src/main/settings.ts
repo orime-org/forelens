@@ -1,15 +1,11 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { z } from 'zod'
-import { LOCALES } from '../shared/locales.js'
+import { SettingsSchema, type Settings } from '../shared/settings.js'
+import { writeJsonAtomic } from './project-store.js'
 
-export const SettingsSchema = z.object({
-  language: z.enum(LOCALES).nullable(),
-  theme: z.enum(['system', 'light', 'dark']),
-})
-export type Settings = z.infer<typeof SettingsSchema>
+export { SettingsSchema, type Settings }
 
-const DEFAULTS: Settings = { language: null, theme: 'system' }
+const DEFAULTS: Settings = { language: null, theme: 'system', lastProject: null }
 
 // App preferences are not creative work: a damaged file falls back to defaults.
 export function loadSettings(dir: string): Settings {
@@ -21,8 +17,5 @@ export function loadSettings(dir: string): Settings {
 }
 
 export function saveSettings(dir: string, settings: Settings): void {
-  const valid = SettingsSchema.parse(settings)
-  const file = join(dir, 'settings.json')
-  writeFileSync(`${file}.tmp`, JSON.stringify(valid, null, 2))
-  renameSync(`${file}.tmp`, file)
+  writeJsonAtomic(join(dir, 'settings.json'), SettingsSchema.parse(settings))
 }

@@ -23,5 +23,10 @@
   "export.failed": "書き出しに失敗しました：{reason}",
   "timeline.dialogue": "セリフ",
   "timeline.sfx": "効果音",
-  "timeline.music": "音楽"
+  "timeline.music": "音楽",
+  "timeline.soundMissing": "{sound}（ファイルなし）",
+  "project.new": "新規",
+  "project.open": "開く",
+  "about.thirdParty": "サードパーティ ソフトウェア",
+  "project.failed": "プロジェクトを開けません：{reason}"
 }

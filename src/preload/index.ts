@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld('forelens', {
   getScene: () => ipcRenderer.invoke('project:scene'),
   getAudio: (file: string) => ipcRenderer.invoke('project:audio', file),
   saveExport: (target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', target, bytes),
+  newProject: () => ipcRenderer.invoke('project:new'),
+  openProject: () => ipcRenderer.invoke('project:open'),
 })

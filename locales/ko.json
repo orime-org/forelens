@@ -23,5 +23,10 @@
   "export.failed": "내보내기 실패: {reason}",
   "timeline.dialogue": "대사",
   "timeline.sfx": "효과음",
-  "timeline.music": "음악"
+  "timeline.music": "음악",
+  "timeline.soundMissing": "{sound} (파일 없음)",
+  "project.new": "새로 만들기",
+  "project.open": "열기",
+  "about.thirdParty": "타사 소프트웨어",
+  "project.failed": "프로젝트를 열 수 없습니다: {reason}"
 }

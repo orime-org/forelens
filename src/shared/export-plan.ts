@@ -1,8 +1,11 @@
+import { z } from 'zod'
 import { cameraAt } from './edit-version.js'
 import type { SceneData, Vec3 } from './operations.js'
 import type { SceneBundle } from './scene-file.js'
 
-export type ExportTarget = { kind: 'cut' } | { kind: 'camera'; cameraId: string }
+// The renderer sends this to the main process, which checks it before writing a file.
+export const ExportTargetSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('cut') }), z.object({ kind: z.literal('camera'), cameraId: z.string().min(1) })])
+export type ExportTarget = z.infer<typeof ExportTargetSchema>
 
 // The camera used for each frame of an export.
 export function exportPlan(bundle: SceneBundle, target: ExportTarget): string[] {

@@ -23,5 +23,10 @@
   "export.failed": "Export failed: {reason}",
   "timeline.dialogue": "Dialogue",
   "timeline.sfx": "Sound effects",
-  "timeline.music": "Music"
+  "timeline.music": "Music",
+  "timeline.soundMissing": "{sound} (file missing)",
+  "project.new": "New",
+  "project.open": "Open",
+  "about.thirdParty": "Third-party software",
+  "project.failed": "Could not open the project: {reason}"
 }

@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { applyOperation as apply, type Operation } from '../shared/operations.js'
-import { SoundSchema } from '../shared/sound.js'
+import { createHash, randomUUID } from 'node:crypto'
+import { decodeWav, SoundSchema } from '../shared/sound.js'
 import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
 import { createProject, openProject, writeJsonAtomic } from './project-store.js'
 
@@ -38,7 +39,12 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
   mkdirSync(join(root, 'scenes', file.id), { recursive: true })
   writeJsonAtomic(sceneFile(root, file.id), file)
   mkdirSync(join(root, 'audio'), { recursive: true })
-  for (const [name, bytes] of Object.entries(sample.audioFiles ?? {})) writeFileSync(join(root, 'audio', safeAudioName(name)), bytes)
+  const index = store.db.prepare('insert into assets (id, path, hash, size, duration_ms, source) values (?, ?, ?, ?, ?, ?)')
+  for (const [name, bytes] of Object.entries(sample.audioFiles ?? {})) {
+    writeFileSync(join(root, 'audio', safeAudioName(name)), bytes)
+    const { sampleRate, channel } = decodeWav(bytes)
+    index.run(randomUUID(), `audio/${name}`, createHash('sha256').update(bytes).digest('hex'), bytes.length, Math.round((channel.length / sampleRate) * 1000), 'sample')
+  }
   store.close()
 }
 

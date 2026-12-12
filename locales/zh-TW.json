@@ -23,5 +23,10 @@
   "export.failed": "匯出失敗：{reason}",
   "timeline.dialogue": "對白",
   "timeline.sfx": "音效",
-  "timeline.music": "音樂"
+  "timeline.music": "音樂",
+  "timeline.soundMissing": "{sound}（檔案遺失）",
+  "project.new": "新建",
+  "project.open": "開啟",
+  "about.thirdParty": "第三方軟體",
+  "project.failed": "無法開啟這個專案：{reason}"
 }

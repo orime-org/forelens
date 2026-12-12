@@ -265,6 +265,17 @@ button.on {
 .track-sound {
   background: var(--color-track-sound);
 }
+.timeline-block.missing {
+  background: transparent;
+  border: 1px dashed var(--color-on-surface-muted);
+  color: var(--color-on-surface-muted);
+}
+.third-party {
+  margin: 0;
+  padding-left: var(--spacing-lg);
+  font: var(--font-caption);
+  color: var(--color-on-surface-muted);
+}
 .track-music {
   background: var(--color-track-music);
 }

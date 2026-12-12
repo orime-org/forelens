@@ -1,4 +1,5 @@
 import type { JSX } from 'react'
+import { THIRD_PARTY } from '../../shared/third-party.js'
 import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from './i18n.js'
 import type { AppSettings } from './bridge.js'
 
@@ -33,6 +34,14 @@ export function Settings({ settings, locale, onChange, t }: Props): JSX.Element 
       <section className="about">
         <h3>{t('settings.about')}</h3>
         <p>{t('about.credits', { author: 'Sam Wasserman', site: 'wassermanproductions.com' })}</p>
+        <h4>{t('about.thirdParty')}</h4>
+        <ul className="third-party" data-testid="third-party">
+          {THIRD_PARTY.map((p) => (
+            <li key={p.name}>
+              {p.name} · {p.license}
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   )

@@ -31,7 +31,7 @@ test('scrubbing the timeline moves the picture, the time and the camera on air',
   const before = await win.getByTestId('viewer').screenshot()
   const lanes = win.getByTestId('timeline-lanes')
   const box = (await lanes.boundingBox())!
-  await win.mouse.click(box.x + box.width * 0.5 + 1, box.y + box.height - 4)
+  await win.mouse.click(box.x + box.width * 0.5 + 1, box.y + 8)
   await expect(win.getByTestId('time')).toHaveText('5.0 / 10.0 s')
   await expect(win.getByText('Frame 120')).toBeVisible()
   await expect(win.getByTestId('thumb-cam-b')).toHaveClass(/live/)
