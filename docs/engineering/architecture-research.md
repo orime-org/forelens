@@ -263,7 +263,7 @@ ForeLens/                 首次设置里选的位置
 | 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）和场次（加场、删场、调顺序）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、Scene 的增删和顺序、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
 | 编剧 | 故事、结构、人物、对白；每场戏的内容 | Script、Scene 的文字部分 | 剧本 |
 | 美术 | 全片画风；人物、场景、道具的造型 | World 里的画风和外观定义、ReferenceGroup 里选用哪些图 | 画风说明、造型说明、要补的参考图 |
-| 分镜师 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切 | Shot、上画相机 | 上画机位轨 |
+| 分镜师 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切；一场可以剪几个版本，用户选一个定稿 | Shot、上画相机 | 每个剪辑版本一条上画机位轨 |
 | 音效 | 音效、环境音及其同步 | 音效、环境音的 AudioEvent（提示词除外） | 音效轨、对音效的说明 |
 | 音乐 | 整部片的背景音乐 | 音乐的 AudioEvent（提示词除外） | 音乐轨、对音乐的说明 |
 | 灯光 | 每场戏的光怎么用：用场景里已有的光源，定主光方向、明暗、冷暖，以及在哪一刻变化；同一场各台相机的光一致 | LightCue、打光参考图的 AssetRequirement | 灯光轨、打光参考图的需求、对灯光的说明 |
@@ -275,7 +275,7 @@ ForeLens/                 首次设置里选的位置
 | 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；对自己那部分的说明；发声事件（纸张摩擦声） |
 | 相机 Agent | 一台相机一个 Agent：自己决定跟拍谁、什么景别、焦距和运镜，整场一直在拍，用不用由分镜师定；导演有要求时照要求改；保证构图（主体在画内、不穿模、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机看到的实体和部件（交给 Asset Analyzer）；对运镜的说明（景别、运动方向、速度） |
 
-依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；作者列出的下一步要加美术指导、调色、灯光、音乐（[作者演讲稿](https://filmagent.github.io/static/SA24_FilmAgent.pdf)）；MovieAgent 由导演、编剧、分镜师、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、分镜师、演员，ForeLens 加音效、音乐、灯光、技术导演、资产、AIGC、场景、道具、相机）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。在白模里打光见 Blockout 的灯光预设和 shotblock 的主光位；灯光设独立 Agent 没查到先例，这是我们的推断：同一场由几台相机各拍各的，光要有一个 Agent 统一管，切镜头才不跳光。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。
+依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；作者列出的下一步要加美术指导、调色、灯光、音乐（[作者演讲稿](https://filmagent.github.io/static/SA24_FilmAgent.pdf)）；MovieAgent 由导演、编剧、分镜师、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、分镜师、演员，ForeLens 加音效、音乐、灯光、技术导演、资产、AIGC、场景、道具、相机）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。在白模里打光见 Blockout 的灯光预设和 shotblock 的主光位；灯光设独立 Agent 没查到先例，这是我们的推断：同一场由几台相机各拍各的，光要有一个 Agent 统一管，切镜头才不跳光。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。相机是场景里的一台相机，换一种拍法是另剪一版，相机在版本之间共用：Unreal Sequencer 的相机是场景里的对象，每个序列只有一条 Camera Cut 轨决定在哪里切（[文档](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-camera-cut-track-in-unreal-engine)），同一个镜头的不同拍法放在 Shot 的多个 Take 里（[Shot Track](https://docs.unrealengine.com/4.26/AnimatingObjects/Sequencer/HowTo/TracksShot)）；Premiere 把几个机位同步成一个多机位源序列，剪辑时在机位之间切，另剪一版就是另一个序列（[Adobe 帮助](https://helpx.adobe.com/lv/premiere-pro/using/create-multi-camera-source-sequence.html)）。「剪辑版本」由分镜师管、用户选一个定稿，是我们的推断。
 
 ### 9.2 协作方式
 
@@ -302,7 +302,7 @@ ForeLens/                 首次设置里选的位置
 
 ## 10. Asset Analyzer
 
-输入：这一场当前的预演，即分镜师排好的上画相机和各 Agent 的轨；用户点「生成这一场」时开始。输出：这一场的 AssetRequirement 列表和待生成清单。
+输入：这一场当前的预演，即定稿剪辑版本的上画相机和各 Agent 的轨；用户点「生成这一场」时开始。输出：这一场的 AssetRequirement 列表和待生成清单。
 
 1. 按镜头采样帧（默认每 6 帧一次，加上动作关键帧）。
 2. 视锥裁剪出候选实体（three-mesh-bvh）。
