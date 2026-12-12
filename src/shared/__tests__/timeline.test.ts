@@ -92,3 +92,11 @@ describe('timeline and evaluation agree', () => {
     expect(row.blocks[0]!.label).toBe(scene.entities.letter!.states[0])
   })
 })
+
+describe('intent on the character row', () => {
+  it('shows a reach next to the clips, with its limb and target', () => {
+    const scene = applyOperation(readingScene(), { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 72, frames: 12 })
+    const row = timelineRows(scene, { id: 'c', shots: [{ shotId: 's', startFrame: 0, cameraId: 'cam' }] }).find((r) => r.entityId === 'lin')!
+    expect(row.blocks).toContainEqual({ label: 'hand_r → letter', startFrame: 72, endFrame: 84 })
+  })
+})
