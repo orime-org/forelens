@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FILE_SAFE_ID } from './camera.js'
 import { cameraAt } from './edit-version.js'
 import type { SceneBundle } from './scene-file.js'
 
@@ -14,11 +15,9 @@ export function exportPlan(bundle: SceneBundle, target: ExportTarget): string[] 
   return Array.from({ length }, () => target.cameraId)
 }
 
-const SAFE_ID = /^[A-Za-z0-9_-]+$/
-
 export function exportFileName(sceneId: string, target: ExportTarget, at: Date): string {
   const part = target.kind === 'cut' ? 'cut' : target.cameraId
-  if (!SAFE_ID.test(sceneId) || !SAFE_ID.test(part)) throw new Error(`unsafe id in export name: ${sceneId}/${part}`)
+  if (!FILE_SAFE_ID.test(sceneId) || !FILE_SAFE_ID.test(part)) throw new Error(`unsafe id in export name: ${sceneId}/${part}`)
   const stamp = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
   return `${sceneId}-${part}-${stamp}.mp4`
 }

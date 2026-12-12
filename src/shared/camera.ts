@@ -2,8 +2,11 @@ import { z } from 'zod'
 import { vec3 } from './operations.js'
 import { SENSORS, type SensorId } from './vendor/blockout/camera.js'
 
+// Ids that also name files: scenes and cameras name their export files.
+export const FILE_SAFE_ID = /^[A-Za-z0-9_-]+$/
+
 export const CameraSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().regex(FILE_SAFE_ID),
   position: vec3,
   target: vec3,
   focalLength: z.number().positive(),

@@ -43,5 +43,7 @@ describe('CameraSchema', () => {
   it('rejects an unknown sensor or a zero focal length', () => {
     expect(() => CameraSchema.parse({ id: 'c', position: [0, 0, 0], target: [0, 0, 1], focalLength: 0, sensor: 'super35' })).toThrow()
     expect(() => CameraSchema.parse({ id: 'c', position: [0, 0, 0], target: [0, 0, 1], focalLength: 35, sensor: 'phone' })).toThrow()
+    // The id names the camera's export file.
+    expect(() => CameraSchema.parse({ id: 'cam a', position: [0, 0, 0], target: [0, 0, 1], focalLength: 35, sensor: 'super35' })).toThrow()
   })
 })
