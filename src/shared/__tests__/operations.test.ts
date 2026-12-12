@@ -1,31 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyOperation, type Operation, type SceneData } from '../operations.js'
-
-function readingScene(): SceneData {
-  return {
-    id: 'reading',
-    lengthFrames: 240,
-    entities: {
-      lin: { kind: 'character', clips: ['walk', 'sit', 'turn', 'read'], attachPoints: ['hand_l', 'hand_r'], states: [] },
-      letter: { kind: 'prop', clips: [], attachPoints: [], states: ['folded', 'open'] },
-      chair: { kind: 'prop', clips: [], attachPoints: ['seat'], states: [] },
-    },
-    tracks: {},
-  }
-}
-
-function cosmeticsScene(): SceneData {
-  return {
-    id: 'launch',
-    lengthFrames: 144,
-    entities: {
-      model: { kind: 'character', clips: ['idle', 'smile'], attachPoints: ['hand_l', 'hand_r'], states: [] },
-      bottle: { kind: 'prop', clips: [], attachPoints: ['cap'], states: ['closed', 'open'] },
-      turntable: { kind: 'prop', clips: [], attachPoints: ['top'], states: [] },
-    },
-    tracks: {},
-  }
-}
+import { cosmeticsScene, readingScene } from './fixtures.js'
 
 function applyAll(scene: SceneData, ops: Operation[]): SceneData {
   return ops.reduce(applyOperation, scene)
