@@ -10,7 +10,9 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "e2e": "electron-vite build && playwright test"
+    "e2e": "electron-vite build && playwright test",
+    "tokens": "node scripts/build-tokens.ts",
+    "lint:design": "designmd lint DESIGN.md"
   },
   "engines": {
     "node": ">=24"

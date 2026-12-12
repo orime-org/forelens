@@ -1,0 +1,65 @@
+/* Generated from DESIGN.md by `pnpm tokens`. Do not edit by hand. */
+:root {
+  color-scheme: light dark;
+  --color-viewport: #000000;
+  --color-on-track: #111111;
+  --color-track-camera: #7c6cf0;
+  --color-track-character: #e0729b;
+  --color-track-prop: #d6b64c;
+  --color-track-dialogue: #7fb2e5;
+  --color-track-sound: #4fb3bf;
+  --color-track-music: #8fc06c;
+  --color-track-light: #e8cf7a;
+  --color-on-primary: #ffffff;
+  --color-surface: #f4f5f7;
+  --color-surface-panel: #ffffff;
+  --color-surface-control: #eceef2;
+  --color-border: #d5d9e0;
+  --color-on-surface: #1b1e24;
+  --color-on-surface-muted: #5c6573;
+  --color-primary: #2f62c9;
+  --color-primary-fill: #2f62c9;
+  --color-annotation: #a35a18;
+  --color-on-air: #c93a3a;
+  --color-success: #24835a;
+  --spacing-2xs: 2px;
+  --spacing-xs: 4px;
+  --spacing-sm: 6px;
+  --spacing-md: 8px;
+  --spacing-lg: 10px;
+  --spacing-xl: 14px;
+  --spacing-thumbs-column: 172px;
+  --spacing-timeline-height: 252px;
+  --spacing-timeline-row: 22px;
+  --spacing-track-name-column: 150px;
+  --rounded-sm: 4px;
+  --rounded-md: 6px;
+  --rounded-lg: 8px;
+  --font-title: 600 15px/1.4 system-ui;
+  --font-body: 400 13px/1.5 system-ui;
+  --font-label: 400 12px/1.4 system-ui;
+  --font-caption: 400 11px/1.4 system-ui;
+  --font-timecode: 400 12px/1.4 system-ui;
+  --font-timecode-feature: "tnum";
+  --motion-state-change-duration: 100ms;
+  --motion-state-change-easing: ease-out;
+  --motion-surface-enter-duration: 200ms;
+  --motion-surface-enter-easing: ease-out;
+  --motion-surface-exit-duration: 150ms;
+  --motion-surface-exit-easing: ease-in;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface: #111317;
+    --color-surface-panel: #181b21;
+    --color-surface-control: #1f232b;
+    --color-border: #2b313b;
+    --color-on-surface: #e6e8ec;
+    --color-on-surface-muted: #8b93a1;
+    --color-primary: #5b8def;
+    --color-primary-fill: #3b6fd8;
+    --color-annotation: #f0a35b;
+    --color-on-air: #ff6b6b;
+    --color-success: #4fbf8a;
+  }
+}
