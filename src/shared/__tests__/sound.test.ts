@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { decodeWav, encodeWav, pulseClip, scheduleSounds, soundRows, type Sound } from '../sound.js'
+
+const sounds: Sound[] = [
+  { id: 'music', track: 'music', file: 'music.wav', startFrame: 0 },
+  { id: 'rustle', track: 'sfx', file: 'rustle.wav', startFrame: 84 },
+  { id: 'line', track: 'dialogue', file: 'line.wav', startFrame: 120 },
+]
+const durations = { music: 10, rustle: 0.5, line: 2 }
+
+describe('scheduleSounds', () => {
+  it('delays clips that start later and starts a playing clip from its middle', () => {
+    expect(scheduleSounds(sounds, durations, 72, 24)).toEqual([
+      { id: 'music', delaySec: 0, offsetSec: 3 },
+      { id: 'rustle', delaySec: 0.5, offsetSec: 0 },
+      { id: 'line', delaySec: 2, offsetSec: 0 },
+    ])
+  })
+
+  it('leaves out clips that have already ended', () => {
+    expect(scheduleSounds(sounds, durations, 100, 24).map((s) => s.id)).toEqual(['music', 'line'])
+  })
+
+  it('leaves out a clip whose duration is unknown', () => {
+    expect(scheduleSounds(sounds, { music: 10 }, 0, 24).map((s) => s.id)).toEqual(['music'])
+  })
+})
+
+describe('soundRows', () => {
+  it('gives one row per track in a fixed order, clipped to the scene', () => {
+    expect(soundRows(sounds, durations, 24, 240)).toEqual([
+      { track: 'dialogue', blocks: [{ label: 'line', startFrame: 120, endFrame: 168 }] },
+      { track: 'sfx', blocks: [{ label: 'rustle', startFrame: 84, endFrame: 96 }] },
+      { track: 'music', blocks: [{ label: 'music', startFrame: 0, endFrame: 240 }] },
+    ])
+  })
+})
+
+describe('WAV files', () => {
+  it('round-trips 16-bit mono PCM', () => {
+    const samples = new Float32Array([0, 0.5, -0.5, 1, -1])
+    const { sampleRate, channel } = decodeWav(encodeWav(samples, 8000))
+    expect(sampleRate).toBe(8000)
+    expect([...channel].map((v) => Math.round(v * 100) / 100)).toEqual([0, 0.5, -0.5, 1, -1])
+  })
+
+  it('refuses bytes that are not a WAV file', () => {
+    expect(() => decodeWav(new Uint8Array(64))).toThrow(/not a WAV file/)
+  })
+
+  it('makes a clip that opens with a loud pulse over a quiet body', () => {
+    const clip = pulseClip(48000, 1, 440)
+    const peak = (from: number, to: number): number => Math.max(...clip.slice(from, to).map(Math.abs))
+    expect(clip.length).toBe(48000)
+    expect(peak(0, 240)).toBeGreaterThan(0.8)
+    expect(peak(480, 48000)).toBeLessThan(0.2)
+  })
+})

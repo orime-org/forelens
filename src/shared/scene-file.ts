@@ -3,6 +3,7 @@ import { CameraSchema, type Camera } from './camera.js'
 import { validateEditVersion, type EditVersion } from './edit-version.js'
 import { OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
 import type { Shapes } from './prefab.js'
+import { SoundSchema, type Sound } from './sound.js'
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()])
 
@@ -32,11 +33,17 @@ export const SceneFileSchema = z
     cameras: z.array(CameraSchema),
     editVersions: z.array(EditVersionSchema).min(1),
     finalCutId: z.string().min(1),
+    sounds: z.array(SoundSchema),
   })
   .superRefine((s, ctx) => {
     if (!s.editVersions.some((v) => v.id === s.finalCutId)) {
       ctx.addIssue({ code: 'custom', path: ['finalCutId'], message: `finalCutId ${s.finalCutId} is not one of the edit versions` })
     }
+    const soundIds = new Set<string>()
+    s.sounds.forEach((sound, i) => {
+      if (soundIds.has(sound.id)) ctx.addIssue({ code: 'custom', path: ['sounds', i, 'id'], message: `duplicate sound id ${sound.id}` })
+      soundIds.add(sound.id)
+    })
     const cameraIds = new Set(s.cameras.map((c) => c.id))
     s.editVersions.forEach((v, i) => {
       for (const problem of validateEditVersion(v, s.lengthFrames)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: problem })
@@ -58,6 +65,7 @@ export interface SceneBundle {
   shapes: Shapes
   // Shown above each object in the preview so the user can tell who is who; never drawn into an export.
   names: Record<string, string>
+  sounds: Sound[]
 }
 
 export function toBundle(project: { fps: number; width: number; height: number }, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {
@@ -73,7 +81,7 @@ export function toBundle(project: { fps: number; width: number; height: number }
   }
   const scene: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: file.tracks }
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names }
+  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds }
 }
 
 export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
@@ -93,6 +101,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       cameras: sample.cameras,
       editVersions: [sample.cut],
       finalCutId: sample.cut.id,
+      sounds: sample.sounds,
     },
     prefabs,
   }

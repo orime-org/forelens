@@ -1,7 +1,11 @@
 import { applyOperation, type Operation, type SceneData } from '../operations.js'
 import type { SceneBundle } from '../scene-file.js'
+import { encodeWav, pulseClip } from '../sound.js'
 
-export type Sample = SceneBundle & { operations: Operation[] }
+// audioFiles holds the WAV bytes for each sound file, written into the project's audio/ folder when seeding.
+export type Sample = SceneBundle & { operations: Operation[]; audioFiles: Record<string, Uint8Array> }
+
+const SAMPLE_RATE = 48000
 
 // The letter-reading scene used to validate the engine: Lin walks to the table, sits, picks up the letter and reads it.
 export function readingSample(): Sample {
@@ -54,6 +58,16 @@ export function readingSample(): Sample {
         { shotId: 's3', startFrame: 120, cameraId: 'cam-b' },
         { shotId: 's4', startFrame: 180, cameraId: 'cam-c' },
       ],
+    },
+    sounds: [
+      { id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 },
+      { id: 'letter-rustle', track: 'sfx', file: 'letter-rustle.wav', startFrame: 84 },
+      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 120 },
+    ],
+    audioFiles: {
+      'room-tone.wav': encodeWav(pulseClip(SAMPLE_RATE, 10, 110), SAMPLE_RATE),
+      'letter-rustle.wav': encodeWav(pulseClip(SAMPLE_RATE, 0.5, 880), SAMPLE_RATE),
+      'lin-line.wav': encodeWav(pulseClip(SAMPLE_RATE, 2, 220), SAMPLE_RATE),
     },
     names: { lin: 'Lin', letter: 'Letter', chair: 'Chair', table: 'Table' },
     shapes: {

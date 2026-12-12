@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
+import { decodeWav } from '../../shared/sound.js'
 import { openSceneProject, seedProject } from '../scene-store.js'
 
 const root = (): string => join(mkdtempSync(join(tmpdir(), 'forelens-scene-')), 'reading')
@@ -16,7 +17,7 @@ describe('scene project on disk', () => {
       expect(existsSync(join(dir, f)), f).toBe(true)
     }
     const p = openSceneProject(dir)
-    const { operations: _built, ...expected } = readingSample()
+    const { operations: _built, audioFiles: _audio, ...expected } = readingSample()
     expect(p.bundle('reading')).toEqual(expected)
     p.close()
   })
@@ -85,6 +86,32 @@ describe('scene project on disk', () => {
     writeFileSync(file, JSON.stringify(scene))
     const p = openSceneProject(dir)
     expect(() => p.bundle('reading')).toThrow(/entities\.lin\.name/)
+    p.close()
+  })
+  it('writes the sample sounds and reads them back by file name', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    for (const s of p.bundle('reading').sounds) {
+      expect(decodeWav(p.audio(s.file)).channel.length).toBeGreaterThan(0)
+    }
+    expect(() => p.audio('../project.json')).toThrow(/unsafe/)
+    p.close()
+  })
+
+  it('refuses a sound that names an unsafe file or a duplicate id', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { sounds: { id: string; file: string }[] }
+    scene.sounds[0]!.file = '../x.wav'
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/sounds\[0\]\.file/)
+    scene.sounds[0]!.file = 'music.wav'
+    scene.sounds[1]!.id = scene.sounds[0]!.id
+    writeFileSync(file, JSON.stringify(scene))
+    expect(() => p.bundle('reading')).toThrow(/duplicate sound id/)
     p.close()
   })
 })

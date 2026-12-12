@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { applyOperation as apply, type Operation } from '../shared/operations.js'
+import { SoundSchema } from '../shared/sound.js'
 import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
 import { createProject, openProject, writeJsonAtomic } from './project-store.js'
 
@@ -17,18 +18,27 @@ export interface SceneProject {
   bundle(sceneId: string): SceneBundle
   createTask(task: TaskInput): void
   applyOperation(sceneId: string, taskId: string, op: Operation): SceneBundle
+  // Bytes of a file in the project's audio/ folder.
+  audio(name: string): Uint8Array
   close(): void
+}
+
+const safeAudioName = (name: string): string => {
+  if (!SoundSchema.shape.file.safeParse(name).success) throw new Error(`unsafe audio file name ${name}`)
+  return name
 }
 
 const sceneFile = (root: string, sceneId: string): string => join(root, 'scenes', sceneId, 'scene.json')
 
-export function seedProject(root: string, sample: SceneBundle): void {
+export function seedProject(root: string, sample: SceneBundle & { audioFiles?: Record<string, Uint8Array> }): void {
   const store = createProject(root, { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height })
   const { file, prefabs } = fromSample(sample)
   mkdirSync(join(root, 'world', 'prefabs'), { recursive: true })
   for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${id}.json`), prefab)
   mkdirSync(join(root, 'scenes', file.id), { recursive: true })
   writeJsonAtomic(sceneFile(root, file.id), file)
+  mkdirSync(join(root, 'audio'), { recursive: true })
+  for (const [name, bytes] of Object.entries(sample.audioFiles ?? {})) writeFileSync(join(root, 'audio', safeAudioName(name)), bytes)
   store.close()
 }
 
@@ -50,6 +60,7 @@ export function openSceneProject(root: string): SceneProject {
   }
   return {
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
+    audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
     createTask(task) {
       const now = new Date().toISOString()
       store.db

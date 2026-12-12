@@ -1,0 +1,88 @@
+import { z } from 'zod'
+
+export const SOUND_TRACKS = ['dialogue', 'sfx', 'music'] as const
+export type SoundTrack = (typeof SOUND_TRACKS)[number]
+
+// A clip placed on one of the three sound tracks; the file lives in the project's audio/ folder.
+export const SoundSchema = z.object({
+  id: z.string().min(1),
+  track: z.enum(SOUND_TRACKS),
+  file: z.string().regex(/^[A-Za-z0-9_-]+\.wav$/, 'must be a plain .wav file name'),
+  startFrame: z.number().int().nonnegative(),
+})
+export type Sound = z.infer<typeof SoundSchema>
+
+export interface ScheduledSound {
+  id: string
+  delaySec: number
+  offsetSec: number
+}
+
+// What to start when playback begins at `frame`: clips ahead start after a delay, a clip already playing starts
+// from its middle, finished clips and clips whose length is unknown are left out.
+export function scheduleSounds(sounds: Sound[], durationsSec: Record<string, number>, frame: number, fps: number): ScheduledSound[] {
+  return sounds.flatMap((s) => {
+    const duration = durationsSec[s.id]
+    if (duration === undefined) return []
+    const offsetSec = Math.max(0, (frame - s.startFrame) / fps)
+    if (offsetSec >= duration) return []
+    return [{ id: s.id, delaySec: Math.max(0, (s.startFrame - frame) / fps), offsetSec }]
+  })
+}
+
+export interface SoundRow {
+  track: SoundTrack
+  blocks: { label: string; startFrame: number; endFrame: number }[]
+}
+
+export function soundRows(sounds: Sound[], durationsSec: Record<string, number>, fps: number, lengthFrames: number): SoundRow[] {
+  return SOUND_TRACKS.map((track) => ({
+    track,
+    blocks: sounds
+      .filter((s) => s.track === track && durationsSec[s.id] !== undefined)
+      .map((s) => ({ label: s.id, startFrame: s.startFrame, endFrame: Math.min(lengthFrames, s.startFrame + Math.round(durationsSec[s.id]! * fps)) })),
+  }))
+}
+
+// 16-bit PCM mono WAV.
+export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
+  const bytes = new Uint8Array(44 + samples.length * 2)
+  const v = new DataView(bytes.buffer)
+  const ascii = (at: number, s: string): void => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)))
+  ascii(0, 'RIFF')
+  v.setUint32(4, 36 + samples.length * 2, true)
+  ascii(8, 'WAVEfmt ')
+  v.setUint32(16, 16, true)
+  v.setUint16(20, 1, true)
+  v.setUint16(22, 1, true)
+  v.setUint32(24, sampleRate, true)
+  v.setUint32(28, sampleRate * 2, true)
+  v.setUint16(32, 2, true)
+  v.setUint16(34, 16, true)
+  ascii(36, 'data')
+  v.setUint32(40, samples.length * 2, true)
+  samples.forEach((x, i) => v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, x)) * 32767), true))
+  return bytes
+}
+
+export function decodeWav(bytes: Uint8Array): { sampleRate: number; channel: Float32Array } {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const tag = (at: number): string => String.fromCharCode(...bytes.slice(at, at + 4))
+  if (bytes.length < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || v.getUint16(20, true) !== 1 || v.getUint16(22, true) !== 1 || v.getUint16(34, true) !== 16) {
+    throw new Error('not a WAV file this app writes (16-bit PCM mono)')
+  }
+  const length = Math.min(v.getUint32(40, true), bytes.length - 44) / 2
+  const channel = new Float32Array(length)
+  for (let i = 0; i < length; i++) channel[i] = v.getInt16(44 + i * 2, true) / 32767
+  return { sampleRate: v.getUint32(24, true), channel }
+}
+
+// Sample clip for measuring sync (design 6.6): a 5 ms pulse marks the clip start, then a quiet tone.
+export function pulseClip(sampleRate: number, seconds: number, toneHz: number): Float32Array {
+  const clip = new Float32Array(Math.round(sampleRate * seconds))
+  const pulse = Math.round(sampleRate * 0.005)
+  for (let i = 0; i < clip.length; i++) {
+    clip[i] = i < pulse ? 0.9 * (i % 2 ? 1 : -1) : 0.1 * Math.sin((2 * Math.PI * toneHz * i) / sampleRate)
+  }
+  return clip
+}
