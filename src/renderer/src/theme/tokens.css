@@ -2,6 +2,11 @@
 :root {
   color-scheme: light dark;
   --color-viewport: #000000;
+  --color-on-viewport: #ffffff;
+  --color-viewport-scrim: #000000a6;
+  --color-on-air-viewport: #ff6b6b;
+  --color-on-air-fill: #c93a3a;
+  --color-on-on-air: #ffffff;
   --color-on-track: #111111;
   --color-track-camera: #7c6cf0;
   --color-track-character: #e0729b;
@@ -15,6 +20,7 @@
   --color-surface-panel: #ffffff;
   --color-surface-control: #eceef2;
   --color-border: #d5d9e0;
+  --color-border-subtle: #eceef2;
   --color-on-surface: #1b1e24;
   --color-on-surface-muted: #5c6573;
   --color-primary: #2f62c9;
@@ -54,6 +60,7 @@
     --color-surface-panel: #181b21;
     --color-surface-control: #1f232b;
     --color-border: #2b313b;
+    --color-border-subtle: #20252d;
     --color-on-surface: #e6e8ec;
     --color-on-surface-muted: #8b93a1;
     --color-primary: #5b8def;

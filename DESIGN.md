@@ -20,11 +20,15 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **surface-panel**: bars and panels (timeline, toolbars).
 - **surface-control**: resting buttons, selected chips, inputs.
 - **border**: hairlines between regions and around controls.
+- **border-subtle**: the faint rule between timeline rows.
 - **on-surface / on-surface-muted**: primary and secondary text.
 - **primary**: selection and focus marks (selected camera, active tab border, links).
 - **primary-fill / on-primary**: the filled button for the single most important action (Play); white text on it stays at 4.5:1 or more.
 - **annotation**: pins and notes the user leaves on a picture, script or timeline.
-- **on-air**: the camera currently cut into the edit, and the playhead.
+- **on-air**: the playhead and other on-air marks drawn on interface surfaces.
+- **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
+- **on-air-fill / on-on-air**: the filled "on air" badge on a thumbnail and the text on it (4.5:1 or more), the same split as primary and primary-fill.
+- **on-viewport / viewport-scrim**: text and the translucent chip behind it for any label drawn over the viewport or a thumbnail.
 - **success**: finished work.
 - **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
 - **viewport**: the 3D viewport background, black in both themes.
@@ -32,6 +36,11 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 ```yaml
 colors:
   viewport: "#000000"
+  on-viewport: "#ffffff"
+  viewport-scrim: "#000000a6"
+  on-air-viewport: "#ff6b6b"
+  on-air-fill: "#c93a3a"
+  on-on-air: "#ffffff"
   on-track: "#111111"
   track-camera: "#7c6cf0"
   track-character: "#e0729b"
@@ -46,6 +55,7 @@ colors:
     surface-panel: "#ffffff"
     surface-control: "#eceef2"
     border: "#d5d9e0"
+    border-subtle: "#eceef2"
     on-surface: "#1b1e24"
     on-surface-muted: "#5c6573"
     primary: "#2f62c9"
@@ -58,6 +68,7 @@ colors:
     surface-panel: "#181b21"
     surface-control: "#1f232b"
     border: "#2b313b"
+    border-subtle: "#20252d"
     on-surface: "#e6e8ec"
     on-surface-muted: "#8b93a1"
     primary: "#5b8def"
@@ -69,7 +80,7 @@ colors:
 
 ## Typography
 
-One family, the platform UI font, so every supported language (English, Simplified and Traditional Chinese, Japanese, Korean) gets the system's own glyphs; the document's `lang` attribute selects the right CJK font. Times and frame counters use tabular figures so they do not jitter while playing.
+One family, the platform UI font, so every supported language (English, Simplified and Traditional Chinese, Japanese, Korean) gets the system's own glyphs; the document's `lang` attribute selects the right CJK font. Times and frame counters use tabular figures so they do not jitter while playing, and are drawn in `on-surface` so the current time stands out from hints next to it. The interface uses two weights only, 400 and 600.
 
 ```yaml
 typography:
@@ -103,7 +114,7 @@ typography:
 
 ## Layout
 
-The main screen is a column: viewport area on top, timeline below. Inside the viewport area a 172px column of camera thumbnails sits left of the main viewport. Every camera view is locked to the project's frame aspect and letterboxed, so the user sees exactly what will be exported. Spacing follows a small scale used throughout.
+The main screen is a column: viewport area on top, timeline below. Inside the viewport area a 172px column of camera thumbnails sits left of the main viewport. Every camera view is locked to the project's frame aspect and letterboxed, so the user sees exactly what will be exported. Every element sizes with `box-sizing: border-box`. Timeline clips sit `spacing-2xs` apart so neighbouring clips, and the cut points between them, stay visible, and the lanes end `spacing-xl` before the panel edge so the last clip's end is in view. Spacing follows a small scale used throughout.
 
 ```yaml
 spacing:
@@ -158,11 +169,23 @@ components:
     textColor: "{colors.dark.on-surface}"
     rounded: "{rounded.md}"
     typography: "{typography.label}"
-  button-primary:
+  play-button:
     backgroundColor: "{colors.dark.primary-fill}"
     textColor: "{colors.on-primary}"
     rounded: "{rounded.md}"
-    typography: "{typography.label}"
+    typography: "{typography.body}"
+    padding: "{spacing.xs} {spacing.xl}"
+  viewport-label:
+    backgroundColor: "{colors.viewport-scrim}"
+    textColor: "{colors.on-viewport}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+    padding: "{spacing.2xs} {spacing.sm}"
+  on-air-badge:
+    backgroundColor: "{colors.on-air-fill}"
+    textColor: "{colors.on-on-air}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
   camera-thumbnail:
     backgroundColor: "{colors.viewport}"
     rounded: "{rounded.sm}"
@@ -206,12 +229,14 @@ components:
     typography: "{typography.caption}"
 ```
 
-Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group.
+Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group. Two borders carry state: the live camera thumbnail is framed in `on-air-viewport`, a selected thumbnail in `primary`; timeline rows are divided by `border-subtle`.
 
 ## Do's and Don'ts
 
 - Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
 - Do keep the viewport, camera thumbnails and exported video identical in both themes.
-- Do use `on-air` only for the camera currently cut into the edit and the playhead.
+- Do use the on-air family only for what is on air: `on-air-viewport` over pictures, `on-air` for the playhead, `on-air-fill` for the badge.
+- Do keep the filled primary button for Play alone; every other action uses the outlined `button`.
+- Do mark selection and on-air with the border colour; never with a shadow.
 - Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
 - Don't add a shadow to anything that rests in the layout.
