@@ -9,6 +9,7 @@ export type { Shape, Shapes }
 export interface SceneGraph {
   root: THREE.Group
   nodes: Record<string, THREE.Group>
+  shapes: Shapes
 }
 
 // Fixed, well-separated colours so a prompt can name each entity by colour.
@@ -24,9 +25,9 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     const material = new THREE.MeshStandardMaterial({ color: PALETTE[i % PALETTE.length]! })
     const node = new THREE.Group()
     node.name = id
-    if (entity.kind === 'character') node.add(...personMeshes(shape.size, material))
+    if (entity.kind === 'character' && shape.body !== 'box') node.add(...personMeshes(shape.size, material))
     else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
-    else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.size, material))
+    else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.stateSizes?.[state] ?? shape.size, material))
     for (const [point, { position, rotationDeg }] of Object.entries(shape.attachPoints)) {
       const marker = new THREE.Object3D()
       marker.name = `point:${point}`
@@ -37,7 +38,7 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     root.add(node)
     nodes[id] = node
   })
-  return { root, nodes }
+  return { root, nodes, shapes }
 }
 
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
@@ -75,17 +76,34 @@ function roomMeshes({ min, max }: RoomBounds): THREE.Group {
   return room
 }
 
+// The cone sits at eye height, this fraction of the body height.
+const EYE_HEIGHT = 0.92
+
 function personMeshes([w, h, d]: Vec3, material: THREE.Material): THREE.Mesh[] {
   const radius = Math.min(w, d) / 2
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h, 16), material)
+  // A unit-high pillar scaled to the current body height (setPillarHeight).
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material)
   pillar.name = 'pillar'
-  pillar.position.y = h / 2
-  // The cone points where the person faces (+Z), at eye height.
+  // The cone points where the person faces (+Z).
   const cone = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.5, radius * 1.2, 12), material)
   cone.name = 'cone'
   cone.rotation.x = Math.PI / 2
-  cone.position.set(0, h * 0.92, radius + radius * 0.6)
+  cone.position.z = radius + radius * 0.6
+  placePillar(pillar, cone, h)
   return [pillar, cone]
+}
+
+function placePillar(pillar: THREE.Object3D, cone: THREE.Object3D, height: number): void {
+  pillar.scale.y = height
+  pillar.position.y = height / 2
+  cone.position.y = height * EYE_HEIGHT
+}
+
+// Standing height, or the height of the clip last started (a seated clip keeps the pillar low until another starts).
+function setPillarHeight(node: THREE.Object3D, shape: Shape, lastClip: string | null): void {
+  const pillar = node.getObjectByName('pillar')
+  const cone = node.getObjectByName('cone')
+  if (pillar && cone) placePillar(pillar, cone, (lastClip && shape.clipHeights?.[lastClip]) || shape.size[1])
 }
 
 function boxMesh(name: string, [w, h, d]: Vec3, material: THREE.Material): THREE.Mesh {
@@ -114,6 +132,8 @@ export function applyFrame(graph: SceneGraph, frame: Record<string, EntityFrame>
       node.rotation.set(0, THREE.MathUtils.degToRad(f.yawDeg), 0)
     }
     node.updateMatrixWorld(true)
+    const shape = graph.shapes[id]
+    if (shape) setPillarHeight(node, shape, f.lastClip)
     for (const child of node.children) if (child.name.startsWith('state:')) child.visible = child.name === `state:${f.state}`
     placed.add(id)
   }

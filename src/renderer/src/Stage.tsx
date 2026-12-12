@@ -56,7 +56,7 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
     if (v && camera) {
       const b = v.getBoundingClientRect()
       // Names are drawn over the canvas as page elements, so they never reach an exported video.
-      setLabels(viewerLabels(world.graph, sample.names, sample.shapes, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+      setLabels(viewerLabels(world.graph, sample.names, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     }
   }, [world, sample, frame, aspect, viewerCamera])
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
+import { vec3 } from './operations.js'
 
-const vec3 = z.tuple([z.number(), z.number(), z.number()])
 
 export const CameraSchema = z.object({
   id: z.string().min(1),

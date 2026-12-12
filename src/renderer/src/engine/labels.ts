@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { fitAspect, type Rect } from '../../../shared/camera.js'
-import type { Shapes } from '../../../shared/prefab.js'
 import type { SceneGraph } from './scene-graph.js'
 
 export interface Label {
@@ -16,12 +15,17 @@ export interface Label {
 // A name floats this far above the top of its object, in metres.
 const LABEL_LIFT = 0.15
 
-// Screen positions of the names above each object, in the coordinates of `rect`, for one camera.
-export function labelPositions(graph: SceneGraph, names: Record<string, string>, shapes: Shapes, camera: THREE.Camera, rect: Rect): Label[] {
-  const point = new THREE.Vector3()
+// Screen positions of the names above each object, in the coordinates of `rect`, for one camera. A name sits above
+// the top of what is drawn now, so it follows a seated pillar or a prop in another state.
+export function labelPositions(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, rect: Rect): Label[] {
+  const box = new THREE.Box3()
   return Object.entries(graph.nodes).map(([id, node]) => {
-    node.getWorldPosition(point)
-    point.y += (shapes[id]?.size[1] ?? 0) + LABEL_LIFT
+    box.makeEmpty()
+    node.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh) box.expandByObject(o)
+    })
+    const point = node.getWorldPosition(new THREE.Vector3())
+    point.y = (box.isEmpty() ? point.y : box.max.y) + LABEL_LIFT
     const view = point.clone().applyMatrix4(camera.matrixWorldInverse)
     point.project(camera)
     const visible = view.z < 0 && Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1
@@ -30,8 +34,8 @@ export function labelPositions(graph: SceneGraph, names: Record<string, string>,
 }
 
 // Labels for a viewer element whose picture is letterboxed to the project aspect.
-export function viewerLabels(graph: SceneGraph, names: Record<string, string>, shapes: Shapes, camera: THREE.Camera, viewer: { width: number; height: number }, aspect: number): Label[] {
-  return declutter(labelPositions(graph, names, shapes, camera, fitAspect({ x: 0, y: 0, width: viewer.width, height: viewer.height }, aspect)))
+export function viewerLabels(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, viewer: { width: number; height: number }, aspect: number): Label[] {
+  return declutter(labelPositions(graph, names, camera, fitAspect({ x: 0, y: 0, width: viewer.width, height: viewer.height }, aspect)))
 }
 
 // Approximate size of a name box drawn with the caption font, in CSS pixels.

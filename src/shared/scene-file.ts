@@ -2,18 +2,17 @@ import { z } from 'zod'
 import { CameraSchema, type Camera } from './camera.js'
 import { validateEditVersion, type EditVersion } from './edit-version.js'
 import { OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
-import type { Shapes } from './prefab.js'
+import { ShapeSchema, type Shapes } from './prefab.js'
 import { SoundSchema, type Sound } from './sound.js'
 
-const vec3 = z.tuple([z.number(), z.number(), z.number()])
-
 // world/prefabs/<id>.json (design 6.2).
-export const PrefabSchema = z.object({
+export const PrefabSchema = ShapeSchema.extend({
   kind: z.enum(['character', 'prop']),
-  size: vec3,
-  attachPoints: z.record(z.string(), z.object({ position: vec3, rotationDeg: vec3.default([0, 0, 0]) })),
   states: z.array(z.string()),
   clips: z.array(z.string()),
+}).superRefine((p, ctx) => {
+  for (const s of Object.keys(p.stateSizes ?? {})) if (!p.states.includes(s)) ctx.addIssue({ code: 'custom', path: ['stateSizes', s], message: `${s} is not one of the states` })
+  for (const c of Object.keys(p.clipHeights ?? {})) if (!p.clips.includes(c)) ctx.addIssue({ code: 'custom', path: ['clipHeights', c], message: `${c} is not one of the clips` })
 })
 export type Prefab = z.infer<typeof PrefabSchema>
 
@@ -77,7 +76,8 @@ export function toBundle(project: { fps: number; width: number; height: number }
     const p = prefabs[prefab]
     if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
     entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
-    shapes[id] = { size: p.size, attachPoints: p.attachPoints }
+    const { kind: _kind, states: _states, clips: _clips, ...shape } = p
+    shapes[id] = shape
   }
   const scene: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: file.tracks }
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
@@ -88,7 +88,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
   const prefabs: Record<string, Prefab> = {}
   for (const [id, e] of Object.entries(sample.scene.entities)) {
     const shape = sample.shapes[id]!
-    prefabs[id] = { kind: e.kind, size: shape.size, attachPoints: shape.attachPoints, states: e.states, clips: e.clips }
+    prefabs[id] = { ...shape, kind: e.kind, states: e.states, clips: e.clips }
   }
   const s = sample.scene
   return {

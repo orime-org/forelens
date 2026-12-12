@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 const frame = z.number().int().nonnegative()
 const id = z.string().min(1)
-const vec3 = z.tuple([z.number(), z.number(), z.number()])
+export const vec3 = z.tuple([z.number(), z.number(), z.number()])
 const transform = z.object({ position: vec3, yawDeg: z.number() })
 
 export const OperationSchema = z.discriminatedUnion('op', [
@@ -29,7 +29,7 @@ export interface Entity {
   states: string[]
 }
 
-export type Vec3 = [number, number, number]
+export type Vec3 = z.infer<typeof vec3>
 
 export interface AttachTarget {
   entityId: string

@@ -9,10 +9,11 @@ describe('exportPlan', () => {
     const plan = exportPlan(s, { kind: 'cut' })
     expect(plan).toHaveLength(240)
     expect(plan[0]).toBe('cam-a')
-    expect(plan[71]).toBe('cam-a')
-    expect(plan[72]).toBe('cam-c')
+    expect(plan[59]).toBe('cam-a')
+    expect(plan[60]).toBe('cam-d')
+    expect(plan[84]).toBe('cam-c')
     expect(plan[120]).toBe('cam-b')
-    expect(plan[239]).toBe('cam-c')
+    expect(plan[239]).toBe('cam-f')
   })
 
   it('stays on one camera for a per-camera export', () => {
@@ -39,6 +40,6 @@ describe('exportFileName', () => {
 
 describe('roomBounds', () => {
   it('encloses every entity with a two-metre margin and a 2.8 m ceiling', () => {
-    expect(roomBounds(readingSample().scene)).toEqual({ min: [-3.5, 0, -2], max: [3, 2.8, 3.5] })
+    expect(roomBounds(readingSample().scene)).toEqual({ min: [-3.5, 0, -3.8], max: [5, 2.8, 4] })
   })
 })

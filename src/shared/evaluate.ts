@@ -7,8 +7,8 @@ export interface EntityFrame {
   yawDeg: number
   state: string | null
   attachedTo: AttachTarget | null
-  clip: { name: string; localFrame: number; loop: boolean } | null
-  reach: { limb: Of<'reach'>['limb']; target: Of<'reach'>['target']; weight: number }[]
+  // The clip started most recently, kept after it ends until another starts: a person who sat down stays seated.
+  lastClip: string | null
 }
 
 // A pure function of (scene, frame): scrubbing, jumping and playing all read the same answer.
@@ -24,10 +24,7 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
       ...transformAt(pick('move'), frame, start),
       state: lastStarted(pick('set_state'), frame, (o) => o.frame)?.state ?? scene.startState.propStates[id] ?? null,
       attachedTo: attachmentAt(pick('attach'), frame, scene.startState.attachments[id] ?? null),
-      clip: clipAt(pick('play_clip'), frame),
-      reach: pick('reach')
-        .filter((o) => frame >= o.startFrame && frame < o.startFrame + o.frames)
-        .map((o) => ({ limb: o.limb, target: o.target, weight: (frame - o.startFrame) / o.frames })),
+      lastClip: lastStarted(pick('play_clip'), frame, (o) => o.startFrame)?.clip ?? null,
     }
   }
   return result
@@ -56,10 +53,4 @@ function attachmentAt(attaches: Of<'attach'>[], frame: number, initial: AttachTa
   const current = lastStarted(attaches, frame, (o) => o.startFrame)
   if (!current) return initial
   return current.endFrame === undefined || frame < current.endFrame ? current.to : null
-}
-
-function clipAt(clips: Of<'play_clip'>[], frame: number): EntityFrame['clip'] {
-  const current = lastStarted(clips, frame, (o) => o.startFrame)
-  if (!current) return null
-  return { name: current.clip, localFrame: Math.min(frame - current.startFrame, current.frames), loop: current.loop ?? false }
 }
