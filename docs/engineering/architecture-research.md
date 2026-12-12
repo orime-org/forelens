@@ -70,8 +70,19 @@ Prompt Compiler：中间表示 → 具体模型请求
 | [Intangible](https://www.intangible.ai/) | 商业、云端 | — | Agent 写场景代码、摆相机构图，提供 MCP | 最接近的商业产品；文档没写参考素材分析 |
 | LTX Studio、Katalist | 商业 | — | 剧本转分镜、角色一致性 | 只学流程，没有 3D 预演 |
 | [VideoClaw](https://github.com/HITsz-TMG/VideoClaw)（原 FilmAgent） | MIT | 1.9k | 剧本 → 分镜 → 参考图 → 视频 | 阶段划分可参考 |
+| [Video-Coder](https://arxiv.org/abs/2611.09894)（[代码](https://github.com/CYWang735/Video-Coder)） | 无许可证 | 124 / 2026-11-13 | 论文：训练一个 9B 模型写 Blender Python 搭场景，渲染成「未上材质的灰色黏土、固定分辨率和帧率，只带结构和运动」的白模视频，交给固定的视频模型生成，结构和运动跟白模、样子跟提示词；物理类评测分数提高 | 证明白模只管结构和运动、样子交给提示词这条路成立；只有一台相机，没测切镜头和参考图；代码没有许可证，只学方法 |
+| [VibeVideoAgent](https://arxiv.org/abs/2611.34237) | 没有公开代码 | — | 论文（可灵团队）：给 Claude Code、Codex 加 7 个 MCP 工具，让一个通用 Coding Agent 在做视频的过程中逐条对照需求检查画面和声音；画面和声音不进 Agent 的上下文，由单独的看图模型返回带时间点和画面位置的结论 | 学它的检查方式：导演核实、技术导演截图自查时，画面交给单独的看图调用，只把结论交回 Agent；它只有一个 Agent，不涉及剧组分工 |
+| [Coda-DaVinci](https://arxiv.org/abs/2611.26595)（[代码](https://github.com/FrankYang-17/Coda)） | 非商用学术许可证 | 69 / 2026-12-02 | 论文（南京大学、可灵等）：Agent 用 Blender 搭 3D 代理画面引导 Seedance 2.5 生成；人物用最粗的代理，环境和结构物用中等精度，四肢动作交给视频模型；看过代理画面的 Coding Agent 自己写生成提示词，比交给外部改写更好；一个主 Agent 统筹，可把建模分给子 Agent，另有独立的验收 Agent | 跟 S6 的结论一致（人用立柱、动作交给模型）；它的数据里人物动作多的镜头，代理引导会降低自然度，要按镜头选用白模还是直接生成；代码不能商用，只学方法 |
 
 已核实的项目里，没有一个能按机位推算「这个镜头需要哪些参考素材」，例如信件的正反两面。
+
+这三篇论文对 ForeLens 的影响：
+
+1. 白模的做法得到旁证：Video-Coder 和 Coda-DaVinci 都把白模当结构和运动的引导，样子交给提示词，人物用粗代理、动作交给视频模型。
+2. AIGC Agent 写提示词前要看渲染出来的白模画面：Coda-DaVinci 里，看过代理画面的 Agent 自己写的提示词效果最好。
+3. 人物动作多的镜头要比较用白模和直接生成：Coda-DaVinci 的数据里，这类镜头加代理后自然度下降；S6 用立柱时没出现，放进 S13–S15 那一轮一起测。
+4. 看画面的检查交给单独的看图调用：照 VibeVideoAgent，导演核实和截图自查时，画面不进 Agent 的上下文，只把结论交回。
+5. Agent 分工：Coda-DaVinci 是一个主 Agent 加子 Agent 加独立验收，VibeVideoAgent 是单个 Agent；两篇都没有分部门的上下级，供 Agent 关系的决定参考。
 
 ### 4.1 为什么不拿 Blockout 当底座
 
@@ -476,4 +487,4 @@ Electron 主进程（Node）
 | gateway 补 Responses 接口（`/v1/responses`） | 没有 ChatGPT 会员、又想让 Codex 走 gateway 的用户需要它 | gateway 维护方 |
 | gateway 支持 Seedance 2.5 Draft 样片 | 先出 480p 样片、确认后按样片出高清；gateway 目录目前没有 `draft` 参数 | gateway 维护方 |
 | gateway 的 Seedance 2.5 延长收参考图 | `seedance-2.5-video-extend` 目前只收视频和提示词；ForeLens 每次延长都要附带完整身份参考 | gateway 维护方 |
-| 第 4 节没读的论文 | Video-Coder（arXiv 2611.09894）、VibeVideoAgent（2611.34237）、Coda-DaVinci（2611.26595）只在搜索结果出现过 | 进入阶段 0 前补读 |
+| 第 4 节没读的论文 | 已读完：Video-Coder（arXiv 2611.09894）、VibeVideoAgent（2611.34237）、Coda-DaVinci（2611.26595），结论在第 4 节 | 已完成 |
