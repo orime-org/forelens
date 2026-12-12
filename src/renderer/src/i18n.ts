@@ -5,8 +5,9 @@ import ko from '../../../locales/ko.json'
 import zhCN from '../../../locales/zh-CN.json'
 import zhTW from '../../../locales/zh-TW.json'
 
-export const LOCALES = ['en', 'zh-CN', 'zh-TW', 'ja', 'ko'] as const
-export type Locale = (typeof LOCALES)[number]
+import { LOCALES, type Locale } from '../../shared/locales.js'
+
+export { LOCALES, type Locale }
 
 // Shown in their own script so a user who cannot read the current language still finds theirs.
 export const LANGUAGE_NAMES: Record<Locale, string> = { en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文', ja: '日本語', ko: '한국어' }
