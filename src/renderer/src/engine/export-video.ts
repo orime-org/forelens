@@ -1,8 +1,8 @@
 import { BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
-import * as THREE from 'three'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { exportPlan, type ExportTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
+import { createExportRenderer } from './renderers.js'
 import { applyFrame } from './scene-graph.js'
 import { buildWorld } from './world.js'
 
@@ -15,10 +15,7 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, onP
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(1)
-  renderer.setSize(width, height, false)
-  renderer.setClearColor(0x000000, 1)
+  const renderer = createExportRenderer(canvas, width, height)
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
   output.addVideoTrack(source, { frameRate: fps })

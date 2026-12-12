@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, type JSX } from 'react'
-import * as THREE from 'three'
-import { fitAspect } from '../../shared/camera.js'
+import type * as THREE from 'three'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
+import { paintView } from './engine/paint.js'
+import { createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
 import { buildWorld } from './engine/world.js'
 import type { Translate } from './i18n.js'
@@ -34,35 +35,25 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
     const r = renderer.current
     const box = host.current?.getBoundingClientRect()
     if (!r || !box) return
+    performance.mark('forelens-draw')
     r.setSize(box.width, box.height, false)
     applyFrame(world.graph, evaluateFrame(sample.scene, frame))
-    r.setScissorTest(true)
-    r.setClearColor(0x000000)
+    r.setScissorTest(false)
+    r.setClearColor(0x000000, 0)
+    r.clear()
     const paint = (el: Element | null | undefined, cameraId: string): void => {
       const camera = world.cameras[cameraId]
       if (!el || !camera) return
       const b = el.getBoundingClientRect()
-      const area = { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }
-      const fit = fitAspect(area, aspect)
-      r.setScissor(area.x, box.height - area.y - area.height, area.width, area.height)
-      r.setViewport(area.x, box.height - area.y - area.height, area.width, area.height)
-      r.clear()
-      r.setScissor(fit.x, box.height - fit.y - fit.height, fit.width, fit.height)
-      r.setViewport(fit.x, box.height - fit.y - fit.height, fit.width, fit.height)
-      r.render(world.scene, camera)
+      paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, box.height, aspect)
     }
-    r.setScissor(0, 0, box.width, box.height)
-    r.setClearColor(0x000000, 0)
-    r.clear()
-    r.setClearColor(0x000000, 1)
     for (const c of sample.cameras) paint(thumbs.current[c.id], c.id)
     paint(viewer.current, viewerCamera)
   }, [world, sample, frame, aspect, viewerCamera])
 
   useEffect(() => {
-    const r = new THREE.WebGLRenderer({ canvas: canvas.current!, antialias: true, alpha: true })
+    const r = createPreviewRenderer(canvas.current!)
     r.setPixelRatio(window.devicePixelRatio)
-    r.autoClear = false
     renderer.current = r
     return () => r.dispose()
   }, [])
