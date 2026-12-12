@@ -1,4 +1,5 @@
 import type { Locale } from '../../shared/locales.js'
+import type { ExportTarget } from '../../shared/export-plan.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 
 export interface AppSettings {
@@ -11,6 +12,7 @@ interface ForeLensBridge {
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
   getScene(): Promise<SceneBundle>
+  saveExport(target: ExportTarget, bytes: Uint8Array): Promise<string>
 }
 
 export const bridge = (window as unknown as { forelens: ForeLensBridge }).forelens

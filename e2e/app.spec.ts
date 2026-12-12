@@ -1,5 +1,6 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
@@ -109,3 +110,24 @@ test('a damaged scene file shows what is wrong', async () => {
   await expect(win.getByTestId('load-error')).toContainText('lengthFrames')
   await app.close()
 })
+
+function probe(file: string): { codec: string; width: number; height: number; frames: number; duration: number } {
+  const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames:format=duration', '-of', 'json', file], { encoding: 'utf8' })
+  const j = JSON.parse(out) as { streams: { codec_name: string; width: number; height: number; nb_read_frames: string }[]; format: { duration: string } }
+  const s = j.streams[0]!
+  return { codec: s.codec_name, width: s.width, height: s.height, frames: Number(s.nb_read_frames), duration: Number(j.format.duration) }
+}
+
+for (const [label, button] of [['white-model video', 'export-cut'], ['one camera', 'export-cam-b']] as const) {
+  test(`exports the ${label} as a 10 s 1920x1080 H.264 file in the project folder`, async () => {
+    const { app, win, userData } = await launch()
+    await win.getByTestId('export').click()
+    await win.getByTestId(button).click()
+    const result = win.getByTestId('export-result')
+    await expect(result).toContainText('Saved', { timeout: 120_000 })
+    const file = (await result.getAttribute('title'))!
+    expect(file.startsWith(join(realpathSync(userData), 'projects', 'reading', 'exports'))).toBe(true)
+    expect(probe(file)).toEqual({ codec: 'h264', width: 1920, height: 1080, frames: 240, duration: 10 })
+    await app.close()
+  })
+}

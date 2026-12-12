@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "intl-messageformat": "12.2.1",
+    "mediabunny": "1.66.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",

@@ -17,5 +17,8 @@
   "about.credits": "{author}（{site}）による Blockout のコードを含みます。Apache License 2.0 で提供されています。",
   "viewer.cut": "編集",
   "timeline.frame": "{frame} フレーム",
-  "project.loadFailed": "このシーンを開けませんでした。"
+  "project.loadFailed": "このシーンを開けませんでした。",
+  "export.running": "書き出し中 {percent}%",
+  "export.done": "{file} を保存しました",
+  "export.failed": "書き出しに失敗しました：{reason}"
 }

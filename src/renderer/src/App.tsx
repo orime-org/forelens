@@ -3,6 +3,8 @@ import { playbackFrame } from '../../shared/timeline.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import { bridge, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
+import { exportVideo } from './engine/export-video.js'
+import type { ExportTarget } from '../../shared/export-plan.js'
 import { Settings } from './Settings.js'
 import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
@@ -17,6 +19,10 @@ export function App(): JSX.Element {
   const [playFrom, setPlayFrom] = useState<number | null>(null)
   const playing = playFrom !== null
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  // Export progress 0-1 while running; the saved file or the failure afterwards.
+  const [exporting, setExporting] = useState<number | null>(null)
+  const [exportResult, setExportResult] = useState<{ file: string } | { error: string } | null>(null)
 
   useEffect(() => {
     void bridge.getSettings().then(setSettings)
@@ -42,6 +48,21 @@ export function App(): JSX.Element {
     return () => cancelAnimationFrame(id)
   }, [playFrom, sample])
 
+  async function runExport(target: ExportTarget): Promise<void> {
+    if (!sample) return
+    setExportOpen(false)
+    setExportResult(null)
+    setExporting(0)
+    try {
+      const bytes = await exportVideo(sample, target, setExporting)
+      setExportResult({ file: await bridge.saveExport(target, bytes) })
+    } catch (error) {
+      setExportResult({ error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setExporting(null)
+    }
+  }
+
   if (settings && loadError) {
     return (
       <div className="app load-error" data-testid="load-error">
@@ -64,10 +85,30 @@ export function App(): JSX.Element {
             </button>
           ))}
           <span className="sp" />
+          <button data-testid="export" disabled={exporting !== null} className={exportOpen ? 'on' : ''} onClick={() => setExportOpen(!exportOpen)}>
+            {exporting === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(exporting * 100) })}
+          </button>
           <button data-testid="settings" className={settingsOpen ? 'on' : ''} onClick={() => setSettingsOpen(!settingsOpen)}>
             {t('settings.title')}
           </button>
         </div>
+        {exportOpen && (
+          <div className="export-menu">
+            <button data-testid="export-cut" onClick={() => void runExport({ kind: 'cut' })}>
+              {t('export.whiteModel')}
+            </button>
+            {sample.cameras.map((c) => (
+              <button key={c.id} data-testid={`export-${c.id}`} onClick={() => void runExport({ kind: 'camera', cameraId: c.id })}>
+                {t('export.eachCamera')} · {c.id}
+              </button>
+            ))}
+          </div>
+        )}
+        {exportResult && (
+          <div className="export-result" data-testid="export-result" title={'file' in exportResult ? exportResult.file : undefined}>
+            {'file' in exportResult ? t('export.done', { file: exportResult.file.split(/[\\/]/).pop() ?? '' }) : t('export.failed', { reason: exportResult.error })}
+          </div>
+        )}
         {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}
         <Stage sample={sample} frame={frame} view={view} onSelect={setView} t={t} />
       </div>

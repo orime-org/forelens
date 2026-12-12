@@ -17,5 +17,8 @@
   "about.credits": "包含 {author}（{site}）的 Blockout 程式碼，依 Apache License 2.0 授權。",
   "viewer.cut": "剪輯",
   "timeline.frame": "第 {frame} 格",
-  "project.loadFailed": "這一場打不開。"
+  "project.loadFailed": "這一場打不開。",
+  "export.running": "正在匯出 {percent}%",
+  "export.done": "已儲存 {file}",
+  "export.failed": "匯出失敗：{reason}"
 }

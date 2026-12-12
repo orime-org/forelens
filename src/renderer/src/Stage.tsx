@@ -4,8 +4,8 @@ import { fitAspect } from '../../shared/camera.js'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
-import { buildThreeCamera } from './engine/camera-view.js'
-import { applyFrame, buildSceneGraph } from './engine/scene-graph.js'
+import { applyFrame } from './engine/scene-graph.js'
+import { buildWorld } from './engine/world.js'
 import type { Translate } from './i18n.js'
 
 export type View = 'cut' | string
@@ -18,10 +18,6 @@ interface Props {
   t: Translate
 }
 
-// Grey-box set dressing; the 3D picture never changes with the interface theme.
-const FLOOR = 0x3a3d42
-const KEY_LIGHT = 0xffffff
-
 export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -32,17 +28,7 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
   const liveCamera = cameraAt(sample.cut, sample.scene.lengthFrames, frame)
   const viewerCamera = view === 'cut' ? liveCamera : view
 
-  const world = useMemo(() => {
-    const scene = new THREE.Scene()
-    const graph = buildSceneGraph(sample.scene, sample.shapes)
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: FLOOR }))
-    floor.rotation.x = -Math.PI / 2
-    const sun = new THREE.DirectionalLight(KEY_LIGHT, 2)
-    sun.position.set(3, 6, 4)
-    scene.add(floor, graph.root, sun, new THREE.HemisphereLight(KEY_LIGHT, FLOOR, 1.2))
-    const cameras = Object.fromEntries(sample.cameras.map((c) => [c.id, buildThreeCamera(c, aspect)]))
-    return { scene, graph, cameras }
-  }, [sample, aspect])
+  const world = useMemo(() => buildWorld(sample), [sample])
 
   const draw = useCallback(() => {
     const r = renderer.current

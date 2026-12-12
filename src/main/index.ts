@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { z } from 'zod'
+import { exportFileName } from '../shared/export-plan.js'
 import { readingSample } from '../shared/samples/reading.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { openSceneProject, seedProject } from './scene-store.js'
@@ -39,6 +41,15 @@ void app.whenReady().then(() => {
   const project = openSceneProject(projectRoot)
   app.on('will-quit', () => project.close())
   ipcMain.handle('project:scene', (): SceneBundle => project.bundle('reading'))
+  const target = z.union([z.object({ kind: z.literal('cut') }), z.object({ kind: z.literal('camera'), cameraId: z.string() })])
+  ipcMain.handle('export:save', (_event, rawTarget: unknown, bytes: unknown): string => {
+    if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
+    const exportsDir = join(projectRoot, 'exports')
+    mkdirSync(exportsDir, { recursive: true })
+    const file = join(exportsDir, exportFileName('reading', target.parse(rawTarget), new Date()))
+    writeFileSync(file, bytes)
+    return file
+  })
   createWindow()
 })
 app.on('window-all-closed', () => app.quit())

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
+import type { RoomBounds } from '../../../shared/export-plan.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
 import type { Shape, Shapes } from '../../../shared/prefab.js'
 
@@ -13,8 +14,9 @@ export interface SceneGraph {
 // Fixed, well-separated colours so a prompt can name each entity by colour.
 const PALETTE = [0x1f77b4, 0xd62728, 0x2ca02c, 0xff7f0e, 0x9467bd, 0x17becf, 0xe377c2, 0xbcbd22, 0x8c564b, 0x7f7f7f, 0x00429d, 0xffd700]
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes): SceneGraph {
+export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds): SceneGraph {
   const root = new THREE.Group()
+  if (room) root.add(roomMeshes(room))
   const nodes: Record<string, THREE.Group> = {}
   Object.entries(scene.entities).forEach(([id, entity], i) => {
     const shape = shapes[id]
@@ -35,6 +37,41 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes): SceneGraph {
     nodes[id] = node
   })
   return { root, nodes }
+}
+
+// Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
+const ROOM_GREY = { floor: 0x3a3d42, wall: 0x2e3135, ceiling: 0x26282c }
+
+function roomMeshes({ min, max }: RoomBounds): THREE.Group {
+  const [w, h, d] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]]
+  const [cx, cz] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2]
+  const plane = (name: string, width: number, height: number, color: number): THREE.Mesh => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshStandardMaterial({ color }))
+    m.name = name
+    return m
+  }
+  const room = new THREE.Group()
+  room.name = 'room'
+  const floor = plane('floor', w, d, ROOM_GREY.floor)
+  floor.rotation.x = -Math.PI / 2
+  floor.position.set(cx, min[1], cz)
+  const ceiling = plane('ceiling', w, d, ROOM_GREY.ceiling)
+  ceiling.rotation.x = Math.PI / 2
+  ceiling.position.set(cx, max[1], cz)
+  const walls: [number, number, number, number, number][] = [
+    [cx, cz - d / 2, 0, w, h],
+    [cx, cz + d / 2, Math.PI, w, h],
+    [cx - w / 2, cz, Math.PI / 2, d, h],
+    [cx + w / 2, cz, -Math.PI / 2, d, h],
+  ]
+  for (const [x, z, yaw, width, height] of walls) {
+    const wall = plane('wall', width, height, ROOM_GREY.wall)
+    wall.position.set(x, min[1] + h / 2, z)
+    wall.rotation.y = yaw
+    room.add(wall)
+  }
+  room.add(floor, ceiling)
+  return room
 }
 
 function personMeshes([w, h, d]: Vec3, material: THREE.Material): THREE.Mesh[] {
