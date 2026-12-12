@@ -20,5 +20,8 @@
   "project.loadFailed": "This scene could not be opened.",
   "export.running": "Exporting {percent}%",
   "export.done": "Saved {file}",
-  "export.failed": "Export failed: {reason}"
+  "export.failed": "Export failed: {reason}",
+  "timeline.dialogue": "Dialogue",
+  "timeline.sfx": "Sound effects",
+  "timeline.music": "Music"
 }

@@ -12,6 +12,7 @@ interface ForeLensBridge {
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
   getScene(): Promise<SceneBundle>
+  getAudio(file: string): Promise<Uint8Array>
   saveExport(target: ExportTarget, bytes: Uint8Array): Promise<string>
 }
 

@@ -113,10 +113,10 @@ test('a damaged scene file shows what is wrong', async () => {
 })
 
 function probe(file: string): { codec: string; width: number; height: number; frames: number; duration: number } {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames:format=duration', '-of', 'json', file], { encoding: 'utf8' })
-  const j = JSON.parse(out) as { streams: { codec_name: string; width: number; height: number; nb_read_frames: string }[]; format: { duration: string } }
+  const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' })
+  const j = JSON.parse(out) as { streams: { codec_name: string; width: number; height: number; nb_read_frames: string; duration: string }[] }
   const s = j.streams[0]!
-  return { codec: s.codec_name, width: s.width, height: s.height, frames: Number(s.nb_read_frames), duration: Number(j.format.duration) }
+  return { codec: s.codec_name, width: s.width, height: s.height, frames: Number(s.nb_read_frames), duration: Number(s.duration) }
 }
 
 for (const [label, button] of [['white-model video', 'export-cut'], ['one camera', 'export-cam-b']] as const) {

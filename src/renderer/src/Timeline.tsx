@@ -1,10 +1,12 @@
 import { useRef, type JSX, type PointerEvent } from 'react'
+import { soundRows } from '../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../shared/timeline.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import type { Translate } from './i18n.js'
 
 interface Props {
   sample: SceneBundle
+  soundDurations: Record<string, number>
   frame: number
   playing: boolean
   onFrame(frame: number): void
@@ -13,9 +15,9 @@ interface Props {
   formatSeconds(seconds: number): string
 }
 
-const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', 'prop-state': 'track-prop' } as const
+const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', 'prop-state': 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music' } as const
 
-export function Timeline({ sample, frame, playing, onFrame, onTogglePlay, t, formatSeconds }: Props): JSX.Element {
+export function Timeline({ sample, soundDurations, frame, playing, onFrame, onTogglePlay, t, formatSeconds }: Props): JSX.Element {
   const lanes = useRef<HTMLDivElement>(null)
   const length = sample.scene.lengthFrames
   const pct = (f: number): string => `${(f / length) * 100}%`
@@ -24,6 +26,10 @@ export function Timeline({ sample, frame, playing, onFrame, onTogglePlay, t, for
     onFrame(frameAtPointer(e.clientX - box.left, box.width, length))
   }
   const seconds = Math.floor(length / sample.fps)
+  const rows = [
+    ...timelineRows(sample.scene, sample.cut).map((r) => ({ key: r.entityId ?? 'cut', name: r.kind === 'cut' ? t('timeline.cut') : sample.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
+    ...soundRows(sample.sounds, soundDurations, sample.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
+  ]
   return (
     <div className="timeline">
       <div className="controls">
@@ -38,9 +44,9 @@ export function Timeline({ sample, frame, playing, onFrame, onTogglePlay, t, for
       <div className="tracks">
         <div className="names">
           <div className="row ruler" />
-          {timelineRows(sample.scene, sample.cut).map((row) => (
-            <div className="row name" key={row.entityId ?? 'cut'}>
-              {row.kind === 'cut' ? t('timeline.cut') : row.entityId}
+          {rows.map((row) => (
+            <div className="row name" key={row.key}>
+              {row.name}
             </div>
           ))}
         </div>
@@ -61,8 +67,8 @@ export function Timeline({ sample, frame, playing, onFrame, onTogglePlay, t, for
               </span>
             ))}
           </div>
-          {timelineRows(sample.scene, sample.cut).map((row) => (
-            <div className="row" key={row.entityId ?? 'cut'}>
+          {rows.map((row) => (
+            <div className="row" key={row.key}>
               {row.blocks.map((b) => (
                 <div
                   key={`${b.label}-${b.startFrame}`}

@@ -259,6 +259,15 @@ button.on {
 .track-prop {
   background: var(--color-track-prop);
 }
+.track-dialogue {
+  background: var(--color-track-dialogue);
+}
+.track-sound {
+  background: var(--color-track-sound);
+}
+.track-music {
+  background: var(--color-track-music);
+}
 .playhead {
   position: absolute;
   top: 0;

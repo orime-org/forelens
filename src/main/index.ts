@@ -41,6 +41,7 @@ void app.whenReady().then(() => {
   const project = openSceneProject(projectRoot)
   app.on('will-quit', () => project.close())
   ipcMain.handle('project:scene', (): SceneBundle => project.bundle('reading'))
+  ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => project.audio(z.string().parse(file)))
   const target = z.union([z.object({ kind: z.literal('cut') }), z.object({ kind: z.literal('camera'), cameraId: z.string() })])
   ipcMain.handle('export:save', (_event, rawTarget: unknown, bytes: unknown): string => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')

@@ -20,5 +20,8 @@
   "project.loadFailed": "這一場打不開。",
   "export.running": "正在匯出 {percent}%",
   "export.done": "已儲存 {file}",
-  "export.failed": "匯出失敗：{reason}"
+  "export.failed": "匯出失敗：{reason}",
+  "timeline.dialogue": "對白",
+  "timeline.sfx": "音效",
+  "timeline.music": "音樂"
 }

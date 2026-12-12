@@ -7,6 +7,7 @@ import { bridge } from './bridge.js'
 import { paintView } from './engine/paint.js'
 import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
+import { loadSoundBuffers, startSounds } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
 
 export interface S1Result {
@@ -81,4 +82,49 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
   return results
 }
 
-;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1 }
+export interface S3Trial {
+  fromFrame: number
+  sound: string
+  pulseFrame: number
+  errorMs: number
+}
+
+// Starts playback from each frame, waits for the next clip's pulse to pass through the audio graph, and compares
+// its audio-clock time with the time that clip's first frame is shown.
+async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
+  const bundle = await bridge.getScene()
+  const ctx = new AudioContext({ latencyHint: 'interactive' })
+  await ctx.resume()
+  await ctx.audioWorklet.addModule(new URL('./pulse-tap.js', location.href).href)
+  const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
+  const mix = ctx.createGain()
+  mix.connect(ctx.destination)
+  const tap = new AudioWorkletNode(ctx, 'pulse-tap')
+  mix.connect(tap)
+  const trials: S3Trial[] = []
+  for (const fromFrame of fromFrames) {
+    const next = bundle.sounds.filter((s) => s.startFrame >= fromFrame).sort((a, b) => a.startFrame - b.startFrame)[0]
+    if (!next) throw new Error(`no clip starts at or after frame ${fromFrame}`)
+    // Trials start 0.2 s apart so the tap, which ignores pulses closer than 0.1 s, never drops the next one.
+    const startTime = ctx.currentTime + 0.2
+    const expected = startTime + (next.startFrame - fromFrame) / bundle.fps
+    const heard = new Promise<number>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no pulse heard after frame ${fromFrame}`)), 5000)
+      tap.port.onmessage = (e: MessageEvent<number>) => {
+        if (e.data >= startTime) {
+          clearTimeout(timer)
+          resolve(e.data)
+        }
+      }
+    })
+    const stop = startSounds(ctx, mix, bundle.sounds, buffers, bundle.fps, fromFrame, startTime)
+    const at = await heard
+    stop()
+    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, errorMs: Math.round((at - expected) * 1e6) / 1e3 })
+  }
+  const result = { trials, sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
+  await ctx.close()
+  return result
+}
+
+;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s3 }

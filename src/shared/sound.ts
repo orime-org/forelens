@@ -77,12 +77,14 @@ export function decodeWav(bytes: Uint8Array): { sampleRate: number; channel: Flo
   return { sampleRate: v.getUint32(24, true), channel }
 }
 
-// Sample clip for measuring sync (design 6.6): a 5 ms pulse marks the clip start, then a quiet tone.
+// Sample clip for measuring sync (design 6.6): a 5 ms, 1 kHz square burst marks the clip start, then a quiet tone.
+// 1 kHz survives AAC encoding, so the burst can be found again in an exported file.
 export function pulseClip(sampleRate: number, seconds: number, toneHz: number): Float32Array {
   const clip = new Float32Array(Math.round(sampleRate * seconds))
   const pulse = Math.round(sampleRate * 0.005)
   for (let i = 0; i < clip.length; i++) {
-    clip[i] = i < pulse ? 0.9 * (i % 2 ? 1 : -1) : 0.1 * Math.sin((2 * Math.PI * toneHz * i) / sampleRate)
+    const t = i / sampleRate
+    clip[i] = i < pulse ? (Math.cos(2 * Math.PI * 1000 * t) >= 0 ? 0.9 : -0.9) : 0.1 * Math.sin(2 * Math.PI * toneHz * t)
   }
   return clip
 }

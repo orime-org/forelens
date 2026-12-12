@@ -1,15 +1,20 @@
-import { BufferTarget, CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
+import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeVideo, getFirstEncodableAudioCodec, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { exportPlan, type ExportTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { createExportRenderer } from './renderers.js'
 import { applyFrame } from './scene-graph.js'
+import { mixSounds, type SoundBuffers } from './sound.js'
 import { buildWorld } from './world.js'
 
-// Renders every frame in order at the project size and encodes it to H.264 MP4.
-export async function exportVideo(bundle: SceneBundle, target: ExportTarget, onProgress: (done: number) => void): Promise<Uint8Array> {
+const EXPORT_SAMPLE_RATE = 48000
+
+// Renders every frame in order at the project size and encodes it to H.264 MP4 with the three sound tracks mixed in.
+export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sounds: SoundBuffers, onProgress: (done: number) => void): Promise<Uint8Array> {
   const { width, height, fps } = bundle
   if (!(await canEncodeVideo('avc', { width, height }))) throw new Error(`this computer cannot encode H.264 at ${width}x${height}`)
+  const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
+  if (!audioCodec) throw new Error('this computer cannot encode AAC or Opus audio')
   const plan = exportPlan(bundle, target)
   const world = buildWorld(bundle)
   const canvas = document.createElement('canvas')
@@ -19,8 +24,11 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, onP
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
   output.addVideoTrack(source, { frameRate: fps })
+  const audio = new AudioBufferSource({ codec: audioCodec, bitrate: QUALITY_HIGH })
+  output.addAudioTrack(audio)
   await output.start()
   try {
+    await audio.add(await mixSounds(bundle.sounds, sounds, fps, bundle.scene.lengthFrames, EXPORT_SAMPLE_RATE))
     for (let t = 0; t < plan.length; t++) {
       applyFrame(world.graph, evaluateFrame(bundle.scene, t))
       renderer.render(world.scene, world.cameras[plan[t]!]!)

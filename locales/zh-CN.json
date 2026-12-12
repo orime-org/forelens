@@ -20,5 +20,8 @@
   "project.loadFailed": "这一场打不开。",
   "export.running": "正在导出 {percent}%",
   "export.done": "已保存 {file}",
-  "export.failed": "导出失败：{reason}"
+  "export.failed": "导出失败：{reason}",
+  "timeline.dialogue": "对白",
+  "timeline.sfx": "音效",
+  "timeline.music": "音乐"
 }

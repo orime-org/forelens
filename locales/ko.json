@@ -20,5 +20,8 @@
   "project.loadFailed": "이 장면을 열 수 없습니다.",
   "export.running": "내보내는 중 {percent}%",
   "export.done": "{file} 저장됨",
-  "export.failed": "내보내기 실패: {reason}"
+  "export.failed": "내보내기 실패: {reason}",
+  "timeline.dialogue": "대사",
+  "timeline.sfx": "효과음",
+  "timeline.music": "음악"
 }

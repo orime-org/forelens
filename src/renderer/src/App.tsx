@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { playbackFrame } from '../../shared/timeline.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import { bridge, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { exportVideo } from './engine/export-video.js'
+import { audioClockFrame, durationsOf, loadSoundBuffers, startSounds, type SoundBuffers } from './engine/sound.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import { Settings } from './Settings.js'
 import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
 
+// Scheduling margin between pressing play and the first sound, so every clip is queued before it is due.
+const START_LEAD_SEC = 0.05
+
 export function App(): JSX.Element {
   const [sample, setSample] = useState<SceneBundle | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [audio, setAudio] = useState<{ ctx: AudioContext; buffers: SoundBuffers } | null>(null)
   const [frame, setFrame] = useState(0)
   const [view, setView] = useState<View>('cut')
   // The frame playback started from; null while stopped.
@@ -26,7 +30,15 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     void bridge.getSettings().then(setSettings)
-    bridge.getScene().then(setSample, (e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
+    bridge
+      .getScene()
+      .then(async (bundle) => {
+        const ctx = new AudioContext({ latencyHint: 'interactive' })
+        const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
+        setAudio({ ctx, buffers })
+        setSample(bundle)
+      })
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
   }, [])
 
   const locale = settings?.language ?? pickLocale(navigator.languages)
@@ -37,16 +49,22 @@ export function App(): JSX.Element {
   }, [locale])
 
   useEffect(() => {
-    if (playFrom === null || !sample) return
-    const startedAtMs = performance.now()
-    let id = requestAnimationFrame(function tick(now) {
-      const p = playbackFrame({ fromFrame: playFrom, startedAtMs, nowMs: now, fps: sample.fps, lengthFrames: sample.scene.lengthFrames })
+    if (playFrom === null || !sample || !audio) return
+    const { ctx, buffers } = audio
+    void ctx.resume()
+    const startTime = ctx.currentTime + START_LEAD_SEC
+    const stopSounds = startSounds(ctx, ctx.destination, sample.sounds, buffers, sample.fps, playFrom, startTime)
+    let id = requestAnimationFrame(function tick() {
+      const p = audioClockFrame(ctx, startTime, playFrom, sample.fps, sample.scene.lengthFrames)
       setFrame(p.frame)
       if (p.ended) setPlayFrom(null)
       else id = requestAnimationFrame(tick)
     })
-    return () => cancelAnimationFrame(id)
-  }, [playFrom, sample])
+    return () => {
+      cancelAnimationFrame(id)
+      stopSounds()
+    }
+  }, [playFrom, sample, audio])
 
   async function runExport(target: ExportTarget): Promise<void> {
     if (!sample) return
@@ -54,7 +72,7 @@ export function App(): JSX.Element {
     setExportResult(null)
     setExporting(0)
     try {
-      const bytes = await exportVideo(sample, target, setExporting)
+      const bytes = await exportVideo(sample, target, audio!.buffers, setExporting)
       setExportResult({ file: await bridge.saveExport(target, bytes) })
     } catch (error) {
       setExportResult({ error: error instanceof Error ? error.message : String(error) })
@@ -71,7 +89,7 @@ export function App(): JSX.Element {
       </div>
     )
   }
-  if (!settings || !sample) return <div className="app" />
+  if (!settings || !sample || !audio) return <div className="app" />
   return (
     <div className="app">
       <div className="vwrap">
@@ -114,6 +132,7 @@ export function App(): JSX.Element {
       </div>
       <Timeline
         sample={sample}
+        soundDurations={durationsOf(audio.buffers)}
         frame={frame}
         playing={playing}
         onFrame={(f) => {
