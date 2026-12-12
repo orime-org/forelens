@@ -27,36 +27,32 @@ test('S1: scrubbing for 10 s with every camera and every person of the reading s
   const { app, win } = await launch()
   const sample = readingSample()
   const people = Object.values(sample.scene.entities).filter((e) => e.kind === 'character').length
-  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
-  const y = lanes.y + 8
-  // Record every frame the display shows, and how many stage repaints had happened by then.
-  await win.evaluate(() => {
-    const w = window as unknown as { __frames: { t: number; draws: number }[]; __stop: boolean }
-    w.__frames = []
-    w.__stop = false
-    const tick = (t: number): void => {
-      w.__frames.push({ t, draws: performance.getEntriesByName('forelens-draw').length })
-      if (!w.__stop) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-  await win.waitForTimeout(1000)
-  const idleFrames = await win.evaluate(() => (window as unknown as { __frames: unknown[] }).__frames.length)
-  await win.mouse.move(lanes.x + 1, y)
-  await win.mouse.down()
-  const started = Date.now()
-  let step = 0
-  while (Date.now() - started < 10_000) {
-    const phase = (step++ % 240) / 240
-    const x = phase < 0.5 ? phase * 2 : 2 - phase * 2
-    await win.mouse.move(lanes.x + 1 + x * (lanes.width - 2), y)
-  }
-  await win.mouse.up()
-  const frames = await win.evaluate(() => {
-    const w = window as unknown as { __frames: { t: number; draws: number }[]; __stop: boolean }
-    w.__stop = true
-    return w.__frames
-  })
+  // Scrub from inside the page: on every displayed frame, record how many stage repaints had happened, then move
+  // the pointer one step through the timeline's own handler. Input then arrives at display rate, so a displayed
+  // frame without a new picture is the stage falling behind.
+  const { frames, idleFrames } = await win.evaluate(
+    () =>
+      new Promise<{ frames: { t: number; draws: number }[]; idleFrames: number }>((done) => {
+        const lanes = document.querySelector('[data-testid="timeline-lanes"]')!
+        const box = lanes.getBoundingClientRect()
+        const frames: { t: number; draws: number }[] = []
+        let idleFrames = -1
+        let first = 0
+        let step = 0
+        const tick = (t: number): void => {
+          frames.push({ t, draws: performance.getEntriesByName('forelens-draw').length })
+          first ||= t
+          if (t - first < 1000) return void requestAnimationFrame(tick)
+          if (idleFrames < 0) idleFrames = frames.length
+          if (t - first > 11_000) return done({ frames, idleFrames })
+          const phase = (step++ % 240) / 240
+          const x = phase < 0.5 ? phase * 2 : 2 - phase * 2
+          lanes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1, clientX: box.x + 1 + x * (box.width - 2), clientY: box.y + 8 }))
+          requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
   const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!
   const p95 = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.95)]!
   const gaps = (xs: { t: number }[]): number[] => xs.slice(1).map((f, i) => f.t - xs[i]!.t)
