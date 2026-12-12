@@ -28,10 +28,24 @@ export interface Entity {
   states: string[]
 }
 
+export type Vec3 = [number, number, number]
+
+export interface AttachTarget {
+  entityId: string
+  point: string
+}
+
+export interface StartState {
+  transforms: Record<string, { position: Vec3; yawDeg: number }>
+  propStates: Record<string, string>
+  attachments: Record<string, AttachTarget>
+}
+
 export interface SceneData {
   id: string
   lengthFrames: number
   entities: Record<string, Entity>
+  startState: StartState
   tracks: Record<string, Operation[]>
 }
 
