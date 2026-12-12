@@ -1,0 +1,217 @@
+---
+version: alpha
+name: ForeLens
+description: Desktop previs studio. A neutral, low-chroma workspace around a black 3D viewport, so nothing in the interface tints how a shot is judged.
+---
+
+# ForeLens design system
+
+## Overview
+
+ForeLens is where a user directs a crew of agents to block, shoot and cut a scene before any AI footage is generated. The 3D viewport is the subject; the interface around it is a quiet frame. Like the editors and 3D tools our users already know, surfaces are near-neutral greys with a faint cool cast, accents are few and carry meaning (what is on air, what is selected, where a note was pinned), and the viewport and exported video never change with the theme.
+
+Both a light and a dark theme exist. The theme follows the system unless the user picks one in Settings.
+
+## Colors
+
+Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean the same thing in both themes (track colours, the viewport) stay at the top level.
+
+- **surface**: the window background behind every panel.
+- **surface-panel**: bars and panels (timeline, toolbars).
+- **surface-control**: resting buttons, selected chips, inputs.
+- **border**: hairlines between regions and around controls.
+- **on-surface / on-surface-muted**: primary and secondary text.
+- **primary**: selection and focus marks (selected camera, active tab border, links).
+- **primary-fill / on-primary**: the filled button for the single most important action (Play); white text on it stays at 4.5:1 or more.
+- **annotation**: pins and notes the user leaves on a picture, script or timeline.
+- **on-air**: the camera currently cut into the edit, and the playhead.
+- **success**: finished work.
+- **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
+- **viewport**: the 3D viewport background, black in both themes.
+
+```yaml
+colors:
+  viewport: "#000000"
+  on-track: "#111111"
+  track-camera: "#7c6cf0"
+  track-character: "#e0729b"
+  track-prop: "#d6b64c"
+  track-dialogue: "#7fb2e5"
+  track-sound: "#4fb3bf"
+  track-music: "#8fc06c"
+  track-light: "#e8cf7a"
+  on-primary: "#ffffff"
+  light:
+    surface: "#f4f5f7"
+    surface-panel: "#ffffff"
+    surface-control: "#eceef2"
+    border: "#d5d9e0"
+    on-surface: "#1b1e24"
+    on-surface-muted: "#5c6573"
+    primary: "#2f62c9"
+    primary-fill: "#2f62c9"
+    annotation: "#a35a18"
+    on-air: "#c93a3a"
+    success: "#24835a"
+  dark:
+    surface: "#111317"
+    surface-panel: "#181b21"
+    surface-control: "#1f232b"
+    border: "#2b313b"
+    on-surface: "#e6e8ec"
+    on-surface-muted: "#8b93a1"
+    primary: "#5b8def"
+    primary-fill: "#3b6fd8"
+    annotation: "#f0a35b"
+    on-air: "#ff6b6b"
+    success: "#4fbf8a"
+```
+
+## Typography
+
+One family, the platform UI font, so every supported language (English, Simplified and Traditional Chinese, Japanese, Korean) gets the system's own glyphs; the document's `lang` attribute selects the right CJK font. Times and frame counters use tabular figures so they do not jitter while playing.
+
+```yaml
+typography:
+  title:
+    fontFamily: system-ui
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 1.4
+  body:
+    fontFamily: system-ui
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: system-ui
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.4
+  caption:
+    fontFamily: system-ui
+    fontSize: 11px
+    fontWeight: 400
+    lineHeight: 1.4
+  timecode:
+    fontFamily: system-ui
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.4
+    fontFeature: '"tnum"'
+```
+
+## Layout
+
+The main screen is a column: viewport area on top, timeline below. Inside the viewport area a 172px column of camera thumbnails sits left of the main viewport. Every camera view is locked to the project's frame aspect and letterboxed, so the user sees exactly what will be exported. Spacing follows a small scale used throughout.
+
+```yaml
+spacing:
+  2xs: 2px
+  xs: 4px
+  sm: 6px
+  md: 8px
+  lg: 10px
+  xl: 14px
+  thumbs-column: 172px
+  timeline-height: 252px
+  timeline-row: 22px
+  track-name-column: 150px
+```
+
+## Elevation & Depth
+
+Depth comes from surface brightness and hairline borders. Shadows appear only on things that float over the viewport: the program monitor picture-in-picture, menus and dialogs.
+
+## Shapes
+
+```yaml
+rounded:
+  sm: 4px
+  md: 6px
+  lg: 8px
+```
+
+## Motion & Micro-interaction
+
+Interface motion is limited to hover and state feedback and to drawers sliding in. Playback and scrubbing are never animated by the interface: the viewport shows exactly the evaluated frame. `prefers-reduced-motion` removes the drawer slide.
+
+```yaml
+motion:
+  state-change:
+    duration: 100ms
+    timingFunction: ease-out
+  surface-enter:
+    duration: 200ms
+    timingFunction: ease-out
+  surface-exit:
+    duration: 150ms
+    timingFunction: ease-in
+```
+
+## Components
+
+```yaml
+components:
+  button:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark.on-surface}"
+    rounded: "{rounded.md}"
+    typography: "{typography.label}"
+  button-primary:
+    backgroundColor: "{colors.dark.primary-fill}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.md}"
+    typography: "{typography.label}"
+  camera-thumbnail:
+    backgroundColor: "{colors.viewport}"
+    rounded: "{rounded.sm}"
+  viewport:
+    backgroundColor: "{colors.viewport}"
+    rounded: "{rounded.md}"
+  timeline-block-camera:
+    backgroundColor: "{colors.track-camera}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-character:
+    backgroundColor: "{colors.track-character}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-prop:
+    backgroundColor: "{colors.track-prop}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-dialogue:
+    backgroundColor: "{colors.track-dialogue}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-sound:
+    backgroundColor: "{colors.track-sound}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-music:
+    backgroundColor: "{colors.track-music}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-light:
+    backgroundColor: "{colors.track-light}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+```
+
+Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group.
+
+## Do's and Don'ts
+
+- Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
+- Do keep the viewport, camera thumbnails and exported video identical in both themes.
+- Do use `on-air` only for the camera currently cut into the edit and the playhead.
+- Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
+- Don't add a shadow to anything that rests in the layout.
