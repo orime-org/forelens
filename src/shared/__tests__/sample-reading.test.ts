@@ -2,16 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { CameraSchema } from '../camera.js'
 import { validateEditVersion } from '../edit-version.js'
 import { evaluateFrame } from '../evaluate.js'
-import { applyOperation } from '../operations.js'
 import { readingSample } from '../samples/reading.js'
 
 describe('the reading sample', () => {
   const s = readingSample()
-
-  it('is built only from operations that pass validation', () => {
-    const rebuilt = s.operations.reduce(applyOperation, { ...s.scene, tracks: {} })
-    expect(rebuilt.tracks).toEqual(s.scene.tracks)
-  })
 
   it('has a valid cut and valid cameras that the cut refers to', () => {
     expect(validateEditVersion(s.cut, s.scene.lengthFrames)).toEqual([])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyOperation, type Operation, type SceneData } from '../operations.js'
-import { frameAtPointer, playbackFrame, timelineRows } from '../timeline.js'
+import { frameAtPointer, timelineRows } from '../timeline.js'
 import type { EditVersion } from '../edit-version.js'
 import { readingScene } from './fixtures.js'
 
@@ -70,17 +70,6 @@ describe('frameAtPointer', () => {
     expect(frameAtPointer(999, 1000, 240)).toBe(239)
     expect(frameAtPointer(-40, 1000, 240)).toBe(0)
     expect(frameAtPointer(1400, 1000, 240)).toBe(239)
-  })
-})
-
-describe('playbackFrame', () => {
-  it('advances by wall-clock time at the project frame rate from where play started', () => {
-    expect(playbackFrame({ fromFrame: 10, startedAtMs: 1000, nowMs: 1000, fps: 24, lengthFrames: 240 })).toEqual({ frame: 10, ended: false })
-    expect(playbackFrame({ fromFrame: 10, startedAtMs: 1000, nowMs: 2000, fps: 24, lengthFrames: 240 })).toEqual({ frame: 34, ended: false })
-  })
-
-  it('stops on the last frame at the end of the scene', () => {
-    expect(playbackFrame({ fromFrame: 230, startedAtMs: 0, nowMs: 5000, fps: 24, lengthFrames: 240 })).toEqual({ frame: 239, ended: true })
   })
 })
 

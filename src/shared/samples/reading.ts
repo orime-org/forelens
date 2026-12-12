@@ -4,7 +4,7 @@ import type { Shape } from '../prefab.js'
 import { encodeWav, pulseClip } from '../sound.js'
 
 // audioFiles holds the WAV bytes for each sound file, written into the project's audio/ folder when seeding.
-export type Sample = SceneBundle & { operations: Operation[]; audioFiles: Record<string, Uint8Array> }
+export type Sample = SceneBundle & { audioFiles: Record<string, Uint8Array> }
 
 const SAMPLE_RATE = 48000
 
@@ -61,7 +61,6 @@ export function readingSample(): Sample {
     width: 1920,
     height: 1080,
     scene: operations.reduce(applyOperation, base),
-    operations,
     cameras: [
       { id: 'cam-a', position: [-2.5, 1.7, 4], target: [0.5, 0.9, 0.5], focalLength: 24, sensor: 'super35' },
       { id: 'cam-b', position: [1, 1.25, -1.3], target: [1, 1.05, 0.75], focalLength: 50, sensor: 'super35' },

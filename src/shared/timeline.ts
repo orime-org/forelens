@@ -47,17 +47,3 @@ export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] 
 export function frameAtPointer(x: number, laneWidth: number, lengthFrames: number): number {
   return Math.min(lengthFrames - 1, Math.max(0, Math.floor((x / laneWidth) * lengthFrames)))
 }
-
-export interface PlaybackClock {
-  fromFrame: number
-  startedAtMs: number
-  nowMs: number
-  fps: number
-  lengthFrames: number
-}
-
-// Playback follows the wall clock, so a slow frame is skipped and timing never drifts.
-export function playbackFrame(c: PlaybackClock): { frame: number; ended: boolean } {
-  const frame = c.fromFrame + Math.floor(((c.nowMs - c.startedAtMs) / 1000) * c.fps)
-  return frame >= c.lengthFrames ? { frame: c.lengthFrames - 1, ended: true } : { frame, ended: false }
-}

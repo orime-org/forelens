@@ -102,7 +102,7 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
   const ctx = new AudioContext({ latencyHint: 'interactive' })
   await ctx.resume()
   await ctx.audioWorklet.addModule(new URL('./pulse-tap.js', location.href).href)
-  const { buffers } = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
+  const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
   const mix = ctx.createGain()
   mix.connect(ctx.destination)
   const tap = new AudioWorkletNode(ctx, 'pulse-tap')

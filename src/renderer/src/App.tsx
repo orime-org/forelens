@@ -35,7 +35,7 @@ export function App(): JSX.Element {
       .getScene()
       .then(async (bundle) => {
         const ctx = new AudioContext({ latencyHint: 'interactive' })
-        const { buffers } = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
+        const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
         setAudio({ ctx, buffers })
         setSample(bundle)
       })

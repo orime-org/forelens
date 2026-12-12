@@ -1,18 +1,15 @@
 import { scheduleSounds, type Sound } from '../../../shared/sound.js'
-import { playbackFrame } from '../../../shared/timeline.js'
 
 export type SoundBuffers = Record<string, AudioBuffer>
 
-// A clip that cannot be read or decoded is left out and named in `missing`; the scene still opens without it.
-export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], read: (file: string) => Promise<Uint8Array>): Promise<{ buffers: SoundBuffers; missing: string[] }> {
+// A clip that cannot be read or decoded is left out; the scene still opens without it, and the timeline marks it.
+export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], read: (file: string) => Promise<Uint8Array>): Promise<SoundBuffers> {
   const results = await Promise.allSettled(sounds.map(async (s) => ctx.decodeAudioData((await read(s.file)).slice().buffer)))
   const buffers: SoundBuffers = {}
-  const missing: string[] = []
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') buffers[sounds[i]!.id] = r.value
-    else missing.push(sounds[i]!.id)
   })
-  return { buffers, missing }
+  return buffers
 }
 
 export const durationsOf = (buffers: SoundBuffers): Record<string, number> =>
@@ -40,7 +37,8 @@ export function startSounds(ctx: BaseAudioContext, destination: AudioNode, sound
 // (design 6.6), so what is seen and what is heard line up.
 export function audioClockFrame(ctx: AudioContext, startTime: number, fromFrame: number, fps: number, lengthFrames: number): { frame: number; ended: boolean } {
   const heard = Math.max(startTime, ctx.currentTime - (ctx.outputLatency || 0))
-  return playbackFrame({ fromFrame, startedAtMs: startTime * 1000, nowMs: heard * 1000, fps, lengthFrames })
+  const frame = fromFrame + Math.floor((heard - startTime) * fps)
+  return frame >= lengthFrames ? { frame: lengthFrames - 1, ended: true } : { frame, ended: false }
 }
 
 // All three tracks mixed into one stereo buffer as long as the scene, for export.

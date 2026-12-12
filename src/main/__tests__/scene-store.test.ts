@@ -18,7 +18,7 @@ describe('scene project on disk', () => {
       expect(existsSync(join(dir, f)), f).toBe(true)
     }
     const p = openSceneProject(dir)
-    const { operations: _built, audioFiles: _audio, ...expected } = readingSample()
+    const { audioFiles: _audio, ...expected } = readingSample()
     expect(p.bundle('reading')).toEqual(expected)
     p.close()
   })
