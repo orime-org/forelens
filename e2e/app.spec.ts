@@ -20,6 +20,7 @@ test('opens the main screen with the viewer, every camera and the cut on air', a
   for (const id of ['cam-a', 'cam-b', 'cam-c']) await expect(win.getByTestId(`thumb-${id}`)).toBeVisible()
   await expect(win.getByTestId('thumb-cam-a')).toHaveClass(/live/)
   await expect(win.getByTestId('time')).toHaveText('0.0 / 10.0 s')
+  await expect(win.getByTestId('viewer').locator('.entity-label', { hasText: 'Lin' })).toBeVisible()
   expect(await win.evaluate(() => (window as unknown as { forelens: { version: number } }).forelens.version)).toBe(1)
   expect(errors).toEqual([])
   await app.close()

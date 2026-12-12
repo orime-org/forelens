@@ -46,14 +46,14 @@ for (const cameraCount of [4, 5, 6]) {
     const file = join(userData, 'projects', 'reading', 'scenes', 'reading', 'scene.json')
     const scene = JSON.parse(readFileSync(file, 'utf8')) as {
       cameras: { id: string; position: number[]; target: number[]; focalLength: number; sensor: string }[]
-      entities: Record<string, { prefab: string }>
+      entities: Record<string, { prefab: string; name: string }>
       startState: { transforms: Record<string, { position: number[]; yawDeg: number }> }
     }
     for (let i = scene.cameras.length; i < cameraCount; i++) {
       scene.cameras.push({ id: `cam-${String.fromCharCode(97 + i)}`, position: [-2 + i, 1.6, 3], target: [0.5, 1, 0.5], focalLength: 35, sensor: 'super35' })
     }
-    scene.entities.mei = { prefab: 'lin' }
-    scene.entities.tao = { prefab: 'lin' }
+    scene.entities.mei = { prefab: 'lin', name: 'Mei' }
+    scene.entities.tao = { prefab: 'lin', name: 'Tao' }
     scene.startState.transforms.mei = { position: [-0.5, 0, -0.8], yawDeg: 0 }
     scene.startState.transforms.tao = { position: [2, 0, 1], yawDeg: -90 }
     writeFileSync(file, JSON.stringify(scene))
