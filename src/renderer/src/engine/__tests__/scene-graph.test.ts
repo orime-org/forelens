@@ -104,3 +104,12 @@ describe('white-model scene graph', () => {
     expect(snapshot(scrubbed)).toEqual(expected)
   })
 })
+
+describe('white-model room', () => {
+  it('closes the room with a ceiling at the room height', () => {
+    const g = buildSceneGraph(readingScene(), readingShapes, { min: [-3, 0, -2], max: [3, 2.8, 3] })
+    const ceiling = g.root.getObjectByName('ceiling')!
+    expect(ceiling).toBeDefined()
+    expect(ceiling.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(2.8, 6)
+  })
+})
