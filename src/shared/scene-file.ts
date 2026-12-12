@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { CameraSchema, type Camera } from './camera.js'
 import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
 import { findAttachmentCycle } from './evaluate.js'
-import { applyOperation, OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
+import { applyOperations, OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { SoundSchema, type Sound } from './sound.js'
 
@@ -75,11 +75,22 @@ export function toBundle(project: { fps: number; width: number; height: number }
     const { kind: _kind, states: _states, clips: _clips, ...shape } = p
     shapes[id] = shape
   }
+  for (const [id, to] of Object.entries(file.startState.attachments)) {
+    if (!entities[id]) throw new Error(`startState.attachments names unknown entity ${id}`)
+    if (!entities[to.entityId]?.attachPoints.includes(to.point)) throw new Error(`startState.attachments: ${to.entityId} has no attach point ${to.point}`)
+  }
+  for (const [id, state] of Object.entries(file.startState.propStates)) {
+    if (!entities[id]?.states.includes(state)) throw new Error(`startState.propStates: ${id} has no state ${state}`)
+  }
   const empty: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: {} }
   const startCycle = findAttachmentCycle(empty)
   if (startCycle) throw new Error(`startState.attachments has an attachment cycle: ${startCycle.join(' -> ')}`)
+  for (const [id, ops] of Object.entries(file.tracks)) {
+    const stray = ops.find((o) => o.entityId !== id)
+    if (stray) throw new Error(`tracks.${id} holds an operation for ${stray.entityId}`)
+  }
   // Every operation read from disk goes through the same rules as one applied through the action interface.
-  const scene = Object.values(file.tracks).flat().reduce(applyOperation, empty)
+  const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
   return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds }
 }

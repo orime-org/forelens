@@ -75,22 +75,25 @@ export function openSceneProject(root: string): SceneProject {
     },
     applyOperation(sceneId, taskId, op) {
       const file = readScene(sceneId)
-      const next = apply(bundleOf(file).scene, op)
+      const current = bundleOf(file).scene
       const entityId = op.entityId
-      const updated: SceneFile = { ...file, tracks: next.tracks }
+      const track = apply(current, op).tracks[entityId]!
+      const updated: SceneFile = { ...file, tracks: { ...file.tracks, [entityId]: track } }
+      // A file the reader would refuse is never written.
+      const bundle = bundleOf(updated)
       // The change record and the file move together: the record is rolled back if the file cannot be written.
       store.db.exec('begin')
       try {
         store.db
           .prepare('insert into task_changes (task_id, target, field_path, before_value, after_value) values (?, ?, ?, ?, ?)')
-          .run(taskId, `scenes/${sceneId}/scene.json`, `tracks.${entityId}`, JSON.stringify(file.tracks[entityId] ?? []), JSON.stringify(next.tracks[entityId]))
+          .run(taskId, `scenes/${sceneId}/scene.json`, `tracks.${entityId}`, JSON.stringify(file.tracks[entityId] ?? []), JSON.stringify(track))
         writeJsonAtomic(sceneFile(root, sceneId), updated)
         store.db.exec('commit')
       } catch (error) {
         store.db.exec('rollback')
         throw error
       }
-      return bundleOf(updated)
+      return bundle
     },
     close: () => store.close(),
   }

@@ -104,15 +104,29 @@ function validate(scene: SceneData, o: Operation): void {
   if (end > scene.lengthFrames) throw new Error(`the operation ends at frame ${end}, past the scene end (${scene.lengthFrames})`)
 }
 
-export function applyOperation(scene: SceneData, input: Operation): SceneData {
+function place(scene: SceneData, input: Operation): SceneData {
   const o = OperationSchema.parse(input)
   validate(scene, o)
   const existing = scene.tracks[o.entityId] ?? []
   const track = o.op === 'set_state' ? existing.filter((x) => !(x.op === 'set_state' && x.frame === o.frame)) : [...existing]
   track.push(o)
   track.sort((a, b) => startOf(a) - startOf(b))
-  const next = { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }
-  const cycle = o.op === 'attach' ? findAttachmentCycle(next) : null
+  return { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }
+}
+
+function refuseCycle(scene: SceneData): SceneData {
+  const cycle = findAttachmentCycle(scene)
   if (cycle) throw new Error(`attachment cycle: ${cycle.join(' -> ')}`)
-  return next
+  return scene
+}
+
+export function applyOperation(scene: SceneData, input: Operation): SceneData {
+  const next = place(scene, input)
+  return input.op === 'attach' ? refuseCycle(next) : next
+}
+
+// Builds a whole scene from stored operations: each one meets the action rules, and cycles are judged on the
+// finished scene, the same scene applyOperation judged when each attach was written.
+export function applyOperations(scene: SceneData, ops: Operation[]): SceneData {
+  return refuseCycle(ops.reduce(place, scene))
 }

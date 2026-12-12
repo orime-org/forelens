@@ -132,4 +132,33 @@ describe('scene project on disk', () => {
     }
     expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(10000)
   })
+
+  it('reopens a scene after a prop is carried, put down and then held what carried it', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'lin', content: 'carry the chair, put it down, sit' })
+    p.applyOperation('reading', 't', { op: 'attach', entityId: 'chair', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 0 })
+    p.applyOperation('reading', 't', { op: 'attach', entityId: 'chair', to: { entityId: 'table', point: 'top' }, startFrame: 40 })
+    p.applyOperation('reading', 't', { op: 'attach', entityId: 'lin', to: { entityId: 'chair', point: 'seat' }, startFrame: 60 })
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').scene.tracks.lin!.some((o) => o.op === 'attach')).toBe(true)
+    again.close()
+  })
+
+  it('records exactly the track it writes', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const path = join(dir, 'scenes/reading/scene.json')
+    const before = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown[]> }
+    before.tracks.lin = [...before.tracks.lin!].reverse()
+    writeFileSync(path, JSON.stringify(before))
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'letter', content: 'fold it' })
+    p.applyOperation('reading', 't', { op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    p.close()
+    const after = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown> }
+    for (const id of Object.keys(before.tracks)) if (id !== 'letter') expect(after.tracks[id], id).toEqual(before.tracks[id])
+  })
 })
