@@ -242,6 +242,7 @@ ForeLens/                 首次设置里选的位置
     ├── skills/           只给这部片用的 skill
     ├── assets/
     ├── pages/            Agent 做给用户看的页面
+    ├── memory.md         全剧组共同的记忆：用户的偏好、已确认的决定、导演定的标准
     ├── …                 其余按 requirements.md 第 5 节
     └── agents/
         └── <id>/
@@ -300,7 +301,7 @@ ForeLens/                 首次设置里选的位置
 - 导演核实：Agent 做完后，ForeLens 在导演的会话里开一轮，交给它任务原文、项目 JSON 改动前后的差异、批注那一帧（没有批注时取改动涉及的帧）改动前后的截图、`validate` 的结果。导演用 MCP 工具 `review_task` 给出通过，或者退回加原因；退回后 Task 排到那个 Agent 的最前面。退回次数的上限写在配置里，默认 2 次，超过就标成没做成。通过或没做成时，ForeLens 以导演的名义通知用户：应用内通知，窗口不在前台时用 Electron 的系统通知。没有改动项目数据的 Task 不核实。
 - 用户在 Agent 忙时发的消息由 ForeLens 自己排队，这一轮结束后再发给 Agent，所以排队期间可以撤回和删除。「立即发送」插进正在跑的这一轮：Claude Agent SDK 往流式输入里推一条 `priority: "next"` 的用户消息，当前工具调用结束后在同一轮里读到（[官方文档](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md)），第 7.1 节的 `claude -p` 流式模式是否同样支持在 S7 里验证；Codex 用 `turn/steer`，带 `expectedTurnId`（Codex 0.144.4 导出的协议定义）。
 - 导演派指令 → 各实体 Agent 并行产出自己的轨 → `validate` 查穿模、出画、两个实体抢同一个挂点、时间对不上 → 导演把错误发回对应实体 Agent 修。参照 FilmAgent 的 Critique-Correct-Verify 循环。
-- 每个 Agent 的「记忆」存在项目文件里（`agents/<id>/agent.md`：角色说明、设定、外观、声音、到目前为止的状态和已确认的表演或决定），每次调用时读入。演到下一场时，实体从自己记下的结束状态接着演（第 12 节）。
+- 记忆分两层：全剧组共同的记忆 `memory.md`（用户的偏好、已确认的决定、导演定的标准），每个 Agent 自己的记忆 `agents/<id>/agent.md`（角色说明、设定、外观、声音、到目前为止的状态和已确认的表演或决定）。信息没有边界：任何 Agent 都能读所有人的记忆、对话、任务和项目数据；每次调用时读入共同记忆和自己的记忆，别人的按需用读取工具去读。各 Agent 只知道自己是谁、该遵守什么，写入仍然只写自己名下的数据，共同记忆由导演写。演到下一场时，实体从自己记下的结束状态接着演（第 12 节）。
 - 实现：每个 Agent 是一个独立会话（Claude Code 一个会话，Codex 一个 thread），用户可以单独给它发消息、插话、停下。有任务时才启动会话，会话 id 记在项目里，下次接着用；同时运行的会话数有上限，上限写在配置里。Agent 之间派活用 MCP 工具 `assign_task`，写成一条 Task。每个实体 Agent 拿到的 MCP 工具只作用于它自己的实体。
 
 ### 9.3 工具与反馈
