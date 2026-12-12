@@ -1,0 +1,51 @@
+# ForeLens agent rules
+
+ForeLens is an open-source (Apache-2.0), local-first desktop app for film previsualization: a crew of coding agents builds a grey-box ("white model") 3D scene, the user explores cameras, blocking and timing, and the approved previs is compiled into inputs for one fixed video model. Product and architecture live in [docs/](docs/README.md); read [docs/engineering/architecture-research.md](docs/engineering/architecture-research.md) before changing a module, a data format or a dependency.
+
+## Stack
+
+**Electron (main process in Node) + React renderer + Three.js, all TypeScript.** Three.js is the only renderer: live preview and export share one scene-evaluation path, so what the user sees is what gets exported.
+
+## Process
+
+- **New or changed behaviour starts with a failing test.** Write the test, run it, confirm it fails because the behaviour is missing, then write the smallest code that passes, then refactor. A test that passes before the code exists is investigated before going on.
+- **Never change an assertion, an expected value or skip a test to make code pass,** unless the contract changed, the feature was removed or the test itself is wrong.
+- **A design that touches a data format, a module boundary, the agent protocol or a dependency is written down before code.** Maintainers keep design documents privately; the public result lands in `docs/`.
+- **Commits and pull requests follow Conventional Commits (`feat|fix|refactor|docs|test|chore|perf|ci: summary`), imperative, at most 72 characters, no trailing full stop.**
+
+## Tests
+
+| Tier | Tool | Where | Covers |
+|---|---|---|---|
+| Unit | Vitest | `__tests__/` beside the code | pure logic: schemas, time maths, scene evaluation, storage |
+| Render | Vitest with headless WebGL, or Playwright | `__tests__/` | frame output, ID buffer reads |
+| End to end | Playwright `_electron` | `e2e/` | the real app started as a user starts it |
+
+- **A claim about what the user sees is settled by the end-to-end tier in the real app;** unit tests only settle what the code computes.
+- **Performance and timing claims (frame rate, export speed, audio drift) are measured and the numbers recorded with the machine they ran on.**
+
+## Code
+
+- **TypeScript is strict: no `any` (use `unknown`), no `var`, no `require()`.**
+- **Identifiers, comments, log lines, test names and assertion messages are English.** Tests of multilingual behaviour may contain other scripts.
+- **Time is an integer frame plus the project frame rate, never floating seconds.**
+- **A comment says only why the code is the way it is, when the code cannot say it.**
+
+## Data
+
+- **Creative content (world, characters, props, locations, scenes, shots, actions, cameras, lights, script, agent notes) is JSON or Markdown in the project folder, validated by zod on every read and write.**
+- **Records (tasks and their change log, chat, annotations, asset index, generation records and cost) live in one SQLite file in the project folder, opened with Node's built-in `node:sqlite`.**
+- **Only the main process writes project data.** Agents change it through MCP tools, which check the agent's identity and locks.
+- **Every schema change ships with a migration that upgrades existing projects when they are opened.**
+
+## Interface
+
+- **No interface text is written in code: every string comes from `locales/<code>.json` (en, zh-CN, zh-TW, ja, ko) in ICU message format.** Language names are shown in their own script.
+- **Interface colours come from CSS variables with a light and a dark set; the theme follows the system unless the user picks one.** The 3D preview and exported white-model video never change with the theme.
+- **The renderer reaches Node only through a whitelisted preload API.** `contextIsolation` stays on and `nodeIntegration` off.
+
+## Dependencies and licences
+
+- **MIT, Apache-2.0, BSD and ISC dependencies may be added; anything else is checked before adding.** MPL-2.0 is allowed unmodified (file-level copyleft). No GPL or AGPL code in the app bundle; scripts that call Blender's Python API are GPL and live in their own separately shipped component.
+- **Bundled assets (models, animations, textures) are CC0 or Apache-2.0-compatible and may be redistributed in this repository.**
+- **Secrets never enter the repository.** `.env` is ignored; `.env.example` lists names only.
