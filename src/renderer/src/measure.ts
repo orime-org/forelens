@@ -3,10 +3,12 @@
 import './zod-config.js'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
+import { angleBin, countColors, visibleFace, type AngleBin } from '../../shared/id-analysis.js'
 import { bridge } from './bridge.js'
 import { paintView } from './engine/paint.js'
-import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
+import { createExportRenderer, createIdRenderer, createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
+import { paintIds, tintFaces } from './engine/id-buffer.js'
 import { loadSoundBuffers, startSounds } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
 
@@ -127,4 +129,65 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
   return result
 }
 
-;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s3 }
+export interface S5Sample {
+  frame: number
+  camera: string
+}
+
+export interface S5Result extends S5Sample {
+  // Per prop with states: which of its faces the camera sees.
+  faces: Record<string, 'front' | 'back' | 'hidden'>
+  // Per person: angle band, or hidden when no pixel of them shows.
+  people: Record<string, AngleBin | 'hidden'>
+  pixels: Record<string, number>
+}
+
+// Spike S5: what each camera sees, read from the ID pass at export size.
+async function s5(samples: S5Sample[]): Promise<S5Result[]> {
+  const bundle = await bridge.getScene()
+  const { width, height, scene } = bundle
+  const world = buildWorld(bundle)
+  const colors = paintIds(world)
+  const canvas = document.createElement('canvas')
+  const r = createIdRenderer(canvas, width, height)
+  const results = samples.map(({ frame, camera }) => {
+    const evaluated = evaluateFrame(scene, frame)
+    applyFrame(world.graph, evaluated)
+    r.render(world.scene, world.cameras[camera]!)
+    const pixels = countColors(read(r.getContext(), width, height), colors)
+    const at = bundle.cameras.find((c) => c.id === camera)!.position
+    const faces: S5Result['faces'] = {}
+    const people: S5Result['people'] = {}
+    for (const [id, entity] of Object.entries(scene.entities)) {
+      if (entity.kind === 'character') {
+        const f = evaluated[id]!
+        people[id] = (pixels[`${id}:body`] ?? 0) > 0 ? angleBin(f.yawDeg, f.position, at) : 'hidden'
+      } else if (entity.states.length > 0) {
+        faces[id] = visibleFace(pixels[`${id}:top`] ?? 0, pixels[`${id}:bottom`] ?? 0)
+      }
+    }
+    return { frame, camera, faces, people, pixels }
+  })
+  r.dispose()
+  return results
+}
+
+// Pictures for the person labelling S5 by eye: the normal render with each stateful prop's front white and back magenta.
+async function s5Pictures(samples: S5Sample[], width: number, height: number): Promise<string[]> {
+  const bundle = await bridge.getScene()
+  const world = buildWorld(bundle)
+  for (const [id, entity] of Object.entries(bundle.scene.entities)) {
+    if (entity.kind === 'prop' && entity.states.length > 0) tintFaces(world, id, 0xffffff, 0xff00ff)
+  }
+  const canvas = document.createElement('canvas')
+  const r = createExportRenderer(canvas, width, height)
+  const pictures = samples.map(({ frame, camera }) => {
+    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    r.render(world.scene, world.cameras[camera]!)
+    return canvas.toDataURL('image/png')
+  })
+  r.dispose()
+  return pictures
+}
+
+;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s3, s5, s5Pictures }

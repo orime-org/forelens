@@ -1,0 +1,362 @@
+[
+ {
+  "frame": 0,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "side"
+ },
+ {
+  "frame": 12,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 24,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back"
+ },
+ {
+  "frame": 36,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back"
+ },
+ {
+  "frame": 48,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 60,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 72,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 84,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 96,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 108,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 120,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 132,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 144,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 156,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 168,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 180,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 192,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 204,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 216,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 228,
+  "camera": "cam-a",
+  "letter": "front",
+  "lin": "back-side"
+ },
+ {
+  "frame": 0,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "hidden"
+ },
+ {
+  "frame": 12,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "hidden"
+ },
+ {
+  "frame": 24,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "hidden"
+ },
+ {
+  "frame": 36,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front-side"
+ },
+ {
+  "frame": 48,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 60,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 72,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 84,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 96,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 108,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 120,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 132,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 144,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 156,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 168,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 180,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 192,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 204,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 216,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 228,
+  "camera": "cam-b",
+  "letter": "hidden",
+  "lin": "front"
+ },
+ {
+  "frame": 0,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "hidden"
+ },
+ {
+  "frame": 12,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "hidden"
+ },
+ {
+  "frame": 24,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "hidden"
+ },
+ {
+  "frame": 36,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "unknown"
+ },
+ {
+  "frame": 48,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "unknown"
+ },
+ {
+  "frame": 60,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "unknown"
+ },
+ {
+  "frame": 72,
+  "camera": "cam-c",
+  "letter": "hidden",
+  "lin": "unknown"
+ },
+ {
+  "frame": 84,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 96,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 108,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 120,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 132,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 144,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 156,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 168,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 180,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 192,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 204,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 216,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ },
+ {
+  "frame": 228,
+  "camera": "cam-c",
+  "letter": "back",
+  "lin": "unknown"
+ }
+]
