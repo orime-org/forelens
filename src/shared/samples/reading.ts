@@ -29,7 +29,7 @@ export function readingSample(): Sample {
       transforms: {
         lin: { position: [-1.5, 0, 1.5], yawDeg: 90 },
         letter: { position: [1, 0.75, 0.1], yawDeg: 0 },
-        chair: { position: [1, 0, 0.6], yawDeg: 180 },
+        chair: { position: [1, 0, 0.75], yawDeg: 180 },
         table: { position: [1, 0, 0], yawDeg: 0 },
       },
       propStates: { letter: 'folded' },
@@ -38,7 +38,7 @@ export function readingSample(): Sample {
     tracks: {},
   }
   const operations: Operation[] = [
-    { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [-1.5, 0, 1.5], yawDeg: 90 }, { frame: 48, position: [1, 0, 0.9], yawDeg: 180 }] },
+    { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [-1.5, 0, 1.5], yawDeg: 90 }, { frame: 48, position: [1, 0, 0.75], yawDeg: 180 }] },
     { op: 'play_clip', entityId: 'lin', clip: 'walk', startFrame: 0, frames: 48, loop: true },
     { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 48, frames: 24 },
     { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 72, frames: 12 },
@@ -54,8 +54,8 @@ export function readingSample(): Sample {
     operations,
     cameras: [
       { id: 'cam-a', position: [-2.5, 1.7, 4], target: [0.5, 0.9, 0.5], focalLength: 24, sensor: 'super35' },
-      { id: 'cam-b', position: [1, 1.3, -1.4], target: [1, 1.1, 0.9], focalLength: 50, sensor: 'super35' },
-      { id: 'cam-c', position: [1.7, 1.4, 0.2], target: [1, 0.85, 0.6], focalLength: 85, sensor: 'super35' },
+      { id: 'cam-b', position: [1, 1.45, -1.3], target: [1, 1.35, 0.75], focalLength: 50, sensor: 'super35' },
+      { id: 'cam-c', position: [0.45, 1.35, -0.1], target: [0.78, 0.9, 0.5], focalLength: 35, sensor: 'super35' },
     ],
     cut: {
       id: 'cut-1',
