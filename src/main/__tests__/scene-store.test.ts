@@ -1,0 +1,79 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it } from 'vitest'
+import { readingSample } from '../../shared/samples/reading.js'
+import { openSceneProject, seedProject } from '../scene-store.js'
+
+const root = (): string => join(mkdtempSync(join(tmpdir(), 'forelens-scene-')), 'reading')
+
+describe('scene project on disk', () => {
+  it('writes the project folder and reads back the same scene', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    for (const f of ['project.json', 'forelens.db', 'scenes/reading/scene.json', 'world/prefabs/lin.json', 'world/prefabs/letter.json']) {
+      expect(existsSync(join(dir, f)), f).toBe(true)
+    }
+    const p = openSceneProject(dir)
+    const { operations: _built, ...expected } = readingSample()
+    expect(p.bundle('reading')).toEqual(expected)
+    p.close()
+  })
+
+  it('keeps an applied operation and its change record after reopening', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 'task-1', source: 'user', assignedBy: 'user', agentId: 'lin', content: 'turn toward the window' })
+    p.applyOperation('reading', 'task-1', { op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').scene.tracks.letter?.at(-1)).toEqual({ op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const rows = db.prepare('select task_id, target, field_path, before_value, after_value from task_changes').all() as Record<string, string>[]
+    db.close()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ task_id: 'task-1', target: 'scenes/reading/scene.json', field_path: 'tracks.letter' })
+    expect(JSON.parse(rows[0]!.after_value!)).toHaveLength(JSON.parse(rows[0]!.before_value!).length + 1)
+    again.close()
+  })
+
+  it('rejects an invalid operation and leaves the scene and the records untouched', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const before = readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')
+    const p = openSceneProject(dir)
+    p.createTask({ id: 'task-1', source: 'user', assignedBy: 'user', agentId: 'letter', content: 'burn it' })
+    expect(() => p.applyOperation('reading', 'task-1', { op: 'set_state', entityId: 'letter', frame: 10, state: 'burnt' })).toThrow(/letter has no state burnt/)
+    p.close()
+    expect(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')).toBe(before)
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(0)
+    db.close()
+  })
+
+  it('refuses a damaged scene file and says where', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { lengthFrames: unknown }
+    scene.lengthFrames = -5
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/lengthFrames/)
+    p.close()
+  })
+
+  it('refuses a final cut that is not one of the edit versions', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { finalCutId: string }
+    scene.finalCutId = 'cut-9'
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/finalCutId cut-9/)
+    p.close()
+  })
+})
