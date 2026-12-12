@@ -32,15 +32,20 @@ export function scheduleSounds(sounds: Sound[], durationsSec: Record<string, num
 
 export interface SoundRow {
   track: SoundTrack
-  blocks: { label: string; startFrame: number; endFrame: number }[]
+  // A clip whose file could not be read is drawn one second wide and marked missing.
+  blocks: { label: string; startFrame: number; endFrame: number; missing?: true }[]
 }
 
 export function soundRows(sounds: Sound[], durationsSec: Record<string, number>, fps: number, lengthFrames: number): SoundRow[] {
   return SOUND_TRACKS.map((track) => ({
     track,
     blocks: sounds
-      .filter((s) => s.track === track && durationsSec[s.id] !== undefined)
-      .map((s) => ({ label: s.id, startFrame: s.startFrame, endFrame: Math.min(lengthFrames, s.startFrame + Math.round(durationsSec[s.id]! * fps)) })),
+      .filter((s) => s.track === track)
+      .map((s) => {
+        const duration = durationsSec[s.id]
+        const end = (seconds: number): number => Math.min(lengthFrames, s.startFrame + Math.round(seconds * fps))
+        return duration === undefined ? { label: s.id, startFrame: s.startFrame, endFrame: end(1), missing: true as const } : { label: s.id, startFrame: s.startFrame, endFrame: end(duration) }
+      }),
   }))
 }
 

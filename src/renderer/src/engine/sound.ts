@@ -3,9 +3,16 @@ import { playbackFrame } from '../../../shared/timeline.js'
 
 export type SoundBuffers = Record<string, AudioBuffer>
 
-export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], read: (file: string) => Promise<Uint8Array>): Promise<SoundBuffers> {
-  const entries = await Promise.all(sounds.map(async (s) => [s.id, await ctx.decodeAudioData((await read(s.file)).slice().buffer)] as const))
-  return Object.fromEntries(entries)
+// A clip that cannot be read or decoded is left out and named in `missing`; the scene still opens without it.
+export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], read: (file: string) => Promise<Uint8Array>): Promise<{ buffers: SoundBuffers; missing: string[] }> {
+  const results = await Promise.allSettled(sounds.map(async (s) => ctx.decodeAudioData((await read(s.file)).slice().buffer)))
+  const buffers: SoundBuffers = {}
+  const missing: string[] = []
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') buffers[sounds[i]!.id] = r.value
+    else missing.push(sounds[i]!.id)
+  })
+  return { buffers, missing }
 }
 
 export const durationsOf = (buffers: SoundBuffers): Record<string, number> =>

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { findAttachmentCycle } from './evaluate.js'
 
 const frame = z.number().int().nonnegative()
 const id = z.string().min(1)
@@ -116,5 +117,8 @@ export function applyOperation(scene: SceneData, input: Operation): SceneData {
   const track = o.op === 'set_state' ? existing.filter((x) => !(x.op === 'set_state' && x.frame === o.frame)) : [...existing]
   track.push(o)
   track.sort((a, b) => startOf(a) - startOf(b))
-  return { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }
+  const next = { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }
+  const cycle = o.op === 'attach' ? findAttachmentCycle(next) : null
+  if (cycle) throw new Error(`attachment cycle: ${cycle.join(' -> ')}`)
+  return next
 }

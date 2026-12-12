@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { CameraSchema, type Camera } from './camera.js'
 import { validateEditVersion, type EditVersion } from './edit-version.js'
-import { OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
+import { findAttachmentCycle } from './evaluate.js'
+import { applyOperation, OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { SoundSchema, type Sound } from './sound.js'
 
@@ -79,7 +80,11 @@ export function toBundle(project: { fps: number; width: number; height: number }
     const { kind: _kind, states: _states, clips: _clips, ...shape } = p
     shapes[id] = shape
   }
-  const scene: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: file.tracks }
+  const empty: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: {} }
+  const startCycle = findAttachmentCycle(empty)
+  if (startCycle) throw new Error(`startState.attachments has an attachment cycle: ${startCycle.join(' -> ')}`)
+  // Every operation read from disk goes through the same rules as one applied through the action interface.
+  const scene = Object.values(file.tracks).flat().reduce(applyOperation, empty)
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
   return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds }
 }

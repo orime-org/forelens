@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -113,5 +114,22 @@ describe('scene project on disk', () => {
     writeFileSync(file, JSON.stringify(scene))
     expect(() => p.bundle('reading')).toThrow(/duplicate sound id/)
     p.close()
+  })
+
+  it('indexes every sound file it writes in the asset table', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const rows = db.prepare('select path, hash, size, duration_ms, source from assets order by path').all() as { path: string; hash: string; size: number; duration_ms: number; source: string }[]
+    db.close()
+    const sounds = readingSample().sounds.map((s) => `audio/${s.file}`).sort()
+    expect(rows.map((r) => r.path)).toEqual(sounds)
+    for (const r of rows) {
+      const bytes = readFileSync(join(dir, r.path))
+      expect(r.size).toBe(bytes.length)
+      expect(r.hash).toBe(createHash('sha256').update(bytes).digest('hex'))
+      expect(r.source).toBe('sample')
+    }
+    expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(10000)
   })
 })

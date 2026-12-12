@@ -14,7 +14,7 @@ describe('reading a scene file', () => {
   it('sorts each track and files every operation under its own entity', () => {
     const { file: f, prefabs } = file((f) => {
       f.tracks.lin = [...f.tracks.lin!].reverse()
-      f.tracks.mei = [...f.tracks.mei!, f.tracks.letter![0]!]
+      f.tracks.mei = [...f.tracks.mei!, ...f.tracks.letter!]
       delete f.tracks.letter
     })
     const scene = toBundle(project, f, prefabs).scene

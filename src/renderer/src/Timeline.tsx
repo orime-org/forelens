@@ -72,10 +72,10 @@ export function Timeline({ sample, soundDurations, frame, playing, onFrame, onTo
               {row.blocks.map((b) => (
                 <div
                   key={`${b.label}-${b.startFrame}`}
-                  className={`timeline-block ${TRACK_CLASS[row.kind]}`}
+                  className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}`}
                   style={{ left: pct(b.startFrame), width: `calc(${pct(b.endFrame - b.startFrame)} - var(--spacing-2xs))` }}
                 >
-                  {b.label}
+                  {'missing' in b && b.missing ? t('timeline.soundMissing', { sound: b.label }) : b.label}
                 </div>
               ))}
             </div>

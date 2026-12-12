@@ -22,7 +22,7 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
     const start = scene.startState.transforms[id] ?? { position: [0, 0, 0] as Vec3, yawDeg: 0 }
     result[id] = {
       ...transformAt(pick('move'), frame, start),
-      state: lastStarted(pick('set_state'), frame, (o) => o.frame)?.state ?? scene.startState.propStates[id] ?? null,
+      state: lastStarted(pick('set_state'), frame, (o) => o.frame)?.state ?? scene.startState.propStates[id] ?? scene.entities[id]!.states[0] ?? null,
       attachedTo: attachmentAt(pick('attach'), frame, scene.startState.attachments[id] ?? null),
       lastClip: lastStarted(pick('play_clip'), frame, (o) => o.startFrame)?.clip ?? null,
     }
@@ -53,4 +53,31 @@ function attachmentAt(attaches: Of<'attach'>[], frame: number, initial: AttachTa
   const current = lastStarted(attaches, frame, (o) => o.startFrame)
   if (!current) return initial
   return current.endFrame === undefined || frame < current.endFrame ? current.to : null
+}
+
+// The first chain of attachments that loops back on itself at any frame, or null. Attachments only change where an
+// attach starts or ends, so those frames (and frame 0) are the only ones that need checking.
+export function findAttachmentCycle(scene: SceneData): string[] | null {
+  const frames = new Set([0])
+  for (const track of Object.values(scene.tracks)) {
+    for (const o of track) {
+      if (o.op !== 'attach') continue
+      frames.add(o.startFrame)
+      if (o.endFrame !== undefined) frames.add(o.endFrame)
+    }
+  }
+  for (const frame of frames) {
+    if (frame >= scene.lengthFrames) continue
+    const holderOf = (id: string): string | undefined =>
+      attachmentAt((scene.tracks[id] ?? []).filter((o): o is Of<'attach'> => o.op === 'attach'), frame, scene.startState.attachments[id] ?? null)?.entityId
+    for (const id of Object.keys(scene.entities)) {
+      const chain = [id]
+      for (let next = holderOf(id); next !== undefined; next = holderOf(next)) {
+        chain.push(next)
+        if (next === id) return chain
+        if (chain.length > Object.keys(scene.entities).length) break
+      }
+    }
+  }
+  return null
 }

@@ -1,4 +1,5 @@
 import { resolveSegments, type EditVersion } from './edit-version.js'
+import { evaluateFrame } from './evaluate.js'
 import type { SceneData } from './operations.js'
 
 export interface TimelineBlock {
@@ -25,7 +26,7 @@ export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] 
       rows.push({ kind: 'character', entityId: id, blocks })
     } else if (entity.states.length > 0) {
       const changes = [
-        { frame: 0, state: scene.startState.propStates[id] ?? entity.states[0]! },
+        { frame: 0, state: evaluateFrame(scene, 0)[id]!.state! },
         ...track.flatMap((o) => (o.op === 'set_state' ? [{ frame: o.frame, state: o.state }] : [])),
       ]
       const blocks = changes.map((c, i) => ({ label: c.state, startFrame: c.frame, endFrame: changes[i + 1]?.frame ?? length }))
