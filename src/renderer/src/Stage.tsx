@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, type JSX } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type * as THREE from 'three'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
+import { viewerLabels, type Label } from './engine/labels.js'
 import { paintView } from './engine/paint.js'
 import { createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
@@ -25,6 +26,7 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
   const viewer = useRef<HTMLDivElement>(null)
   const thumbs = useRef<Record<string, HTMLButtonElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
+  const [labels, setLabels] = useState<Label[]>([])
   const aspect = sample.width / sample.height
   const liveCamera = cameraAt(sample.cut, sample.scene.lengthFrames, frame)
   const viewerCamera = view === 'cut' ? liveCamera : view
@@ -49,6 +51,13 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
     }
     for (const c of sample.cameras) paint(thumbs.current[c.id], c.id)
     paint(viewer.current, viewerCamera)
+    const v = viewer.current
+    const camera = world.cameras[viewerCamera]
+    if (v && camera) {
+      const b = v.getBoundingClientRect()
+      // Names are drawn over the canvas as page elements, so they never reach an exported video.
+      setLabels(viewerLabels(world.graph, sample.names, sample.shapes, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+    }
   }, [world, sample, frame, aspect, viewerCamera])
 
   useEffect(() => {
@@ -90,6 +99,13 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
           {view === 'cut' ? `${t('viewer.cut')} · ` : ''}
           {viewerCamera} · {focal}mm
         </span>
+        {labels
+          .filter((l) => l.visible)
+          .map((l) => (
+            <span key={l.id} className="entity-label" style={{ left: l.x, top: l.y }}>
+              {l.name}
+            </span>
+          ))}
         {viewerCamera === liveCamera && <span className="viewport-label viewer-onair">● {t('viewer.onAir')}</span>}
       </div>
     </div>

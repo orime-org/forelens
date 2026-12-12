@@ -121,6 +121,17 @@ button.on {
   right: var(--spacing-md);
   color: var(--color-on-air-viewport);
 }
+.entity-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font: var(--font-caption);
+  color: var(--color-on-viewport);
+  background: var(--color-viewport-scrim);
+  padding: var(--spacing-2xs) var(--spacing-sm);
+  border-radius: var(--rounded-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
 .on-air-badge {
   position: absolute;
   right: var(--spacing-xs);

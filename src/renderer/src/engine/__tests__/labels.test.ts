@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { buildThreeCamera } from '../camera-view.js'
-import { labelPositions } from '../labels.js'
+import { declutter, LABEL_BOX_HEIGHT, labelPositions } from '../labels.js'
 import { applyFrame, buildSceneGraph } from '../scene-graph.js'
 
 const s = readingSample()
@@ -42,5 +42,28 @@ describe('labelPositions', () => {
     const before = setup(60, 'cam-a').find((l) => l.id === 'letter')!
     const held = setup(100, 'cam-a').find((l) => l.id === 'letter')!
     expect([held.x, held.y]).not.toEqual([before.x, before.y])
+  })
+})
+
+describe('declutter', () => {
+  it('lifts a farther label above a nearer one it would overlap', () => {
+    const out = declutter([
+      { id: 'table', name: 'Table', x: 500, y: 300, visible: true, depth: 4 },
+      { id: 'letter', name: 'Letter', x: 505, y: 302, visible: true, depth: 4.2 },
+      { id: 'chair', name: 'Chair', x: 800, y: 300, visible: true, depth: 3 },
+    ])
+    const table = out.find((l) => l.id === 'table')!
+    const letter = out.find((l) => l.id === 'letter')!
+    expect(table.y).toBe(300)
+    expect(letter.y).toBeLessThanOrEqual(table.y - LABEL_BOX_HEIGHT)
+    expect(out.find((l) => l.id === 'chair')!.y).toBe(300)
+  })
+
+  it('leaves hidden labels out of the check', () => {
+    const out = declutter([
+      { id: 'a', name: 'A', x: 100, y: 100, visible: false, depth: 1 },
+      { id: 'b', name: 'B', x: 100, y: 100, visible: true, depth: 2 },
+    ])
+    expect(out.find((l) => l.id === 'b')!.y).toBe(100)
   })
 })

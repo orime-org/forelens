@@ -55,6 +55,7 @@ export function readingSample(): Sample {
         { shotId: 's4', startFrame: 180, cameraId: 'cam-c' },
       ],
     },
+    names: { lin: 'Lin', letter: 'Letter', chair: 'Chair', table: 'Table' },
     shapes: {
       lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: [-0.25, 0.9, 0.2], hand_r: [0.25, 0.9, 0.2] } },
       letter: { size: [0.21, 0.01, 0.15], attachPoints: {} },

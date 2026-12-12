@@ -26,7 +26,7 @@ export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
     lengthFrames: z.number().int().positive(),
-    entities: z.record(z.string(), z.object({ prefab: z.string().min(1) })),
+    entities: z.record(z.string(), z.object({ prefab: z.string().min(1), name: z.string().min(1) })),
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(OperationSchema)),
     cameras: z.array(CameraSchema),
@@ -56,12 +56,16 @@ export interface SceneBundle {
   cameras: Camera[]
   cut: EditVersion
   shapes: Shapes
+  // Shown above each object in the preview so the user can tell who is who; never drawn into an export.
+  names: Record<string, string>
 }
 
 export function toBundle(project: { fps: number; width: number; height: number }, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {
   const entities: Record<string, Entity> = {}
   const shapes: Shapes = {}
-  for (const [id, { prefab }] of Object.entries(file.entities)) {
+  const names: Record<string, string> = {}
+  for (const [id, { prefab, name }] of Object.entries(file.entities)) {
+    names[id] = name
     const p = prefabs[prefab]
     if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
     entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
@@ -69,7 +73,7 @@ export function toBundle(project: { fps: number; width: number; height: number }
   }
   const scene: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: file.tracks }
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes }
+  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names }
 }
 
 export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
@@ -83,7 +87,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
     file: {
       id: s.id,
       lengthFrames: s.lengthFrames,
-      entities: Object.fromEntries(Object.keys(s.entities).map((id) => [id, { prefab: id }])),
+      entities: Object.fromEntries(Object.keys(s.entities).map((id) => [id, { prefab: id, name: sample.names[id]! }])),
       startState: s.startState,
       tracks: s.tracks,
       cameras: sample.cameras,
