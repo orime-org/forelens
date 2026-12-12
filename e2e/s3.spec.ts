@@ -1,40 +1,26 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { _electron as electron, expect, test } from '@playwright/test'
-
-const REPORT_DIR = 'test-results/spikes'
+import { expect, test } from '@playwright/test'
+import { readingSample } from '../src/shared/samples/reading.js'
+import { launch, report } from './launch.js'
+import { openMeasurePage } from './measure-page.js'
 const FRAME_MS = 1000 / 24
-// The sample clips start at these frames (src/shared/samples/reading.ts).
-const PULSE_FRAMES = [0, 84, 120]
-
-async function launch() {
-  const app = await electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'forelens-s3-'))}`], colorScheme: null })
-  const win = await app.firstWindow()
-  await expect(win.getByTestId('viewer')).toBeVisible()
-  return { app, win }
-}
-
-function report(name: string, data: unknown): void {
-  mkdirSync(REPORT_DIR, { recursive: true })
-  writeFileSync(join(REPORT_DIR, name), JSON.stringify(data, null, 2))
-  console.log(`${name}: ${JSON.stringify(data)}`)
-}
+// Each sample clip opens with a pulse at its first frame.
+const PULSE_FRAMES = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
 
 test('S3: after a scrub, each clip starts within one frame of its first frame', async () => {
   test.setTimeout(120_000)
   const { app, win } = await launch()
-  await win.goto(pathToFileURL(join(process.cwd(), 'out/renderer/measure.html')).href)
-  await win.waitForFunction(() => 'forelensMeasure' in window)
+  await openMeasurePage(win)
   const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90]
   const result = (await win.evaluate(
     (f) => (window as unknown as { forelensMeasure: { s3(f: number[]): Promise<unknown> } }).forelensMeasure.s3(f),
     fromFrames,
-  )) as { trials: { errorMs: number }[] }
+  )) as { trials: { scheduleErrorMs: number; avErrorMs: number }[] }
   report('s3-live.json', result)
-  for (const trial of result.trials) expect(Math.abs(trial.errorMs)).toBeLessThan(FRAME_MS)
+  for (const trial of result.trials) {
+    expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
+    expect(Math.abs(trial.avErrorMs)).toBeLessThan(FRAME_MS)
+  }
   await app.close()
 })
 
