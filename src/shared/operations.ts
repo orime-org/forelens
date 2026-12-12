@@ -1,0 +1,99 @@
+import { z } from 'zod'
+
+const frame = z.number().int().nonnegative()
+const id = z.string().min(1)
+const vec3 = z.tuple([z.number(), z.number(), z.number()])
+
+export const OperationSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('play_clip'), entityId: id, clip: id, startFrame: frame, frames: frame.positive(), loop: z.boolean().optional() }),
+  z.object({ op: z.literal('move'), entityId: id, keys: z.array(z.object({ frame, position: vec3, yawDeg: z.number() })).min(1) }),
+  z.object({ op: z.literal('attach'), entityId: id, to: z.object({ entityId: id, point: id }), startFrame: frame, endFrame: frame.optional() }),
+  z.object({
+    op: z.literal('reach'),
+    entityId: id,
+    limb: z.enum(['hand_l', 'hand_r', 'head']),
+    target: z.union([z.object({ entityId: id, point: id.optional() }), z.object({ position: vec3 })]),
+    startFrame: frame,
+    frames: frame.positive(),
+  }),
+  z.object({ op: z.literal('set_state'), entityId: id, frame, state: id }),
+])
+
+export type Operation = z.infer<typeof OperationSchema>
+
+export interface Entity {
+  kind: 'character' | 'prop'
+  clips: string[]
+  attachPoints: string[]
+  states: string[]
+}
+
+export interface SceneData {
+  id: string
+  lengthFrames: number
+  entities: Record<string, Entity>
+  tracks: Record<string, Operation[]>
+}
+
+function startOf(o: Operation): number {
+  if (o.op === 'move') return o.keys[0]?.frame ?? 0
+  if (o.op === 'set_state') return o.frame
+  return o.startFrame
+}
+
+function endOf(o: Operation): number {
+  switch (o.op) {
+    case 'play_clip':
+    case 'reach':
+      return o.startFrame + o.frames
+    case 'move':
+      return o.keys.at(-1)?.frame ?? 0
+    case 'attach':
+      return o.endFrame ?? o.startFrame
+    case 'set_state':
+      return o.frame
+  }
+}
+
+function entityOf(scene: SceneData, entityId: string): Entity {
+  const e = scene.entities[entityId]
+  if (!e) throw new Error(`${entityId} is not in this scene`)
+  return e
+}
+
+function validate(scene: SceneData, o: Operation): void {
+  const e = entityOf(scene, o.entityId)
+  if ((o.op === 'play_clip' || o.op === 'reach') && e.kind !== 'character') {
+    throw new Error(`${o.op} works on a character; ${o.entityId} is a ${e.kind}`)
+  }
+  if (o.op === 'play_clip' && !e.clips.includes(o.clip)) {
+    throw new Error(`${o.entityId} has no clip ${o.clip}; its clips are ${e.clips.join(', ')}`)
+  }
+  if (o.op === 'move' && o.keys.some((k, i) => i > 0 && k.frame <= (o.keys[i - 1]?.frame ?? -1))) {
+    throw new Error('move keys must have increasing frames')
+  }
+  if (o.op === 'attach') {
+    if (o.to.entityId === o.entityId) throw new Error(`cannot attach ${o.entityId} to itself`)
+    if (!entityOf(scene, o.to.entityId).attachPoints.includes(o.to.point)) throw new Error(`${o.to.entityId} has no attach point ${o.to.point}`)
+    if (o.endFrame !== undefined && o.endFrame <= o.startFrame) throw new Error('endFrame must be after startFrame')
+  }
+  if (o.op === 'reach' && 'entityId' in o.target) {
+    const t = entityOf(scene, o.target.entityId)
+    if (o.target.point !== undefined && !t.attachPoints.includes(o.target.point)) throw new Error(`${o.target.entityId} has no attach point ${o.target.point}`)
+  }
+  if (o.op === 'set_state' && !e.states.includes(o.state)) {
+    throw new Error(`${o.entityId} has no state ${o.state}; its states are ${e.states.join(', ')}`)
+  }
+  const end = endOf(o)
+  if (end > scene.lengthFrames) throw new Error(`the operation ends at frame ${end}, past the scene end (${scene.lengthFrames})`)
+}
+
+export function applyOperation(scene: SceneData, input: Operation): SceneData {
+  const o = OperationSchema.parse(input)
+  validate(scene, o)
+  const existing = scene.tracks[o.entityId] ?? []
+  const track = o.op === 'set_state' ? existing.filter((x) => !(x.op === 'set_state' && x.frame === o.frame)) : [...existing]
+  track.push(o)
+  track.sort((a, b) => startOf(a) - startOf(b))
+  return { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }
+}
