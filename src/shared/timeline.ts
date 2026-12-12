@@ -22,7 +22,15 @@ export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] 
   for (const [id, entity] of Object.entries(scene.entities)) {
     const track = scene.tracks[id] ?? []
     if (entity.kind === 'character') {
-      const blocks = track.flatMap((o) => (o.op === 'play_clip' ? [{ label: o.clip, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }] : []))
+      // play_clip and reach are intent: they leave the pillar unchanged and are shown here and written into the prompt.
+      const blocks = track.flatMap((o) => {
+        if (o.op === 'play_clip') return [{ label: o.clip, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
+        if (o.op === 'reach') {
+          const target = 'entityId' in o.target ? o.target.entityId + (o.target.point ? `.${o.target.point}` : '') : o.target.position.join(', ')
+          return [{ label: `${o.limb} → ${target}`, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
+        }
+        return []
+      })
       rows.push({ kind: 'character', entityId: id, blocks })
     } else if (entity.states.length > 0) {
       const changes = [

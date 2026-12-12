@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { exportFileName, exportPlan, roomBounds } from '../export-plan.js'
+import { exportFileName, exportPlan } from '../export-plan.js'
+import { roomBounds } from '../room.js'
 import { readingSample } from '../samples/reading.js'
 
 describe('exportPlan', () => {

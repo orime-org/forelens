@@ -1,13 +1,9 @@
-export interface ShotEntry {
-  shotId: string
-  startFrame: number
-  cameraId: string
-}
+import { z } from 'zod'
+const ShotEntrySchema = z.object({ shotId: z.string().min(1), startFrame: z.number().int().nonnegative(), cameraId: z.string().min(1) })
+export type ShotEntry = z.infer<typeof ShotEntrySchema>
 
-export interface EditVersion {
-  id: string
-  shots: ShotEntry[]
-}
+export const EditVersionSchema = z.object({ id: z.string().min(1), shots: z.array(ShotEntrySchema) })
+export type EditVersion = z.infer<typeof EditVersionSchema>
 
 export interface Segment extends ShotEntry {
   endFrame: number

@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { vec3 } from './operations.js'
-
+import { SENSORS, type SensorId } from './vendor/blockout/camera.js'
 
 export const CameraSchema = z.object({
   id: z.string().min(1),
   position: vec3,
   target: vec3,
   focalLength: z.number().positive(),
-  sensor: z.enum(['super16', 'super35', 'fullFrame', 'imax65']),
+  sensor: z.enum(Object.keys(SENSORS) as [SensorId, ...SensorId[]]),
 })
 export type Camera = z.infer<typeof CameraSchema>
 

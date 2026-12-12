@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CameraSchema, type Camera } from './camera.js'
-import { validateEditVersion, type EditVersion } from './edit-version.js'
+import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
 import { findAttachmentCycle } from './evaluate.js'
 import { applyOperation, OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
@@ -16,11 +16,6 @@ export const PrefabSchema = ShapeSchema.extend({
   for (const c of Object.keys(p.clipHeights ?? {})) if (!p.clips.includes(c)) ctx.addIssue({ code: 'custom', path: ['clipHeights', c], message: `${c} is not one of the clips` })
 })
 export type Prefab = z.infer<typeof PrefabSchema>
-
-const EditVersionSchema = z.object({
-  id: z.string().min(1),
-  shots: z.array(z.object({ shotId: z.string().min(1), startFrame: z.number().int().nonnegative(), cameraId: z.string().min(1) })),
-})
 
 // scenes/<id>/scene.json (design 6.1).
 export const SceneFileSchema = z

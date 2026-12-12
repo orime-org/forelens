@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
-import type { RoomBounds } from '../../../shared/export-plan.js'
+import type { RoomBounds } from '../../../shared/room.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
 import type { Shape, Shapes } from '../../../shared/prefab.js'
 

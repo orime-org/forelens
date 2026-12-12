@@ -6,10 +6,13 @@ const id = z.string().min(1)
 export const vec3 = z.tuple([z.number(), z.number(), z.number()])
 const transform = z.object({ position: vec3, yawDeg: z.number() })
 
+const attachTarget = z.object({ entityId: id, point: id })
+export type AttachTarget = z.infer<typeof attachTarget>
+
 export const OperationSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('play_clip'), entityId: id, clip: id, startFrame: frame, frames: frame.positive(), loop: z.boolean().optional() }),
   z.object({ op: z.literal('move'), entityId: id, keys: z.array(z.object({ frame, position: vec3, yawDeg: z.number() })).min(1) }),
-  z.object({ op: z.literal('attach'), entityId: id, to: z.object({ entityId: id, point: id }), startFrame: frame, endFrame: frame.optional() }),
+  z.object({ op: z.literal('attach'), entityId: id, to: attachTarget, startFrame: frame, endFrame: frame.optional() }),
   z.object({
     op: z.literal('reach'),
     entityId: id,
@@ -32,22 +35,13 @@ export interface Entity {
 
 export type Vec3 = z.infer<typeof vec3>
 
-export interface AttachTarget {
-  entityId: string
-  point: string
-}
 
 export const StartStateSchema = z.object({
   transforms: z.record(z.string(), transform),
   propStates: z.record(z.string(), z.string()),
-  attachments: z.record(z.string(), z.object({ entityId: id, point: id })),
+  attachments: z.record(z.string(), attachTarget),
 })
-
-export interface StartState {
-  transforms: Record<string, { position: Vec3; yawDeg: number }>
-  propStates: Record<string, string>
-  attachments: Record<string, AttachTarget>
-}
+export type StartState = z.infer<typeof StartStateSchema>
 
 export interface SceneData {
   id: string

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { roomBounds } from '../../../shared/export-plan.js'
+import { roomBounds } from '../../../shared/room.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { buildThreeCamera } from './camera-view.js'
 import { buildSceneGraph, type SceneGraph } from './scene-graph.js'

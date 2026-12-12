@@ -4,8 +4,6 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { ProjectSchema, type Project } from '../shared/project-schema.js'
 
-export const SCHEMA_VERSION = 1
-
 // Each entry upgrades the database from version (index) to version (index + 1).
 const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
   (db) => {
@@ -16,6 +14,9 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     `)
   },
 ]
+
+// The database version is the number of migrations; adding one raises it.
+export const SCHEMA_VERSION = MIGRATIONS.length
 
 export interface ProjectStore {
   readonly project: Project
@@ -56,7 +57,7 @@ function migrate(db: DatabaseSync): void {
   for (let v = current; v < SCHEMA_VERSION; v++) {
     db.exec('begin')
     try {
-      MIGRATIONS[v]?.(db)
+      MIGRATIONS[v]!(db)
       db.prepare('update meta set value = ? where key = ?').run(String(v + 1), 'schema_version')
       db.exec('commit')
     } catch (error) {
