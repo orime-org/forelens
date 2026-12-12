@@ -16,7 +16,7 @@
 | 剧本编辑 | BlockNote 0.57（`@blocknote/core`、`@blocknote/react`，MPL-2.0），与 breatic Document Space 同一套；`xl-` 开头的包是 GPL-3.0 或商业授权，不用 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
 | Prompt Compiler | 模型无关的中间表示（带类型和优先级的参考槽位），按每个模型的能力配置裁剪和改写引用写法 | 各模型参考上限从 3 到 50 不等，引用写法各不相同 |
-| 可复用代码 | Blockout（Apache-2.0，同技术栈，底座候选，S12 评估）；Kunpeng Director 的 `core` 与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
+| 可复用代码 | 主程序从头写；搬用 Blockout 的布景、道具、运镜和镜头光学（Apache-2.0，同技术栈）；借鉴 Kunpeng Director 的锁定做法与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
 
 ## 2. 两个主打方向由谁承担
 
@@ -57,10 +57,10 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 | 项目 | 许可证 | 星数 / 最后推送 | 实际做什么 | ForeLens 怎么用 |
 |---|---|---|---|---|
-| [Blockout](https://github.com/wassermanproductions/blockout) | Apache-2.0 | 251 / 2026-08-05 | Electron + React + Three.js + TypeScript 桌面应用；真实镜头光学、按走位点编排、一个场景多个镜头各有相机、194 种人物动作、39 种经典运镜、确定性导出；自带 MCP server，Claude Code 和 Codex 可驱动；「生成器配置」按模型写时长、分辨率、参考方式和提示词模板；导出参考视频、深度图、走位点截图和按模型定制的提示词；项目文件是 JSON | 技术栈与本方案一致、许可证允许复用代码，作为底座候选，第 0 阶段评估（S12） |
+| [Blockout](https://github.com/wassermanproductions/blockout) | Apache-2.0 | 251 / 2026-08-05 | Electron + React + Three.js + TypeScript 桌面应用；真实镜头光学、按走位点编排、一个场景多个镜头各有相机、194 种人物动作、39 种经典运镜、确定性导出；自带 MCP server，Claude Code 和 Codex 可驱动；「生成器配置」按模型写时长、分辨率、参考方式和提示词模板；导出参考视频、深度图、走位点截图和按模型定制的提示词；项目文件是 JSON | S12 已读完代码：不当底座，搬用布景、道具、运镜和镜头光学，理由见第 4.1 节 |
 | [CozyClay](https://github.com/HaD0Yun/CozyClay) | AGPL-3.0 | 1943 / 2026-12-10 | 浏览器应用（React、react-three-fiber、three-mesh-bvh）；Agent 搭场景、编动作并检查脚踩地和手拿住东西；导出把白模人偶隐藏掉、只留机位和走位的参考视频和逐镜头提示词，演示用 Seedance 2.5 | 同类里最活跃；只学做法，尤其「隐藏人偶的参考视频」，放进 S6 对比 |
 | [ATAS](https://github.com/ziplab/ATAS) | MIT | 285 / 2026-11-03 | 研究代码：剧本编译成镜头请求，每个镜头从同一个世界状态投影生成，保证跨镜头一致 | 学它的世界状态编译做法，用于一场接一场 |
-| [Kunpeng Director](https://github.com/pengfeiqiao/kunpeng-director) | MIT | 59 / 2026-07-15 | 白模预演：24fps 关键帧、56 种动作模板、28 种运镜、锁定、撤销、导出 MP4；15 个 MCP 工具（`director_get_state`、`director_apply_camera`、`director_set_lock`、`director_validate` 等） | 复用 `core` 和工具面设计：稳定 ID、整数帧、Agent 必须遵守的人工锁定、校验工具 |
+| [Kunpeng Director](https://github.com/pengfeiqiao/kunpeng-director) | MIT | 59 / 2026-07-15 | 白模预演：24fps 关键帧、56 种动作模板、28 种运镜、锁定、撤销、导出 MP4；15 个 MCP 工具（`director_get_state`、`director_apply_camera`、`director_set_lock`、`director_validate` 等） | 借鉴工具面设计：稳定 ID、整数帧的工具参数、Agent 必须遵守的人工锁定、校验工具。`core` 不搬：同样一个镜头一台相机，存的时间是浮点秒，自带测试 9 项 |
 | [Continuity Studio](https://github.com/momorzq-oss/Continuity-Studio) | Apache-2.0 | 2 / 2026-09-03 | 规划和提示词工具，没有 3D；每个平台一份模型配置（如 `seedance_2_5.json` 写参考上限、首尾帧、`@Image {position}`），每个序列出 `reference_manifest.json` | 复用模型配置和参考清单格式 |
 | [framewright](https://github.com/raydeStar/framewright) | MIT | 11 / 2026-12-09 | .NET 后端的分镜审批台，镜头合约冻结成「生成包」，记录每次生成附带了哪些参考 | 借鉴生成包和审批记录 |
 | [shotblock](https://github.com/shanghaicellcenter/shotblock) | 无许可证 | 6 / 2026-06-11 | 浏览器 3D 站位、真实镜头数学、180° 规则检查、5 机位对话覆盖、正侧背转身渲染 | 只学思路，代码不能用 |
@@ -72,6 +72,30 @@ Prompt Compiler：中间表示 → 具体模型请求
 | [VideoClaw](https://github.com/HITsz-TMG/VideoClaw)（原 FilmAgent） | MIT | 1.9k | 剧本 → 分镜 → 参考图 → 视频 | 阶段划分可参考 |
 
 已核实的项目里，没有一个能按机位推算「这个镜头需要哪些参考素材」，例如信件的正反两面。
+
+### 4.1 为什么不拿 Blockout 当底座
+
+版本 5.1.1（提交 `3f2d056`）的代码质量不差：TypeScript 严格模式、886 项单元测试全过、引擎不依赖界面。不合的是数据结构，都在核心处：
+
+| ForeLens 要的 | Blockout 的做法 |
+|---|---|
+| 每台相机整场都在拍，分镜师在画面里取舍 | 一个 Shot 只有一台在用的相机（`Shot.camera`），其余存在 `cameraBank` 里备用，播放和导出只认前者；涉及镜头和相机的代码分布在 16 个文件里 |
+| 按 Task 撤销某个 Agent 的改动 | 撤销栈存整个项目的 JSON 快照，只能整体退回上一步 |
+| 主进程写数据，按 Agent 身份和锁定检查 | 数据在界面进程的 store 里，控制接口不带身份，没有锁定 |
+| 场与场连成一条线，下一场从上一场的结束状态开始 | Scene 之间没有关系 |
+| 灯光随时间变化 | 一场一个静态的灯光预设 |
+| 对白、音效、音乐分轨 | 没有声音 |
+| 手里拿信，分得出正面、侧面、背面 | 人物由胶囊体拼成，没有手和脸，部件没有名字 |
+
+能搬的是和界面无关的部分，已在一个独立页面里验证过布景、人物、动作数据和焦距换算可以脱离 Blockout 使用，四台相机同时渲染正常：
+
+| 搬什么 | 文件 |
+|---|---|
+| 布景、道具、家具 | `src/renderer/viewport/builders.ts`、`src/engine/assets.ts` |
+| 运镜 | `src/engine/camera-moves.ts` |
+| 镜头光学（画幅、焦距换算、景别） | `src/engine/camera.ts` |
+
+194 个动作是它自己那种人物的关节角度，用到 Quaternius 的骨架上要换算，还没验证。搬来的文件保留版权头，NOTICE 随应用发布，文档和「关于」页写明作者（Apache-2.0 第 4 条和它的 NOTICE）。
 
 ## 5. 三维执行环境
 
@@ -93,8 +117,8 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html)，6 个基础体型 | CC0 |
-| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，120 多个 | CC0 |
+| 人物 | 下面动作包自带的中性人偶。它和 Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) 是同一套骨架，后者免费版有男、女各一个体型，没穿衣服，要先加上衣服才能导出参考视频 | CC0 |
+| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，免费版 43 个，有走路、坐下、从桌上拿东西等；读信、难过这类没有的动作，在这些动作上叠加骨骼旋转和手的位置 | CC0 |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
 | 布景、车辆、其他道具和动作 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景、194 个动作和道具 | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
@@ -120,14 +144,14 @@ Prompt Compiler：中间表示 → 具体模型请求
 - ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。首次设置时用 `claude auth status` 看有没有登录，没登录就引导用户在终端里登录。
 - 没有会员的用户：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
 - 审批、工作目录、MCP 用命令行参数和项目配置传入（审批走 `--permission-prompt-tool` 或 PermissionRequest hook）；每个 Agent 一个独立会话（第 9.2 节），在 S7 里验证。
-- 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在审批环节做路径白名单（可读项目目录和用户授权的素材目录，可写只有 `actions/`），并配 Read 和 Edit 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
+- 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在审批环节做路径白名单（可读项目目录和用户授权的素材目录，可写只有 `actions/` 和 `pages/`），并配 Read 和 Edit 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
 
 ### 7.2 Codex
 
 - 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`turn/start`、`turn/interrupt`；服务端发 `item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 由我们回 accept / decline。
 - 会员账号：按 OpenAI 的 Sign in with ChatGPT 接入（开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，[文档](https://developers.openai.com/siwc/token-sharing-open-source)）。ForeLens 完成登录，把 access token 作为 `ACCESS_TOKEN` 传给 `codex app-server`，provider 设为 Responses 接口（[app-server 接法](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)）；token 续期由 ForeLens 负责，续期后重启 app-server 并用 `thread/resume` 接上。预览期限制：只能用 Responses API，部分字段和托管工具不支持（[限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)）。
 - 没有会员的用户：用自己的 OpenAI API key，或在 Codex 配置里加自定义 provider 指向我们的 gateway。新版 Codex 的自定义 provider 只支持 `wire_api = "responses"`（[openai/codex#7782](https://github.com/openai/codex/discussions/7782)），gateway 补上 `/v1/responses` 之后这条路才通（第 16 节）。
-- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/`（第 8.1 节）。
+- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/` 和 `pages/`（第 8.1 节）。
 
 ### 7.3 使用条款
 
@@ -136,9 +160,9 @@ Prompt Compiler：中间表示 → 具体模型请求
 | Anthropic | 法务页：在产品里运行 Claude Code，Claude Code 程序不得修改，不得去掉它自带的任何登录方式；每个终端用户用自己的 Anthropic API key、Claude 订阅凭据或云厂商凭据认证，费用直接记在用户自己名下（[法务页](https://code.claude.com/docs/en/legal-and-compliance)）。Agent SDK 概览另写：基于 SDK 做的产品，未经批准不得提供 claude.ai 登录或订阅额度 | 调用用户自己安装、自己登录的原版 `claude` 程序；ForeLens 不提供登录、不经手凭据、不替用户付费；SDK 只在用户用 API key 时使用 |
 | OpenAI | Sign in with ChatGPT：开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，付费或远程托管的应用需另行申请（[文档](https://developers.openai.com/siwc/token-sharing-open-source)） | ForeLens 是开源本地应用，按文档接入；Codex 本身是 Apache-2.0 |
 
-### 7.4 外部 skill
+### 7.4 skill
 
-用 [Agent Skills](https://agentskills.io/) 格式。每个 skill 存一份在项目的 `skills/<名字>/`，哪个 Agent 装了就记在它的 `agents/<id>/agent.md` 里，启动它的会话时只开放这些：
+用 [Agent Skills](https://agentskills.io/) 格式。只给这部片用的存在项目的 `skills/<名字>/`，所有项目都能用的存在 ForeLens 目录的 `skills/<名字>/`（第 8.3 节）；哪个 Agent 装了就记在它的 `agents/<id>/agent.md` 里，启动它的会话时只开放这些：
 
 | 家 | 怎么只给某个会话开放 |
 |---|---|
@@ -158,7 +182,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 ### 8.1 原则
 
 - 唯一真相源是项目目录里的 JSON 文件，由 zod schema 定义并校验，每个实体有稳定 ID。
-- 项目 JSON 只由 ForeLens 主进程写。Agent 一律通过 MCP 工具改，按 Agent 身份检查、锁定检查和撤销都在这里做。Agent 能直接写的只有 `actions/` 这类脚本目录，主进程按 Task 留下脚本改之前的版本。
+- 项目 JSON 只由 ForeLens 主进程写。Agent 一律通过 MCP 工具改，按 Agent 身份检查、锁定检查和撤销都在这里做。Agent 能直接写的只有 `actions/`（脚本）和 `pages/`（页面），主进程按 Task 留下改之前的版本。
 - 时间统一用整数帧加项目帧率（参照 Kunpeng 的 24fps 整数帧、OTIO 的 `RationalTime`），不用浮点秒。
 - 人物时间表和相机时间表分开，共用一条时间轴（参照 CodeV）。
 - 一场戏（Scene）是预演和生成的单位；场与场按顺序连成一条线，延长就是接下一场，产品定义见 [../product/features.md](../product/features.md) 第 2 节。下一场的起始状态取自上一场的结束状态。
@@ -186,13 +210,33 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、内容说明和归属（资产 Agent 看内容写的，可以为空）、派生自哪个 asset 和提示词 |
 | AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、用到的 asset id 和用法（直接用、当参考），没有合适的标「待生成」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
-| Annotation | 用户的批注：id、scene id、帧、看法（分镜师切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、画面位置（屏幕坐标，以及能求出时的实体和部件 id）、文字。派给 Agent 的部分记在对应的 Task 里 |
+| Annotation | 用户的批注：id、批在什么上（画面、图片、剧本或文档、时间轴的一段、页面）、位置、文字。位置按批在什么上各记各的：画面是 scene id、帧、看法（分镜师切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、屏幕坐标，以及能求出时的实体和部件 id；图片是 asset id 和图上坐标；剧本和文档是选中的文字和它在文档里的位置；时间轴是轨和那一段；页面是 Page id、点到的元素和它的文字。派给 Agent 的部分记在对应的 Task 里 |
+| Page | Agent 做给用户看的一页：id、标题、哪个 Agent 做的、文件（`pages/<id>/index.html`） |
 | Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、进行中、导演核实中、已派出、已完成、没做成、已撤销）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
 | GenerationPlan | scene id（音乐是 project id）、中间表示、目标模型、编译后的请求、预计时长 |
 | GenerationTask | plan id、模型、状态、费用、结果 asset id、生成时的输入指纹（本场预演的内容哈希、画风、用到的参考图、上一场的 scene id 和它用的 GenerationTask id） |
 | Render | 类型（白模预览、正式生成）、scene id（音乐是 project id）、文件引用 |
 
 ### 8.3 目录
+
+每部片一个文件夹，里面每个 Agent 一个：
+
+```
+ForeLens/                 首次设置里选的位置
+├── skills/               所有项目都能用的 skill
+└── 读信/                 一部片
+    ├── project.json
+    ├── skills/           只给这部片用的 skill
+    ├── assets/
+    ├── pages/            Agent 做给用户看的页面
+    ├── …                 其余按 requirements.md 第 5 节
+    └── agents/
+        └── <id>/
+            ├── agent.md     角色说明和记忆
+            └── chat.jsonl   和用户的对话
+```
+
+对话由 ForeLens 写进 `chat.jsonl`，界面上的对话从这里读。Claude Code、Codex 自己的会话记录在它们自己的目录里，ForeLens 只记会话 id；记录不在了（换了电脑、被清理）就开新会话，把 `agent.md` 和最近的对话给它，接着干。
 
 沿用 [requirements.md](requirements.md) 第 5 节的建议目录，加一个 `forelens.lock`（锁定清单）和 `index/assets.json`（素材索引：路径、哈希、尺寸、时长）。用户传的文件算内容哈希，已有同样内容就指向已有的 asset；小于配置里的大小就复制进 `assets/originals/`，更大的只记原路径，原文件找不到时标成缺失。收文件、算哈希、写索引由 ForeLens 的代码做，完成后给资产 Agent 派一条 Task 去看内容、写说明。文件名只是线索之一，不要求按格式命名。
 
@@ -225,7 +269,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | 灯光 | 每场戏的光怎么用：用场景里已有的光源，定主光方向、明暗、冷暖，以及在哪一刻变化；同一场各台相机的光一致 | LightCue、打光参考图的 AssetRequirement | 灯光轨、打光参考图的需求、对灯光的说明 |
 | 技术导演 | 把定下的内容写成代码并跑通：布景、模板做不了的动作和运镜、程序效果（雨、人群、车流）、模型导入；运行 `validate`、截图自查、渲染导出 | Set 的几何、`actions/*.ts` 等脚本、导出的 Render；其他 Agent 名下的轨只能经对应 Agent 或导演同意后改 | 场景代码、校验结果、白模视频和交付包 |
 | 资产 | 管公共资产库：看用户传来的文件，写内容说明；合并重复的；素材替换后用引用关系找出受影响的场 | Asset 的内容说明和归属、素材索引、ReferenceGroup 的归类 | 可以取用的素材和说明、受影响的场 |
-| AIGC | 写所有图片、视频、声音的提示词，用户确认后调用模型生成：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、GenerationTask、AssetRequirement 的生图提示词、AudioEvent 的提示词、生成的 Asset | 提示词，生成的图片、视频、音乐 |
+| AIGC | 负责交付：写所有图片、视频、声音的提示词，用户确认后调用模型生成交付用的素材和成品（其他 Agent 只能在试看额度内生成）：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、GenerationTask、AssetRequirement 的生图提示词、AudioEvent 的提示词、生成的 Asset | 提示词，生成的图片、视频、音乐 |
 | 场景 Agent | 一个地点一个 Agent：布局、固定物件、每场戏的光源、时间和天气、环境音，多场戏共用时保持一致；核对各相机会拍到地点的哪些部分 | 自己那个 Set 的布局和 `parts`、发生在这个地点的 Scene 的时间、天气、光源 | 布局和光源；本段被看到的角度对应的参考（如反打时的另一面墙）；对地点的说明 |
 | 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段自己需要的参考（如「第 40–80 帧被看到背面，要背面参考」）；对自己那部分的说明（外观、服装、表情、动作） |
 | 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；对自己那部分的说明；发声事件（纸张摩擦声） |
@@ -236,6 +280,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 ### 9.2 协作方式
 
 - 所有 Agent 共享同一个世界状态和时间轴（项目 JSON），各自只能写自己名下的轨，由 MCP 工具按 Agent 身份检查，跟人工锁定走同一套检查。
+- Agent 之间不互相聊天，靠 Task 和项目 JSON 知道彼此的进展。每次开始一条 Task 前，ForeLens 在给它的内容里附上「从你上次干活到现在，谁改了什么」：由程序从已完成的 Task 的改动记录里汇总，只列跟它的数据有关的（同一场、同一时间段、引用到的实体）。派出去的 Task 做完，结果回到派活的 Agent 那里。
 - 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。每条 Task 写数据时记下改了哪些字段和改之前的值，撤销时写回去，脚本换回改之前的版本；字段后来又被别的 Task 改过，就交给导演说明影响、等用户确认。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是地点的部件就交给场景 Agent。
 - 导演核实：Agent 做完后，ForeLens 在导演的会话里开一轮，交给它任务原文、项目 JSON 改动前后的差异、批注那一帧（没有批注时取改动涉及的帧）改动前后的截图、`validate` 的结果。导演用 MCP 工具 `review_task` 给出通过，或者退回加原因；退回后 Task 排到那个 Agent 的最前面。退回次数的上限写在配置里，默认 2 次，超过就标成没做成。通过或没做成时，ForeLens 以导演的名义通知用户：应用内通知，窗口不在前台时用 Electron 的系统通知。没有改动项目数据的 Task 不核实。
 - 用户在 Agent 忙时发的消息由 ForeLens 自己排队，这一轮结束后再发给 Agent，所以排队期间可以撤回和删除。「立即发送」插进正在跑的这一轮：Claude Agent SDK 往流式输入里推一条 `priority: "next"` 的用户消息，当前工具调用结束后在同一轮里读到（[官方文档](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md)），第 7.1 节的 `claude -p` 流式模式是否同样支持在 S7 里验证；Codex 用 `turn/steer`，带 `expectedTurnId`（Codex 0.144.4 导出的协议定义）。
@@ -252,7 +297,8 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | 结构化工具（MCP） | `get_project_state`、`add_agent`、`assign_task`、`review_task`、`set_scenes`（加场、删场、调顺序，只有导演能用）、`undo_task`、`create_shot`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
 | 代码层 | 复杂动作和运镜允许 Agent 写 TS 动作脚本（项目目录 `actions/*.ts`），脚本输出的仍是帧上的关键帧数据，执行后由主进程把结果写回 JSON；脚本在 Worker 里跑，没有文件和网络权限 |
 | 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如穿模、人物出画、锁定冲突），Agent 据此自查后再交给导演 |
-| 文件监听 | 主进程用 `@parcel/watcher` 监听 `actions/`，脚本改了就重新运行并刷新预览 |
+| 文件监听 | 主进程用 `@parcel/watcher` 监听 `actions/` 和 `pages/`：脚本改了就重新运行并刷新预览，正在看的页面改了就刷新 |
+| 页面 | Agent 把页面写进 `pages/<id>/`，用 MCP 工具 `show_page` 登记，任务做完后用户在主屏看到。页面放在沙箱 iframe 里（不给 `allow-scripts`，页面里的脚本不运行），由自定义协议提供，CSP 只允许页面自带的样式和图片；批注由外层界面求出点到的元素 |
 
 ## 10. Asset Analyzer
 
@@ -342,7 +388,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | Veo 3.1 | 每次 +7 秒，最多 20 次，720p，只接受 Veo 自己生成的视频 |
 | MiniMax-H3 | 没有延长 |
 
-没有延长接口的模型，用上一场的尾帧做本场首帧来接，衔接效果在 spike S6 里一起测。
+没有延长接口的模型，用上一场的尾帧做本场首帧来接，人、衣服、光线接得上（spike S6）。
 
 ### 12.5 实时生成（远期）
 
@@ -407,13 +453,13 @@ Electron 主进程（Node）
 | S3 | 对白、音效、音乐三轨在 seek 后重新调度，误差小于 1 帧；导出的音视频在 `ffprobe` 里对齐 | 原型 + `OfflineAudioContext` + WebCodecs | 导出改走 FFmpeg 混音 |
 | S4 | 1080p、24fps、10 秒、每个机位一条，三平台导出速度可接受 | WebCodecs + Mediabunny（确认 MPL-2.0 文件级 copyleft 可接受） | 主进程管道给 FFmpeg |
 | S5 | ID 缓冲能正确判出信件正反面和人物角度档 | 读信场景，对比人工标注 | 加射线采样复核 |
-| S6 | 闭源视频模型把白模视频当软参考时能跟住运镜（Seedance `reference_video`、Kling `feature_video`） | 同一个白模视频各调一次，再用隐藏人偶的参考视频调一次对比；没有延长接口的模型测用上一场尾帧做本场首帧的衔接；最低档参数 | 改用首尾帧加文字描述运镜，或本地 VACE 严格控制 |
+| S6 | 闭源视频模型把白模视频当软参考时能跟住运镜 | **已验证（2026-12-11）：成立。** 同一段 8 秒、三个镜头的白模视频，Seedance 2.5 和可灵 4.0 Flash 各生成一次：切镜头的时间和白模差不超过 1 帧，房间布局、走位、机位和运镜都跟住了；只给文字的对照组，这些全由模型自己定。白模的错也会照抄：人偶的手没抓住信，两个模型都生成了信悬空、两手张开的画面。人偶的走路也照抄，走得僵。人偶换成一根没有四肢的立柱（位置和朝向不变），提示词写明立柱就是她、动作由她自己来：两个模型的站位和镜头都跟住，走路、坐下、拿信都自然。隐藏人偶只留布景和运镜，动作也自然，走位慢约半秒。[Pixo 的教程](https://pixo.video/blog/seedance-previz-blockout)转述 Seedance 官方指南，也说替身不要带四肢，否则动作会僵。用上一段的尾帧做首帧接着生成，人、衣服、光线接得上，尾帧里的错也会带过去 第二轮把素材给足再测（角色图 4 张、场景图 1 张、10 秒 5 个镜头的立柱白模，文字一句不提镜头）：Seedance 2.5 的切镜头时间差不超过 1 帧，机位、摆设和人的位移都和白模对上，台灯在画面里的位置只差画面宽度的 1%–3%。同样的素材不给白模、改用文字把 5 个镜头的时间、机位、焦段和运动写到最细，跑两次：镜头顺序和拍什么大致对，切点最多差 0.75 秒，台灯位置差 7%–27%，两次之间也差很多，一次把场景图原样当成第 1 个镜头，一次把第 5 个镜头拍到了窗外。结论：文字能说清拍什么，控不住机位和运动；要确定就得给白模。去掉场景图，摆放照样对，只是样子变了；去掉角色图，换了个人。例外是从背后拍的镜头：给了角色图，三次都拍成了正脸，文字补一句「从背后看她」就跟住了。可灵 4.0 Flash 只跟住一部分：它把场景图的俯视角度当成了一个镜头。场景图不能用剖开、周围留空的俯视图：房间外面那圈空白会被拍进成品，文字写明房间是封闭的、把空白涂成白色都治不住；换成从房间里面高处斜往下拍的两张（两个相反的方向，画面被墙、地面和天花板填满），5 段都没再露出空白。白模也要有天花板，否则成品的墙顶是断的。体型大小能跟着白模变大，缩不到模型觉得太小的尺寸：用方块代表怪物，文字不写几米，12 米的方块出来十几米，6 米的出来约 6 米，3 米的出来也有 4–6 米；加文字写明 3 米、把方块换成粗略体型、加角色站成一排的身高对比图，都没降到 3 米。位置和机位照样跟住 | 不需要 |
 | S7 | 原版 `claude -p` 流式模式（会员登录）和 Claude Agent SDK（API key 或经 gateway `/v1/messages`）都能跑通工具调用、审批、流式输出，多个会话并行时能分别插话和停下；路径白名单在 macOS、Linux、原生 Windows 都关得住 | 原型 | 不一致的请求格式交 gateway 补齐；Windows 默认只读 |
 | S8 | gateway 补上 Responses 接口后，`codex app-server` 的审批往返、`turn/steer`、`turn/interrupt`、`workspaceWrite` 全流程可用 | 原型 | Codex 推迟到阶段 1 之后 |
 | S9 | 取消 Agent 时它启动的 Blender、FFmpeg 子进程树被一起清掉 | 原型 | 主进程按进程组自管 |
 | S10 | 在 TB 级素材目录旁监听项目里的脚本目录，不占满 CPU 或 inotify | `@parcel/watcher` 实测 | 只监听项目目录，素材按需建索引 |
 | S11 | 实体 Agent 分工后，动作冲突能靠 `validate` 加导演裁决在 2–3 轮内收敛；比单个导演 Agent 包办时动作和提示词更准 | 读信场景加一个双人对话场景，同一指令分别用「单 Agent」和「导演 + 实体 Agent」各跑一遍，比对结果和调用次数 | 只保留角色 Agent，道具改由导演直接维护 |
-| S12 | Blockout 的代码质量和数据结构能撑起实体 Agent、Asset Analyzer 和一场接一场；用它当底座比从头写更快到达阶段 2 | 通读代码，按阶段 1、2 的内容逐项对照 | 从头写，复用 Kunpeng 的 core |
+| S12 | Blockout 的代码质量和数据结构能撑起实体 Agent、Asset Analyzer 和一场接一场 | 通读代码，按阶段 1、2 的内容逐项对照 | 已完成：不当底座，主程序从头写，搬用布景、道具、运镜和镜头光学（第 4.1 节） |
 | S13 | 3D 白模视频加 2D 画风参考图，视频模型能生成 2D 动画画面，走位和运镜跟住白模，画面不带白模的立体质感 | 读信场景的同一段白模视频，配 2D 画风参考图和提示词调 Seedance 2.5，最低档参数 | 由美术先把关键帧画成 2D 画面，当首尾帧参考 |
 | S14 | 提示词写明不要音乐后，视频模型生成的视频里只有对白、音效和环境音 | 读信场景调 Seedance 2.5，最低档参数，听生成结果 | 关掉模型的声音输出，对白、音效单独生成后混入 |
 | S15 | 提示词加打光参考图能让视频模型按灯光轨打光，同一场切镜头不跳光；白模视频里带上打光时效果更好 | 读信场景的同一段，分别用「平光白模」和「打光白模」加同一份提示词、打光参考图调 Seedance 2.5，最低档参数 | 白模一律平光，打光只靠参考图和提示词 |
@@ -428,5 +474,4 @@ Electron 主进程（Node）
 | gateway 补 Responses 接口（`/v1/responses`） | 没有 ChatGPT 会员、又想让 Codex 走 gateway 的用户需要它 | gateway 维护方 |
 | gateway 支持 Seedance 2.5 Draft 样片 | 先出 480p 样片、确认后按样片出高清；gateway 目录目前没有 `draft` 参数 | gateway 维护方 |
 | gateway 的 Seedance 2.5 延长收参考图 | `seedance-2.5-video-extend` 目前只收视频和提示词；ForeLens 每次延长都要附带完整身份参考 | gateway 维护方 |
-| Agent 产出的展示形式 | 导演等 Agent 交出方案时，除了文字还能用什么形式展示，例如生成一个 HTML 静态页给用户打开看效果 | 另行讨论 |
 | 第 4 节没读的论文 | Video-Coder（arXiv 2611.09894）、VibeVideoAgent（2611.34237）、Coda-DaVinci（2611.26595）只在搜索结果出现过 | 进入阶段 0 前补读 |
