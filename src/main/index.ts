@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import { readingSample } from '../shared/samples/reading.js'
@@ -35,10 +35,13 @@ interface OpenProject {
   error: Error | null
 }
 
-function openAt(root: string): OpenProject {
+// Seeds a new film (starting from the reading scene) only when asked: a remembered folder that lost its project is reported.
+function openAt(root: string, seed: boolean): OpenProject {
   try {
-    // A folder without a project becomes a new film that starts from the reading scene.
-    if (!existsSync(join(root, 'project.json'))) seedProject(root, readingSample())
+    if (!existsSync(join(root, 'project.json'))) {
+      if (!seed) throw new Error(`${root} was moved or deleted`)
+      seedProject(root, readingSample())
+    }
     return { root, project: openSceneProject(root), error: null }
   } catch (error) {
     return { root, project: null, error: error instanceof Error ? error : new Error(String(error)) }
@@ -57,33 +60,37 @@ void app.whenReady().then(() => {
     return saved
   })
 
-  let current = openAt(loadSettings(dir).lastProject ?? join(dir, 'projects', 'reading'))
+  const remembered = loadSettings(dir).lastProject
+  let current = remembered ? openAt(remembered, false) : openAt(join(dir, 'projects', 'reading'), true)
   const project = (): SceneProject => {
     if (!current.project) throw current.error ?? new Error('no project is open')
     return current.project
   }
-  const switchTo = (root: string, sender: Electron.WebContents): void => {
+  const switchTo = (root: string, seed: boolean, sender: Electron.WebContents): void => {
     current.project?.close()
-    current = openAt(root)
-    saveSettings(dir, { ...loadSettings(dir), lastProject: root })
+    current = openAt(root, seed)
+    if (current.project) saveSettings(dir, { ...loadSettings(dir), lastProject: root })
     sender.reload()
+  }
+  const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>): Promise<string | null> => {
+    const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties })
+    return picked.canceled ? null : (picked.filePaths[0] ?? null)
   }
   app.on('will-quit', () => current.project?.close())
   ipcMain.handle('project:scene', (): SceneBundle => project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => project().audio(z.string().parse(file)))
   ipcMain.handle('project:new', async (event): Promise<void> => {
-    const picked = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory', 'promptToCreate'] })
-    const root = picked.filePaths[0]
-    if (picked.canceled || !root) return
+    const root = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'])
+    if (!root) return
     if (existsSync(join(root, 'project.json'))) throw new Error(`${root} already holds a project; use Open`)
-    switchTo(root, event.sender)
+    if (existsSync(root) && readdirSync(root).length > 0) throw new Error(`${root} is not empty; pick or create an empty folder`)
+    switchTo(root, true, event.sender)
   })
   ipcMain.handle('project:open', async (event): Promise<void> => {
-    const picked = await dialog.showOpenDialog({ properties: ['openDirectory'] })
-    const root = picked.filePaths[0]
-    if (picked.canceled || !root) return
+    const root = await pickFolder(event.sender, ['openDirectory'])
+    if (!root) return
     if (!existsSync(join(root, 'project.json'))) throw new Error(`${root} is not a ForeLens project`)
-    switchTo(root, event.sender)
+    switchTo(root, false, event.sender)
   })
   ipcMain.handle('export:save', (_event, rawTarget: unknown, bytes: unknown): string => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')

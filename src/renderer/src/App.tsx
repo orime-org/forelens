@@ -86,11 +86,30 @@ export function App(): JSX.Element {
     }
   }
 
+  // Switching projects reloads the window, so it waits for a running export.
+  const projectButtons = (
+    <>
+      <button data-testid="project-new" disabled={exporting !== null} onClick={() => void bridge.newProject().catch(showProjectError)}>
+        {t('project.new')}
+      </button>
+      <button data-testid="project-open" disabled={exporting !== null} onClick={() => void bridge.openProject().catch(showProjectError)}>
+        {t('project.open')}
+      </button>
+    </>
+  )
+  const projectErrorLine = projectError && (
+    <div className="export-result" data-testid="project-error">
+      {t('project.failed', { reason: projectError })}
+    </div>
+  )
+
   if (settings && loadError) {
     return (
       <div className="app load-error" data-testid="load-error">
         <h1>{t('project.loadFailed')}</h1>
         <pre>{loadError}</pre>
+        <div className="vbar">{projectButtons}</div>
+        {projectErrorLine}
       </div>
     )
   }
@@ -108,12 +127,7 @@ export function App(): JSX.Element {
             </button>
           ))}
           <span className="sp" />
-          <button data-testid="project-new" onClick={() => void bridge.newProject().catch(showProjectError)}>
-            {t('project.new')}
-          </button>
-          <button data-testid="project-open" onClick={() => void bridge.openProject().catch(showProjectError)}>
-            {t('project.open')}
-          </button>
+          {projectButtons}
           <button data-testid="export" disabled={exporting !== null} className={exportOpen ? 'on' : ''} onClick={() => setExportOpen(!exportOpen)}>
             {exporting === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(exporting * 100) })}
           </button>
@@ -138,11 +152,7 @@ export function App(): JSX.Element {
             {'file' in exportResult ? t('export.done', { file: exportResult.file.split(/[\\/]/).pop() ?? '' }) : t('export.failed', { reason: exportResult.error })}
           </div>
         )}
-        {projectError && (
-          <div className="export-result" data-testid="project-error">
-            {t('project.failed', { reason: projectError })}
-          </div>
-        )}
+        {projectErrorLine}
         {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}
         <Stage sample={sample} frame={frame} view={view} onSelect={setView} t={t} />
       </div>
