@@ -118,6 +118,49 @@ describe('white-model scene graph', () => {
   })
 })
 
+describe('shapes that change', () => {
+  const size = (o: THREE.Object3D): number[] => {
+    const box = new THREE.Box3()
+    o.traverseVisible((m) => m instanceof THREE.Mesh && box.expandByObject(m))
+    return box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000)
+  }
+
+  it('draws each prop state at its own size', () => {
+    const shapes: Shapes = { ...readingShapes, letter: { ...readingShapes.letter!, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] } } }
+    const scene = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+    const g = buildSceneGraph(scene, shapes)
+    applyFrame(g, evaluateFrame(scene, 119))
+    expect(size(g.nodes.letter!)).toEqual([0.105, 0.01, 0.15])
+    applyFrame(g, evaluateFrame(scene, 120))
+    expect(size(g.nodes.letter!)).toEqual([0.21, 0.002, 0.15])
+  })
+
+  it('lowers a pillar to the height of the clip last started and keeps it there', () => {
+    const shapes: Shapes = { ...readingShapes, lin: { ...readingShapes.lin!, clipHeights: { sit: 1.2, read: 1.2 } } }
+    const scene = build(readingScene(), [
+      { op: 'play_clip', entityId: 'lin', clip: 'walk', startFrame: 0, frames: 24 },
+      { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 24, frames: 24 },
+    ])
+    const g = buildSceneGraph(scene, shapes)
+    applyFrame(g, evaluateFrame(scene, 10))
+    expect(size(g.nodes.lin!)[1]).toBeCloseTo(1.65, 2)
+    applyFrame(g, evaluateFrame(scene, 100))
+    const seated = new THREE.Box3()
+    g.nodes.lin!.traverseVisible((m) => m instanceof THREE.Mesh && seated.expandByObject(m))
+    expect(seated.max.y).toBeCloseTo(1.2, 2)
+    expect(seated.min.y).toBeCloseTo(0, 2)
+  })
+
+  it('draws a character with a box body as a box that still takes clips', () => {
+    const scene = readingScene()
+    scene.entities.giant = { kind: 'character', clips: ['walk'], attachPoints: [], states: [] }
+    const withClip = build(scene, [{ op: 'play_clip', entityId: 'giant', clip: 'walk', startFrame: 0, frames: 10 }])
+    const g = buildSceneGraph(withClip, { ...readingShapes, giant: { size: [3, 6, 2], attachPoints: {}, body: 'box' } })
+    expect(g.nodes.giant!.getObjectByName('pillar')).toBeUndefined()
+    expect(g.nodes.giant!.getObjectByName('box')).toBeInstanceOf(THREE.Mesh)
+  })
+})
+
 describe('white-model room', () => {
   it('closes the room with a ceiling at the room height', () => {
     const g = buildSceneGraph(readingScene(), readingShapes, { min: [-3, 0, -2], max: [3, 2.8, 3] })

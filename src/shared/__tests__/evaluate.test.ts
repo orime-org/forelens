@@ -21,7 +21,7 @@ describe('evaluateFrame', () => {
   it('starts from the scene start state', () => {
     const f = evaluateFrame(reading, 0)
     expect(f.letter).toMatchObject({ position: [1, 0.75, 0.2], state: 'folded', attachedTo: null })
-    expect(f.chair).toMatchObject({ position: [1, 0, 0], yawDeg: 180, clip: null })
+    expect(f.chair).toMatchObject({ position: [1, 0, 0], yawDeg: 180, lastClip: null })
   })
 
   it('interpolates move keys and holds the last key afterwards', () => {
@@ -30,17 +30,11 @@ describe('evaluateFrame', () => {
     expect(evaluateFrame(reading, 200).lin).toMatchObject({ position: [1, 0, 0.4], yawDeg: 90 })
   })
 
-  it('plays the latest clip and holds its last frame until the next one', () => {
-    expect(evaluateFrame(reading, 10).lin?.clip).toEqual({ name: 'walk', localFrame: 10, loop: true })
-    expect(evaluateFrame(reading, 30).lin?.clip).toEqual({ name: 'sit', localFrame: 6, loop: false })
-    expect(evaluateFrame(reading, 100).lin?.clip).toEqual({ name: 'sit', localFrame: 24, loop: false })
-    expect(evaluateFrame(reading, 130).lin?.clip).toEqual({ name: 'read', localFrame: 10, loop: false })
-  })
-
-  it('ramps a reach in over its frames and releases it at the end', () => {
-    expect(evaluateFrame(reading, 47).lin?.reach).toEqual([])
-    expect(evaluateFrame(reading, 54).lin?.reach).toEqual([{ limb: 'hand_r', target: { entityId: 'letter' }, weight: 0.5 }])
-    expect(evaluateFrame(reading, 60).lin?.reach).toEqual([])
+  it('names the most recently started clip and keeps it until the next one starts', () => {
+    expect(evaluateFrame(reading, 10).lin?.lastClip).toBe('walk')
+    expect(evaluateFrame(reading, 30).lin?.lastClip).toBe('sit')
+    expect(evaluateFrame(reading, 100).lin?.lastClip).toBe('sit')
+    expect(evaluateFrame(reading, 130).lin?.lastClip).toBe('read')
   })
 
   it('attaches from the start frame and changes state at its frame', () => {

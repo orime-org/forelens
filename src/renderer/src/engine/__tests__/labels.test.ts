@@ -13,7 +13,7 @@ function setup(frame: number, cameraId: string): ReturnType<typeof labelPosition
   const g = buildSceneGraph(s.scene, s.shapes)
   applyFrame(g, evaluateFrame(s.scene, frame))
   const camera = buildThreeCamera(s.cameras.find((c) => c.id === cameraId)!, 16 / 9)
-  return labelPositions(g, s.names, s.shapes, camera, rect)
+  return labelPositions(g, s.names, camera, rect)
 }
 
 describe('labelPositions', () => {
@@ -35,7 +35,18 @@ describe('labelPositions', () => {
     const g = buildSceneGraph(s.scene, s.shapes)
     applyFrame(g, evaluateFrame(s.scene, 0))
     const away = buildThreeCamera({ id: 'away', position: [0, 1.5, -1], target: [0, 1.5, -5], focalLength: 35, sensor: 'super35' }, 16 / 9)
-    expect(labelPositions(g, s.names, s.shapes, away, rect).every((l) => !l.visible)).toBe(true)
+    expect(labelPositions(g, s.names, away, rect).every((l) => !l.visible)).toBe(true)
+  })
+
+  it('drops the name of a seated person with the top of the pillar', () => {
+    const standing = setup(10, 'cam-a').find((l) => l.id === 'lin')!
+    const seated = setup(100, 'cam-a').find((l) => l.id === 'lin')!
+    expect(seated.visible && standing.visible).toBe(true)
+    const camera = buildThreeCamera(s.cameras.find((c) => c.id === 'cam-a')!, 16 / 9)
+    const g = buildSceneGraph(s.scene, s.shapes)
+    applyFrame(g, evaluateFrame(s.scene, 100))
+    const top = new THREE.Vector3(...evaluateFrame(s.scene, 100).lin!.position).setY(1.2 + 0.15).project(camera)
+    expect(seated.y).toBeCloseTo(((1 - top.y) / 2) * rect.height, 0)
   })
 
   it('follows a held prop', () => {
