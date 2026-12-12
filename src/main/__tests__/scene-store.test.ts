@@ -76,4 +76,15 @@ describe('scene project on disk', () => {
     expect(() => p.bundle('reading')).toThrow(/finalCutId cut-9/)
     p.close()
   })
+  it('refuses an entity without a name', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { entities: Record<string, { name?: string }> }
+    delete scene.entities.lin!.name
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/entities\.lin\.name/)
+    p.close()
+  })
 })
