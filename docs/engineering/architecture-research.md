@@ -15,7 +15,7 @@
 | Agent 分工 | 新建项目只有导演 Agent；导演或用户按需添加主创（编剧、美术、分镜师、音效、音乐、灯光、技术导演、资产、AIGC）和戏里的 Agent（场景、演员、道具、相机），名字由用户起、角色说明从模板复制。每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板）；道具 Agent 没查到先例（第 9 节） |
 | 剧本编辑 | BlockNote 0.57（`@blocknote/core`、`@blocknote/react`，MPL-2.0），与 breatic Document Space 同一套；`xl-` 开头的包是 GPL-3.0 或商业授权，不用 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
-| Prompt Compiler | 模型无关的中间表示（带类型和优先级的参考槽位），按每个模型的能力配置裁剪和改写引用写法 | 各模型参考上限从 3 到 50 不等，引用写法各不相同 |
+| Prompt Compiler | 中间表示（带类型和优先级的参考槽位），按所用模型的上限裁剪、改写成它的引用写法；每类生成只用一个模型，视频是 Seedance 2.5 | 产品里没有选模型的地方，围绕能力最强的模型做固定流程 |
 | 可复用代码 | 主程序从头写；搬用 Blockout 的布景、道具、运镜和镜头光学（Apache-2.0，同技术栈）；借鉴 Kunpeng Director 的锁定做法与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
 
 ## 2. 两个主打方向由谁承担
@@ -344,27 +344,37 @@ ForeLens/                 首次设置里选的位置
 
 分工：AIGC Agent 写文字，Prompt Compiler 是代码，负责检查和转换。AIGC Agent 读导演的镜头描述、分镜师的镜头表、美术的画风和 `notes[]`，写成 `text`；Prompt Compiler 检查占位符是否都有对应槽位、长度是否超过目标模型的上限，不合格就把错误返回给AIGC Agent 改。项目里没有AIGC Agent 时由导演写。
 
-### 11.2 适配器
+### 11.2 每类生成只用一个模型
 
-每个模型一份能力配置（照 Continuity Studio 的格式），适配器做三件事：按上限和优先级裁剪槽位；把占位符改写成该模型的引用写法；检查互斥约束。
+产品里没有选模型的地方。图片、视频、声音每类固定用一个当前能力最强的模型，围绕它做固定的流程；以后换更强的模型，整条流程跟着一起换。视频用 Seedance 2.5；图片和声音用哪个模型另定。
 
-| 能力 | Seedance 2.5 | Seedance 2.5 flash | Kling 4.0 | Veo 3.1 | MiniMax-H3 | Wan2.1-VACE（本地） |
-|---|---|---|---|---|---|---|
-| 参考图 | 30 | 10 | 10（总数 ≤15） | 3，且时长必须 8 秒 | 9 | 有 |
-| 参考视频 | 10（每段 4–30 秒） | 5 | 5（`feature_video` 借运镜和动作） | 无 | 3（合计 ≤15 秒） | 严格控制视频 |
-| 参考音频 | 10 | 5 | 只有 `voice_id` | 无 | 3 | 无 |
-| 首尾帧 | 有 | 有 | 首、中、尾 | 有 | 有 | — |
-| 延长 | `extend`，可向前向后 | 同左 | 待上线 | 每次 +7 秒，最多 20 次，720p | 无 | — |
-| 时长 | 4–30 秒或 -1 | 4–30 秒 | 3–30 秒 | 4/6/8 秒 | 4–15 秒 | 约 81 帧 |
-| 引用写法 | `@Image 1` | 同左 | `@image_1`（按 id） | 无标签 | 文字描述顺序 | 无 |
+| 能力 | Seedance 2.5 |
+|---|---|
+| 参考图 | 30 张 |
+| 参考视频 | 10 段，每段 4–30 秒 |
+| 参考音频 | 10 段 |
+| 首尾帧 | 有 |
+| 延长 | `extend`，可向前向后，能同时带参考图 |
+| 时长 | 4–30 秒 |
+| 引用写法 | 按上传顺序写 `Image 1`、`Video 1`、`Audio 1` |
 
-来源：[Seedance 2.5](https://docs.byteplus.com/docs/en/modelark/seedance-2-5.md)、[Kling 4.0](https://kling.ai/document-api/api/usage-guide/kling-4-0.md)、[Veo](https://aistudio.google.com/docs/veo.md.txt)（Gemini API 上的 Veo 3.1 Preview 已于 2026-10-22 停用）、[MiniMax](https://platform.minimax.io/docs/guides/video-generation.md)、[VACE](https://github.com/ali-vilab/VACE)。
+来源：[Seedance 2.5](https://docs.byteplus.com/docs/en/modelark/seedance-2-5.md)。调用的是 gateway 的生成任务接口（`POST /v1/tasks`）；gateway 的 `seedance-2.5-text-to-video` 收 `images`（≤30）、`videos`（≤10）、`audios`（≤10），上限以 gateway 目录为准。Prompt Compiler 负责：按上限和优先级裁剪槽位，把占位符改写成 Seedance 2.5 的引用写法。
 
-[../product/features.md](../product/features.md) 第 2.4 节要求每次延长都重新附带完整身份参考：Seedance、Kling 可以做到；Veo 的延长接口不收参考图（据参数表推断，待验证）。
+### 11.3 提示词怎么写
 
-适配器的目标是 gateway 的生成任务接口（`POST /v1/tasks`，按 gateway 目录里的模型 id 和参数）。上表是各厂商官方能力；gateway 目录逐个模型声明了实际开放的参数和上限，能力配置以 gateway 目录为准。例如 gateway 的 `seedance-2.5-text-to-video` 收 `images`（≤30）、`videos`（≤10）、`audios`（≤10）。
+各家的训练数据几乎都由模型重写成详细描述（DALL·E 3 是 95% 合成描述，Sora、Imagen 3、Veo 3、Seedance、Wan、混元视频同样用自家看图模型打标签），托管接口还会把用户的提示词改写成训练时的描述格式。提示词越接近这种格式，模型越照着做。AIGC Agent 按 Seedance 2.5 官方的写法写：
 
-第一个视频适配器做 gateway 上的 Seedance 2.5，因为它的参考容量最大。
+| 项 | 写法 |
+|---|---|
+| 结构 | 先绑定素材，再一句话概括（主体、地点、事件、类型和风格、运镜），再按段写细节，最后补充说明 |
+| 描述顺序 | 主体和外观、按时间顺序的动作、场景、镜头（景别、角度、运动）、光线色调、风格 |
+| 分段 | `Shot N` 或整秒时间段（如 0–3 秒）；一个镜头只写一种运镜，用标准电影术语，生僻的写成「术语 + 解释」 |
+| 参考素材 | 按上传顺序写 `Image 1`、`Video 1`、`Audio 1`，每一个都在文字里写明是谁、取它什么；不能只靠图里的字 |
+| 人物数 | 主要人物 1–5 个效果最好；5 个以内支持多视角人物图，超过 5 个改用单视角；素材不要用满 |
+| 对白 | 写成「谁说 + 原话」，一段提示词里只用一种语言 |
+| 不要的东西 | 尽量正面描述；只对字幕和配乐写「no subtitles」「no BGM」 |
+
+来源：[Seedance 2.5 提示词指南](https://docs.byteplus.com/docs/en/modelark/seedance-2-5-prompt-guide.md)、[DALL·E 3 论文](https://cdn.openai.com/papers/dall-e-3.pdf)、[Sora 技术报告](https://openai.com/index/video-generation-models-as-world-simulators/)、[Seedance 1.0 技术报告](https://arxiv.org/html/2506.09113)、[Wan 技术报告](https://arxiv.org/html/2503.20314)、[混元视频技术报告](https://arxiv.org/html/2412.03603)、[Imagen 3](https://arxiv.org/html/2408.07009)、[Veo 3 技术报告](https://storage.googleapis.com/deepmind-media/veo/Veo-3-Tech-Report.pdf)。
 
 ## 12. 一场接一场
 
@@ -392,16 +402,9 @@ ForeLens/                 首次设置里选的位置
 
 对白、音效和环境音跟每一场的视频一起生成。音乐按整部片单独生成，用户确认的各场视频按顺序接好后，由 FFmpeg 把音乐轨混进去；改音乐只重新混一次，不用重新生成视频。视频模型会不会照提示词不出音乐，在 spike S14 里测。
 
-### 12.4 模型支持
+### 12.4 延长
 
-| 模型 | 延长 |
-|---|---|
-| Seedance 2.5 / 2.5 flash | 官方接口 `omni_reference_task_type: extend` 可以向前或向后延长，同时附带参考图、视频、音频。gateway 的 `seedance-2.5-video-extend` 目前只收 `video` 和 `prompt`，不收参考图，满足不了「每次延长都附带完整身份参考」（第 16 节） |
-| Kling 4.0 | 官方写「待上线」，总长上限 2 分钟 |
-| Veo 3.1 | 每次 +7 秒，最多 20 次，720p，只接受 Veo 自己生成的视频 |
-| MiniMax-H3 | 没有延长 |
-
-没有延长接口的模型，用上一场的尾帧做本场首帧来接，人、衣服、光线接得上（spike S6）。
+Seedance 2.5 的官方接口 `omni_reference_task_type: extend` 可以向前或向后延长，同时附带参考图、视频、音频。gateway 的 `seedance-2.5-video-extend` 目前只收 `video` 和 `prompt`，不收参考图，满足不了「每次延长都附带完整身份参考」（第 16 节）。在这之前，用上一场的尾帧做本场首帧来接，人、衣服、光线接得上（spike S6）。
 
 ### 12.5 实时生成（远期）
 
@@ -452,7 +455,7 @@ Electron 主进程（Node）
 | 2 | 场景 JSON 和求值、实体 Agent（每个地点、角色、道具、相机一个）、预制白模（第 5.1 节）、人物与 5 个基础动作、道具状态、机位、白模打光（方向、明暗、冷暖）、主屏三种看法、右上角小窗与各相机缩略图、时间轴（灯光、对白、音效、音乐分轨）、批注派活、导演核实与通知、声音同步、全片的镜头思维导图、白模视频导出 | 导演派指令，各实体 Agent 演出读信那场戏；用户在画面上批注，Agent 改完、导演核实后通知用户 |
 | 3 | 锁定、局部修改 | 导演改意见，未改部分不动 |
 | 4 | Asset Analyzer、素材索引、待生成识别、AIGC Agent、参考组、生成输入检查器 | 输出完整生成方案（第一个可交付价值） |
-| 5 | Seedance 2.5 适配器、一个图像模型适配器、一种声音生成方式、主屏的预演和成品切换与版本、生成结果与中间世界的核对、成品过时的标记、生成前的价格预估（按 gateway 公布的价格规则算，只是预估）和费用记录 | 正式生成一段并回收结果 |
+| 5 | 接入 Seedance 2.5、图片和声音各一个模型、主屏的预演和成品切换与版本、生成结果与中间世界的核对、成品过时的标记、生成前的价格预估（按 gateway 公布的价格规则算，只是预估）和费用记录 | 正式生成一段并回收结果 |
 | 6 | 一场接一场：Scene 的先后顺序、中间世界跨场延续、实体 Agent 记忆、按上一场视频加本场素材生成下一场、加场、删场、调顺序，整部片的音乐、连续预演（点「开始」，演完自动接下一场）、导出整部片的 MP4 | 一场一场往下演，可以从头连着看 |
 
 两个主打方向分别在阶段 5（一次生成到位）和阶段 6（往下延长）兑现；验收用例的读信那场戏之后要至少连续接两场。阶段 2、3 的范围只做到阶段 4 用得上为止，不追求动作库和编辑功能完整。
