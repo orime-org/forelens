@@ -1,0 +1,16 @@
+{
+  "timeline.play": "재생",
+  "timeline.pause": "일시정지",
+  "timeline.time": "{current} / {total}초",
+  "timeline.cut": "편집",
+  "viewer.onAir": "송출 중",
+  "toolbar.export": "내보내기",
+  "export.whiteModel": "화이트 모델 영상",
+  "export.eachCamera": "카메라별 내보내기",
+  "settings.title": "설정",
+  "settings.language": "언어",
+  "settings.appearance": "테마",
+  "theme.system": "시스템 설정 따르기",
+  "theme.light": "라이트",
+  "theme.dark": "다크"
+}

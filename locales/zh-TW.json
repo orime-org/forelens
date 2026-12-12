@@ -1,0 +1,16 @@
+{
+  "timeline.play": "播放",
+  "timeline.pause": "暫停",
+  "timeline.time": "{current} / {total} 秒",
+  "timeline.cut": "剪輯",
+  "viewer.onAir": "上畫",
+  "toolbar.export": "匯出",
+  "export.whiteModel": "白模影片",
+  "export.eachCamera": "按機位匯出",
+  "settings.title": "設定",
+  "settings.language": "語言",
+  "settings.appearance": "外觀",
+  "theme.system": "跟隨系統",
+  "theme.light": "淺色",
+  "theme.dark": "深色"
+}

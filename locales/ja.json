@@ -1,0 +1,16 @@
+{
+  "timeline.play": "再生",
+  "timeline.pause": "一時停止",
+  "timeline.time": "{current} / {total} 秒",
+  "timeline.cut": "編集",
+  "viewer.onAir": "オンエア",
+  "toolbar.export": "書き出し",
+  "export.whiteModel": "ホワイトモデル動画",
+  "export.eachCamera": "カメラごとに書き出し",
+  "settings.title": "設定",
+  "settings.language": "言語",
+  "settings.appearance": "外観",
+  "theme.system": "システムに合わせる",
+  "theme.light": "ライト",
+  "theme.dark": "ダーク"
+}

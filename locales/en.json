@@ -1,0 +1,16 @@
+{
+  "timeline.play": "Play",
+  "timeline.pause": "Pause",
+  "timeline.time": "{current} / {total} s",
+  "timeline.cut": "Cut",
+  "viewer.onAir": "On air",
+  "toolbar.export": "Export",
+  "export.whiteModel": "White-model video",
+  "export.eachCamera": "Each camera",
+  "settings.title": "Settings",
+  "settings.language": "Language",
+  "settings.appearance": "Appearance",
+  "theme.system": "Match system",
+  "theme.light": "Light",
+  "theme.dark": "Dark"
+}
