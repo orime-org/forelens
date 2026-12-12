@@ -27,10 +27,11 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     if (entity.kind === 'character') node.add(...personMeshes(shape.size, material))
     else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
     else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.size, material))
-    for (const [point, position] of Object.entries(shape.attachPoints)) {
+    for (const [point, { position, rotationDeg }] of Object.entries(shape.attachPoints)) {
       const marker = new THREE.Object3D()
       marker.name = `point:${point}`
       marker.position.set(...position)
+      marker.rotation.set(...(rotationDeg.map((d) => THREE.MathUtils.degToRad(d)) as Vec3))
       node.add(marker)
     }
     root.add(node)

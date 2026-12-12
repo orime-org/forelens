@@ -71,10 +71,10 @@ export function readingSample(): Sample {
     },
     names: { lin: 'Lin', letter: 'Letter', chair: 'Chair', table: 'Table' },
     shapes: {
-      lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: [-0.25, 0.9, 0.2], hand_r: [0.25, 0.9, 0.2] } },
+      lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } } },
       letter: { size: [0.21, 0.01, 0.15], attachPoints: {} },
-      chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: [0, 0.45, 0] } },
-      table: { size: [1.2, 0.75, 0.7], attachPoints: { top: [0, 0.75, 0] } },
+      chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
+      table: { size: [1.2, 0.75, 0.7], attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
     },
   }
 }

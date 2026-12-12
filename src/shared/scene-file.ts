@@ -11,7 +11,7 @@ const vec3 = z.tuple([z.number(), z.number(), z.number()])
 export const PrefabSchema = z.object({
   kind: z.enum(['character', 'prop']),
   size: vec3,
-  attachPoints: z.record(z.string(), vec3),
+  attachPoints: z.record(z.string(), z.object({ position: vec3, rotationDeg: vec3.default([0, 0, 0]) })),
   states: z.array(z.string()),
   clips: z.array(z.string()),
 })

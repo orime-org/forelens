@@ -6,14 +6,14 @@ import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtu
 import { applyFrame, buildSceneGraph, type Shapes } from '../scene-graph.js'
 
 const readingShapes: Shapes = {
-  lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: [-0.25, 0.9, 0.2], hand_r: [0.25, 0.9, 0.2] } },
+  lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
   letter: { size: [0.21, 0.01, 0.15], attachPoints: {} },
-  chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: [0, 0.45, 0] } },
+  chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
 }
 const cosmeticsShapes: Shapes = {
-  model: { size: [0.45, 1.7, 0.3], attachPoints: { hand_l: [-0.25, 0.9, 0.2], hand_r: [0.25, 0.9, 0.2] } },
-  bottle: { size: [0.06, 0.18, 0.06], attachPoints: { cap: [0, 0.18, 0] } },
-  turntable: { size: [0.4, 0.05, 0.4], attachPoints: { top: [0.1, 0.05, 0] } },
+  model: { size: [0.45, 1.7, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
+  bottle: { size: [0.06, 0.18, 0.06], attachPoints: { cap: { position: [0, 0.18, 0], rotationDeg: [0, 0, 0] } } },
+  turntable: { size: [0.4, 0.05, 0.4], attachPoints: { top: { position: [0.1, 0.05, 0], rotationDeg: [0, 0, 0] } } },
 }
 
 function build(scene: SceneData, ops: Operation[]): SceneData {
@@ -68,6 +68,19 @@ describe('white-model scene graph', () => {
     expect(worldPosition(g.nodes.letter!)).toEqual([1.2, 0.9, -0.25])
     applyFrame(g, evaluateFrame(scene, 59))
     expect(worldPosition(g.nodes.letter!)).toEqual([1, 0.75, 0.2])
+  })
+
+  it('turns an attached prop with the facing of the attach point', () => {
+    const shapes: Shapes = { ...readingShapes, lin: { ...readingShapes.lin!, attachPoints: { hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } } } }
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [1, 0, 0], yawDeg: 90 }] },
+      { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
+    ])
+    const g = buildSceneGraph(scene, shapes)
+    applyFrame(g, evaluateFrame(scene, 60))
+    // The point turns the letter's top (+Y) to lin's back (-Z); lin faces +X, so the top faces -X.
+    const top = new THREE.Vector3(0, 1, 0).applyQuaternion(g.nodes.letter!.getWorldQuaternion(new THREE.Quaternion()))
+    expect(top.toArray().map((v) => Math.round(v * 1000) / 1000 || 0)).toEqual([-1, 0, 0])
   })
 
   it('follows a chain of attachments whatever order the entities are listed in', () => {
