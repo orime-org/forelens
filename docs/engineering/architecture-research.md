@@ -128,8 +128,7 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | 下面动作包自带的中性人偶。它和 Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) 是同一套骨架，后者免费版有男、女各一个体型，没穿衣服，要先加上衣服才能导出参考视频 | CC0 |
-| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，免费版 43 个，有走路、坐下、从桌上拿东西等；读信、难过这类没有的动作，在这些动作上叠加骨骼旋转和手的位置 | CC0 |
+| 人物 | 不用模型：预演和白模视频里都是立柱加圆锥，按真实身高；预演里头顶显示名字。动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮） | — |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
 | 布景、车辆、其他道具和动作 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景、194 个动作和道具 | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
