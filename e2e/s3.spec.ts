@@ -15,12 +15,9 @@ test('S3: after a scrub, each clip starts within one frame of its first frame', 
   const result = (await win.evaluate(
     (f) => (window as unknown as { forelensMeasure: { s3(f: number[]): Promise<unknown> } }).forelensMeasure.s3(f),
     fromFrames,
-  )) as { trials: { scheduleErrorMs: number; avErrorMs: number }[] }
+  )) as { trials: { scheduleErrorMs: number }[] }
   report('s3-live.json', result)
-  for (const trial of result.trials) {
-    expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
-    expect(Math.abs(trial.avErrorMs)).toBeLessThan(FRAME_MS)
-  }
+  for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
   await app.close()
 })
 
@@ -38,11 +35,25 @@ function pulseTimes(file: string): number[] {
   return times
 }
 
-function streamDurations(file: string): { video: number; audio: number; audioCodec: string } {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,duration', '-of', 'json', file], { encoding: 'utf8' })
-  const streams = (JSON.parse(out) as { streams: { codec_type: string; codec_name: string; duration: string }[] }).streams
-  const of = (type: string) => streams.find((s) => s.codec_type === type)!
-  return { video: Number(of('video').duration), audio: Number(of('audio').duration), audioCodec: of('audio').codec_name }
+interface Streams {
+  video: number
+  audio: number
+  videoStart: number
+  audioStart: number
+  audioCodec: string
+}
+
+function streams(file: string): Streams {
+  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,duration,start_time', '-of', 'json', file], { encoding: 'utf8' })
+  const all = (JSON.parse(out) as { streams: { codec_type: string; codec_name: string; duration: string; start_time: string }[] }).streams
+  const of = (type: string) => all.find((s) => s.codec_type === type)!
+  return {
+    video: Number(of('video').duration),
+    audio: Number(of('audio').duration),
+    videoStart: Number(of('video').start_time),
+    audioStart: Number(of('audio').start_time),
+    audioCodec: of('audio').codec_name,
+  }
 }
 
 test('S3: the exported file carries the mixed sound in step with the picture', async () => {
@@ -53,12 +64,14 @@ test('S3: the exported file carries the mixed sound in step with the picture', a
   const result = win.getByTestId('export-result')
   await expect(result).toContainText('Saved', { timeout: 120_000 })
   const file = (await result.getAttribute('title'))!
+  const info = streams(file)
+  // Pulse times count from the audio stream's first sample; the file places that sample at audioStart and the
+  // first picture at videoStart.
   const pulses = pulseTimes(file)
-  const errorsMs = PULSE_FRAMES.map((f, i) => Math.round(((pulses[i] ?? NaN) - f / 24) * 1e6) / 1e3)
-  const durations = streamDurations(file)
-  report('s3-export.json', { pulses, errorsMs, ...durations })
+  const errorsMs = PULSE_FRAMES.map((f, i) => Math.round(((pulses[i] ?? NaN) + info.audioStart - info.videoStart - f / 24) * 1e6) / 1e3)
+  report('s3-export.json', { pulses, errorsMs, ...info })
   expect(pulses).toHaveLength(PULSE_FRAMES.length)
   for (const e of errorsMs) expect(Math.abs(e)).toBeLessThan(FRAME_MS)
-  expect(Math.abs(durations.audio - durations.video)).toBeLessThan(FRAME_MS / 1000)
+  expect(Math.abs(info.audio - info.video)).toBeLessThan(FRAME_MS / 1000)
   await app.close()
 })

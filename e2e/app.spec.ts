@@ -145,9 +145,12 @@ test('the white-model video cuts where the final edit version cuts', async () =>
   const log = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-vf', 'scdet=threshold=0,metadata=print', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
   const scores = [...log.matchAll(/frame:(\d+)[^\n]*\n[^\n]*lavfi\.scd\.mafd=[\d.]+\n[^\n]*lavfi\.scd\.score=([\d.]+)/g)].map((m) => ({ frame: Number(m[1]), score: Number(m[2]) }))
   const expected = readingSample().cut.shots.slice(1).map((s) => s.startFrame)
-  const cuts = [...scores].sort((a, b) => b.score - a.score).slice(0, expected.length).map((s) => s.frame).sort((a, b) => a - b)
+  const ranked = [...scores].sort((a, b) => b.score - a.score)
+  const cuts = ranked.slice(0, expected.length).map((s) => s.frame).sort((a, b) => a - b)
   expect(scores.length).toBeGreaterThan(200)
   cuts.forEach((c, i) => expect(Math.abs(c - expected[i]!), `cut ${i}`).toBeLessThanOrEqual(1))
+  // No other frame looks like a cut: the next strongest change stays far below the weakest real cut.
+  expect(ranked[expected.length]!.score).toBeLessThan(ranked[expected.length - 1]!.score / 4)
   await app.close()
 })
 

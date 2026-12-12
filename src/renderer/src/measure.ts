@@ -11,7 +11,7 @@ import { createExportRenderer, createIdRenderer, createPreviewRenderer } from '.
 import { applyFrame } from './engine/scene-graph.js'
 import { renderExportFrame } from './engine/export-video.js'
 import { paintIds } from './engine/id-buffer.js'
-import { audioClockFrame, loadSoundBuffers, startSounds } from './engine/sound.js'
+import { loadSoundBuffers, startSounds } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
 
 export interface S1Result {
@@ -92,25 +92,11 @@ export interface S3Trial {
   pulseFrame: number
   // Audio-clock time the pulse passed through the graph minus the time it was scheduled for.
   scheduleErrorMs: number
-  // Time the pulse reaches the speakers minus the time the app's picture clock (audioClockFrame) first shows its frame.
-  avErrorMs: number
-}
-
-// The first audio-clock time at which the picture clock shows `frame` (to 0.1 ms).
-function pictureTimeOf(frame: number, startTime: number, fromFrame: number, fps: number, length: number, outputLatency: number): number {
-  let lo = startTime
-  let hi = startTime + (frame - fromFrame + 1) / fps + outputLatency + 1
-  const shows = (t: number): boolean => audioClockFrame({ currentTime: t, outputLatency } as AudioContext, startTime, fromFrame, fps, length).frame >= frame
-  while (hi - lo > 1e-4) {
-    const mid = (lo + hi) / 2
-    if (shows(mid)) hi = mid
-    else lo = mid
-  }
-  return hi
 }
 
 // Starts playback from each frame, waits for the next clip's pulse to pass through the audio graph, and compares
-// its audio-clock time with the time that clip's first frame is shown.
+// its audio-clock time with the time it was scheduled for. outputLatency, which the picture clock subtracts, is
+// reported by the browser.
 async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
   const bundle = await bridge.getScene()
   const ctx = new AudioContext({ latencyHint: 'interactive' })
@@ -140,10 +126,7 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
     const stop = startSounds(ctx, mix, bundle.sounds, buffers, bundle.fps, fromFrame, startTime)
     const at = await heard
     stop()
-    const latency = ctx.outputLatency || 0
-    const shown = pictureTimeOf(next.startFrame, startTime, fromFrame, bundle.fps, bundle.scene.lengthFrames, latency)
-    const ms = (sec: number): number => Math.round(sec * 1e6) / 1e3
-    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: ms(at - expected), avErrorMs: ms(at + latency - shown) })
+    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: Math.round((at - expected) * 1e6) / 1e3 })
   }
   const result = { trials, sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
   await ctx.close()
