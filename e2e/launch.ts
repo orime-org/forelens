@@ -8,18 +8,19 @@ import { _electron as electron, expect, type ElectronApplication, type Page } fr
 export const REPORT_DIR = 'test-results/spikes'
 export const AUDIBLE = process.env.FORELENS_AUDIBLE === '1'
 
-// A real project folder with the reading scene, as the app's New Project writes it, in a fresh temporary folder.
-export function seededProject(): string {
-  const root = join(mkdtempSync(join(tmpdir(), 'forelens-film-')), 'reading')
+// A real project folder named `name` with the reading scene, as the app's New Project writes it, in a fresh temporary
+// folder.
+export function seededProject(name = 'reading'): string {
+  const root = join(mkdtempSync(join(tmpdir(), 'forelens-film-')), name)
   seedProject(root, readingSample())
   return root
 }
 
 // Starts the built app with its own user data folder and opens the sample film on its reading scene (`scene` picks
-// another), unless asked otherwise: `project`
+// another), unless asked otherwise: `resume` expects the project the last run remembered; `project`
 // starts with that folder remembered, as after it was opened before; `ready: false` expects no stage (first run, home,
 // a load error). Console errors and page errors are collected in `errors`.
-export async function launch(options: { userData?: string; lang?: string; ready?: boolean; project?: string; scene?: string } = {}): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
+export async function launch(options: { userData?: string; lang?: string; ready?: boolean; project?: string; resume?: boolean; scene?: string } = {}): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
   const userData = options.userData ?? mkdtempSync(join(tmpdir(), 'forelens-'))
   if (options.project) {
     const file = join(userData, 'settings.json')
@@ -35,7 +36,7 @@ export async function launch(options: { userData?: string; lang?: string; ready?
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   win.on('pageerror', (e) => errors.push(e.message))
   if (options.ready !== false) {
-    if (!options.project) {
+    if (!options.project && !options.resume) {
       const setup = win.getByTestId('setup-sample')
       const sample = win.getByTestId('project-card-sample')
       await expect(setup.or(sample).first()).toBeVisible()

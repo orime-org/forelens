@@ -2,25 +2,45 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import { launch } from './launch.js'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { launch, seededProject } from './launch.js'
 
-const defaultProject = (userData: string): string => join(userData, 'projects', 'reading')
+// The next folder the system's folder picker returns.
+const pickFolder = async (app: ElectronApplication, path: string): Promise<void> => {
+  await app.evaluate(({ dialog }, p) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog
+  }, path)
+}
+
+// Home, then Open project folder or New project folder on the folder the picker returns.
+const fromHome = async (app: ElectronApplication, win: Page, action: 'project-open' | 'project-new', folder: string): Promise<void> => {
+  await win.getByTestId('page-home').click()
+  await pickFolder(app, folder)
+  await win.getByTestId('home').getByTestId(action).click()
+}
+
+// Exports camera A of the open scene and returns where the file was saved.
+const exportCamera = async (win: Page): Promise<string> => {
+  await win.getByTestId('export').click()
+  await win.getByTestId('export-cam-a').click()
+  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
+  return (await win.getByTestId('export-result').getAttribute('title'))!
+}
+
+const mp4s = (root: string): string[] => (existsSync(join(root, 'exports')) ? readdirSync(join(root, 'exports')).filter((f) => f.endsWith('.mp4')) : [])
 
 test('a damaged project database still opens the window and says the scene could not be opened', async () => {
-  const first = await launch()
-  await first.app.close()
-  writeFileSync(join(defaultProject(first.userData), 'forelens.db'), 'not a database')
-  const { app, win } = await launch({ userData: first.userData, ready: false })
+  const root = seededProject()
+  writeFileSync(join(root, 'forelens.db'), 'not a database')
+  const { app, win } = await launch({ project: root, ready: false })
   await expect(win.getByTestId('load-error')).toContainText('This scene could not be opened.')
   await app.close()
 })
 
 test('a missing sound file leaves the scene open and marks the clip on the timeline', async () => {
-  const first = await launch()
-  await first.app.close()
-  rmSync(join(defaultProject(first.userData), 'audio', 'letter-rustle.wav'))
-  const { app, win } = await launch({ userData: first.userData })
+  const root = seededProject()
+  rmSync(join(root, 'audio', 'letter-rustle.wav'))
+  const { app, win } = await launch({ project: root })
   await expect(win.locator('.timeline-block.missing')).toHaveText('letter-rustle (file missing)')
   await app.close()
 })
@@ -28,68 +48,43 @@ test('a missing sound file leaves the scene open and marks the clip on the timel
 test('a new film opens again after a restart, and Open switches to another project folder', async () => {
   const { app, win, userData } = await launch()
   const film = join(mkdtempSync(join(tmpdir(), 'forelens-film-')), 'my-film')
-  await app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
-  }, film)
-  await win.getByTestId('project-new').click()
+  await fromHome(app, win, 'project-new', film)
   await expect(win.getByTestId('viewer')).toBeVisible()
   await expect.poll(() => existsSync(join(film, 'project.json'))).toBe(true)
   await app.close()
 
-  const again = await launch({ userData })
-  await again.win.getByTestId('export').click()
-  await again.win.getByTestId('export-cam-a').click()
-  await expect(again.win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
-  expect((await again.win.getByTestId('export-result').getAttribute('title'))!.includes('my-film')).toBe(true)
-
-  await again.app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
-  }, defaultProject(userData))
-  await again.win.getByTestId('project-open').click()
+  const again = await launch({ userData, resume: true })
+  expect(await exportCamera(again.win)).toContain('my-film')
+  const other = seededProject('other-film')
+  await fromHome(again.app, again.win, 'project-open', other)
   await expect(again.win.getByTestId('viewer')).toBeVisible()
-  await again.win.getByTestId('export').click()
-  await again.win.getByTestId('export-cam-a').click()
-  await expect(again.win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
-  expect((await again.win.getByTestId('export-result').getAttribute('title'))!.includes(join('projects', 'reading'))).toBe(true)
+  expect(await exportCamera(again.win)).toContain('other-film')
   await again.app.close()
 })
 
-const pickFolder = async (app: Awaited<ReturnType<typeof launch>>['app'], path: string): Promise<void> => {
-  await app.evaluate(({ dialog }, p) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog
-  }, path)
-}
-
 test('the load error page offers Open, and the project opened from there is the one the next launch opens', async () => {
-  const first = await launch()
+  const good = seededProject('good-film')
+  const first = await launch({ project: good })
   await first.app.close()
-  const good = join(mkdtempSync(join(tmpdir(), 'forelens-good-')), 'film')
-  const seed = await launch({ userData: first.userData })
-  await pickFolder(seed.app, good)
-  await seed.win.getByTestId('project-new').click()
-  await expect(seed.win.getByTestId('viewer')).toBeVisible()
-  await seed.app.close()
   writeFileSync(join(good, 'forelens.db'), 'not a database')
   const broken = await launch({ userData: first.userData, ready: false })
   await expect(broken.win.getByTestId('load-error')).toBeVisible()
-  await pickFolder(broken.app, defaultProject(first.userData))
-  await broken.win.getByTestId('project-open').click()
+  const other = seededProject('other-film')
+  await pickFolder(broken.app, other)
+  await broken.win.getByTestId('load-error').getByTestId('project-open').click()
   await expect(broken.win.getByTestId('viewer')).toBeVisible()
   await broken.app.close()
-  const again = await launch({ userData: first.userData })
-  await expect(again.win.getByTestId('viewer')).toBeVisible()
+  const again = await launch({ userData: first.userData, resume: true })
+  await expect(again.win.getByTestId('topbar-name')).toContainText('other-film')
   await again.app.close()
 })
 
 test('a remembered project folder that is gone is reported, not recreated', async () => {
-  const { app, win, userData } = await launch()
-  const film = join(mkdtempSync(join(tmpdir(), 'forelens-gone-')), 'film')
-  await pickFolder(app, film)
-  await win.getByTestId('project-new').click()
-  await expect(win.getByTestId('viewer')).toBeVisible()
-  await app.close()
+  const film = seededProject()
+  const first = await launch({ project: film })
+  await first.app.close()
   rmSync(film, { recursive: true })
-  const again = await launch({ userData, ready: false })
+  const again = await launch({ userData: first.userData, ready: false })
   await expect(again.win.getByTestId('load-error')).toContainText(`${film} was moved or deleted.`)
   await expect(again.win.getByTestId('load-error')).not.toContainText('Error invoking')
   expect(existsSync(film)).toBe(false)
@@ -100,8 +95,7 @@ test('New refuses a folder that already holds other files, in the language of th
   const { app, win } = await launch({ lang: 'zh-CN' })
   const folder = mkdtempSync(join(tmpdir(), 'forelens-busy-'))
   writeFileSync(join(folder, 'notes.txt'), 'mine')
-  await pickFolder(app, folder)
-  await win.getByTestId('project-new').click()
+  await fromHome(app, win, 'project-new', folder)
   await expect(win.getByTestId('project-error')).toHaveText(`${basename(folder)} 不是空文件夹，请选择或新建一个空文件夹。`)
   // The status line names the folder; the full path reads on hover.
   await expect(win.getByTestId('project-error')).toHaveAttribute('title', `${folder} 不是空文件夹，请选择或新建一个空文件夹。`)
@@ -109,14 +103,16 @@ test('New refuses a folder that already holds other files, in the language of th
   await app.close()
 })
 
-test('New and Open wait while an export runs', async () => {
-  const { app, win } = await launch()
+test('an export started before switching projects is saved into the project it started in', async () => {
+  const root = seededProject('first-film')
+  const { app, win } = await launch({ project: root })
   await win.getByTestId('export').click()
   await win.getByTestId('export-cut').click()
-  await expect(win.getByTestId('project-new')).toBeDisabled()
-  await expect(win.getByTestId('project-open')).toBeDisabled()
-  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
-  await expect(win.getByTestId('project-open')).toBeEnabled()
+  const other = seededProject('other-film')
+  await fromHome(app, win, 'project-open', other)
+  await expect(win.getByTestId('topbar-name')).toContainText('other-film')
+  await expect.poll(() => mp4s(root).length, { timeout: 120_000 }).toBe(1)
+  expect(mp4s(other)).toEqual([])
   await app.close()
 })
 
@@ -124,39 +120,34 @@ test('New accepts a folder that holds only files the system wrote there', async 
   const { app, win } = await launch()
   const folder = mkdtempSync(join(tmpdir(), 'forelens-dsstore-'))
   writeFileSync(join(folder, '.DS_Store'), '')
-  await pickFolder(app, folder)
-  await win.getByTestId('project-new').click()
+  await fromHome(app, win, 'project-new', folder)
   await expect(win.getByTestId('viewer')).toBeVisible()
   await expect.poll(() => existsSync(join(folder, 'project.json'))).toBe(true)
   await app.close()
 })
 
 test('Open on a project that cannot be read keeps the open project and is not remembered', async () => {
-  const first = await launch()
-  const broken = join(mkdtempSync(join(tmpdir(), 'forelens-broken-')), 'film')
-  await pickFolder(first.app, broken)
-  await first.win.getByTestId('project-new').click()
-  await expect(first.win.getByTestId('viewer')).toBeVisible()
-  await pickFolder(first.app, defaultProject(first.userData))
-  await first.win.getByTestId('project-open').click()
-  await expect(first.win.getByTestId('viewer')).toBeVisible()
+  const good = seededProject('good-film')
+  const first = await launch({ project: good })
+  const broken = seededProject('broken-film')
   const scene = join(broken, 'scenes', 'reading', 'scene.json')
   writeFileSync(scene, readFileSync(scene, 'utf8').replace('"cam-a"', '"Cam A"'))
-  await pickFolder(first.app, broken)
-  await first.win.getByTestId('project-open').click()
-  await expect(first.win.getByTestId('project-error')).toContainText(`${basename(broken)} could not be read.`)
+  await fromHome(first.app, first.win, 'project-open', broken)
+  await expect(first.win.getByTestId('project-error')).toContainText('broken-film could not be read.')
   await expect(first.win.getByTestId('project-error')).toContainText('cameras')
-  await expect(first.win.getByTestId('viewer')).toBeVisible()
+  await first.win.getByTestId('page-project').click()
+  await expect(first.win.getByTestId('topbar-name')).toContainText('good-film')
   await first.app.close()
-  const again = await launch({ userData: first.userData })
-  await expect(again.win.getByTestId('viewer')).toBeVisible()
+  const again = await launch({ userData: first.userData, resume: true })
+  await expect(again.win.getByTestId('topbar-name')).toContainText('good-film')
   await again.app.close()
 })
 
 test('a project saved by a newer ForeLens asks the user to update', async () => {
-  const first = await launch()
+  const root = seededProject()
+  const first = await launch({ project: root })
   await first.app.close()
-  const db = new DatabaseSync(join(defaultProject(first.userData), 'forelens.db'))
+  const db = new DatabaseSync(join(root, 'forelens.db'))
   db.prepare('update meta set value = value + 1 where key = ?').run('schema_version')
   db.close()
   const { app, win } = await launch({ userData: first.userData, ready: false })
@@ -165,30 +156,27 @@ test('a project saved by a newer ForeLens asks the user to update', async () => 
 })
 
 test('when the switch cannot be remembered, the window keeps the open project and exports into it', async () => {
-  const { app, win, userData } = await launch()
+  const root = seededProject('kept-film')
+  const { app, win, userData } = await launch({ project: root })
   const film = join(mkdtempSync(join(tmpdir(), 'forelens-unsaved-')), 'film')
-  await pickFolder(app, film)
   // A folder where settings.json goes makes remembering the new project fail.
   rmSync(join(userData, 'settings.json'), { force: true })
   mkdirSync(join(userData, 'settings.json'))
-  await win.getByTestId('project-new').click()
+  await fromHome(app, win, 'project-new', film)
   await expect(win.getByTestId('project-error')).toBeVisible()
   await expect(win.getByTestId('project-error')).not.toContainText('Error invoking')
-  await win.getByTestId('export').click()
-  await win.getByTestId('export-cam-a').click()
-  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
-  expect((await win.getByTestId('export-result').getAttribute('title'))!.includes(join('projects', 'reading'))).toBe(true)
+  await win.getByTestId('page-project').click()
+  expect(await exportCamera(win)).toContain('kept-film')
   await app.close()
 })
-
 
 test('New on a folder that cannot be written says the project could not be created', async () => {
   const { app, win } = await launch()
   const folder = mkdtempSync(join(tmpdir(), 'forelens-locked-'))
   chmodSync(folder, 0o555)
-  await pickFolder(app, folder)
-  await win.getByTestId('project-new').click()
+  await fromHome(app, win, 'project-new', folder)
   await expect(win.getByTestId('project-error')).toContainText(`A new project could not be created in ${basename(folder)}.`)
+  await win.getByTestId('page-project').click()
   await expect(win.getByTestId('viewer')).toBeVisible()
   chmodSync(folder, 0o755)
   expect(readdirSync(folder)).toEqual([])
