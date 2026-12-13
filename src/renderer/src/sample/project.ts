@@ -179,7 +179,7 @@ function outputs(text: Text): Record<string, OutputSection[]> {
     assets: [s('library', { kind: 'button', action: 'openAssets', label: text('output.openAssets') })],
     lighting: [s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp'] }), s('forAigc', say('lighting.forAigc'))],
     room: [s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2'] }), s('forAigc', say('room.forAigc'))],
-    editor: [s('cut', { kind: 'derived', from: 'cut' }), s('looks', { kind: 'button', action: 'openPage', label: text('sample.page.board.title'), pageId: 'board' })],
+    editor: [s('cut', { kind: 'derived', from: 'cut' })],
     tech: [
       s('code', { kind: 'code', file: 'actions/cam-a-pull-back.ts', code: "export const pullBack = { camera: 'cam-a', from: 192, to: 288, distance: [2.5, 4] }" }),
       s('checks', { kind: 'tags', tags: [{ text: text('output.check.inFrame'), tone: 'ok' }, { text: text('output.check.locks'), tone: 'ok' }] }),
