@@ -77,6 +77,8 @@ test('Take a look opens the agent page on the stage, and closing it returns to t
   const { app, win } = await launch()
   await win.getByTestId('notice-look').click()
   await expect(win.getByTestId('page-view')).toBeVisible()
+  // The notice is about the looks page, so that page opens, not another page by the same agent.
+  await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
   await expect(win.getByTestId('page-frame')).toBeVisible()
   await win.getByTestId('page-close').click()
   await expect(win.getByTestId('page-view')).toBeHidden()
@@ -169,5 +171,13 @@ test('playback runs on into the next scene and ends with the whole film, which c
   await expect(win.getByTestId('film-ended')).toBeVisible({ timeout: 30_000 })
   await win.getByTestId('restart').click()
   await expect(win.getByTestId('scene-receiving')).toHaveClass(/on/)
+  await app.close()
+})
+
+test('an agent bound to a set shows the place by name', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('rail-room').click()
+  await expect(win.getByTestId('agent-panel')).toContainText('Location · Living room')
+  await expect(win.getByTestId('agent-panel')).not.toContainText('living-room')
   await app.close()
 })
