@@ -1,0 +1,111 @@
+import { existsSync, mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared/export-plan.js'
+import type { ProjectProblem } from '../shared/project-problem.js'
+import { readingSample } from '../shared/samples/reading.js'
+import { NewerProjectError, writeFileAtomic } from './project-store.js'
+import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
+import { loadSettings, saveSettings } from './settings.js'
+
+// The scene every project folder holds until projects can contain more than the starting scene.
+export const SCENE_ID = 'reading'
+
+interface Opened {
+  root: string
+  project: SceneProject
+}
+
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+// The real project folder the window shows, if any. The sample film and a project made on the home page live in the
+// renderer only, so the host can also have no project open; switching happens in place, without reloading the window.
+export class ProjectHost {
+  private current: Opened | null = null
+  private problem: ProjectProblem | null = null
+  // Every folder opened this run: an export started in one of them is saved there even after a switch.
+  private readonly opened = new Set<string>()
+
+  constructor(private readonly userData: string) {}
+
+  start(): void {
+    const remembered = loadSettings(this.userData).lastProject
+    if (!remembered) return
+    const result = this.read(remembered, false)
+    if ('problem' in result) this.problem = result.problem
+    else this.current = result
+  }
+
+  state(): { root: string | null; problem: ProjectProblem | null } {
+    return { root: this.current?.root ?? null, problem: this.problem }
+  }
+
+  project(): SceneProject {
+    if (!this.current) throw new Error('no project folder is open')
+    return this.current.project
+  }
+
+  // Opens (seed: creates) the folder; the open project stays until the next one reads back and is remembered.
+  open(root: string, seed = false): ProjectProblem | null {
+    const result = this.read(root, seed)
+    if ('problem' in result) return result.problem
+    try {
+      saveSettings(this.userData, { ...loadSettings(this.userData), lastProject: result.root })
+    } catch (error) {
+      result.project.close()
+      throw error
+    }
+    this.current?.project.close()
+    this.current = result
+    this.problem = null
+    return null
+  }
+
+  // The window moved to the sample or to a project that lives in memory: no folder is open and none is remembered.
+  close(): void {
+    this.current?.project.close()
+    this.current = null
+    this.problem = null
+    saveSettings(this.userData, { ...loadSettings(this.userData), lastProject: null })
+  }
+
+  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array): string {
+    const folder = resolve(root)
+    if (!this.opened.has(folder)) throw new Error(`exports are saved only into a project opened in this run: ${folder}`)
+    const target: ExportTarget = ExportTargetSchema.parse(rawTarget)
+    const dir = join(folder, 'exports')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, exportFileName(SCENE_ID, target, new Date()))
+    writeFileAtomic(file, bytes)
+    return file
+  }
+
+  dispose(): void {
+    this.current?.project.close()
+  }
+
+  // Opening succeeds only when the scene reads back. Seeds a new film only when asked: a remembered folder that lost
+  // its project is reported.
+  private read(rawRoot: string, seed: boolean): Opened | { problem: ProjectProblem } {
+    const root = resolve(rawRoot)
+    const exists = existsSync(join(root, 'project.json'))
+    if (!exists && !seed) return { problem: { code: 'moved', path: rawRoot } }
+    if (!exists) {
+      try {
+        seedProject(root, readingSample())
+      } catch (error) {
+        return { problem: { code: 'notCreated', path: root, detail: reason(error) } }
+      }
+    }
+    let project: SceneProject | null = null
+    try {
+      project = openSceneProject(root)
+      project.bundle(SCENE_ID)
+      this.opened.add(root)
+      return { root, project }
+    } catch (error) {
+      project?.close()
+      if (error instanceof NewerProjectError) return { problem: { code: 'newerVersion', path: root } }
+      return { problem: { code: 'unreadable', path: root, detail: reason(error) } }
+    }
+  }
+}

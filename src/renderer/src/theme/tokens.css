@@ -15,6 +15,17 @@
   --color-track-sound: #4fb3bf;
   --color-track-music: #8fc06c;
   --color-track-light: #e8cf7a;
+  --color-avatar-blue: #5b8def;
+  --color-avatar-green: #4fbf8a;
+  --color-avatar-orange: #f0a35b;
+  --color-avatar-pink: #e0729b;
+  --color-avatar-purple: #9b8cf5;
+  --color-avatar-teal: #4fb3bf;
+  --color-avatar-yellow: #d6b64c;
+  --color-paper: #fbfaf7;
+  --color-on-paper: #222222;
+  --color-count: #f0a35b;
+  --color-on-count: #111111;
   --color-on-primary: #ffffff;
   --color-surface: #f4f5f7;
   --color-surface-panel: #ffffff;
@@ -30,6 +41,7 @@
   --color-success: #1f7a52;
   --color-error: #c4321f;
   --color-shadow: #0000001f;
+  --color-message-user: #dde7fb;
   --spacing-2xs: 2px;
   --spacing-xs: 4px;
   --spacing-sm: 6px;
@@ -44,6 +56,19 @@
   --spacing-shadow-blur: 24px;
   --spacing-timeline-row: 22px;
   --spacing-track-name-column: 150px;
+  --spacing-topbar-height: 44px;
+  --spacing-rail-width: 64px;
+  --spacing-agent-panel-width: 340px;
+  --spacing-scene-strip-height: 64px;
+  --spacing-drawer-width: 380px;
+  --spacing-script-column: 260px;
+  --spacing-annotation-box-width: 280px;
+  --spacing-dialog-width: 560px;
+  --spacing-script-dialog-width: 760px;
+  --spacing-picture-dialog-width: 960px;
+  --spacing-avatar: 42px;
+  --spacing-avatar-small: 34px;
+  --spacing-pin: 22px;
   --rounded-sm: 4px;
   --rounded-md: 6px;
   --rounded-lg: 8px;
@@ -77,5 +102,6 @@
     --color-success: #4fbf8a;
     --color-error: #ff8f73;
     --color-shadow: #00000066;
+    --color-message-user: #24324d;
   }
 }

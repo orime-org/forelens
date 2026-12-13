@@ -178,3 +178,29 @@ describe('project settings', () => {
     expect(ws.assets.find((a) => a.id === trial.id)!.trial).toBe(false)
   })
 })
+
+describe('confirming a generation', () => {
+  it('adds the next version as generating, gives the AIGC agent the task and counts trial and delivery apart', () => {
+    let ws = sample()
+    const before = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving').length
+    ws = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'trial', costUsd: 0.3 })
+    const mine = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving')
+    expect(mine).toHaveLength(before + 1)
+    expect(mine.at(-1)).toMatchObject({ status: 'generating', mode: 'trial', version: before + 1, videoUrl: null })
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: 'aigc', source: 'delegation', status: 'queued' })
+    expect(ws.spentUsd.trial).toBeCloseTo(0.6)
+    expect(ws.ui.look).toBe('final')
+  })
+})
+
+describe('confirming the missing reference sheets', () => {
+  it('starts every sheet waiting for confirmation and leaves the others as they are', () => {
+    let ws = sample()
+    const waiting = ws.assets.filter((a) => a.step === 'awaiting_confirm').map((a) => a.id)
+    const others = ws.assets.filter((a) => a.step !== 'awaiting_confirm')
+    ws = workspaceReducer(ws, { type: 'confirmReferences', costUsd: 0.08 })
+    for (const id of waiting) expect(ws.assets.find((a) => a.id === id)!.step).toBe('generating')
+    for (const a of others) expect(ws.assets.find((x) => x.id === a.id)!.step).toBe(a.step)
+    expect(ws.spentUsd.delivery).toBeCloseTo(4.58)
+  })
+})

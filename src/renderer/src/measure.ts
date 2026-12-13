@@ -5,13 +5,23 @@ import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
 import { exportPlan } from '../../shared/export-plan.js'
 import { shotCast } from '../../shared/id-analysis.js'
-import { bridge } from './bridge.js'
+import { readingSample } from '../../shared/samples/reading.js'
+import type { SceneBundle } from '../../shared/scene-file.js'
 import { paintView } from './engine/paint.js'
 import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
-import { renderExportFrame } from './engine/export-video.js'
+import { exportVideo, renderExportFrame } from './engine/export-video.js'
+import { loadSoundBuffers } from './engine/sound.js'
+import { sceneBundle } from './app/media.js'
+import { sampleWorkspace } from './sample/project.js'
 import { createIdPass } from './engine/id-buffer.js'
 import { buildWorld } from './engine/world.js'
+
+// The reading scene every spike measures: the same scene the sample film plays as its second scene.
+function readingScene(): SceneBundle {
+  const { audioFiles: _audio, ...bundle } = readingSample()
+  return bundle
+}
 
 export interface S1Result {
   frame: number
@@ -28,7 +38,7 @@ function read(gl: WebGLRenderingContext | WebGL2RenderingContext, width: number,
 }
 
 async function s1(targets: number[], scrubsPerTarget: number, seed: number): Promise<S1Result[]> {
-  const bundle = await bridge.getScene()
+  const bundle = readingScene()
   const { width, height, scene, cut } = bundle
   const length = scene.lengthFrames
   const aspect = width / height
@@ -98,7 +108,7 @@ export interface S5Result extends S5Sample {
 
 // Spike S5: which entities each camera shows, read from the ID pass at export size.
 async function s5(samples: S5Sample[]): Promise<S5Result[]> {
-  const pass = createIdPass(await bridge.getScene())
+  const pass = createIdPass(readingScene())
   const results = samples.map(({ frame, camera }) => {
     const pixels = pass.pixelsAt(frame, camera)
     const visible = Object.fromEntries(Object.entries(pixels).map(([id, n]) => [id, n > 0]))
@@ -110,7 +120,7 @@ async function s5(samples: S5Sample[]): Promise<S5Result[]> {
 
 // Spike S5: which entities each shot of the final cut shows, every frame looked at.
 async function s5Shots(): Promise<Record<string, string[]>> {
-  const bundle = await bridge.getScene()
+  const bundle = readingScene()
   const pass = createIdPass(bundle)
   const cast = shotCast(bundle.cut, bundle.scene.lengthFrames, pass.pixelsAt)
   pass.dispose()
@@ -119,7 +129,7 @@ async function s5Shots(): Promise<Record<string, string[]>> {
 
 // Pictures for the person labelling S5 by eye: the normal render of each sample.
 async function s5Pictures(samples: S5Sample[], width: number, height: number): Promise<string[]> {
-  const bundle = await bridge.getScene()
+  const bundle = readingScene()
   const world = buildWorld(bundle)
   const canvas = document.createElement('canvas')
   const r = createExportRenderer(canvas, width, height)
@@ -132,4 +142,45 @@ async function s5Pictures(samples: S5Sample[], width: number, height: number): P
   return pictures
 }
 
-;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s5, s5Shots, s5Pictures }
+// The sample film's media (scripts/build-sample-media.ts): each scene's final cut as a small finished video, and still
+// pictures standing in for reference sheets, drawn by the same exporter and renderer as the app.
+async function sampleMedia(): Promise<Record<string, string>> {
+  const ws = sampleWorkspace((key) => key)
+  const out: Record<string, string> = {}
+  const toBase64 = (bytes: Uint8Array): string => {
+    let s = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return btoa(s)
+  }
+  const ctx = new OfflineAudioContext(2, 48000, 48000)
+  const audio = readingSample().audioFiles
+  for (const s of ws.scenes) {
+    const full = sceneBundle(ws, s.id)!
+    const bundle = { ...full, width: 854, height: 480 }
+    const buffers = await loadSoundBuffers(ctx, bundle.sounds, (f) => Promise.resolve(audio[f]!))
+    const bytes = await exportVideo(bundle, { kind: 'cut' }, buffers, () => undefined)
+    for (const g of ws.generations) if (g.target.kind === 'scene' && g.target.sceneId === s.id) out[`${s.id}-v${g.version}.mp4`] = toBase64(bytes)
+  }
+  const stills: [string, string, string, number][] = [
+    ['ref-lin', 'reading', 'cam-c', 110],
+    ['ref-letter', 'reading', 'cam-b', 140],
+    ['room-1', 'reading', 'cam-a', 0],
+    ['room-2', 'reading', 'cam-e', 0],
+    ['light-lamp', 'reading', 'cam-f', 0],
+    ['upload-coat', 'reading', 'cam-d', 30],
+  ]
+  for (const [name, sceneId, camera, frame] of stills) {
+    const bundle = sceneBundle(ws, sceneId)!
+    const world = buildWorld(bundle)
+    const canvas = document.createElement('canvas')
+    const r = createExportRenderer(canvas, 640, 360)
+    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    r.render(world.scene, world.cameras[camera]!)
+    out[`${name}.png`] = canvas.toDataURL('image/png').split(',')[1]!
+    r.dispose()
+  }
+  out['steps.wav'] = toBase64(audio['letter-rustle.wav']!)
+  return out
+}
+
+;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s5, s5Shots, s5Pictures, sampleMedia }

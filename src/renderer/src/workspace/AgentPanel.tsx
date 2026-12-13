@@ -1,0 +1,404 @@
+import { useEffect, useRef, useState, type JSX } from 'react'
+import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
+import type { Translate } from '../i18n.js'
+import type { Workspace, WorkspaceAction } from '../app/workspace.js'
+import { attachmentsFrom, FileChip } from '../app/files.js'
+import { Avatar } from './Avatar.js'
+import { DerivedOutput } from './DerivedOutput.js'
+
+const OPEN = new Set<Task['status']>(['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated'])
+// Order of the task list: working first, finished last with the newest on top.
+const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued', 'done', 'failed', 'undone']
+
+export interface PanelActions {
+  look(task: Task): void
+  confirm(task: Task): void
+  openTaskSource(task: Task): void
+  openScript(): void
+  openAssets(): void
+  openPage(pageId: string): void
+  openAsset(assetId: string): void
+  editAgent(agent: Agent): void
+}
+
+interface Props {
+  ws: Workspace
+  dispatch(action: WorkspaceAction): void
+  t: Translate
+  actions: PanelActions
+  dropping: boolean
+}
+
+export function AgentPanel({ ws, dispatch, t, actions, dropping }: Props): JSX.Element {
+  const agent = ws.agents.find((a) => a.id === ws.ui.selectedAgentId) ?? ws.agents[0]!
+  const isDirector = agent.template === 'director'
+  const tasks = isDirector ? ws.tasks : ws.tasks.filter((k) => k.agentId === agent.id)
+  const openCount = tasks.filter((k) => OPEN.has(k.status)).length
+  const tab = ws.ui.agentTab
+  const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
+  const nameOf = (id: string): string => (id === 'user' ? t('agent.you') : (ws.agents.find((a) => a.id === id)?.name ?? id))
+  const templateName = t(`template.${agent.template}`)
+  const bound = agent.boundEntityId ? ws.scenes.flatMap((s) => (s.files ? Object.entries(s.files.scene.entities) : [])).find(([id]) => id === agent.boundEntityId)?.[1].name ?? agent.boundEntityId : null
+
+  return (
+    <aside className={`agent-panel${dropping ? ' dropping' : ''}`} data-testid="agent-panel" data-drop="chat">
+      <div className="agent-head">
+        <Avatar agent={agent} small />
+        <span className="agent-name" title={agent.name}>
+          {agent.name}
+        </span>
+        {(agent.name !== templateName || bound) && <span className="chip">{[templateName, bound].filter(Boolean).join(' · ')}</span>}
+        <button className="agent-edit" data-testid="agent-edit" onClick={() => actions.editAgent(agent)}>
+          {t('agent.edit')}
+        </button>
+      </div>
+      <div className="agent-tabs" role="tablist">
+        {(['chat', 'tasks', 'output'] as const).map((k) => (
+          <button key={k} role="tab" data-testid={`tab-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            {k === 'tasks' && isDirector ? t('agent.tab.allTasks') : t(`agent.tab.${k}`)}
+            {k === 'tasks' && openCount > 0 && <span className="tab-count">{openCount}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="agent-body" data-testid="agent-body">
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} nameOf={nameOf} actions={actions} />}
+        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} nameOf={nameOf} dispatch={dispatch} actions={actions} />}
+        {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
+      </div>
+      <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} />
+    </aside>
+  )
+}
+
+function Chat({ ws, agent, t, nameOf, actions }: { ws: Workspace; agent: Agent; t: Translate; nameOf(id: string): string; actions: PanelActions }): JSX.Element {
+  const messages = ws.messages.filter((m) => m.agentId === agent.id)
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length, agent.id])
+  const working = ws.tasks.find((k) => k.agentId === agent.id && k.status === 'in_progress')
+  if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
+  return (
+    <>
+      {messages.map((m) => {
+        const task = m.taskId ? ws.tasks.find((k) => k.id === m.taskId) : undefined
+        return (
+          <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
+            {m.note && <span className="message-note">{m.note}</span>}
+            {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: nameOf(m.from) })}</span>}
+            <span className="message-text">{m.text}</span>
+            {m.attachments.map((a) => (
+              <FileChip key={a.id} file={a} />
+            ))}
+            {m.insertedIntoTurn && <span className="message-note">{t('chat.inserted')}</span>}
+            {m.action === 'look' && task && (
+              <button className="look" onClick={() => actions.look(task)}>
+                {t('notification.look')}
+              </button>
+            )}
+            {m.action === 'confirm' && task && (
+              <button className="look" onClick={() => actions.confirm(task)}>
+                {t('task.confirm')}
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {working && (
+        <p className="none" data-testid="working">
+          {working.progress ? t('chat.workingStep', { task: working.content, step: working.progress.step, steps: working.progress.steps }) : t('chat.working', { task: working.content })}
+        </p>
+      )}
+      <div ref={end} />
+    </>
+  )
+}
+
+function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; nameOf(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions }): JSX.Element {
+  if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
+  const sorted = [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0))
+  const card = (k: Task): JSX.Element => {
+    const color = ws.agents.find((a) => a.id === k.agentId)?.avatar
+    const annotation = k.annotationId ? ws.annotations.find((a) => a.id === k.annotationId) : undefined
+    return (
+      <div
+        key={k.id}
+        className={`task avatar-border-${color?.kind === 'image' ? 'none' : color?.kind === 'emoji' ? color.color : color?.value}${annotation ? ' task-from-note' : ''}`}
+        data-testid={`task-${k.id}`}
+        onClick={annotation ? () => actions.openTaskSource(k) : undefined}
+      >
+        <div className="task-row">
+          <span className={`task-status task-status-${k.status}`}>
+            {t(`task.status.${k.status}`)}
+            {k.status === 'in_progress' && k.progress && ` ${t('task.step', { step: k.progress.step, steps: k.progress.steps })}`}
+            {k.status === 'delegated' && k.delegatedTo && ` · ${t('task.delegatedTo', { name: nameOf(k.delegatedTo) })}`}
+            {k.status === 'done' && k.agentId !== 'director' && ` · ${t('task.verified')}`}
+          </span>
+          <span className="hint">
+            {t(`task.source.${k.source}`, { who: nameOf(k.assignedBy) })}
+            {director && ` → ${nameOf(k.agentId)}`}
+            {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
+          </span>
+          <button
+            className="task-x"
+            title={k.status === 'in_progress' ? t('task.stopAndDelete') : t('task.delete')}
+            onClick={(e) => {
+              e.stopPropagation()
+              dispatch({ type: 'deleteTask', taskId: k.id })
+            }}
+          >
+            ×
+          </button>
+        </div>
+        {k.quote && <div className="task-quote">{k.quote}</div>}
+        <div>{k.content}</div>
+        {k.status === 'in_progress' && k.progress && (
+          <div className="task-bar">
+            <i style={{ width: `${(k.progress.step / k.progress.steps) * 100}%` }} />
+          </div>
+        )}
+        {k.result && <div className="hint">{k.result}</div>}
+        <div className="task-actions">
+          {k.undoable && k.status === 'done' && (
+            <button
+              data-testid={`undo-${k.id}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                dispatch({ type: 'undoTask', taskId: k.id })
+              }}
+            >
+              {t('task.undo')}
+            </button>
+          )}
+          {k.status === 'done' && !k.seen && (
+            <button
+              className="look"
+              onClick={(e) => {
+                e.stopPropagation()
+                actions.look(k)
+              }}
+            >
+              {t('notification.look')}
+            </button>
+          )}
+          {k.needsConfirm && (
+            <button
+              className="look"
+              onClick={(e) => {
+                e.stopPropagation()
+                actions.confirm(k)
+              }}
+            >
+              {t('task.confirm')}
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+  if (!director) return <>{sorted.map(card)}</>
+  const groups: [string, Task[]][] = [
+    ['task.group.forYou', sorted.filter((k) => k.status === 'awaiting_user' || (k.status === 'done' && !k.seen))],
+    ['task.group.working', sorted.filter((k) => OPEN.has(k.status) && k.status !== 'awaiting_user')],
+    ['task.group.done', sorted.filter((k) => !OPEN.has(k.status) && !(k.status === 'done' && !k.seen))],
+  ]
+  return (
+    <>
+      {groups.map(([key, list]) => (
+        <section key={key} className="task-group">
+          <h4>
+            {t(key)} <span className="hint">{list.length}</span>
+          </h4>
+          {list.map(card)}
+        </section>
+      ))}
+    </>
+  )
+}
+
+export function annotationPlace(ws: Workspace, on: Workspace['annotations'][number]['on'], t: Translate): string {
+  const scene = (id: string): string => ws.scenes.find((s) => s.id === id)?.title ?? id
+  switch (on.kind) {
+    case 'picture': {
+      const name = on.entityId ? (ws.scenes.find((s) => s.id === on.sceneId)?.files?.scene.entities[on.entityId]?.name ?? on.entityId) : null
+      return [t('annotation.at', { scene: scene(on.sceneId), seconds: (on.frame / ws.project.format.fps).toFixed(1) }), name].filter(Boolean).join(' · ')
+    }
+    case 'image':
+      return t('annotation.onImage', { name: ws.assets.find((a) => a.id === on.assetId)?.label ?? on.assetId })
+    case 'page':
+      return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
+    case 'script':
+      return t('annotation.onScript')
+    case 'timeline':
+      return t('annotation.at', { scene: scene(on.sceneId), seconds: (on.startFrame / ws.project.format.fps).toFixed(1) })
+  }
+}
+
+function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Translate; actions: PanelActions }): JSX.Element {
+  const sections: OutputSection[] = ws.outputs[agent.id] ?? []
+  const pages = ws.pages.filter((p) => p.agentId === agent.id)
+  // With no writer the director keeps the script.
+  const keepsScript = agent.template === 'director' && !ws.agents.some((a) => a.template === 'writer') && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
+  if (sections.length === 0 && pages.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
+  return (
+    <>
+      {pages.length > 0 && (
+        <section className="output-section">
+          <h4>{t('output.pages')}</h4>
+          {pages.map((p) => (
+            <button key={p.id} data-testid={`page-button-${p.id}`} onClick={() => actions.openPage(p.id)}>
+              {p.title}
+            </button>
+          ))}
+        </section>
+      )}
+      {keepsScript && (
+        <button className="primary" onClick={actions.openScript}>
+          {t('output.openScript')}
+        </button>
+      )}
+      {sections.map((s) => (
+        <section key={s.title} className="output-section" data-testid="output-section">
+          <h4>{s.title}</h4>
+          {s.parts.map((p, i) => {
+            switch (p.kind) {
+              case 'text':
+                return <p key={i}>{p.text}</p>
+              case 'tags':
+                return (
+                  <div key={i}>
+                    {p.tags.map((tag) => (
+                      <span key={tag.text} className={`chip chip-${tag.tone}`}>
+                        {tag.text}
+                      </span>
+                    ))}
+                  </div>
+                )
+              case 'list':
+                return (
+                  <ul key={i}>
+                    {p.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                )
+              case 'code':
+                return (
+                  <div key={i}>
+                    <span className="hint">{p.file}</span>
+                    <pre className="code">{p.code}</pre>
+                  </div>
+                )
+              case 'references':
+                return (
+                  <div key={i} className="tiles">
+                    {p.assetIds.map((id) => {
+                      const a = ws.assets.find((x) => x.id === id)
+                      if (!a) return null
+                      return (
+                        <button key={id} className={`tile${a.url ? '' : ' tile-needed'}`} onClick={() => a.url && actions.openAsset(id)}>
+                          <span className="tile-picture">{a.url ? <img src={a.url} alt="" /> : t(`asset.step.${a.step}`)}</span>
+                          <span className="tile-caption">{a.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )
+              case 'button':
+                return (
+                  <button key={i} className={p.action === 'openScript' ? 'primary' : ''} onClick={() => (p.action === 'openScript' ? actions.openScript() : p.action === 'openAssets' ? actions.openAssets() : p.pageId && actions.openPage(p.pageId))}>
+                    {p.label}
+                  </button>
+                )
+              case 'derived':
+                return <DerivedOutput key={i} ws={ws} agent={agent} from={p.from} t={t} />
+            }
+          })}
+        </section>
+      ))}
+    </>
+  )
+}
+
+function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dispatch(a: WorkspaceAction): void; t: Translate }): JSX.Element {
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<Attachment[]>([])
+  const picker = useRef<HTMLInputElement>(null)
+  // A withdrawn message comes back into the box it was written in.
+  useEffect(() => {
+    if (ws.draft && ws.draft.agentId === agent.id) {
+      setText(ws.draft.text)
+      setFiles(ws.draft.attachments)
+    }
+  }, [ws.draft, agent.id])
+  useEffect(() => {
+    const add = (e: Event): void => setFiles((f) => [...f, ...(e as CustomEvent<Attachment[]>).detail])
+    window.addEventListener('forelens:chat-files', add)
+    return () => window.removeEventListener('forelens:chat-files', add)
+  }, [])
+  const queue = ws.queue.filter((q) => q.agentId === agent.id)
+  const send = (): void => {
+    if (!text.trim() && files.length === 0) return
+    dispatch({ type: 'send', agentId: agent.id, text, attachments: files })
+    setText('')
+    setFiles([])
+  }
+  return (
+    <div className="composer-area">
+      {queue.length > 0 && (
+        <div className="tray" data-testid="queue-tray">
+          <div className="hint">{t('queue.title', { count: queue.length })}</div>
+          {queue.map((q) => (
+            <div key={q.id} className="tray-item">
+              <div className="tray-text">{q.text || t('chat.filesOnly', { count: q.attachments.length })}</div>
+              <div className="tray-actions">
+                <button data-testid="queue-send-now" onClick={() => dispatch({ type: 'sendNow', queueId: q.id })}>
+                  {t('queue.sendNow')}
+                </button>
+                <button data-testid="queue-withdraw" onClick={() => dispatch({ type: 'withdraw', queueId: q.id })}>
+                  {t('queue.withdraw')}
+                </button>
+                <button data-testid="queue-remove" onClick={() => dispatch({ type: 'removeQueued', queueId: q.id })}>
+                  {t('queue.remove')}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {files.length > 0 && (
+        <div className="attachments">
+          {files.map((f) => (
+            <FileChip key={f.id} file={f} onRemove={() => setFiles(files.filter((x) => x.id !== f.id))} />
+          ))}
+        </div>
+      )}
+      <div className="composer">
+        <button className="composer-plus" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
+          +
+        </button>
+        <input ref={picker} type="file" multiple hidden onChange={(e) => setFiles([...files, ...attachmentsFrom([...(e.target.files ?? [])])])} />
+        <textarea
+          data-testid="composer"
+          value={text}
+          placeholder={t('chat.placeholder', { name: agent.name })}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const pasted = [...e.clipboardData.files]
+            if (pasted.length > 0) {
+              e.preventDefault()
+              setFiles([...files, ...attachmentsFrom(pasted)])
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              send()
+            }
+          }}
+        />
+        <button className="composer-send" data-testid="send" disabled={!text.trim() && files.length === 0} title={t('chat.send')} onClick={send}>
+          ↑
+        </button>
+      </div>
+    </div>
+  )
+}

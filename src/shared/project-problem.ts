@@ -8,3 +8,6 @@ export interface ProjectProblem {
   // The underlying error, for the problems that have one (unreadable, notCreated); shown below the sentence.
   detail?: string
 }
+
+// What opening or creating a project folder came to: the folder now open, or why it is not.
+export type ProjectOpenResult = { root: string } | { problem: ProjectProblem }

@@ -4,6 +4,7 @@ import {
   type AnnotationOn,
   type Attachment,
   type Notification,
+  type Generation,
   type ProjectSettings,
   type Task,
   type WorkspaceRecords,
@@ -55,6 +56,7 @@ export type WorkspaceAction =
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
   | { type: 'removeAgent'; agentId: string }
+  | { type: 'removeSkill'; agentId: string; name: string }
   | { type: 'selectAgent'; agentId: string; tab?: AgentTab }
   | { type: 'openScene'; sceneId: string }
   | { type: 'openFilm' }
@@ -69,6 +71,8 @@ export type WorkspaceAction =
   | { type: 'undoTask'; taskId: string }
   | { type: 'setUi'; ui: Partial<WorkspaceUi> }
   | { type: 'editScript'; script: WorkspaceRecords['script'] }
+  | { type: 'confirmGeneration'; target: Generation['target']; mode: Generation['mode']; costUsd: number }
+  | { type: 'confirmReferences'; costUsd: number }
 
 let counter = 0
 const newId = (prefix: string): string => `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`
@@ -110,7 +114,7 @@ export function newProjectWorkspace(idea: string, text: Text): Workspace {
   const at = now()
   return makeWorkspace(
     {
-      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '' },
+      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080 } },
       scenes: [],
       agents: [director],
       tasks: [],
@@ -142,7 +146,8 @@ function deliver(ws: Workspace, agentId: string, text: string, attachments: Atta
   return { ...ws, messages: [...ws.messages, message], tasks: [...ws.tasks, task] }
 }
 
-function checkAgent(ws: Workspace, agent: NewAgent, editing: string | null): string | null {
+// Why an agent cannot be added or saved as it stands, as a message key; null when it can.
+export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | null): string | null {
   const others = ws.agents.filter((a) => a.id !== editing)
   if ((CREW_TEMPLATES as readonly string[]).includes(agent.template) && others.some((a) => a.template === agent.template)) return 'agent.templateTaken'
   if (agent.boundEntityId && others.some((a) => a.boundEntityId === agent.boundEntityId)) return 'agent.entityTaken'
@@ -210,7 +215,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'removeQueued':
       return { ...ws, queue: ws.queue.filter((q) => q.id !== action.queueId) }
     case 'addAgent': {
-      const problem = checkAgent(ws, action.agent, null)
+      const problem = agentProblem(ws, action.agent, null)
       if (problem) return { ...ws, problem }
       const agent = toAgent(ws, action.agent, newId('agent'), 'user', [])
       return { ...ws, agents: [...ws.agents, agent], ui: { ...ws.ui, selectedAgentId: agent.id } }
@@ -219,7 +224,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const old = ws.agents.find((a) => a.id === action.agentId)
       if (!old) return ws
       const agent = old.template === 'director' ? { ...action.agent, template: 'director' as const } : action.agent
-      const problem = checkAgent(ws, agent, old.id)
+      const problem = agentProblem(ws, agent, old.id)
       if (problem) return { ...ws, problem }
       return { ...ws, agents: ws.agents.map((a) => (a.id === old.id ? toAgent(ws, agent, old.id, old.addedBy, old.skills) : a)) }
     }
@@ -229,6 +234,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const selected = ws.ui.selectedAgentId === agent.id ? director(ws).id : ws.ui.selectedAgentId
       return { ...ws, agents: ws.agents.filter((a) => a.id !== agent.id), ui: { ...ws.ui, selectedAgentId: selected } }
     }
+    case 'removeSkill':
+      return { ...ws, agents: ws.agents.map((a) => (a.id === action.agentId ? { ...a, skills: a.skills.filter((k) => k.name !== action.name) } : a)) }
     case 'selectAgent': {
       const tab = action.tab ?? ws.ui.agentTab
       const openedDirectorChat = action.agentId === director(ws).id && tab === 'chat'
@@ -278,5 +285,26 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
     case 'editScript':
       return { ...ws, script: action.script }
+    case 'confirmReferences':
+      return {
+        ...ws,
+        assets: ws.assets.map((a) => (a.step === 'awaiting_confirm' ? { ...a, step: 'generating' } : a)),
+        spentUsd: { ...ws.spentUsd, delivery: ws.spentUsd.delivery + action.costUsd },
+      }
+    case 'confirmGeneration': {
+      const same = ws.generations.filter((g) => JSON.stringify(g.target) === JSON.stringify(action.target))
+      const version = same.reduce((n, g) => Math.max(n, g.version), 0) + 1
+      const at = now()
+      const aigc = ws.agents.find((a) => a.template === 'aigc') ?? director(ws)
+      const scene = action.target.kind === 'scene' ? ws.scenes.find((s) => s.id === (action.target as { sceneId: string }).sceneId)?.title : null
+      const task: Task = { id: newId('t'), source: 'delegation', assignedBy: 'user', agentId: aigc.id, content: scene ? ws.text('generation.taskScene', { scene, version }) : ws.text('generation.taskMusic', { version }), status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+      return {
+        ...ws,
+        generations: [...ws.generations, { id: newId('gen'), target: action.target, version, status: 'generating', mode: action.mode, costUsd: action.costUsd, videoUrl: null }],
+        tasks: [...ws.tasks, task],
+        spentUsd: { ...ws.spentUsd, [action.mode === 'trial' ? 'trial' : 'delivery']: ws.spentUsd[action.mode === 'trial' ? 'trial' : 'delivery'] + action.costUsd },
+        ui: { ...ws.ui, look: action.target.kind === 'scene' ? 'final' : ws.ui.look },
+      }
+    }
   }
 }

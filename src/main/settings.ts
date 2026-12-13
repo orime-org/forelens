@@ -5,7 +5,7 @@ import { writeJsonAtomic } from './project-store.js'
 
 export { SettingsSchema, type Settings }
 
-const DEFAULTS: Settings = { language: null, theme: 'system', lastProject: null }
+const DEFAULTS: Settings = { language: null, theme: 'system', lastProject: null, setupDone: false, worker: null }
 
 // App preferences are not creative work: a damaged file falls back to defaults.
 export function loadSettings(dir: string): Settings {

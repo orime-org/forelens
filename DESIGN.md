@@ -33,6 +33,10 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **shadow**: the colour of the shadow under floating menus and panels.
 - **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
 - **viewport**: the 3D viewport background, black in both themes.
+- **avatar-***: the seven colours an agent's avatar can take; the letter on it uses `on-track`, so it reads the same in both themes.
+- **paper / on-paper**: the script page, a light sheet in both themes like a printed screenplay.
+- **message-user**: the background of the user's own messages in an agent's chat.
+- **count / on-count**: the small filled badge with a number (tasks left, unread notes); `count` is the annotation colour's fill.
 
 ```yaml
 colors:
@@ -50,6 +54,17 @@ colors:
   track-sound: "#4fb3bf"
   track-music: "#8fc06c"
   track-light: "#e8cf7a"
+  avatar-blue: "#5b8def"
+  avatar-green: "#4fbf8a"
+  avatar-orange: "#f0a35b"
+  avatar-pink: "#e0729b"
+  avatar-purple: "#9b8cf5"
+  avatar-teal: "#4fb3bf"
+  avatar-yellow: "#d6b64c"
+  paper: "#fbfaf7"
+  on-paper: "#222222"
+  count: "#f0a35b"
+  on-count: "#111111"
   on-primary: "#ffffff"
   light:
     surface: "#f4f5f7"
@@ -66,6 +81,7 @@ colors:
     success: "#1f7a52"
     error: "#c4321f"
     shadow: "#0000001f"
+    message-user: "#dde7fb"
   dark:
     surface: "#111317"
     surface-panel: "#181b21"
@@ -81,6 +97,7 @@ colors:
     success: "#4fbf8a"
     error: "#ff8f73"
     shadow: "#00000066"
+    message-user: "#24324d"
 ```
 
 ## Typography
@@ -142,7 +159,22 @@ spacing:
   shadow-blur: 24px
   timeline-row: 22px
   track-name-column: 150px
+  topbar-height: 44px
+  rail-width: 64px
+  agent-panel-width: 340px
+  scene-strip-height: 64px
+  drawer-width: 380px
+  script-column: 260px
+  annotation-box-width: 280px
+  dialog-width: 560px
+  script-dialog-width: 760px
+  picture-dialog-width: 960px
+  avatar: 42px
+  avatar-small: 34px
+  pin: 22px
 ```
+
+The project page is three columns under a `topbar-height` bar: the agent avatar rail (`rail-width`), the selected agent's panel (`agent-panel-width`) and the main area. The main area stacks the scene strip (`scene-strip-height`), the view bar, the viewport area and the timeline. Drawers (asset library, generation inspector) slide in from the right at `drawer-width` over the main area. The whole-film view puts the script (`script-column`) left of the storyboard map.
 
 ## Elevation & Depth
 
@@ -247,6 +279,29 @@ components:
     textColor: "{colors.on-track}"
     rounded: "{rounded.sm}"
     typography: "{typography.caption}"
+  avatar:
+    rounded: "{rounded.lg}"
+    textColor: "{colors.on-track}"
+    typography: "{typography.body-strong}"
+    size: "{spacing.avatar}"
+  count-badge:
+    backgroundColor: "{colors.count}"
+    textColor: "{colors.on-count}"
+    rounded: "{rounded.lg}"
+    typography: "{typography.caption}"
+  message-user:
+    backgroundColor: "{colors.dark.message-user}"
+    textColor: "{colors.dark.on-surface}"
+    rounded: "{rounded.lg}"
+    typography: "{typography.body}"
+  script-page:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.on-paper}"
+    typography: "{typography.body}"
+  annotation-pin:
+    backgroundColor: "{colors.dark.annotation}"
+    textColor: "{colors.on-count}"
+    size: "{spacing.pin}"
 ```
 
 The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. Status messages sit in the top bar between the views and the actions on one line, in `success` or `error`, cut with an ellipsis and complete on hover. Menu items are borderless rows aligned left. Clip labels on the timeline end in an ellipsis and show in full on hover. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`.

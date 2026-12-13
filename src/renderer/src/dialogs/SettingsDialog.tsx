@@ -1,0 +1,99 @@
+import { useState, type JSX } from 'react'
+import { THIRD_PARTY } from '../../../shared/third-party.js'
+import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js'
+import type { AppSettings } from '../bridge.js'
+import { Dialog } from './Dialog.js'
+
+interface Props {
+  t: Translate
+  locale: Locale
+  settings: AppSettings
+  // The first time the app opens: "Before you start", with a way to look at the sample first.
+  firstRun: boolean
+  onChange(next: AppSettings): void
+  onClose(): void
+  onFinish(next: AppSettings, openSample: boolean): void
+}
+
+const WORKERS = ['claude', 'chatgpt', 'apiKey'] as const
+
+export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClose, onFinish }: Props): JSX.Element {
+  const [worker, setWorker] = useState(settings.worker)
+  // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
+  const [gatewayKey, setGatewayKey] = useState('')
+  const next = { ...settings, worker }
+  const footer = firstRun ? (
+    <>
+      <button data-testid="setup-sample" onClick={() => onFinish(next, true)}>
+        {t('setup.sample')}
+      </button>
+      <button className="primary" data-testid="setup-start" onClick={() => onFinish(next, false)}>
+        {t('setup.start')}
+      </button>
+    </>
+  ) : (
+    <>
+      <button onClick={onClose}>{t('dialog.cancel')}</button>
+      <button
+        className="primary"
+        data-testid="settings-save"
+        onClick={() => {
+          onChange(next)
+          onClose()
+        }}
+      >
+        {t('dialog.save')}
+      </button>
+    </>
+  )
+  return (
+    <Dialog title={firstRun ? t('setup.title') : t('settings.title')} testId="settings-panel" className="settings-dialog" onClose={firstRun ? undefined : onClose} footer={footer}>
+      <section className="field">
+        <h3>{t('setup.worker')}</h3>
+        <div className="choice-cards">
+          {WORKERS.map((w) => (
+            <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} onClick={() => setWorker(w)}>
+              <b>{t(`setup.worker.${w}`)}</b>
+              <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <label className="field">
+        <h3>{t('setup.gatewayKey')}</h3>
+        <input data-testid="gateway-key" type="password" value={gatewayKey} onChange={(e) => setGatewayKey(e.target.value)} />
+        <span className="hint">{t('setup.gatewayKey.hint')}</span>
+      </label>
+      <label className="field">
+        <h3>{t('settings.language')}</h3>
+        <select data-testid="language-select" value={settings.language ?? locale} onChange={(e) => onChange({ ...next, language: e.target.value as Locale })}>
+          {LOCALES.map((l) => (
+            <option key={l} value={l}>
+              {LANGUAGE_NAMES[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <h3>{t('settings.appearance')}</h3>
+        <select data-testid="theme-select" value={settings.theme} onChange={(e) => onChange({ ...next, theme: e.target.value as AppSettings['theme'] })}>
+          <option value="system">{t('theme.system')}</option>
+          <option value="light">{t('theme.light')}</option>
+          <option value="dark">{t('theme.dark')}</option>
+        </select>
+      </label>
+      <section className="about">
+        <h3>{t('settings.about')}</h3>
+        <p>{t('about.credits', { author: 'Sam Wasserman', site: 'wassermanproductions.com' })}</p>
+        <h4>{t('about.thirdParty')}</h4>
+        <ul className="third-party" data-testid="third-party">
+          {THIRD_PARTY.map((p) => (
+            <li key={p.name}>
+              {p.name} · {p.license}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Dialog>
+  )
+}

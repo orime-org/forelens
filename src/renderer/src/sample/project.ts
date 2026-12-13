@@ -4,12 +4,16 @@ import { receivingSample, visitorSample, VISITOR_SECOND_CUT } from '../../../sha
 import { AVATAR_COLORS, type Agent, type Asset, type ChatMessage, type Generation, type Notification, type OutputSection, type Page, type Task, type WorkspaceRecords } from '../../../shared/workspace/records.js'
 import { makeWorkspace, type Text, type Workspace } from '../app/workspace.js'
 import { samplePageHtml } from './pages.js'
+import { sampleMediaUrl } from './media.js'
 
 // The sample film "The Letter": every screen of the interface and every state it can show, filled with sample data
 // (design section 6.2). Words come from locales/sample/<code>.json through `text`, so the sample follows the
 // interface language. Replaced piece by piece as real records are wired up.
 
 export const SAMPLE_PROJECT_ID = 'sample-letter'
+
+// Sample estimates the inspector shows until the gateway's published price rules are read (#15).
+export const SAMPLE_ESTIMATES = { videoPerSecondUsd: 0.15, imageUsd: 0.04, musicUsd: 0.1, trialShare: 0.2 }
 const SET_ID = 'living-room'
 const AT = '2026-12-13T09:00:00.000Z'
 
@@ -40,7 +44,8 @@ const AGENTS: AgentSeed[] = [
 function agents(text: Text, names: Record<string, string>): Agent[] {
   return AGENTS.map(([id, template, color, addedBy, bound]) => ({
     id,
-    name: bound ? (names[bound] ?? text(`sample.agent.${id}`)) : text(`template.${template}`),
+    // A camera agent is named after its camera, as the stage labels it.
+    name: template === 'camera' ? id : bound ? names[bound]! : text(`template.${template}`),
     avatar: { kind: 'color', value: color },
     template,
     description: text(`templateDescription.${template}`),
@@ -52,7 +57,7 @@ function agents(text: Text, names: Record<string, string>): Agent[] {
 
 // One task in each status the task list can show (section 8.2 Task).
 function tasks(text: Text): Task[] {
-  const t = (id: string, agentId: string, fields: Partial<Task> & Pick<Task, 'status' | 'source'>): Task => ({
+  const task = (id: string, agentId: string, fields: Partial<Task> & Pick<Task, 'status' | 'source'>): Task => ({
     id,
     agentId,
     assignedBy: 'user',
@@ -65,20 +70,20 @@ function tasks(text: Text): Task[] {
     ...fields,
   })
   return [
-    t('k3', 'editor', { status: 'in_progress', source: 'annotation', annotationId: 'p3', progress: { step: 1, steps: 3 } }),
-    t('k4', 'aigc', { status: 'in_progress', source: 'delegation', assignedBy: 'director', progress: { step: 2, steps: 4 }, result: text('sample.task.k4.rejected') }),
-    t('k2', 'art', { status: 'queued', source: 'annotation', annotationId: 'p2' }),
-    t('k9', 'lighting', { status: 'awaiting_user', source: 'message', result: text('sample.task.k9.suggestion') }),
-    t('k7', 'tech', { status: 'verifying', source: 'delegation', assignedBy: 'director', result: text('sample.task.k7.result') }),
-    t('k10', 'director', { status: 'delegated', source: 'message', delegatedTo: 'lin' }),
-    t('k11', 'lin', { status: 'queued', source: 'delegation', assignedBy: 'director', parentTaskId: 'k10' }),
-    t('k8', 'art', { status: 'done', source: 'message', result: text('sample.task.k8.result'), seen: false, undoable: true }),
-    t('k6', 'cam-a', { status: 'done', source: 'delegation', assignedBy: 'editor', result: text('sample.task.k6.result'), undoable: true }),
-    t('k1', 'lin', { status: 'done', source: 'annotation', annotationId: 'p1', result: text('sample.task.k1.result'), undoable: true }),
-    t('k12', 'writer', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
-    t('k13', 'aigc', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
-    t('k14', 'music', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
-    t('k15', 'room', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
+    task('k3', 'editor', { status: 'in_progress', source: 'annotation', annotationId: 'p3', progress: { step: 1, steps: 3 } }),
+    task('k4', 'aigc', { status: 'in_progress', source: 'delegation', assignedBy: 'director', progress: { step: 2, steps: 4 }, result: text('sample.task.k4.rejected') }),
+    task('k2', 'art', { status: 'queued', source: 'annotation', annotationId: 'p2' }),
+    task('k9', 'lighting', { status: 'awaiting_user', source: 'message', result: text('sample.task.k9.suggestion') }),
+    task('k7', 'tech', { status: 'verifying', source: 'delegation', assignedBy: 'director', result: text('sample.task.k7.result') }),
+    task('k10', 'director', { status: 'delegated', source: 'message', delegatedTo: 'lin' }),
+    task('k11', 'lin', { status: 'queued', source: 'delegation', assignedBy: 'director', parentTaskId: 'k10' }),
+    task('k8', 'art', { status: 'done', source: 'message', result: text('sample.task.k8.result'), seen: false, undoable: true }),
+    task('k6', 'cam-a', { status: 'done', source: 'delegation', assignedBy: 'editor', result: text('sample.task.k6.result'), undoable: true }),
+    task('k1', 'lin', { status: 'done', source: 'annotation', annotationId: 'p1', result: text('sample.task.k1.result'), undoable: true }),
+    task('k12', 'writer', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
+    task('k13', 'aigc', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
+    task('k14', 'music', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
+    task('k15', 'room', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
   ]
 }
 
@@ -104,7 +109,7 @@ function assets(text: Text): Asset[] {
     kind,
     owner,
     label: text(`sample.asset.${id}`),
-    url: `./sample/${id}.png`,
+    url: sampleMediaUrl(`${id}.png`),
     media: 'image',
     source: 'generated',
     step: 'ready',
@@ -113,13 +118,13 @@ function assets(text: Text): Asset[] {
   })
   return [
     a('ref-lin', 'reference', 'lin', { source: 'user', usage: 'reference', forAgentId: 'lin' }),
-    a('ref-mei', 'reference', 'mei', { url: null, source: 'needed', step: 'generating' }),
-    a('ref-tao', 'reference', 'tao', { url: null, source: 'needed', step: 'awaiting_confirm' }),
+    a('ref-mei', 'reference', 'mei', { url: null, source: 'needed', step: 'generating', prompt: text('sample.output.aigc.imageMei') }),
+    a('ref-tao', 'reference', 'tao', { url: null, source: 'needed', step: 'awaiting_confirm', prompt: text('sample.output.aigc.imageTao') }),
     a('ref-letter', 'reference', 'letter', { step: 'verifying' }),
     a('room-1', 'location', SET_ID),
     a('room-2', 'location', SET_ID, { trial: true }),
     a('light-lamp', 'lighting', SET_ID, { source: 'user', usage: 'reference' }),
-    a('sfx-steps', 'sound', 'sound', { url: './sample/steps.wav', media: 'audio', source: 'user', usage: 'direct' }),
+    a('sfx-steps', 'sound', 'sound', { url: sampleMediaUrl('steps.wav'), media: 'audio', source: 'user', usage: 'direct' }),
     a('upload-coat', 'upload', 'lin', { source: 'user', usage: 'reference', forAgentId: 'art' }),
   ]
 }
@@ -132,7 +137,7 @@ function generations(): Generation[] {
     status,
     mode: 'delivery',
     costUsd: 1.5,
-    videoUrl: status === 'generating' ? null : `./sample/${sceneId}-v${version}.mp4`,
+    videoUrl: status === 'generating' ? null : sampleMediaUrl(`${sceneId}-v${version}.mp4`),
     ...fields,
   })
   return [
@@ -187,7 +192,7 @@ function script(text: Text): WorkspaceRecords['script'] {
   return {
     sections: [
       scene('receiving', [{ type: 'action', text: text('sample.script.receiving.action') }]),
-      scene('reading', [{ type: 'action', text: text('sample.script.reading.action') }, { type: 'character', text: text('sample.agent.lin') }, { type: 'dialogue', text: text('sample.script.reading.line') }]),
+      scene('reading', [{ type: 'action', text: text('sample.script.reading.action') }, { type: 'character', text: text('sample.entity.lin') }, { type: 'dialogue', text: text('sample.script.reading.line') }]),
       scene('visitor', [{ type: 'action', text: text('sample.script.visitor.action') }]),
     ],
   }
@@ -204,22 +209,23 @@ export function sampleWorkspace(text: Text): Workspace {
     const { file, prefabs } = fromSample(sample)
     const id = sample.scene.id
     const editVersions = id === 'visitor' ? [...file.editVersions, VISITOR_SECOND_CUT] : file.editVersions
+    const entities = Object.fromEntries(Object.entries(file.entities).map(([eid, e]) => [eid, { ...e, name: text(`sample.entity.${eid}`) }]))
     return {
       id,
       title: text(`sample.scene.${id}.title`),
       summary: text(`sample.scene.${id}.summary`),
       music: text(`sample.scene.${id}.music`),
       setId: SET_ID,
-      files: { scene: { ...file, editVersions }, prefabs },
+      files: { scene: { ...file, entities, editVersions }, prefabs },
       lightCues: [
         { id: `${id}-l1`, sceneId: id, startFrame: 0, endFrame: Math.floor(sample.scene.lengthFrames / 2), description: text('sample.light.lamp') },
         { id: `${id}-l2`, sceneId: id, startFrame: Math.floor(sample.scene.lengthFrames / 2), endFrame: sample.scene.lengthFrames, description: text('sample.light.doorway') },
       ],
     }
   })
-  const names = { ...readingSample().names, [SET_ID]: text('sample.agent.room') }
+  const names = { ...Object.fromEntries(Object.keys(readingSample().names).map((id) => [id, text(`sample.entity.${id}`)])), [SET_ID]: text('sample.agent.room') }
   const records: WorkspaceRecords = {
-    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, settings: { directGeneration: false, trialAllowanceUsd: 2 }, style: text('sample.style') },
+    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, settings: { directGeneration: false, trialAllowanceUsd: 2 }, style: text('sample.style'), format: { fps: 24, width: 1920, height: 1080 } },
     scenes,
     agents: agents(text, names),
     tasks: tasks(text),

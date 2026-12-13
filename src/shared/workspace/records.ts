@@ -105,6 +105,8 @@ export const AssetSchema = z.object({
   trial: z.boolean(),
   usage: z.enum(['direct', 'reference']).optional(),
   forAgentId: Id.optional(),
+  // The prompt a generated or still-needed asset is made from.
+  prompt: z.string().optional(),
 })
 export type Asset = z.infer<typeof AssetSchema>
 
@@ -185,6 +187,7 @@ export const WorkspaceSchema = z.object({
     root: z.string().nullable(),
     settings: ProjectSettingsSchema,
     style: z.string(),
+    format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive() }),
   }),
   scenes: z.array(WorkspaceSceneSchema),
   agents: z.array(AgentSchema),

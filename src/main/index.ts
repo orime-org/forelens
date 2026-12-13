@@ -1,14 +1,13 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
+import { existsSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
-import { readingSample } from '../shared/samples/reading.js'
-import type { ProjectProblem } from '../shared/project-problem.js'
+import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { setAppMenu } from './menu.js'
-import { NewerProjectError, writeFileAtomic } from './project-store.js'
-import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
+import { writeFileAtomic } from './project-store.js'
+import { ProjectHost, SCENE_ID } from './project-host.js'
 import { loadSettings, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
 function createWindow(): void {
@@ -28,43 +27,8 @@ function createWindow(): void {
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
 
-// The scene every project holds until projects can contain more than the starting scene.
-const SCENE_ID = 'reading'
-
-interface OpenProject {
-  root: string
-  project: SceneProject | null
-  // Why the project could not be opened; shown in the window instead of the scene.
-  problem: ProjectProblem | null
-}
-
 // Files the operating system writes into folders the user browses; a folder holding only these is empty to the user.
 const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
-
-// Opening succeeds only when the scene reads back. Seeds a new film (starting from the reading scene) only when asked:
-// a remembered folder that lost its project is reported.
-function openAt(root: string, seed: boolean): OpenProject {
-  const exists = existsSync(join(root, 'project.json'))
-  if (!exists && !seed) return { root, project: null, problem: { code: 'moved', path: root } }
-  const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-  if (!exists) {
-    try {
-      seedProject(root, readingSample())
-    } catch (error) {
-      return { root, project: null, problem: { code: 'notCreated', path: root, detail: reason(error) } }
-    }
-  }
-  let project: SceneProject | null = null
-  try {
-    project = openSceneProject(root)
-    project.bundle(SCENE_ID)
-    return { root, project, problem: null }
-  } catch (error) {
-    project?.close()
-    if (error instanceof NewerProjectError) return { root, project: null, problem: { code: 'newerVersion', path: root } }
-    return { root, project: null, problem: { code: 'unreadable', path: root, detail: reason(error) } }
-  }
-}
 
 void app.whenReady().then(() => {
   const dir = app.getPath('userData')
@@ -80,55 +44,53 @@ void app.whenReady().then(() => {
     return saved
   })
 
-  const remembered = loadSettings(dir).lastProject
-  let current = remembered ? openAt(remembered, false) : openAt(join(dir, 'projects', 'reading'), true)
-  const project = (): SceneProject => {
-    if (!current.project) throw new Error(`no project is open: ${current.problem?.code}`)
-    return current.project
-  }
-  // The open project stays open until the next one has read back and is remembered; the window then reloads into it.
-  const switchTo = (root: string, seed: boolean, sender: Electron.WebContents): ProjectProblem | null => {
-    const next = openAt(root, seed)
-    if (!next.project) return next.problem
-    try {
-      saveSettings(dir, { ...loadSettings(dir), lastProject: root })
-    } catch (error) {
-      next.project.close()
-      throw error
-    }
-    current.project?.close()
-    current = next
-    sender.reload()
-    return null
-  }
+  const host = new ProjectHost(dir)
+  host.start()
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>): Promise<string | null> => {
     const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties })
     return picked.canceled ? null : (picked.filePaths[0] ?? null)
   }
-  app.on('will-quit', () => current.project?.close())
-  ipcMain.handle('project:problem', (): ProjectProblem | null => current.problem)
-  ipcMain.handle('project:scene', (): SceneBundle => project().bundle(SCENE_ID))
-  ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => project().audio(z.string().parse(file)))
-  ipcMain.handle('project:new', async (event): Promise<ProjectProblem | null> => {
+  const opened = (problem: ProjectProblem | null): ProjectOpenResult => (problem ? { problem } : { root: host.state().root! })
+  app.on('will-quit', () => host.dispose())
+  ipcMain.handle('project:state', () => host.state())
+  ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
+  ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
+  ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
     const root = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'])
     if (!root) return null
-    if (existsSync(join(root, 'project.json'))) return { code: 'alreadyProject', path: root }
-    if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { code: 'notEmpty', path: root }
-    return switchTo(root, true, event.sender)
+    if (existsSync(join(root, 'project.json'))) return { problem: { code: 'alreadyProject', path: root } }
+    if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
+    return opened(host.open(root, true))
   })
-  ipcMain.handle('project:open', async (event): Promise<ProjectProblem | null> => {
+  ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
     const root = await pickFolder(event.sender, ['openDirectory'])
     if (!root) return null
-    if (!existsSync(join(root, 'project.json'))) return { code: 'notProject', path: root }
-    return switchTo(root, false, event.sender)
+    if (!existsSync(join(root, 'project.json'))) return { problem: { code: 'notProject', path: root } }
+    return opened(host.open(root))
   })
-  ipcMain.handle('export:save', (_event, rawTarget: unknown, bytes: unknown): string => {
+  ipcMain.handle('project:close', () => host.close())
+  // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
+  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
-    const exportsDir = join(current.root, 'exports')
-    mkdirSync(exportsDir, { recursive: true })
-    const file = join(exportsDir, exportFileName(SCENE_ID, ExportTargetSchema.parse(rawTarget), new Date()))
-    writeFileAtomic(file, bytes)
-    return file
+    if (typeof root === 'string') return host.saveExport(root, target, bytes)
+    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, { defaultPath: exportFileName(SCENE_ID, ExportTargetSchema.parse(target), new Date()) })
+    if (picked.canceled || !picked.filePath) return null
+    writeFileAtomic(picked.filePath, bytes)
+    return picked.filePath
+  })
+  // Shown by the system only while the window is not in front; a click brings it back and opens what it points at.
+  ipcMain.handle('app:notify', (event, raw: unknown) => {
+    const { id, title, body } = z.object({ id: z.string(), title: z.string(), body: z.string() }).parse(raw)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isFocused() || !Notification.isSupported()) return false
+    const note = new Notification({ title, body })
+    note.on('click', () => {
+      win.show()
+      win.focus()
+      event.sender.send('notification:open', id)
+    })
+    note.show()
+    return true
   })
   createWindow()
 })
