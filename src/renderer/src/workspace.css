@@ -789,7 +789,7 @@ button.danger {
 .notice {
   position: absolute;
   z-index: 6;
-  top: calc(var(--spacing-scene-strip-height) + var(--spacing-md));
+  top: var(--spacing-md);
   right: var(--spacing-lg);
   max-width: calc(var(--spacing-agent-panel-width) + var(--spacing-avatar) * 1.5);
   display: flex;
@@ -893,7 +893,6 @@ button.annotating-on {
   place-items: center;
   font: var(--font-caption);
   color: var(--color-on-count);
-  background: var(--color-annotation);
 }
 .pin.done {
   opacity: 0.55;
@@ -915,13 +914,12 @@ button.annotating-on {
   border-radius: var(--rounded-md);
   background: transparent;
   overflow: hidden;
-  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
 }
 .pip:hover:not(:disabled) {
   background: transparent;
 }
 .pip-final {
-  border-color: var(--color-primary);
+  border-color: var(--color-on-viewport);
 }
 .pip video {
   width: 100%;
@@ -1380,4 +1378,11 @@ button.annotating-on {
 }
 .picture-say input {
   flex: 1;
+}
+
+.vbar {
+  flex-wrap: wrap;
+}
+.vbar button {
+  white-space: nowrap;
 }

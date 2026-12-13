@@ -299,12 +299,11 @@ components:
     textColor: "{colors.on-paper}"
     typography: "{typography.body}"
   annotation-pin:
-    backgroundColor: "{colors.dark.annotation}"
     textColor: "{colors.on-count}"
     size: "{spacing.pin}"
 ```
 
-The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. Status messages sit in the top bar between the views and the actions on one line, in `success` or `error`, cut with an ellipsis and complete on hover. Menu items are borderless rows aligned left. Clip labels on the timeline end in an ellipsis and show in full on hover. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`.
+The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. Status messages sit in the top bar between the views and the actions on one line, in `success` or `error`, cut with an ellipsis and complete on hover. Menu items are borderless rows aligned left. Clip labels on the timeline end in an ellipsis and show in full on hover. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`. An annotation pin is filled with the avatar colour of the agent the note went to; avatar colours are the same in both themes, so pins over the viewport never change with the theme.
 
 Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group. Two borders carry state: the live camera thumbnail is framed in `on-air-viewport`, a selected thumbnail in `primary`; timeline rows are divided by `border-subtle`.
 
