@@ -5,6 +5,7 @@ import {
   type Attachment,
   type Notification,
   type Generation,
+  type Page,
   type ProjectSettings,
   type Task,
   type WorkspaceRecords,
@@ -184,6 +185,21 @@ export function annotationTarget(ws: Workspace, on: { kind: AnnotationOn['kind']
 }
 
 // The avatar rail: the crew first, then the location, actor, prop and camera agents of the current scene.
+// The page a task produced, if it produced one.
+export function resultPage(ws: Workspace, task: Task): Page | null {
+  return ws.pages.find((p) => p.taskId === task.id) ?? null
+}
+
+// What an agent is bound to, as the user calls it: an entity by its name, a set by the location agent that keeps it.
+export function boundName(ws: Workspace, id: string): string {
+  for (const s of ws.scenes) {
+    const entity = s.files?.scene.entities[id]
+    if (entity) return entity.name
+  }
+  if (ws.scenes.some((s) => s.setId === id)) return ws.agents.find((a) => a.template === 'location' && a.boundEntityId === id)?.name ?? id
+  return id
+}
+
 export function railOf(ws: Workspace): Agent[] {
   const crew = ws.agents.filter((a) => a.boundEntityId === undefined)
   const current = ws.scenes.find((s) => s.id === ws.ui.sceneId)

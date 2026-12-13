@@ -150,7 +150,13 @@ function generations(): Generation[] {
 }
 
 function pages(text: Text): Page[] {
-  return (['looks', 'bio', 'board'] as const).map((id) => ({ id, title: text(`sample.page.${id}.title`), agentId: id === 'board' ? 'editor' : 'art', html: samplePageHtml(id, text) }))
+  return (['looks', 'bio', 'board'] as const).map((id) => ({
+    id,
+    title: text(`sample.page.${id}.title`),
+    agentId: id === 'board' ? 'editor' : 'art',
+    ...(id === 'looks' ? { taskId: 'k8' } : {}),
+    html: samplePageHtml(id, text),
+  }))
 }
 
 function outputs(text: Text): Record<string, OutputSection[]> {

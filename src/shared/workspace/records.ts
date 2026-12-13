@@ -87,7 +87,8 @@ export type AnnotationOn = z.infer<typeof AnnotationOnSchema>
 export const AnnotationSchema = z.object({ id: Id, on: AnnotationOnSchema, text: z.string(), taskId: Id })
 export type Annotation = z.infer<typeof AnnotationSchema>
 
-export const PageSchema = z.object({ id: Id, title: z.string().min(1), agentId: Id, html: z.string() })
+// taskId: the task whose result the page is, so Take a look on that task opens it.
+export const PageSchema = z.object({ id: Id, title: z.string().min(1), agentId: Id, taskId: Id.optional(), html: z.string() })
 export type Page = z.infer<typeof PageSchema>
 
 // The assets table holds path, hash, size, duration and source; kind, owner, generation step and trial are added by a

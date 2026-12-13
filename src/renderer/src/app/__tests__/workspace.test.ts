@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
-import { newProjectWorkspace, workspaceReducer, annotationTarget, railOf, type Workspace } from '../workspace.js'
+import { newProjectWorkspace, workspaceReducer, annotationTarget, railOf, resultPage, boundName, type Workspace } from '../workspace.js'
 
 const text = (key: string): string => key
 const sample = (): Workspace => sampleWorkspace(text)
@@ -202,5 +202,25 @@ describe('confirming the missing reference sheets', () => {
     for (const id of waiting) expect(ws.assets.find((a) => a.id === id)!.step).toBe('generating')
     for (const a of others) expect(ws.assets.find((x) => x.id === a.id)!.step).toBe(a.step)
     expect(ws.spentUsd.delivery).toBeCloseTo(4.58)
+  })
+})
+
+describe('what Take a look opens and what a binding is called', () => {
+  it("opens the page a task produced, not the agent's latest page", () => {
+    const ws = sample()
+    const looks = ws.tasks.find((k) => k.id === 'k8')!
+    expect(ws.pages.filter((p) => p.agentId === looks.agentId).length).toBeGreaterThan(1)
+    expect(resultPage(ws, looks)?.id).toBe('looks')
+  })
+
+  it('has no page for a task that produced none', () => {
+    const ws = sample()
+    expect(resultPage(ws, ws.tasks.find((k) => k.id === 'k6')!)).toBeNull()
+  })
+
+  it('names a bound entity by its name and a bound set by its location agent', () => {
+    const ws = sample()
+    expect(boundName(ws, 'lin')).toBe('sample.entity.lin')
+    expect(boundName(ws, 'living-room')).toBe('sample.agent.room')
   })
 })

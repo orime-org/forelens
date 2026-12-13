@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
 import type { Locale, Translate } from '../i18n.js'
-import { annotationTarget, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { annotationTarget, resultPage, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
@@ -114,7 +114,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
 
   const openPage = (pageId: string): void => dispatch({ type: 'setUi', ui: { pageId, film: false } })
   const lookAtTask = (task: Task): void => {
-    const page = ws.pages.filter((p) => p.agentId === task.agentId).at(-1)
+    const page = resultPage(ws, task)
     if (task.annotationId) return openTaskSource(task)
     if (page) return openPage(page.id)
     dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'output' })
