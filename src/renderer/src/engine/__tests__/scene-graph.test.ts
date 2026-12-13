@@ -4,7 +4,7 @@ import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
 import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
-import { applyFrame, buildSceneGraph, type Shapes } from '../scene-graph.js'
+import { applyFrame, buildSceneGraph, entityColors, type Shapes } from '../scene-graph.js'
 
 const readingShapes: Shapes = {
   lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
@@ -36,8 +36,9 @@ describe('white-model scene graph', () => {
     expect(box.max.y - box.min.y).toBeCloseTo(1.65, 2)
   })
 
-  it('gives every entity its own colour', () => {
-    const g = buildSceneGraph(cosmeticsScene(), cosmeticsShapes)
+  it('gives every entity of the reading scene its own colour', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
     const colours = Object.values(g.nodes).map((n) => {
       let hex = -1
       n.traverse((o) => {
@@ -45,7 +46,13 @@ describe('white-model scene graph', () => {
       })
       return hex
     })
+    expect(colours).toHaveLength(8)
     expect(new Set(colours).size).toBe(colours.length)
+  })
+
+  it('keeps colours distinct past the fixed palette', () => {
+    const colours = entityColors(40)
+    expect(new Set(colours).size).toBe(40)
   })
 
   it('places each entity at its evaluated position and facing', () => {

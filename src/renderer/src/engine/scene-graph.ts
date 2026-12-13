@@ -15,14 +15,29 @@ export interface SceneGraph {
 // Fixed, well-separated colours so a prompt can name each entity by colour.
 const PALETTE = [0x1f77b4, 0xd62728, 0x2ca02c, 0xff7f0e, 0x9467bd, 0x17becf, 0xe377c2, 0xbcbd22, 0x8c564b, 0x7f7f7f, 0x00429d, 0xffd700]
 
+// The palette first, then hues a golden angle apart, skipping any colour already given, so no two entities share one.
+export function entityColors(count: number): number[] {
+  const colors = PALETTE.slice(0, count)
+  const used = new Set(colors)
+  for (let i = 0; colors.length < count; i++) {
+    const hex = new THREE.Color().setHSL(((i * 137.508) % 360) / 360, 0.6, 0.5).getHex()
+    if (!used.has(hex)) {
+      used.add(hex)
+      colors.push(hex)
+    }
+  }
+  return colors
+}
+
 export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds): SceneGraph {
   const root = new THREE.Group()
   if (room) root.add(roomMeshes(room))
   const nodes: Record<string, THREE.Group> = {}
+  const colors = entityColors(Object.keys(scene.entities).length)
   Object.entries(scene.entities).forEach(([id, entity], i) => {
     const shape = shapes[id]
     if (!shape) throw new Error(`no shape for entity ${id}`)
-    const material = new THREE.MeshStandardMaterial({ color: PALETTE[i % PALETTE.length]! })
+    const material = new THREE.MeshStandardMaterial({ color: colors[i]! })
     const node = new THREE.Group()
     node.name = id
     if (entity.kind === 'character' && shape.body !== 'box') node.add(...personMeshes(shape.size, material))
