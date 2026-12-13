@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
-import { launch, report } from './launch.js'
+import { AUDIBLE, launch, report } from './launch.js'
 import { openMeasurePage } from './measure-page.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
@@ -21,10 +21,11 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
     [fromFrames, PULSE_FRAMES] as const,
   )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[]; outputLatency: number; outputTimestamp: AudioTimestamp }
   const deviceAfter = await win.evaluate(defaultOutputLabel)
-  // macOS can move the output while sound plays (an AirPod out of the ear); the reported latency then belongs to neither
-  // device, so it is left out. The schedule errors do not depend on the output.
   const { outputLatency, outputTimestamp, ...schedule } = result
-  report('s3-live.json', deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp, ...schedule } : { outputChanged: { from: deviceBefore, to: deviceAfter }, ...schedule })
+  // The reported output latency is a reference for the device that played (design 6.6): only the audible run keeps it,
+  // and a run where the system moved the output mid-way keeps neither device's figure. Schedule errors do not depend on it.
+  if (AUDIBLE) report('s3-live-latency.json', deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp } : { outputChanged: { from: deviceBefore, to: deviceAfter } })
+  report('s3-live.json', schedule)
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
   // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
@@ -32,7 +33,7 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
   expect(result.trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
   await app.close()
-  expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
+  if (AUDIBLE) expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
 })
 
 test('S3: after a scrub in the app, the frame where a clip starts reaches the screen within one frame of its sound', async () => {
