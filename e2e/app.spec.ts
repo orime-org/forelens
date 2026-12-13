@@ -154,3 +154,43 @@ test('the white-model video cuts where the final edit version cuts', async () =>
   await app.close()
 })
 
+
+test('scrolling the camera list keeps every picture inside its frame', async () => {
+  const { app, win } = await launch()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1024, 700))
+  const list = win.locator('.thumbs')
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(80)
+  const thumb = win.getByTestId('thumb-cam-c')
+  // The pointer stays off the list, so no frame shows its hover background.
+  await win.mouse.move(700, 300)
+  await win.waitForTimeout(500)
+  const before = (await thumb.screenshot()).toString('base64')
+  await list.evaluate((el) => {
+    el.scrollTop = 80
+  })
+  await win.waitForTimeout(500)
+  const after = (await thumb.screenshot()).toString('base64')
+  // Share of pixels that changed, leaving out the right edge where the scroll bar appears.
+  const changed = await win.evaluate(async ([a, b]) => {
+    const pixels = async (png: string): Promise<ImageData> => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (ch) => ch.charCodeAt(0))], { type: 'image/png' }))
+      const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+      c.drawImage(bitmap, 0, 0)
+      return c.getImageData(0, 0, bitmap.width, bitmap.height)
+    }
+    const [x, y] = [await pixels(a), await pixels(b)]
+    const edge = Math.round(x.width * 0.9)
+    let differ = 0
+    let total = 0
+    for (let row = 0; row < x.height; row++) {
+      for (let col = 0; col < edge; col++) {
+        const i = (row * x.width + col) * 4
+        total++
+        if (Math.max(...[0, 1, 2].map((k) => Math.abs(x.data[i + k]! - y.data[i + k]!))) > 16) differ++
+      }
+    }
+    return differ / total
+  }, [before, after] as const)
+  expect(changed).toBeLessThan(0.01)
+  await app.close()
+})

@@ -81,7 +81,8 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
   return (
     <div className="vbody" ref={host}>
       <canvas ref={canvas} className="stage-canvas" />
-      <div className="thumbs">
+      {/* The pictures are painted at each frame's on-screen position, so a scroll repaints them. */}
+      <div className="thumbs" onScroll={() => latestDraw.current()}>
         {sample.cameras.map((c) => (
           <button
             key={c.id}
