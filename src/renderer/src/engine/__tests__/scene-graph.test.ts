@@ -238,5 +238,51 @@ describe('white-model room', () => {
     expect(angle).toBeCloseTo(15, 3)
     expect(Math.abs(axis.y)).toBeCloseTo(1, 3)
   })
+
+  it('turns a node so that yaw 0 faces +Z and yaw 90 faces +X', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    const facing = (yawDeg: number): THREE.Vector3 => {
+      applyFrame(g, { ...evaluateFrame(sample.scene, 0), tao: { ...evaluateFrame(sample.scene, 0).tao!, yawDeg } })
+      g.root.updateMatrixWorld(true)
+      return new THREE.Vector3(0, 0, 1).applyQuaternion(g.nodes.tao!.getWorldQuaternion(new THREE.Quaternion()))
+    }
+    expect(facing(0).z).toBeCloseTo(1, 6)
+    expect(facing(90).x).toBeCloseTo(1, 6)
+  })
+
+  it('puts every person\'s right hand on the right of the way they face', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    applyFrame(g, evaluateFrame(sample.scene, 0))
+    g.root.updateMatrixWorld(true)
+    for (const id of ['lin', 'mei', 'tao']) {
+      const node = g.nodes[id]!
+      const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion()))
+      const right = forward.clone().cross(new THREE.Vector3(0, 1, 0))
+      const hand = node.getObjectByName('point:hand_r')!.getWorldPosition(new THREE.Vector3()).sub(node.getWorldPosition(new THREE.Vector3()))
+      expect(hand.dot(right), id).toBeGreaterThan(0.2)
+    }
+  })
+
+  it('swings the reading scene\'s door into the room about a hinge that stays at the door frame', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes, sample.room)
+    const opening = sample.room.openings.find((o) => o.wall === 'minZ')!
+    for (let frame = 54; frame <= 72; frame++) {
+      applyFrame(g, evaluateFrame(sample.scene, frame))
+      g.root.updateMatrixWorld(true)
+      const door = g.nodes.door!
+      const hinge = door.getObjectByName('point:hinge')!.getWorldPosition(new THREE.Vector3())
+      const freeEdge = door.localToWorld(new THREE.Vector3(0.45, 0, 0))
+      expect(hinge.x, `hinge x at ${frame}`).toBeCloseTo(opening.from, 1)
+      expect(Math.abs(hinge.z - sample.room.min[2]), `hinge z at ${frame}`).toBeLessThan(0.03)
+      expect(freeEdge.z, `free edge at ${frame}`).toBeGreaterThanOrEqual(sample.room.min[2] - 1e-6)
+    }
+    applyFrame(g, evaluateFrame(sample.scene, 72))
+    g.root.updateMatrixWorld(true)
+    // Fully open, the door lies along the side of the doorway, inside the room.
+    expect(g.nodes.door!.localToWorld(new THREE.Vector3(0.45, 0, 0)).z).toBeCloseTo(sample.room.min[2] + 0.9, 2)
+  })
 })
 

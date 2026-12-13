@@ -52,8 +52,9 @@ export function readingSample(): Sample {
     { op: 'move', entityId: 'lin', keys: [{ frame: 84, position: [1, 0, 0.75], yawDeg: 180 }, { frame: 96, position: [1, 0, 0.75], yawDeg: 195 }] },
     { op: 'set_state', entityId: 'letter', frame: 120, state: 'open' },
     { op: 'play_clip', entityId: 'lin', clip: 'read', startFrame: 120, frames: 120 },
-    // The door swings 90 degrees into the room about its hinge at the left edge of the doorway.
-    { op: 'move', entityId: 'door', keys: [{ frame: 54, position: [-1.5, 0, -1.2], yawDeg: 0 }, { frame: 60, position: [-1.925, 0, -0.75], yawDeg: 90 }] },
+    // The door swings 90 degrees into the room about its hinge at the left edge of the doorway: one key a frame on
+    // the arc around the hinge, so the straight-line interpolation between keys keeps the hinge in the frame.
+    { op: 'move', entityId: 'door', keys: [{ frame: 54, position: [-1.5, 0, -1.2], yawDeg: 0 }, { frame: 55, position: [-1.5153, 0, -1.0835], yawDeg: -15 }, { frame: 56, position: [-1.5603, 0, -0.975], yawDeg: -30 }, { frame: 57, position: [-1.6318, 0, -0.8818], yawDeg: -45 }, { frame: 58, position: [-1.725, 0, -0.8103], yawDeg: -60 }, { frame: 59, position: [-1.8335, 0, -0.7653], yawDeg: -75 }, { frame: 60, position: [-1.95, 0, -0.75], yawDeg: -90 }] },
     { op: 'set_state', entityId: 'door', frame: 60, state: 'open' },
     { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 72, position: [-1.5, 0, -0.9], yawDeg: 0 }, { frame: 108, position: [0.2, 0, -0.6], yawDeg: 60 }, { frame: 120, position: [0.2, 0, -0.6], yawDeg: 30 }] },
     { op: 'play_clip', entityId: 'mei', clip: 'walk', startFrame: 60, frames: 48, loop: true },
@@ -61,7 +62,8 @@ export function readingSample(): Sample {
     { op: 'move', entityId: 'tao', keys: [{ frame: 0, position: [3, 0, 2], yawDeg: 180 }, { frame: 239, position: [3, 0, -0.8], yawDeg: 180 }] },
     { op: 'play_clip', entityId: 'tao', clip: 'walk', startFrame: 0, frames: 240, loop: true },
   ]
-  const hands = { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } satisfies Shape['attachPoints']
+  // A person faces +Z, so their right is -X.
+  const hands = { hand_l: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } satisfies Shape['attachPoints']
   return {
     fps: 24,
     width: 1920,
@@ -88,7 +90,8 @@ export function readingSample(): Sample {
     sounds: [
       { id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 },
       { id: 'letter-rustle', track: 'sfx', file: 'letter-rustle.wav', startFrame: 84 },
-      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 120 },
+      // Off the room tone's whole-second markers, so the line's own pulse is heard apart from them.
+      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 130 },
     ],
     audioFiles: {
       'room-tone.wav': encodeWav(pulseClip(SAMPLE_RATE, ROOM_TONE_SECONDS, 110, 1), SAMPLE_RATE),
@@ -100,7 +103,7 @@ export function readingSample(): Sample {
     names: { lin: 'Lin', mei: 'Mei', tao: 'Tao', letter: 'Letter', chair: 'Chair', table: 'Table', lamp: 'Lamp', door: 'Door' },
     shapes: {
       // Seated clips lower Lin's pillar to seated head height.
-      lin: { size: [0.45, 1.65, 0.3], attachPoints: { ...hands, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } }, clipHeights: { sit: 1.2, read: 1.2 } },
+      lin: { size: [0.45, 1.65, 0.3], attachPoints: { ...hands, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } }, clipHeights: { sit: 1.2, read: 1.2 } },
       mei: { size: [0.42, 1.6, 0.28], attachPoints: hands },
       tao: { size: [0.5, 1.8, 0.32], attachPoints: hands },
       letter: { size: [0.21, 0.01, 0.15], attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] } },
@@ -117,7 +120,7 @@ export function readingSample(): Sample {
 export function readingPulseFrames(): number[] {
   const { sounds, fps } = readingSample()
   const roomTone = sounds.find((s) => s.id === 'room-tone')!
-  const markers = Array.from({ length: ROOM_TONE_SECONDS }, (_, k) => roomTone.startFrame + k * fps)
-  return [...new Set([...sounds.map((s) => s.startFrame), ...markers])].sort((a, b) => a - b)
+  const markers = Array.from({ length: ROOM_TONE_SECONDS - 1 }, (_, k) => roomTone.startFrame + (k + 1) * fps)
+  return [...sounds.map((s) => s.startFrame), ...markers].sort((a, b) => a - b)
 }
 

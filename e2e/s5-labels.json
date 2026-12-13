@@ -101,7 +101,7 @@
   "frame": 84,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -115,7 +115,7 @@
   "frame": 96,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -129,7 +129,7 @@
   "frame": 108,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -143,7 +143,7 @@
   "frame": 120,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -157,7 +157,7 @@
   "frame": 132,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -171,7 +171,7 @@
   "frame": 144,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -185,7 +185,7 @@
   "frame": 156,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -199,7 +199,7 @@
   "frame": 168,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -213,7 +213,7 @@
   "frame": 180,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -227,7 +227,7 @@
   "frame": 192,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -241,7 +241,7 @@
   "frame": 204,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -255,7 +255,7 @@
   "frame": 216,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -269,7 +269,7 @@
   "frame": 228,
   "camera": "cam-a",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": true,
@@ -661,7 +661,7 @@
   "frame": 84,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": false,
    "tao": false,
@@ -675,7 +675,7 @@
   "frame": 96,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": false,
    "tao": false,
@@ -689,7 +689,7 @@
   "frame": 108,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -703,7 +703,7 @@
   "frame": 120,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -717,7 +717,7 @@
   "frame": 132,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -731,7 +731,7 @@
   "frame": 144,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -745,7 +745,7 @@
   "frame": 156,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -759,7 +759,7 @@
   "frame": 168,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -773,7 +773,7 @@
   "frame": 180,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -787,7 +787,7 @@
   "frame": 192,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -801,7 +801,7 @@
   "frame": 204,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -815,7 +815,7 @@
   "frame": 216,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,
@@ -829,7 +829,7 @@
   "frame": 228,
   "camera": "cam-c",
   "visible": {
-   "letter": true,
+   "letter": false,
    "lin": true,
    "mei": true,
    "tao": false,

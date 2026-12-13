@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CameraSchema } from '../camera.js'
 import { validateEditVersion } from '../edit-version.js'
 import { evaluateFrame } from '../evaluate.js'
-import { readingSample } from '../samples/reading.js'
+import { readingPulseFrames, readingSample } from '../samples/reading.js'
 
 describe('the reading sample', () => {
   const s = readingSample()
@@ -72,14 +72,9 @@ describe('the reading sample', () => {
     }
   })
 
-  it('swings the door into the room about its hinge, clear of the doorway', () => {
-    const { room } = s
-    const opening = room.openings.find((o) => o.wall === 'minZ')!
-    const open = evaluateFrame(s.scene, 72).door!
-    expect(open.yawDeg).toBe(90)
-    // The open door lies along the side of the doorway, inside the room.
-    expect(open.position[0]).toBeLessThan(opening.from + 0.1)
-    expect(open.position[2]).toBeGreaterThan(room.min[2])
+  it('lists pulses at least 0.1 s apart, so each clip start and marker is heard on its own', () => {
+    const frames = readingPulseFrames()
+    for (let i = 1; i < frames.length; i++) expect((frames[i]! - frames[i - 1]!) / s.fps, `after frame ${frames[i - 1]}`).toBeGreaterThanOrEqual(0.1)
   })
 })
 

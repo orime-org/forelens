@@ -21,7 +21,11 @@ export const OperationSchema = z.discriminatedUnion('op', [
         z.object({
           frame,
           position: vec3,
-          yawDeg: z.number().describe('Facing in degrees, not wrapped: the turn passes through every angle between two keys, so a 15 degree turn from 350 is written as 365, not 5.'),
+          yawDeg: z
+            .number()
+            .describe(
+              'Facing in degrees about the vertical axis: 0 faces +Z, 90 faces +X (counter-clockwise seen from above); a person\'s right hand is on their -X side at 0. Not wrapped: the turn passes through every angle between two keys, so a 15 degree turn from 350 is written as 365, not 5.',
+            ),
         }),
       )
       .min(1),

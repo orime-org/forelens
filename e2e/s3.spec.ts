@@ -12,7 +12,7 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
   test.setTimeout(120_000)
   const { app, win } = await launch()
   await openMeasurePage(win)
-  const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90]
+  const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90, 125, 128]
   const result = (await win.evaluate(
     ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
     [fromFrames, PULSE_FRAMES] as const,
