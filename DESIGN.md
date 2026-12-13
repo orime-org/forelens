@@ -29,7 +29,8 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
 - **on-air-fill / on-on-air**: the filled "on air" badge on a thumbnail and the text on it (4.5:1 or more), the same split as primary and primary-fill.
 - **on-viewport / viewport-scrim**: text and the translucent chip behind it for any label drawn over the viewport or a thumbnail.
-- **success**: finished work.
+- **success / error**: the status line's finished work and failures (a project that could not be opened, an export that failed); error is its own role, apart from the on-air family.
+- **shadow**: the colour of the shadow under floating menus and panels.
 - **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
 - **viewport**: the 3D viewport background, black in both themes.
 
@@ -62,7 +63,9 @@ colors:
     primary-fill: "#2f62c9"
     annotation: "#a35a18"
     on-air: "#c93a3a"
-    success: "#24835a"
+    success: "#1f7a52"
+    error: "#c4321f"
+    shadow: "#0000001f"
   dark:
     surface: "#111317"
     surface-panel: "#181b21"
@@ -76,6 +79,8 @@ colors:
     annotation: "#f0a35b"
     on-air: "#ff6b6b"
     success: "#4fbf8a"
+    error: "#ff8f73"
+    shadow: "#00000066"
 ```
 
 ## Typography
@@ -93,6 +98,11 @@ typography:
     fontFamily: system-ui
     fontSize: 13px
     fontWeight: 400
+    lineHeight: 1.5
+  body-strong:
+    fontFamily: system-ui
+    fontSize: 13px
+    fontWeight: 600
     lineHeight: 1.5
   label:
     fontFamily: system-ui
@@ -114,7 +124,7 @@ typography:
 
 ## Layout
 
-The main screen is a column: viewport area on top, timeline below. Inside the viewport area a 172px column of camera thumbnails sits left of the main viewport. Every camera view is locked to the project's frame aspect and letterboxed, so the user sees exactly what will be exported. Every element sizes with `box-sizing: border-box`. Timeline clips sit `spacing-2xs` apart so neighbouring clips, and the cut points between them, stay visible, and the lanes end `spacing-xl` before the panel edge so the last clip's end is in view. Spacing follows a small scale used throughout.
+The main screen is a column: viewport area on top, timeline below. Inside the viewport area a 172px column of camera thumbnails sits left of the main viewport. Every camera view is locked to the project's frame aspect and letterboxed, so the user sees exactly what will be exported. Every element sizes with `box-sizing: border-box`. The timeline grows with its rows up to `spacing-timeline-max-height` and scrolls past that, with the time ruler kept on top. Timeline clips sit `spacing-2xs` apart so neighbouring clips, and the cut points between them, stay visible, and the lanes end `spacing-xl` before the panel edge so the last clip's end is in view. Spacing follows a small scale used throughout.
 
 ```yaml
 spacing:
@@ -125,14 +135,18 @@ spacing:
   lg: 10px
   xl: 14px
   thumbs-column: 172px
-  timeline-height: 252px
+  timeline-max-height: 320px
+  panel-width: 320px
+  select-width: 140px
+  shadow-offset: 8px
+  shadow-blur: 24px
   timeline-row: 22px
   track-name-column: 150px
 ```
 
 ## Elevation & Depth
 
-Depth comes from surface brightness and hairline borders. Shadows appear only on things that float over the viewport: the program monitor picture-in-picture, menus and dialogs.
+Depth comes from surface brightness and hairline borders. Shadows appear only on things that float over the viewport: the program monitor picture-in-picture, menus and dialogs. A floating surface casts one shadow straight down: offset `spacing.shadow-offset`, blur `spacing.shadow-blur`, colour `shadow`, and it opens next to the control that opened it.
 
 ## Shapes
 
@@ -173,8 +187,14 @@ components:
     backgroundColor: "{colors.dark.primary-fill}"
     textColor: "{colors.on-primary}"
     rounded: "{rounded.md}"
-    typography: "{typography.body}"
+    typography: "{typography.body-strong}"
     padding: "{spacing.xs} {spacing.xl}"
+  status-success:
+    textColor: "{colors.dark.success}"
+    typography: "{typography.label}"
+  status-error:
+    textColor: "{colors.dark.error}"
+    typography: "{typography.label}"
   viewport-label:
     backgroundColor: "{colors.viewport-scrim}"
     textColor: "{colors.on-viewport}"
@@ -228,6 +248,8 @@ components:
     rounded: "{rounded.sm}"
     typography: "{typography.caption}"
 ```
+
+The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. Status messages sit in the top bar between the views and the actions on one line, in `success` or `error`, cut with an ellipsis and complete on hover. Menu items are borderless rows aligned left. Clip labels on the timeline end in an ellipsis and show in full on hover. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`.
 
 Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group. Two borders carry state: the live camera thumbnail is framed in `on-air-viewport`, a selected thumbnail in `primary`; timeline rows are divided by `border-subtle`.
 

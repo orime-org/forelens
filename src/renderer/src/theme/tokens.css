@@ -27,7 +27,9 @@
   --color-primary-fill: #2f62c9;
   --color-annotation: #a35a18;
   --color-on-air: #c93a3a;
-  --color-success: #24835a;
+  --color-success: #1f7a52;
+  --color-error: #c4321f;
+  --color-shadow: #0000001f;
   --spacing-2xs: 2px;
   --spacing-xs: 4px;
   --spacing-sm: 6px;
@@ -35,7 +37,11 @@
   --spacing-lg: 10px;
   --spacing-xl: 14px;
   --spacing-thumbs-column: 172px;
-  --spacing-timeline-height: 252px;
+  --spacing-timeline-max-height: 320px;
+  --spacing-panel-width: 320px;
+  --spacing-select-width: 140px;
+  --spacing-shadow-offset: 8px;
+  --spacing-shadow-blur: 24px;
   --spacing-timeline-row: 22px;
   --spacing-track-name-column: 150px;
   --rounded-sm: 4px;
@@ -43,6 +49,7 @@
   --rounded-lg: 8px;
   --font-title: 600 15px/1.4 system-ui;
   --font-body: 400 13px/1.5 system-ui;
+  --font-body-strong: 600 13px/1.5 system-ui;
   --font-label: 400 12px/1.4 system-ui;
   --font-caption: 400 11px/1.4 system-ui;
   --font-timecode: 400 12px/1.4 system-ui;
@@ -68,5 +75,7 @@
     --color-annotation: #f0a35b;
     --color-on-air: #ff6b6b;
     --color-success: #4fbf8a;
+    --color-error: #ff8f73;
+    --color-shadow: #00000066;
   }
 }
