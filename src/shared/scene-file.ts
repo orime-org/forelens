@@ -3,6 +3,7 @@ import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
 import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
+import { isInRoom, RoomSchema, roomBounds, scenePositions, type RoomBounds } from './room.js'
 import { SoundSchema, type Sound } from './sound.js'
 
 // world/prefabs/<id>.json (design 6.2).
@@ -29,6 +30,8 @@ export const SceneFileSchema = z
     editVersions: z.array(EditVersionSchema).min(1),
     finalCutId: z.string().min(1),
     sounds: z.array(SoundSchema),
+    // Written by every ForeLens that stores rooms; a scene without one gets a room worked out from its positions.
+    room: RoomSchema.optional(),
   })
   .superRefine((s, ctx) => {
     if (!s.editVersions.some((v) => v.id === s.finalCutId)) {
@@ -50,6 +53,12 @@ export const SceneFileSchema = z
         if (!cameraIds.has(shot.cameraId)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: `shot ${shot.shotId} uses unknown camera ${shot.cameraId}` })
       }
     })
+    const { room } = s
+    if (room) {
+      for (const { entityId, position } of scenePositions(s)) {
+        if (!isInRoom(room, position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${entityId} at ${position.join(', ')} is outside the room and not in front of a doorway` })
+      }
+    }
   })
 export type SceneFile = z.infer<typeof SceneFileSchema>
 
@@ -65,6 +74,7 @@ export interface SceneBundle {
   // Shown above each object in the preview so the user can tell who is who; never drawn into an export.
   names: Record<string, string>
   sounds: Sound[]
+  room: RoomBounds
 }
 
 export function toBundle(project: { fps: number; width: number; height: number }, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {
@@ -88,7 +98,7 @@ export function toBundle(project: { fps: number; width: number; height: number }
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds }
+  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds, room: file.room ?? roomBounds(scene) }
 }
 
 export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
@@ -109,6 +119,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       editVersions: [sample.cut],
       finalCutId: sample.cut.id,
       sounds: sample.sounds,
+      room: sample.room,
     },
     prefabs,
   }

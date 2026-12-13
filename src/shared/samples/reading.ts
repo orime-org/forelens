@@ -9,7 +9,7 @@ export type Sample = SceneBundle & { audioFiles: Record<string, Uint8Array> }
 const SAMPLE_RATE = 48000
 
 // The letter-reading scene used to validate the engine (design section 3): Lin walks to the table, sits, picks up the
-// letter and reads it; Mei opens the door and walks in; Tao crosses the back of the room.
+// letter and reads it; Mei opens the door in the back wall and walks in; Tao crosses the back of the room.
 export function readingSample(): Sample {
   const base: SceneData = {
     id: 'reading',
@@ -50,11 +50,13 @@ export function readingSample(): Sample {
     { op: 'move', entityId: 'lin', keys: [{ frame: 84, position: [1, 0, 0.75], yawDeg: 180 }, { frame: 96, position: [1, 0, 0.75], yawDeg: 195 }] },
     { op: 'set_state', entityId: 'letter', frame: 120, state: 'open' },
     { op: 'play_clip', entityId: 'lin', clip: 'read', startFrame: 120, frames: 120 },
+    // The door swings 90 degrees into the room about its hinge at the left edge of the doorway.
+    { op: 'move', entityId: 'door', keys: [{ frame: 54, position: [-1.5, 0, -1.2], yawDeg: 0 }, { frame: 60, position: [-1.925, 0, -0.75], yawDeg: 90 }] },
     { op: 'set_state', entityId: 'door', frame: 60, state: 'open' },
-    { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 108, position: [0.2, 0, -0.6], yawDeg: 60 }, { frame: 120, position: [0.2, 0, -0.6], yawDeg: 30 }] },
+    { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 72, position: [-1.5, 0, -0.9], yawDeg: 0 }, { frame: 108, position: [0.2, 0, -0.6], yawDeg: 60 }, { frame: 120, position: [0.2, 0, -0.6], yawDeg: 30 }] },
     { op: 'play_clip', entityId: 'mei', clip: 'walk', startFrame: 60, frames: 48, loop: true },
     { op: 'play_clip', entityId: 'mei', clip: 'stand', startFrame: 108, frames: 132 },
-    { op: 'move', entityId: 'tao', keys: [{ frame: 0, position: [3, 0, 2], yawDeg: 180 }, { frame: 239, position: [3, 0, -1.5], yawDeg: 180 }] },
+    { op: 'move', entityId: 'tao', keys: [{ frame: 0, position: [3, 0, 2], yawDeg: 180 }, { frame: 239, position: [3, 0, -0.8], yawDeg: 180 }] },
     { op: 'play_clip', entityId: 'tao', clip: 'walk', startFrame: 0, frames: 240, loop: true },
   ]
   const hands = { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } satisfies Shape['attachPoints']
@@ -91,6 +93,8 @@ export function readingSample(): Sample {
       'letter-rustle.wav': encodeWav(pulseClip(SAMPLE_RATE, 0.5, 880), SAMPLE_RATE),
       'lin-line.wav': encodeWav(pulseClip(SAMPLE_RATE, 2, 220), SAMPLE_RATE),
     },
+    // The back wall stands where the door is; the doorway is the door's width and height.
+    room: { min: [-3.5, 0, -1.2], max: [5, 2.8, 4], openings: [{ wall: 'minZ', from: -1.95, to: -1.05, height: 2.1 }] },
     names: { lin: 'Lin', mei: 'Mei', tao: 'Tao', letter: 'Letter', chair: 'Chair', table: 'Table', lamp: 'Lamp', door: 'Door' },
     shapes: {
       // Seated clips lower Lin's pillar to seated head height.
@@ -101,8 +105,7 @@ export function readingSample(): Sample {
       chair: { size: [0.5, 0.45, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
       table: { size: [1.2, 0.75, 0.7], attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
       lamp: { size: [0.2, 0.45, 0.2], attachPoints: {} },
-      // An open door is drawn swung back against the wall.
-      door: { size: [0.9, 2.1, 0.05], attachPoints: { hinge: { position: [-0.45, 0, 0], rotationDeg: [0, 0, 0] } }, stateSizes: { open: [0.05, 2.1, 0.9] } },
+      door: { size: [0.9, 2.1, 0.05], attachPoints: { hinge: { position: [-0.45, 0, 0], rotationDeg: [0, 0, 0] } } },
     },
   }
 }

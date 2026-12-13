@@ -179,8 +179,21 @@ describe('shapes that change', () => {
 })
 
 describe('white-model room', () => {
+  it('leaves a doorway in a wall where the room has an opening', () => {
+    const room = { min: [-3, 0, -2], max: [3, 2.8, 3], openings: [{ wall: 'minZ', from: -1, to: 0, height: 2 }] } as const
+    const g = buildSceneGraph(readingScene(), readingShapes, { ...room, min: [...room.min], max: [...room.max], openings: [...room.openings] })
+    g.root.updateMatrixWorld(true)
+    const walls = g.root.getObjectByName('room')!.children.filter((c) => c.name === 'wall')
+    const hits = (x: number, y: number): boolean =>
+      new THREE.Raycaster(new THREE.Vector3(x, y, 0), new THREE.Vector3(0, 0, -1)).intersectObjects(walls).length > 0
+    expect(hits(-0.5, 1)).toBe(false)
+    expect(hits(-0.5, 2.4)).toBe(true)
+    expect(hits(1.5, 1)).toBe(true)
+    expect(hits(-2, 1)).toBe(true)
+  })
+
   it('closes the room with a ceiling at the room height', () => {
-    const g = buildSceneGraph(readingScene(), readingShapes, { min: [-3, 0, -2], max: [3, 2.8, 3] })
+    const g = buildSceneGraph(readingScene(), readingShapes, { min: [-3, 0, -2], max: [3, 2.8, 3], openings: [] })
     const ceiling = g.root.getObjectByName('ceiling')!
     expect(ceiling).toBeDefined()
     expect(ceiling.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(2.8, 6)

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
-import type { RoomBounds } from '../../../shared/room.js'
+import type { Opening, RoomBounds } from '../../../shared/room.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
 import type { Shape, Shapes } from '../../../shared/prefab.js'
 
@@ -71,8 +71,8 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
 const ROOM_GREY = { floor: 0x3a3d42, wall: 0x2e3135, ceiling: 0x4a4e55 }
 
-function roomMeshes({ min, max }: RoomBounds): THREE.Group {
-  const [w, h, d] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]]
+function roomMeshes({ min, max, openings }: RoomBounds): THREE.Group {
+  const [w, d] = [max[0] - min[0], max[2] - min[2]]
   const [cx, cz] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2]
   const plane = (name: string, width: number, height: number, color: number): THREE.Mesh => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshStandardMaterial({ color }))
@@ -87,17 +87,30 @@ function roomMeshes({ min, max }: RoomBounds): THREE.Group {
   const ceiling = plane('ceiling', w, d, ROOM_GREY.ceiling)
   ceiling.rotation.x = Math.PI / 2
   ceiling.position.set(cx, max[1], cz)
-  const walls: [number, number, number, number, number][] = [
-    [cx, cz - d / 2, 0, w, h],
-    [cx, cz + d / 2, Math.PI, w, h],
-    [cx - w / 2, cz, Math.PI / 2, d, h],
-    [cx + w / 2, cz, -Math.PI / 2, d, h],
+  // Each wall runs along one axis; openings cut it into full-height pieces beside them and a piece above each.
+  const walls: { side: Opening['wall']; along: 'x' | 'z'; at: number; yaw: number; from: number; to: number }[] = [
+    { side: 'minZ', along: 'x', at: min[2], yaw: 0, from: min[0], to: max[0] },
+    { side: 'maxZ', along: 'x', at: max[2], yaw: Math.PI, from: min[0], to: max[0] },
+    { side: 'minX', along: 'z', at: min[0], yaw: Math.PI / 2, from: min[2], to: max[2] },
+    { side: 'maxX', along: 'z', at: max[0], yaw: -Math.PI / 2, from: min[2], to: max[2] },
   ]
-  for (const [x, z, yaw, width, height] of walls) {
-    const wall = plane('wall', width, height, ROOM_GREY.wall)
-    wall.position.set(x, min[1] + h / 2, z)
-    wall.rotation.y = yaw
-    room.add(wall)
+  for (const wall of walls) {
+    const gaps = openings.filter((o) => o.wall === wall.side).sort((p, q) => p.from - q.from)
+    const pieces: [number, number, number, number][] = []
+    let start = wall.from
+    for (const gap of gaps) {
+      pieces.push([start, gap.from, min[1], max[1]], [gap.from, gap.to, min[1] + gap.height, max[1]])
+      start = gap.to
+    }
+    pieces.push([start, wall.to, min[1], max[1]])
+    for (const [s0, s1, y0, y1] of pieces) {
+      if (s1 <= s0 || y1 <= y0) continue
+      const piece = plane('wall', s1 - s0, y1 - y0, ROOM_GREY.wall)
+      const mid = (s0 + s1) / 2
+      piece.position.set(wall.along === 'x' ? mid : wall.at, (y0 + y1) / 2, wall.along === 'x' ? wall.at : mid)
+      piece.rotation.y = wall.yaw
+      room.add(piece)
+    }
   }
   room.add(floor, ceiling)
   return room

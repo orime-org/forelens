@@ -75,5 +75,29 @@ describe('reading a scene file', () => {
     })
     expect(SceneFileSchema.safeParse(f).success).toBe(false)
   })
+
+  it('reads the room from the scene file, and works one out for a file written before rooms were stored', () => {
+    const stored = file(() => {})
+    expect(toBundle(project, stored.file, stored.prefabs).room).toEqual(stored.file.room)
+    const older = file((f) => {
+      delete (f as { room?: unknown }).room
+    })
+    const room = toBundle(project, older.file, older.prefabs).room
+    expect(room.openings).toEqual([])
+    expect(room.max[1]).toBe(2.8)
+  })
+
+  it('refuses a position outside the room unless it stands beyond a doorway', () => {
+    const outside = file((f) => {
+      f.room = { min: [-3, 0, -1.2], max: [3, 2.8, 3], openings: [{ wall: 'minZ', from: -2, to: -1, height: 2.1 }] }
+      f.startState.transforms.chair!.position = [0, 0, -2]
+    })
+    expect(SceneFileSchema.safeParse(outside.file).success).toBe(false)
+    const beyondDoor = file((f) => {
+      f.room = { min: [-3, 0, -1.2], max: [3, 2.8, 3], openings: [{ wall: 'minZ', from: -2, to: -1, height: 2.1 }] }
+      f.startState.transforms.chair!.position = [-1.5, 0, -2]
+    })
+    expect(SceneFileSchema.safeParse(beyondDoor.file).success).toBe(true)
+  })
 })
 

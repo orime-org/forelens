@@ -41,11 +41,11 @@ describe('exportFileName', () => {
 
 describe('roomBounds', () => {
   it('encloses every entity with a two-metre margin and a 2.8 m ceiling', () => {
-    expect(roomBounds(readingSample().scene)).toEqual({ min: [-3.5, 0, -3.8], max: [5, 2.8, 4] })
+    expect(roomBounds(readingSample().scene)).toEqual({ min: [-1.925 - 2, 0, -3.8], max: [5, 2.8, 4], openings: [] })
   })
 
   it('is a room around the origin for a scene with no entities', () => {
     const empty = { ...readingSample().scene, entities: {}, startState: { transforms: {}, attachments: {}, propStates: {} }, tracks: {} }
-    expect(roomBounds(empty)).toEqual({ min: [-2, 0, -2], max: [2, 2.8, 2] })
+    expect(roomBounds(empty)).toEqual({ min: [-2, 0, -2], max: [2, 2.8, 2], openings: [] })
   })
 })

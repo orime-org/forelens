@@ -80,7 +80,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -94,7 +94,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -108,7 +108,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -122,7 +122,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -136,7 +136,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -150,7 +150,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -164,7 +164,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -178,7 +178,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -192,7 +192,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -206,7 +206,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -220,7 +220,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -234,7 +234,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -248,7 +248,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -262,7 +262,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -276,7 +276,7 @@
    "chair": true,
    "table": true,
    "lamp": true,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1405,7 +1405,7 @@
   "visible": {
    "letter": false,
    "lin": false,
-   "mei": true,
+   "mei": false,
    "tao": false,
    "chair": false,
    "table": false,
@@ -1419,7 +1419,7 @@
   "visible": {
    "letter": false,
    "lin": false,
-   "mei": true,
+   "mei": false,
    "tao": false,
    "chair": false,
    "table": false,
@@ -1433,7 +1433,7 @@
   "visible": {
    "letter": false,
    "lin": false,
-   "mei": true,
+   "mei": false,
    "tao": false,
    "chair": false,
    "table": false,
@@ -1447,7 +1447,7 @@
   "visible": {
    "letter": false,
    "lin": true,
-   "mei": true,
+   "mei": false,
    "tao": false,
    "chair": false,
    "table": false,
@@ -1461,7 +1461,7 @@
   "visible": {
    "letter": false,
    "lin": false,
-   "mei": true,
+   "mei": false,
    "tao": false,
    "chair": false,
    "table": false,
@@ -1480,7 +1480,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1489,12 +1489,12 @@
   "visible": {
    "letter": false,
    "lin": false,
-   "mei": true,
+   "mei": false,
    "tao": false,
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1508,7 +1508,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1522,7 +1522,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1536,7 +1536,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1550,7 +1550,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1564,7 +1564,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1578,7 +1578,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1592,7 +1592,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1606,7 +1606,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1620,7 +1620,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1634,7 +1634,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1648,7 +1648,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1662,7 +1662,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  },
  {
@@ -1676,7 +1676,7 @@
    "chair": false,
    "table": false,
    "lamp": false,
-   "door": true
+   "door": false
   }
  }
 ]

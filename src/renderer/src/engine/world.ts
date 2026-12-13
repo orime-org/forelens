@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { roomBounds } from '../../../shared/room.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { buildThreeCamera } from './camera-view.js'
 import { buildSceneGraph, type SceneGraph } from './scene-graph.js'
@@ -18,7 +17,7 @@ const AMBIENT = 0.5
 // Preview and export both build their world here, so the two always show the same picture.
 export function buildWorld(bundle: SceneBundle): World {
   const scene = new THREE.Scene()
-  const graph = buildSceneGraph(bundle.scene, bundle.shapes, roomBounds(bundle.scene))
+  const graph = buildSceneGraph(bundle.scene, bundle.shapes, bundle.room)
   const sun = new THREE.DirectionalLight(KEY_LIGHT, 2)
   sun.position.set(3, 6, 4)
   // The hemisphere light gives the downward-facing ceiling only its dark ground bounce; the ambient light lifts it so
