@@ -3,7 +3,7 @@ import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
 import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
-import { isInRoom, RoomSchema, roomBounds, scenePositions, type RoomBounds } from './room.js'
+import { crossesThroughOpenings, isInRoom, RoomSchema, roomBounds, scenePositions, type RoomBounds } from './room.js'
 import { SoundSchema, type Sound } from './sound.js'
 
 // world/prefabs/<id>.json (design 6.2).
@@ -57,6 +57,15 @@ export const SceneFileSchema = z
     if (room) {
       for (const { entityId, position } of scenePositions(s)) {
         if (!isInRoom(room, position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${entityId} at ${position.join(', ')} is outside the room and not in front of a doorway` })
+      }
+      for (const track of Object.values(s.tracks)) {
+        for (const o of track) {
+          if (o.op !== 'move') continue
+          o.keys.slice(1).forEach((key, i) => {
+            const prev = o.keys[i]!
+            if (!crossesThroughOpenings(room, prev.position, key.position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${o.entityId} walks through a wall between frames ${prev.frame} and ${key.frame}` })
+          })
+        }
       }
     }
   })

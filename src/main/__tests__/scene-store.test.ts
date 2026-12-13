@@ -196,5 +196,19 @@ describe('scene project on disk', () => {
     expect(() => p.bundle('reading')).toThrow(/scenes\/reading\/scene\.json is not valid JSON/)
     p.close()
   })
+
+  it('refuses a move the reader would refuse for leaving the room, and writes nothing', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const before = readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'tao', content: 'walk off' })
+    expect(() => p.applyOperation('reading', 't', { op: 'move', entityId: 'tao', keys: [{ frame: 239, position: [30, 0, 30], yawDeg: 0 }] })).toThrow(/outside the room/)
+    p.close()
+    expect(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')).toBe(before)
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(0)
+    db.close()
+  })
 })
 

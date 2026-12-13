@@ -6,8 +6,28 @@ const OpeningSchema = z
   .object({ wall: z.enum(['minX', 'maxX', 'minZ', 'maxZ']), from: z.number(), to: z.number(), height: z.number().positive() })
   .refine((o) => o.to > o.from, 'an opening ends after it starts')
 
-// The white-model room: its extent, and the openings in its walls.
-export const RoomSchema = z.object({ min: vec3, max: vec3, openings: z.array(OpeningSchema).default([]) })
+type Wall = 'minX' | 'maxX' | 'minZ' | 'maxZ'
+const ALONG_X: readonly Wall[] = ['minZ', 'maxZ']
+
+// Where a wall runs, as [from, to] along it.
+function wallSpan(min: Vec3, max: Vec3, wall: Wall): [number, number] {
+  return ALONG_X.includes(wall) ? [min[0], max[0]] : [min[2], max[2]]
+}
+
+// The white-model room: its extent, and the openings in its walls. Each opening lies on its wall, no taller than the
+// room, and openings on one wall do not overlap, so the walls drawn around them stay inside the room.
+export const RoomSchema = z
+  .object({ min: vec3, max: vec3, openings: z.array(OpeningSchema).default([]) })
+  .superRefine(({ min, max, openings }, ctx) => {
+    for (const axis of [0, 1, 2]) if (!(min[axis]! < max[axis]!)) ctx.addIssue({ code: 'custom', path: ['max', axis], message: 'the room must end after it starts on every axis' })
+    openings.forEach((o, i) => {
+      const [from, to] = wallSpan(min, max, o.wall)
+      if (o.from < from || o.to > to) ctx.addIssue({ code: 'custom', path: ['openings', i], message: `the opening runs past the ${o.wall} wall` })
+      if (o.height > max[1] - min[1]) ctx.addIssue({ code: 'custom', path: ['openings', i], message: 'the opening is taller than the room' })
+      const overlaps = openings.some((p, j) => j !== i && p.wall === o.wall && p.from < o.to && o.from < p.to)
+      if (overlaps) ctx.addIssue({ code: 'custom', path: ['openings', i], message: `the opening overlaps another on the ${o.wall} wall` })
+    })
+  })
 export type RoomBounds = z.infer<typeof RoomSchema>
 export type Opening = RoomBounds['openings'][number]
 
@@ -32,6 +52,26 @@ export function scenePositions(scene: Pick<SceneData, 'startState' | 'tracks'>):
   const points = Object.entries(scene.startState.transforms).map(([entityId, t]) => ({ entityId, position: t.position }))
   for (const track of Object.values(scene.tracks)) for (const o of track) if (o.op === 'move') points.push(...o.keys.map((k) => ({ entityId: o.entityId, position: k.position })))
   return points
+}
+
+// A straight walk from a to b passes each wall only through an opening in it.
+export function crossesThroughOpenings({ min, max, openings }: RoomBounds, a: Vec3, b: Vec3): boolean {
+  const planes: { wall: Wall; axis: 0 | 2; at: number }[] = [
+    { wall: 'minX', axis: 0, at: min[0] },
+    { wall: 'maxX', axis: 0, at: max[0] },
+    { wall: 'minZ', axis: 2, at: min[2] },
+    { wall: 'maxZ', axis: 2, at: max[2] },
+  ]
+  return planes.every(({ wall, axis, at }) => {
+    const [da, db] = [a[axis] - at, b[axis] - at]
+    if (!(da * db < 0)) return true
+    const t = da / (da - db)
+    const other = axis === 0 ? 2 : 0
+    const along = a[other] + t * (b[other] - a[other])
+    const [from, to] = wallSpan(min, max, wall)
+    if (along < from || along > to) return true
+    return openings.some((o) => o.wall === wall && along >= o.from && along <= o.to)
+  })
 }
 
 // Inside the room, or outside it in front of a doorway (someone waiting to come in).

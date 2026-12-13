@@ -99,5 +99,12 @@ describe('reading a scene file', () => {
     })
     expect(SceneFileSchema.safeParse(beyondDoor.file).success).toBe(true)
   })
+
+  it('refuses a move that walks through a wall between two keys', () => {
+    const through = file((f) => {
+      f.tracks.mei = [{ op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 100, position: [3, 0, 3], yawDeg: 0 }] }]
+    })
+    expect(SceneFileSchema.safeParse(through.file).success).toBe(false)
+  })
 })
 
