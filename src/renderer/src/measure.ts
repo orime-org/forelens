@@ -11,7 +11,6 @@ import { createExportRenderer, createPreviewRenderer } from './engine/renderers.
 import { applyFrame } from './engine/scene-graph.js'
 import { renderExportFrame } from './engine/export-video.js'
 import { createIdPass } from './engine/id-buffer.js'
-import { loadSoundBuffers, startPlayback } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
 
 export interface S1Result {
@@ -86,58 +85,6 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
   return results
 }
 
-export interface S3Trial {
-  fromFrame: number
-  pulseFrame: number
-  // The clip that starts at the pulse frame; null for a marker inside a clip already playing.
-  clipStart: string | null
-  // Audio-clock time the pulse passed through the graph minus the time it was scheduled for.
-  scheduleErrorMs: number
-}
-
-// Plays from each frame through the app's playback loop and waits for the next clip's pulse to pass through the
-// audio graph. The picture side is measured in the app window itself (e2e/s3.spec.ts).
-async function s3(fromFrames: number[], pulseFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
-  const bundle = await bridge.getScene()
-  const ctx = new AudioContext({ latencyHint: 'interactive' })
-  await ctx.resume()
-  await ctx.audioWorklet.addModule(new URL('./pulse-tap.js', location.href).href)
-  const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
-  const mix = ctx.createGain()
-  mix.connect(ctx.destination)
-  const tap = new AudioWorkletNode(ctx, 'pulse-tap')
-  mix.connect(tap)
-  const ms = (sec: number): number => Math.round(sec * 1e6) / 1e3
-  const trials: S3Trial[] = []
-  for (const fromFrame of fromFrames) {
-    const pulseFrame = pulseFrames.find((f) => f >= fromFrame)
-    if (pulseFrame === undefined) throw new Error(`no pulse at or after frame ${fromFrame}`)
-    // A pulse at a clip's first frame checks when the clip starts; any other is a marker inside a clip already
-    // playing, which checks the offset it was started from.
-    const starting = bundle.sounds.find((s) => s.startFrame === pulseFrame)
-    // Trials start 0.2 s apart so the tap, which ignores pulses closer than 0.1 s, never drops the next one.
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    const from = ctx.currentTime
-    const heard = new Promise<number>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`no pulse heard after frame ${fromFrame}`)), 5000)
-      tap.port.onmessage = (e: MessageEvent<number>) => {
-        if (e.data >= from) {
-          clearTimeout(timer)
-          resolve(e.data)
-        }
-      }
-    })
-    const playback = startPlayback(ctx, mix, bundle, buffers, fromFrame, () => {})
-    const at = await heard
-    playback.stop()
-    const expected = playback.startTime + (pulseFrame - fromFrame) / bundle.fps
-    trials.push({ fromFrame, pulseFrame, clipStart: starting?.id ?? null, scheduleErrorMs: ms(at - expected) })
-  }
-  const result = { trials, sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
-  await ctx.close()
-  return result
-}
-
 export interface S5Sample {
   frame: number
   camera: string
@@ -185,4 +132,4 @@ async function s5Pictures(samples: S5Sample[], width: number, height: number): P
   return pictures
 }
 
-;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s3, s5, s5Shots, s5Pictures }
+;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s5, s5Shots, s5Pictures }

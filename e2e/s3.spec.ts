@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
 import { AUDIBLE, launch, report } from './launch.js'
-import { openMeasurePage } from './measure-page.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
@@ -10,47 +9,40 @@ const PULSE_FRAMES = readingPulseFrames()
 const defaultOutputLabel = async (): Promise<string> =>
   (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? ''
 
-test('S3: after a scrub, clips that start and clips already playing are both within one frame of the picture', async () => {
-  test.setTimeout(120_000)
-  const { app, win } = await launch()
-  await openMeasurePage(win)
-  const deviceBefore = await win.evaluate(defaultOutputLabel)
-  const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90, 125, 128, 150]
-  const result = (await win.evaluate(
-    ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
-    [fromFrames, PULSE_FRAMES] as const,
-  )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[]; outputLatency: number; outputTimestamp: AudioTimestamp }
-  const deviceAfter = await win.evaluate(defaultOutputLabel)
-  const { outputLatency, outputTimestamp, ...schedule } = result
-  // The reported output latency is a reference for the device that played (design 6.6): only the audible run keeps it,
-  // and a run where the system moved the output mid-way keeps neither device's figure. Schedule errors do not depend on it.
-  if (AUDIBLE) report('s3-live-latency.json', deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp } : { outputChanged: { from: deviceBefore, to: deviceAfter } })
-  report('s3-live.json', schedule)
-  // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
-  expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
-  // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
-  expect(result.trials.find((t) => t.fromFrame === 150)).toMatchObject({ pulseFrame: 154, clipStart: null })
-  expect(result.trials.some((t) => t.clipStart !== null)).toBe(true)
-  for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
-  await app.close()
-  if (AUDIBLE) expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
-})
+type Recorder = {
+  __ctx: AudioContext
+  __starts: { when: number; offset: number }[]
+  __shown: { frame: number; at: number }[]
+  __pulses: number[]
+}
 
-test('S3: after a scrub in the app, the frame where a clip starts reaches the screen within one frame of its sound', async () => {
-  test.setTimeout(120_000)
-  const { app, win } = await launch()
-  // Records, in the app itself: the AudioContext, every clip start, and the display refresh after each stage draw.
-  await win.addInitScript(() => {
-    const w = window as unknown as { __ctx: AudioContext; __starts: { when: number; offset: number }[]; __shown: { frame: number; at: number }[] }
+// Opens the app with recorders in place: its AudioContext, every clip start, the display refresh after each stage
+// draw, and a tap on everything the app sends to the speakers that reports each sync pulse on the audio clock.
+async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & { lanes: { x: number; y: number; width: number } }> {
+  const opened = await launch()
+  await opened.win.addInitScript(() => {
+    const w = window as unknown as Recorder & { __tap?: AudioWorkletNode }
     w.__starts = []
     w.__shown = []
+    w.__pulses = []
     const Original = window.AudioContext
     window.AudioContext = class extends Original {
       constructor(options?: AudioContextOptions) {
         super(options)
         w.__ctx = this
+        void this.audioWorklet.addModule('./pulse-tap.js').then(() => {
+          const tap = new AudioWorkletNode(this, 'pulse-tap')
+          tap.port.onmessage = (e: MessageEvent<number>) => w.__pulses.push(e.data)
+          w.__tap = tap
+        })
       }
     }
+    const connect = AudioNode.prototype.connect as (this: AudioNode, destination: AudioNode) => AudioNode
+    AudioNode.prototype.connect = function (this: AudioNode, destination: AudioNode) {
+      const connected = connect.call(this, destination)
+      if (destination instanceof AudioDestinationNode && w.__tap && this !== w.__tap) connect.call(this, w.__tap)
+      return connected
+    } as typeof AudioNode.prototype.connect
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (when?: number, offset?: number, duration?: number) {
       w.__starts.push({ when: when ?? 0, offset: offset ?? 0 })
@@ -63,11 +55,76 @@ test('S3: after a scrub in the app, the frame where a clip starts reaches the sc
       return entry
     }
   })
-  await win.reload()
-  await expect(win.getByTestId('viewer')).toBeVisible()
-  const sample = readingSample()
-  const length = sample.scene.lengthFrames
-  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await opened.win.reload()
+  await expect(opened.win.getByTestId('viewer')).toBeVisible()
+  await opened.win.waitForFunction(() => '__tap' in window)
+  const lanes = (await opened.win.getByTestId('timeline-lanes').boundingBox())!
+  return { ...opened, lanes }
+}
+
+// Clicks the timeline at `frame`, as the user does, and clears the recorders for the next press of Play.
+async function scrubTo(win: Awaited<ReturnType<typeof launch>>['win'], lanes: { x: number; y: number; width: number }, frame: number): Promise<void> {
+  const length = readingSample().scene.lengthFrames
+  await win.mouse.click(lanes.x + ((frame + 0.5) / length) * lanes.width, lanes.y + 8)
+  await expect(win.getByText(`Frame ${frame}`, { exact: true })).toBeVisible()
+  // The tap ignores pulses closer than 0.1 s, so the previous trial's last pulse never hides the next one.
+  await win.waitForTimeout(200)
+  await win.evaluate(() => {
+    const w = window as unknown as Recorder
+    w.__starts = []
+    w.__shown = []
+    w.__pulses = []
+  })
+}
+
+test('S3: after a scrub and Play, clips that start and clips already playing sound within one frame of their frame', async () => {
+  test.setTimeout(120_000)
+  const { app, win, lanes } = await openRecordedApp()
+  const deviceBefore = await win.evaluate(defaultOutputLabel)
+  const trials: { fromFrame: number; pulseFrame: number; clipStart: string | null; scheduleErrorMs: number }[] = []
+  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90, 125, 128, 150]) {
+    const pulseFrame = PULSE_FRAMES.find((f) => f >= fromFrame)!
+    await scrubTo(win, lanes, fromFrame)
+    await win.getByTestId('play').click()
+    await win.waitForFunction(() => (window as unknown as Recorder).__pulses.length > 0)
+    const error = await win.evaluate(
+      ([from, pulse, fps]) => {
+        const w = window as unknown as Recorder
+        // Clips already under way start at the moment Play's first frame sounds; later clips start after it.
+        const startTime = Math.min(...w.__starts.map((s) => s.when))
+        return w.__pulses[0]! - (startTime + (pulse - from) / fps)
+      },
+      [fromFrame, pulseFrame, readingSample().fps] as const,
+    )
+    await win.getByTestId('play').click()
+    // A pulse at a clip's first frame checks when the clip starts; any other is a marker inside a clip already
+    // playing, which checks the offset it was started from.
+    const starting = readingSample().sounds.find((s) => s.startFrame === pulseFrame)
+    trials.push({ fromFrame, pulseFrame, clipStart: starting?.id ?? null, scheduleErrorMs: Math.round(error * 1e6) / 1e3 })
+  }
+  const deviceAfter = await win.evaluate(defaultOutputLabel)
+  const latency = await win.evaluate(() => {
+    const ctx = (window as unknown as Recorder).__ctx
+    return { sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
+  })
+  await app.close()
+  const { outputLatency, outputTimestamp, ...context } = latency
+  // The reported output latency is a reference for the device that played (design 6.6): only the audible run keeps it,
+  // and a run where the system moved the output mid-way keeps neither device's figure. Schedule errors do not depend on it.
+  if (AUDIBLE) report('s3-live-latency.json', deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp } : { outputChanged: { from: deviceBefore, to: deviceAfter } })
+  report('s3-live.json', { trials, ...context })
+  // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
+  expect(trials.some((t) => t.clipStart === null)).toBe(true)
+  // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
+  expect(trials.find((t) => t.fromFrame === 150)).toMatchObject({ pulseFrame: 154, clipStart: null })
+  expect(trials.some((t) => t.clipStart !== null)).toBe(true)
+  for (const trial of trials) expect(Math.abs(trial.scheduleErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
+  if (AUDIBLE) expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
+})
+
+test('S3: after a scrub and Play, the frame where a clip starts reaches the screen within one frame of its sound', async () => {
+  test.setTimeout(120_000)
+  const { app, win, lanes } = await openRecordedApp()
   const refreshMs = await win.evaluate(
     () =>
       new Promise<number>((done) => {
@@ -83,17 +140,11 @@ test('S3: after a scrub in the app, the frame where a clip starts reaches the sc
   const trials: { fromFrame: number; pulseFrame: number; pictureErrorMs: number }[] = []
   for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90]) {
     const pulseFrame = CLIP_STARTS.find((f) => f >= fromFrame)!
-    await win.mouse.click(lanes.x + ((fromFrame + 0.5) / length) * lanes.width, lanes.y + 8)
-    await expect(win.getByText(`Frame ${fromFrame}`, { exact: true })).toBeVisible()
-    await win.evaluate(() => {
-      const w = window as unknown as { __starts: unknown[]; __shown: unknown[] }
-      w.__starts = []
-      w.__shown = []
-    })
+    await scrubTo(win, lanes, fromFrame)
     await win.getByTestId('play').click()
-    await win.waitForFunction((f) => (window as unknown as { __shown: { frame: number }[] }).__shown.some((s) => s.frame >= f), pulseFrame)
+    await win.waitForFunction((f) => (window as unknown as Recorder).__shown.some((s) => s.frame >= f), pulseFrame)
     const measured = await win.evaluate(([f, refresh]) => {
-      const w = window as unknown as { __ctx: AudioContext; __starts: { when: number; offset: number }[]; __shown: { frame: number; at: number }[] }
+      const w = window as unknown as Recorder
       // The clip that starts at the pulse frame begins at its first sample; clips already under way start part-way in.
       const when = Math.min(...w.__starts.filter((s) => s.offset === 0).map((s) => s.when))
       const out = w.__ctx.getOutputTimestamp()
@@ -106,6 +157,7 @@ test('S3: after a scrub in the app, the frame where a clip starts reaches the sc
     await win.getByTestId('play').click()
     trials.push({ fromFrame, pulseFrame, pictureErrorMs: Math.round(measured * 1000) / 1000 })
   }
+  await app.close()
   // One refresh after the frame that composites the draw is the earliest moment the frame can be on screen; the
   // display's own latency after that is not measured.
   report('s3-app.json', { refreshMs, trials })
@@ -113,7 +165,6 @@ test('S3: after a scrub in the app, the frame where a clip starts reaches the sc
     expect(Math.abs(trial.pictureErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
     expect(trial.pictureErrorMs, `from ${trial.fromFrame}`).toBeGreaterThan(-5)
   }
-  await app.close()
 })
 
 // Times in seconds where the decoded audio first rises above half scale after at least 0.1 s of quiet.
