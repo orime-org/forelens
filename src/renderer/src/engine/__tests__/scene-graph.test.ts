@@ -212,11 +212,13 @@ describe('white-model room', () => {
     expect(firstHit([0, 2.4, 0.5], [1, 0, 0])).toBeDefined()
   })
 
-  it('closes the room with a ceiling at the room height', () => {
+  it('closes the room with a ceiling at the room height that faces into the room', () => {
     const g = buildSceneGraph(readingScene(), readingShapes, { min: [-3, 0, -2], max: [3, 2.8, 3], openings: [] })
+    g.root.updateMatrixWorld(true)
     const ceiling = g.root.getObjectByName('ceiling')!
-    expect(ceiling).toBeDefined()
-    expect(ceiling.getWorldPosition(new THREE.Vector3()).y).toBeCloseTo(2.8, 6)
+    // The ceiling is drawn front side only, so a ray up from inside meets it only where it faces into the room.
+    const hit = new THREE.Raycaster(new THREE.Vector3(0, 1, 0.5), new THREE.Vector3(0, 1, 0)).intersectObject(ceiling)[0]
+    expect(hit?.point.y).toBeCloseTo(2.8, 6)
   })
 
   it('seats Lin on the chair in the reading sample: centred on the seat point, seated height above the seat', () => {
