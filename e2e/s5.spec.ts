@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { resolveSegments } from '../src/shared/edit-version.js'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { launch, report, REPORT_DIR } from './launch.js'
 import { openMeasurePage } from './measure-page.js'
@@ -43,7 +44,9 @@ test('S5: the ID pass finds the same people and props in each shot as a person l
   expect(disagreements).toEqual([])
 })
 
-// Which entities each shot of the final cut shows, judged by a person looking at every second frame of the shot.
+const SHOT_PICTURE_DIR = join(REPORT_DIR, 's5-shot-pictures')
+// Which entities each shot of the final cut shows, judged by a person looking at the pictures in SHOT_PICTURE_DIR:
+// every second frame of each shot through that shot's camera.
 const SHOT_LABELS = 'e2e/s5-shot-labels.json'
 
 test('S5: the engine finds the same people and props in each shot of the final cut as a person looking at it', async () => {
@@ -51,9 +54,20 @@ test('S5: the engine finds the same people and props in each shot of the final c
   const { app, win } = await launch()
   await openMeasurePage(win)
   const cast = await win.evaluate(() => (window as unknown as { forelensMeasure: { s5Shots(): Promise<Record<string, string[]>> } }).forelensMeasure.s5Shots())
+  const sample = readingSample()
+  const shotFrames = resolveSegments(sample.cut, sample.scene.lengthFrames).flatMap((seg) =>
+    Array.from({ length: Math.ceil((seg.endFrame - seg.startFrame) / 2) }, (_, i) => ({ shot: seg.shotId, frame: seg.startFrame + i * 2, camera: seg.cameraId })),
+  )
+  type Pictures = { s5Pictures(s: { frame: number; camera: string }[], w: number, h: number): Promise<string[]> }
+  const pictures = await win.evaluate(
+    (s) => (window as unknown as { forelensMeasure: Pictures }).forelensMeasure.s5Pictures(s, 960, 540),
+    shotFrames.map(({ frame, camera }) => ({ frame, camera })),
+  )
+  mkdirSync(SHOT_PICTURE_DIR, { recursive: true })
+  pictures.forEach((url, i) => writeFileSync(join(SHOT_PICTURE_DIR, `${shotFrames[i]!.shot}-${String(shotFrames[i]!.frame).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1]!, 'base64')))
   await app.close()
   const labels = JSON.parse(readFileSync(SHOT_LABELS, 'utf8')) as Record<string, string[]>
   report('s5-shots.json', { cast, labels })
-  expect(Object.keys(cast).sort()).toEqual(readingSample().cut.shots.map((s) => s.shotId).sort())
+  expect(Object.keys(cast).sort()).toEqual(sample.cut.shots.map((s) => s.shotId).sort())
   expect(cast).toEqual(labels)
 })

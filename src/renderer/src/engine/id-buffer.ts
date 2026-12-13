@@ -6,9 +6,6 @@ import { createIdRenderer } from './renderers.js'
 import { applyFrame } from './scene-graph.js'
 import { buildWorld, type World } from './world.js'
 
-// The entity's number as the colour itself; 0 (black) is the room and the background.
-export const idColor = (n: number): number => n
-
 const flat = (hex: number): THREE.MeshBasicMaterial =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) })
 
@@ -18,7 +15,8 @@ export function paintIds(world: World): Record<string, number> {
   const colors: Record<string, number> = {}
   const entityMeshes = new Set<THREE.Object3D>()
   Object.entries(world.graph.nodes).forEach(([id, node], i) => {
-    colors[id] = idColor(i + 1)
+    // The entity's number is its colour; 0 (black) is the room and the background.
+    colors[id] = i + 1
     const material = flat(colors[id])
     node.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
