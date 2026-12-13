@@ -13,6 +13,7 @@ export interface World {
 // Grey-box lighting; the 3D picture never changes with the interface theme.
 const KEY_LIGHT = 0xffffff
 const GROUND_BOUNCE = 0x3a3d42
+const AMBIENT = 0.5
 
 // Preview and export both build their world here, so the two always show the same picture.
 export function buildWorld(bundle: SceneBundle): World {
@@ -20,7 +21,8 @@ export function buildWorld(bundle: SceneBundle): World {
   const graph = buildSceneGraph(bundle.scene, bundle.shapes, roomBounds(bundle.scene))
   const sun = new THREE.DirectionalLight(KEY_LIGHT, 2)
   sun.position.set(3, 6, 4)
-  scene.add(graph.root, sun, new THREE.HemisphereLight(KEY_LIGHT, GROUND_BOUNCE, 1.2))
+  // The ambient light reaches faces the other two never do, so the downward-facing ceiling reads as a surface.
+  scene.add(graph.root, sun, new THREE.HemisphereLight(KEY_LIGHT, GROUND_BOUNCE, 1.2), new THREE.AmbientLight(KEY_LIGHT, AMBIENT))
   const aspect = bundle.width / bundle.height
   const cameras = Object.fromEntries(bundle.cameras.map((c) => [c.id, buildThreeCamera(c, aspect)]))
   return { scene, graph, cameras }

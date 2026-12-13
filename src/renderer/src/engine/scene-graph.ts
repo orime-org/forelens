@@ -69,7 +69,7 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
 }
 
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
-const ROOM_GREY = { floor: 0x3a3d42, wall: 0x2e3135, ceiling: 0x26282c }
+const ROOM_GREY = { floor: 0x3a3d42, wall: 0x2e3135, ceiling: 0x4a4e55 }
 
 function roomMeshes({ min, max }: RoomBounds): THREE.Group {
   const [w, h, d] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]]

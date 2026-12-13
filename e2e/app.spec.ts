@@ -2,7 +2,8 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { readingSample } from '../src/shared/samples/reading.js'
-import { launch } from './launch.js'
+import { launch, report } from './launch.js'
+import { openMeasurePage } from './measure-page.js'
 import { expect, test } from '@playwright/test'
 
 
@@ -204,5 +205,25 @@ test('scrolling the camera list keeps every picture inside its frame', async () 
 test('the timeline names the hand that reaches in the language of the interface', async () => {
   const { app, win } = await launch({ lang: 'zh-CN' })
   await expect(win.locator('.timeline-block', { hasText: '右手 → letter' })).toHaveCount(1)
+  await app.close()
+})
+
+test('the white-model ceiling shows as a surface, never as the black of empty space', async () => {
+  const { app, win } = await launch()
+  await openMeasurePage(win)
+  type Pictures = { s5Pictures(s: { frame: number; camera: string }[], w: number, h: number): Promise<string[]> }
+  // cam-a looks up past the top of the back walls at frame 36; the strip above them is ceiling.
+  const [url] = await win.evaluate(() => (window as unknown as { forelensMeasure: Pictures }).forelensMeasure.s5Pictures([{ frame: 36, camera: 'cam-a' }], 960, 540))
+  const darkest = await win.evaluate(async (png) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png.split(',')[1]!), (ch) => ch.charCodeAt(0))], { type: 'image/png' }))
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+    c.drawImage(bitmap, 0, 0)
+    const { data } = c.getImageData(440, 0, 180, 3)
+    let darkest = 255
+    for (let i = 0; i < data.length; i += 4) darkest = Math.min(darkest, Math.max(data[i]!, data[i + 1]!, data[i + 2]!))
+    return darkest
+  }, url!)
+  report('ceiling.json', { darkestChannelMax: darkest })
+  expect(darkest).toBeGreaterThan(20)
   await app.close()
 })
