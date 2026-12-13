@@ -45,35 +45,25 @@ export function audioClockFrame(ctx: AudioContext, startTime: number, fromFrame:
 // Sounds start a little after the press, so the first scheduled sample is never already in the past.
 const START_LEAD_SEC = 0.05
 
-export interface Playback {
-  // Audio-clock time at which `fromFrame` sounds.
-  startTime: number
-  stop(): void
-}
-
-// Plays from `fromFrame`: every clip goes to `destination`, and on each displayed frame `onFrame` gets the frame the
-// audio clock says is being heard. The app and the S3 measurement both play through here.
+// Plays from `fromFrame` through the speakers, and on each displayed frame `onFrame` gets the frame the audio clock
+// says is being heard. Returns a function that stops playback.
 export function startPlayback(
   ctx: AudioContext,
-  destination: AudioNode,
   bundle: Pick<SceneBundle, 'sounds' | 'fps' | 'scene'>,
   buffers: SoundBuffers,
   fromFrame: number,
   onFrame: (p: { frame: number; ended: boolean }) => void,
-): Playback {
+): () => void {
   const startTime = ctx.currentTime + START_LEAD_SEC
-  const stopSounds = startSounds(ctx, destination, bundle.sounds, buffers, bundle.fps, fromFrame, startTime)
+  const stopSounds = startSounds(ctx, ctx.destination, bundle.sounds, buffers, bundle.fps, fromFrame, startTime)
   let id = requestAnimationFrame(function tick() {
     const p = audioClockFrame(ctx, startTime, fromFrame, bundle.fps, bundle.scene.lengthFrames)
     onFrame(p)
     if (!p.ended) id = requestAnimationFrame(tick)
   })
-  return {
-    startTime,
-    stop() {
-      cancelAnimationFrame(id)
-      stopSounds()
-    },
+  return () => {
+    cancelAnimationFrame(id)
+    stopSounds()
   }
 }
 

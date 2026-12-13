@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
 import { AUDIBLE, launch, report } from './launch.js'
+import { requireTestBuild } from './measure-page.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
@@ -19,6 +20,7 @@ type Recorder = {
 // Opens the app with recorders in place: its AudioContext, every clip start, the display refresh after each stage
 // draw, and a tap on everything the app sends to the speakers that reports each sync pulse on the audio clock.
 async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & { lanes: { x: number; y: number; width: number } }> {
+  requireTestBuild('pulse-tap.js')
   const opened = await launch()
   await opened.win.addInitScript(() => {
     const w = window as unknown as Recorder & { __tap?: AudioWorkletNode }

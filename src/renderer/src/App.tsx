@@ -57,11 +57,10 @@ export function App(): JSX.Element {
     if (playFrom === null || !bundle || !audio) return
     const { ctx, buffers } = audio
     void ctx.resume()
-    const playback = startPlayback(ctx, ctx.destination, bundle, buffers, playFrom, (p) => {
+    return startPlayback(ctx, bundle, buffers, playFrom, (p) => {
       setFrame(p.frame)
       if (p.ended) setPlayFrom(null)
     })
-    return () => playback.stop()
   }, [playFrom, bundle, audio])
 
   function switchProject(open: () => Promise<ProjectProblem | null>): void {
