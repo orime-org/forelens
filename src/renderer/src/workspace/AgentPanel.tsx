@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import type { Workspace, WorkspaceAction } from '../app/workspace.js'
+import { boundName, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
@@ -38,7 +38,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping }: Props): JSX.E
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
   const nameOf = (id: string): string => (id === 'user' ? t('agent.you') : (ws.agents.find((a) => a.id === id)?.name ?? id))
   const templateName = t(`template.${agent.template}`)
-  const bound = agent.boundEntityId ? ws.scenes.flatMap((s) => (s.files ? Object.entries(s.files.scene.entities) : [])).find(([id]) => id === agent.boundEntityId)?.[1].name ?? agent.boundEntityId : null
+  const bound = agent.boundEntityId ? boundName(ws, agent.boundEntityId) : null
 
   return (
     <aside className={`agent-panel${dropping ? ' dropping' : ''}`} data-testid="agent-panel" data-drop="chat">

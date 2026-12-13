@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type JSX } from 'react'
 import { AVATAR_COLORS, CREW_TEMPLATES, TEMPLATES, type Agent, type Template } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem, boundName, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Dialog } from './Dialog.js'
 
 // The draft with its binding set, or without one; a binding never stays undefined on the draft.
@@ -28,7 +28,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
     if (!kind) return []
     const seen = new Map<string, string>()
     for (const s of ws.scenes) {
-      if (kind === 'location' && s.setId) seen.set(s.setId, ws.agents.find((a) => a.boundEntityId === s.setId)?.name ?? s.setId)
+      if (kind === 'location' && s.setId) seen.set(s.setId, boundName(ws, s.setId))
       if (!s.files) continue
       if (kind === 'camera') for (const c of s.files.scene.cameras) seen.set(c.id, c.id)
       for (const [id, e] of Object.entries(s.files.scene.entities)) if (s.files.prefabs[e.prefab]?.kind === kind) seen.set(id, e.name)
