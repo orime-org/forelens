@@ -32,6 +32,7 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
   expect(result.trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
   await app.close()
+  expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
 })
 
 test('S3: after a scrub in the app, the frame where a clip starts reaches the screen within one frame of its sound', async () => {
