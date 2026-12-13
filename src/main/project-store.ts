@@ -51,11 +51,14 @@ export function openProject(root: string): ProjectStore {
   return storeFor(root, project, db)
 }
 
+// A project saved by a newer ForeLens; the window asks the user to update.
+export class NewerProjectError extends Error {}
+
 function migrate(db: DatabaseSync): void {
   const row = db.prepare('select value from meta where key = ?').get('schema_version') as { value: string } | undefined
   const current = Number(row?.value ?? 0)
   if (current > SCHEMA_VERSION) {
-    throw new Error(`this project was saved by a newer version of ForeLens (schema ${current}); update ForeLens to open it`)
+    throw new NewerProjectError(`schema ${current} is newer than ${SCHEMA_VERSION}`)
   }
   for (let v = current; v < SCHEMA_VERSION; v++) {
     db.exec('begin')

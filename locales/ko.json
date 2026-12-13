@@ -37,5 +37,8 @@
   "timeline.reach": "{limb} → {target}",
   "timeline.limb.hand_l": "왼손",
   "timeline.limb.hand_r": "오른손",
-  "timeline.limb.head": "머리"
+  "timeline.limb.head": "머리",
+  "project.problem.newerVersion": "{path}은(는) 더 새로운 버전의 ForeLens로 저장되었습니다. ForeLens를 업데이트한 뒤 여세요.",
+  "export.problem.noVideoEncoder": "이 컴퓨터에서는 H.264 동영상을 인코딩할 수 없습니다",
+  "export.problem.noAudioEncoder": "이 컴퓨터에서는 AAC 또는 Opus 오디오를 인코딩할 수 없습니다"
 }

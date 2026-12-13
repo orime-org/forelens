@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { createProject, openProject, SCHEMA_VERSION } from '../project-store.js'
+import { createProject, NewerProjectError, openProject, SCHEMA_VERSION } from '../project-store.js'
 
 function freshDir(): string {
   return mkdtempSync(join(tmpdir(), 'forelens-store-'))
@@ -50,7 +50,7 @@ describe('project store', () => {
     const db = new DatabaseSync(join(root, 'forelens.db'))
     db.prepare('update meta set value = ? where key = ?').run(String(SCHEMA_VERSION + 1), 'schema_version')
     db.close()
-    expect(() => openProject(root)).toThrow(/newer version of ForeLens/)
+    expect(() => openProject(root)).toThrow(NewerProjectError)
   })
 
   it('writes JSON through a temporary file and leaves no temporary file behind', () => {

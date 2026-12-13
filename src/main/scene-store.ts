@@ -1,11 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Operation } from '../shared/operations.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
 import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
-import { createProject, openProject, writeJsonAtomic } from './project-store.js'
+import { createProject, openProject, writeJsonAtomic, type ProjectStore } from './project-store.js'
 
 export interface TaskInput {
   id: string
@@ -38,19 +38,34 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
   const file = SceneFileSchema.parse(built.file)
   const prefabs = Object.fromEntries(Object.entries(built.prefabs).map(([id, p]) => [id, PrefabSchema.parse(p)]))
   toBundle(init, file, prefabs)
-  const store = createProject(root, init)
-  mkdirSync(join(root, 'world', 'prefabs'), { recursive: true })
-  for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${id}.json`), prefab)
-  mkdirSync(join(root, 'scenes', file.id), { recursive: true })
-  writeJsonAtomic(sceneFile(root, file.id), file)
-  mkdirSync(join(root, 'audio'), { recursive: true })
-  const index = store.db.prepare('insert into assets (id, path, hash, size, duration_ms, source) values (?, ?, ?, ?, ?, ?)')
-  for (const [name, bytes] of Object.entries(sample.audioFiles ?? {})) {
-    writeFileSync(join(root, 'audio', safeAudioName(name)), bytes)
+  const sounds = Object.entries(sample.audioFiles ?? {}).map(([name, bytes]) => {
     const { sampleRate, channel } = decodeWav(bytes)
-    index.run(randomUUID(), `audio/${name}`, createHash('sha256').update(bytes).digest('hex'), bytes.length, Math.round((channel.length / sampleRate) * 1000), 'sample')
+    return { name: safeAudioName(name), bytes, durationMs: Math.round((channel.length / sampleRate) * 1000) }
+  })
+  // A film is created whole or not at all: whatever this call wrote is removed when a write fails.
+  const rootExisted = existsSync(root)
+  const existing = new Set(rootExisted ? readdirSync(root) : [])
+  let store: ProjectStore | null = null
+  try {
+    store = createProject(root, init)
+    mkdirSync(join(root, 'world', 'prefabs'), { recursive: true })
+    for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${id}.json`), prefab)
+    mkdirSync(join(root, 'scenes', file.id), { recursive: true })
+    writeJsonAtomic(sceneFile(root, file.id), file)
+    mkdirSync(join(root, 'audio'), { recursive: true })
+    const index = store.db.prepare('insert into assets (id, path, hash, size, duration_ms, source) values (?, ?, ?, ?, ?, ?)')
+    for (const { name, bytes, durationMs } of sounds) {
+      writeFileSync(join(root, 'audio', name), bytes)
+      index.run(randomUUID(), `audio/${name}`, createHash('sha256').update(bytes).digest('hex'), bytes.length, durationMs, 'sample')
+    }
+    store.close()
+  } catch (error) {
+    // The database is closed before its file is removed.
+    store?.close()
+    if (!rootExisted) rmSync(root, { recursive: true, force: true })
+    else for (const name of readdirSync(root)) if (!existing.has(name)) rmSync(join(root, name), { recursive: true, force: true })
+    throw error
   }
-  store.close()
 }
 
 function readValid<T>(file: string, schema: z.ZodType<T>, label: string): T {

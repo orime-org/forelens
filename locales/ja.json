@@ -37,5 +37,8 @@
   "timeline.reach": "{limb} → {target}",
   "timeline.limb.hand_l": "左手",
   "timeline.limb.hand_r": "右手",
-  "timeline.limb.head": "頭"
+  "timeline.limb.head": "頭",
+  "project.problem.newerVersion": "{path} は新しいバージョンの ForeLens で保存されています。ForeLens を更新してから開いてください。",
+  "export.problem.noVideoEncoder": "このコンピューターでは H.264 動画をエンコードできません",
+  "export.problem.noAudioEncoder": "このコンピューターでは AAC または Opus 音声をエンコードできません"
 }

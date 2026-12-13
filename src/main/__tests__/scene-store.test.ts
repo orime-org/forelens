@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -167,6 +167,23 @@ describe('scene project on disk', () => {
     const sample = readingSample()
     sample.cameras = [...sample.cameras, { ...sample.cameras[0]!, id: 'cam a' }]
     expect(() => seedProject(dir, sample)).toThrow()
-    expect(existsSync(join(dir, 'scenes/reading/scene.json'))).toBe(false)
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('refuses a sound file that is not a WAV before anything is written', () => {
+    const dir = root()
+    const sample = readingSample()
+    sample.audioFiles = { ...sample.audioFiles, 'broken.wav': new Uint8Array([1, 2, 3]) }
+    expect(() => seedProject(dir, sample)).toThrow()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('leaves the folder as it found it when writing fails partway', () => {
+    const dir = root()
+    mkdirSync(dir)
+    // A file where the audio folder goes makes the write fail after the project and scene are written.
+    writeFileSync(join(dir, 'audio'), 'not a folder')
+    expect(() => seedProject(dir, readingSample())).toThrow()
+    expect(readdirSync(dir)).toEqual(['audio'])
   })
 })

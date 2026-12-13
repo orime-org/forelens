@@ -6,6 +6,7 @@ import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import { readingSample } from '../shared/samples/reading.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
+import { NewerProjectError } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
 import { loadSettings, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
@@ -52,6 +53,7 @@ function openAt(root: string, seed: boolean): OpenProject {
     return { root, project, problem: null }
   } catch (error) {
     project?.close()
+    if (error instanceof NewerProjectError) return { root, project: null, problem: { code: 'newerVersion', path: root } }
     return { root, project: null, problem: { code: 'unreadable', path: root, detail: error instanceof Error ? error.message : String(error) } }
   }
 }
@@ -74,13 +76,18 @@ void app.whenReady().then(() => {
     if (!current.project) throw new Error(`no project is open: ${current.problem?.code}`)
     return current.project
   }
-  // The open project stays open until the next one has read back.
+  // The open project stays open until the next one has read back and is remembered; the window then reloads into it.
   const switchTo = (root: string, seed: boolean, sender: Electron.WebContents): ProjectProblem | null => {
     const next = openAt(root, seed)
     if (!next.project) return next.problem
+    try {
+      saveSettings(dir, { ...loadSettings(dir), lastProject: root })
+    } catch (error) {
+      next.project.close()
+      throw error
+    }
     current.project?.close()
     current = next
-    saveSettings(dir, { ...loadSettings(dir), lastProject: root })
     sender.reload()
     return null
   }

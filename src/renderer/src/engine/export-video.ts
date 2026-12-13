@@ -17,11 +17,18 @@ export function renderExportFrame(world: World, renderer: THREE.WebGLRenderer, b
 }
 
 // Renders every frame in order at the project size and encodes it to H.264 MP4 with the three sound tracks mixed in.
+// A known reason this computer cannot export; the window names it in the user's language.
+export class ExportProblem extends Error {
+  constructor(readonly code: 'noVideoEncoder' | 'noAudioEncoder') {
+    super(code)
+  }
+}
+
 export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sounds: SoundBuffers, onProgress: (done: number) => void): Promise<Uint8Array> {
   const { width, height, fps } = bundle
-  if (!(await canEncodeVideo('avc', { width, height }))) throw new Error(`this computer cannot encode H.264 at ${width}x${height}`)
+  if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
   const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
-  if (!audioCodec) throw new Error('this computer cannot encode AAC or Opus audio')
+  if (!audioCodec) throw new ExportProblem('noAudioEncoder')
   const plan = exportPlan(bundle, target)
   const world = buildWorld(bundle)
   const canvas = document.createElement('canvas')

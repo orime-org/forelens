@@ -37,5 +37,8 @@
   "timeline.reach": "{limb} → {target}",
   "timeline.limb.hand_l": "左手",
   "timeline.limb.hand_r": "右手",
-  "timeline.limb.head": "头"
+  "timeline.limb.head": "头",
+  "project.problem.newerVersion": "{path} 是用更新版本的 ForeLens 保存的，请更新 ForeLens 后再打开。",
+  "export.problem.noVideoEncoder": "这台电脑不能编码 H.264 视频",
+  "export.problem.noAudioEncoder": "这台电脑不能编码 AAC 或 Opus 音频"
 }

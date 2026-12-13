@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState, type JSX } from 'react'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import { bridge, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
-import { exportVideo } from './engine/export-video.js'
+import { ExportProblem, exportVideo } from './engine/export-video.js'
 import { durationsOf, loadSoundBuffers, startPlayback, type SoundBuffers } from './engine/sound.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectProblem } from '../../shared/project-problem.js'
 import { Settings } from './Settings.js'
 import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
+
+// An error from the main process without the wrapper Electron adds around it.
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 export function App(): JSX.Element {
   const [bundle, setBundle] = useState<SceneBundle | null>(null)
@@ -40,7 +43,7 @@ export function App(): JSX.Element {
         setAudio({ ctx, buffers })
         setBundle(loaded)
       })
-      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setLoadError(messageOf(e)))
   }, [])
 
   const locale = settings?.language ?? pickLocale(navigator.languages)
@@ -63,7 +66,7 @@ export function App(): JSX.Element {
 
   function switchProject(open: () => Promise<ProjectProblem | null>): void {
     setProjectError(null)
-    open().then(setProjectError, (error: unknown) => setProjectError(error instanceof Error ? error.message : String(error)))
+    open().then(setProjectError, (error: unknown) => setProjectError(messageOf(error)))
   }
 
   async function runExport(target: ExportTarget): Promise<void> {
@@ -75,7 +78,7 @@ export function App(): JSX.Element {
       const bytes = await exportVideo(bundle, target, audio!.buffers, setExporting)
       setExportResult({ file: await bridge.saveExport(target, bytes) })
     } catch (error) {
-      setExportResult({ error: error instanceof Error ? error.message : String(error) })
+      setExportResult({ error: error instanceof ExportProblem ? t(`export.problem.${error.code}`) : messageOf(error) })
     } finally {
       setExporting(null)
     }
@@ -92,11 +95,19 @@ export function App(): JSX.Element {
       </button>
     </>
   )
-  const describe = (problem: ProjectProblem | string): string =>
-    typeof problem === 'string' ? t('project.failed', { reason: problem }) : t(`project.problem.${problem.code}`, { path: problem.path })
+  // One way to show why a project did not open, on the load error page and under the toolbar.
+  const problemView = (problem: ProjectProblem | string): JSX.Element =>
+    typeof problem === 'string' ? (
+      <p>{t('project.failed', { reason: problem })}</p>
+    ) : (
+      <>
+        <p>{t(`project.problem.${problem.code}`, { path: problem.path })}</p>
+        {problem.detail && <pre>{problem.detail}</pre>}
+      </>
+    )
   const projectErrorLine = projectError && (
     <div className="export-result" data-testid="project-error">
-      {describe(projectError)}
+      {problemView(projectError)}
     </div>
   )
 
@@ -104,8 +115,7 @@ export function App(): JSX.Element {
     return (
       <div className="app load-error" data-testid="load-error">
         <h1>{t('project.loadFailed')}</h1>
-        <p>{describe(loadError)}</p>
-        {typeof loadError !== 'string' && loadError.detail && <pre>{loadError.detail}</pre>}
+        {problemView(loadError)}
         <div className="vbar">{projectButtons}</div>
         {projectErrorLine}
       </div>

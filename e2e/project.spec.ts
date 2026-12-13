@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -142,10 +143,39 @@ test('Open on a project that cannot be read keeps the open project and is not re
   await pickFolder(first.app, broken)
   await first.win.getByTestId('project-open').click()
   await expect(first.win.getByTestId('project-error')).toContainText(`${broken} could not be read.`)
+  await expect(first.win.getByTestId('project-error')).toContainText('cameras')
   await expect(first.win.getByTestId('viewer')).toBeVisible()
   await first.app.close()
   const again = await launch({ userData: first.userData })
   await expect(again.win.getByTestId('viewer')).toBeVisible()
   await again.app.close()
+})
+
+test('a project saved by a newer ForeLens asks the user to update', async () => {
+  const first = await launch()
+  await first.app.close()
+  const db = new DatabaseSync(join(defaultProject(first.userData), 'forelens.db'))
+  db.prepare('update meta set value = value + 1 where key = ?').run('schema_version')
+  db.close()
+  const { app, win } = await launch({ userData: first.userData, ready: false })
+  await expect(win.getByTestId('load-error')).toContainText('was saved by a newer ForeLens. Update ForeLens to open it.')
+  await app.close()
+})
+
+test('when the switch cannot be remembered, the window keeps the open project and exports into it', async () => {
+  const { app, win, userData } = await launch()
+  const film = join(mkdtempSync(join(tmpdir(), 'forelens-unsaved-')), 'film')
+  await pickFolder(app, film)
+  // A folder where settings.json goes makes remembering the new project fail.
+  rmSync(join(userData, 'settings.json'), { force: true })
+  mkdirSync(join(userData, 'settings.json'))
+  await win.getByTestId('project-new').click()
+  await expect(win.getByTestId('project-error')).toBeVisible()
+  await expect(win.getByTestId('project-error')).not.toContainText('Error invoking')
+  await win.getByTestId('export').click()
+  await win.getByTestId('export-cam-a').click()
+  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
+  expect((await win.getByTestId('export-result').getAttribute('title'))!.includes(join('projects', 'reading'))).toBe(true)
+  await app.close()
 })
 
