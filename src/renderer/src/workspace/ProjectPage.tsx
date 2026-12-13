@@ -63,7 +63,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   const inUse = versions.find((g) => g.status === 'ready') ?? versions[0] ?? null
   const final = versions.find((g) => g.id === finalId) ?? inUse
   const job = ws.generations.find((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && (g.status === 'generating' || g.status === 'verifying'))
-  const stale = inUse?.status === 'stale' ? inUse : null
+  const stale = final?.status === 'stale' ? final : null
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
