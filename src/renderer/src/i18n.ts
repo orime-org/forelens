@@ -5,25 +5,14 @@ import ko from '../../../locales/ko.json'
 import zhCN from '../../../locales/zh-CN.json'
 import zhTW from '../../../locales/zh-TW.json'
 
-import { LOCALES, type Locale } from '../../shared/locales.js'
+import { LOCALES, pickLocale, type Locale } from '../../shared/locales.js'
 
-export { LOCALES, type Locale }
+export { LOCALES, pickLocale, type Locale }
 
 // Shown in their own script so a user who cannot read the current language still finds theirs.
 export const LANGUAGE_NAMES: Record<Locale, string> = { en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文', ja: '日本語', ko: '한국어' }
 
 const CATALOGS: Record<Locale, Record<string, string>> = { en, 'zh-CN': zhCN, 'zh-TW': zhTW, ja, ko }
-
-export function pickLocale(preferred: readonly string[]): Locale {
-  for (const tag of preferred) {
-    const lower = tag.toLowerCase()
-    if (lower.startsWith('zh')) return /hant|-tw|-hk|-mo/.test(lower) ? 'zh-TW' : 'zh-CN'
-    const base = lower.split('-')[0]
-    const hit = LOCALES.find((l) => l === base)
-    if (hit) return hit
-  }
-  return 'en'
-}
 
 export type Translate = (key: string, values?: Record<string, PrimitiveType>) => string
 

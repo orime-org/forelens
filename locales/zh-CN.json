@@ -41,5 +41,20 @@
   "project.problem.newerVersion": "{path} 是用更新版本的 ForeLens 保存的，请更新 ForeLens 后再打开。",
   "export.problem.noVideoEncoder": "这台电脑不能编码 H.264 视频",
   "export.problem.noAudioEncoder": "这台电脑不能编码 AAC 或 Opus 音频",
-  "project.problem.notCreated": "无法在 {path} 新建项目。"
+  "project.problem.notCreated": "无法在 {path} 新建项目。",
+  "menu.about": "关于 ForeLens",
+  "menu.hide": "隐藏 ForeLens",
+  "menu.hideOthers": "隐藏其他",
+  "menu.showAll": "全部显示",
+  "menu.quit": "退出 ForeLens",
+  "menu.edit": "编辑",
+  "menu.undo": "撤销",
+  "menu.redo": "重做",
+  "menu.cut": "剪切",
+  "menu.copy": "拷贝",
+  "menu.paste": "粘贴",
+  "menu.selectAll": "全选",
+  "menu.window": "窗口",
+  "menu.minimize": "最小化",
+  "menu.close": "关闭窗口"
 }

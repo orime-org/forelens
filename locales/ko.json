@@ -41,5 +41,20 @@
   "project.problem.newerVersion": "{path}은(는) 더 새로운 버전의 ForeLens로 저장되었습니다. ForeLens를 업데이트한 뒤 여세요.",
   "export.problem.noVideoEncoder": "이 컴퓨터에서는 H.264 동영상을 인코딩할 수 없습니다",
   "export.problem.noAudioEncoder": "이 컴퓨터에서는 AAC 또는 Opus 오디오를 인코딩할 수 없습니다",
-  "project.problem.notCreated": "{path}에 새 프로젝트를 만들 수 없습니다."
+  "project.problem.notCreated": "{path}에 새 프로젝트를 만들 수 없습니다.",
+  "menu.about": "ForeLens에 관하여",
+  "menu.hide": "ForeLens 가리기",
+  "menu.hideOthers": "기타 가리기",
+  "menu.showAll": "모두 보기",
+  "menu.quit": "ForeLens 종료",
+  "menu.edit": "편집",
+  "menu.undo": "실행 취소",
+  "menu.redo": "실행 복귀",
+  "menu.cut": "오려두기",
+  "menu.copy": "복사하기",
+  "menu.paste": "붙여넣기",
+  "menu.selectAll": "전체 선택",
+  "menu.window": "윈도우",
+  "menu.minimize": "최소화",
+  "menu.close": "윈도우 닫기"
 }

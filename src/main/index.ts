@@ -6,6 +6,7 @@ import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import { readingSample } from '../shared/samples/reading.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
+import { setAppMenu } from './menu.js'
 import { NewerProjectError, writeFileAtomic } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
 import { loadSettings, saveSettings, SettingsSchema, type Settings } from './settings.js'
@@ -68,12 +69,14 @@ function openAt(root: string, seed: boolean): OpenProject {
 void app.whenReady().then(() => {
   const dir = app.getPath('userData')
   nativeTheme.themeSource = loadSettings(dir).theme
+  setAppMenu(loadSettings(dir).language)
   ipcMain.handle('settings:get', (): Settings => loadSettings(dir))
   ipcMain.handle('settings:set', (_event, next: unknown): Settings => {
     // Which project is open is the main process's to record, never the renderer's copy.
     saveSettings(dir, { ...SettingsSchema.parse(next), lastProject: loadSettings(dir).lastProject })
     const saved = loadSettings(dir)
     nativeTheme.themeSource = saved.theme
+    setAppMenu(saved.language)
     return saved
   })
 

@@ -228,3 +228,23 @@ test('the white-model ceiling shows as a surface, never as the black of empty sp
   expect(darkest).toBeGreaterThan(20)
   await app.close()
 })
+
+test('the menu bar speaks the language of the interface and names the app ForeLens', async () => {
+  const { app, win } = await launch({ lang: 'zh-CN' })
+  const readMenu = (): Promise<{ label: string; items: string[] }[] | null> =>
+    app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((i) => ({ label: i.label, items: i.submenu?.items.map((s) => s.label) ?? [] })) ?? null)
+  const menu = await readMenu()
+  if (process.platform === 'darwin') {
+    expect(menu!.map((m) => m.label)).toEqual(['ForeLens', '编辑', '窗口'])
+    expect(menu![0]!.items.filter(Boolean)).toContain('退出 ForeLens')
+    expect(menu![1]!.items.filter(Boolean)).toContain('拷贝')
+    expect(JSON.stringify(menu)).not.toMatch(/forelens|Reload|Developer/)
+    // Choosing another language in Settings rebuilds the menu in that language.
+    await win.getByTestId('settings').click()
+    await win.getByTestId('language-select').selectOption('ja')
+    await expect.poll(async () => (await readMenu())!.map((m) => m.label)).toEqual(['ForeLens', '編集', 'ウインドウ'])
+  } else {
+    expect(menu).toBeNull()
+  }
+  await app.close()
+})

@@ -41,5 +41,20 @@
   "project.problem.newerVersion": "{path} は新しいバージョンの ForeLens で保存されています。ForeLens を更新してから開いてください。",
   "export.problem.noVideoEncoder": "このコンピューターでは H.264 動画をエンコードできません",
   "export.problem.noAudioEncoder": "このコンピューターでは AAC または Opus 音声をエンコードできません",
-  "project.problem.notCreated": "{path} に新しいプロジェクトを作成できませんでした。"
+  "project.problem.notCreated": "{path} に新しいプロジェクトを作成できませんでした。",
+  "menu.about": "ForeLens について",
+  "menu.hide": "ForeLens を隠す",
+  "menu.hideOthers": "ほかを隠す",
+  "menu.showAll": "すべてを表示",
+  "menu.quit": "ForeLens を終了",
+  "menu.edit": "編集",
+  "menu.undo": "取り消す",
+  "menu.redo": "やり直す",
+  "menu.cut": "カット",
+  "menu.copy": "コピー",
+  "menu.paste": "ペースト",
+  "menu.selectAll": "すべてを選択",
+  "menu.window": "ウインドウ",
+  "menu.minimize": "しまう",
+  "menu.close": "ウインドウを閉じる"
 }
