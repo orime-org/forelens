@@ -110,17 +110,34 @@ Prompt Compiler：中间表示 → 具体模型请求
 
 ## 5. 三维执行环境
 
-| 维度 | Three.js 生态 | Blender | Godot 4 |
-|---|---|---|---|
-| 许可 | three、react-three-fiber、three-mesh-bvh 都是 MIT | GPL；官方 FAQ：调用 Blender Python API 的脚本发布时必须 GPL | MIT |
-| 应用内多机位实时预览 | 一个渲染器用 `setViewport`/`setScissor` 画多个机位，有官方示例 | 没有能嵌进第三方界面的视口 | LibGodot 4.6 刚合入，嵌入宿主界面还在提案（godot-proposals#14435） |
-| Agent 驱动 | Agent 写 TS/JSON，截图反馈靠 Electron 离屏渲染 | 最成熟（mcp-for-blender 38k 星、官方 MCP、BlenderGym 基准） | godot-mcp 只能启动、跑项目、抓日志 |
-| 人物动作 | glTF + `AnimationMixer`；`SkeletonUtils.retargetClip` 处理 Mixamo 骨架有已知问题；拿物体要自己写挂点和 IK | 最完整 | 完整 |
-| 音画同步与 seek | Web Audio 按采样精度调度，以我们自己的时间轴时钟为主，seek 时重排；导出用 `OfflineAudioContext` | 只在渲染时对齐 | seek 时跳过音频轨 |
-| 白模视频导出 | WebCodecs 按帧给时间戳，Mediabunny（MPL-2.0）封装 MP4；或主进程管道给 FFmpeg | CLI 渲染最成熟 | Movie Maker 确定性录制，但无头模式出不了画面 |
-| 可见性分析 | three-mesh-bvh 射线和视锥裁剪；ID 缓冲读像素 | `Scene.ray_cast` | `is_position_in_frustum` |
+ForeLens 的白模和深度视频是交给视频模型的参考，表达机位和空间关系，不是 3D 渲染引擎。完整引擎才有的能力（物理、碰撞、IK、骨骼动画）不自己写，需要时用现成的引擎或库。
 
-结论：Three.js 是唯一引擎，预览和导出走同一个渲染器，保证「看到的就是导出的」。Blender 由用户自行安装，ForeLens 以子进程调用，负责 FBX/USD 转 glTF，相关 bpy 脚本单独放进一个 GPL 组件。时间轴不用 theatre.js：它的编辑界面 `@theatre/studio` 是 AGPL-3.0-only，仓库 2024-08-14 后再没推送。时间轴数据模型自己定义，界面层只用 MIT 库。
+做同一件事的产品用的引擎：
+
+| 产品 | 引擎 | 物理、动作从哪来 |
+|---|---|---|
+| [Blockout](https://github.com/wassermanproductions/blockout)（给 Seedance、可灵做参考的白模预演，Apache-2.0） | Electron + Three.js | 不用物理和 IK，人物姿态是时间的函数，逐帧可复现 |
+| [Intangible](https://www.intangible.ai/answers/ai-storyboarding-previsualization)（AI 预演） | Three.js（网页） | 只摆位置和姿势 |
+| [Storyboarder Shot Generator](https://github.com/wonderunit/storyboarder) | Electron + Three.js | IK 用第三方库 three-ik |
+| Cine Tracer | Unreal | 引擎自带的数字人和自动摆姿 |
+| [iClone](https://www.reallusion.com/iclone/) | 自研引擎 + NVIDIA PhysX | 买来的物理和 IK |
+| [Unreal 预演](https://www.unrealengine.com/en-US/virtual-production) | Unreal | 引擎自带 |
+
+带物理或 IK 的产品都取自引擎或现成库；专门给 AI 视频做参考的新产品（Blockout、Intangible）都用 Three.js。
+
+候选引擎：
+
+| 候选 | 嵌进自己的界面、多机位实时预览 | 导出帧与预览帧一致 | 现成的物理、IK、动画 | 许可 | 结论 |
+|---|---|---|---|---|---|
+| Three.js 加现成库 | 一个渲染器用 `setViewport`/`setScissor` 画多个机位，有[官方示例](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_multiple_elements.html) | 应用自己驱动每一帧，S1 实测 0 像素差 | 物理 [Rapier](https://rapier.rs/)（官方插件，跨平台可复现）；IK 只有 `CCDIKSolver`；骨骼动画、`SkeletonUtils.retargetClip`、glTF、`DepthTexture` 都是官方插件 | three MIT，Rapier Apache-2.0 | 采用 |
+| [Babylon.js](https://www.babylonjs.com/) | 多相机视口，嵌在 Electron 里 | 自己串导出（引擎自带的录制只能实时录 WebM） | 自带 Havok 物理（`@babylonjs/havok` 包内 LICENSE 为 MIT）、角色移动与碰撞、两节骨骼 IK、9.0 起的换骨架 | Apache-2.0 | 备选：能力一包齐全，同类 AI 预演产品没有先例 |
+| [PlayCanvas](https://playcanvas.com/products/engine) | 多相机，嵌在 Electron 里 | 自己串导出 | 物理用 ammo.js；没有 IK 和换骨架 | MIT | 不采用：能力不全 |
+| [Godot 4](https://godotengine.org/) | LibGodot 仍是试验，没有 Electron 绑定 | Movie Maker 帧准确，但 `--headless` 用空渲染器出不了画面 | 齐全（Jolt 物理、IK） | MIT | 不采用：界面要用它的界面系统重写，CI 上导不出画面 |
+| [Unity 6](https://unity.com/) | 只有 Windows 能嵌入 | Unity Recorder 只能在编辑器里用 | 齐全（PhysX、换骨架） | 商业条款，非游戏用途由 Unity 认定是否为行业客户 | 不采用：许可风险，发布后的应用导不出 |
+| [Unreal Engine 5](https://www.unrealengine.com/) | 没有嵌进 Electron 的官方方式，只有 Pixel Streaming | Movie Render Queue 能导出 | 最强（Chaos、IK Rig、Control Rig） | 专有 EULA，代码不能全部按 Apache-2.0 发布 | 不采用：与开源许可冲突 |
+| [Blender](https://www.blender.org/) | 没有能嵌进第三方界面的视口 | `blender -b` 离线渲染最成熟，但与 Three.js 预览是两个渲染器 | 齐全（Bullet 刚体、IK、Child Of） | GPL；[官方 FAQ](https://www.blender.org/support/faq/)：调用 Blender Python API 的脚本发布时必须 GPL | 不做底座，以子进程调用做格式转换 |
+
+结论：Three.js 是唯一引擎，预览和导出走同一个渲染器，保证「看到的就是导出的」；Three.js 没有的引擎能力（物理、碰撞、IK、骨骼动画、换骨架）需要时一律接现成库，物理用 Rapier（Apache-2.0，Three.js 官方插件 `RapierPhysics`），动画用官方插件，不自己写。白模只表达机位和空间关系，不做物理约束。Blender 由用户自行安装，ForeLens 以子进程调用，负责 FBX/USD 转 glTF，相关 bpy 脚本单独放进一个 GPL 组件。时间轴不用 theatre.js：它的编辑界面 `@theatre/studio` 是 AGPL-3.0-only，仓库 2024-08-14 后再没推送。时间轴数据模型自己定义，界面层只用 MIT 库。
 
 ### 5.1 预制白模
 
