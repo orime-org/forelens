@@ -105,7 +105,11 @@ export function Stage(props: Props): JSX.Element {
     const box = host.current?.getBoundingClientRect()
     if (!r || !box) return
     performance.mark('forelens-draw', { detail: frame })
-    r.setSize(box.width, box.height, false)
+    // The canvas is shown at exactly its drawing-buffer size, whole device pixels: a buffer stretched over a fractional
+    // height shifts each picture by a different part of a pixel depending on where it sits.
+    const dpr = window.devicePixelRatio
+    const height = Math.floor(box.height * dpr) / dpr
+    r.setSize(Math.floor(box.width * dpr) / dpr, height, true)
     applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
     for (const { id, helper } of free.helpers) {
       helper.update()
@@ -117,7 +121,7 @@ export function Stage(props: Props): JSX.Element {
     const paint = (el: Element | null | undefined, camera: THREE.Camera | undefined): void => {
       if (!el || !camera) return
       const b = el.getBoundingClientRect()
-      paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, box.height, aspect)
+      paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, aspect)
     }
     if (look === 'preview') {
       for (const c of bundle.cameras) paint(thumbs.current[c.id], world.cameras[c.id])
