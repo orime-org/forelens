@@ -73,6 +73,12 @@ test('the theme setting switches the interface colours and leaves the viewport b
   const dark = await pick('dark', 'rgb(17, 19, 23)')
   const light = await pick('light', 'rgb(244, 245, 247)')
   expect(light.equals(dark)).toBe(true)
+  // Following the system shows whichever appearance the operating system reports.
+  await win.getByTestId('settings').click()
+  await win.getByTestId('theme-select').selectOption('system')
+  await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system')
+  const systemDark = await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
+  await expect.poll(background).toBe(systemDark ? 'rgb(17, 19, 23)' : 'rgb(244, 245, 247)')
   await app.close()
 })
 
