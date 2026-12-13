@@ -56,7 +56,10 @@ const ROOM_HEIGHT = 2.8
 
 // A room for a scene file written before rooms were stored: it encloses every place an entity starts or moves to.
 export function roomBounds(scene: SceneData): RoomBounds {
-  const points = scenePositions(scene).map((p) => p.position)
+  const points: Vec3[] = [
+    ...Object.values(scene.startState.transforms).map((t) => t.position),
+    ...Object.values(scene.tracks).flat().flatMap((o) => (o.op === 'move' ? o.keys.map((k) => k.position) : [])),
+  ]
   if (points.length === 0) points.push([0, 0, 0])
   const xs = points.map((p) => p[0])
   const zs = points.map((p) => p[2])
@@ -65,11 +68,4 @@ export function roomBounds(scene: SceneData): RoomBounds {
     max: [Math.max(...xs) + ROOM_MARGIN, ROOM_HEIGHT, Math.max(...zs) + ROOM_MARGIN],
     openings: [],
   }
-}
-
-// Every place an entity starts or moves to.
-export function scenePositions(scene: Pick<SceneData, 'startState' | 'tracks'>): { entityId: string; position: Vec3 }[] {
-  const points = Object.entries(scene.startState.transforms).map(([entityId, t]) => ({ entityId, position: t.position }))
-  for (const track of Object.values(scene.tracks)) for (const o of track) if (o.op === 'move') points.push(...o.keys.map((k) => ({ entityId: o.entityId, position: k.position })))
-  return points
 }

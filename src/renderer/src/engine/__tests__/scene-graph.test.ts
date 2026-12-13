@@ -4,6 +4,7 @@ import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
 import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
+import { WALLS, wallAt, type RoomBounds, type Wall } from '../../../../shared/room.js'
 import { applyFrame, buildSceneGraph, entityColors, type Shapes } from '../scene-graph.js'
 
 const readingShapes: Shapes = {
@@ -179,17 +180,36 @@ describe('shapes that change', () => {
 })
 
 describe('white-model room', () => {
-  it('leaves a doorway in a wall where the room has an opening', () => {
-    const room = { min: [-3, 0, -2], max: [3, 2.8, 3], openings: [{ wall: 'minZ', from: -1, to: 0, height: 2 }] } as const
-    const g = buildSceneGraph(readingScene(), readingShapes, { ...room, min: [...room.min], max: [...room.max], openings: [...room.openings] })
+  it('stands every wall at its place facing into the room, with a doorway where the room has an opening', () => {
+    const room: RoomBounds = {
+      min: [-3, 0, -2],
+      max: [3, 2.8, 3],
+      openings: [
+        { wall: 'minZ', from: -1, to: 0, height: 2 },
+        { wall: 'maxX', from: 0, to: 1, height: 2 },
+      ],
+    }
+    const g = buildSceneGraph(readingScene(), readingShapes, room)
     g.root.updateMatrixWorld(true)
     const walls = g.root.getObjectByName('room')!.children.filter((c) => c.name === 'wall')
-    const hits = (x: number, y: number): boolean =>
-      new THREE.Raycaster(new THREE.Vector3(x, y, 0), new THREE.Vector3(0, 0, -1)).intersectObjects(walls).length > 0
-    expect(hits(-0.5, 1)).toBe(false)
-    expect(hits(-0.5, 2.4)).toBe(true)
-    expect(hits(1.5, 1)).toBe(true)
-    expect(hits(-2, 1)).toBe(true)
+    // Walls are drawn front side only, so a ray from inside meets a wall only where it faces into the room.
+    const firstHit = (from: [number, number, number], dir: [number, number, number]): THREE.Vector3 | undefined =>
+      new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...dir)).intersectObjects(walls)[0]?.point
+    const toward: Record<Wall, { from: [number, number, number]; dir: [number, number, number] }> = {
+      minX: { from: [0, 1, 0.5], dir: [-1, 0, 0] },
+      maxX: { from: [0, 1, -1.5], dir: [1, 0, 0] },
+      minZ: { from: [1.5, 1, 0.5], dir: [0, 0, -1] },
+      maxZ: { from: [0, 1, 0.5], dir: [0, 0, 1] },
+    }
+    for (const wall of Object.keys(WALLS) as Wall[]) {
+      const hit = firstHit(toward[wall].from, toward[wall].dir)
+      expect(hit, wall).toBeDefined()
+      expect(hit!.getComponent(WALLS[wall].axis), wall).toBeCloseTo(wallAt(room, wall), 6)
+    }
+    expect(firstHit([-0.5, 1, 0.5], [0, 0, -1])).toBeUndefined()
+    expect(firstHit([-0.5, 2.4, 0.5], [0, 0, -1])).toBeDefined()
+    expect(firstHit([0, 1, 0.5], [1, 0, 0])).toBeUndefined()
+    expect(firstHit([0, 2.4, 0.5], [1, 0, 0])).toBeDefined()
   })
 
   it('closes the room with a ceiling at the room height', () => {
