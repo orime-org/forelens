@@ -9,18 +9,23 @@ const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) 
 const PULSE_FRAMES = readingPulseFrames()
 // Design 6.6 records the output latency once with wired headphones and once with Bluetooth: name the output for each run.
 const AUDIO_OUTPUT = process.env.FORELENS_AUDIO_OUTPUT ?? 'unlabelled'
+const defaultOutputLabel = async (): Promise<string> =>
+  (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? ''
 
 test('S3: after a scrub, clips that start and clips already playing are both within one frame of the picture', async () => {
   test.setTimeout(120_000)
   const { app, win } = await launch()
   await openMeasurePage(win)
+  const deviceBefore = await win.evaluate(defaultOutputLabel)
   const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90, 125, 128, 150]
   const result = (await win.evaluate(
     ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
     [fromFrames, PULSE_FRAMES] as const,
   )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[] }
-  const device = await win.evaluate(async () => (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? '')
-  report(`s3-live-${AUDIO_OUTPUT}.json`, { output: AUDIO_OUTPUT, device, ...result })
+  const deviceAfter = await win.evaluate(defaultOutputLabel)
+  report(`s3-live-${AUDIO_OUTPUT}.json`, { output: AUDIO_OUTPUT, device: deviceBefore, deviceAfter, ...result })
+  // macOS can move the output while sound plays (an AirPod taken out of the ear); such a run measured two devices.
+  expect(deviceAfter, 'the system output changed during the measurement').toBe(deviceBefore)
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
   // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
