@@ -106,5 +106,19 @@ describe('reading a scene file', () => {
     })
     expect(SceneFileSchema.safeParse(through.file).success).toBe(false)
   })
+
+  it('refuses a jump through a wall from the start position into a move, or from one move into the next', () => {
+    const fromStart = file((f) => {
+      f.tracks.mei = [{ op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [2, 0, -0.6], yawDeg: 0 }] }]
+    })
+    expect(SceneFileSchema.safeParse(fromStart.file).success).toBe(false)
+    const betweenMoves = file((f) => {
+      f.tracks.mei = [
+        { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -2.5], yawDeg: 0 }] },
+        { op: 'move', entityId: 'mei', keys: [{ frame: 90, position: [2, 0, -0.6], yawDeg: 0 }] },
+      ]
+    })
+    expect(SceneFileSchema.safeParse(betweenMoves.file).success).toBe(false)
+  })
 })
 

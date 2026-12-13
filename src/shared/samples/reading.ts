@@ -10,7 +10,13 @@ const SAMPLE_RATE = 48000
 
 // The letter-reading scene used to validate the engine (design section 3): Lin walks to the table, sits, picks up the
 // letter and reads it; Mei opens the door in the back wall and walks in; Tao crosses the back of the room.
-const ROOM_TONE_SECONDS = 10
+// The sample clips: a room tone under the whole scene and the line both carry a marker every second, so a clip that
+// starts at frame 0 and one that starts later are both checked when playback joins them part-way.
+const CLIPS: Record<string, { seconds: number; toneHz: number; markerEverySeconds?: number }> = {
+  'room-tone.wav': { seconds: 10, toneHz: 110, markerEverySeconds: 1 },
+  'letter-rustle.wav': { seconds: 0.5, toneHz: 880 },
+  'lin-line.wav': { seconds: 2, toneHz: 220, markerEverySeconds: 1 },
+}
 
 export function readingSample(): Sample {
   const base: SceneData = {
@@ -93,11 +99,7 @@ export function readingSample(): Sample {
       // Off the room tone's whole-second markers, so the line's own pulse is heard apart from them.
       { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 130 },
     ],
-    audioFiles: {
-      'room-tone.wav': encodeWav(pulseClip(SAMPLE_RATE, ROOM_TONE_SECONDS, 110, 1), SAMPLE_RATE),
-      'letter-rustle.wav': encodeWav(pulseClip(SAMPLE_RATE, 0.5, 880), SAMPLE_RATE),
-      'lin-line.wav': encodeWav(pulseClip(SAMPLE_RATE, 2, 220), SAMPLE_RATE),
-    },
+    audioFiles: Object.fromEntries(Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)])),
     // The back wall stands where the door is; the doorway is the door's width and height.
     room: { min: [-3.5, 0, -1.2], max: [5, 2.8, 4], openings: [{ wall: 'minZ', from: -1.95, to: -1.05, height: 2.1 }] },
     names: { lin: 'Lin', mei: 'Mei', tao: 'Tao', letter: 'Letter', chair: 'Chair', table: 'Table', lamp: 'Lamp', door: 'Door' },
@@ -115,12 +117,16 @@ export function readingSample(): Sample {
   }
 }
 
-// Every frame where a pulse reaches the mix: each clip's first frame, and the room tone's marker every second, which
-// shows whether a clip already under way plays from the right place.
+// Every frame where a pulse reaches the mix: each clip's first frame, and the markers of the clips that carry one
+// every second, which show whether a clip already under way plays from the right place.
 export function readingPulseFrames(): number[] {
   const { sounds, fps } = readingSample()
-  const roomTone = sounds.find((s) => s.id === 'room-tone')!
-  const markers = Array.from({ length: ROOM_TONE_SECONDS - 1 }, (_, k) => roomTone.startFrame + (k + 1) * fps)
-  return [...sounds.map((s) => s.startFrame), ...markers].sort((a, b) => a - b)
+  return sounds
+    .flatMap((s) => {
+      const { seconds, markerEverySeconds } = CLIPS[s.file]!
+      const count = markerEverySeconds ? Math.ceil(seconds / markerEverySeconds) : 1
+      return Array.from({ length: count }, (_, k) => s.startFrame + k * (markerEverySeconds ?? 0) * fps)
+    })
+    .sort((a, b) => a - b)
 }
 

@@ -58,14 +58,18 @@ export const SceneFileSchema = z
       for (const { entityId, position } of scenePositions(s)) {
         if (!isInRoom(room, position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${entityId} at ${position.join(', ')} is outside the room and not in front of a doorway` })
       }
-      for (const track of Object.values(s.tracks)) {
-        for (const o of track) {
-          if (o.op !== 'move') continue
-          o.keys.slice(1).forEach((key, i) => {
-            const prev = o.keys[i]!
-            if (!crossesThroughOpenings(room, prev.position, key.position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${o.entityId} walks through a wall between frames ${prev.frame} and ${key.frame}` })
-          })
-        }
+      // Each entity's whole path: its start position, then every move key in frame order, so a jump into a move or
+      // from one move into the next is checked like a walk.
+      for (const [entityId, start] of Object.entries(s.startState.transforms)) {
+        const keys = Object.values(s.tracks)
+          .flat()
+          .flatMap((o) => (o.op === 'move' && o.entityId === entityId ? o.keys : []))
+          .sort((p, q) => p.frame - q.frame)
+        const path = [{ frame: 'start', position: start.position }, ...keys]
+        path.slice(1).forEach((key, i) => {
+          const prev = path[i]!
+          if (!crossesThroughOpenings(room, prev.position, key.position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${entityId} walks through a wall between frames ${prev.frame} and ${key.frame}` })
+        })
       }
     }
   })

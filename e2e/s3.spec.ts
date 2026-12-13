@@ -12,14 +12,16 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
   test.setTimeout(120_000)
   const { app, win } = await launch()
   await openMeasurePage(win)
-  const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90, 125, 128]
+  const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90, 125, 128, 150]
   const result = (await win.evaluate(
     ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
     [fromFrames, PULSE_FRAMES] as const,
-  )) as { trials: { scheduleErrorMs: number; clipStart: string | null }[] }
+  )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[] }
   report('s3-live.json', result)
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
+  // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
+  expect(result.trials.find((t) => t.fromFrame === 150)).toMatchObject({ pulseFrame: 154, clipStart: null })
   expect(result.trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
   await app.close()

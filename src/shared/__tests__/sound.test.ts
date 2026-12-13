@@ -18,6 +18,12 @@ describe('scheduleSounds', () => {
     ])
   })
 
+  it('starts a clip that began after frame 0 from how far into it playback begins', () => {
+    const at = (frame: number) => Object.fromEntries(scheduleSounds(sounds, durations, frame, 24).map((s) => [s.id, s.offsetSec]))
+    expect(at(90).rustle).toBeCloseTo(6 / 24, 9)
+    expect(at(125).line).toBeCloseTo(5 / 24, 9)
+  })
+
   it('leaves out clips that have already ended', () => {
     expect(scheduleSounds(sounds, durations, 100, 24).map((s) => s.id)).toEqual(['music', 'line'])
   })
@@ -72,6 +78,6 @@ describe('WAV files', () => {
   })
 
   it('lists every pulse frame of the reading sample: clip starts and the room tone markers', () => {
-    expect(readingPulseFrames()).toEqual([0, 24, 48, 72, 84, 96, 120, 130, 144, 168, 192, 216])
+    expect(readingPulseFrames()).toEqual([0, 24, 48, 72, 84, 96, 120, 130, 144, 154, 168, 192, 216])
   })
 })
