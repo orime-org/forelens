@@ -1,0 +1,53 @@
+{
+  "name": "forelens",
+  "productName": "ForeLens",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "build:test": "electron-vite build --mode test",
+    "e2e": "electron-vite build --mode test && playwright test",
+    "tokens": "node scripts/build-tokens.ts",
+    "notices": "node scripts/build-notices.ts",
+    "lint:design": "designmd lint DESIGN.md"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "dependencies": {
+    "intl-messageformat": "12.2.1",
+    "mediabunny": "1.66.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@google/design.md": "0.5.0",
+    "@playwright/test": "1.66.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.7.0",
+    "electron-vite": "6.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  },
+  "main": "out/main/index.js",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron"
+    ]
+  }
+}

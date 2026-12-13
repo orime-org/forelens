@@ -1,0 +1,264 @@
+---
+version: alpha
+name: ForeLens
+description: Desktop previs studio. A neutral, low-chroma workspace around a black 3D viewport, so nothing in the interface tints how a shot is judged.
+---
+
+# ForeLens design system
+
+## Overview
+
+ForeLens is where a user directs a crew of agents to block, shoot and cut a scene before any AI footage is generated. The 3D viewport is the subject; the interface around it is a quiet frame. Like the editors and 3D tools our users already know, surfaces are near-neutral greys with a faint cool cast, accents are few and carry meaning (what is on air, what is selected, where a note was pinned), and the viewport and exported video never change with the theme.
+
+Both a light and a dark theme exist. The theme follows the system unless the user picks one in Settings.
+
+## Colors
+
+Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean the same thing in both themes (track colours, the viewport) stay at the top level.
+
+- **surface**: the window background behind every panel.
+- **surface-panel**: bars and panels (timeline, toolbars).
+- **surface-control**: resting buttons, selected chips, inputs.
+- **border**: hairlines between regions and around controls.
+- **border-subtle**: the faint rule between timeline rows.
+- **on-surface / on-surface-muted**: primary and secondary text.
+- **primary**: selection and focus marks (selected camera, active tab border, links).
+- **primary-fill / on-primary**: the filled Play button and the selected view of the camera-view segmented control; white text on it stays at 4.5:1 or more.
+- **annotation**: pins and notes the user leaves on a picture, script or timeline.
+- **on-air**: the playhead and other on-air marks drawn on interface surfaces.
+- **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
+- **on-air-fill / on-on-air**: the filled "on air" badge on a thumbnail and the text on it (4.5:1 or more), the same split as primary and primary-fill.
+- **on-viewport / viewport-scrim**: text and the translucent chip behind it for any label drawn over the viewport or a thumbnail.
+- **success / error**: the status line's finished work and failures (a project that could not be opened, an export that failed); error is its own role, apart from the on-air family.
+- **shadow**: the colour of the shadow under floating menus and panels.
+- **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
+- **viewport**: the 3D viewport background, black in both themes.
+
+```yaml
+colors:
+  viewport: "#000000"
+  on-viewport: "#ffffff"
+  viewport-scrim: "#000000a6"
+  on-air-viewport: "#ff6b6b"
+  on-air-fill: "#c93a3a"
+  on-on-air: "#ffffff"
+  on-track: "#111111"
+  track-camera: "#7c6cf0"
+  track-character: "#e0729b"
+  track-prop: "#d6b64c"
+  track-dialogue: "#7fb2e5"
+  track-sound: "#4fb3bf"
+  track-music: "#8fc06c"
+  track-light: "#e8cf7a"
+  on-primary: "#ffffff"
+  light:
+    surface: "#f4f5f7"
+    surface-panel: "#ffffff"
+    surface-control: "#eceef2"
+    border: "#d5d9e0"
+    border-subtle: "#eceef2"
+    on-surface: "#1b1e24"
+    on-surface-muted: "#5c6573"
+    primary: "#2f62c9"
+    primary-fill: "#2f62c9"
+    annotation: "#a35a18"
+    on-air: "#c93a3a"
+    success: "#1f7a52"
+    error: "#c4321f"
+    shadow: "#0000001f"
+  dark:
+    surface: "#111317"
+    surface-panel: "#181b21"
+    surface-control: "#1f232b"
+    border: "#2b313b"
+    border-subtle: "#20252d"
+    on-surface: "#e6e8ec"
+    on-surface-muted: "#8b93a1"
+    primary: "#5b8def"
+    primary-fill: "#3b6fd8"
+    annotation: "#f0a35b"
+    on-air: "#ff6b6b"
+    success: "#4fbf8a"
+    error: "#ff8f73"
+    shadow: "#00000066"
+```
+
+## Typography
+
+One family, the platform UI font, so every supported language (English, Simplified and Traditional Chinese, Japanese, Korean) gets the system's own glyphs; the document's `lang` attribute selects the right CJK font. Times and frame counters use tabular figures so they do not jitter while playing, and are drawn in `on-surface` so the current time stands out from hints next to it. The interface uses two weights only, 400 and 600.
+
+```yaml
+typography:
+  title:
+    fontFamily: system-ui
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 1.4
+  body:
+    fontFamily: system-ui
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.5
+  body-strong:
+    fontFamily: system-ui
+    fontSize: 13px
+    fontWeight: 600
+    lineHeight: 1.5
+  label:
+    fontFamily: system-ui
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.4
+  caption:
+    fontFamily: system-ui
+    fontSize: 11px
+    fontWeight: 400
+    lineHeight: 1.4
+  timecode:
+    fontFamily: system-ui
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.4
+    fontFeature: '"tnum"'
+```
+
+## Layout
+
+The main screen is a column: viewport area on top, timeline below. Inside the viewport area a 172px column of camera thumbnails sits left of the main viewport. Every camera view is locked to the project's frame aspect and letterboxed, so the user sees exactly what will be exported. Every element sizes with `box-sizing: border-box`. The timeline grows with its rows up to `spacing-timeline-max-height` and scrolls past that, with the time ruler kept on top. Timeline clips sit `spacing-2xs` apart so neighbouring clips, and the cut points between them, stay visible, and the lanes end `spacing-xl` before the panel edge so the last clip's end is in view. Spacing follows a small scale used throughout.
+
+```yaml
+spacing:
+  2xs: 2px
+  xs: 4px
+  sm: 6px
+  md: 8px
+  lg: 10px
+  xl: 14px
+  thumbs-column: 172px
+  timeline-max-height: 320px
+  panel-width: 320px
+  select-width: 140px
+  shadow-offset: 8px
+  shadow-blur: 24px
+  timeline-row: 22px
+  track-name-column: 150px
+```
+
+## Elevation & Depth
+
+Depth comes from surface brightness and hairline borders. Shadows appear only on things that float over the viewport: the program monitor picture-in-picture, menus and dialogs. A floating surface casts one shadow straight down: offset `spacing.shadow-offset`, blur `spacing.shadow-blur`, colour `shadow`, and it opens next to the control that opened it.
+
+## Shapes
+
+```yaml
+rounded:
+  sm: 4px
+  md: 6px
+  lg: 8px
+```
+
+## Motion & Micro-interaction
+
+Interface motion is limited to hover and state feedback and to drawers sliding in. Playback and scrubbing are never animated by the interface: the viewport shows exactly the evaluated frame. `prefers-reduced-motion` removes the drawer slide.
+
+```yaml
+motion:
+  state-change:
+    duration: 100ms
+    timingFunction: ease-out
+  surface-enter:
+    duration: 200ms
+    timingFunction: ease-out
+  surface-exit:
+    duration: 150ms
+    timingFunction: ease-in
+```
+
+## Components
+
+```yaml
+components:
+  button:
+    backgroundColor: "transparent"
+    textColor: "{colors.dark.on-surface}"
+    rounded: "{rounded.md}"
+    typography: "{typography.label}"
+  play-button:
+    backgroundColor: "{colors.dark.primary-fill}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.md}"
+    typography: "{typography.body-strong}"
+    padding: "{spacing.xs} {spacing.xl}"
+  status-success:
+    textColor: "{colors.dark.success}"
+    typography: "{typography.label}"
+  status-error:
+    textColor: "{colors.dark.error}"
+    typography: "{typography.label}"
+  viewport-label:
+    backgroundColor: "{colors.viewport-scrim}"
+    textColor: "{colors.on-viewport}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+    padding: "{spacing.2xs} {spacing.sm}"
+  on-air-badge:
+    backgroundColor: "{colors.on-air-fill}"
+    textColor: "{colors.on-on-air}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  camera-thumbnail:
+    backgroundColor: "{colors.viewport}"
+    rounded: "{rounded.sm}"
+  viewport:
+    backgroundColor: "{colors.viewport}"
+    rounded: "{rounded.md}"
+  timeline-block-camera:
+    backgroundColor: "{colors.track-camera}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-character:
+    backgroundColor: "{colors.track-character}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-prop:
+    backgroundColor: "{colors.track-prop}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-dialogue:
+    backgroundColor: "{colors.track-dialogue}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-sound:
+    backgroundColor: "{colors.track-sound}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-music:
+    backgroundColor: "{colors.track-music}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+  timeline-block-light:
+    backgroundColor: "{colors.track-light}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
+```
+
+The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. Status messages sit in the top bar between the views and the actions on one line, in `success` or `error`, cut with an ellipsis and complete on hover. Menu items are borderless rows aligned left. Clip labels on the timeline end in an ellipsis and show in full on hover. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`.
+
+Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group. Two borders carry state: the live camera thumbnail is framed in `on-air-viewport`, a selected thumbnail in `primary`; timeline rows are divided by `border-subtle`.
+
+## Do's and Don'ts
+
+- Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
+- Do keep the viewport, camera thumbnails and exported video identical in both themes.
+- Do use the on-air family only for what is on air: `on-air-viewport` over pictures, `on-air` for the playhead, `on-air-fill` for the badge.
+- Do keep the primary fill for Play and the selected camera view; every other action uses the outlined `button`.
+- Do mark selection and on-air with the border colour; never with a shadow.
+- Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
+- Don't add a shadow to anything that rests in the layout.

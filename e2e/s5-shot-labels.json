@@ -1,0 +1,28 @@
+{
+  "s1": [
+    "chair",
+    "door",
+    "lamp",
+    "letter",
+    "lin",
+    "table",
+    "tao"
+  ],
+  "s2": [
+    "door",
+    "mei"
+  ],
+  "s3": [
+    "lamp",
+    "lin",
+    "mei",
+    "table"
+  ],
+  "s4": [
+    "letter",
+    "lin"
+  ],
+  "s5": [
+    "mei"
+  ]
+}

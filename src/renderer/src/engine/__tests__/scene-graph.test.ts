@@ -1,0 +1,310 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import { evaluateFrame } from '../../../../shared/evaluate.js'
+import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
+import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
+import { readingSample } from '../../../../shared/samples/reading.js'
+import { WALLS, wallAt, type RoomBounds, type Wall } from '../../../../shared/room.js'
+import { applyFrame, buildSceneGraph, entityColors, type Shapes } from '../scene-graph.js'
+
+const readingShapes: Shapes = {
+  lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
+  letter: { size: [0.21, 0.01, 0.15], attachPoints: {} },
+  chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
+}
+const cosmeticsShapes: Shapes = {
+  model: { size: [0.45, 1.7, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
+  bottle: { size: [0.06, 0.18, 0.06], attachPoints: { cap: { position: [0, 0.18, 0], rotationDeg: [0, 0, 0] } } },
+  turntable: { size: [0.4, 0.05, 0.4], attachPoints: { top: { position: [0.1, 0.05, 0], rotationDeg: [0, 0, 0] } } },
+}
+
+function build(scene: SceneData, ops: Operation[]): SceneData {
+  return ops.reduce(applyOperation, scene)
+}
+
+function worldPosition(o: THREE.Object3D): number[] {
+  return o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000 || 0)
+}
+
+describe('white-model scene graph', () => {
+  it('makes one node per entity, a pillar and cone for people and a box for props', () => {
+    const g = buildSceneGraph(readingScene(), readingShapes)
+    expect(Object.keys(g.nodes).sort()).toEqual(['chair', 'letter', 'lin'])
+    expect(g.nodes.lin?.getObjectByName('pillar')).toBeDefined()
+    expect(g.nodes.lin?.getObjectByName('cone')).toBeDefined()
+    expect(g.nodes.chair?.getObjectByName('box')).toBeDefined()
+    const box = new THREE.Box3().setFromObject(g.nodes.lin!)
+    expect(box.max.y - box.min.y).toBeCloseTo(1.65, 2)
+  })
+
+  it('gives every entity of the reading scene its own colour', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    const colours = Object.values(g.nodes).map((n) => {
+      let hex = -1
+      n.traverse((o) => {
+        if (o instanceof THREE.Mesh && hex === -1) hex = (o.material as THREE.MeshStandardMaterial).color.getHex()
+      })
+      return hex
+    })
+    expect(colours).toHaveLength(8)
+    expect(new Set(colours).size).toBe(colours.length)
+  })
+
+  it('keeps colours far apart past the fixed palette', () => {
+    const colours = entityColors(30)
+    const rgb = (c: number): number[] => [c >> 16, (c >> 8) & 0xff, c & 0xff]
+    let closest = Infinity
+    for (let i = 0; i < colours.length; i++) {
+      for (let j = i + 1; j < colours.length; j++) {
+        const [a, b] = [rgb(colours[i]!), rgb(colours[j]!)]
+        closest = Math.min(closest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!))
+      }
+    }
+    expect(colours).toHaveLength(30)
+    expect(closest).toBeGreaterThanOrEqual(60)
+  })
+
+  it('places each entity at its evaluated position and facing', () => {
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 24, position: [1, 0, 0.4], yawDeg: 90 }] },
+    ])
+    const g = buildSceneGraph(scene, readingShapes)
+    applyFrame(g, evaluateFrame(scene, 24))
+    expect(worldPosition(g.nodes.lin!)).toEqual([1, 0, 0.4])
+    expect(g.nodes.lin!.rotation.y).toBeCloseTo(Math.PI / 2, 6)
+  })
+
+  it('moves an attached prop with the attach point of its holder', () => {
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [1, 0, 0], yawDeg: 90 }] },
+      { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
+    ])
+    const g = buildSceneGraph(scene, readingShapes)
+    applyFrame(g, evaluateFrame(scene, 60))
+    // hand_r is at (0.25, 0.9, 0.2) in lin's frame; turning 90 degrees about Y maps it to (0.2, 0.9, -0.25).
+    expect(worldPosition(g.nodes.letter!)).toEqual([1.2, 0.9, -0.25])
+    applyFrame(g, evaluateFrame(scene, 59))
+    expect(worldPosition(g.nodes.letter!)).toEqual([1, 0.75, 0.2])
+  })
+
+  it('turns an attached prop with the facing of the attach point', () => {
+    const shapes: Shapes = { ...readingShapes, lin: { ...readingShapes.lin!, attachPoints: { hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } } } }
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [1, 0, 0], yawDeg: 90 }] },
+      { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
+    ])
+    const g = buildSceneGraph(scene, shapes)
+    applyFrame(g, evaluateFrame(scene, 60))
+    // The point turns the letter's top (+Y) to lin's back (-Z); lin faces +X, so the top faces -X.
+    const top = new THREE.Vector3(0, 1, 0).applyQuaternion(g.nodes.letter!.getWorldQuaternion(new THREE.Quaternion()))
+    expect(top.toArray().map((v) => Math.round(v * 1000) / 1000 || 0)).toEqual([-1, 0, 0])
+  })
+
+  it('follows a chain of attachments whatever order the entities are listed in', () => {
+    const scene = build(cosmeticsScene(), [
+      { op: 'move', entityId: 'turntable', keys: [{ frame: 0, position: [0, 0.85, 0], yawDeg: 0 }, { frame: 72, position: [0, 0.85, 0], yawDeg: 180 }] },
+    ])
+    const g = buildSceneGraph(scene, cosmeticsShapes)
+    applyFrame(g, evaluateFrame(scene, 72))
+    expect(worldPosition(g.nodes.bottle!)).toEqual([-0.1, 0.9, 0])
+  })
+
+  it('shows only the mesh of the current prop state', () => {
+    const scene = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+    const g = buildSceneGraph(scene, readingShapes)
+    applyFrame(g, evaluateFrame(scene, 119))
+    expect(g.nodes.letter!.getObjectByName('state:folded')!.visible).toBe(true)
+    expect(g.nodes.letter!.getObjectByName('state:open')!.visible).toBe(false)
+    applyFrame(g, evaluateFrame(scene, 120))
+    expect(g.nodes.letter!.getObjectByName('state:folded')!.visible).toBe(false)
+    expect(g.nodes.letter!.getObjectByName('state:open')!.visible).toBe(true)
+  })
+
+  it('ends up with the same world transforms whatever order frames are applied in', () => {
+    const scene = build(readingScene(), [
+      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 100, position: [1, 0, 0.4], yawDeg: 90 }] },
+      { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
+    ])
+    const snapshot = (g: ReturnType<typeof buildSceneGraph>): number[][] => Object.values(g.nodes).map((n) => n.matrixWorld.toArray())
+    const fresh = buildSceneGraph(scene, readingShapes)
+    applyFrame(fresh, evaluateFrame(scene, 80))
+    const expected = snapshot(fresh)
+    const scrubbed = buildSceneGraph(scene, readingShapes)
+    for (const t of [200, 3, 61, 59, 150, 80]) applyFrame(scrubbed, evaluateFrame(scene, t))
+    expect(snapshot(scrubbed)).toEqual(expected)
+  })
+})
+
+describe('shapes that change', () => {
+  const size = (o: THREE.Object3D): number[] => {
+    const box = new THREE.Box3()
+    o.traverseVisible((m) => m instanceof THREE.Mesh && box.expandByObject(m))
+    return box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000)
+  }
+
+  it('draws each prop state at its own size', () => {
+    const shapes: Shapes = { ...readingShapes, letter: { ...readingShapes.letter!, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] } } }
+    const scene = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+    const g = buildSceneGraph(scene, shapes)
+    applyFrame(g, evaluateFrame(scene, 119))
+    expect(size(g.nodes.letter!)).toEqual([0.105, 0.01, 0.15])
+    applyFrame(g, evaluateFrame(scene, 120))
+    expect(size(g.nodes.letter!)).toEqual([0.21, 0.002, 0.15])
+  })
+
+  it('lowers a pillar to the height of the clip last started and keeps it there', () => {
+    const shapes: Shapes = { ...readingShapes, lin: { ...readingShapes.lin!, clipHeights: { sit: 1.2, read: 1.2 } } }
+    const scene = build(readingScene(), [
+      { op: 'play_clip', entityId: 'lin', clip: 'walk', startFrame: 0, frames: 24 },
+      { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 24, frames: 24 },
+    ])
+    const g = buildSceneGraph(scene, shapes)
+    applyFrame(g, evaluateFrame(scene, 10))
+    expect(size(g.nodes.lin!)[1]).toBeCloseTo(1.65, 2)
+    applyFrame(g, evaluateFrame(scene, 100))
+    const seated = new THREE.Box3()
+    g.nodes.lin!.traverseVisible((m) => m instanceof THREE.Mesh && seated.expandByObject(m))
+    expect(seated.max.y).toBeCloseTo(1.2, 2)
+    expect(seated.min.y).toBeCloseTo(0, 2)
+  })
+
+  it('draws a character with a box body as a box that still takes clips', () => {
+    const scene = readingScene()
+    scene.entities.giant = { kind: 'character', clips: ['walk'], attachPoints: [], states: [] }
+    const withClip = build(scene, [{ op: 'play_clip', entityId: 'giant', clip: 'walk', startFrame: 0, frames: 10 }])
+    const g = buildSceneGraph(withClip, { ...readingShapes, giant: { size: [3, 6, 2], attachPoints: {}, body: 'box' } })
+    expect(g.nodes.giant!.getObjectByName('pillar')).toBeUndefined()
+    expect(g.nodes.giant!.getObjectByName('box')).toBeInstanceOf(THREE.Mesh)
+  })
+})
+
+describe('white-model room', () => {
+  it('stands every wall at its place facing into the room, with a doorway where the room has an opening', () => {
+    const room: RoomBounds = {
+      min: [-3, 0, -2],
+      max: [3, 2.8, 3],
+      openings: [
+        { wall: 'minZ', from: -1, to: 0, height: 2 },
+        { wall: 'maxX', from: 0, to: 1, height: 2 },
+      ],
+    }
+    const g = buildSceneGraph(readingScene(), readingShapes, room)
+    g.root.updateMatrixWorld(true)
+    const walls = g.root.getObjectByName('room')!.children.filter((c) => c.name === 'wall')
+    // Walls are drawn front side only, so a ray from inside meets a wall only where it faces into the room.
+    const firstHit = (from: [number, number, number], dir: [number, number, number]): THREE.Vector3 | undefined =>
+      new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...dir)).intersectObjects(walls)[0]?.point
+    const toward: Record<Wall, { from: [number, number, number]; dir: [number, number, number] }> = {
+      minX: { from: [0, 1, 0.5], dir: [-1, 0, 0] },
+      maxX: { from: [0, 1, -1.5], dir: [1, 0, 0] },
+      minZ: { from: [1.5, 1, 0.5], dir: [0, 0, -1] },
+      maxZ: { from: [0, 1, 0.5], dir: [0, 0, 1] },
+    }
+    for (const wall of Object.keys(WALLS) as Wall[]) {
+      const hit = firstHit(toward[wall].from, toward[wall].dir)
+      expect(hit, wall).toBeDefined()
+      expect(hit!.getComponent(WALLS[wall].axis), wall).toBeCloseTo(wallAt(room, wall), 6)
+    }
+    expect(firstHit([-0.5, 1, 0.5], [0, 0, -1])).toBeUndefined()
+    expect(firstHit([-0.5, 2.4, 0.5], [0, 0, -1])).toBeDefined()
+    expect(firstHit([0, 1, 0.5], [1, 0, 0])).toBeUndefined()
+    expect(firstHit([0, 2.4, 0.5], [1, 0, 0])).toBeDefined()
+  })
+
+  it('closes the room with a ceiling at the room height that faces into the room', () => {
+    const g = buildSceneGraph(readingScene(), readingShapes, { min: [-3, 0, -2], max: [3, 2.8, 3], openings: [] })
+    g.root.updateMatrixWorld(true)
+    const ceiling = g.root.getObjectByName('ceiling')!
+    // The ceiling is drawn front side only, so a ray up from inside meets it only where it faces into the room.
+    const hit = new THREE.Raycaster(new THREE.Vector3(0, 1, 0.5), new THREE.Vector3(0, 1, 0)).intersectObject(ceiling)[0]
+    expect(hit?.point.y).toBeCloseTo(2.8, 6)
+  })
+
+  it('seats Lin on the chair in the reading sample: centred on the seat point, seated height above the seat', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    const frame = 96
+    applyFrame(g, evaluateFrame(sample.scene, frame))
+    g.root.updateMatrixWorld(true)
+    const seat = g.nodes.chair!.getObjectByName('point:seat')!
+    const lin = worldPosition(g.nodes.lin!)
+    const seatAt = worldPosition(seat)
+    expect([lin[0], lin[2]]).toEqual([seatAt[0], seatAt[2]])
+    const visibleTop = (o: THREE.Object3D): number => {
+      const box = new THREE.Box3()
+      o.traverseVisible((m) => {
+        if (m instanceof THREE.Mesh) box.expandByObject(m)
+      })
+      return box.max.y
+    }
+    const chairTop = visibleTop(g.nodes.chair!)
+    expect(chairTop).toBeCloseTo(seatAt[1]!, 2)
+    expect(visibleTop(g.nodes.lin!) - chairTop).toBeCloseTo(sample.shapes.lin!.clipHeights!.sit! - seatAt[1]!, 2)
+    expect(visibleTop(g.nodes.lin!) - chairTop).toBeGreaterThan(0.6)
+  })
+
+  it('turns the letter in Lin\'s hand with her', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    const turnOf = (frame: number): THREE.Quaternion => {
+      applyFrame(g, evaluateFrame(sample.scene, frame))
+      g.root.updateMatrixWorld(true)
+      return g.nodes.letter!.getWorldQuaternion(new THREE.Quaternion())
+    }
+    // The letter's rotation from frame 84 to 96 is a 15 degree turn about the vertical axis.
+    const before = turnOf(84)
+    const relative = turnOf(96).multiply(before.invert())
+    const angle = (2 * Math.acos(Math.min(1, Math.abs(relative.w))) * 180) / Math.PI
+    const axis = new THREE.Vector3(relative.x, relative.y, relative.z).normalize()
+    expect(angle).toBeCloseTo(15, 3)
+    expect(Math.abs(axis.y)).toBeCloseTo(1, 3)
+  })
+
+  it('turns a node so that yaw 0 faces +Z and yaw 90 faces +X', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    const facing = (yawDeg: number): THREE.Vector3 => {
+      applyFrame(g, { ...evaluateFrame(sample.scene, 0), tao: { ...evaluateFrame(sample.scene, 0).tao!, yawDeg } })
+      g.root.updateMatrixWorld(true)
+      return new THREE.Vector3(0, 0, 1).applyQuaternion(g.nodes.tao!.getWorldQuaternion(new THREE.Quaternion()))
+    }
+    expect(facing(0).z).toBeCloseTo(1, 6)
+    expect(facing(90).x).toBeCloseTo(1, 6)
+  })
+
+  it('puts every person\'s right hand on the right of the way they face', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes)
+    applyFrame(g, evaluateFrame(sample.scene, 0))
+    g.root.updateMatrixWorld(true)
+    for (const id of ['lin', 'mei', 'tao']) {
+      const node = g.nodes[id]!
+      const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion()))
+      const right = forward.clone().cross(new THREE.Vector3(0, 1, 0))
+      const hand = node.getObjectByName('point:hand_r')!.getWorldPosition(new THREE.Vector3()).sub(node.getWorldPosition(new THREE.Vector3()))
+      expect(hand.dot(right), id).toBeGreaterThan(0.2)
+    }
+  })
+
+  it('swings the reading scene\'s door into the room about a hinge that stays at the door frame', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, sample.shapes, sample.room)
+    const opening = sample.room.openings.find((o) => o.wall === 'minZ')!
+    for (let frame = 54; frame <= 72; frame++) {
+      applyFrame(g, evaluateFrame(sample.scene, frame))
+      g.root.updateMatrixWorld(true)
+      const door = g.nodes.door!
+      const hinge = door.getObjectByName('point:hinge')!.getWorldPosition(new THREE.Vector3())
+      const freeEdge = door.localToWorld(new THREE.Vector3(0.45, 0, 0))
+      expect(hinge.x, `hinge x at ${frame}`).toBeCloseTo(opening.from, 1)
+      expect(Math.abs(hinge.z - sample.room.min[2]), `hinge z at ${frame}`).toBeLessThan(0.03)
+      expect(freeEdge.z, `free edge at ${frame}`).toBeGreaterThanOrEqual(sample.room.min[2] - 1e-6)
+    }
+    applyFrame(g, evaluateFrame(sample.scene, 72))
+    g.root.updateMatrixWorld(true)
+    // Fully open, the door lies along the side of the doorway, inside the room.
+    expect(g.nodes.door!.localToWorld(new THREE.Vector3(0.45, 0, 0)).z).toBeCloseTo(sample.room.min[2] + 0.9, 2)
+  })
+})
+

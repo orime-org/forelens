@@ -7,14 +7,14 @@
 | 项 | 方案 | 主要依据 |
 |---|---|---|
 | 桌面壳 | Electron + React + TypeScript | 三个平台同一个 Chromium，WebGL/WebGPU、H.264 解码表现一致；Node 主进程直接管子进程和 MCP |
-| 三维引擎 | Three.js 做实时预览和白模导出（同一个渲染器）；Blender 作为可选外部程序做重型导入和重定向 | Three.js 生态 MIT；能在应用内画多机位；Blender 调用脚本必须 GPL，只能单独成组件 |
+| 三维引擎 | Three.js 做实时预览和白模导出（同一个渲染器）；Blender 作为可选外部程序做重型导入 | Three.js 生态 MIT；能在应用内画多机位；Blender 调用脚本必须 GPL，只能单独成组件 |
 | 模型接入 | Coding Agent 优先用用户自己的会员账号；没有会员时用 API key 或我们的 gateway。图像、视频、声音生成走我们的 gateway，地址和 key 在设置页填，或由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
 | Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）和 Codex（`codex app-server`） | 两者都有流式输出、取消、逐次审批 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
-| 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、骨骼、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
+| 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
 | Agent 分工 | 新建项目只有导演 Agent；导演或用户按需添加主创（编剧、美术、剪辑、音效、音乐、灯光、技术导演、资产、AIGC）和戏里的 Agent（场景、演员、道具、相机），名字由用户起、角色说明从模板复制。每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板）；道具 Agent 没查到先例（第 9 节） |
 | 剧本编辑 | BlockNote 0.57（`@blocknote/core`、`@blocknote/react`，MPL-2.0），与 breatic Document Space 同一套；`xl-` 开头的包是 GPL-3.0 或商业授权，不用 | 第 9.1 节 |
-| Asset Analyzer | 按镜头采样帧，渲染「语义部件 ID 缓冲」统计每个部件的可见像素，再按机位与人物朝向分角度档 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
+| Asset Analyzer | 按镜头采样帧，渲染 ID 缓冲（每个实体一种颜色），算出每个镜头出现了哪些人物和道具；出现的给它那一整张参考图 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
 | Prompt Compiler | 中间表示（带类型和优先级的参考槽位），按所选模型的上限裁剪、改写成它的引用写法；AIGC Agent 按能力为每次生成挑模型，视频默认 Seedance 2.5 | 用户不选模型，由 Agent 判断哪个模型合适 |
 | 可复用代码 | 主程序从头写；搬用 Blockout 的布景、道具、运镜和镜头光学（Apache-2.0，同技术栈）；借鉴 Kunpeng Director 的锁定做法与 MCP 工具面（MIT）；Continuity Studio 的模型配置与参考清单格式（Apache-2.0） | 第 4 节 |
 
@@ -66,7 +66,7 @@ Prompt Compiler：中间表示 → 具体模型请求
 | [shotblock](https://github.com/shanghaicellcenter/shotblock) | 无许可证 | 6 / 2026-06-11 | 浏览器 3D 站位、真实镜头数学、180° 规则检查、5 机位对话覆盖、正侧背转身渲染 | 只学思路，代码不能用 |
 | [CodeV](https://codev-project.github.io/)（[代码](https://github.com/robingg1/CodeV)） | 无许可证；渲染模型闭源 | 49 / 2026-12-08 | 6 个角色的 Harness；人物时间表和相机时间表分开、共用一个时钟；Verifier 同时看运行元数据和渲染预览；用元数据（可见性、朝向、动作时间）改写提示词 | 只学方法；它的可见性和朝向元数据正是 Asset Analyzer 的原料 |
 | [mcp-for-blender](https://github.com/ahujasid/mcp-for-blender)（原名 blender-mcp） | GPL-3.0 | 38158 / 2026-12-08 | `execute_blender_code`、`look`（多角度截图）、`get_scene_info` 等 12 个工具 | 「Agent 写代码、截图自查」的标准做法；只能作为单独程序调用 |
-| [reference-asset-compiler](https://github.com/raydeStar/reference-asset-compiler) | MIT | 52 | 参考图转带绑定的 GLB | 以后白模升级成带骨骼资产时作为外部程序 |
+| [reference-asset-compiler](https://github.com/raydeStar/reference-asset-compiler) | MIT | 52 | 参考图转带绑定的 GLB | 不用：人物用立柱，不用带骨骼的模型 |
 | [Intangible](https://www.intangible.ai/) | 商业、云端 | — | Agent 写场景代码、摆相机构图，提供 MCP | 最接近的商业产品；文档没写参考素材分析 |
 | LTX Studio、Katalist | 商业 | — | 剧本转分镜、角色一致性 | 只学流程，没有 3D 预演 |
 | [VideoClaw](https://github.com/HITsz-TMG/VideoClaw)（原 FilmAgent） | MIT | 1.9k | 剧本 → 分镜 → 参考图 → 视频 | 阶段划分可参考 |
@@ -96,7 +96,7 @@ Prompt Compiler：中间表示 → 具体模型请求
 | 场与场连成一条线，下一场从上一场的结束状态开始 | Scene 之间没有关系 |
 | 灯光随时间变化 | 一场一个静态的灯光预设 |
 | 对白、音效、音乐分轨 | 没有声音 |
-| 手里拿信，分得出正面、侧面、背面 | 人物由胶囊体拼成，没有手和脸，部件没有名字 |
+| 人物有挂点，手里能拿住信 | 人物由胶囊体拼成，没有挂点 |
 
 能搬的是和界面无关的部分，已在一个独立页面里验证过布景、人物、动作数据和焦距换算可以脱离 Blockout 使用，四台相机同时渲染正常：
 
@@ -106,32 +106,48 @@ Prompt Compiler：中间表示 → 具体模型请求
 | 运镜 | `src/engine/camera-moves.ts` |
 | 镜头光学（画幅、焦距换算、景别） | `src/engine/camera.ts` |
 
-194 个动作是它自己那种人物的关节角度，用到 Quaternius 的骨架上要换算，还没验证。搬来的文件保留版权头，NOTICE 随应用发布，文档和「关于」页写明作者（Apache-2.0 第 4 条和它的 NOTICE）。
+人物用立柱加圆锥表示（5.1 节），Blockout 的 194 个关节动作不搬。搬来的文件保留版权头，NOTICE 随应用发布，文档和「关于」页写明作者（Apache-2.0 第 4 条和它的 NOTICE）。
 
 ## 5. 三维执行环境
 
-| 维度 | Three.js 生态 | Blender | Godot 4 |
-|---|---|---|---|
-| 许可 | three、react-three-fiber、three-mesh-bvh 都是 MIT | GPL；官方 FAQ：调用 Blender Python API 的脚本发布时必须 GPL | MIT |
-| 应用内多机位实时预览 | 一个渲染器用 `setViewport`/`setScissor` 画多个机位，有官方示例 | 没有能嵌进第三方界面的视口 | LibGodot 4.6 刚合入，嵌入宿主界面还在提案（godot-proposals#14435） |
-| Agent 驱动 | Agent 写 TS/JSON，截图反馈靠 Electron 离屏渲染 | 最成熟（mcp-for-blender 38k 星、官方 MCP、BlenderGym 基准） | godot-mcp 只能启动、跑项目、抓日志 |
-| 人物动作 | glTF + `AnimationMixer`；`SkeletonUtils.retargetClip` 处理 Mixamo 骨架有已知问题；拿物体要自己写挂点和 IK | 最完整 | 完整 |
-| 音画同步与 seek | Web Audio 按采样精度调度，以我们自己的时间轴时钟为主，seek 时重排；导出用 `OfflineAudioContext` | 只在渲染时对齐 | seek 时跳过音频轨 |
-| 白模视频导出 | WebCodecs 按帧给时间戳，Mediabunny（MPL-2.0）封装 MP4；或主进程管道给 FFmpeg | CLI 渲染最成熟 | Movie Maker 确定性录制，但无头模式出不了画面 |
-| 可见性分析 | three-mesh-bvh 射线和视锥裁剪；ID 缓冲读像素 | `Scene.ray_cast` | `is_position_in_frustum` |
+ForeLens 的白模视频是交给视频模型的参考，表达机位和空间关系，不是 3D 渲染引擎。完整引擎才有的能力（物理、碰撞、IK、骨骼动画）不自己写，需要时接现成库。
 
-结论：Three.js 是唯一引擎，预览和导出走同一个渲染器，保证「看到的就是导出的」。Blender 由用户自行安装，ForeLens 以子进程调用，负责 FBX/USD 转 glTF 和骨骼重定向，相关 bpy 脚本单独放进一个 GPL 组件。时间轴不用 theatre.js：它的编辑界面 `@theatre/studio` 是 AGPL-3.0-only，仓库 2024-08-14 后再没推送。时间轴数据模型自己定义，界面层只用 MIT 库。
+做同一件事的产品用的引擎：
+
+| 产品 | 引擎 | 物理、动作从哪来 |
+|---|---|---|
+| [Blockout](https://github.com/wassermanproductions/blockout)（给 Seedance、可灵做参考的白模预演，Apache-2.0） | Electron + Three.js | 不用物理和 IK，人物姿态是时间的函数，逐帧可复现 |
+| [Intangible](https://www.intangible.ai/answers/ai-storyboarding-previsualization)（AI 预演） | Three.js（网页） | 只摆位置和姿势 |
+| [Storyboarder Shot Generator](https://github.com/wonderunit/storyboarder) | Electron + Three.js | IK 用第三方库 three-ik |
+| Cine Tracer | Unreal | 引擎自带的数字人和自动摆姿 |
+| [iClone](https://www.reallusion.com/iclone/) | 自研引擎 + NVIDIA PhysX | 买来的物理和 IK |
+| [Unreal 预演](https://www.unrealengine.com/en-US/virtual-production) | Unreal | 引擎自带 |
+
+带物理或 IK 的产品都取自引擎或现成库；专门给 AI 视频做参考的新产品（Blockout、Intangible）都用 Three.js。
+
+候选引擎：
+
+| 候选 | 嵌进自己的界面、多机位实时预览 | 导出帧与预览帧一致 | 现成的物理、IK、动画 | 许可 | 结论 |
+|---|---|---|---|---|---|
+| Three.js 加现成库 | 一个渲染器用 `setViewport`/`setScissor` 画多个机位，有[官方示例](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_multiple_elements.html) | 应用自己驱动每一帧，S1 实测 0 像素差 | 物理 [Rapier](https://rapier.rs/)（官方插件，跨平台可复现）；IK 只有 `CCDIKSolver`；骨骼动画（`AnimationMixer`）和 `DepthTexture` 是 three 本体自带的，`SkeletonUtils.retargetClip`、glTF 加载是官方插件 | three MIT，Rapier Apache-2.0 | 采用 |
+| [Babylon.js](https://www.babylonjs.com/) | 多相机视口，嵌在 Electron 里 | 自己串导出（引擎自带的录制只能实时录 WebM） | 自带 Havok 物理（`@babylonjs/havok` 包内 LICENSE 为 MIT）、角色移动与碰撞、两节骨骼 IK、9.0 起的换骨架 | Apache-2.0 | 备选：能力一包齐全，同类 AI 预演产品没有先例 |
+| [PlayCanvas](https://playcanvas.com/products/engine) | 多相机，嵌在 Electron 里 | 自己串导出 | 物理用 ammo.js；没有 IK 和换骨架 | MIT | 不采用：能力不全 |
+| [Godot 4](https://godotengine.org/) | LibGodot 仍是试验，没有 Electron 绑定 | Movie Maker 帧准确，但 `--headless` 用空渲染器出不了画面 | 齐全（Jolt 物理、IK） | MIT | 不采用：界面要用它的界面系统重写，CI 上导不出画面 |
+| [Unity 6](https://unity.com/) | 只有 Windows 能嵌入 | Unity Recorder 只能在编辑器里用 | 齐全（PhysX、换骨架） | 商业条款，非游戏用途由 Unity 认定是否为行业客户 | 不采用：许可风险，发布后的应用导不出 |
+| [Unreal Engine 5](https://www.unrealengine.com/) | 没有嵌进 Electron 的官方方式，只有 Pixel Streaming | Movie Render Queue 能导出 | 最强（Chaos、IK Rig、Control Rig） | 专有 EULA，代码不能全部按 Apache-2.0 发布 | 不采用：与开源许可冲突 |
+| [Blender](https://www.blender.org/) | 没有能嵌进第三方界面的视口 | `blender -b` 离线渲染最成熟，但与 Three.js 预览是两个渲染器 | 齐全（Bullet 刚体、IK、Child Of） | GPL；[官方 FAQ](https://www.blender.org/support/faq/)：调用 Blender Python API 的脚本发布时必须 GPL | 不做底座，以子进程调用做格式转换 |
+
+结论：Three.js 是唯一引擎，预览和导出走同一个渲染器，保证「看到的就是导出的」；Three.js 没有的引擎能力（物理、碰撞、IK、骨骼动画、换骨架）需要时一律接现成库，物理用 Rapier（Apache-2.0，Three.js 官方插件 `RapierPhysics`），动画用官方插件，不自己写。白模只表达机位和空间关系，不做物理约束。Blender 由用户自行安装，ForeLens 以子进程调用，负责 FBX/USD 转 glTF，相关 bpy 脚本单独放进一个 GPL 组件。时间轴不用 theatre.js：它的编辑界面 `@theatre/studio` 是 AGPL-3.0-only，仓库 2024-08-14 后再没推送。时间轴数据模型自己定义，界面层只用 MIT 库。
 
 ### 5.1 预制白模
 
-随应用一起发布，Agent 直接选用。每个预制件带真实尺寸、`parts`（正面、背面等语义部件）和挂点（椅子的坐点、杯子的握点、门的转轴），这样动作和可见性分析才能用。
+随应用一起发布，Agent 直接选用。每个预制件带真实尺寸、可变状态和挂点（椅子的坐点、杯子的握点、门的转轴），这样动作才能定位。
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | 下面动作包自带的中性人偶。它和 Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) 是同一套骨架，后者免费版有男、女各一个体型，没穿衣服，要先加上衣服才能导出参考视频 | CC0 |
-| 动作 | Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)，免费版 43 个，有走路、坐下、从桌上拿东西等；读信、难过这类没有的动作，在这些动作上叠加骨骼旋转和手的位置 | CC0 |
+| 人物 | 不用模型：预演和白模视频里都是立柱加圆锥，按真实身高；预演里头顶显示名字。动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮） | — |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
-| 布景、车辆、其他道具和动作 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景、194 个动作和道具 | Apache-2.0，保留 NOTICE |
+| 布景、车辆、其他道具 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景和道具（它的 194 个关节动作不搬，见 4.1 节） | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
 
 新增来源只收 CC0 或与 Apache-2.0 兼容、允许把原始文件放进开源仓库的素材。
@@ -210,10 +226,10 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | Agent | id、名字、头像（默认颜色、emoji 或图片）、角色（模板 key + 可改写的说明文字）、绑定的实体 id（场景、演员、道具、相机 Agent 才有）、由谁添加（用户或导演）、记忆文件路径、会话 id。每个项目有且只有一个导演 Agent，不能删除；其他主创模板各最多一个，场景、演员、道具、相机按绑定的实体各一个，通用不限 |
 | Script | 剧本文档：BlockNote 文档 JSON，按场分段，每段关联 Scene id；用户和编剧（没有编剧时是导演）可写 |
 | World | 人物、场景、道具的基础定义；全片画风（文字说明和风格参考组 id） |
-| Character | id、骨架、`parts`（正面、侧面、背面、头部等语义部件）、身份参考组 id、声音身份 |
-| Prop | id、`parts`（如信件 `front`、`back`）、`states`（如 `folded`、`open`）、参考组 id |
-| Set | 场景地点（布景）：id、空间布局、固定物体、`parts`（各面墙、门口、窗外等语义部件）、参考组 id，可被多场戏共用 |
-| Action | 主体 id、帧范围、动作模板或关键帧、挂点（如手骨拿信） |
+| Character | id、白模形状、身份参考图 id（一张拼图：无头的正、侧、背三视图，右侧放大头像，需要时加表情）、声音身份 |
+| Prop | id、`states`（如 `folded`、`open`）、参考图 id（一张拼图：所有的面和各个状态） |
+| Set | 场景地点（布景）：id、空间布局、固定物体、参考图 id，可被多场戏共用 |
+| Action | 主体 id、帧范围、五个通用操作之一（播放动作、移动、挂接、伸手、改状态）、挂点（如右手拿信） |
 | Camera | id、焦距、画幅、位姿关键帧 |
 | Scene | 一场戏：id、顺序、地点（Set id）、时间、天气、光源（哪些灯开着、窗外和门外的光）、出场角色和道具、本场相机、起始状态（引用上一场的结束状态）、包含的 Shot、每次生成的 GenerationTask id 和当前用的是哪个 |
 | Shot | id、所属 scene、帧范围、使用的 camera id、包含的 Action |
@@ -221,9 +237,9 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | AudioEvent | id、帧范围、类型（对白、音效、环境、音乐、沉默）、关联主体或动作、音量、空间位置、描述、提示词、参考音频。音乐挂在 Project 上，起止各用「场 id + 帧」，可以跨场；其余类型挂在 Scene 上 |
 | StoryEvent | id、帧范围、文字描述、关联实体 |
 | Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、内容说明和归属（资产 Agent 看内容写的，可以为空）、派生自哪个 asset 和提示词 |
-| AssetRequirement | shot id、实体 id、部件 id、角度档、可见帧范围、最大屏幕占比、用到的 asset id 和用法（直接用、当参考），没有合适的标「待生成」 |
+| AssetRequirement | shot id、实体 id、出现的帧范围、用到的 asset id 和用法（直接用、当参考），这个实体还没有参考图的标「待生成」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
-| Annotation | 用户的批注：id、批在什么上（画面、图片、剧本或文档、时间轴的一段、页面）、位置、文字。位置按批在什么上各记各的：画面是 scene id、帧、看法（剪辑切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、屏幕坐标，以及能求出时的实体和部件 id；图片是 asset id 和图上坐标；剧本和文档是选中的文字和它在文档里的位置；时间轴是轨和那一段；页面是 Page id、点到的元素和它的文字。派给 Agent 的部分记在对应的 Task 里 |
+| Annotation | 用户的批注：id、批在什么上（画面、图片、剧本或文档、时间轴的一段、页面）、位置、文字。位置按批在什么上各记各的：画面是 scene id、帧、看法（剪辑切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、屏幕坐标，以及能求出时的实体 id；图片是 asset id 和图上坐标；剧本和文档是选中的文字和它在文档里的位置；时间轴是轨和那一段；页面是 Page id、点到的元素和它的文字。派给 Agent 的部分记在对应的 Task 里 |
 | Page | Agent 做给用户看的一页：id、标题、哪个 Agent 做的、文件（`pages/<id>/index.html`） |
 | Task | Agent 的一条任务：id、来源（消息、批注、派活）、由谁指定（用户或 Agent id）、交给哪个 Agent、内容、状态（排队中、等用户确认建议、进行中、导演核实中、已派出、已完成、没做成、已撤销）、进度（第几步、共几步）、结果说明和改动记录、核实结论和退回次数、annotation id（来源是批注时）、上级 task id（由导演转派时） |
 | GenerationPlan | scene id（音乐是 project id）、中间表示、目标模型、编译后的请求、预计时长 |
@@ -259,7 +275,7 @@ ForeLens/                 首次设置里选的位置
 | 格式 | 内容 | 用途 |
 |---|---|---|
 | OTIO | 镜头、声音轨的剪辑时间，ForeLens ID 放进 metadata | 交给剪辑软件 |
-| glTF/GLB | 几何、骨骼、机位动画 | 交给其他三维工具 |
+| glTF/GLB | 几何、机位动画 | 交给其他三维工具 |
 | USD（可选） | World | 交给 Blender、Unreal、Omniverse 流程 |
 | MP4 | 整部片：各场用的那一版视频按 Scene 顺序由 FFmpeg 接好、混入音乐；没生成的场用白模视频 | 用户拿走整部片 |
 | Fountain | 剧本 | 导入 |
@@ -284,12 +300,12 @@ ForeLens/                 首次设置里选的位置
 | 技术导演 | 把定下的内容写成代码并跑通：布景、模板做不了的动作和运镜、程序效果（雨、人群、车流）、模型导入；运行 `validate`、截图自查、渲染导出 | Set 的几何、`actions/*.ts` 等脚本、导出的 Render；其他 Agent 名下的轨只能经对应 Agent 或导演同意后改 | 场景代码、校验结果、白模视频和交付包 |
 | 资产 | 管公共资产库：看用户传来的文件，写内容说明；合并重复的；素材替换后用引用关系找出受影响的场 | Asset 的内容说明和归属、素材索引、ReferenceGroup 的归类 | 可以取用的素材和说明、受影响的场 |
 | AIGC | 负责交付：写所有图片、视频、声音的提示词，用户确认后调用模型生成交付用的素材和成品（其他 Agent 只能在试看额度内生成）：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、GenerationTask、AssetRequirement 的生图提示词、AudioEvent 的提示词、生成的 Asset | 提示词，生成的图片、视频、音乐 |
-| 场景 Agent | 一个地点一个 Agent：布局、固定物件、每场戏的光源、时间和天气、环境音，多场戏共用时保持一致；核对各相机会拍到地点的哪些部分 | 自己那个 Set 的布局和 `parts`、发生在这个地点的 Scene 的时间、天气、光源 | 布局和光源；本段被看到的角度对应的参考（如反打时的另一面墙）；对地点的说明 |
-| 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段自己需要的参考（如「第 40–80 帧被看到背面，要背面参考」）；对自己那部分的说明（外观、服装、表情、动作） |
-| 道具 Agent | 维护自己的部件和状态（信件正面、背面；折着、打开） | 自己的状态轨、挂点 | 状态变化时间点；被看到的部件对应的参考；对自己那部分的说明；发声事件（纸张摩擦声） |
-| 相机 Agent | 一台相机一个 Agent：自己决定跟拍谁、什么景别、焦距和运镜，整场一直在拍，用不用由剪辑定；导演有要求时照要求改；保证构图（主体在画内、不穿模、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机看到的实体和部件（交给 Asset Analyzer）；对运镜的说明（景别、运动方向、速度） |
+| 场景 Agent | 一个地点一个 Agent：布局、固定物件、每场戏的光源、时间和天气、环境音，多场戏共用时保持一致；核对各相机会拍到地点的哪些部分 | 自己那个 Set 的布局、发生在这个地点的 Scene 的时间、天气、光源 | 布局和光源；地点的场景图；对地点的说明 |
+| 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段出现时交给模型的那一整张参考图；对自己那部分的说明（外观、服装、表情、动作） |
+| 道具 Agent | 维护自己的状态（折着、打开）和参考图 | 自己的状态轨、挂点 | 状态变化时间点；出现时那一整张参考图；对自己那部分的说明（如信件背面没有文字）；发声事件（纸张摩擦声） |
+| 相机 Agent | 一台相机一个 Agent：自己决定跟拍谁、什么景别、焦距和运镜，整场一直在拍，用不用由剪辑定；导演有要求时照要求改；保证构图（主体在画内、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机拍到的实体（交给 Asset Analyzer）；对运镜的说明（景别、运动方向、速度） |
 
-依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；作者列出的下一步要加美术指导、调色、灯光、音乐（[作者演讲稿](https://filmagent.github.io/static/SA24_FilmAgent.pdf)）；MovieAgent 由导演、编剧、剪辑、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、剪辑、演员，ForeLens 加音效、音乐、灯光、技术导演、资产、AIGC、场景、道具、相机）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。在白模里打光见 Blockout 的灯光预设和 shotblock 的主光位；灯光设独立 Agent 没查到先例，这是我们的推断：同一场由几台相机各拍各的，光要有一个 Agent 统一管，切镜头才不跳光。道具也设独立 Agent，没查到先例，这是我们的推断：道具的部件和状态正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。相机是场景里的一台相机，换一种拍法是另剪一版，相机在版本之间共用：Unreal Sequencer 的相机是场景里的对象，每个序列只有一条 Camera Cut 轨决定在哪里切（[文档](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-camera-cut-track-in-unreal-engine)），同一个镜头的不同拍法放在 Shot 的多个 Take 里（[Shot Track](https://docs.unrealengine.com/4.26/AnimatingObjects/Sequencer/HowTo/TracksShot)）；Premiere 把几个机位同步成一个多机位源序列，剪辑时在机位之间切，另剪一版就是另一个序列（[Adobe 帮助](https://helpx.adobe.com/lv/premiere-pro/using/create-multi-camera-source-sequence.html)）。「剪辑版本」由剪辑管、用户选一个定稿，是我们的推断。
+依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；作者列出的下一步要加美术指导、调色、灯光、音乐（[作者演讲稿](https://filmagent.github.io/static/SA24_FilmAgent.pdf)）；MovieAgent 由导演、编剧、剪辑、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、剪辑、演员，ForeLens 加音效、音乐、灯光、技术导演、资产、AIGC、场景、道具、相机）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。在白模里打光见 Blockout 的灯光预设和 shotblock 的主光位；灯光设独立 Agent 没查到先例，这是我们的推断：同一场由几台相机各拍各的，光要有一个 Agent 统一管，切镜头才不跳光。道具也设独立 Agent，没查到先例，这是我们的推断：道具的状态和外观细节正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。相机是场景里的一台相机，换一种拍法是另剪一版，相机在版本之间共用：Unreal Sequencer 的相机是场景里的对象，每个序列只有一条 Camera Cut 轨决定在哪里切（[文档](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-camera-cut-track-in-unreal-engine)），同一个镜头的不同拍法放在 Shot 的多个 Take 里（[Shot Track](https://docs.unrealengine.com/4.26/AnimatingObjects/Sequencer/HowTo/TracksShot)）；Premiere 把几个机位同步成一个多机位源序列，剪辑时在机位之间切，另剪一版就是另一个序列（[Adobe 帮助](https://helpx.adobe.com/lv/premiere-pro/using/create-multi-camera-source-sequence.html)）。「剪辑版本」由剪辑管、用户选一个定稿，是我们的推断。
 
 ### 9.2 协作方式
 
@@ -297,10 +313,10 @@ ForeLens/                 首次设置里选的位置
 - 导演定全部标准（画风、造型、灯光、镜头规矩等），写在导演名下的标准文件里；其他 Agent 只执行，开工时附上跟这件活有关的标准，导演核实时逐条对照。导演之下不设部门负责人。
 - 用户可以直接给任何 Agent 派活。用户的每条消息和每件活记在项目的任务记录里，所有 Agent 都能读到；用户直接派给某个 Agent 的活，同时通知导演。接活的 Agent 有不同看法时先把建议发给用户，Task 状态是「等用户确认建议」，用户确认后才做。导演核实后觉得这件活本身不合适，也把建议发给用户，由用户决定。
 - Agent 之间不互相聊天，靠 Task 和项目 JSON 知道彼此的进展。每次开始一条 Task 前，ForeLens 在给它的内容里附上「从你上次干活到现在，谁改了什么」：由程序从已完成的 Task 的改动记录里汇总，只列跟它的数据有关的（同一场、同一时间段、引用到的实体）。派出去的 Task 做完，结果回到派活的 Agent 那里。
-- 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。每条 Task 写数据时记下改了哪些字段和改之前的值，撤销时写回去，脚本换回改之前的版本；字段后来又被别的 Task 改过，就交给导演说明影响、等用户确认。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体和部件。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是地点的部件就交给场景 Agent。
+- 给 Agent 的事统一成 Task，来源有三种：用户发的消息、用户的批注、导演或其他 Agent 派的活。每个 Agent 按先后一次做一条，改自己名下的数据，写结果，状态变成导演核实中；导演能看到所有 Task，可以改派或补充。用户 @导演 的，导演用 `assign_task` 转派给合适的 Agent。删除进行中的 Task 时先停掉这一轮。每条 Task 写数据时记下改了哪些字段和改之前的值，撤销时写回去，脚本换回改之前的版本；字段后来又被别的 Task 改过，就交给导演说明影响、等用户确认。批注的做法参照 Frame.io 的帧批注和 @：Agent 还能读到帧、画面位置、点到的实体。批注没写 @ 时，用点击处的 ID 缓冲（第 10 节）求出实体，交给绑定它的 Agent；点到的是房间（ID 缓冲里的背景色）就交给场景 Agent。
 - 导演核实：Agent 做完后，ForeLens 在导演的会话里开一轮，交给它任务原文、项目 JSON 改动前后的差异、批注那一帧（没有批注时取改动涉及的帧）改动前后的截图、`validate` 的结果。导演用 MCP 工具 `review_task` 给出通过，或者退回加原因；退回后 Task 排到那个 Agent 的最前面。退回次数的上限写在配置里，默认 2 次，超过就标成没做成。通过或没做成时，ForeLens 以导演的名义通知用户：应用内通知，窗口不在前台时用 Electron 的系统通知。没有改动项目数据的 Task 不核实。
 - 用户在 Agent 忙时发的消息由 ForeLens 自己排队，这一轮结束后再发给 Agent，所以排队期间可以撤回和删除。「立即发送」插进正在跑的这一轮：Claude Agent SDK 往流式输入里推一条 `priority: "next"` 的用户消息，当前工具调用结束后在同一轮里读到（[官方文档](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md)），第 7.1 节的 `claude -p` 流式模式是否同样支持在 S7 里验证；Codex 用 `turn/steer`，带 `expectedTurnId`（Codex 0.144.4 导出的协议定义）。
-- 导演派指令 → 各实体 Agent 并行产出自己的轨 → `validate` 查穿模、出画、两个实体抢同一个挂点、时间对不上 → 导演把错误发回对应实体 Agent 修。参照 FilmAgent 的 Critique-Correct-Verify 循环。
+- 导演派指令 → 各实体 Agent 并行产出自己的轨 → `validate` 查出画、两个实体抢同一个挂点、时间对不上 → 导演把错误发回对应实体 Agent 修。参照 FilmAgent 的 Critique-Correct-Verify 循环。
 - 记忆分两层：全剧组共同的记忆 `memory.md`（用户的偏好、已确认的决定、导演定的标准），每个 Agent 自己的记忆 `agents/<id>/agent.md`（角色说明、设定、外观、声音、到目前为止的状态和已确认的表演或决定）。信息没有边界：任何 Agent 都能读所有人的记忆、对话、任务和项目数据；每次调用时自动读入共同记忆和自己的记忆；别人的记忆、对话和任务用 MCP 工具 `read_agent` 直接读，Agent 之间不需要互相发消息。各 Agent 只知道自己是谁、该遵守什么，写入仍然只写自己名下的数据，共同记忆由导演写。演到下一场时，实体从自己记下的结束状态接着演（第 12 节）。
 - 实现：每个 Agent 是一个独立会话（Claude Code 一个会话，Codex 一个 thread），用户可以单独给它发消息、插话、停下。有任务时才启动会话，会话 id 记在项目里，下次接着用；同时运行的会话数有上限，上限写在配置里。Agent 之间派活用 MCP 工具 `assign_task`，写成一条 Task。每个实体 Agent 拿到的 MCP 工具只作用于它自己的实体。
 
@@ -312,7 +328,7 @@ ForeLens/                 首次设置里选的位置
 |---|---|
 | 结构化工具（MCP） | `read_agent`（读任一 Agent 的记忆、对话和任务，所有 Agent 都能用）、`get_project_state`、`add_agent`、`assign_task`、`review_task`、`set_scenes`（加场、删场、调顺序，只有导演能用）、`undo_task`、`create_shot`、`set_object_transform`、`create_action`、`set_camera_motion`、`add_audio_event`、`set_lock`、`validate`、`preview_shot`（返回指定帧多机位截图）、`render_proxy_video`、`analyze_asset_requirements`、`compile_video_inputs` 等；每次写都过 schema 校验和锁定检查 |
 | 代码层 | 复杂动作和运镜允许 Agent 写 TS 动作脚本（项目目录 `actions/*.ts`），脚本输出的仍是帧上的关键帧数据，执行后由主进程把结果写回 JSON；脚本在 Worker 里跑，没有文件和网络权限 |
-| 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如穿模、人物出画、锁定冲突），Agent 据此自查后再交给导演 |
+| 反馈 | `preview_shot` 给截图，`validate` 给结构化错误（如人物出画、锁定冲突），Agent 据此自查后再交给导演 |
 | 文件监听 | 主进程用 `@parcel/watcher` 监听 `actions/` 和 `pages/`：脚本改了就重新运行并刷新预览，正在看的页面改了就刷新 |
 | 页面 | Agent 把页面写进 `pages/<id>/`，用 MCP 工具 `show_page` 登记，任务做完后用户在主屏看到。页面放在沙箱 iframe 里（不给 `allow-scripts`，页面里的脚本不运行），由自定义协议提供，CSP 只允许页面自带的样式和图片；批注由外层界面求出点到的元素 |
 
@@ -320,16 +336,13 @@ ForeLens/                 首次设置里选的位置
 
 输入：这一场当前的预演，即定稿剪辑版本的上画相机和各 Agent 的轨；用户点「生成这一场」时开始。输出：这一场的 AssetRequirement 列表和待生成清单。
 
-1. 按镜头采样帧（默认每 6 帧一次，加上动作关键帧）。
-2. 视锥裁剪出候选实体（three-mesh-bvh）。
-3. 对每个采样帧渲染一张低分辨率离屏「语义部件 ID 缓冲」：每个实体和地点的每个语义部件（信件正面、背面，人物正面、侧面、背面、头部，房间的各面墙）画成编码其 ID 的纯色，读回像素统计每个部件的可见像素数。遮挡自动算进去。
-4. 人物额外比较机位方向和人物前向轴，分成正面、四分之三、侧面、背面四档；头部屏幕占比超过阈值的帧标「需要面部近景参考」。
-5. 道具状态（如 `folded` → `open`）跨越的帧范围各自生成需求。
-6. 合并成 `(实体, 部件, 角度档, 状态, 帧范围, 最大占比)`，由 Agent 对照素材索引和图片内容判断：能直接用的直接用，能参考的当参考，没有合适的标「待生成」。待生成的由 AIGC Agent 按最接近的参考 asset 加目标角度或状态写提示词，没有参考就按造型说明写；报张数和预估价格，用户确认后生成。
+1. 逐帧取这一场每个镜头的画面（用这个镜头的上画相机）。
+2. 对每个采样帧渲染一张离屏 ID 缓冲：每个实体画成编码其 id 的纯色，房间画成背景色，读回像素就知道这一帧画面里有谁。遮挡自动算进去。
+3. 合并成每个镜头的 `(实体, 出现的帧范围)`。出现的实体，把它那一整张参考图交给模型；没出现的不给，免得分散模型注意力。
+4. 参考图是对象的整体参考，不按镜头拍到的角度、面、姿势或状态去挑，也不另做「某个角度」「某个姿势」的参考图：人物是站姿的无头正、侧、背三视图加右侧放大头像（需要时加几个表情），道具是所有的面和可变状态，都在同一张图上。模型自己知道这个对象在任何角度、姿势下是什么样。
+5. 由 Agent 对照素材索引和图片内容判断已有素材能不能直接用；某个出现的实体还没有参考图，标「待生成」，由 AIGC Agent 按造型说明写提示词生成那一张拼图；报张数和预估价格，用户确认后生成。
 
-语义部件靠建模时标注（`parts` 字段），几何本身判断不了哪一面是「背面」。白模资产库自带人物和常见道具的部件标注；Agent 新建道具时必须给出部件，`validate` 会检查。
-
-和实体 Agent 的分工：ID 缓冲给出客观的「被看到了什么」；每个实体 Agent 拿到自己那部分结果，补上它知道而几何看不出的需求（例如信件背面虽然空白，但要求「背面没有文字」也写进参考和提示词），并对照自己的记忆判断已有素材够不够。两边结果合并成最终的 AssetRequirement。
+和实体 Agent 的分工：ID 缓冲给出客观的「谁出现了」；每个实体 Agent 补上几何看不出的说明（例如信件背面没有文字），写进提示词，并对照自己的记忆判断已有参考图够不够。
 
 ## 11. Prompt Compiler
 
@@ -476,11 +489,11 @@ Electron 主进程（Node）
 
 | 编号 | 要验证的假设 | 方法 | 不成立时 |
 |---|---|---|---|
-| S1 | 同一份场景在实时 seek 到第 t 帧和导出第 t 帧时画面一致；4–6 个机位加 3 个蒙皮人物时 seek 流畅 | Electron 里跑 Three.js 原型，逐像素比较，量帧率 | 预览降级（隐藏非焦点机位） |
-| S2 | 白模人物能做齐坐下、拿起物体挂到手骨、拆信、在 3.5 秒转身 15°、走位，Agent 靠工具一次写对的比例够高 | 第 5.1 节的 CC0 人物和动作 + 重定向 + 手部 IK | 动作模板库增加、Blender 外部程序承担重定向 |
-| S3 | 对白、音效、音乐三轨在 seek 后重新调度，误差小于 1 帧；导出的音视频在 `ffprobe` 里对齐 | 原型 + `OfflineAudioContext` + WebCodecs | 导出改走 FFmpeg 混音 |
-| S4 | 1080p、24fps、10 秒、每个机位一条，三平台导出速度可接受 | WebCodecs + Mediabunny（确认 MPL-2.0 文件级 copyleft 可接受） | 主进程管道给 FFmpeg |
-| S5 | ID 缓冲能正确判出信件正反面和人物角度档 | 读信场景，对比人工标注 | 加射线采样复核 |
+| S1 | 同一份场景在实时 seek 到第 t 帧和导出第 t 帧时画面一致；4–6 个机位加 3 个蒙皮人物时 seek 流畅 | Electron 里跑 Three.js 原型，逐像素比较，量帧率。**已验证（2026-12-13）：成立。** 读信场景用预览渲染器（和界面同一套渲染设置，按导出尺寸 1920×1080、像素比 1）每次先随机跳 20 个帧位再落到目标帧，共 13 个帧位（覆盖 5 台相机），和按顺序导出的同一帧逐像素比，差异都是 0 像素，相机矩阵也相同。6 个机位加 3 个立柱人物，连续拖动 10 秒：屏幕刷新 120.5 Hz，画面帧率中位数 120.5、最低 5% 为 108.7，没有丢帧。本机：Apple M5 Pro（18 核，64 GB），macOS 26.6，Electron 45.7.0。人物是立柱加圆锥（5.1 节），不是蒙皮人物 | 预览降级（隐藏非焦点机位） |
+| S2 | 立柱人物能表达坐下、拿起物体挂到手上、拆信、在 3.5 秒转身 15°、走位，Agent 靠工具一次写对的比例够高 | 五个通用操作（播放动作、移动、挂接、伸手、改状态），动作只记意图、在时间轴上显示。**已验证（2026-12-13）：前半成立。** 五个动作都能用这五个操作写出来，读信和化妆品两个样例都搭得出；单元测试（含 Three.js 场景图测试）查过信挂在手部挂点上、坐点对齐、信按状态折着或打开、在 3.5 秒处转身 15°。Agent 一次写对的比例要等 Agent 接入后再测 | 增加挂点和状态 |
+| S3 | 对白、音效、音乐三轨在 seek 后重新调度，误差小于 1 帧；导出的音视频在 `ffprobe` 里对齐 | 原型 + `OfflineAudioContext` + WebCodecs。**已验证（2026-12-13）：成立。** 在应用里点时间轴跳到 11 个帧位再点播放：开头的脉冲和已在播放的片段里的标记脉冲，排程误差都是 0 毫秒；另从其中 8 个帧位起播，片段开头那一帧最早能上屏的时刻比它的声音晚 14.1–22.0 毫秒（不含屏幕自身的显示延迟），不到 1 帧（41.7 毫秒），这台屏幕一次刷新 8.3 毫秒。导出文件里 13 个脉冲的误差都是 0 毫秒，ffprobe 查到视频 10.000 秒、AAC 音频 10.025 秒，两条流都从 0 开始。系统报告的输出延迟只作参考、未经物理验证：MacBook Pro 扬声器 0.027 秒；画面时钟每一帧按这个值补偿，蓝牙耳机的准确度取决于系统报告的值。本机：Apple M5 Pro（18 核，64 GB），macOS 26.6，Electron 45.7.0 | 导出改走 FFmpeg 混音 |
+| S4 | 1080p、24fps、10 秒、每个机位一条，三平台导出速度可接受 | WebCodecs + Mediabunny（确认 MPL-2.0 文件级 copyleft 可接受）。**已验证（2026-12-13）：成立。** 每条 240 帧。本机（Apple M5 Pro）白模视频 1.3 秒，6 个机位各 1.1 秒左右。CI 的虚拟机上：macOS（Apple M1 虚拟机，3 核）白模视频 9.4 秒，各机位 2.7–3.2 秒；Linux（Xeon 4 核）和 Windows（EPYC 4 核）没有显卡，用的是软件渲染 SwiftShader，各条 24–45 秒 | 主进程管道给 FFmpeg |
+| S5 | ID 缓冲能正确判出每个镜头里出现了哪些人物和道具 | 读信场景，对比人工标注。**已验证（2026-12-13）：成立。** 120 张帧、960 项「这个实体在不在画面里」，和人工标注全部一致；按镜头汇总，5 个镜头各自出现了谁也和人工标注一致 | 加射线采样复核 |
 | S6 | 闭源视频模型把白模视频当软参考时能跟住运镜 | **已验证（2026-12-11）：成立。** 同一段 8 秒、三个镜头的白模视频，Seedance 2.5 和可灵 4.0 Flash 各生成一次：切镜头的时间和白模差不超过 1 帧，房间布局、走位、机位和运镜都跟住了；只给文字的对照组，这些全由模型自己定。白模的错也会照抄：人偶的手没抓住信，两个模型都生成了信悬空、两手张开的画面。人偶的走路也照抄，走得僵。人偶换成一根没有四肢的立柱（位置和朝向不变），提示词写明立柱就是她、动作由她自己来：两个模型的站位和镜头都跟住，走路、坐下、拿信都自然。隐藏人偶只留布景和运镜，动作也自然，走位慢约半秒。[Pixo 的教程](https://pixo.video/blog/seedance-previz-blockout)转述 Seedance 官方指南，也说替身不要带四肢，否则动作会僵。用上一段的尾帧做首帧接着生成，人、衣服、光线接得上，尾帧里的错也会带过去 第二轮把素材给足再测（角色图 4 张、场景图 1 张、10 秒 5 个镜头的立柱白模，文字一句不提镜头）：Seedance 2.5 的切镜头时间差不超过 1 帧，机位、摆设和人的位移都和白模对上，台灯在画面里的位置只差画面宽度的 1%–3%。同样的素材不给白模、改用文字把 5 个镜头的时间、机位、焦段和运动写到最细，跑两次：镜头顺序和拍什么大致对，切点最多差 0.75 秒，台灯位置差 7%–27%，两次之间也差很多，一次把场景图原样当成第 1 个镜头，一次把第 5 个镜头拍到了窗外。结论：文字能说清拍什么，控不住机位和运动；要确定就得给白模。去掉场景图，摆放照样对，只是样子变了；去掉角色图，换了个人。例外是从背后拍的镜头：给了角色图，三次都拍成了正脸，文字补一句「从背后看她」就跟住了。可灵 4.0 Flash 只跟住一部分：它把场景图的俯视角度当成了一个镜头。场景图不能用剖开、周围留空的俯视图：房间外面那圈空白会被拍进成品，文字写明房间是封闭的、把空白涂成白色都治不住；换成从房间里面高处斜往下拍的两张（两个相反的方向，画面被墙、地面和天花板填满），5 段都没再露出空白。白模也要有天花板，否则成品的墙顶是断的。体型大小能跟着白模变大，缩不到模型觉得太小的尺寸：用方块代表怪物，文字不写几米，12 米的方块出来十几米，6 米的出来约 6 米，3 米的出来也有 4–6 米；加文字写明 3 米、把方块换成粗略体型、加角色站成一排的身高对比图，都没降到 3 米。位置和机位照样跟住 | 不需要 |
 | S7 | 原版 `claude -p` 流式模式（会员登录）和 Claude Agent SDK（API key 或经 gateway `/v1/messages`）都能跑通工具调用、审批、流式输出，多个会话并行时能分别插话和停下；路径白名单在 macOS、Linux、原生 Windows 都关得住 | 原型 | 不一致的请求格式交 gateway 补齐；Windows 默认只读 |
 | S8 | gateway 补上 Responses 接口后，`codex app-server` 的审批往返、`turn/steer`、`turn/interrupt`、`workspaceWrite` 全流程可用 | 原型 | Codex 推迟到阶段 1 之后 |

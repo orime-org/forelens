@@ -1,0 +1,1682 @@
+[
+ {
+  "frame": 0,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
+  }
+ },
+ {
+  "frame": 12,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
+  }
+ },
+ {
+  "frame": 24,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
+  }
+ },
+ {
+  "frame": 36,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 48,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": true
+  }
+ },
+ {
+  "frame": 60,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 72,
+  "camera": "cam-a",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 84,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 96,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 108,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 120,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 132,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 144,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 156,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 168,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 180,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 192,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 204,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 216,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 228,
+  "camera": "cam-a",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": true,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 0,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 12,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 24,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 36,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 48,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 60,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 72,
+  "camera": "cam-b",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 84,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 96,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 108,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 120,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 132,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 144,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 156,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 168,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 180,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 192,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 204,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 216,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 228,
+  "camera": "cam-b",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 0,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 12,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 24,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 36,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 48,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 60,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 72,
+  "camera": "cam-c",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 84,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 96,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 108,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 120,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 132,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 144,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 156,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 168,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 180,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 192,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 204,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 216,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 228,
+  "camera": "cam-c",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 0,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 12,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 24,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 36,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 48,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 60,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 72,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 84,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 96,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 108,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 120,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 132,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 144,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 156,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 168,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 180,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 192,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 204,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 216,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 228,
+  "camera": "cam-d",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 0,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 12,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 24,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 36,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 48,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 60,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 72,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 84,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 96,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 108,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 120,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 132,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 144,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 156,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 168,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 180,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 192,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 204,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 216,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 228,
+  "camera": "cam-e",
+  "visible": {
+   "letter": true,
+   "lin": true,
+   "mei": true,
+   "tao": false,
+   "chair": true,
+   "table": true,
+   "lamp": true,
+   "door": false
+  }
+ },
+ {
+  "frame": 0,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 12,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 24,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 36,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": true,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 48,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": true
+  }
+ },
+ {
+  "frame": 60,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 72,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": false,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 84,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 96,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 108,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 120,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 132,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 144,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 156,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 168,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 180,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 192,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 204,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 216,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ },
+ {
+  "frame": 228,
+  "camera": "cam-f",
+  "visible": {
+   "letter": false,
+   "lin": false,
+   "mei": true,
+   "tao": false,
+   "chair": false,
+   "table": false,
+   "lamp": false,
+   "door": false
+  }
+ }
+]

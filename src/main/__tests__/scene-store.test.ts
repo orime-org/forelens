@@ -1,0 +1,201 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { describe, expect, it } from 'vitest'
+import { readingSample } from '../../shared/samples/reading.js'
+import { decodeWav } from '../../shared/sound.js'
+import { openSceneProject, seedProject } from '../scene-store.js'
+
+const root = (): string => join(mkdtempSync(join(tmpdir(), 'forelens-scene-')), 'reading')
+
+describe('scene project on disk', () => {
+  it('writes the project folder and reads back the same scene', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    for (const f of ['project.json', 'forelens.db', 'scenes/reading/scene.json', 'world/prefabs/lin.json', 'world/prefabs/letter.json']) {
+      expect(existsSync(join(dir, f)), f).toBe(true)
+    }
+    const p = openSceneProject(dir)
+    const { audioFiles: _audio, ...expected } = readingSample()
+    expect(p.bundle('reading')).toEqual(expected)
+    p.close()
+  })
+
+  it('keeps an applied operation and its change record after reopening', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 'task-1', source: 'user', assignedBy: 'user', agentId: 'lin', content: 'turn toward the window' })
+    p.applyOperation('reading', 'task-1', { op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').scene.tracks.letter?.at(-1)).toEqual({ op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const rows = db.prepare('select task_id, target, field_path, before_value, after_value from task_changes').all() as Record<string, string>[]
+    db.close()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ task_id: 'task-1', target: 'scenes/reading/scene.json', field_path: 'tracks.letter' })
+    expect(JSON.parse(rows[0]!.after_value!)).toHaveLength(JSON.parse(rows[0]!.before_value!).length + 1)
+    again.close()
+  })
+
+  it('rejects an invalid operation and leaves the scene and the records untouched', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const before = readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')
+    const p = openSceneProject(dir)
+    p.createTask({ id: 'task-1', source: 'user', assignedBy: 'user', agentId: 'letter', content: 'burn it' })
+    expect(() => p.applyOperation('reading', 'task-1', { op: 'set_state', entityId: 'letter', frame: 10, state: 'burnt' })).toThrow(/letter has no state burnt/)
+    p.close()
+    expect(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')).toBe(before)
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(0)
+    db.close()
+  })
+
+  it('refuses a damaged scene file and says where', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { lengthFrames: unknown }
+    scene.lengthFrames = -5
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/lengthFrames/)
+    p.close()
+  })
+
+  it('refuses a final cut that is not one of the edit versions', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { finalCutId: string }
+    scene.finalCutId = 'cut-9'
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/finalCutId cut-9/)
+    p.close()
+  })
+  it('refuses an entity without a name', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { entities: Record<string, { name?: string }> }
+    delete scene.entities.lin!.name
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/entities\.lin\.name/)
+    p.close()
+  })
+  it('writes the sample sounds and reads them back by file name', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    for (const s of p.bundle('reading').sounds) {
+      expect(decodeWav(p.audio(s.file)).channel.length).toBeGreaterThan(0)
+    }
+    expect(() => p.audio('../project.json')).toThrow(/unsafe/)
+    p.close()
+  })
+
+  it('refuses a sound that names an unsafe file or a duplicate id', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { sounds: { id: string; file: string }[] }
+    scene.sounds[0]!.file = '../x.wav'
+    writeFileSync(file, JSON.stringify(scene))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/sounds\[0\]\.file/)
+    scene.sounds[0]!.file = 'music.wav'
+    scene.sounds[1]!.id = scene.sounds[0]!.id
+    writeFileSync(file, JSON.stringify(scene))
+    expect(() => p.bundle('reading')).toThrow(/duplicate sound id/)
+    p.close()
+  })
+
+  it('indexes every sound file it writes in the asset table', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const rows = db.prepare('select path, hash, size, duration_ms, source from assets order by path').all() as { path: string; hash: string; size: number; duration_ms: number; source: string }[]
+    db.close()
+    const sounds = readingSample().sounds.map((s) => `audio/${s.file}`).sort()
+    expect(rows.map((r) => r.path)).toEqual(sounds)
+    for (const r of rows) {
+      const bytes = readFileSync(join(dir, r.path))
+      expect(r.size).toBe(bytes.length)
+      expect(r.hash).toBe(createHash('sha256').update(bytes).digest('hex'))
+      expect(r.source).toBe('sample')
+    }
+    expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(10000)
+  })
+
+  it('reopens a scene after a prop is carried, put down and then held what carried it', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'lin', content: 'carry the chair, put it down, sit' })
+    p.applyOperation('reading', 't', { op: 'attach', entityId: 'chair', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 0 })
+    p.applyOperation('reading', 't', { op: 'attach', entityId: 'chair', to: { entityId: 'table', point: 'top' }, startFrame: 40 })
+    p.applyOperation('reading', 't', { op: 'attach', entityId: 'lin', to: { entityId: 'chair', point: 'seat' }, startFrame: 60 })
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').scene.tracks.lin!.some((o) => o.op === 'attach')).toBe(true)
+    again.close()
+  })
+
+  it('records exactly the track it writes', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const path = join(dir, 'scenes/reading/scene.json')
+    const before = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown[]> }
+    before.tracks.lin = [...before.tracks.lin!].reverse()
+    writeFileSync(path, JSON.stringify(before))
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'letter', content: 'fold it' })
+    p.applyOperation('reading', 't', { op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    p.close()
+    const after = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown> }
+    for (const id of Object.keys(before.tracks)) if (id !== 'letter') expect(after.tracks[id], id).toEqual(before.tracks[id])
+  })
+
+  it('refuses to seed a film the reader would refuse, and writes no scene', () => {
+    const dir = root()
+    const sample = readingSample()
+    sample.cameras = [...sample.cameras, { ...sample.cameras[0]!, id: 'cam a' }]
+    expect(() => seedProject(dir, sample)).toThrow()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('refuses a sound file that is not a WAV before anything is written', () => {
+    const dir = root()
+    const sample = readingSample()
+    sample.audioFiles = { ...sample.audioFiles, 'broken.wav': new Uint8Array([1, 2, 3]) }
+    expect(() => seedProject(dir, sample)).toThrow()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('leaves the folder as it found it when writing fails partway', () => {
+    const dir = root()
+    mkdirSync(dir)
+    // A file where the audio folder goes makes the write fail after the project and scene are written.
+    writeFileSync(join(dir, 'audio'), 'not a folder')
+    expect(() => seedProject(dir, readingSample())).toThrow()
+    expect(readdirSync(dir)).toEqual(['audio'])
+  })
+
+  it('names the file whose JSON cannot be parsed', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('{', '{,'))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/scenes\/reading\/scene\.json is not valid JSON/)
+    p.close()
+  })
+
+})
+
