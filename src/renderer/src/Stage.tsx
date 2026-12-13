@@ -37,7 +37,7 @@ export function Stage({ bundle, frame, view, onSelect, t }: Props): JSX.Element 
     const r = renderer.current
     const box = host.current?.getBoundingClientRect()
     if (!r || !box) return
-    performance.mark('forelens-draw')
+    performance.mark('forelens-draw', { detail: frame })
     r.setSize(box.width, box.height, false)
     applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
     r.setScissorTest(false)

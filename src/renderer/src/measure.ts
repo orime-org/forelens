@@ -92,16 +92,10 @@ export interface S3Trial {
   pulseFrame: number
   // Audio-clock time the pulse passed through the graph minus the time it was scheduled for.
   scheduleErrorMs: number
-  // When the pulse frame reaches the screen minus when the pulse reaches the speakers, both on the performance clock:
-  // the frame is on screen at the display refresh after the playback loop draws it, and the browser's output
-  // timestamp places the pulse's sample at the speakers.
-  pictureErrorMs: number
 }
 
-const nextFrame = (): Promise<number> => new Promise((resolve) => requestAnimationFrame(resolve))
-
-// Plays from each frame through the app's playback loop, waits for the next clip's pulse to pass through the audio
-// graph, and records when the loop first shows that clip's first frame.
+// Plays from each frame through the app's playback loop and waits for the next clip's pulse to pass through the
+// audio graph. The picture side is measured in the app window itself (e2e/s3.spec.ts).
 async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
   const bundle = await bridge.getScene()
   const ctx = new AudioContext({ latencyHint: 'interactive' })
@@ -129,21 +123,11 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
         }
       }
     })
-    let drawn = false
-    let onScreen: number | null = null
-    const playback = startPlayback(ctx, mix, bundle, buffers, fromFrame, (p) => {
-      if (drawn || p.frame < next.startFrame) return
-      drawn = true
-      requestAnimationFrame((vsync) => (onScreen = vsync))
-    })
+    const playback = startPlayback(ctx, mix, bundle, buffers, fromFrame, () => {})
     const at = await heard
-    for (let i = 0; onScreen === null && i < 120; i++) await nextFrame()
     playback.stop()
-    if (onScreen === null) throw new Error(`frame ${next.startFrame} was never shown after frame ${fromFrame}`)
-    const out = ctx.getOutputTimestamp()
-    const atSpeakers = out.performanceTime! + (at - out.contextTime!) * 1000
     const expected = playback.startTime + (next.startFrame - fromFrame) / bundle.fps
-    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: ms(at - expected), pictureErrorMs: Math.round((onScreen - atSpeakers) * 1000) / 1000 })
+    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: ms(at - expected) })
   }
   const result = { trials, sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
   await ctx.close()

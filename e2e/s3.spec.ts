@@ -15,13 +15,86 @@ test('S3: after a scrub, each clip starts within one frame of its first frame', 
   const result = (await win.evaluate(
     (f) => (window as unknown as { forelensMeasure: { s3(f: number[]): Promise<unknown> } }).forelensMeasure.s3(f),
     fromFrames,
-  )) as { trials: { scheduleErrorMs: number; pictureErrorMs: number }[] }
+  )) as { trials: { scheduleErrorMs: number }[] }
   report('s3-live.json', result)
-  for (const trial of result.trials) {
-    expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
-    expect(Math.abs(trial.pictureErrorMs)).toBeLessThan(FRAME_MS)
-    // The picture follows the sound that is being heard, so it is never ahead of it beyond clock rounding.
-    expect(trial.pictureErrorMs).toBeGreaterThan(-5)
+  for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
+  await app.close()
+})
+
+test('S3: after a scrub in the app, the frame where a clip starts reaches the screen within one frame of its sound', async () => {
+  test.setTimeout(120_000)
+  const { app, win } = await launch()
+  // Records, in the app itself: the AudioContext, every clip start, and the display refresh after each stage draw.
+  await win.addInitScript(() => {
+    const w = window as unknown as { __ctx: AudioContext; __starts: { when: number; offset: number }[]; __shown: { frame: number; at: number }[] }
+    w.__starts = []
+    w.__shown = []
+    const Original = window.AudioContext
+    window.AudioContext = class extends Original {
+      constructor(options?: AudioContextOptions) {
+        super(options)
+        w.__ctx = this
+      }
+    }
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when?: number, offset?: number, duration?: number) {
+      w.__starts.push({ when: when ?? 0, offset: offset ?? 0 })
+      return start.call(this, when, offset, duration)
+    }
+    const mark = performance.mark.bind(performance)
+    performance.mark = (name: string, options?: PerformanceMarkOptions) => {
+      const entry = mark(name, options)
+      if (name === 'forelens-draw') requestAnimationFrame((at) => w.__shown.push({ frame: options?.detail as number, at }))
+      return entry
+    }
+  })
+  await win.reload()
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  const sample = readingSample()
+  const length = sample.scene.lengthFrames
+  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  const trials: { fromFrame: number; pulseFrame: number; pictureErrorMs: number }[] = []
+  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90]) {
+    const pulseFrame = PULSE_FRAMES.find((f) => f >= fromFrame)!
+    await win.mouse.click(lanes.x + ((fromFrame + 0.5) / length) * lanes.width, lanes.y + 8)
+    await expect(win.getByText(`Frame ${fromFrame}`, { exact: true })).toBeVisible()
+    await win.evaluate(() => {
+      const w = window as unknown as { __starts: unknown[]; __shown: unknown[] }
+      w.__starts = []
+      w.__shown = []
+    })
+    await win.getByTestId('play').click()
+    await win.waitForFunction((f) => (window as unknown as { __shown: { frame: number }[] }).__shown.some((s) => s.frame >= f), pulseFrame)
+    const measured = await win.evaluate((f) => {
+      const w = window as unknown as { __ctx: AudioContext; __starts: { when: number; offset: number }[]; __shown: { frame: number; at: number }[] }
+      // The clip that starts at the pulse frame begins at its first sample; clips already under way start part-way in.
+      const when = Math.min(...w.__starts.filter((s) => s.offset === 0).map((s) => s.when))
+      const out = w.__ctx.getOutputTimestamp()
+      const atSpeakers = out.performanceTime! + (when - out.contextTime!) * 1000
+      const shown = w.__shown.find((s) => s.frame >= f)!.at
+      return shown - atSpeakers
+    }, pulseFrame)
+    await win.getByTestId('play').click()
+    trials.push({ fromFrame, pulseFrame, pictureErrorMs: Math.round(measured * 1000) / 1000 })
+  }
+  const refreshMs = await win.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const times: number[] = []
+        const tick = (t: number): void => {
+          times.push(t)
+          if (times.length < 61) requestAnimationFrame(tick)
+          else done((times.at(-1)! - times[0]!) / 60)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+  // The display refresh after the draw is the earliest moment the frame can be on screen; the display's own latency
+  // after that is not measured.
+  report('s3-app.json', { refreshMs, trials })
+  for (const trial of trials) {
+    expect(Math.abs(trial.pictureErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
+    expect(trial.pictureErrorMs, `from ${trial.fromFrame}`).toBeGreaterThan(-5)
   }
   await app.close()
 })
