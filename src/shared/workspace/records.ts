@@ -1,0 +1,203 @@
+import { z } from 'zod'
+import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
+
+// The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
+// project records use the same shapes; how they are stored on disk is decided when each record is wired up.
+
+const Id = z.string().min(1)
+const Frame = z.number().int().nonnegative()
+
+export const AVATAR_COLORS = ['blue', 'green', 'orange', 'pink', 'purple', 'teal', 'yellow'] as const
+export const AvatarSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('color'), value: z.enum(AVATAR_COLORS) }),
+  z.object({ kind: z.literal('emoji'), value: z.string().min(1), color: z.enum(AVATAR_COLORS) }),
+  z.object({ kind: z.literal('image'), url: z.string().min(1) }),
+])
+
+// Crew templates exist at most once per project; entity templates once per bound entity; general without limit.
+export const CREW_TEMPLATES = ['director', 'writer', 'art', 'editor', 'sound', 'music', 'lighting', 'aigc', 'assets', 'techDirector'] as const
+export const ENTITY_TEMPLATES = ['location', 'actor', 'prop', 'camera'] as const
+export const TEMPLATES = [...CREW_TEMPLATES, ...ENTITY_TEMPLATES, 'general'] as const
+export type Template = (typeof TEMPLATES)[number]
+
+export const SkillSchema = z.object({ name: z.string().min(1), scope: z.enum(['project', 'everyProject']) })
+
+export const AgentSchema = z.object({
+  id: Id,
+  name: z.string().min(1),
+  avatar: AvatarSchema,
+  template: z.enum(TEMPLATES),
+  description: z.string(),
+  boundEntityId: z.string().min(1).optional(),
+  addedBy: z.enum(['default', 'user', 'director']),
+  skills: z.array(SkillSchema),
+})
+export type Agent = z.infer<typeof AgentSchema>
+
+export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string() })
+export type Attachment = z.infer<typeof AttachmentSchema>
+
+// The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content and status; the other fields
+// come from section 8.2 and are added to the table by a migration when tasks are wired up.
+export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone'] as const
+export const TaskSchema = z.object({
+  id: Id,
+  source: z.enum(['message', 'annotation', 'delegation', 'upload']),
+  assignedBy: z.union([z.literal('user'), Id]),
+  agentId: Id,
+  content: z.string(),
+  status: z.enum(TASK_STATUSES),
+  progress: z.object({ step: z.number().int().positive(), steps: z.number().int().positive() }).optional(),
+  result: z.string().optional(),
+  quote: z.string().optional(),
+  undoable: z.boolean(),
+  seen: z.boolean(),
+  needsConfirm: z.boolean(),
+  annotationId: Id.optional(),
+  parentTaskId: Id.optional(),
+  delegatedTo: Id.optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type Task = z.infer<typeof TaskSchema>
+
+export const ChatMessageSchema = z.object({
+  id: Id,
+  agentId: Id,
+  from: z.union([z.literal('user'), Id]),
+  text: z.string(),
+  attachments: z.array(AttachmentSchema),
+  note: z.string().optional(),
+  taskId: Id.optional(),
+  insertedIntoTurn: z.boolean().optional(),
+  action: z.enum(['look', 'confirm']).optional(),
+  at: z.string(),
+})
+export type ChatMessage = z.infer<typeof ChatMessageSchema>
+
+export const AnnotationOnSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional() }),
+  z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
+  z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
+  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame }),
+  z.object({ kind: z.literal('page'), pageId: Id, x: z.number(), y: z.number(), elementText: z.string() }),
+])
+export type AnnotationOn = z.infer<typeof AnnotationOnSchema>
+
+export const AnnotationSchema = z.object({ id: Id, on: AnnotationOnSchema, text: z.string(), taskId: Id })
+export type Annotation = z.infer<typeof AnnotationSchema>
+
+export const PageSchema = z.object({ id: Id, title: z.string().min(1), agentId: Id, html: z.string() })
+export type Page = z.infer<typeof PageSchema>
+
+// The assets table holds path, hash, size, duration and source; kind, owner, generation step and trial are added by a
+// migration when the asset library is wired up.
+export const ASSET_STEPS = ['awaiting_confirm', 'generating', 'verifying', 'ready'] as const
+export const AssetSchema = z.object({
+  id: Id,
+  kind: z.enum(['reference', 'location', 'lighting', 'sound', 'video', 'model', 'upload']),
+  owner: z.string().min(1),
+  label: z.string(),
+  url: z.string().nullable(),
+  media: z.enum(['image', 'video', 'audio', 'model']),
+  source: z.enum(['user', 'generated', 'needed']),
+  step: z.enum(ASSET_STEPS),
+  trial: z.boolean(),
+  usage: z.enum(['direct', 'reference']).optional(),
+  forAgentId: Id.optional(),
+})
+export type Asset = z.infer<typeof AssetSchema>
+
+export const GENERATION_STATUSES = ['generating', 'verifying', 'ready', 'stale'] as const
+export const STALE_REASONS = ['previewChanged', 'previousSceneChanged', 'styleChanged', 'lookChanged'] as const
+export const GenerationSchema = z.object({
+  id: Id,
+  target: z.discriminatedUnion('kind', [z.object({ kind: z.literal('scene'), sceneId: Id }), z.object({ kind: z.literal('music') })]),
+  version: z.number().int().positive(),
+  status: z.enum(GENERATION_STATUSES),
+  staleReason: z.enum(STALE_REASONS).optional(),
+  mode: z.enum(['trial', 'delivery']),
+  costUsd: z.number().nonnegative(),
+  videoUrl: z.string().nullable(),
+})
+export type Generation = z.infer<typeof GenerationSchema>
+
+export const LightCueSchema = z.object({ id: Id, sceneId: Id, startFrame: Frame, endFrame: Frame, description: z.string() })
+export type LightCue = z.infer<typeof LightCueSchema>
+
+export const OutputPartSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: z.string() }),
+  z.object({ kind: z.literal('tags'), tags: z.array(z.object({ text: z.string(), tone: z.enum(['ok', 'warn', 'plain']) })) }),
+  z.object({ kind: z.literal('list'), items: z.array(z.string()) }),
+  z.object({ kind: z.literal('code'), file: z.string(), code: z.string() }),
+  z.object({ kind: z.literal('references'), assetIds: z.array(Id) }),
+  z.object({ kind: z.literal('button'), action: z.enum(['openScript', 'openAssets', 'openPage']), label: z.string(), pageId: Id.optional() }),
+  z.object({ kind: z.literal('derived'), from: z.enum(['actionTrack', 'stateTrack', 'cut', 'cameraShots', 'lightCues', 'sounds']) }),
+])
+export const OutputSectionSchema = z.object({ title: z.string().min(1), parts: z.array(OutputPartSchema) })
+export type OutputSection = z.infer<typeof OutputSectionSchema>
+
+// The script is a BlockNote document split by scene (section 8.2 Script); here only the blocks the screenplay uses.
+export const ScriptBlockSchema = z.object({ type: z.enum(['sceneHeading', 'sceneLine', 'action', 'character', 'dialogue']), text: z.string() })
+export const ScriptSchema = z.object({ sections: z.array(z.object({ sceneId: z.string().nullable(), blocks: z.array(ScriptBlockSchema) })) })
+export type Script = z.infer<typeof ScriptSchema>
+
+export const NotificationTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('agent'), agentId: Id }),
+  z.object({ kind: z.literal('task'), taskId: Id }),
+  z.object({ kind: z.literal('page'), pageId: Id }),
+  z.object({ kind: z.literal('asset'), assetId: Id }),
+  z.object({ kind: z.literal('script') }),
+  z.object({ kind: z.literal('assets') }),
+  z.object({ kind: z.literal('inspector') }),
+  z.object({ kind: z.literal('generation'), generationId: Id }),
+  z.object({ kind: z.literal('scene'), sceneId: Id }),
+  z.object({ kind: z.literal('moment'), sceneId: Id, frame: Frame, entityId: z.string().optional() }),
+])
+export const NotificationSchema = z.object({ id: Id, text: z.string(), target: NotificationTargetSchema })
+export type Notification = z.infer<typeof NotificationSchema>
+
+export const ProjectSettingsSchema = z.object({ directGeneration: z.boolean(), trialAllowanceUsd: z.number().nonnegative() })
+export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>
+
+// A scene as it is stored (scenes/<id>/scene.json and world/prefabs), turned into a SceneBundle to be shown.
+export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })
+
+export const WorkspaceSceneSchema = z.object({
+  id: Id,
+  title: z.string().min(1),
+  summary: z.string(),
+  music: z.string(),
+  // The location (Set) the scene plays in; one location agent is bound to it across scenes.
+  setId: z.string().min(1).nullable(),
+  // null until the scene has been staged; the sample's scenes always have one.
+  files: SceneFilesSchema.nullable(),
+  lightCues: z.array(LightCueSchema),
+})
+
+export const QueuedMessageSchema = z.object({ id: Id, agentId: Id, text: z.string(), attachments: z.array(AttachmentSchema) })
+
+export const WorkspaceSchema = z.object({
+  project: z.object({
+    id: Id,
+    title: z.string().min(1),
+    source: z.enum(['sample', 'memory', 'folder']),
+    root: z.string().nullable(),
+    settings: ProjectSettingsSchema,
+    style: z.string(),
+  }),
+  scenes: z.array(WorkspaceSceneSchema),
+  agents: z.array(AgentSchema),
+  tasks: z.array(TaskSchema),
+  messages: z.array(ChatMessageSchema),
+  queue: z.array(QueuedMessageSchema),
+  annotations: z.array(AnnotationSchema),
+  pages: z.array(PageSchema),
+  assets: z.array(AssetSchema),
+  generations: z.array(GenerationSchema),
+  outputs: z.record(z.string(), z.array(OutputSectionSchema)),
+  script: ScriptSchema,
+  notifications: z.array(NotificationSchema),
+  spentUsd: z.object({ trial: z.number().nonnegative(), delivery: z.number().nonnegative() }),
+})
+export type WorkspaceRecords = z.infer<typeof WorkspaceSchema>

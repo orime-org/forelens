@@ -1,0 +1,243 @@
+import { fromSample } from '../../../shared/scene-file.js'
+import { readingSample } from '../../../shared/samples/reading.js'
+import { receivingSample, visitorSample, VISITOR_SECOND_CUT } from '../../../shared/samples/film.js'
+import { AVATAR_COLORS, type Agent, type Asset, type ChatMessage, type Generation, type Notification, type OutputSection, type Page, type Task, type WorkspaceRecords } from '../../../shared/workspace/records.js'
+import { makeWorkspace, type Text, type Workspace } from '../app/workspace.js'
+import { samplePageHtml } from './pages.js'
+
+// The sample film "The Letter": every screen of the interface and every state it can show, filled with sample data
+// (design section 6.2). Words come from locales/sample/<code>.json through `text`, so the sample follows the
+// interface language. Replaced piece by piece as real records are wired up.
+
+export const SAMPLE_PROJECT_ID = 'sample-letter'
+const SET_ID = 'living-room'
+const AT = '2026-12-13T09:00:00.000Z'
+
+type AgentSeed = [id: string, template: Agent['template'], color: (typeof AVATAR_COLORS)[number], addedBy: Agent['addedBy'], bound?: string]
+
+const AGENTS: AgentSeed[] = [
+  ['director', 'director', 'blue', 'default'],
+  ['writer', 'writer', 'green', 'user'],
+  ['art', 'art', 'orange', 'user'],
+  ['editor', 'editor', 'purple', 'director'],
+  ['sound', 'sound', 'teal', 'director'],
+  ['music', 'music', 'green', 'director'],
+  ['lighting', 'lighting', 'yellow', 'director'],
+  ['tech', 'techDirector', 'blue', 'director'],
+  ['assets', 'assets', 'teal', 'director'],
+  ['aigc', 'aigc', 'purple', 'director'],
+  ['room', 'location', 'green', 'director', SET_ID],
+  ['lin', 'actor', 'pink', 'director', 'lin'],
+  ['mei', 'actor', 'pink', 'director', 'mei'],
+  ['tao', 'actor', 'pink', 'director', 'tao'],
+  ['letter', 'prop', 'yellow', 'director', 'letter'],
+  ['cam-a', 'camera', 'purple', 'director', 'cam-a'],
+  ['cam-b', 'camera', 'purple', 'director', 'cam-b'],
+  ['cam-d', 'camera', 'purple', 'director', 'cam-d'],
+  ['cam-f', 'camera', 'purple', 'director', 'cam-f'],
+]
+
+function agents(text: Text, names: Record<string, string>): Agent[] {
+  return AGENTS.map(([id, template, color, addedBy, bound]) => ({
+    id,
+    name: bound ? (names[bound] ?? text(`sample.agent.${id}`)) : text(`template.${template}`),
+    avatar: { kind: 'color', value: color },
+    template,
+    description: text(`templateDescription.${template}`),
+    ...(bound ? { boundEntityId: bound } : {}),
+    addedBy,
+    skills: id === 'aigc' ? [{ name: text('sample.skill.seedancePrompts'), scope: 'everyProject' }] : [],
+  }))
+}
+
+// One task in each status the task list can show (section 8.2 Task).
+function tasks(text: Text): Task[] {
+  const t = (id: string, agentId: string, fields: Partial<Task> & Pick<Task, 'status' | 'source'>): Task => ({
+    id,
+    agentId,
+    assignedBy: 'user',
+    content: text(`sample.task.${id}`),
+    undoable: false,
+    seen: true,
+    needsConfirm: false,
+    createdAt: AT,
+    updatedAt: AT,
+    ...fields,
+  })
+  return [
+    t('k3', 'editor', { status: 'in_progress', source: 'annotation', annotationId: 'p3', progress: { step: 1, steps: 3 } }),
+    t('k4', 'aigc', { status: 'in_progress', source: 'delegation', assignedBy: 'director', progress: { step: 2, steps: 4 }, result: text('sample.task.k4.rejected') }),
+    t('k2', 'art', { status: 'queued', source: 'annotation', annotationId: 'p2' }),
+    t('k9', 'lighting', { status: 'awaiting_user', source: 'message', result: text('sample.task.k9.suggestion') }),
+    t('k7', 'tech', { status: 'verifying', source: 'delegation', assignedBy: 'director', result: text('sample.task.k7.result') }),
+    t('k10', 'director', { status: 'delegated', source: 'message', delegatedTo: 'lin' }),
+    t('k11', 'lin', { status: 'queued', source: 'delegation', assignedBy: 'director', parentTaskId: 'k10' }),
+    t('k8', 'art', { status: 'done', source: 'message', result: text('sample.task.k8.result'), seen: false, undoable: true }),
+    t('k6', 'cam-a', { status: 'done', source: 'delegation', assignedBy: 'editor', result: text('sample.task.k6.result'), undoable: true }),
+    t('k1', 'lin', { status: 'done', source: 'annotation', annotationId: 'p1', result: text('sample.task.k1.result'), undoable: true }),
+    t('k12', 'writer', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
+    t('k13', 'aigc', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
+    t('k14', 'music', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
+    t('k15', 'room', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
+  ]
+}
+
+function messages(text: Text): ChatMessage[] {
+  const m = (id: string, agentId: string, from: ChatMessage['from'], extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, agentId, from, text: text(`sample.chat.${id}`), attachments: [], at: AT, ...extra })
+  return [
+    m('d1', 'director', 'user', { taskId: 'k10' }),
+    m('d2', 'director', 'director'),
+    m('d3', 'director', 'director', { action: 'look', taskId: 'k8' }),
+    m('d4', 'director', 'director', { action: 'confirm', taskId: 'k13' }),
+    m('a1', 'art', 'user', { taskId: 'k8' }),
+    m('a2', 'art', 'art', { taskId: 'k8', action: 'look' }),
+    m('g1', 'aigc', 'director', { note: text('chat.assignedBy', { name: text('template.director') }), taskId: 'k4' }),
+    m('g2', 'aigc', 'director', { note: text('chat.returnedByDirector'), taskId: 'k4' }),
+    m('l1', 'lin', 'user', { taskId: 'k1' }),
+    m('l2', 'lin', 'lin', { taskId: 'k1' }),
+  ]
+}
+
+function assets(text: Text): Asset[] {
+  const a = (id: string, kind: Asset['kind'], owner: string, fields: Partial<Asset> = {}): Asset => ({
+    id,
+    kind,
+    owner,
+    label: text(`sample.asset.${id}`),
+    url: `./sample/${id}.png`,
+    media: 'image',
+    source: 'generated',
+    step: 'ready',
+    trial: false,
+    ...fields,
+  })
+  return [
+    a('ref-lin', 'reference', 'lin', { source: 'user', usage: 'reference', forAgentId: 'lin' }),
+    a('ref-mei', 'reference', 'mei', { url: null, source: 'needed', step: 'generating' }),
+    a('ref-tao', 'reference', 'tao', { url: null, source: 'needed', step: 'awaiting_confirm' }),
+    a('ref-letter', 'reference', 'letter', { step: 'verifying' }),
+    a('room-1', 'location', SET_ID),
+    a('room-2', 'location', SET_ID, { trial: true }),
+    a('light-lamp', 'lighting', SET_ID, { source: 'user', usage: 'reference' }),
+    a('sfx-steps', 'sound', 'sound', { url: './sample/steps.wav', media: 'audio', source: 'user', usage: 'direct' }),
+    a('upload-coat', 'upload', 'lin', { source: 'user', usage: 'reference', forAgentId: 'art' }),
+  ]
+}
+
+function generations(): Generation[] {
+  const g = (id: string, sceneId: string, version: number, status: Generation['status'], fields: Partial<Generation> = {}): Generation => ({
+    id,
+    target: { kind: 'scene', sceneId },
+    version,
+    status,
+    mode: 'delivery',
+    costUsd: 1.5,
+    videoUrl: status === 'generating' ? null : `./sample/${sceneId}-v${version}.mp4`,
+    ...fields,
+  })
+  return [
+    g('gen-r1', 'receiving', 1, 'ready'),
+    g('gen-r2', 'receiving', 2, 'stale', { staleReason: 'previewChanged' }),
+    g('gen-d1', 'reading', 1, 'ready', { mode: 'trial', costUsd: 0.3 }),
+    g('gen-d2', 'reading', 2, 'verifying'),
+    g('gen-v1', 'visitor', 1, 'generating', { costUsd: 0 }),
+  ]
+}
+
+function pages(text: Text): Page[] {
+  return (['looks', 'bio', 'board'] as const).map((id) => ({ id, title: text(`sample.page.${id}.title`), agentId: id === 'board' ? 'editor' : 'art', html: samplePageHtml(id, text) }))
+}
+
+function outputs(text: Text): Record<string, OutputSection[]> {
+  const s = (title: string, ...parts: OutputSection['parts']): OutputSection => ({ title: text(`output.${title}`), parts })
+  const say = (key: string): OutputSection['parts'][number] => ({ kind: 'text', text: text(`sample.output.${key}`) })
+  return {
+    director: [s('sceneNote', say('director.note')), s('crew', { kind: 'derived', from: 'cut' }), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
+    writer: [s('logline', say('writer.logline')), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
+    art: [
+      s('missingReferences', { kind: 'references', assetIds: ['ref-mei', 'ref-tao'] }),
+      s('style', say('art.style')),
+      s('looks', say('art.looks'), { kind: 'button', action: 'openPage', label: text('sample.page.looks.title'), pageId: 'looks' }),
+    ],
+    aigc: [
+      s('videoPrompt', say('aigc.videoPrompt'), { kind: 'tags', tags: [{ text: text('output.check.references', { count: 3, max: 9 }), tone: 'ok' }, { text: text('output.check.mentions'), tone: 'ok' }, { text: text('output.check.length'), tone: 'ok' }] }),
+      s('imagePrompts', { kind: 'list', items: [text('sample.output.aigc.imageMei'), text('sample.output.aigc.imageTao')] }),
+      s('soundPrompt', say('aigc.soundPrompt')),
+      s('musicPrompt', say('aigc.musicPrompt')),
+    ],
+    assets: [s('library', { kind: 'button', action: 'openAssets', label: text('output.openAssets') })],
+    lighting: [s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp'] }), s('forAigc', say('lighting.forAigc'))],
+    room: [s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2'] }), s('forAigc', say('room.forAigc'))],
+    editor: [s('cut', { kind: 'derived', from: 'cut' }), s('looks', { kind: 'button', action: 'openPage', label: text('sample.page.board.title'), pageId: 'board' })],
+    tech: [
+      s('code', { kind: 'code', file: 'actions/cam-a-pull-back.ts', code: "export const pullBack = { camera: 'cam-a', from: 192, to: 288, distance: [2.5, 4] }" }),
+      s('checks', { kind: 'tags', tags: [{ text: text('output.check.inFrame'), tone: 'ok' }, { text: text('output.check.locks'), tone: 'ok' }] }),
+      s('exports', say('tech.exports')),
+    ],
+    sound: [s('sounds', { kind: 'derived', from: 'sounds' }), s('forAigc', say('sound.forAigc'))],
+    music: [s('music', say('music.score')), s('forAigc', say('music.forAigc'))],
+    lin: [s('actionTrack', { kind: 'derived', from: 'actionTrack' }), s('references', { kind: 'references', assetIds: ['ref-lin'] }), s('forAigc', say('lin.forAigc'))],
+    letter: [s('stateTrack', { kind: 'derived', from: 'stateTrack' }), s('references', { kind: 'references', assetIds: ['ref-letter'] })],
+    'cam-a': [s('howIShoot', say('camA.how')), s('cameraShots', { kind: 'derived', from: 'cameraShots' })],
+  }
+}
+
+function script(text: Text): WorkspaceRecords['script'] {
+  const scene = (id: string, blocks: WorkspaceRecords['script']['sections'][number]['blocks']): WorkspaceRecords['script']['sections'][number] => ({ sceneId: id, blocks: [{ type: 'sceneHeading', text: text(`sample.scene.${id}.title`) }, { type: 'sceneLine', text: text('sample.script.sceneLine') }, ...blocks] })
+  return {
+    sections: [
+      scene('receiving', [{ type: 'action', text: text('sample.script.receiving.action') }]),
+      scene('reading', [{ type: 'action', text: text('sample.script.reading.action') }, { type: 'character', text: text('sample.agent.lin') }, { type: 'dialogue', text: text('sample.script.reading.line') }]),
+      scene('visitor', [{ type: 'action', text: text('sample.script.visitor.action') }]),
+    ],
+  }
+}
+
+// Delivered a little while after the sample opens, so the notification bar and the system notification have a source.
+export function sampleLaterNotification(text: Text): Notification {
+  return { id: 'n-later', text: text('sample.notification.later'), target: { kind: 'page', pageId: 'looks' } }
+}
+export const SAMPLE_NOTIFICATION_DELAY_MS = 20_000
+
+export function sampleWorkspace(text: Text): Workspace {
+  const scenes = [receivingSample(), readingSample(), visitorSample()].map((sample) => {
+    const { file, prefabs } = fromSample(sample)
+    const id = sample.scene.id
+    const editVersions = id === 'visitor' ? [...file.editVersions, VISITOR_SECOND_CUT] : file.editVersions
+    return {
+      id,
+      title: text(`sample.scene.${id}.title`),
+      summary: text(`sample.scene.${id}.summary`),
+      music: text(`sample.scene.${id}.music`),
+      setId: SET_ID,
+      files: { scene: { ...file, editVersions }, prefabs },
+      lightCues: [
+        { id: `${id}-l1`, sceneId: id, startFrame: 0, endFrame: Math.floor(sample.scene.lengthFrames / 2), description: text('sample.light.lamp') },
+        { id: `${id}-l2`, sceneId: id, startFrame: Math.floor(sample.scene.lengthFrames / 2), endFrame: sample.scene.lengthFrames, description: text('sample.light.doorway') },
+      ],
+    }
+  })
+  const names = { ...readingSample().names, [SET_ID]: text('sample.agent.room') }
+  const records: WorkspaceRecords = {
+    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, settings: { directGeneration: false, trialAllowanceUsd: 2 }, style: text('sample.style') },
+    scenes,
+    agents: agents(text, names),
+    tasks: tasks(text),
+    messages: messages(text),
+    queue: [],
+    annotations: [
+      { id: 'p1', on: { kind: 'picture', look: 'preview', sceneId: 'reading', frame: 24, x: 0.52, y: 0.58, entityId: 'lin' }, text: text('sample.task.k1'), taskId: 'k1' },
+      { id: 'p2', on: { kind: 'picture', look: 'preview', sceneId: 'receiving', frame: 127, x: 0.6, y: 0.5, entityId: 'letter' }, text: text('sample.task.k2'), taskId: 'k2' },
+      { id: 'p3', on: { kind: 'timeline', sceneId: 'receiving', row: 'cut', startFrame: 0, endFrame: 96 }, text: text('sample.task.k3'), taskId: 'k3' },
+      { id: 'p4', on: { kind: 'script', quote: text('sample.script.reading.line'), sceneId: 'reading' }, text: text('sample.task.k12'), taskId: 'k12' },
+    ],
+    pages: pages(text),
+    assets: assets(text),
+    generations: generations(),
+    outputs: outputs(text),
+    script: script(text),
+    notifications: [{ id: 'n1', text: text('sample.notification.looks'), target: { kind: 'task', taskId: 'k8' } }],
+    spentUsd: { trial: 0.3, delivery: 4.5 },
+  }
+  return makeWorkspace(records, text)
+}
