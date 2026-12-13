@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { CameraSchema, type Camera } from './camera.js'
 import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
-import { findAttachmentCycle } from './evaluate.js'
-import { applyOperations, OperationSchema, StartStateSchema, type Entity, type SceneData } from './operations.js'
+import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { SoundSchema, type Sound } from './sound.js'
 
@@ -39,7 +38,11 @@ export const SceneFileSchema = z
       if (soundIds.has(sound.id)) ctx.addIssue({ code: 'custom', path: ['sounds', i, 'id'], message: `duplicate sound id ${sound.id}` })
       soundIds.add(sound.id)
     })
-    const cameraIds = new Set(s.cameras.map((c) => c.id))
+    const cameraIds = new Set<string>()
+    s.cameras.forEach((camera, i) => {
+      if (cameraIds.has(camera.id)) ctx.addIssue({ code: 'custom', path: ['cameras', i, 'id'], message: `duplicate camera id ${camera.id}` })
+      cameraIds.add(camera.id)
+    })
     s.editVersions.forEach((v, i) => {
       for (const problem of validateEditVersion(v, s.lengthFrames)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: problem })
       for (const shot of v.shots) {
@@ -75,16 +78,8 @@ export function toBundle(project: { fps: number; width: number; height: number }
     const { kind: _kind, states: _states, clips: _clips, ...shape } = p
     shapes[id] = shape
   }
-  for (const [id, to] of Object.entries(file.startState.attachments)) {
-    if (!entities[id]) throw new Error(`startState.attachments names unknown entity ${id}`)
-    if (!entities[to.entityId]?.attachPoints.includes(to.point)) throw new Error(`startState.attachments: ${to.entityId} has no attach point ${to.point}`)
-  }
-  for (const [id, state] of Object.entries(file.startState.propStates)) {
-    if (!entities[id]?.states.includes(state)) throw new Error(`startState.propStates: ${id} has no state ${state}`)
-  }
   const empty: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: {} }
-  const startCycle = findAttachmentCycle(empty)
-  if (startCycle) throw new Error(`startState.attachments has an attachment cycle: ${startCycle.join(' -> ')}`)
+  validateStartState(empty)
   for (const [id, ops] of Object.entries(file.tracks)) {
     const stray = ops.find((o) => o.entityId !== id)
     if (stray) throw new Error(`tracks.${id} holds an operation for ${stray.entityId}`)

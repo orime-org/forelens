@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { applyOperation as apply, type Operation } from '../shared/operations.js'
+import type { Operation } from '../shared/operations.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
 import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
@@ -32,8 +32,13 @@ const safeAudioName = (name: string): string => {
 const sceneFile = (root: string, sceneId: string): string => join(root, 'scenes', sceneId, 'scene.json')
 
 export function seedProject(root: string, sample: SceneBundle & { audioFiles?: Record<string, Uint8Array> }): void {
-  const store = createProject(root, { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height })
-  const { file, prefabs } = fromSample(sample)
+  const init = { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height }
+  const built = fromSample(sample)
+  // The new film meets every rule the reader applies before anything is written.
+  const file = SceneFileSchema.parse(built.file)
+  const prefabs = Object.fromEntries(Object.entries(built.prefabs).map(([id, p]) => [id, PrefabSchema.parse(p)]))
+  toBundle(init, file, prefabs)
+  const store = createProject(root, init)
   mkdirSync(join(root, 'world', 'prefabs'), { recursive: true })
   for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${id}.json`), prefab)
   mkdirSync(join(root, 'scenes', file.id), { recursive: true })
@@ -75,12 +80,11 @@ export function openSceneProject(root: string): SceneProject {
     },
     applyOperation(sceneId, taskId, op) {
       const file = readScene(sceneId)
-      const current = bundleOf(file).scene
       const entityId = op.entityId
-      const track = apply(current, op).tracks[entityId]!
+      // The reader's rules decide the change: a file they would refuse is never written.
+      const bundle = bundleOf({ ...file, tracks: { ...file.tracks, [entityId]: [...(file.tracks[entityId] ?? []), op] } })
+      const track = bundle.scene.tracks[entityId]!
       const updated: SceneFile = { ...file, tracks: { ...file.tracks, [entityId]: track } }
-      // A file the reader would refuse is never written.
-      const bundle = bundleOf(updated)
       // The change record and the file move together: the record is rolled back if the file cannot be written.
       store.db.exec('begin')
       try {

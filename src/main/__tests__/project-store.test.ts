@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -60,5 +60,13 @@ describe('project store', () => {
     store.close()
     expect(readdirSync(root).filter((n) => n.endsWith('.tmp'))).toEqual([])
     expect(openProject(root).project.title).toBe('Renamed')
+  })
+
+  it('refuses a project whose database is missing and writes nothing into the folder', () => {
+    const root = join(freshDir(), 'reading')
+    createProject(root, { title: 'Reading the letter', fps: 24, width: 1920, height: 1080 }).close()
+    rmSync(join(root, 'forelens.db'))
+    expect(() => openProject(root)).toThrow(/forelens\.db is missing/)
+    expect(existsSync(join(root, 'forelens.db'))).toBe(false)
   })
 })

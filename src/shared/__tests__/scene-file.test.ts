@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../samples/reading.js'
-import { fromSample, toBundle, type SceneFile } from '../scene-file.js'
+import { fromSample, SceneFileSchema, toBundle, type SceneFile } from '../scene-file.js'
 
 const project = { fps: 24, width: 1920, height: 1080 }
 
@@ -49,5 +49,23 @@ describe('reading a scene file', () => {
       f.startState.attachments = { lin: { entityId: 'mei', point: 'hand_l' }, mei: { entityId: 'lin', point: 'hand_l' } }
     })
     expect(() => toBundle(project, bad.file, bad.prefabs)).toThrow(/attachment cycle/)
+  })
+
+  it('refuses two cameras with the same id', () => {
+    const { file: f } = file((f) => {
+      f.cameras.push({ ...f.cameras[0]!, position: [0, 1, 0] })
+    })
+    expect(SceneFileSchema.safeParse(f).success).toBe(false)
+  })
+
+  it('refuses an entity with no start position and a start position for an unknown entity', () => {
+    const missing = file((f) => {
+      delete f.startState.transforms.chair
+    })
+    expect(() => toBundle(project, missing.file, missing.prefabs)).toThrow(/chair has no start position/)
+    const unknown = file((f) => {
+      f.startState.transforms.ghost = { position: [0, 0, 0], yawDeg: 0 }
+    })
+    expect(() => toBundle(project, unknown.file, unknown.prefabs)).toThrow(/ghost is not in this scene/)
   })
 })

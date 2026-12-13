@@ -161,4 +161,12 @@ describe('scene project on disk', () => {
     const after = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown> }
     for (const id of Object.keys(before.tracks)) if (id !== 'letter') expect(after.tracks[id], id).toEqual(before.tracks[id])
   })
+
+  it('refuses to seed a film the reader would refuse, and writes no scene', () => {
+    const dir = root()
+    const sample = readingSample()
+    sample.cameras = [...sample.cameras, { ...sample.cameras[0]!, id: 'cam a' }]
+    expect(() => seedProject(dir, sample)).toThrow()
+    expect(existsSync(join(dir, 'scenes/reading/scene.json'))).toBe(false)
+  })
 })

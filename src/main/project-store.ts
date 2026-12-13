@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -38,7 +38,10 @@ export function createProject(root: string, init: Omit<Project, 'id'>): ProjectS
 
 export function openProject(root: string): ProjectStore {
   const project = ProjectSchema.parse(JSON.parse(readFileSync(join(root, 'project.json'), 'utf8')))
-  const db = new DatabaseSync(join(root, 'forelens.db'))
+  // Opening a missing database would create an empty one in the user's folder.
+  const dbFile = join(root, 'forelens.db')
+  if (!existsSync(dbFile)) throw new Error(`${dbFile} is missing`)
+  const db = new DatabaseSync(dbFile)
   try {
     migrate(db)
   } catch (error) {

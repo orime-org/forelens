@@ -77,6 +77,21 @@ function entityOf(scene: SceneData, entityId: string): Entity {
   return e
 }
 
+// The same rules the action interface applies, for where the scene starts.
+export function validateStartState(scene: SceneData): void {
+  const { transforms, attachments, propStates } = scene.startState
+  for (const id of Object.keys(scene.entities)) if (!transforms[id]) throw new Error(`startState: ${id} has no start position`)
+  for (const id of [...Object.keys(transforms), ...Object.keys(attachments), ...Object.keys(propStates)]) entityOf(scene, id)
+  for (const to of Object.values(attachments)) {
+    if (!entityOf(scene, to.entityId).attachPoints.includes(to.point)) throw new Error(`startState: ${to.entityId} has no attach point ${to.point}`)
+  }
+  for (const [id, state] of Object.entries(propStates)) {
+    if (!entityOf(scene, id).states.includes(state)) throw new Error(`startState: ${id} has no state ${state}`)
+  }
+  const cycle = findAttachmentCycle(scene)
+  if (cycle) throw new Error(`startState has an attachment cycle: ${cycle.join(' -> ')}`)
+}
+
 function validate(scene: SceneData, o: Operation): void {
   const e = entityOf(scene, o.entityId)
   if ((o.op === 'play_clip' || o.op === 'reach') && e.kind !== 'character') {
