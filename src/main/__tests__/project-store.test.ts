@@ -117,12 +117,15 @@ describe('project store', () => {
       () => ran.push(0),
       () => ran.push(1),
       (d: DatabaseSync) => d.exec('create table half (x)'),
-      () => {
+      (d: DatabaseSync) => {
+        d.exec('create table partial (x)')
         throw new Error('migration 3 failed')
       },
     ]
     db.exec("update meta set value = '2' where key = 'schema_version'")
     expect(() => migrate(db, failing)).toThrow('migration 3 failed')
+    expect(db.prepare("select name from sqlite_master where name = 'partial'").get()).toBeUndefined()
+    expect(db.prepare("select name from sqlite_master where name = 'half'").get()).toBeDefined()
     expect(version()).toBe('3')
   })
 

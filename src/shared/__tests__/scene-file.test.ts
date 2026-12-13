@@ -68,4 +68,12 @@ describe('reading a scene file', () => {
     })
     expect(() => toBundle(project, unknown.file, unknown.prefabs)).toThrow(/ghost is not in this scene/)
   })
+
+  it('refuses a prefab id that is not a plain name', () => {
+    const { file: f } = file((f) => {
+      f.entities.chair!.prefab = '../../outside/secret'
+    })
+    expect(SceneFileSchema.safeParse(f).success).toBe(false)
+  })
 })
+

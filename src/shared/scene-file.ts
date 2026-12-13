@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CameraSchema, type Camera } from './camera.js'
+import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
 import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
@@ -21,7 +21,8 @@ export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
     lengthFrames: z.number().int().positive(),
-    entities: z.record(z.string(), z.object({ prefab: z.string().min(1), name: z.string().min(1) })),
+    // A prefab id names its file in world/prefabs.
+    entities: z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) })),
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(OperationSchema)),
     cameras: z.array(CameraSchema),

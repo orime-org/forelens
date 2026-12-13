@@ -36,13 +36,11 @@ export function cameraAt(version: EditVersion, sceneLength: number, frame: numbe
   return segment.cameraId
 }
 
-export function moveCut(version: EditVersion, shotId: string, startFrame: number): EditVersion {
-  const i = version.shots.findIndex((s) => s.shotId === shotId)
-  if (i === -1) throw new Error(`shot ${shotId} is not in edit version ${version.id}`)
-  if (i === 0 && startFrame !== 0) throw new Error('the first shot must start at frame 0')
-  const prev = version.shots[i - 1]
-  const next = version.shots[i + 1]
-  if (prev && startFrame <= prev.startFrame) throw new Error(`shot ${shotId} must start after shot ${prev.shotId}`)
-  if (next && startFrame >= next.startFrame) throw new Error(`shot ${shotId} must start before shot ${next.shotId}`)
-  return { ...version, shots: version.shots.map((s) => (s.shotId === shotId ? { ...s, startFrame } : s)) }
+// Moves a cut point; the shot keeps its id, and the result must meet every rule an edit version meets.
+export function moveCut(version: EditVersion, shotId: string, startFrame: number, sceneLength: number): EditVersion {
+  if (!version.shots.some((s) => s.shotId === shotId)) throw new Error(`shot ${shotId} is not in edit version ${version.id}`)
+  const moved = { ...version, shots: version.shots.map((s) => (s.shotId === shotId ? { ...s, startFrame } : s)) }
+  const problems = validateEditVersion(moved, sceneLength)
+  if (problems.length > 0) throw new Error(problems.join('; '))
+  return moved
 }

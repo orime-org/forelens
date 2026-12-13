@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { z } from 'zod'
 import { ProjectSchema, type Project } from '../shared/project-schema.js'
 
 // Each entry upgrades the database from version (index) to version (index + 1).
@@ -37,6 +38,19 @@ export function createProject(root: string, init: Omit<Project, 'id'>): ProjectS
   return storeFor(root, project, db)
 }
 
+// Reads a JSON file and checks it against its schema; every failure names the file.
+export function readValid<T>(file: string, schema: z.ZodType<T>, label: string): T {
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error(`${label} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const parsed = schema.safeParse(raw)
+  if (!parsed.success) throw new Error(`${label} is invalid:\n${z.prettifyError(parsed.error)}`)
+  return parsed.data
+}
+
 // Opens a database and runs `setup` on it; the database is closed again when setup fails.
 export function openDatabase(file: string, setup: (db: DatabaseSync) => void): DatabaseSync {
   const db = new DatabaseSync(file)
@@ -57,7 +71,7 @@ export function openProject(root: string): ProjectStore {
   let project: Project | null = null
   const db = openDatabase(dbFile, (d) => {
     migrate(d)
-    project = ProjectSchema.parse(JSON.parse(readFileSync(join(root, 'project.json'), 'utf8')))
+    project = readValid(join(root, 'project.json'), ProjectSchema, 'project.json')
   })
   return storeFor(root, project!, db)
 }

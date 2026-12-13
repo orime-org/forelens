@@ -1,11 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { z } from 'zod'
 import type { Operation } from '../shared/operations.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
 import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
-import { createProject, openProject, writeJsonAtomic, type ProjectStore } from './project-store.js'
+import { createProject, openProject, readValid, writeJsonAtomic, type ProjectStore } from './project-store.js'
 
 export interface TaskInput {
   id: string
@@ -71,12 +70,6 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
     }
     throw error
   }
-}
-
-function readValid<T>(file: string, schema: z.ZodType<T>, label: string): T {
-  const parsed = schema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
-  if (!parsed.success) throw new Error(`${label} is invalid:\n${z.prettifyError(parsed.error)}`)
-  return parsed.data
 }
 
 export function openSceneProject(root: string): SceneProject {

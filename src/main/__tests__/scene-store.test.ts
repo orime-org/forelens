@@ -186,4 +186,15 @@ describe('scene project on disk', () => {
     expect(() => seedProject(dir, readingSample())).toThrow()
     expect(readdirSync(dir)).toEqual(['audio'])
   })
+
+  it('names the file whose JSON cannot be parsed', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const file = join(dir, 'scenes/reading/scene.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('{', '{,'))
+    const p = openSceneProject(dir)
+    expect(() => p.bundle('reading')).toThrow(/scenes\/reading\/scene\.json is not valid JSON/)
+    p.close()
+  })
 })
+

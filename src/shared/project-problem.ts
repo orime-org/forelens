@@ -5,6 +5,6 @@ export const PROJECT_PROBLEM_CODES = ['moved', 'notEmpty', 'alreadyProject', 'no
 export interface ProjectProblem {
   code: (typeof PROJECT_PROBLEM_CODES)[number]
   path: string
-  // The reader's own message for an unreadable project, shown below the sentence.
+  // The underlying error, for the problems that have one (unreadable, notCreated); shown below the sentence.
   detail?: string
 }

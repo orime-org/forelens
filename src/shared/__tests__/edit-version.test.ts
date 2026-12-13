@@ -32,7 +32,7 @@ describe('edit version', () => {
   })
 
   it('keeps shot ids when a cut point moves', () => {
-    const moved = moveCut(cut, 'shot-2', 80)
+    const moved = moveCut(cut, 'shot-2', 80, 240)
     expect(moved.shots.map((s) => s.shotId)).toEqual(['shot-1', 'shot-2', 'shot-3'])
     expect(resolveSegments(moved, 240)[0]?.endFrame).toBe(80)
   })
@@ -74,7 +74,8 @@ describe('edit version', () => {
   })
 
   it('refuses to move a cut point past its neighbours', () => {
-    expect(() => moveCut(cut, 'shot-2', 140)).toThrow(/shot shot-2 must start before shot shot-3/)
-    expect(() => moveCut(cut, 'shot-1', 10)).toThrow(/the first shot must start at frame 0/)
+    expect(() => moveCut(cut, 'shot-2', 140, 240)).toThrow(/shot shot-3 must start after shot shot-2/)
+    expect(() => moveCut(cut, 'shot-1', 10, 240)).toThrow(/the first shot must start at frame 0/)
+    expect(() => moveCut(cut, 'shot-3', 240, 240)).toThrow(/starts at or after the scene end/)
   })
 })

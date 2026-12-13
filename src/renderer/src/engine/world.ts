@@ -21,7 +21,8 @@ export function buildWorld(bundle: SceneBundle): World {
   const graph = buildSceneGraph(bundle.scene, bundle.shapes, roomBounds(bundle.scene))
   const sun = new THREE.DirectionalLight(KEY_LIGHT, 2)
   sun.position.set(3, 6, 4)
-  // The ambient light reaches faces the other two never do, so the downward-facing ceiling reads as a surface.
+  // The hemisphere light gives the downward-facing ceiling only its dark ground bounce; the ambient light lifts it so
+  // the ceiling reads as a surface.
   scene.add(graph.root, sun, new THREE.HemisphereLight(KEY_LIGHT, GROUND_BOUNCE, 1.2), new THREE.AmbientLight(KEY_LIGHT, AMBIENT))
   const aspect = bundle.width / bundle.height
   const cameras = Object.fromEntries(bundle.cameras.map((c) => [c.id, buildThreeCamera(c, aspect)]))
