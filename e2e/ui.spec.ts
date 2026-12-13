@@ -122,6 +122,10 @@ test('the whole film shows the script and every shot, and a shot jumps to its mo
   await win.getByTestId('scene-film').click()
   await expect(win.getByTestId('film')).toBeVisible()
   await expect(win.locator('[data-testid^="shot-"]').first()).toBeVisible()
+  // Scene 1 plays its ready version 1; its newer version 2 is the stale one.
+  const firstShot = win.locator('[data-testid^="shot-receiving/"]').first()
+  await expect(firstShot).toContainText('Final')
+  await expect(firstShot).not.toContainText('Final · old')
   await win.getByTestId('film-export').click()
   await expect(win.getByTestId('film-export-mp4')).toBeDisabled()
   await expect(win.getByTestId('film-export-edit')).toBeDisabled()

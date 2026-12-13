@@ -185,6 +185,17 @@ export function annotationTarget(ws: Workspace, on: { kind: AnnotationOn['kind']
 }
 
 // The avatar rail: the crew first, then the location, actor, prop and camera agents of the current scene.
+// A scene's finished versions that have a video, newest first.
+export function sceneVersions(ws: Workspace, sceneId: string): Generation[] {
+  return ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && g.videoUrl).sort((a, b) => b.version - a.version)
+}
+
+// The version a scene uses: the newest ready one, else the newest there is.
+export function versionInUse(ws: Workspace, sceneId: string): Generation | null {
+  const versions = sceneVersions(ws, sceneId)
+  return versions.find((g) => g.status === 'ready') ?? versions[0] ?? null
+}
+
 // The page a task produced, if it produced one.
 export function resultPage(ws: Workspace, task: Task): Page | null {
   return ws.pages.find((p) => p.taskId === task.id) ?? null

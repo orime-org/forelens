@@ -10,7 +10,7 @@ import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld, type World } from '../engine/world.js'
 import type { Translate } from '../i18n.js'
 import { sceneBundle } from '../app/media.js'
-import type { Workspace, WorkspaceAction } from '../app/workspace.js'
+import { versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { ScriptDocument } from '../script/ScriptDocument.js'
 import { scriptMarks } from '../dialogs/ScriptDialog.js'
 
@@ -48,7 +48,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
       ws.scenes.flatMap((s) => {
         const bundle = sceneBundle(ws, s.id)
         if (!bundle) return []
-        const gen = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === s.id && g.videoUrl).sort((a, b) => b.version - a.version)[0]
+        const gen = versionInUse(ws, s.id)
         const rows = timelineRows(bundle.scene, bundle.cut).filter((r) => r.kind !== 'cut')
         const shots: Shot[] = resolveSegments(bundle.cut, bundle.scene.lengthFrames).map((segment) => ({
           key: `${s.id}/${segment.shotId}`,

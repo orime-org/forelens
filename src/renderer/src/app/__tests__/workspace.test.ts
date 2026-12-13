@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
-import { newProjectWorkspace, workspaceReducer, annotationTarget, railOf, resultPage, boundName, type Workspace } from '../workspace.js'
+import { newProjectWorkspace, workspaceReducer, annotationTarget, railOf, resultPage, boundName, sceneVersions, versionInUse, type Workspace } from '../workspace.js'
 
 const text = (key: string): string => key
 const sample = (): Workspace => sampleWorkspace(text)
@@ -222,5 +222,23 @@ describe('what Take a look opens and what a binding is called', () => {
     const ws = sample()
     expect(boundName(ws, 'lin')).toBe('sample.entity.lin')
     expect(boundName(ws, 'living-room')).toBe('sample.agent.room')
+  })
+})
+
+describe('which finished version a scene uses', () => {
+  it('lists the versions with a video, newest first', () => {
+    expect(sceneVersions(sample(), 'receiving').map((g) => g.version)).toEqual([2, 1])
+    expect(sceneVersions(sample(), 'visitor')).toEqual([])
+  })
+
+  it('uses the newest ready version over a newer stale one', () => {
+    expect(versionInUse(sample(), 'receiving')?.version).toBe(1)
+  })
+
+  it('falls back to the newest version when none is ready, and to none without a video', () => {
+    const ws = sample()
+    const reading = { ...ws, generations: ws.generations.map((g) => (g.target.kind === 'scene' && g.target.sceneId === 'reading' ? { ...g, status: 'stale' as const } : g)) }
+    expect(versionInUse(reading, 'reading')?.version).toBe(2)
+    expect(versionInUse(ws, 'visitor')).toBeNull()
   })
 })

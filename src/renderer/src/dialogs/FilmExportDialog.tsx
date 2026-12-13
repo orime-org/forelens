@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import type { Translate } from '../i18n.js'
-import type { Workspace } from '../app/workspace.js'
+import { versionInUse, type Workspace } from '../app/workspace.js'
 import { Dialog } from './Dialog.js'
 
 // What the whole-film export will use: each scene's version, the music and the format. Putting the scenes together
@@ -14,8 +14,7 @@ export function FilmExportDialog({ ws, t, onClose }: { ws: Workspace; t: Transla
       <table className="export-table">
         <tbody>
           {ws.scenes.map((s, i) => {
-            const gens = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === s.id && g.videoUrl).sort((a, b) => b.version - a.version)
-            const used = gens.find((g) => g.status === 'ready') ?? gens[0]
+            const used = versionInUse(ws, s.id)
             return (
               <tr key={s.id}>
                 <td>{t('scene.chip', { n: i + 1, title: s.title })}</td>

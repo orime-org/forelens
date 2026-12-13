@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
 import type { Locale, Translate } from '../i18n.js'
-import { annotationTarget, resultPage, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { annotationTarget, resultPage, sceneVersions, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
@@ -59,8 +59,8 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   const seconds = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [locale])
 
   const sceneOrder = ws.scenes.map((s) => s.id)
-  const versions = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && g.videoUrl).sort((a, b) => b.version - a.version)
-  const inUse = versions.find((g) => g.status === 'ready') ?? versions[0] ?? null
+  const versions = sceneId ? sceneVersions(ws, sceneId) : []
+  const inUse = sceneId ? versionInUse(ws, sceneId) : null
   const final = versions.find((g) => g.id === finalId) ?? inUse
   const job = ws.generations.find((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && (g.status === 'generating' || g.status === 'verifying'))
   const stale = final?.status === 'stale' ? final : null
