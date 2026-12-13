@@ -6,7 +6,7 @@ import { launch } from './launch.js'
 import { expect, test } from '@playwright/test'
 
 
-test('opens the main screen with the viewer, every camera and the cut on air', async () => {
+test('opens the main screen with the viewer, the camera thumbnails and the cut on air', async () => {
   const { app, win, errors } = await launch()
   await expect(win).toHaveTitle('ForeLens')
   for (const id of ['cam-a', 'cam-b', 'cam-c']) await expect(win.getByTestId(`thumb-${id}`)).toBeVisible()

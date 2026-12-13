@@ -16,7 +16,7 @@ interface Label {
   visible: Record<string, boolean>
 }
 
-test('S5: the ID pass finds the same people and props in each shot as a person looking at the picture', async () => {
+test('S5: the ID pass finds the same people and props in each sampled picture as a person looking at it', async () => {
   test.setTimeout(300_000)
   const sample = readingSample()
   const samples = sample.cameras.flatMap((c) => Array.from({ length: 20 }, (_, i) => ({ frame: i * 12, camera: c.id })))

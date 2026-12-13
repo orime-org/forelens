@@ -4,7 +4,7 @@ import { readingPulseFrames, readingSample } from '../src/shared/samples/reading
 import { AUDIBLE, launch, report } from './launch.js'
 import { requireTestBuild } from './measure-page.js'
 const FRAME_MS = 1000 / 24
-// Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
+// Each sample clip opens with a pulse at its first frame; the room tone and the line also carry one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
 const PULSE_FRAMES = readingPulseFrames()
 const defaultOutputLabel = async (): Promise<string> =>

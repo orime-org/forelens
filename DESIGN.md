@@ -23,7 +23,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **border-subtle**: the faint rule between timeline rows.
 - **on-surface / on-surface-muted**: primary and secondary text.
 - **primary**: selection and focus marks (selected camera, active tab border, links).
-- **primary-fill / on-primary**: the filled button for the single most important action (Play); white text on it stays at 4.5:1 or more.
+- **primary-fill / on-primary**: the filled Play button and the selected view of the camera-view segmented control; white text on it stays at 4.5:1 or more.
 - **annotation**: pins and notes the user leaves on a picture, script or timeline.
 - **on-air**: the playhead and other on-air marks drawn on interface surfaces.
 - **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
@@ -258,7 +258,7 @@ Component colours above name the dark-theme tokens; in the light theme each comp
 - Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
 - Do keep the viewport, camera thumbnails and exported video identical in both themes.
 - Do use the on-air family only for what is on air: `on-air-viewport` over pictures, `on-air` for the playhead, `on-air-fill` for the badge.
-- Do keep the filled primary button for Play alone; every other action uses the outlined `button`.
+- Do keep the primary fill for Play and the selected camera view; every other action uses the outlined `button`.
 - Do mark selection and on-air with the border colour; never with a shadow.
 - Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
 - Don't add a shadow to anything that rests in the layout.

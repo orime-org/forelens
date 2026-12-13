@@ -24,7 +24,8 @@ export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] 
   for (const [id, entity] of Object.entries(scene.entities)) {
     const track = scene.tracks[id] ?? []
     if (entity.kind === 'character') {
-      // play_clip and reach are intent: they leave the pillar unchanged and are shown here and written into the prompt.
+      // play_clip and reach are recorded as intent and shown here; reach leaves the pillar unchanged, and play_clip only
+      // changes its height when the prefab gives that clip one (clipHeights).
       const blocks = track.flatMap((o) => {
         if (o.op === 'play_clip') return [{ label: o.clip, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
         if (o.op === 'reach') {

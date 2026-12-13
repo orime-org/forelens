@@ -1,4 +1,4 @@
-// Spike S1 measurement page, opened only by the end-to-end tests (e2e/s1.spec.ts). It drives the same renderer
+// Measurement page for spikes S1 and S5, built only by `pnpm build:test` and opened only by e2e/s1.spec.ts and e2e/s5.spec.ts. It drives the same renderer
 // factories, view painter and world builder as the app, so a mismatch here is a mismatch the user would see.
 import './zod-config.js'
 import { cameraAt } from '../../shared/edit-version.js'

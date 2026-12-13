@@ -1,6 +1,6 @@
 # ForeLens agent rules
 
-ForeLens is an open-source (Apache-2.0), local-first desktop app for film previsualization: a crew of coding agents builds a grey-box ("white model") 3D scene, the user explores cameras, blocking and timing, and the approved previs is compiled into inputs for one fixed video model. Product and architecture live in [docs/](docs/README.md); read [docs/engineering/architecture-research.md](docs/engineering/architecture-research.md) before changing a module, a data format or a dependency.
+ForeLens is an open-source (Apache-2.0), local-first desktop app for film previsualization: a crew of coding agents builds a grey-box ("white model") 3D scene, the user explores cameras, blocking and timing, and the approved previs is compiled into inputs for the video model the AIGC agent picks for each generation (Seedance 2.5 by default). Product and architecture live in [docs/](docs/README.md); read [docs/engineering/architecture-research.md](docs/engineering/architecture-research.md) before changing a module, a data format or a dependency.
 
 ## Stack
 
@@ -18,11 +18,11 @@ ForeLens is an open-source (Apache-2.0), local-first desktop app for film previs
 | Tier | Tool | Where | Covers |
 |---|---|---|---|
 | Unit | Vitest | `__tests__/` beside the code | pure logic: schemas, time maths, scene evaluation, storage |
-| Render | Vitest with headless WebGL, or Playwright | `__tests__/` | frame output, ID buffer reads |
+| Render | Playwright on the measurement page of the test build | `e2e/` | frame output, ID buffer reads |
 | End to end | Playwright `_electron` | `e2e/` | the real app started as a user starts it |
 
 - **A claim about what the user sees is settled by the end-to-end tier in the real app;** unit tests only settle what the code computes.
-- **End-to-end tests run on the test build (`pnpm build:test`, which `pnpm e2e` runs first) and stay muted, so a run never plays through the real output.** The measurement page and the audio tap exist only in that build. The one run that plays through the real output, to record the latency the system reports, is `FORELENS_AUDIBLE=1`, started by hand and never from a script or CI.
+- **End-to-end tests run muted, so a run never plays through the real output.** Specs that need the measurement page or the audio tap run on the test build (`pnpm build:test`, which `pnpm e2e` runs first); CI's export-speed job runs S4 on the user build (`pnpm build`). The one run that plays through the real output, to record the latency the system reports, is `FORELENS_AUDIBLE=1`, started by hand and never from a script or CI.
 - **Performance and timing claims (frame rate, export speed, audio drift) are measured and the numbers recorded with the machine they ran on.**
 
 ## Code

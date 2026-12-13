@@ -77,7 +77,7 @@ describe('WAV files', () => {
     expect(peak(48480, 96000)).toBeLessThan(0.2)
   })
 
-  it('lists every pulse frame of the reading sample: clip starts and the room tone markers', () => {
+  it('lists every pulse frame of the reading sample: clip starts and the per-second markers of the room tone and the line', () => {
     expect(readingPulseFrames()).toEqual([0, 24, 48, 72, 84, 96, 120, 130, 144, 154, 168, 192, 216])
   })
 })
