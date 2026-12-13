@@ -73,7 +73,10 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping }: Props): JSX.E
 function Chat({ ws, agent, t, nameOf, actions }: { ws: Workspace; agent: Agent; t: Translate; nameOf(id: string): string; actions: PanelActions }): JSX.Element {
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length, agent.id])
+  // A block body: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [messages.length, agent.id])
   const working = ws.tasks.find((k) => k.agentId === agent.id && k.status === 'in_progress')
   if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
   return (
