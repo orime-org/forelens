@@ -7,6 +7,8 @@ const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
 const PULSE_FRAMES = readingPulseFrames()
+// Design 6.6 records the output latency once with wired headphones and once with Bluetooth: name the output for each run.
+const AUDIO_OUTPUT = process.env.FORELENS_AUDIO_OUTPUT ?? 'unlabelled'
 
 test('S3: after a scrub, clips that start and clips already playing are both within one frame of the picture', async () => {
   test.setTimeout(120_000)
@@ -17,7 +19,8 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
     ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
     [fromFrames, PULSE_FRAMES] as const,
   )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[] }
-  report('s3-live.json', result)
+  const device = await win.evaluate(async () => (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? '')
+  report(`s3-live-${AUDIO_OUTPUT}.json`, { output: AUDIO_OUTPUT, device, ...result })
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
   // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
