@@ -287,6 +287,8 @@ export function Stage(props: Props): JSX.Element {
               className={`pip${pip.kind === 'final' ? ' pip-final' : ''}`}
               data-testid="pip"
               title={t('viewer.pipSwap')}
+              // The free view's MapControls captures every press on the viewer; a press on this window stays here.
+              onPointerDownCapture={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
                 props.onSwapPip()
