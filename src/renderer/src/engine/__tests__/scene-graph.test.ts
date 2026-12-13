@@ -50,9 +50,18 @@ describe('white-model scene graph', () => {
     expect(new Set(colours).size).toBe(colours.length)
   })
 
-  it('keeps colours distinct past the fixed palette', () => {
-    const colours = entityColors(40)
-    expect(new Set(colours).size).toBe(40)
+  it('keeps colours far apart past the fixed palette', () => {
+    const colours = entityColors(30)
+    const rgb = (c: number): number[] => [c >> 16, (c >> 8) & 0xff, c & 0xff]
+    let closest = Infinity
+    for (let i = 0; i < colours.length; i++) {
+      for (let j = i + 1; j < colours.length; j++) {
+        const [a, b] = [rgb(colours[i]!), rgb(colours[j]!)]
+        closest = Math.min(closest, Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!))
+      }
+    }
+    expect(colours).toHaveLength(30)
+    expect(closest).toBeGreaterThanOrEqual(60)
   })
 
   it('places each entity at its evaluated position and facing', () => {
