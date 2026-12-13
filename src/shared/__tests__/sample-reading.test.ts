@@ -44,4 +44,13 @@ describe('the reading sample', () => {
       expect(s.scene.tracks[id]?.some((o) => o.op === 'move'), id).toBe(true)
     }
   })
+
+  it('turns Lin 15 degrees to the left at 3.5 s without moving her', () => {
+    const at = (frame: number) => evaluateFrame(s.scene, frame).lin!
+    expect(at(84).yawDeg).toBe(180)
+    expect(at(96).yawDeg).toBe(195)
+    expect(at(120).yawDeg).toBe(195)
+    expect(at(96).position).toEqual(at(84).position)
+  })
 })
+

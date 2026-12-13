@@ -13,7 +13,19 @@ export type AttachTarget = z.infer<typeof attachTarget>
 
 export const OperationSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('play_clip'), entityId: id, clip: id, startFrame: frame, frames: frame.positive(), loop: z.boolean().optional() }),
-  z.object({ op: z.literal('move'), entityId: id, keys: z.array(z.object({ frame, position: vec3, yawDeg: z.number() })).min(1) }),
+  z.object({
+    op: z.literal('move'),
+    entityId: id,
+    keys: z
+      .array(
+        z.object({
+          frame,
+          position: vec3,
+          yawDeg: z.number().describe('Facing in degrees, not wrapped: the turn passes through every angle between two keys, so a 15 degree turn from 350 is written as 365, not 5.'),
+        }),
+      )
+      .min(1),
+  }),
   z.object({ op: z.literal('attach'), entityId: id, to: attachTarget, startFrame: frame, endFrame: frame.optional() }),
   z.object({
     op: z.literal('reach'),

@@ -46,6 +46,8 @@ export function readingSample(): Sample {
     { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 48, frames: 24 },
     { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 72, frames: 12 },
     { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 84 },
+    // At 3.5 s she turns 15 degrees to the left in her seat.
+    { op: 'move', entityId: 'lin', keys: [{ frame: 84, position: [1, 0, 0.75], yawDeg: 180 }, { frame: 96, position: [1, 0, 0.75], yawDeg: 195 }] },
     { op: 'set_state', entityId: 'letter', frame: 120, state: 'open' },
     { op: 'play_clip', entityId: 'lin', clip: 'read', startFrame: 120, frames: 120 },
     { op: 'set_state', entityId: 'door', frame: 60, state: 'open' },
