@@ -7,8 +7,6 @@ const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
 const PULSE_FRAMES = readingPulseFrames()
-// Design 6.6 records the output latency once with wired headphones and once with Bluetooth: name the output for each run.
-const AUDIO_OUTPUT = process.env.FORELENS_AUDIO_OUTPUT ?? 'unlabelled'
 const defaultOutputLabel = async (): Promise<string> =>
   (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? ''
 
@@ -21,11 +19,12 @@ test('S3: after a scrub, clips that start and clips already playing are both wit
   const result = (await win.evaluate(
     ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
     [fromFrames, PULSE_FRAMES] as const,
-  )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[] }
+  )) as { trials: { fromFrame: number; pulseFrame: number; scheduleErrorMs: number; clipStart: string | null }[]; outputLatency: number; outputTimestamp: AudioTimestamp }
   const deviceAfter = await win.evaluate(defaultOutputLabel)
-  report(`s3-live-${AUDIO_OUTPUT}.json`, { output: AUDIO_OUTPUT, device: deviceBefore, deviceAfter, ...result })
-  // macOS can move the output while sound plays (an AirPod taken out of the ear); such a run measured two devices.
-  expect(deviceAfter, 'the system output changed during the measurement').toBe(deviceBefore)
+  // macOS can move the output while sound plays (an AirPod out of the ear); the reported latency then belongs to neither
+  // device, so it is left out. The schedule errors do not depend on the output.
+  const { outputLatency, outputTimestamp, ...schedule } = result
+  report('s3-live.json', deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp, ...schedule } : { outputChanged: { from: deviceBefore, to: deviceAfter }, ...schedule })
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
   // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
