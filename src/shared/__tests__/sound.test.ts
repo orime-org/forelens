@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readingPulseFrames } from '../samples/reading.js'
 import { decodeWav, encodeWav, pulseClip, scheduleSounds, soundRows, type Sound } from '../sound.js'
 
 const sounds: Sound[] = [
@@ -60,5 +61,17 @@ describe('WAV files', () => {
     expect(clip.length).toBe(48000)
     expect(peak(0, 240)).toBeGreaterThan(0.8)
     expect(peak(480, 48000)).toBeLessThan(0.2)
+  })
+
+  it('repeats the pulse at a fixed period when asked, so a clip joined part-way still carries a marker', () => {
+    const clip = pulseClip(48000, 3, 440, 1)
+    const peak = (from: number, to: number): number => Math.max(...clip.slice(from, to).map(Math.abs))
+    for (const second of [0, 1, 2]) expect(peak(second * 48000, second * 48000 + 240)).toBeGreaterThan(0.8)
+    expect(peak(480, 48000)).toBeLessThan(0.2)
+    expect(peak(48480, 96000)).toBeLessThan(0.2)
+  })
+
+  it('lists every pulse frame of the reading sample: clip starts and the room tone markers', () => {
+    expect(readingPulseFrames()).toEqual([0, 24, 48, 72, 84, 96, 120, 144, 168, 192, 216])
   })
 })

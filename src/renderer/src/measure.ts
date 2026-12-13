@@ -88,15 +88,16 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
 
 export interface S3Trial {
   fromFrame: number
-  sound: string
   pulseFrame: number
+  // The clip that starts at the pulse frame; null for a marker inside a clip already playing.
+  clipStart: string | null
   // Audio-clock time the pulse passed through the graph minus the time it was scheduled for.
   scheduleErrorMs: number
 }
 
 // Plays from each frame through the app's playback loop and waits for the next clip's pulse to pass through the
 // audio graph. The picture side is measured in the app window itself (e2e/s3.spec.ts).
-async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
+async function s3(fromFrames: number[], pulseFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
   const bundle = await bridge.getScene()
   const ctx = new AudioContext({ latencyHint: 'interactive' })
   await ctx.resume()
@@ -109,8 +110,11 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
   const ms = (sec: number): number => Math.round(sec * 1e6) / 1e3
   const trials: S3Trial[] = []
   for (const fromFrame of fromFrames) {
-    const next = bundle.sounds.filter((s) => s.startFrame >= fromFrame).sort((a, b) => a.startFrame - b.startFrame)[0]
-    if (!next) throw new Error(`no clip starts at or after frame ${fromFrame}`)
+    const pulseFrame = pulseFrames.find((f) => f >= fromFrame)
+    if (pulseFrame === undefined) throw new Error(`no pulse at or after frame ${fromFrame}`)
+    // A pulse at a clip's first frame checks when the clip starts; any other is a marker inside a clip already
+    // playing, which checks the offset it was started from.
+    const starting = bundle.sounds.find((s) => s.startFrame === pulseFrame)
     // Trials start 0.2 s apart so the tap, which ignores pulses closer than 0.1 s, never drops the next one.
     await new Promise((resolve) => setTimeout(resolve, 200))
     const from = ctx.currentTime
@@ -126,8 +130,8 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
     const playback = startPlayback(ctx, mix, bundle, buffers, fromFrame, () => {})
     const at = await heard
     playback.stop()
-    const expected = playback.startTime + (next.startFrame - fromFrame) / bundle.fps
-    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: ms(at - expected) })
+    const expected = playback.startTime + (pulseFrame - fromFrame) / bundle.fps
+    trials.push({ fromFrame, pulseFrame, clipStart: starting?.id ?? null, scheduleErrorMs: ms(at - expected) })
   }
   const result = { trials, sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
   await ctx.close()

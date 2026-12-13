@@ -10,6 +10,8 @@ const SAMPLE_RATE = 48000
 
 // The letter-reading scene used to validate the engine (design section 3): Lin walks to the table, sits, picks up the
 // letter and reads it; Mei opens the door in the back wall and walks in; Tao crosses the back of the room.
+const ROOM_TONE_SECONDS = 10
+
 export function readingSample(): Sample {
   const base: SceneData = {
     id: 'reading',
@@ -89,7 +91,7 @@ export function readingSample(): Sample {
       { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 120 },
     ],
     audioFiles: {
-      'room-tone.wav': encodeWav(pulseClip(SAMPLE_RATE, 10, 110), SAMPLE_RATE),
+      'room-tone.wav': encodeWav(pulseClip(SAMPLE_RATE, ROOM_TONE_SECONDS, 110, 1), SAMPLE_RATE),
       'letter-rustle.wav': encodeWav(pulseClip(SAMPLE_RATE, 0.5, 880), SAMPLE_RATE),
       'lin-line.wav': encodeWav(pulseClip(SAMPLE_RATE, 2, 220), SAMPLE_RATE),
     },
@@ -109,3 +111,13 @@ export function readingSample(): Sample {
     },
   }
 }
+
+// Every frame where a pulse reaches the mix: each clip's first frame, and the room tone's marker every second, which
+// shows whether a clip already under way plays from the right place.
+export function readingPulseFrames(): number[] {
+  const { sounds, fps } = readingSample()
+  const roomTone = sounds.find((s) => s.id === 'room-tone')!
+  const markers = Array.from({ length: ROOM_TONE_SECONDS }, (_, k) => roomTone.startFrame + k * fps)
+  return [...new Set([...sounds.map((s) => s.startFrame), ...markers])].sort((a, b) => a - b)
+}
+

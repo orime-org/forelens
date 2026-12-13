@@ -1,22 +1,26 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { readingSample } from '../src/shared/samples/reading.js'
+import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
 import { launch, report } from './launch.js'
 import { openMeasurePage } from './measure-page.js'
 const FRAME_MS = 1000 / 24
-// Each sample clip opens with a pulse at its first frame.
-const PULSE_FRAMES = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
+// Each sample clip opens with a pulse at its first frame; the room tone also carries one every second.
+const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
+const PULSE_FRAMES = readingPulseFrames()
 
-test('S3: after a scrub, each clip starts within one frame of its first frame', async () => {
+test('S3: after a scrub, clips that start and clips already playing are both within one frame of the picture', async () => {
   test.setTimeout(120_000)
   const { app, win } = await launch()
   await openMeasurePage(win)
   const fromFrames = [80, 70, 83, 60, 115, 100, 119, 90]
   const result = (await win.evaluate(
-    (f) => (window as unknown as { forelensMeasure: { s3(f: number[]): Promise<unknown> } }).forelensMeasure.s3(f),
-    fromFrames,
-  )) as { trials: { scheduleErrorMs: number }[] }
+    ([f, p]) => (window as unknown as { forelensMeasure: { s3(f: number[], p: number[]): Promise<unknown> } }).forelensMeasure.s3(f, p),
+    [fromFrames, PULSE_FRAMES] as const,
+  )) as { trials: { scheduleErrorMs: number; clipStart: string | null }[] }
   report('s3-live.json', result)
+  // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
+  expect(result.trials.some((t) => t.clipStart === null)).toBe(true)
+  expect(result.trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
   await app.close()
 })
@@ -53,30 +57,6 @@ test('S3: after a scrub in the app, the frame where a clip starts reaches the sc
   const sample = readingSample()
   const length = sample.scene.lengthFrames
   const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
-  const trials: { fromFrame: number; pulseFrame: number; pictureErrorMs: number }[] = []
-  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90]) {
-    const pulseFrame = PULSE_FRAMES.find((f) => f >= fromFrame)!
-    await win.mouse.click(lanes.x + ((fromFrame + 0.5) / length) * lanes.width, lanes.y + 8)
-    await expect(win.getByText(`Frame ${fromFrame}`, { exact: true })).toBeVisible()
-    await win.evaluate(() => {
-      const w = window as unknown as { __starts: unknown[]; __shown: unknown[] }
-      w.__starts = []
-      w.__shown = []
-    })
-    await win.getByTestId('play').click()
-    await win.waitForFunction((f) => (window as unknown as { __shown: { frame: number }[] }).__shown.some((s) => s.frame >= f), pulseFrame)
-    const measured = await win.evaluate((f) => {
-      const w = window as unknown as { __ctx: AudioContext; __starts: { when: number; offset: number }[]; __shown: { frame: number; at: number }[] }
-      // The clip that starts at the pulse frame begins at its first sample; clips already under way start part-way in.
-      const when = Math.min(...w.__starts.filter((s) => s.offset === 0).map((s) => s.when))
-      const out = w.__ctx.getOutputTimestamp()
-      const atSpeakers = out.performanceTime! + (when - out.contextTime!) * 1000
-      const shown = w.__shown.find((s) => s.frame >= f)!.at
-      return shown - atSpeakers
-    }, pulseFrame)
-    await win.getByTestId('play').click()
-    trials.push({ fromFrame, pulseFrame, pictureErrorMs: Math.round(measured * 1000) / 1000 })
-  }
   const refreshMs = await win.evaluate(
     () =>
       new Promise<number>((done) => {
@@ -89,8 +69,34 @@ test('S3: after a scrub in the app, the frame where a clip starts reaches the sc
         requestAnimationFrame(tick)
       }),
   )
-  // The display refresh after the draw is the earliest moment the frame can be on screen; the display's own latency
-  // after that is not measured.
+  const trials: { fromFrame: number; pulseFrame: number; pictureErrorMs: number }[] = []
+  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90]) {
+    const pulseFrame = CLIP_STARTS.find((f) => f >= fromFrame)!
+    await win.mouse.click(lanes.x + ((fromFrame + 0.5) / length) * lanes.width, lanes.y + 8)
+    await expect(win.getByText(`Frame ${fromFrame}`, { exact: true })).toBeVisible()
+    await win.evaluate(() => {
+      const w = window as unknown as { __starts: unknown[]; __shown: unknown[] }
+      w.__starts = []
+      w.__shown = []
+    })
+    await win.getByTestId('play').click()
+    await win.waitForFunction((f) => (window as unknown as { __shown: { frame: number }[] }).__shown.some((s) => s.frame >= f), pulseFrame)
+    const measured = await win.evaluate(([f, refresh]) => {
+      const w = window as unknown as { __ctx: AudioContext; __starts: { when: number; offset: number }[]; __shown: { frame: number; at: number }[] }
+      // The clip that starts at the pulse frame begins at its first sample; clips already under way start part-way in.
+      const when = Math.min(...w.__starts.filter((s) => s.offset === 0).map((s) => s.when))
+      const out = w.__ctx.getOutputTimestamp()
+      const atSpeakers = out.performanceTime! + (when - out.contextTime!) * 1000
+      // The draw runs after the rendering update of the frame it was asked in, so the canvas is composited in the
+      // next frame, which starts at the refresh recorded here and is on screen one refresh later.
+      const shown = w.__shown.find((s) => s.frame >= f)!.at + refresh
+      return shown - atSpeakers
+    }, [pulseFrame, refreshMs] as const)
+    await win.getByTestId('play').click()
+    trials.push({ fromFrame, pulseFrame, pictureErrorMs: Math.round(measured * 1000) / 1000 })
+  }
+  // One refresh after the frame that composites the draw is the earliest moment the frame can be on screen; the
+  // display's own latency after that is not measured.
   report('s3-app.json', { refreshMs, trials })
   for (const trial of trials) {
     expect(Math.abs(trial.pictureErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
