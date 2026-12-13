@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { launch } from './launch.js'
 
@@ -102,7 +102,9 @@ test('New refuses a folder that already holds other files, in the language of th
   writeFileSync(join(folder, 'notes.txt'), 'mine')
   await pickFolder(app, folder)
   await win.getByTestId('project-new').click()
-  await expect(win.getByTestId('project-error')).toHaveText(`${folder} 不是空文件夹，请选择或新建一个空文件夹。`)
+  await expect(win.getByTestId('project-error')).toHaveText(`${basename(folder)} 不是空文件夹，请选择或新建一个空文件夹。`)
+  // The status line names the folder; the full path reads on hover.
+  await expect(win.getByTestId('project-error')).toHaveAttribute('title', `${folder} 不是空文件夹，请选择或新建一个空文件夹。`)
   expect(readdirSync(folder)).toEqual(['notes.txt'])
   await app.close()
 })
@@ -142,7 +144,7 @@ test('Open on a project that cannot be read keeps the open project and is not re
   writeFileSync(scene, readFileSync(scene, 'utf8').replace('"cam-a"', '"Cam A"'))
   await pickFolder(first.app, broken)
   await first.win.getByTestId('project-open').click()
-  await expect(first.win.getByTestId('project-error')).toContainText(`${broken} could not be read.`)
+  await expect(first.win.getByTestId('project-error')).toContainText(`${basename(broken)} could not be read.`)
   await expect(first.win.getByTestId('project-error')).toContainText('cameras')
   await expect(first.win.getByTestId('viewer')).toBeVisible()
   await first.app.close()
@@ -186,7 +188,7 @@ test('New on a folder that cannot be written says the project could not be creat
   chmodSync(folder, 0o555)
   await pickFolder(app, folder)
   await win.getByTestId('project-new').click()
-  await expect(win.getByTestId('project-error')).toContainText(`A new project could not be created in ${folder}.`)
+  await expect(win.getByTestId('project-error')).toContainText(`A new project could not be created in ${basename(folder)}.`)
   await expect(win.getByTestId('viewer')).toBeVisible()
   chmodSync(folder, 0o755)
   expect(readdirSync(folder)).toEqual([])

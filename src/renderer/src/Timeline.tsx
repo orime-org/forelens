@@ -62,26 +62,32 @@ export function Timeline({ bundle, soundDurations, frame, playing, onFrame, onTo
         >
           <div className="row ruler">
             {Array.from({ length: seconds + 1 }, (_, s) => (
-              <span key={s} style={{ left: pct(s * bundle.fps) }}>
+              <span key={s} className={s === seconds ? 'end' : undefined} style={{ left: pct(s * bundle.fps) }}>
                 {s}
               </span>
             ))}
           </div>
           {rows.map((row) => (
             <div className="row" key={row.key}>
-              {row.blocks.map((b) => (
-                <div
-                  key={`${b.label}-${b.startFrame}`}
-                  className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}`}
-                  style={{ left: pct(b.startFrame), width: `calc(${pct(b.endFrame - b.startFrame)} - var(--spacing-2xs))` }}
-                >
-                  {'missing' in b && b.missing
+              {row.blocks.map((b) => {
+                const text =
+                  'missing' in b && b.missing
                     ? t('timeline.soundMissing', { sound: b.label })
                     : 'limb' in b && b.limb
                       ? t('timeline.reach', { limb: t(`timeline.limb.${b.limb}`), target: b.label })
-                      : b.label}
-                </div>
-              ))}
+                      : b.label
+                // A block too short for its label ends in an ellipsis; the full label shows on hover.
+                return (
+                  <div
+                    key={`${b.label}-${b.startFrame}`}
+                    className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}`}
+                    style={{ left: pct(b.startFrame), width: `calc(${pct(b.endFrame - b.startFrame)} - var(--spacing-2xs))` }}
+                    title={text}
+                  >
+                    {text}
+                  </div>
+                )
+              })}
             </div>
           ))}
           <div className="playhead" style={{ left: pct(frame) }} />
@@ -90,3 +96,4 @@ export function Timeline({ bundle, soundDurations, frame, playing, onFrame, onTo
     </div>
   )
 }
+

@@ -110,7 +110,7 @@ export function Stage({ bundle, frame, view, onSelect, t }: Props): JSX.Element 
               {l.name}
             </span>
           ))}
-        {viewerCamera === liveCamera && <span className="viewport-label viewer-onair">● {t('viewer.onAir')}</span>}
+        {viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
       </div>
     </div>
   )

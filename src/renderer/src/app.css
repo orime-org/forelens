@@ -24,12 +24,52 @@ select {
   cursor: pointer;
   transition: background var(--motion-state-change-duration) var(--motion-state-change-easing);
 }
-button:hover {
+button:hover:not(:disabled) {
   background: var(--color-surface-control);
 }
-button.on {
-  border-color: var(--color-primary);
+button.open {
   background: var(--color-surface-control);
+}
+button:disabled {
+  cursor: default;
+  color: var(--color-on-surface-muted);
+  border-color: var(--color-border-subtle);
+}
+.segmented {
+  display: flex;
+}
+.segmented button {
+  border-radius: 0;
+}
+.segmented button + button {
+  border-left-width: 0;
+}
+.segmented button:first-child {
+  border-radius: var(--rounded-md) 0 0 var(--rounded-md);
+}
+.segmented button:last-child {
+  border-radius: 0 var(--rounded-md) var(--rounded-md) 0;
+}
+.segmented button.on {
+  color: var(--color-on-primary);
+  background: var(--color-primary-fill);
+  border-color: var(--color-primary-fill);
+}
+.anchor {
+  position: relative;
+}
+.status {
+  font: var(--font-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.status-success {
+  color: var(--color-success);
+}
+.status-error {
+  color: var(--color-error);
 }
 .app {
   height: 100%;
@@ -52,6 +92,9 @@ button.on {
 }
 .vbar .sp {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: var(--spacing-md);
 }
 .vbody {
   position: relative;
@@ -116,10 +159,7 @@ button.on {
 }
 .viewer .viewer-onair {
   top: var(--spacing-sm);
-  bottom: auto;
-  left: auto;
   right: var(--spacing-md);
-  color: var(--color-on-air-viewport);
 }
 .entity-label {
   position: absolute;
@@ -142,19 +182,23 @@ button.on {
   padding: var(--spacing-2xs) var(--spacing-sm);
   border-radius: var(--rounded-sm);
 }
-.settings-panel {
+.settings-panel,
+.export-menu {
   position: absolute;
   z-index: 5;
-  top: calc(var(--spacing-md) * 5);
-  right: var(--spacing-lg);
-  width: 320px;
+  top: calc(100% + var(--spacing-xs));
+  right: 0;
+  background: var(--color-surface-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-lg);
+  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
+}
+.settings-panel {
+  width: var(--spacing-panel-width);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
   padding: var(--spacing-md) var(--spacing-xl);
-  background: var(--color-surface-panel);
-  border: 1px solid var(--color-border);
-  border-radius: var(--rounded-lg);
 }
 .settings-panel label {
   display: flex;
@@ -162,9 +206,20 @@ button.on {
   align-items: center;
   font: var(--font-label);
 }
+.settings-panel select {
+  width: var(--spacing-select-width);
+}
+.settings-panel .about {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--spacing-md);
+}
 .settings-panel .about h3 {
   font: var(--font-title);
   margin: 0;
+}
+.settings-panel .about h4 {
+  font: var(--font-body-strong);
+  margin: var(--spacing-md) 0 0;
 }
 .settings-panel .about p {
   font: var(--font-caption);
@@ -172,7 +227,7 @@ button.on {
   margin: var(--spacing-xs) 0 0;
 }
 .timeline {
-  height: var(--spacing-timeline-height);
+  max-height: var(--spacing-timeline-max-height);
   border-top: 1px solid var(--color-border);
   background: var(--color-surface-panel);
   display: flex;
@@ -186,8 +241,7 @@ button.on {
   border-bottom: 1px solid var(--color-border);
 }
 .play-button {
-  font: var(--font-body);
-  font-weight: 600;
+  font: var(--font-body-strong);
   color: var(--color-on-primary);
   background: var(--color-primary-fill);
   border-color: var(--color-primary-fill);
@@ -206,7 +260,7 @@ button.on {
   color: var(--color-on-surface-muted);
 }
 .tracks {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   display: grid;
@@ -231,12 +285,22 @@ button.on {
   color: var(--color-on-surface-muted);
   white-space: nowrap;
 }
+.row.ruler {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-panel);
+}
 .ruler span {
   position: absolute;
   top: var(--spacing-2xs);
+  padding-left: var(--spacing-xs);
   font: var(--font-caption);
   color: var(--color-on-surface-muted);
-  transform: translateX(-50%);
+}
+.ruler span.end {
+  padding: 0 var(--spacing-xs) 0 0;
+  transform: translateX(-100%);
 }
 .timeline-block {
   position: absolute;
@@ -249,6 +313,7 @@ button.on {
   color: var(--color-on-track);
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 .track-camera {
   background: var(--color-track-camera);
@@ -286,6 +351,7 @@ button.on {
   width: 2px;
   background: var(--color-on-air);
   pointer-events: none;
+  z-index: 2;
 }
 .load-error {
   padding: var(--spacing-xl);
@@ -302,23 +368,18 @@ button.on {
   margin: 0;
 }
 .export-menu {
-  position: absolute;
-  z-index: 5;
-  top: calc(var(--spacing-md) * 5);
-  right: calc(var(--spacing-thumbs-column) / 2);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-md);
-  background: var(--color-surface-panel);
-  border: 1px solid var(--color-border);
-  border-radius: var(--rounded-lg);
+  padding: var(--spacing-xs);
+  white-space: nowrap;
 }
-.export-result {
-  font: var(--font-label);
-  color: var(--color-on-surface-muted);
+.export-menu button {
+  border: 0;
+  text-align: left;
+  padding: var(--spacing-xs) var(--spacing-md);
 }
-button:disabled {
-  cursor: default;
+.menu-caption {
+  font: var(--font-caption);
   color: var(--color-on-surface-muted);
+  padding: var(--spacing-sm) var(--spacing-md) var(--spacing-2xs);
 }

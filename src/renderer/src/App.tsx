@@ -10,6 +10,9 @@ import { Settings } from './Settings.js'
 import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
 
+// The last part of a path, which names the file or folder.
+const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
+
 // An error from the main process without the wrapper Electron adds around it.
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -94,7 +97,7 @@ export function App(): JSX.Element {
       </button>
     </>
   )
-  // One way to show why a project did not open, on the load error page and under the toolbar.
+  // Why a project did not open, on the load error page.
   const problemView = (problem: ProjectProblem | string): JSX.Element =>
     typeof problem === 'string' ? (
       <p>{t('project.failed', { reason: problem })}</p>
@@ -104,10 +107,15 @@ export function App(): JSX.Element {
         {problem.detail && <pre>{problem.detail}</pre>}
       </>
     )
+  // The same reason as one status line: the folder by name, the full path and any detail on hover.
+  const problemLine = (problem: ProjectProblem | string, path: (full: string) => string): string =>
+    typeof problem === 'string'
+      ? t('project.failed', { reason: problem })
+      : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
   const projectErrorLine = projectError && (
-    <div className="export-result" data-testid="project-error">
-      {problemView(projectError)}
-    </div>
+    <span className="status status-error" data-testid="project-error" title={problemLine(projectError, (full) => full)}>
+      {problemLine(projectError, fileName)}
+    </span>
   )
 
   if (settings && loadError) {
@@ -125,42 +133,55 @@ export function App(): JSX.Element {
     <div className="app">
       <div className="vwrap">
         <div className="vbar">
-          <button className={view === 'cut' ? 'on' : ''} onClick={() => setView('cut')}>
-            {t('viewer.cut')}
-          </button>
-          {bundle.cameras.map((c) => (
-            <button key={c.id} className={view === c.id ? 'on' : ''} onClick={() => setView(c.id)}>
-              {c.id}
-            </button>
-          ))}
-          <span className="sp" />
-          {projectButtons}
-          <button data-testid="export" disabled={exporting !== null} className={exportOpen ? 'on' : ''} onClick={() => setExportOpen(!exportOpen)}>
-            {exporting === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(exporting * 100) })}
-          </button>
-          <button data-testid="settings" className={settingsOpen ? 'on' : ''} onClick={() => setSettingsOpen(!settingsOpen)}>
-            {t('settings.title')}
-          </button>
-        </div>
-        {exportOpen && (
-          <div className="export-menu">
-            <button data-testid="export-cut" onClick={() => void runExport({ kind: 'cut' })}>
-              {t('export.whiteModel')}
+          <div className="segmented">
+            <button className={view === 'cut' ? 'on' : ''} onClick={() => setView('cut')}>
+              {t('viewer.cut')}
             </button>
             {bundle.cameras.map((c) => (
-              <button key={c.id} data-testid={`export-${c.id}`} onClick={() => void runExport({ kind: 'camera', cameraId: c.id })}>
-                {t('export.eachCamera')} · {c.id}
+              <button key={c.id} className={view === c.id ? 'on' : ''} onClick={() => setView(c.id)}>
+                {c.id}
               </button>
             ))}
           </div>
-        )}
-        {exportResult && (
-          <div className="export-result" data-testid="export-result" title={'file' in exportResult ? exportResult.file : undefined}>
-            {'file' in exportResult ? t('export.done', { file: exportResult.file.split(/[\\/]/).pop() ?? '' }) : t('export.failed', { reason: exportResult.error })}
+          <div className="sp">
+            {exportResult &&
+              ('file' in exportResult ? (
+                <span className="status status-success" data-testid="export-result" title={exportResult.file}>
+                  {t('export.done', { file: fileName(exportResult.file) })}
+                </span>
+              ) : (
+                <span className="status status-error" data-testid="export-result" title={t('export.failed', { reason: exportResult.error })}>
+                  {t('export.failed', { reason: exportResult.error })}
+                </span>
+              ))}
+            {projectErrorLine}
           </div>
-        )}
-        {projectErrorLine}
-        {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}
+          {projectButtons}
+          <div className="anchor">
+            <button data-testid="export" disabled={exporting !== null} className={exportOpen ? 'open' : ''} onClick={() => setExportOpen(!exportOpen)}>
+              {exporting === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(exporting * 100) })}
+            </button>
+            {exportOpen && (
+              <div className="export-menu">
+                <button data-testid="export-cut" onClick={() => void runExport({ kind: 'cut' })}>
+                  {t('export.whiteModel')}
+                </button>
+                <div className="menu-caption">{t('export.eachCamera')}</div>
+                {bundle.cameras.map((c) => (
+                  <button key={c.id} data-testid={`export-${c.id}`} onClick={() => void runExport({ kind: 'camera', cameraId: c.id })}>
+                    {c.id}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="anchor">
+            <button data-testid="settings" className={settingsOpen ? 'open' : ''} onClick={() => setSettingsOpen(!settingsOpen)}>
+              {t('settings.title')}
+            </button>
+            {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}
+          </div>
+        </div>
         <Stage bundle={bundle} frame={frame} view={view} onSelect={setView} t={t} />
       </div>
       <Timeline
