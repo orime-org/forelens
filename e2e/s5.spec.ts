@@ -42,3 +42,18 @@ test('S5: the ID pass finds the same people and props in each shot as a person l
   report('s5.json', { samples: results.length, checks: rows.length, shown: rows.filter((r) => r.labelled).length, disagreements })
   expect(disagreements).toEqual([])
 })
+
+// Which entities each shot of the final cut shows, judged by a person looking at every second frame of the shot.
+const SHOT_LABELS = 'e2e/s5-shot-labels.json'
+
+test('S5: the engine finds the same people and props in each shot of the final cut as a person looking at it', async () => {
+  test.setTimeout(300_000)
+  const { app, win } = await launch()
+  await openMeasurePage(win)
+  const cast = await win.evaluate(() => (window as unknown as { forelensMeasure: { s5Shots(): Promise<Record<string, string[]>> } }).forelensMeasure.s5Shots())
+  await app.close()
+  const labels = JSON.parse(readFileSync(SHOT_LABELS, 'utf8')) as Record<string, string[]>
+  report('s5-shots.json', { cast, labels })
+  expect(Object.keys(cast).sort()).toEqual(readingSample().cut.shots.map((s) => s.shotId).sort())
+  expect(cast).toEqual(labels)
+})

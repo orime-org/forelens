@@ -1,8 +1,13 @@
 import * as THREE from 'three'
-import type { World } from './world.js'
+import { evaluateFrame } from '../../../shared/evaluate.js'
+import { countColors } from '../../../shared/id-analysis.js'
+import type { SceneBundle } from '../../../shared/scene-file.js'
+import { createIdRenderer } from './renderers.js'
+import { applyFrame } from './scene-graph.js'
+import { buildWorld, type World } from './world.js'
 
-// Distinct for the first 31 entities; 0 (black) is the room and the background.
-const idColor = (i: number): number => (((i * 40) % 256) << 16) | ((i * 8) << 8) | 0x80
+// The entity's number as the colour itself; 0 (black) is the room and the background.
+export const idColor = (n: number): number => n
 
 const flat = (hex: number): THREE.MeshBasicMaterial =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) })
@@ -25,4 +30,31 @@ export function paintIds(world: World): Record<string, number> {
     if (o instanceof THREE.Mesh && !entityMeshes.has(o)) o.material = flat(0)
   })
   return colors
+}
+
+export interface IdPass {
+  // Pixels of each entity in one frame through one camera, at export size.
+  pixelsAt(frame: number, cameraId: string): Record<string, number>
+  dispose(): void
+}
+
+// An ID pass over its own world and canvas, so the preview and export are never repainted.
+export function createIdPass(bundle: SceneBundle): IdPass {
+  const { width, height, scene } = bundle
+  const world = buildWorld(bundle)
+  const colors = paintIds(world)
+  const r = createIdRenderer(document.createElement('canvas'), width, height)
+  const gl = r.getContext()
+  const pixels = new Uint8Array(width * height * 4)
+  return {
+    pixelsAt(frame, cameraId) {
+      const camera = world.cameras[cameraId]
+      if (!camera) throw new Error(`${cameraId} is not a camera in this scene`)
+      applyFrame(world.graph, evaluateFrame(scene, frame))
+      r.render(world.scene, camera)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return countColors(pixels, colors)
+    },
+    dispose: () => r.dispose(),
+  }
 }

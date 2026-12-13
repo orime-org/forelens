@@ -4,13 +4,13 @@ import './zod-config.js'
 import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
 import { exportPlan } from '../../shared/export-plan.js'
-import { countColors } from '../../shared/id-analysis.js'
+import { shotCast } from '../../shared/id-analysis.js'
 import { bridge } from './bridge.js'
 import { paintView } from './engine/paint.js'
-import { createExportRenderer, createIdRenderer, createPreviewRenderer } from './engine/renderers.js'
+import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
 import { applyFrame } from './engine/scene-graph.js'
 import { renderExportFrame } from './engine/export-video.js'
-import { paintIds } from './engine/id-buffer.js'
+import { createIdPass } from './engine/id-buffer.js'
 import { loadSoundBuffers, startSounds } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
 
@@ -146,21 +146,23 @@ export interface S5Result extends S5Sample {
 
 // Spike S5: which entities each camera shows, read from the ID pass at export size.
 async function s5(samples: S5Sample[]): Promise<S5Result[]> {
-  const bundle = await bridge.getScene()
-  const { width, height, scene } = bundle
-  const world = buildWorld(bundle)
-  const colors = paintIds(world)
-  const canvas = document.createElement('canvas')
-  const r = createIdRenderer(canvas, width, height)
+  const pass = createIdPass(await bridge.getScene())
   const results = samples.map(({ frame, camera }) => {
-    applyFrame(world.graph, evaluateFrame(scene, frame))
-    r.render(world.scene, world.cameras[camera]!)
-    const pixels = countColors(read(r.getContext(), width, height), colors)
+    const pixels = pass.pixelsAt(frame, camera)
     const visible = Object.fromEntries(Object.entries(pixels).map(([id, n]) => [id, n > 0]))
     return { frame, camera, visible, pixels }
   })
-  r.dispose()
+  pass.dispose()
   return results
+}
+
+// Spike S5: which entities each shot of the final cut shows, every frame looked at.
+async function s5Shots(): Promise<Record<string, string[]>> {
+  const bundle = await bridge.getScene()
+  const pass = createIdPass(bundle)
+  const cast = shotCast(bundle.cut, bundle.scene.lengthFrames, pass.pixelsAt)
+  pass.dispose()
+  return cast
 }
 
 // Pictures for the person labelling S5 by eye: the normal render of each sample.
@@ -178,4 +180,4 @@ async function s5Pictures(samples: S5Sample[], width: number, height: number): P
   return pictures
 }
 
-;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s3, s5, s5Pictures }
+;(window as unknown as { forelensMeasure: unknown }).forelensMeasure = { s1, s3, s5, s5Shots, s5Pictures }
