@@ -100,25 +100,58 @@ describe('reading a scene file', () => {
     expect(SceneFileSchema.safeParse(beyondDoor.file).success).toBe(true)
   })
 
+  // The reader plays the scene and checks every step it shows, so these go through toBundle, which both reading a
+  // scene and writing an operation pass through.
+  const walls = (change: (f: SceneFile) => void): (() => unknown) => {
+    const { file: f, prefabs } = file(change)
+    return () => toBundle(project, f, prefabs)
+  }
+
   it('refuses a move that walks through a wall between two keys', () => {
-    const through = file((f) => {
+    expect(walls((f) => {
       f.tracks.mei = [{ op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 100, position: [3, 0, 3], yawDeg: 0 }] }]
-    })
-    expect(SceneFileSchema.safeParse(through.file).success).toBe(false)
+    })).toThrow(/mei goes through a wall/)
   })
 
   it('refuses a jump through a wall from the start position into a move, or from one move into the next', () => {
-    const fromStart = file((f) => {
+    expect(walls((f) => {
       f.tracks.mei = [{ op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [2, 0, -0.6], yawDeg: 0 }] }]
-    })
-    expect(SceneFileSchema.safeParse(fromStart.file).success).toBe(false)
-    const betweenMoves = file((f) => {
+    })).toThrow(/mei goes through a wall/)
+    expect(walls((f) => {
       f.tracks.mei = [
         { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -2.5], yawDeg: 0 }] },
         { op: 'move', entityId: 'mei', keys: [{ frame: 90, position: [2, 0, -0.6], yawDeg: 0 }] },
       ]
-    })
-    expect(SceneFileSchema.safeParse(betweenMoves.file).success).toBe(false)
+    })).toThrow(/mei goes through a wall/)
+  })
+
+  it('checks the path a later move cuts short, as it is played', () => {
+    // The first move heads for the doorway's far side through the solid wall until the second move takes over.
+    expect(walls((f) => {
+      f.startState.transforms.tao!.position = [2, 0, -1]
+      f.tracks.tao = [
+        { op: 'move', entityId: 'tao', keys: [{ frame: 0, position: [2, 0, -1], yawDeg: 0 }, { frame: 100, position: [-1.5, 0, -3], yawDeg: 0 }] },
+        { op: 'move', entityId: 'tao', keys: [{ frame: 50, position: [-1.5, 0, 0], yawDeg: 0 }, { frame: 80, position: [-1.5, 0, 0], yawDeg: 0 }] },
+      ]
+    })).toThrow(/tao goes through a wall/)
+  })
+
+  it('accepts overlapping moves whose played path stays clear of the walls', () => {
+    expect(walls((f) => {
+      f.startState.transforms.tao!.position = [-1.5, 0, 0]
+      f.tracks.tao = [
+        { op: 'move', entityId: 'tao', keys: [{ frame: 0, position: [-1.5, 0, 0], yawDeg: 0 }, { frame: 100, position: [-1.5, 0, -3], yawDeg: 0 }] },
+        { op: 'move', entityId: 'tao', keys: [{ frame: 10, position: [-1.5, 0, 0], yawDeg: 0 }, { frame: 40, position: [3, 0, -1], yawDeg: 0 }] },
+      ]
+    })).not.toThrow()
+  })
+
+  it('follows a held prop with whoever holds it, so putting it down cannot carry it through a wall', () => {
+    // Mei waits outside in front of the doorway holding the letter, which then drops back to the table inside.
+    expect(walls((f) => {
+      f.startState.transforms.mei!.position = [-1.5, 0, -10]
+      f.tracks.letter = [{ op: 'attach', entityId: 'letter', to: { entityId: 'mei', point: 'hand_r' }, startFrame: 0, endFrame: 50 }, ...f.tracks.letter!]
+    })).toThrow(/letter goes through a wall/)
   })
 })
 

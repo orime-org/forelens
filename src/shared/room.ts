@@ -90,10 +90,11 @@ export function crossesThroughOpenings(room: RoomBounds, a: Vec3, b: Vec3): bool
     const at = wallAt(room, wall)
     const t = (a[axis] - at) / (a[axis] - b[axis])
     const where = a[along] + t * (b[along] - a[along])
+    const height = a[1] + t * (b[1] - a[1])
     const [from, to] = wallSpan(room, wall)
     // Past the wall's end the walk goes round the corner and meets the next wall instead.
     if (where < from || where > to) return true
-    return room.openings.some((o) => o.wall === wall && where >= o.from && where <= o.to)
+    return room.openings.some((o) => o.wall === wall && where >= o.from && where <= o.to && height <= room.min[1] + o.height)
   })
 }
 
@@ -105,5 +106,5 @@ export function isInRoom(room: RoomBounds, p: Vec3): boolean {
   if (outside.length > 1) return false
   const wall = outside[0]!
   const where = p[WALLS[wall].along]
-  return room.openings.some((o) => o.wall === wall && where >= o.from && where <= o.to)
+  return room.openings.some((o) => o.wall === wall && where >= o.from && where <= o.to && p[1] <= room.min[1] + o.height)
 }

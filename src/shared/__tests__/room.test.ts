@@ -27,6 +27,13 @@ describe('the room', () => {
     expect(crossesThroughOpenings(room, [0, 0, 0], [1, 0, 1])).toBe(true)
   })
 
+  it('lets a walk through a doorway pass only below its top, and keeps a point outside it below the top too', () => {
+    expect(crossesThroughOpenings(room, [-0.5, 0, 0], [-0.5, 0, -2.5])).toBe(true)
+    expect(crossesThroughOpenings(room, [-0.5, 2.5, 0], [-0.5, 2.5, -2.5])).toBe(false)
+    expect(isInRoom(room, [-0.5, 0, -2.5])).toBe(true)
+    expect(isInRoom(room, [-0.5, 2.5, -2.5])).toBe(false)
+  })
+
   it('counts a key on a wall line as reaching that wall, so a walk cannot slip out through it', () => {
     // From in front of the doorway to the wall line away from it, and from inside out through the wall line.
     expect(crossesThroughOpenings(room, [-0.5, 0, -2.5], [2, 0, -2])).toBe(false)

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
-import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData } from './operations.js'
+import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData, type Vec3 } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
+import { evaluateFrame } from './evaluate.js'
 import { crossesThroughOpenings, isInRoom, RoomSchema, roomBounds, scenePositions, type RoomBounds } from './room.js'
 import { SoundSchema, type Sound } from './sound.js'
 
@@ -58,19 +59,6 @@ export const SceneFileSchema = z
       for (const { entityId, position } of scenePositions(s)) {
         if (!isInRoom(room, position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${entityId} at ${position.join(', ')} is outside the room and not in front of a doorway` })
       }
-      // Each entity's whole path: its start position, then every move key in frame order, so a jump into a move or
-      // from one move into the next is checked like a walk.
-      for (const [entityId, start] of Object.entries(s.startState.transforms)) {
-        const keys = Object.values(s.tracks)
-          .flat()
-          .flatMap((o) => (o.op === 'move' && o.entityId === entityId ? o.keys : []))
-          .sort((p, q) => p.frame - q.frame)
-        const path = [{ frame: 'start', position: start.position }, ...keys]
-        path.slice(1).forEach((key, i) => {
-          const prev = path[i]!
-          if (!crossesThroughOpenings(room, prev.position, key.position)) ctx.addIssue({ code: 'custom', path: ['room'], message: `${entityId} walks through a wall between frames ${prev.frame} and ${key.frame}` })
-        })
-      }
     }
   })
 export type SceneFile = z.infer<typeof SceneFileSchema>
@@ -110,8 +98,32 @@ export function toBundle(project: { fps: number; width: number; height: number }
   }
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
+  const room = file.room ?? roomBounds(scene)
+  const crossing = wallCrossing(scene, room)
+  if (crossing) throw new Error(crossing)
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds, room: file.room ?? roomBounds(scene) }
+  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds, room }
+}
+
+// The first step the played scene takes through a solid wall, if any. Each entity is followed frame by frame exactly
+// as evaluateFrame places it; while it is held, it goes where whoever holds it goes.
+function wallCrossing(scene: SceneData, room: RoomBounds): string | null {
+  let previous: Record<string, Vec3> | null = null
+  for (let frame = 0; frame < scene.lengthFrames; frame++) {
+    const frames = evaluateFrame(scene, frame)
+    const at = (id: string, depth = 0): Vec3 => {
+      const f = frames[id]!
+      return f.attachedTo && depth < Object.keys(frames).length ? at(f.attachedTo.entityId, depth + 1) : f.position
+    }
+    const current = Object.fromEntries(Object.keys(frames).map((id) => [id, at(id)]))
+    if (previous) {
+      for (const [id, position] of Object.entries(current)) {
+        if (!crossesThroughOpenings(room, previous[id]!, position)) return `${id} goes through a wall between frames ${frame - 1} and ${frame}`
+      }
+    }
+    previous = current
+  }
+  return null
 }
 
 export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {

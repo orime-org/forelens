@@ -95,12 +95,13 @@ export function openSceneProject(root: string): SceneProject {
     applyOperation(sceneId, taskId, op) {
       const file = readScene(sceneId)
       const entityId = op.entityId
-      // The reader's rules decide the change: a file they would refuse is never written.
-      const bundle = bundleOf({ ...file, tracks: { ...file.tracks, [entityId]: [...(file.tracks[entityId] ?? []), op] } })
-      const track = bundle.scene.tracks[entityId]!
-      const checked = SceneFileSchema.safeParse({ ...file, tracks: { ...file.tracks, [entityId]: track } })
+      // The reader's rules decide the change, the file's format first and then the played scene: a file they would
+      // refuse is never written.
+      const checked = SceneFileSchema.safeParse({ ...file, tracks: { ...file.tracks, [entityId]: [...(file.tracks[entityId] ?? []), op] } })
       if (!checked.success) throw new Error(`scenes/${sceneId}/scene.json would be invalid:\n${z.prettifyError(checked.error)}`)
-      const updated: SceneFile = checked.data
+      const bundle = bundleOf(checked.data)
+      const track = bundle.scene.tracks[entityId]!
+      const updated: SceneFile = { ...checked.data, tracks: { ...checked.data.tracks, [entityId]: track } }
       // The change record and the file move together: the record is rolled back if the file cannot be written.
       store.db.exec('begin')
       try {
