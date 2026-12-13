@@ -24,6 +24,8 @@ button.primary:hover:not(:disabled) {
 }
 button.primary:disabled {
   background: transparent;
+  border-color: var(--color-border-subtle);
+  color: var(--color-on-surface-muted);
 }
 button.danger {
   color: var(--color-error);
