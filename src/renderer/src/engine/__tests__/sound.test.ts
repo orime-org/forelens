@@ -28,6 +28,11 @@ describe('audioClockFrame', () => {
     expect(audioClockFrame(ctx(10.53, 0.03), 10, 48, 24, 240)).toEqual({ frame: 60, ended: false })
   })
 
+  it('lags the audio clock by the time sound takes to reach the speakers', () => {
+    // 0.43 s heard after start = 10 frames; without the 0.1 s output latency it would be 12.
+    expect(audioClockFrame(ctx(10.53, 0.1), 10, 48, 24, 240)).toEqual({ frame: 58, ended: false })
+  })
+
   it('ends at the last frame', () => {
     expect(audioClockFrame(ctx(30, 0.03), 10, 48, 24, 240)).toEqual({ frame: 239, ended: true })
   })

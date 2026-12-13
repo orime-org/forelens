@@ -20,6 +20,8 @@ test('S3: after a scrub, each clip starts within one frame of its first frame', 
   for (const trial of result.trials) {
     expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
     expect(Math.abs(trial.pictureErrorMs)).toBeLessThan(FRAME_MS)
+    // The picture follows the sound that is being heard, so it is never ahead of it beyond clock rounding.
+    expect(trial.pictureErrorMs).toBeGreaterThan(-5)
   }
   await app.close()
 })
