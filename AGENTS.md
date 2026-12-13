@@ -22,6 +22,7 @@ ForeLens is an open-source (Apache-2.0), local-first desktop app for film previs
 | End to end | Playwright `_electron` | `e2e/` | the real app started as a user starts it |
 
 - **A claim about what the user sees is settled by the end-to-end tier in the real app;** unit tests only settle what the code computes.
+- **End-to-end tests run on the test build (`pnpm build:test`, which `pnpm e2e` runs first) and stay muted, so a run never plays through the real output.** The measurement page and the audio tap exist only in that build. The one run that plays through the real output, to record the latency the system reports, is `FORELENS_AUDIBLE=1`, started by hand and never from a script or CI.
 - **Performance and timing claims (frame rate, export speed, audio drift) are measured and the numbers recorded with the machine they ran on.**
 
 ## Code
