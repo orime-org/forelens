@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -89,18 +89,19 @@ test('a remembered project folder that is gone is reported, not recreated', asyn
   await app.close()
   rmSync(film, { recursive: true })
   const again = await launch({ userData, ready: false })
-  await expect(again.win.getByTestId('load-error')).toContainText('was moved or deleted')
+  await expect(again.win.getByTestId('load-error')).toContainText(`${film} was moved or deleted.`)
+  await expect(again.win.getByTestId('load-error')).not.toContainText('Error invoking')
   expect(existsSync(film)).toBe(false)
   await again.app.close()
 })
 
-test('New refuses a folder that already holds other files', async () => {
-  const { app, win } = await launch()
+test('New refuses a folder that already holds other files, in the language of the interface', async () => {
+  const { app, win } = await launch({ lang: 'zh-CN' })
   const folder = mkdtempSync(join(tmpdir(), 'forelens-busy-'))
   writeFileSync(join(folder, 'notes.txt'), 'mine')
   await pickFolder(app, folder)
   await win.getByTestId('project-new').click()
-  await expect(win.getByTestId('project-error')).toContainText('is not empty')
+  await expect(win.getByTestId('project-error')).toHaveText(`${folder} 不是空文件夹，请选择或新建一个空文件夹。`)
   expect(readdirSync(folder)).toEqual(['notes.txt'])
   await app.close()
 })
@@ -115,3 +116,36 @@ test('New and Open wait while an export runs', async () => {
   await expect(win.getByTestId('project-open')).toBeEnabled()
   await app.close()
 })
+
+test('New accepts a folder that holds only files the system wrote there', async () => {
+  const { app, win } = await launch()
+  const folder = mkdtempSync(join(tmpdir(), 'forelens-dsstore-'))
+  writeFileSync(join(folder, '.DS_Store'), '')
+  await pickFolder(app, folder)
+  await win.getByTestId('project-new').click()
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  await expect.poll(() => existsSync(join(folder, 'project.json'))).toBe(true)
+  await app.close()
+})
+
+test('Open on a project that cannot be read keeps the open project and is not remembered', async () => {
+  const first = await launch()
+  const broken = join(mkdtempSync(join(tmpdir(), 'forelens-broken-')), 'film')
+  await pickFolder(first.app, broken)
+  await first.win.getByTestId('project-new').click()
+  await expect(first.win.getByTestId('viewer')).toBeVisible()
+  await pickFolder(first.app, defaultProject(first.userData))
+  await first.win.getByTestId('project-open').click()
+  await expect(first.win.getByTestId('viewer')).toBeVisible()
+  const scene = join(broken, 'scenes', 'reading', 'scene.json')
+  writeFileSync(scene, readFileSync(scene, 'utf8').replace('"cam-a"', '"Cam A"'))
+  await pickFolder(first.app, broken)
+  await first.win.getByTestId('project-open').click()
+  await expect(first.win.getByTestId('project-error')).toContainText(`${broken} could not be read.`)
+  await expect(first.win.getByTestId('viewer')).toBeVisible()
+  await first.app.close()
+  const again = await launch({ userData: first.userData })
+  await expect(again.win.getByTestId('viewer')).toBeVisible()
+  await again.app.close()
+})
+

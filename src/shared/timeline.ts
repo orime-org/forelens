@@ -1,9 +1,11 @@
 import { resolveSegments, type EditVersion } from './edit-version.js'
 import { evaluateFrame } from './evaluate.js'
-import type { SceneData } from './operations.js'
+import type { Limb, SceneData } from './operations.js'
 
 export interface TimelineBlock {
   label: string
+  // Set on a reach block; the window names the limb in the user's language.
+  limb?: Limb
   startFrame: number
   endFrame: number
 }
@@ -27,7 +29,7 @@ export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] 
         if (o.op === 'play_clip') return [{ label: o.clip, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
         if (o.op === 'reach') {
           const target = 'entityId' in o.target ? o.target.entityId + (o.target.point ? `.${o.target.point}` : '') : o.target.position.join(', ')
-          return [{ label: `${o.limb} → ${target}`, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
+          return [{ label: target, limb: o.limb, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
         }
         return []
       })

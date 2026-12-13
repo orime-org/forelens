@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import { readingSample } from '../shared/samples/reading.js'
+import type { ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
 import { loadSettings, saveSettings, SettingsSchema, type Settings } from './settings.js'
@@ -32,19 +33,26 @@ interface OpenProject {
   root: string
   project: SceneProject | null
   // Why the project could not be opened; shown in the window instead of the scene.
-  error: Error | null
+  problem: ProjectProblem | null
 }
 
-// Seeds a new film (starting from the reading scene) only when asked: a remembered folder that lost its project is reported.
+// Files the operating system writes into folders the user browses; a folder holding only these is empty to the user.
+const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
+
+// Opening succeeds only when the scene reads back. Seeds a new film (starting from the reading scene) only when asked:
+// a remembered folder that lost its project is reported.
 function openAt(root: string, seed: boolean): OpenProject {
+  const exists = existsSync(join(root, 'project.json'))
+  if (!exists && !seed) return { root, project: null, problem: { code: 'moved', path: root } }
+  let project: SceneProject | null = null
   try {
-    if (!existsSync(join(root, 'project.json'))) {
-      if (!seed) throw new Error(`${root} was moved or deleted`)
-      seedProject(root, readingSample())
-    }
-    return { root, project: openSceneProject(root), error: null }
+    if (!exists) seedProject(root, readingSample())
+    project = openSceneProject(root)
+    project.bundle(SCENE_ID)
+    return { root, project, problem: null }
   } catch (error) {
-    return { root, project: null, error: error instanceof Error ? error : new Error(String(error)) }
+    project?.close()
+    return { root, project: null, problem: { code: 'unreadable', path: root, detail: error instanceof Error ? error.message : String(error) } }
   }
 }
 
@@ -63,34 +71,39 @@ void app.whenReady().then(() => {
   const remembered = loadSettings(dir).lastProject
   let current = remembered ? openAt(remembered, false) : openAt(join(dir, 'projects', 'reading'), true)
   const project = (): SceneProject => {
-    if (!current.project) throw current.error ?? new Error('no project is open')
+    if (!current.project) throw new Error(`no project is open: ${current.problem?.code}`)
     return current.project
   }
-  const switchTo = (root: string, seed: boolean, sender: Electron.WebContents): void => {
+  // The open project stays open until the next one has read back.
+  const switchTo = (root: string, seed: boolean, sender: Electron.WebContents): ProjectProblem | null => {
+    const next = openAt(root, seed)
+    if (!next.project) return next.problem
     current.project?.close()
-    current = openAt(root, seed)
-    if (current.project) saveSettings(dir, { ...loadSettings(dir), lastProject: root })
+    current = next
+    saveSettings(dir, { ...loadSettings(dir), lastProject: root })
     sender.reload()
+    return null
   }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>): Promise<string | null> => {
     const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties })
     return picked.canceled ? null : (picked.filePaths[0] ?? null)
   }
   app.on('will-quit', () => current.project?.close())
+  ipcMain.handle('project:problem', (): ProjectProblem | null => current.problem)
   ipcMain.handle('project:scene', (): SceneBundle => project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => project().audio(z.string().parse(file)))
-  ipcMain.handle('project:new', async (event): Promise<void> => {
+  ipcMain.handle('project:new', async (event): Promise<ProjectProblem | null> => {
     const root = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'])
-    if (!root) return
-    if (existsSync(join(root, 'project.json'))) throw new Error(`${root} already holds a project; use Open`)
-    if (existsSync(root) && readdirSync(root).length > 0) throw new Error(`${root} is not empty; pick or create an empty folder`)
-    switchTo(root, true, event.sender)
+    if (!root) return null
+    if (existsSync(join(root, 'project.json'))) return { code: 'alreadyProject', path: root }
+    if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { code: 'notEmpty', path: root }
+    return switchTo(root, true, event.sender)
   })
-  ipcMain.handle('project:open', async (event): Promise<void> => {
+  ipcMain.handle('project:open', async (event): Promise<ProjectProblem | null> => {
     const root = await pickFolder(event.sender, ['openDirectory'])
-    if (!root) return
-    if (!existsSync(join(root, 'project.json'))) throw new Error(`${root} is not a ForeLens project`)
-    switchTo(root, false, event.sender)
+    if (!root) return null
+    if (!existsSync(join(root, 'project.json'))) return { code: 'notProject', path: root }
+    return switchTo(root, false, event.sender)
   })
   ipcMain.handle('export:save', (_event, rawTarget: unknown, bytes: unknown): string => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')

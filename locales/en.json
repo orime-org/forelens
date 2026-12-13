@@ -28,5 +28,14 @@
   "project.new": "New",
   "project.open": "Open",
   "about.thirdParty": "Third-party software",
-  "project.failed": "Could not open the project: {reason}"
+  "project.failed": "Could not open the project: {reason}",
+  "project.problem.moved": "{path} was moved or deleted.",
+  "project.problem.notEmpty": "{path} is not empty. Pick or create an empty folder.",
+  "project.problem.alreadyProject": "{path} already holds a project. Use Open.",
+  "project.problem.notProject": "{path} is not a ForeLens project.",
+  "project.problem.unreadable": "{path} could not be read.",
+  "timeline.reach": "{limb} → {target}",
+  "timeline.limb.hand_l": "Left hand",
+  "timeline.limb.hand_r": "Right hand",
+  "timeline.limb.head": "Head"
 }

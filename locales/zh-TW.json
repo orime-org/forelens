@@ -28,5 +28,14 @@
   "project.new": "新建",
   "project.open": "開啟",
   "about.thirdParty": "第三方軟體",
-  "project.failed": "無法開啟這個專案：{reason}"
+  "project.failed": "無法開啟這個專案：{reason}",
+  "project.problem.moved": "{path} 已被移走或刪除。",
+  "project.problem.notEmpty": "{path} 不是空資料夾，請選擇或新增一個空資料夾。",
+  "project.problem.alreadyProject": "{path} 裡已經有專案，請用「開啟」。",
+  "project.problem.notProject": "{path} 不是 ForeLens 專案。",
+  "project.problem.unreadable": "{path} 讀取失敗。",
+  "timeline.reach": "{limb} → {target}",
+  "timeline.limb.hand_l": "左手",
+  "timeline.limb.hand_r": "右手",
+  "timeline.limb.head": "頭"
 }

@@ -5,6 +5,7 @@ import { createTranslator, pickLocale } from './i18n.js'
 import { exportVideo } from './engine/export-video.js'
 import { audioClockFrame, durationsOf, loadSoundBuffers, startSounds, type SoundBuffers } from './engine/sound.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
+import type { ProjectProblem } from '../../shared/project-problem.js'
 import { Settings } from './Settings.js'
 import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
@@ -14,7 +15,8 @@ const START_LEAD_SEC = 0.05
 
 export function App(): JSX.Element {
   const [sample, setSample] = useState<SceneBundle | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  // Why the project did not open: a known problem, or an unexpected error's message.
+  const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [audio, setAudio] = useState<{ ctx: AudioContext; buffers: SoundBuffers } | null>(null)
   const [frame, setFrame] = useState(0)
@@ -26,14 +28,16 @@ export function App(): JSX.Element {
   const [exportOpen, setExportOpen] = useState(false)
   // Export progress 0-1 while running; the saved file or the failure afterwards.
   const [exporting, setExporting] = useState<number | null>(null)
-  const [projectError, setProjectError] = useState<string | null>(null)
+  const [projectError, setProjectError] = useState<ProjectProblem | string | null>(null)
   const [exportResult, setExportResult] = useState<{ file: string } | { error: string } | null>(null)
 
   useEffect(() => {
     void bridge.getSettings().then(setSettings)
     bridge
-      .getScene()
-      .then(async (bundle) => {
+      .getProblem()
+      .then(async (problem) => {
+        if (problem) return setLoadError(problem)
+        const bundle = await bridge.getScene()
         const ctx = new AudioContext({ latencyHint: 'interactive' })
         const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
         setAudio({ ctx, buffers })
@@ -67,8 +71,9 @@ export function App(): JSX.Element {
     }
   }, [playFrom, sample, audio])
 
-  function showProjectError(error: unknown): void {
-    setProjectError(error instanceof Error ? error.message : String(error))
+  function switchProject(open: () => Promise<ProjectProblem | null>): void {
+    setProjectError(null)
+    open().then(setProjectError, (error: unknown) => setProjectError(error instanceof Error ? error.message : String(error)))
   }
 
   async function runExport(target: ExportTarget): Promise<void> {
@@ -89,17 +94,19 @@ export function App(): JSX.Element {
   // Switching projects reloads the window, so it waits for a running export.
   const projectButtons = (
     <>
-      <button data-testid="project-new" disabled={exporting !== null} onClick={() => void bridge.newProject().catch(showProjectError)}>
+      <button data-testid="project-new" disabled={exporting !== null} onClick={() => switchProject(bridge.newProject)}>
         {t('project.new')}
       </button>
-      <button data-testid="project-open" disabled={exporting !== null} onClick={() => void bridge.openProject().catch(showProjectError)}>
+      <button data-testid="project-open" disabled={exporting !== null} onClick={() => switchProject(bridge.openProject)}>
         {t('project.open')}
       </button>
     </>
   )
+  const describe = (problem: ProjectProblem | string): string =>
+    typeof problem === 'string' ? t('project.failed', { reason: problem }) : t(`project.problem.${problem.code}`, { path: problem.path })
   const projectErrorLine = projectError && (
     <div className="export-result" data-testid="project-error">
-      {t('project.failed', { reason: projectError })}
+      {describe(projectError)}
     </div>
   )
 
@@ -107,7 +114,8 @@ export function App(): JSX.Element {
     return (
       <div className="app load-error" data-testid="load-error">
         <h1>{t('project.loadFailed')}</h1>
-        <pre>{loadError}</pre>
+        <p>{describe(loadError)}</p>
+        {typeof loadError !== 'string' && loadError.detail && <pre>{loadError.detail}</pre>}
         <div className="vbar">{projectButtons}</div>
         {projectErrorLine}
       </div>

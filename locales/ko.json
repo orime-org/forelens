@@ -28,5 +28,14 @@
   "project.new": "새로 만들기",
   "project.open": "열기",
   "about.thirdParty": "타사 소프트웨어",
-  "project.failed": "프로젝트를 열 수 없습니다: {reason}"
+  "project.failed": "프로젝트를 열 수 없습니다: {reason}",
+  "project.problem.moved": "{path}이(가) 이동되었거나 삭제되었습니다.",
+  "project.problem.notEmpty": "{path}이(가) 비어 있지 않습니다. 빈 폴더를 선택하거나 만드세요.",
+  "project.problem.alreadyProject": "{path}에 이미 프로젝트가 있습니다. ‘열기’를 사용하세요.",
+  "project.problem.notProject": "{path}은(는) ForeLens 프로젝트가 아닙니다.",
+  "project.problem.unreadable": "{path}을(를) 읽을 수 없습니다.",
+  "timeline.reach": "{limb} → {target}",
+  "timeline.limb.hand_l": "왼손",
+  "timeline.limb.hand_r": "오른손",
+  "timeline.limb.head": "머리"
 }

@@ -28,5 +28,14 @@
   "project.new": "新規",
   "project.open": "開く",
   "about.thirdParty": "サードパーティ ソフトウェア",
-  "project.failed": "プロジェクトを開けません：{reason}"
+  "project.failed": "プロジェクトを開けません：{reason}",
+  "project.problem.moved": "{path} は移動または削除されています。",
+  "project.problem.notEmpty": "{path} は空ではありません。空のフォルダを選ぶか作成してください。",
+  "project.problem.alreadyProject": "{path} にはすでにプロジェクトがあります。「開く」を使ってください。",
+  "project.problem.notProject": "{path} は ForeLens のプロジェクトではありません。",
+  "project.problem.unreadable": "{path} を読み込めませんでした。",
+  "timeline.reach": "{limb} → {target}",
+  "timeline.limb.hand_l": "左手",
+  "timeline.limb.hand_r": "右手",
+  "timeline.limb.head": "頭"
 }

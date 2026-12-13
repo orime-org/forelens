@@ -28,5 +28,14 @@
   "project.new": "新建",
   "project.open": "打开",
   "about.thirdParty": "第三方软件",
-  "project.failed": "打不开这个项目：{reason}"
+  "project.failed": "打不开这个项目：{reason}",
+  "project.problem.moved": "{path} 已被移走或删除。",
+  "project.problem.notEmpty": "{path} 不是空文件夹，请选择或新建一个空文件夹。",
+  "project.problem.alreadyProject": "{path} 里已经有项目，请用「打开」。",
+  "project.problem.notProject": "{path} 不是 ForeLens 项目。",
+  "project.problem.unreadable": "{path} 读取失败。",
+  "timeline.reach": "{limb} → {target}",
+  "timeline.limb.hand_l": "左手",
+  "timeline.limb.hand_r": "右手",
+  "timeline.limb.head": "头"
 }

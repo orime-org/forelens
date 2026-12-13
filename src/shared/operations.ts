@@ -4,6 +4,8 @@ import { findAttachmentCycle } from './evaluate.js'
 const frame = z.number().int().nonnegative()
 const id = z.string().min(1)
 export const vec3 = z.tuple([z.number(), z.number(), z.number()])
+export const LimbSchema = z.enum(['hand_l', 'hand_r', 'head'])
+export type Limb = z.infer<typeof LimbSchema>
 const transform = z.object({ position: vec3, yawDeg: z.number() })
 
 const attachTarget = z.object({ entityId: id, point: id })
@@ -16,7 +18,7 @@ export const OperationSchema = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('reach'),
     entityId: id,
-    limb: z.enum(['hand_l', 'hand_r', 'head']),
+    limb: LimbSchema,
     target: z.union([z.object({ entityId: id, point: id.optional() }), z.object({ position: vec3 })]),
     startFrame: frame,
     frames: frame.positive(),
