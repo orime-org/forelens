@@ -13,25 +13,25 @@ import type { Translate } from './i18n.js'
 export type View = 'cut' | string
 
 interface Props {
-  sample: SceneBundle
+  bundle: SceneBundle
   frame: number
   view: View
   onSelect(view: View): void
   t: Translate
 }
 
-export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element {
+export function Stage({ bundle, frame, view, onSelect, t }: Props): JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<HTMLDivElement>(null)
   const thumbs = useRef<Record<string, HTMLButtonElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
   const [labels, setLabels] = useState<Label[]>([])
-  const aspect = sample.width / sample.height
-  const liveCamera = cameraAt(sample.cut, sample.scene.lengthFrames, frame)
+  const aspect = bundle.width / bundle.height
+  const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = view === 'cut' ? liveCamera : view
 
-  const world = useMemo(() => buildWorld(sample), [sample])
+  const world = useMemo(() => buildWorld(bundle), [bundle])
 
   const draw = useCallback(() => {
     const r = renderer.current
@@ -39,7 +39,7 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
     if (!r || !box) return
     performance.mark('forelens-draw')
     r.setSize(box.width, box.height, false)
-    applyFrame(world.graph, evaluateFrame(sample.scene, frame))
+    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
     r.setScissorTest(false)
     r.setClearColor(0x000000, 0)
     r.clear()
@@ -49,16 +49,16 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
       const b = el.getBoundingClientRect()
       paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, box.height, aspect)
     }
-    for (const c of sample.cameras) paint(thumbs.current[c.id], c.id)
+    for (const c of bundle.cameras) paint(thumbs.current[c.id], c.id)
     paint(viewer.current, viewerCamera)
     const v = viewer.current
     const camera = world.cameras[viewerCamera]
     if (v && camera) {
       const b = v.getBoundingClientRect()
       // Names are drawn over the canvas as page elements, so they never reach an exported video.
-      setLabels(viewerLabels(world.graph, sample.names, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     }
-  }, [world, sample, frame, aspect, viewerCamera])
+  }, [world, bundle, frame, aspect, viewerCamera])
 
   useEffect(() => {
     const r = createPreviewRenderer(canvas.current!)
@@ -77,13 +77,13 @@ export function Stage({ sample, frame, view, onSelect, t }: Props): JSX.Element 
   }, [])
   useEffect(() => draw(), [draw])
 
-  const focal = sample.cameras.find((c) => c.id === viewerCamera)?.focalLength
+  const focal = bundle.cameras.find((c) => c.id === viewerCamera)?.focalLength
   return (
     <div className="vbody" ref={host}>
       <canvas ref={canvas} className="stage-canvas" />
       {/* The pictures are painted at each frame's on-screen position, so a scroll repaints them. */}
       <div className="thumbs" onScroll={() => latestDraw.current()}>
-        {sample.cameras.map((c) => (
+        {bundle.cameras.map((c) => (
           <button
             key={c.id}
             ref={(el) => {

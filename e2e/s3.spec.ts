@@ -15,9 +15,12 @@ test('S3: after a scrub, each clip starts within one frame of its first frame', 
   const result = (await win.evaluate(
     (f) => (window as unknown as { forelensMeasure: { s3(f: number[]): Promise<unknown> } }).forelensMeasure.s3(f),
     fromFrames,
-  )) as { trials: { scheduleErrorMs: number }[] }
+  )) as { trials: { scheduleErrorMs: number; pictureErrorMs: number }[] }
   report('s3-live.json', result)
-  for (const trial of result.trials) expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
+  for (const trial of result.trials) {
+    expect(Math.abs(trial.scheduleErrorMs)).toBeLessThan(FRAME_MS)
+    expect(Math.abs(trial.pictureErrorMs)).toBeLessThan(FRAME_MS)
+  }
   await app.close()
 })
 

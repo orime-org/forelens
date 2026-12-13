@@ -11,7 +11,7 @@ import { createExportRenderer, createPreviewRenderer } from './engine/renderers.
 import { applyFrame } from './engine/scene-graph.js'
 import { renderExportFrame } from './engine/export-video.js'
 import { createIdPass } from './engine/id-buffer.js'
-import { loadSoundBuffers, startSounds } from './engine/sound.js'
+import { loadSoundBuffers, startPlayback } from './engine/sound.js'
 import { buildWorld } from './engine/world.js'
 
 export interface S1Result {
@@ -92,11 +92,15 @@ export interface S3Trial {
   pulseFrame: number
   // Audio-clock time the pulse passed through the graph minus the time it was scheduled for.
   scheduleErrorMs: number
+  // Audio-clock time the app's playback loop first shows the pulse frame minus the time the pulse reaches the
+  // speakers (passing the graph plus the browser's outputLatency).
+  pictureErrorMs: number
 }
 
-// Starts playback from each frame, waits for the next clip's pulse to pass through the audio graph, and compares
-// its audio-clock time with the time it was scheduled for. outputLatency, which the picture clock subtracts, is
-// reported by the browser.
+const nextFrame = (): Promise<number> => new Promise((resolve) => requestAnimationFrame(resolve))
+
+// Plays from each frame through the app's playback loop, waits for the next clip's pulse to pass through the audio
+// graph, and records when the loop first shows that clip's first frame.
 async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate: number; baseLatency: number; outputLatency: number; outputTimestamp: AudioTimestamp }> {
   const bundle = await bridge.getScene()
   const ctx = new AudioContext({ latencyHint: 'interactive' })
@@ -107,26 +111,33 @@ async function s3(fromFrames: number[]): Promise<{ trials: S3Trial[]; sampleRate
   mix.connect(ctx.destination)
   const tap = new AudioWorkletNode(ctx, 'pulse-tap')
   mix.connect(tap)
+  const ms = (sec: number): number => Math.round(sec * 1e6) / 1e3
   const trials: S3Trial[] = []
   for (const fromFrame of fromFrames) {
     const next = bundle.sounds.filter((s) => s.startFrame >= fromFrame).sort((a, b) => a.startFrame - b.startFrame)[0]
     if (!next) throw new Error(`no clip starts at or after frame ${fromFrame}`)
     // Trials start 0.2 s apart so the tap, which ignores pulses closer than 0.1 s, never drops the next one.
-    const startTime = ctx.currentTime + 0.2
-    const expected = startTime + (next.startFrame - fromFrame) / bundle.fps
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const from = ctx.currentTime
     const heard = new Promise<number>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`no pulse heard after frame ${fromFrame}`)), 5000)
       tap.port.onmessage = (e: MessageEvent<number>) => {
-        if (e.data >= startTime) {
+        if (e.data >= from) {
           clearTimeout(timer)
           resolve(e.data)
         }
       }
     })
-    const stop = startSounds(ctx, mix, bundle.sounds, buffers, bundle.fps, fromFrame, startTime)
+    let shownAt: number | null = null
+    const playback = startPlayback(ctx, mix, bundle, buffers, fromFrame, (p) => {
+      if (shownAt === null && p.frame >= next.startFrame) shownAt = ctx.currentTime
+    })
     const at = await heard
-    stop()
-    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: Math.round((at - expected) * 1e6) / 1e3 })
+    for (let i = 0; shownAt === null && i < 120; i++) await nextFrame()
+    playback.stop()
+    if (shownAt === null) throw new Error(`frame ${next.startFrame} was never shown after frame ${fromFrame}`)
+    const expected = playback.startTime + (next.startFrame - fromFrame) / bundle.fps
+    trials.push({ fromFrame, sound: next.id, pulseFrame: next.startFrame, scheduleErrorMs: ms(at - expected), pictureErrorMs: ms(shownAt - (at + (ctx.outputLatency || 0))) })
   }
   const result = { trials, sampleRate: ctx.sampleRate, baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency, outputTimestamp: ctx.getOutputTimestamp() }
   await ctx.close()

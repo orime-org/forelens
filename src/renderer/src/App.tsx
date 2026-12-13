@@ -3,18 +3,15 @@ import type { SceneBundle } from '../../shared/scene-file.js'
 import { bridge, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { exportVideo } from './engine/export-video.js'
-import { audioClockFrame, durationsOf, loadSoundBuffers, startSounds, type SoundBuffers } from './engine/sound.js'
+import { durationsOf, loadSoundBuffers, startPlayback, type SoundBuffers } from './engine/sound.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectProblem } from '../../shared/project-problem.js'
 import { Settings } from './Settings.js'
 import { Stage, type View } from './Stage.js'
 import { Timeline } from './Timeline.js'
 
-// Scheduling margin between pressing play and the first sound, so every clip is queued before it is due.
-const START_LEAD_SEC = 0.05
-
 export function App(): JSX.Element {
-  const [sample, setSample] = useState<SceneBundle | null>(null)
+  const [bundle, setBundle] = useState<SceneBundle | null>(null)
   // Why the project did not open: a known problem, or an unexpected error's message.
   const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -37,11 +34,11 @@ export function App(): JSX.Element {
       .getProblem()
       .then(async (problem) => {
         if (problem) return setLoadError(problem)
-        const bundle = await bridge.getScene()
+        const loaded = await bridge.getScene()
         const ctx = new AudioContext({ latencyHint: 'interactive' })
-        const buffers = await loadSoundBuffers(ctx, bundle.sounds, bridge.getAudio)
+        const buffers = await loadSoundBuffers(ctx, loaded.sounds, bridge.getAudio)
         setAudio({ ctx, buffers })
-        setSample(bundle)
+        setBundle(loaded)
       })
       .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)))
   }, [])
@@ -54,22 +51,15 @@ export function App(): JSX.Element {
   }, [locale])
 
   useEffect(() => {
-    if (playFrom === null || !sample || !audio) return
+    if (playFrom === null || !bundle || !audio) return
     const { ctx, buffers } = audio
     void ctx.resume()
-    const startTime = ctx.currentTime + START_LEAD_SEC
-    const stopSounds = startSounds(ctx, ctx.destination, sample.sounds, buffers, sample.fps, playFrom, startTime)
-    let id = requestAnimationFrame(function tick() {
-      const p = audioClockFrame(ctx, startTime, playFrom, sample.fps, sample.scene.lengthFrames)
+    const playback = startPlayback(ctx, ctx.destination, bundle, buffers, playFrom, (p) => {
       setFrame(p.frame)
       if (p.ended) setPlayFrom(null)
-      else id = requestAnimationFrame(tick)
     })
-    return () => {
-      cancelAnimationFrame(id)
-      stopSounds()
-    }
-  }, [playFrom, sample, audio])
+    return () => playback.stop()
+  }, [playFrom, bundle, audio])
 
   function switchProject(open: () => Promise<ProjectProblem | null>): void {
     setProjectError(null)
@@ -77,12 +67,12 @@ export function App(): JSX.Element {
   }
 
   async function runExport(target: ExportTarget): Promise<void> {
-    if (!sample) return
+    if (!bundle) return
     setExportOpen(false)
     setExportResult(null)
     setExporting(0)
     try {
-      const bytes = await exportVideo(sample, target, audio!.buffers, setExporting)
+      const bytes = await exportVideo(bundle, target, audio!.buffers, setExporting)
       setExportResult({ file: await bridge.saveExport(target, bytes) })
     } catch (error) {
       setExportResult({ error: error instanceof Error ? error.message : String(error) })
@@ -121,7 +111,7 @@ export function App(): JSX.Element {
       </div>
     )
   }
-  if (!settings || !sample || !audio) return <div className="app" />
+  if (!settings || !bundle || !audio) return <div className="app" />
   return (
     <div className="app">
       <div className="vwrap">
@@ -129,7 +119,7 @@ export function App(): JSX.Element {
           <button className={view === 'cut' ? 'on' : ''} onClick={() => setView('cut')}>
             {t('viewer.cut')}
           </button>
-          {sample.cameras.map((c) => (
+          {bundle.cameras.map((c) => (
             <button key={c.id} className={view === c.id ? 'on' : ''} onClick={() => setView(c.id)}>
               {c.id}
             </button>
@@ -148,7 +138,7 @@ export function App(): JSX.Element {
             <button data-testid="export-cut" onClick={() => void runExport({ kind: 'cut' })}>
               {t('export.whiteModel')}
             </button>
-            {sample.cameras.map((c) => (
+            {bundle.cameras.map((c) => (
               <button key={c.id} data-testid={`export-${c.id}`} onClick={() => void runExport({ kind: 'camera', cameraId: c.id })}>
                 {t('export.eachCamera')} · {c.id}
               </button>
@@ -162,10 +152,10 @@ export function App(): JSX.Element {
         )}
         {projectErrorLine}
         {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}
-        <Stage sample={sample} frame={frame} view={view} onSelect={setView} t={t} />
+        <Stage bundle={bundle} frame={frame} view={view} onSelect={setView} t={t} />
       </div>
       <Timeline
-        sample={sample}
+        bundle={bundle}
         soundDurations={durationsOf(audio.buffers)}
         frame={frame}
         playing={playing}
@@ -173,7 +163,7 @@ export function App(): JSX.Element {
           setPlayFrom(null)
           setFrame(f)
         }}
-        onTogglePlay={() => setPlayFrom(playing ? null : frame >= sample.scene.lengthFrames - 1 ? 0 : frame)}
+        onTogglePlay={() => setPlayFrom(playing ? null : frame >= bundle.scene.lengthFrames - 1 ? 0 : frame)}
         t={t}
         formatSeconds={(s) => seconds.format(s)}
       />

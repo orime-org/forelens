@@ -5,7 +5,7 @@ import type { SceneBundle } from '../../shared/scene-file.js'
 import type { Translate } from './i18n.js'
 
 interface Props {
-  sample: SceneBundle
+  bundle: SceneBundle
   soundDurations: Record<string, number>
   frame: number
   playing: boolean
@@ -17,18 +17,18 @@ interface Props {
 
 const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', 'prop-state': 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music' } as const
 
-export function Timeline({ sample, soundDurations, frame, playing, onFrame, onTogglePlay, t, formatSeconds }: Props): JSX.Element {
+export function Timeline({ bundle, soundDurations, frame, playing, onFrame, onTogglePlay, t, formatSeconds }: Props): JSX.Element {
   const lanes = useRef<HTMLDivElement>(null)
-  const length = sample.scene.lengthFrames
+  const length = bundle.scene.lengthFrames
   const pct = (f: number): string => `${(f / length) * 100}%`
   const seek = (e: PointerEvent<HTMLDivElement>): void => {
     const box = lanes.current!.getBoundingClientRect()
     onFrame(frameAtPointer(e.clientX - box.left, box.width, length))
   }
-  const seconds = Math.floor(length / sample.fps)
+  const seconds = Math.floor(length / bundle.fps)
   const rows = [
-    ...timelineRows(sample.scene, sample.cut).map((r) => ({ key: r.entityId ?? 'cut', name: r.kind === 'cut' ? t('timeline.cut') : sample.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
-    ...soundRows(sample.sounds, soundDurations, sample.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
+    ...timelineRows(bundle.scene, bundle.cut).map((r) => ({ key: r.entityId ?? 'cut', name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
+    ...soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
   ]
   return (
     <div className="timeline">
@@ -37,7 +37,7 @@ export function Timeline({ sample, soundDurations, frame, playing, onFrame, onTo
           {playing ? `❚❚ ${t('timeline.pause')}` : `▶ ${t('timeline.play')}`}
         </button>
         <span className="timecode" data-testid="time">
-          {t('timeline.time', { current: formatSeconds(frame / sample.fps), total: formatSeconds(length / sample.fps) })}
+          {t('timeline.time', { current: formatSeconds(frame / bundle.fps), total: formatSeconds(length / bundle.fps) })}
         </span>
         <span className="hint">{t('timeline.frame', { frame })}</span>
       </div>
@@ -62,7 +62,7 @@ export function Timeline({ sample, soundDurations, frame, playing, onFrame, onTo
         >
           <div className="row ruler">
             {Array.from({ length: seconds + 1 }, (_, s) => (
-              <span key={s} style={{ left: pct(s * sample.fps) }}>
+              <span key={s} style={{ left: pct(s * bundle.fps) }}>
                 {s}
               </span>
             ))}

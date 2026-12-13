@@ -1,3 +1,4 @@
+import type { SceneBundle } from '../../../shared/scene-file.js'
 import { scheduleSounds, type Sound } from '../../../shared/sound.js'
 
 export type SoundBuffers = Record<string, AudioBuffer>
@@ -39,6 +40,41 @@ export function audioClockFrame(ctx: AudioContext, startTime: number, fromFrame:
   const heard = Math.max(startTime, ctx.currentTime - (ctx.outputLatency || 0))
   const frame = fromFrame + Math.floor((heard - startTime) * fps)
   return frame >= lengthFrames ? { frame: lengthFrames - 1, ended: true } : { frame, ended: false }
+}
+
+// Sounds start a little after the press, so the first scheduled sample is never already in the past.
+const START_LEAD_SEC = 0.05
+
+export interface Playback {
+  // Audio-clock time at which `fromFrame` sounds.
+  startTime: number
+  stop(): void
+}
+
+// Plays from `fromFrame`: every clip goes to `destination`, and on each displayed frame `onFrame` gets the frame the
+// audio clock says is being heard. The app and the S3 measurement both play through here.
+export function startPlayback(
+  ctx: AudioContext,
+  destination: AudioNode,
+  bundle: Pick<SceneBundle, 'sounds' | 'fps' | 'scene'>,
+  buffers: SoundBuffers,
+  fromFrame: number,
+  onFrame: (p: { frame: number; ended: boolean }) => void,
+): Playback {
+  const startTime = ctx.currentTime + START_LEAD_SEC
+  const stopSounds = startSounds(ctx, destination, bundle.sounds, buffers, bundle.fps, fromFrame, startTime)
+  let id = requestAnimationFrame(function tick() {
+    const p = audioClockFrame(ctx, startTime, fromFrame, bundle.fps, bundle.scene.lengthFrames)
+    onFrame(p)
+    if (!p.ended) id = requestAnimationFrame(tick)
+  })
+  return {
+    startTime,
+    stop() {
+      cancelAnimationFrame(id)
+      stopSounds()
+    },
+  }
 }
 
 // All three tracks mixed into one stereo buffer as long as the scene, for export.

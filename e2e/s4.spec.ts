@@ -22,18 +22,20 @@ test('S4: exports the cut and one file per camera and records how long each take
   const exports: { target: string; exportSeconds: number; video: ReturnType<typeof probe> }[] = []
   for (const target of ['cut', ...readingSample().cameras.map((c) => c.id)]) {
     await win.getByTestId('export').click()
-    // Timed inside the page, from the click to the moment the saved file is shown.
+    // Timed inside the page, from the click to the moment the export's result is shown, saved or failed.
     const timing = win.evaluate(
       (id) =>
-        new Promise<number>((done) => {
-          const before = document.querySelector('[data-testid="export-result"]')?.getAttribute('title')
+        new Promise<{ ms: number; text: string }>((done) => {
+          // The result line is removed when an export starts and comes back when it ends.
+          let cleared = false
           let started = 0
           document.querySelector(`[data-testid="export-${id}"]`)!.addEventListener('click', () => (started = performance.now()), { capture: true, once: true })
           const observer = new MutationObserver(() => {
             const el = document.querySelector('[data-testid="export-result"]')
-            if (started && el?.textContent?.includes('Saved') && el.getAttribute('title') !== before) {
+            if (!el) cleared = true
+            else if (started && cleared) {
               observer.disconnect()
-              done(performance.now() - started)
+              done({ ms: performance.now() - started, text: el.textContent ?? '' })
             }
           })
           observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
@@ -42,7 +44,9 @@ test('S4: exports the cut and one file per camera and records how long each take
     )
     await win.getByTestId(`export-${target}`).click()
     const result = win.getByTestId('export-result')
-    const took = (await timing) / 1000
+    const outcome = await timing
+    expect(outcome.text, target).toContain('Saved')
+    const took = outcome.ms / 1000
     const file = (await result.getAttribute('title'))!
     const video = probe(file)
     expect(video, target).toMatchObject({ width: 1920, height: 1080, frameRate: '24/1', frames: 240 })
