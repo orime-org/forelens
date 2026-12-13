@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { describe, expect, it } from 'vitest'
+import { EXPORT_PROBLEM_CODES } from '../../../shared/export-plan.js'
+import { PROJECT_PROBLEM_CODES } from '../../../shared/project-problem.js'
 import { LOCALES } from '../i18n.js'
 
 const dir = join(import.meta.dirname, '../../../../locales')
@@ -26,4 +28,11 @@ describe('locale catalogs', () => {
   it.each(['en', 'zh-CN', 'zh-TW', 'ja', 'ko'])('every %s message is valid ICU', (code) => {
     for (const [key, message] of Object.entries(load(code))) expect(() => new IntlMessageFormat(message, code), key).not.toThrow()
   })
+
+  it('has an English sentence for every project and export problem the window can show', () => {
+    const en = load('en')
+    for (const code of PROJECT_PROBLEM_CODES) expect(en, code).toHaveProperty([`project.problem.${code}`])
+    for (const code of EXPORT_PROBLEM_CODES) expect(en, code).toHaveProperty([`export.problem.${code}`])
+  })
 })
+

@@ -7,6 +7,10 @@ import type { SceneBundle } from './scene-file.js'
 export const ExportTargetSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('cut') }), z.object({ kind: z.literal('camera'), cameraId: z.string().min(1) })])
 export type ExportTarget = z.infer<typeof ExportTargetSchema>
 
+// Every known reason this computer cannot export; each has a sentence `export.problem.<code>` in every locale.
+export const EXPORT_PROBLEM_CODES = ['noVideoEncoder', 'noAudioEncoder'] as const
+export type ExportProblemCode = (typeof EXPORT_PROBLEM_CODES)[number]
+
 // The camera used for each frame of an export.
 export function exportPlan(bundle: SceneBundle, target: ExportTarget): string[] {
   const length = bundle.scene.lengthFrames

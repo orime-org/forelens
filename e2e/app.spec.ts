@@ -71,15 +71,16 @@ test('the theme setting switches the interface colours and leaves the viewport b
     await expect(win.getByTestId('settings-panel')).toBeHidden()
     return insideViewer()
   }
-  const dark = await pick('dark', 'rgb(17, 19, 23)')
-  const light = await pick('light', 'rgb(244, 245, 247)')
-  expect(light.equals(dark)).toBe(true)
-  // Following the system shows whichever appearance the operating system reports.
-  await win.getByTestId('settings').click()
-  await win.getByTestId('theme-select').selectOption('system')
-  await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system')
+  // The window starts on 'system'; the explicit theme picked last is the opposite of the system's, so returning to
+  // 'system' has to change the colours.
   const systemDark = await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
-  await expect.poll(background).toBe(systemDark ? 'rgb(17, 19, 23)' : 'rgb(244, 245, 247)')
+  const DARK = 'rgb(17, 19, 23)'
+  const LIGHT = 'rgb(244, 245, 247)'
+  const [first, second] = systemDark ? [['dark', DARK], ['light', LIGHT]] : [['light', LIGHT], ['dark', DARK]]
+  const a = await pick(first![0]!, first![1]!)
+  const b = await pick(second![0]!, second![1]!)
+  expect(a.equals(b)).toBe(true)
+  await pick('system', systemDark ? DARK : LIGHT)
   await app.close()
 })
 
@@ -155,7 +156,7 @@ test('the white-model video cuts where the final edit version cuts', async () =>
   const ranked = [...scores].sort((a, b) => b.score - a.score)
   const cuts = ranked.slice(0, expected.length).map((s) => s.frame).sort((a, b) => a - b)
   expect(scores.length).toBeGreaterThan(200)
-  cuts.forEach((c, i) => expect(Math.abs(c - expected[i]!), `cut ${i}`).toBeLessThanOrEqual(1))
+  expect(cuts).toEqual(expected)
   // No other frame looks like a cut: the next strongest change stays far below the weakest real cut.
   expect(ranked[expected.length]!.score).toBeLessThan(ranked[expected.length - 1]!.score / 4)
   await app.close()
