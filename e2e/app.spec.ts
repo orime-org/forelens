@@ -162,14 +162,27 @@ test('the white-model video cuts where the final edit version cuts', async () =>
 })
 
 
+test('hovering a thumbnail keeps its picture visible and Play keeps its fill', async () => {
+  const { app, win } = await launch()
+  const background = (testId: string): Promise<string> => win.getByTestId(testId).evaluate((el) => getComputedStyle(el).backgroundColor)
+  // The thumbnail is a transparent button over the shared stage canvas, so any fill hides the picture.
+  await win.getByTestId('thumb-cam-c').hover()
+  await expect.poll(() => background('thumb-cam-c')).toBe('rgba(0, 0, 0, 0)')
+  const play = win.getByTestId('play')
+  await win.mouse.move(700, 300)
+  const resting = await background('play')
+  await play.hover()
+  await win.waitForTimeout(300)
+  expect(await background('play')).toBe(resting)
+  await app.close()
+})
+
 test('scrolling the camera list keeps every picture inside its frame', async () => {
   const { app, win } = await launch()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1024, 700))
   const list = win.locator('.thumbs')
   await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(80)
   const thumb = win.getByTestId('thumb-cam-c')
-  // The pointer stays off the list, so no frame shows its hover background.
-  await win.mouse.move(700, 300)
   await win.waitForTimeout(500)
   const before = (await thumb.screenshot()).toString('base64')
   await list.evaluate((el) => {
