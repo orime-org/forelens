@@ -35,13 +35,6 @@ export function wallSpan({ min, max }: Extent, wall: Wall): [number, number] {
   return [min[along], max[along]]
 }
 
-// Strictly beyond a wall, on the outside of the room; a point on the wall line is not beyond it.
-function beyond(room: Extent, wall: Wall, p: Vec3): boolean {
-  const { axis, side } = WALLS[wall]
-  const at = wallAt(room, wall)
-  return side === 'min' ? p[axis] < at : p[axis] > at
-}
-
 // The white-model room: its extent, and the openings in its walls. Each opening lies on its wall, no taller than the
 // room, and openings on one wall do not overlap, so the walls drawn around them stay inside the room.
 export const RoomSchema = z
@@ -79,32 +72,4 @@ export function scenePositions(scene: Pick<SceneData, 'startState' | 'tracks'>):
   const points = Object.entries(scene.startState.transforms).map(([entityId, t]) => ({ entityId, position: t.position }))
   for (const track of Object.values(scene.tracks)) for (const o of track) if (o.op === 'move') points.push(...o.keys.map((k) => ({ entityId: o.entityId, position: k.position })))
   return points
-}
-
-// A straight walk from a to b passes each wall only through an opening in it. A walk crosses a wall when exactly one
-// end is beyond it; an end on the wall line is where the walk meets the wall.
-export function crossesThroughOpenings(room: RoomBounds, a: Vec3, b: Vec3): boolean {
-  return (Object.keys(WALLS) as Wall[]).every((wall) => {
-    if (beyond(room, wall, a) === beyond(room, wall, b)) return true
-    const { axis, along } = WALLS[wall]
-    const at = wallAt(room, wall)
-    const t = (a[axis] - at) / (a[axis] - b[axis])
-    const where = a[along] + t * (b[along] - a[along])
-    const height = a[1] + t * (b[1] - a[1])
-    const [from, to] = wallSpan(room, wall)
-    // Past the wall's end the walk goes round the corner and meets the next wall instead.
-    if (where < from || where > to) return true
-    return room.openings.some((o) => o.wall === wall && where >= o.from && where <= o.to && height <= room.min[1] + o.height)
-  })
-}
-
-// Inside the room, or outside it in front of a doorway (someone waiting to come in).
-export function isInRoom(room: RoomBounds, p: Vec3): boolean {
-  if (p[1] < room.min[1] || p[1] > room.max[1]) return false
-  const outside = (Object.keys(WALLS) as Wall[]).filter((wall) => beyond(room, wall, p))
-  if (outside.length === 0) return true
-  if (outside.length > 1) return false
-  const wall = outside[0]!
-  const where = p[WALLS[wall].along]
-  return room.openings.some((o) => o.wall === wall && where >= o.from && where <= o.to && p[1] <= room.min[1] + o.height)
 }

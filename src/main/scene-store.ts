@@ -95,7 +95,7 @@ export function openSceneProject(root: string): SceneProject {
     applyOperation(sceneId, taskId, op) {
       const file = readScene(sceneId)
       const entityId = op.entityId
-      // The reader's rules decide the change, the file's format first and then the played scene: a file they would
+      // The reader's rules decide the change, the file's format first and then the operation rules: a file they would
       // refuse is never written.
       const checked = SceneFileSchema.safeParse({ ...file, tracks: { ...file.tracks, [entityId]: [...(file.tracks[entityId] ?? []), op] } })
       if (!checked.success) throw new Error(`scenes/${sceneId}/scene.json would be invalid:\n${z.prettifyError(checked.error)}`)
