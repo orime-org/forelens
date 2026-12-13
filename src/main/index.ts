@@ -1,12 +1,12 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import { readingSample } from '../shared/samples/reading.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
-import { NewerProjectError } from './project-store.js'
+import { NewerProjectError, writeFileAtomic } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
 import { loadSettings, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
@@ -45,16 +45,23 @@ const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 function openAt(root: string, seed: boolean): OpenProject {
   const exists = existsSync(join(root, 'project.json'))
   if (!exists && !seed) return { root, project: null, problem: { code: 'moved', path: root } }
+  const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+  if (!exists) {
+    try {
+      seedProject(root, readingSample())
+    } catch (error) {
+      return { root, project: null, problem: { code: 'notCreated', path: root, detail: reason(error) } }
+    }
+  }
   let project: SceneProject | null = null
   try {
-    if (!exists) seedProject(root, readingSample())
     project = openSceneProject(root)
     project.bundle(SCENE_ID)
     return { root, project, problem: null }
   } catch (error) {
     project?.close()
     if (error instanceof NewerProjectError) return { root, project: null, problem: { code: 'newerVersion', path: root } }
-    return { root, project: null, problem: { code: 'unreadable', path: root, detail: error instanceof Error ? error.message : String(error) } }
+    return { root, project: null, problem: { code: 'unreadable', path: root, detail: reason(error) } }
   }
 }
 
@@ -117,7 +124,7 @@ void app.whenReady().then(() => {
     const exportsDir = join(current.root, 'exports')
     mkdirSync(exportsDir, { recursive: true })
     const file = join(exportsDir, exportFileName(SCENE_ID, ExportTargetSchema.parse(rawTarget), new Date()))
-    writeFileSync(file, bytes)
+    writeFileAtomic(file, bytes)
     return file
   })
   createWindow()

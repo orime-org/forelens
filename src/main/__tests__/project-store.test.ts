@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { createProject, NewerProjectError, openProject, SCHEMA_VERSION } from '../project-store.js'
+import { createProject, migrate, NewerProjectError, openDatabase, openProject, SCHEMA_VERSION, writeFileAtomic } from '../project-store.js'
 
 function freshDir(): string {
   return mkdtempSync(join(tmpdir(), 'forelens-store-'))
@@ -69,4 +69,75 @@ describe('project store', () => {
     expect(() => openProject(root)).toThrow(/forelens\.db is missing/)
     expect(existsSync(join(root, 'forelens.db'))).toBe(false)
   })
+
+  it('asks for a newer ForeLens even when the newer version changed project.json', () => {
+    const root = join(freshDir(), 'reading')
+    createProject(root, { title: 'Reading the letter', fps: 24, width: 1920, height: 1080 }).close()
+    const db = new DatabaseSync(join(root, 'forelens.db'))
+    db.prepare('update meta set value = ? where key = ?').run(String(SCHEMA_VERSION + 1), 'schema_version')
+    db.close()
+    const file = join(root, 'project.json')
+    const project = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    delete project.fps
+    writeFileSync(file, JSON.stringify({ ...project, frameRate: { num: 24000, den: 1001 } }))
+    expect(() => openProject(root)).toThrow(NewerProjectError)
+  })
+
+  it('closes the database when setting it up fails', () => {
+    const file = join(freshDir(), 'x.db')
+    let opened: DatabaseSync | null = null
+    expect(() =>
+      openDatabase(file, (db) => {
+        opened = db
+        throw new Error('setup failed')
+      }),
+    ).toThrow('setup failed')
+    expect(opened!.isOpen).toBe(false)
+  })
+
+  it('leaves no temporary file behind when a write cannot be completed', () => {
+    const dir = freshDir()
+    const target = join(dir, 'taken')
+    mkdirSync(target)
+    writeFileSync(join(target, 'inside'), 'x')
+    expect(() => writeFileAtomic(target, new Uint8Array([1, 2, 3]))).toThrow()
+    expect(readdirSync(dir)).toEqual(['taken'])
+  })
+
+  it('runs migrations in order and keeps the version of the last one that finished', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('create table meta (key text primary key, value text not null)')
+    db.prepare('insert into meta (key, value) values (?, ?)').run('schema_version', '0')
+    const ran: number[] = []
+    const version = (): string => (db.prepare('select value from meta where key = ?').get('schema_version') as { value: string }).value
+    migrate(db, [() => ran.push(0), () => ran.push(1)])
+    expect(ran).toEqual([0, 1])
+    expect(version()).toBe('2')
+    const failing = [
+      () => ran.push(0),
+      () => ran.push(1),
+      (d: DatabaseSync) => d.exec('create table half (x)'),
+      () => {
+        throw new Error('migration 3 failed')
+      },
+    ]
+    db.exec("update meta set value = '2' where key = 'schema_version'")
+    expect(() => migrate(db, failing)).toThrow('migration 3 failed')
+    expect(version()).toBe('3')
+  })
+
+  it('upgrades a database written at an older version when it opens', () => {
+    const root = join(freshDir(), 'reading')
+    createProject(root, { title: 'Reading the letter', fps: 24, width: 1920, height: 1080 }).close()
+    const db = new DatabaseSync(join(root, 'forelens.db'))
+    db.exec('drop table task_changes; drop table tasks; drop table assets')
+    db.prepare('update meta set value = ? where key = ?').run('0', 'schema_version')
+    db.close()
+    openProject(root).close()
+    const again = new DatabaseSync(join(root, 'forelens.db'))
+    const tables = again.prepare("select name from sqlite_master where type = 'table' order by name").all() as { name: string }[]
+    expect(tables.map((t) => t.name)).toEqual(['assets', 'meta', 'task_changes', 'tasks'])
+    again.close()
+  })
 })
+

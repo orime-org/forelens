@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -29,41 +29,52 @@ export function createProject(root: string, init: Omit<Project, 'id'>): ProjectS
   mkdirSync(root, { recursive: true })
   const project = ProjectSchema.parse({ id: randomUUID(), ...init })
   writeJsonAtomic(join(root, 'project.json'), project)
-  const db = new DatabaseSync(join(root, 'forelens.db'))
-  db.exec('create table meta (key text primary key, value text not null)')
-  db.prepare('insert into meta (key, value) values (?, ?)').run('schema_version', '0')
-  migrate(db)
+  const db = openDatabase(join(root, 'forelens.db'), (d) => {
+    d.exec('create table meta (key text primary key, value text not null)')
+    d.prepare('insert into meta (key, value) values (?, ?)').run('schema_version', '0')
+    migrate(d)
+  })
   return storeFor(root, project, db)
 }
 
-export function openProject(root: string): ProjectStore {
-  const project = ProjectSchema.parse(JSON.parse(readFileSync(join(root, 'project.json'), 'utf8')))
-  // Opening a missing database would create an empty one in the user's folder.
-  const dbFile = join(root, 'forelens.db')
-  if (!existsSync(dbFile)) throw new Error(`${dbFile} is missing`)
-  const db = new DatabaseSync(dbFile)
+// Opens a database and runs `setup` on it; the database is closed again when setup fails.
+export function openDatabase(file: string, setup: (db: DatabaseSync) => void): DatabaseSync {
+  const db = new DatabaseSync(file)
   try {
-    migrate(db)
+    setup(db)
   } catch (error) {
     db.close()
     throw error
   }
-  return storeFor(root, project, db)
+  return db
+}
+
+export function openProject(root: string): ProjectStore {
+  // Opening a missing database would create an empty one in the user's folder.
+  const dbFile = join(root, 'forelens.db')
+  if (!existsSync(dbFile)) throw new Error(`${dbFile} is missing`)
+  // The schema version is checked first: a newer ForeLens may also have changed project.json.
+  let project: Project | null = null
+  const db = openDatabase(dbFile, (d) => {
+    migrate(d)
+    project = ProjectSchema.parse(JSON.parse(readFileSync(join(root, 'project.json'), 'utf8')))
+  })
+  return storeFor(root, project!, db)
 }
 
 // A project saved by a newer ForeLens; the window asks the user to update.
 export class NewerProjectError extends Error {}
 
-function migrate(db: DatabaseSync): void {
+export function migrate(db: DatabaseSync, migrations: readonly ((db: DatabaseSync) => void)[] = MIGRATIONS): void {
   const row = db.prepare('select value from meta where key = ?').get('schema_version') as { value: string } | undefined
   const current = Number(row?.value ?? 0)
-  if (current > SCHEMA_VERSION) {
-    throw new NewerProjectError(`schema ${current} is newer than ${SCHEMA_VERSION}`)
+  if (current > migrations.length) {
+    throw new NewerProjectError(`schema ${current} is newer than ${migrations.length}`)
   }
-  for (let v = current; v < SCHEMA_VERSION; v++) {
+  for (let v = current; v < migrations.length; v++) {
     db.exec('begin')
     try {
-      MIGRATIONS[v]!(db)
+      migrations[v]!(db)
       db.prepare('update meta set value = ? where key = ?').run(String(v + 1), 'schema_version')
       db.exec('commit')
     } catch (error) {
@@ -90,8 +101,19 @@ function storeFor(root: string, initial: Project, db: DatabaseSync): ProjectStor
   }
 }
 
-export function writeJsonAtomic(file: string, value: unknown): void {
+// Writes through a temporary file, so the file is either the old one or the whole new one; a failed write removes
+// the temporary file.
+export function writeFileAtomic(file: string, data: string | Uint8Array): void {
   const tmp = `${file}.${process.pid}.tmp`
-  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`)
-  renameSync(tmp, file)
+  try {
+    writeFileSync(tmp, data)
+    renameSync(tmp, file)
+  } catch (error) {
+    rmSync(tmp, { force: true })
+    throw error
+  }
+}
+
+export function writeJsonAtomic(file: string, value: unknown): void {
+  writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`)
 }

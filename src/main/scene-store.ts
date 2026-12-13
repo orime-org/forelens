@@ -62,8 +62,13 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
   } catch (error) {
     // The database is closed before its file is removed.
     store?.close()
-    if (!rootExisted) rmSync(root, { recursive: true, force: true })
-    else for (const name of readdirSync(root)) if (!existing.has(name)) rmSync(join(root, name), { recursive: true, force: true })
+    try {
+      if (!rootExisted) rmSync(root, { recursive: true, force: true })
+      else for (const name of readdirSync(root)) if (!existing.has(name)) rmSync(join(root, name), { recursive: true, force: true })
+    } catch (cleanupError) {
+      // The write failure stays the reason given; the leftover is named so the user can remove it.
+      throw new Error(`${String(error)}; the partly written project in ${root} could not be removed: ${String(cleanupError)}`)
+    }
     throw error
   }
 }

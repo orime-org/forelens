@@ -40,5 +40,6 @@
   "timeline.limb.head": "頭",
   "project.problem.newerVersion": "{path} 是用更新版本的 ForeLens 儲存的，請更新 ForeLens 後再開啟。",
   "export.problem.noVideoEncoder": "這台電腦不能編碼 H.264 影片",
-  "export.problem.noAudioEncoder": "這台電腦不能編碼 AAC 或 Opus 音訊"
+  "export.problem.noAudioEncoder": "這台電腦不能編碼 AAC 或 Opus 音訊",
+  "project.problem.notCreated": "無法在 {path} 新增專案。"
 }

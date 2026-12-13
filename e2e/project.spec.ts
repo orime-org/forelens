@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -179,3 +179,16 @@ test('when the switch cannot be remembered, the window keeps the open project an
   await app.close()
 })
 
+
+test('New on a folder that cannot be written says the project could not be created', async () => {
+  const { app, win } = await launch()
+  const folder = mkdtempSync(join(tmpdir(), 'forelens-locked-'))
+  chmodSync(folder, 0o555)
+  await pickFolder(app, folder)
+  await win.getByTestId('project-new').click()
+  await expect(win.getByTestId('project-error')).toContainText(`A new project could not be created in ${folder}.`)
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  chmodSync(folder, 0o755)
+  expect(readdirSync(folder)).toEqual([])
+  await app.close()
+})

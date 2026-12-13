@@ -40,5 +40,6 @@
   "timeline.limb.head": "頭",
   "project.problem.newerVersion": "{path} は新しいバージョンの ForeLens で保存されています。ForeLens を更新してから開いてください。",
   "export.problem.noVideoEncoder": "このコンピューターでは H.264 動画をエンコードできません",
-  "export.problem.noAudioEncoder": "このコンピューターでは AAC または Opus 音声をエンコードできません"
+  "export.problem.noAudioEncoder": "このコンピューターでは AAC または Opus 音声をエンコードできません",
+  "project.problem.notCreated": "{path} に新しいプロジェクトを作成できませんでした。"
 }
