@@ -2,7 +2,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { readingSample } from '../src/shared/samples/reading.js'
-import { launch } from './launch.js'
+import { launch, seededProject } from './launch.js'
 import { expect, test } from '@playwright/test'
 
 
@@ -58,15 +58,30 @@ test('the chosen language applies at once and survives a restart', async () => {
 test('the theme setting switches the interface colours and leaves the viewport black', async () => {
   const { app, win } = await launch()
   const background = (): Promise<string> => win.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  // The picture once the theme change has settled: two screenshots in a row agree.
   const insideViewer = async (): Promise<Buffer> => {
-    const b = (await win.getByTestId('viewer').boundingBox())!
-    return win.screenshot({ clip: { x: b.x + 4, y: b.y + 30, width: b.width - 8, height: b.height - 34 } })
+    const shot = async (): Promise<Buffer> => {
+      const b = (await win.getByTestId('viewer').boundingBox())!
+      // The picture-in-picture plays the finished video, whose decoded frames are not the 3D picture under test; its
+      // frame and everything around it are.
+      return win.screenshot({ clip: { x: b.x + 4, y: b.y + 30, width: b.width - 8, height: b.height - 34 }, mask: [win.getByTestId('pip').locator('video')] })
+    }
+    let last = await shot()
+    await expect
+      .poll(async () => {
+        const next = await shot()
+        const same = next.equals(last)
+        last = next
+        return same
+      })
+      .toBe(true)
+    return last
   }
   const pick = async (theme: string, bg: string): Promise<Buffer> => {
     await win.getByTestId('settings').click()
     await win.getByTestId('theme-select').selectOption(theme)
     await expect.poll(background).toBe(bg)
-    await win.getByTestId('settings').click()
+    await win.keyboard.press('Escape')
     await expect(win.getByTestId('settings-panel')).toBeHidden()
     return insideViewer()
   }
@@ -83,24 +98,26 @@ test('the theme setting switches the interface colours and leaves the viewport b
   await app.close()
 })
 
-const sceneFile = (userData: string): string => join(userData, 'projects', 'reading', 'scenes', 'reading', 'scene.json')
+const sceneFile = (root: string): string => join(root, 'scenes', 'reading', 'scene.json')
 
 test('the scene is read from the project folder on every launch', async () => {
-  const first = await launch()
+  const root = seededProject()
+  const first = await launch({ project: root })
   await first.app.close()
-  const file = sceneFile(first.userData)
+  const file = sceneFile(root)
   const scene = JSON.parse(readFileSync(file, 'utf8')) as { editVersions: { shots: { cameraId: string }[] }[] }
   scene.editVersions[0]!.shots[0]!.cameraId = 'cam-b'
   writeFileSync(file, JSON.stringify(scene))
-  const second = await launch({ userData: first.userData })
+  const second = await launch({ userData: first.userData, project: root })
   await expect(second.win.getByTestId('thumb-cam-b')).toHaveClass(/live/)
   await second.app.close()
 })
 
 test('a damaged scene file shows what is wrong', async () => {
-  const first = await launch()
+  const root = seededProject()
+  const first = await launch({ project: root })
   await first.app.close()
-  const file = sceneFile(first.userData)
+  const file = sceneFile(root)
   const scene = JSON.parse(readFileSync(file, 'utf8')) as { lengthFrames: number }
   scene.lengthFrames = -1
   writeFileSync(file, JSON.stringify(scene))
@@ -119,13 +136,14 @@ function probe(file: string): { codec: string; width: number; height: number; fr
 
 for (const [label, button] of [['white-model video', 'export-cut'], ['one camera', 'export-cam-b']] as const) {
   test(`exports the ${label} as a 10 s 1920x1080 H.264 file in the project folder`, async () => {
-    const { app, win, userData } = await launch()
+    const root = seededProject()
+    const { app, win } = await launch({ project: root })
     await win.getByTestId('export').click()
     await win.getByTestId(button).click()
     const result = win.getByTestId('export-result')
     await expect(result).toContainText('Saved', { timeout: 120_000 })
     const file = (await result.getAttribute('title'))!
-    expect(file.startsWith(join(realpathSync(userData), 'projects', 'reading', 'exports'))).toBe(true)
+    expect(realpathSync(file).startsWith(join(realpathSync(root), 'exports'))).toBe(true)
     expect(probe(file)).toEqual({ codec: 'h264', width: 1920, height: 1080, frames: 240, duration: 10 })
     await app.close()
   })
@@ -142,7 +160,7 @@ test('a scrub repaints the stage once', async () => {
 })
 
 test('the white-model video cuts where the final edit version cuts', async () => {
-  const { app, win } = await launch()
+  const { app, win } = await launch({ project: seededProject() })
   await win.getByTestId('export').click()
   await win.getByTestId('export-cut').click()
   const result = win.getByTestId('export-result')
@@ -185,9 +203,11 @@ test('scrolling the camera list keeps every picture inside its frame', async () 
   const thumb = win.getByTestId('thumb-cam-c')
   await win.waitForTimeout(500)
   const before = (await thumb.screenshot()).toString('base64')
-  await list.evaluate((el) => {
-    el.scrollTop = 80
+  // Scrolled so cam-c's top meets the top of the list: the whole frame stays in view.
+  await list.evaluate((el: HTMLElement) => {
+    el.scrollTop = el.querySelector<HTMLElement>('[data-testid="thumb-cam-c"]')!.offsetTop - el.offsetTop
   })
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(80)
   await win.waitForTimeout(500)
   const after = (await thumb.screenshot()).toString('base64')
   // Share of pixels that changed, leaving out the right edge where the scroll bar appears.

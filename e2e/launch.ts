@@ -15,10 +15,11 @@ export function seededProject(): string {
   return root
 }
 
-// Starts the built app with its own user data folder and opens the sample film, unless asked otherwise: `project`
+// Starts the built app with its own user data folder and opens the sample film on its reading scene (`scene` picks
+// another), unless asked otherwise: `project`
 // starts with that folder remembered, as after it was opened before; `ready: false` expects no stage (first run, home,
 // a load error). Console errors and page errors are collected in `errors`.
-export async function launch(options: { userData?: string; lang?: string; ready?: boolean; project?: string } = {}): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
+export async function launch(options: { userData?: string; lang?: string; ready?: boolean; project?: string; scene?: string } = {}): Promise<{ app: ElectronApplication; win: Page; userData: string; errors: string[] }> {
   const userData = options.userData ?? mkdtempSync(join(tmpdir(), 'forelens-'))
   if (options.project) {
     const file = join(userData, 'settings.json')
@@ -39,6 +40,8 @@ export async function launch(options: { userData?: string; lang?: string; ready?
       const sample = win.getByTestId('project-card-sample')
       await expect(setup.or(sample).first()).toBeVisible()
       await (await setup.isVisible() ? setup : sample).click()
+      // The sample opens on its first scene; the spikes and most cases measure the reading scene.
+      await win.getByTestId(`scene-${options.scene ?? 'reading'}`).click()
     }
     await expect(win.getByTestId('viewer')).toBeVisible()
   }
