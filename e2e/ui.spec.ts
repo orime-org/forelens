@@ -79,6 +79,74 @@ test('a note on the picture goes to the agent pointed at and shows as a pin and 
   await app.close()
 })
 
+test('in annotation mode the buttons over the picture still do their own job and open no note', async () => {
+  test.setTimeout(90_000)
+  const final = await launch({ scene: 'receiving' })
+  await final.win.getByTestId('look-final').click()
+  await final.win.getByTestId('version-2').click()
+  await final.win.getByTestId('annotate').click()
+  await final.win.getByTestId('genbar').getByRole('button').click()
+  await expect(final.win.getByTestId('annotation-box')).toHaveCount(0)
+  await final.app.close()
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('play').click()
+  await expect(win.getByTestId('film-ended')).toBeVisible({ timeout: 30_000 })
+  await win.getByTestId('annotate').click()
+  await win.getByTestId('film-ended').getByRole('button').click()
+  await expect(win.getByTestId('play')).toContainText('Pause')
+  await expect(win.getByTestId('annotation-box')).toHaveCount(0)
+  await app.close()
+})
+
+test('a note in the free view goes to the agent of what was clicked', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('view-free').click()
+  await win.getByTestId('annotate').click()
+  let found = false
+  // The window in the top-right corner (the cut) is left out: a click there leaves the free view.
+  for (let fy = 0.4; fy < 0.95 && !found; fy += 0.05)
+    for (let fx = 0.05; fx < 0.95 && !found; fx += 0.04) {
+      await expect(win.getByTestId('viewer')).toHaveAttribute('data-camera', 'free')
+      const at = await viewerPoint(win, fx, fy)
+      await win.mouse.click(at.x, at.y)
+      if ((await win.getByTestId('annotation-box').count()) === 0) continue
+      found = (await win.getByTestId('annotation-to-lin').getAttribute('class')) === 'on'
+      await expect(win.getByTestId('annotation-text')).toHaveValue('')
+      if (!found) {
+        await win.keyboard.press('Escape')
+        await expect(win.getByTestId('annotation-box')).toHaveCount(0)
+      }
+    }
+  expect(found).toBe(true)
+  await app.close()
+})
+
+test('a pin shows only on the camera it was made on, and opening its note goes back to that camera', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('thumb-cam-c').click()
+  await win.getByTestId('annotate').click()
+  await expect(win.locator('[data-testid^="pin-"]')).toHaveCount(0)
+  const at = await viewerPoint(win, 0.5, 0.5)
+  await win.mouse.click(at.x, at.y)
+  await win.getByTestId('annotation-text').fill('Here')
+  await win.getByTestId('annotation-send').click()
+  const pin = win.locator('[data-testid^="pin-"]')
+  await expect(pin).toHaveCount(1)
+  const id = (await pin.getAttribute('data-testid'))!
+  await win.getByTestId('view-cut').click()
+  await expect(win.getByTestId('pin-p1')).toBeVisible()
+  await expect(win.getByTestId(id)).toHaveCount(0)
+  await win.getByTestId('thumb-cam-c').click()
+  await expect(win.getByTestId(id)).toBeVisible()
+  await win.getByTestId('scene-receiving').click()
+  await win.getByTestId('rail-art').click()
+  await win.getByTestId('tab-tasks').click()
+  await win.getByTestId('task-k2').click()
+  await expect(win.getByTestId('thumb-cam-e')).toHaveClass(/sel/)
+  await expect(win.getByTestId('pin-p2')).toBeVisible()
+  await app.close()
+})
+
 test('Take a look opens the agent page on the stage, and closing it returns to the scene', async () => {
   const { app, win } = await launch()
   await win.getByTestId('notice-look').click()

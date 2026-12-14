@@ -243,8 +243,8 @@ export function sampleWorkspace(text: Text): Workspace {
     messages: messages(text),
     queue: [],
     annotations: [
-      { id: 'p1', on: { kind: 'picture', look: 'preview', sceneId: 'reading', frame: 24, x: 0.52, y: 0.58, entityId: 'lin' }, text: text('sample.task.k1'), taskId: 'k1' },
-      { id: 'p2', on: { kind: 'picture', look: 'preview', sceneId: 'receiving', frame: 127, x: 0.6, y: 0.5, entityId: 'letter' }, text: text('sample.task.k2'), taskId: 'k2' },
+      { id: 'p1', on: { kind: 'picture', look: 'preview', sceneId: 'reading', frame: 24, x: 0.52, y: 0.58, entityId: 'lin', view: { kind: 'cut', cameraId: 'cam-a' } }, text: text('sample.task.k1'), taskId: 'k1' },
+      { id: 'p2', on: { kind: 'picture', look: 'preview', sceneId: 'receiving', frame: 127, x: 0.6, y: 0.5, entityId: 'letter', view: { kind: 'camera', cameraId: 'cam-e' } }, text: text('sample.task.k2'), taskId: 'k2' },
       { id: 'p3', on: { kind: 'timeline', sceneId: 'receiving', row: 'cut', startFrame: 0, endFrame: 96 }, text: text('sample.task.k3'), taskId: 'k3' },
       { id: 'p4', on: { kind: 'script', quote: text('sample.script.reading.line'), sceneId: 'reading' }, text: text('sample.task.k12'), taskId: 'k12' },
       { id: 'p5', on: { kind: 'image', assetId: 'room-1', x: 0.3, y: 0.4 }, text: text('sample.task.k16'), taskId: 'k16' },

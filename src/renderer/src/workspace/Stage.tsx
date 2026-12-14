@@ -5,7 +5,7 @@ import { cameraAt } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { fitAspect } from '../../../shared/camera.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import type { Annotation, Generation } from '../../../shared/workspace/records.js'
+import type { Annotation, Generation, PictureView } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
 import { fitCanvas, paintView } from '../engine/paint.js'
@@ -25,7 +25,12 @@ export interface Pick {
   x: number
   y: number
   entityId: string | null
+  // Where on the preview: the view and the camera drawing it.
+  view?: PictureView
 }
+
+// What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
+const OVER_PICTURE = '.pip, .pin, .genbar, .overlay'
 
 interface Props {
   bundle: SceneBundle
@@ -108,6 +113,10 @@ export function Stage(props: Props): JSX.Element {
       controls.current = null
     }
   }, [freeView, free])
+  // While annotating, a press on the free view points at something instead of moving the view.
+  useEffect(() => {
+    if (controls.current) controls.current.enabled = !annotating
+  }, [annotating, free])
 
   const pip: Pip = look === 'final' ? (finalVideo ? { kind: 'cut' } : null) : view.kind !== 'cut' ? { kind: 'cut' } : final?.videoUrl ? { kind: 'final', generation: final } : null
 
@@ -192,18 +201,17 @@ export function Stage(props: Props): JSX.Element {
     [bundle],
   )
   const pick = (e: React.MouseEvent<HTMLDivElement>): void => {
-    if (!annotating || !viewer.current) return
+    if (!annotating || !viewer.current || (e.target as HTMLElement).closest(OVER_PICTURE)) return
     const b = viewer.current.getBoundingClientRect()
     const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
     const x = (e.clientX - b.left - fit.x) / fit.width
     const y = (e.clientY - b.top - fit.y) / fit.height
     if (x < 0 || x > 1 || y < 0 || y > 1) return
-    let entityId: string | null = null
-    if (drawn === 'preview' && !free) {
-      idPass.current ??= createIdPass(bundle)
-      entityId = idPass.current.entityAt(frame, viewerCamera, x, y)
-    }
-    props.onPick({ look: drawn, x, y, entityId })
+    if (drawn === 'final') return props.onPick({ look: drawn, x, y, entityId: null })
+    idPass.current ??= createIdPass(bundle)
+    const entityId = idPass.current.entityAt(frame, free ? freeView.camera : viewerCamera, x, y)
+    const at: PictureView = free ? { kind: 'free' } : { kind: view.kind === 'camera' ? 'camera' : 'cut', cameraId: viewerCamera }
+    props.onPick({ look: drawn, x, y, entityId, view: at })
   }
 
   const focal = (id: string): string => `${bundle.cameras.find((c) => c.id === id)?.focalLength ?? ''}mm`
@@ -217,10 +225,15 @@ export function Stage(props: Props): JSX.Element {
         : view.kind === 'camera'
           ? t(viewerCamera === liveCamera ? 'viewer.followLive' : 'viewer.follow', { camera: viewerCamera, focal: focal(viewerCamera) })
           : t('viewer.preview', { camera: liveCamera, focal: focal(liveCamera) })
-  // A pin sits on the picture it was made on: the same look, near the same frame, and on a finished video the same version.
-  const visiblePins = free
-    ? []
-    : pins.filter(({ annotation: { on } }) => on.kind === 'picture' && on.look === drawn && Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES && (on.look === 'preview' || !on.generationId || on.generationId === final?.id))
+  // A pin sits on the picture it was made on: the same look, near the same frame, on the preview the same camera (the
+  // free view moves, so its pins stay off the picture) and on a finished video the same version.
+  const visiblePins = pins.filter(
+    ({ annotation: { on } }) =>
+      on.kind === 'picture' &&
+      on.look === drawn &&
+      Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES &&
+      (on.look === 'preview' ? !free && on.view?.kind !== 'free' && on.view?.cameraId === viewerCamera : !on.generationId || on.generationId === final?.id),
+  )
 
   return (
     <div className="vbody" ref={host}>
@@ -255,13 +268,13 @@ export function Stage(props: Props): JSX.Element {
       </div>
       <div className={`viewer-wrap${compare ? ' comparing' : ''}`}>
         <div
-          className={`viewer${annotating ? ' annotating' : ''}${free ? ' free' : ''}`}
+          className={`viewer${annotating ? ' annotating' : ''}${free && !annotating ? ' free' : ''}`}
           ref={viewer}
           data-testid="viewer"
           data-camera={drawn === 'preview' ? (free ? 'free' : viewerCamera) : 'final'}
           onClick={pick}
           onDoubleClick={(e) => {
-            if ((e.target as HTMLElement).closest('.pip, .pin, .genbar, .overlay')) return
+            if ((e.target as HTMLElement).closest(OVER_PICTURE)) return
             const wrap = e.currentTarget.parentElement!
             if (document.fullscreenElement) void document.exitFullscreen()
             else void wrap.requestFullscreen()

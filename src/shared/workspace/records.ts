@@ -76,8 +76,16 @@ export const ChatMessageSchema = z.object({
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>
 
+// The preview view a note on the preview was made in, with the scene camera that drew the picture there.
+export const PictureViewSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('cut'), cameraId: z.string() }),
+  z.object({ kind: z.literal('camera'), cameraId: z.string() }),
+  z.object({ kind: z.literal('free') }),
+])
+export type PictureView = z.infer<typeof PictureViewSchema>
+
 export const AnnotationOnSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional() }),
+  z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
   z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame }),

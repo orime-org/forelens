@@ -143,7 +143,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
     if (on.kind === 'picture') {
       jumpTo({ sceneId: on.sceneId, frame: on.frame })
       if (on.generationId) pickFinal(on.sceneId, on.generationId)
-      dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false } })
+      dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false, ...(on.view ? { preview: on.view.kind === 'camera' ? { kind: 'camera', cameraId: on.view.cameraId } : { kind: on.view.kind } } : {}) } })
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
@@ -214,7 +214,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   }
   const pickOnStage = (p: Pick): void => {
     if (!sceneId) return
-    annotateAt({ kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.look === 'final' && final ? { generationId: final.id } : {}) }, lastPointer.current)
+    annotateAt({ kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.view ? { view: p.view } : {}), ...(p.look === 'final' && final ? { generationId: final.id } : {}) }, lastPointer.current)
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {
