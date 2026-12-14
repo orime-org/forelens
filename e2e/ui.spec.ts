@@ -1,3 +1,5 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { launch, seededProject } from './launch.js'
@@ -565,5 +567,45 @@ test('a system notification opens its own project and the place it points at', a
   await expect(win.getByTestId('topbar-name')).toContainText('Another fi')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('notification:open', JSON.stringify(['sample-letter', 'n1'])))
   await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
+  await app.close()
+})
+
+test('a system notification still opens its note after an earlier attempt to open a project failed', async () => {
+  const { app, win } = await launch({ ready: false })
+  await win.getByTestId('setup-sample').click()
+  await expect(win.getByTestId('notice')).toBeVisible()
+  await win.getByTestId('page-home').click()
+  await win.getByTestId('home-idea').fill('Another film')
+  await win.getByTestId('home-create').click()
+  await win.getByTestId('page-home').click()
+  const notProject = mkdtempSync(join(tmpdir(), 'forelens-plain-'))
+  await app.evaluate(({ dialog }, p) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog
+  }, notProject)
+  await win.getByTestId('home').getByTestId('project-open').click()
+  await expect(win.getByTestId('project-error')).toBeVisible()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('notification:open', JSON.stringify(['sample-letter', 'n1'])))
+  await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
+  await app.close()
+})
+
+test("a sample made again in another language sends its later note to the system again", async () => {
+  const { app, win } = await launch({ ready: false })
+  // What the window asks the system to show, recorded in place of the system notification.
+  await app.evaluate(({ ipcMain }) => {
+    const sent: string[] = []
+    ;(globalThis as { sent?: string[] }).sent = sent
+    ipcMain.removeHandler('app:notify')
+    ipcMain.handle('app:notify', (_event, note: { id: string }) => sent.push(note.id) > 0)
+  })
+  const laterSent = (): Promise<number> => app.evaluate(() => (globalThis as { sent?: string[] }).sent!.filter((id) => id.includes('n-later')).length)
+  await win.clock.install()
+  await win.getByTestId('setup-sample').click()
+  await win.clock.runFor(21_000)
+  await expect.poll(laterSent).toBe(1)
+  await win.getByTestId('settings').click()
+  await win.getByTestId('language-select').selectOption('ja')
+  await win.clock.runFor(21_000)
+  await expect.poll(laterSent).toBe(2)
   await app.close()
 })

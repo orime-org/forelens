@@ -86,20 +86,20 @@ export function App(): JSX.Element {
   }, [sampleOpen, dispatch, t])
   // A system notification carries its project and note, so a click opens that project and the place the note points at.
   const lastNote = ws?.notifications.at(-1)
-  const notified = useRef(new Set<string>())
+  // Each note is sent once; a sample made again brings new notes, sent again.
+  const notified = useRef(new WeakSet<object>())
   useEffect(() => {
-    if (!ws || !lastNote) return
-    const id = JSON.stringify([ws.project.id, lastNote.id])
-    if (notified.current.has(id)) return
-    notified.current.add(id)
-    void bridge.notify({ id, title: t('notification.director'), body: lastNote.text })
+    if (!ws || !lastNote || notified.current.has(lastNote)) return
+    notified.current.add(lastNote)
+    void bridge.notify({ id: JSON.stringify([ws.project.id, lastNote.id]), title: t('notification.director'), body: lastNote.text })
   }, [lastNote, t])
+  // A clicked note waits until its project is open; an error from that switch drops it.
   const [clickedNote, setClickedNote] = useState<{ projectId: string; noteId: string } | null>(null)
-  const [openedNotification, setOpenedNotification] = useState<string | null>(null)
   useEffect(
     () =>
       bridge.onNotificationOpen((id) => {
         const [projectId, noteId] = JSON.parse(id) as [string, string]
+        setProjectError(null)
         setClickedNote({ projectId, noteId })
       }),
     [],
@@ -107,15 +107,10 @@ export function App(): JSX.Element {
   useEffect(() => {
     if (!clickedNote) return
     if (projectError) return setClickedNote(null)
-    if (clickedNote.projectId !== currentId) {
-      const project = kept(clickedNote.projectId)
-      if (project) openKept(project)
-      else setClickedNote(null)
-      return
-    }
-    setPage('project')
-    setOpenedNotification(clickedNote.noteId)
-    setClickedNote(null)
+    if (clickedNote.projectId === currentId) return setPage('project')
+    const project = kept(clickedNote.projectId)
+    if (project) openKept(project)
+    else setClickedNote(null)
   }, [clickedNote, currentId, projectError])
 
   const saveSettings = (next: AppSettings): void => void bridge.setSettings(next).then(setSettings)
@@ -214,7 +209,7 @@ export function App(): JSX.Element {
           </div>
         </div>
       ) : inProject ? (
-        <ProjectPage ws={ws} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={openedNotification} onNotificationHandled={() => setOpenedNotification(null)} sceneExport={sceneExport} />
+        <ProjectPage ws={ws} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} />
       ) : (
         <Home
           t={t}
