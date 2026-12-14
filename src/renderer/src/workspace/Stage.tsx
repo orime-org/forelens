@@ -20,7 +20,8 @@ import { Pin } from './Pin.js'
 export type Pip = { kind: 'cut' } | { kind: 'final'; generation: Generation } | null
 
 export interface Pick {
-  // The picture drawn where the user pointed: a finished video, or the preview shown while a scene has none.
+  // The picture drawn where the user pointed: the finished video in the final look, otherwise the preview (the preview
+  // look, or the final look of a scene without a finished video).
   look: Look
   x: number
   y: number

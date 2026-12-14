@@ -23,8 +23,8 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **border-subtle**: the faint rule between timeline rows.
 - **on-surface / on-surface-muted**: primary and secondary text.
 - **primary**: selection and focus marks (selected camera, active tab border, links).
-- **primary-fill / on-primary**: the filled Play button, the selected view of the camera-view segmented control and the unread-notes badge on an avatar; white text on it stays at 4.5:1 or more.
-- **annotation**: pins and notes the user leaves on a picture, script or timeline.
+- **primary-fill / on-primary**: the filled Play button, the main action of a dialog or drawer and the chat Send button, the selected view of the camera-view segmented control and the unread-notifications badge on the director's avatar; white text on it stays at 4.5:1 or more.
+- **annotation**: annotate mode and the marks that ask for attention: the annotate toggle, highlight outlines, warning chips, task progress and the out-of-date dot. Pins and timeline note marks take the avatar colour of the agent the note went to.
 - **on-air**: the playhead and other on-air marks drawn on interface surfaces.
 - **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
 - **on-air-fill / on-on-air**: the filled "on air" badge on a thumbnail and the text on it (4.5:1 or more), the same split as primary and primary-fill.
@@ -36,7 +36,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **avatar-***: the seven colours an agent's avatar can take; the letter on it uses `on-track`, so it reads the same in both themes.
 - **paper / on-paper**: the script page, a light sheet in the light theme and a sheet one step above the panels in the dark theme, so it never glares in a dark room.
 - **message-user**: the background of the user's own messages in an agent's chat.
-- **count / on-count**: the small filled badge with a number (tasks left, unread notes); `count` is the annotation colour's fill.
+- **count / on-count**: the small filled badge with the number of tasks an agent has left; `count` is the annotation colour's fill.
 
 ```yaml
 colors:
@@ -186,7 +186,7 @@ The project page is three columns under a `topbar-height` bar: the agent avatar 
 
 ## Elevation & Depth
 
-Depth comes from surface brightness and hairline borders. Shadows appear only on things that float over the viewport: the program monitor picture-in-picture, menus and dialogs. A floating surface casts one shadow straight down: offset `spacing.shadow-offset`, blur `spacing.shadow-blur`, colour `shadow`, and it opens next to the control that opened it.
+Depth comes from surface brightness and hairline borders. Shadows appear only on things that float over the layout: menus, dialogs, drawers and the annotation box. A floating surface casts one shadow straight down: offset `spacing.shadow-offset`, blur `spacing.shadow-blur`, colour `shadow`, and it opens next to the control that opened it.
 
 ## Shapes
 
@@ -312,7 +312,7 @@ components:
     size: "{spacing.pin}"
 ```
 
-The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. Status messages sit in the top bar between the views and the actions on one line, in `success` or `error`, cut with an ellipsis and complete on hover. Menu items are borderless rows aligned left. Clip labels on the timeline start at the clip's left edge, end in an ellipsis and show in full on hover; any label cut with an ellipsis elsewhere shows in full on hover too. Every control the mouse aims at is hit over at least `spacing-target` square, however small the mark drawn inside it. Page and view switches (Home and Project, Preview and Final) mark the selected one with a `primary` border, like the scene chips. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`. An annotation pin is filled with the avatar colour of the agent the note went to; avatar colours are the same in both themes, so pins over the viewport never change with the theme.
+The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. A status message sits on one line next to what it reports on, in `success` or `error`, cut with an ellipsis and complete on hover: a project that could not be opened in the top bar after the page switch, an export result in the view bar before Export. Menu items are borderless rows aligned left. Clip labels on the timeline start at the clip's left edge, end in an ellipsis and show in full on hover; any label cut with an ellipsis elsewhere shows in full on hover too. Every control the mouse aims at is hit over at least `spacing-target` square, however small the mark drawn inside it; annotation pins and timeline note marks are the exception, at `spacing-pin`. Page and view switches (Home and Project, Preview and Final) mark the selected one with a `primary` border, like the scene chips. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`. An annotation pin is filled with the avatar colour of the agent the note went to; avatar colours are the same in both themes, so pins over the viewport never change with the theme.
 
 Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group. Two borders carry state: the live camera thumbnail is framed in `on-air-viewport`, a selected thumbnail in `primary`; timeline rows are divided by `border-subtle`.
 
@@ -321,7 +321,7 @@ Component colours above name the dark-theme tokens; in the light theme each comp
 - Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
 - Do keep the viewport, camera thumbnails and exported video identical in both themes.
 - Do use the on-air family only for what is on air: `on-air-viewport` over pictures, `on-air` for the playhead, `on-air-fill` for the badge.
-- Do keep the primary fill for Play, the selected camera view and the unread-notes badge; every other action uses the outlined `button`.
+- Do keep the primary fill for Play, the main action of a dialog or drawer, Send, the selected camera view and the unread-notifications badge; every other action uses the outlined `button`.
 - Do mark selection and on-air with the border colour; never with a shadow.
 - Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
 - Don't add a shadow to anything that rests in the layout.

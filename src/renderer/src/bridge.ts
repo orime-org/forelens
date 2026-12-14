@@ -15,8 +15,10 @@ interface ForeLensBridge {
   getAudio(file: string): Promise<Uint8Array>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
   saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
-  // Ask for a folder and open it as the project, in place; null when the user cancelled.
+  // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
+  // user cancelled.
   newProject(): Promise<ProjectOpenResult | null>
+  // Ask for an existing project folder and open it, in place; null when the user cancelled.
   openProject(): Promise<ProjectOpenResult | null>
   // The window moved to the sample or a project that lives in memory: the folder project closes and is forgotten.
   closeProject(): Promise<void>

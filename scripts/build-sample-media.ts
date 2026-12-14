@@ -1,5 +1,5 @@
-// Writes the sample film's media into src/renderer/src/sample/media/: each sample scene's final cut exported by the
-// app's own exporter, and still pictures from its renderer. Run after `pnpm build:test`: node scripts/build-sample-media.ts
+// Writes the sample film's media into src/renderer/src/sample/media/: the final cut of each sample scene version that has
+// a video, exported by the app's own exporter, and still pictures from its renderer. Run after `pnpm build:test`: node scripts/build-sample-media.ts
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

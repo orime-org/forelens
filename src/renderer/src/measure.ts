@@ -142,8 +142,8 @@ async function s5Pictures(samples: S5Sample[], width: number, height: number): P
   return pictures
 }
 
-// The sample film's media (scripts/build-sample-media.ts): each scene's final cut as a small finished video, and still
-// pictures standing in for reference sheets, drawn by the same exporter and renderer as the app.
+// The sample film's media (scripts/build-sample-media.ts): the final cut of each sample scene version that has a
+// video, and still pictures standing in for reference sheets, drawn by the same exporter and renderer as the app.
 async function sampleMedia(): Promise<Record<string, string>> {
   const ws = sampleWorkspace((key) => key)
   const out: Record<string, string> = {}
