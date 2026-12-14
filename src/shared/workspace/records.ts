@@ -34,7 +34,8 @@ export const AgentSchema = z.object({
 })
 export type Agent = z.infer<typeof AgentSchema>
 
-export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string() })
+// path: where the file is on this computer, when it came from one (a drop or the picker).
+export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string(), path: z.string().optional() })
 export type Attachment = z.infer<typeof AttachmentSchema>
 
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content and status; the other fields
@@ -80,6 +81,7 @@ export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
   z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame }),
+  // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({ kind: z.literal('page'), pageId: Id, x: z.number(), y: z.number(), elementText: z.string() }),
 ])
 export type AnnotationOn = z.infer<typeof AnnotationOnSchema>
@@ -97,7 +99,8 @@ export const ASSET_STEPS = ['awaiting_confirm', 'generating', 'verifying', 'read
 export const AssetSchema = z.object({
   id: Id,
   kind: z.enum(['reference', 'location', 'lighting', 'sound', 'video', 'model', 'upload']),
-  owner: z.string().min(1),
+  // The entity, set or agent the asset belongs to; null for a file the user dropped in that nobody has taken yet.
+  owner: z.string().min(1).nullable(),
   label: z.string(),
   url: z.string().nullable(),
   media: z.enum(['image', 'video', 'audio', 'model']),
@@ -137,7 +140,8 @@ export const OutputPartSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('button'), action: z.enum(['openScript', 'openAssets', 'openPage']), label: z.string(), pageId: Id.optional() }),
   z.object({ kind: z.literal('derived'), from: z.enum(['actionTrack', 'stateTrack', 'cut', 'cameraShots', 'lightCues', 'sounds']) }),
 ])
-export const OutputSectionSchema = z.object({ title: z.string().min(1), parts: z.array(OutputPartSchema) })
+// key: what the section is, for code that reads it (the AIGC agent's prompts); the title is only shown.
+export const OutputSectionSchema = z.object({ key: z.string().min(1).optional(), title: z.string().min(1), parts: z.array(OutputPartSchema) })
 export type OutputSection = z.infer<typeof OutputSectionSchema>
 
 // The script is a BlockNote document split by scene (section 8.2 Script); here only the blocks the screenplay uses.
@@ -172,7 +176,8 @@ export const WorkspaceSceneSchema = z.object({
   summary: z.string(),
   music: z.string(),
   // The location (Set) the scene plays in; one location agent is bound to it across scenes.
-  setId: z.string().min(1).nullable(),
+  // The set the scene plays in, named as the user calls it.
+  set: z.object({ id: z.string().min(1), name: z.string().min(1) }).nullable(),
   // null until the scene has been staged; the sample's scenes always have one.
   files: SceneFilesSchema.nullable(),
   lightCues: z.array(LightCueSchema),

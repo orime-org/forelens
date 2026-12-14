@@ -2,34 +2,46 @@ import { useState, type JSX } from 'react'
 import type { ExportTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Translate } from '../i18n.js'
-import { bridge } from '../bridge.js'
+import { bridge, messageOf } from '../bridge.js'
 import { ExportProblem, exportVideo } from '../engine/export-video.js'
 import type { SoundBuffers } from '../engine/sound.js'
 import { fileName } from '../app/folder.js'
 import type { Workspace } from '../app/workspace.js'
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+export interface SceneExport {
+  // 0-1 while an export runs; the saved file or the failure afterwards.
+  progress: number | null
+  result: { file: string } | { error: string } | null
+  run(target: ExportTarget, bundle: SceneBundle, buffers: SoundBuffers, root: string | null): void
+}
 
-// This scene's white-model exports: the final cut, or one camera. The project folder the export started in is passed
-// on, so switching projects while it runs still saves it there; a project without a folder asks where to save.
-export function SceneExportMenu({ ws, bundle, buffers, t }: { ws: Workspace; bundle: SceneBundle; buffers: SoundBuffers; t: Translate }): JSX.Element {
-  const [open, setOpen] = useState(false)
+// The white-model export of a scene, kept by the window so it survives a change of scene, page or project. The project
+// folder the export started in is passed on, so switching projects while it runs still saves it there; a project
+// without a folder asks where to save.
+export function useSceneExport(t: Translate): SceneExport {
   const [progress, setProgress] = useState<number | null>(null)
-  const [result, setResult] = useState<{ file: string } | { error: string } | null>(null)
-  async function run(target: ExportTarget): Promise<void> {
-    const root = ws.project.root
-    setOpen(false)
+  const [result, setResult] = useState<SceneExport['result']>(null)
+  const run = (target: ExportTarget, bundle: SceneBundle, buffers: SoundBuffers, root: string | null): void => {
     setResult(null)
     setProgress(0)
-    try {
-      const bytes = await exportVideo(bundle, target, buffers, setProgress)
-      const file = await bridge.saveExport(root, target, bytes)
-      if (file) setResult({ file })
-    } catch (error) {
-      setResult({ error: error instanceof ExportProblem ? t(`export.problem.${error.code}`) : messageOf(error) })
-    } finally {
-      setProgress(null)
-    }
+    exportVideo(bundle, target, buffers, setProgress)
+      .then((bytes) => bridge.saveExport(root, target, bytes))
+      .then(
+        (file) => file && setResult({ file }),
+        (error: unknown) => setResult({ error: error instanceof ExportProblem ? t(`export.problem.${error.code}`) : messageOf(error) }),
+      )
+      .finally(() => setProgress(null))
+  }
+  return { progress, result, run }
+}
+
+// This scene's white-model exports: the final cut, or one camera.
+export function SceneExportMenu({ ws, bundle, buffers, job, t }: { ws: Workspace; bundle: SceneBundle; buffers: SoundBuffers; job: SceneExport; t: Translate }): JSX.Element {
+  const [open, setOpen] = useState(false)
+  const { progress, result } = job
+  const run = (target: ExportTarget): void => {
+    setOpen(false)
+    job.run(target, bundle, buffers, ws.project.root)
   }
   return (
     <>
@@ -49,12 +61,12 @@ export function SceneExportMenu({ ws, bundle, buffers, t }: { ws: Workspace; bun
         </button>
         {open && (
           <div className="export-menu">
-            <button data-testid="export-cut" onClick={() => void run({ kind: 'cut' })}>
+            <button data-testid="export-cut" onClick={() => run({ kind: 'cut' })}>
               {t('export.whiteModel')}
             </button>
             <div className="menu-caption">{t('export.eachCamera')}</div>
             {bundle.cameras.map((c) => (
-              <button key={c.id} data-testid={`export-${c.id}`} onClick={() => void run({ kind: 'camera', cameraId: c.id })}>
+              <button key={c.id} data-testid={`export-${c.id}`} onClick={() => run({ kind: 'camera', cameraId: c.id })}>
                 {c.id}
               </button>
             ))}

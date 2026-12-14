@@ -84,6 +84,8 @@ function tasks(text: Text): Task[] {
     task('k13', 'aigc', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
     task('k14', 'music', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
     task('k15', 'room', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
+    task('k16', 'room', { status: 'queued', source: 'annotation', annotationId: 'p5' }),
+    task('k17', 'art', { status: 'done', source: 'annotation', annotationId: 'p6', result: text('sample.task.k17.result') }),
   ]
 }
 
@@ -104,7 +106,7 @@ function messages(text: Text): ChatMessage[] {
 }
 
 function assets(text: Text): Asset[] {
-  const a = (id: string, kind: Asset['kind'], owner: string, fields: Partial<Asset> = {}): Asset => ({
+  const a = (id: string, kind: Asset['kind'], owner: string | null, fields: Partial<Asset> = {}): Asset => ({
     id,
     kind,
     owner,
@@ -118,12 +120,14 @@ function assets(text: Text): Asset[] {
   })
   return [
     a('ref-lin', 'reference', 'lin', { source: 'user', usage: 'reference', forAgentId: 'lin' }),
-    a('ref-mei', 'reference', 'mei', { url: null, source: 'needed', step: 'generating', prompt: text('sample.output.aigc.imageMei') }),
-    a('ref-tao', 'reference', 'tao', { url: null, source: 'needed', step: 'awaiting_confirm', prompt: text('sample.output.aigc.imageTao') }),
-    a('ref-letter', 'reference', 'letter', { step: 'verifying' }),
+    a('ref-mei', 'reference', 'mei', { url: null, source: 'needed', step: 'awaiting_confirm', prompt: text('sample.output.aigc.imageMei') }),
+    a('ref-tao', 'reference', 'tao', { prompt: text('sample.output.aigc.imageTao') }),
+    a('ref-letter', 'reference', 'letter'),
     a('room-1', 'location', SET_ID),
     a('room-2', 'location', SET_ID, { trial: true }),
+    a('room-3', 'location', SET_ID, { url: null, source: 'needed', step: 'verifying' }),
     a('light-lamp', 'lighting', SET_ID, { source: 'user', usage: 'reference' }),
+    a('light-window', 'lighting', SET_ID, { url: null, source: 'needed', step: 'generating' }),
     a('sfx-steps', 'sound', 'sound', { url: sampleMediaUrl('steps.wav'), media: 'audio', source: 'user', usage: 'direct' }),
     a('upload-coat', 'upload', 'lin', { source: 'user', usage: 'reference', forAgentId: 'art' }),
   ]
@@ -144,8 +148,9 @@ function generations(): Generation[] {
     g('gen-r1', 'receiving', 1, 'ready'),
     g('gen-r2', 'receiving', 2, 'stale', { staleReason: 'previewChanged' }),
     g('gen-d1', 'reading', 1, 'ready', { mode: 'trial', costUsd: 0.3 }),
-    g('gen-d2', 'reading', 2, 'verifying'),
-    g('gen-v1', 'visitor', 1, 'generating', { costUsd: 0 }),
+    g('gen-d2', 'reading', 2, 'stale', { staleReason: 'lookChanged' }),
+    g('gen-d3', 'reading', 3, 'generating', { costUsd: 0 }),
+    { id: 'gen-m1', target: { kind: 'music' }, version: 1, status: 'verifying', mode: 'delivery', costUsd: 0.1, videoUrl: null },
   ]
 }
 
@@ -160,25 +165,25 @@ function pages(text: Text): Page[] {
 }
 
 function outputs(text: Text): Record<string, OutputSection[]> {
-  const s = (title: string, ...parts: OutputSection['parts']): OutputSection => ({ title: text(`output.${title}`), parts })
+  const s = (key: string, ...parts: OutputSection['parts']): OutputSection => ({ key, title: text(`output.${key}`), parts })
   const say = (key: string): OutputSection['parts'][number] => ({ kind: 'text', text: text(`sample.output.${key}`) })
   return {
     director: [s('sceneNote', say('director.note')), s('crew', { kind: 'derived', from: 'cut' }), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
     writer: [s('logline', say('writer.logline')), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
     art: [
-      s('missingReferences', { kind: 'references', assetIds: ['ref-mei', 'ref-tao'] }),
+      s('missingReferences', { kind: 'references', assetIds: ['ref-mei'] }),
       s('style', say('art.style')),
       s('looks', say('art.looks'), { kind: 'button', action: 'openPage', label: text('sample.page.looks.title'), pageId: 'looks' }),
     ],
     aigc: [
       s('videoPrompt', say('aigc.videoPrompt'), { kind: 'tags', tags: [{ text: text('output.check.references', { count: 3, max: 9 }), tone: 'ok' }, { text: text('output.check.mentions'), tone: 'ok' }, { text: text('output.check.length'), tone: 'ok' }] }),
-      s('imagePrompts', { kind: 'list', items: [text('sample.output.aigc.imageMei'), text('sample.output.aigc.imageTao')] }),
+      s('imagePrompts', { kind: 'list', items: [text('sample.output.aigc.imageMei')] }),
       s('soundPrompt', say('aigc.soundPrompt')),
       s('musicPrompt', say('aigc.musicPrompt')),
     ],
     assets: [s('library', { kind: 'button', action: 'openAssets', label: text('output.openAssets') })],
-    lighting: [s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp'] }), s('forAigc', say('lighting.forAigc'))],
-    room: [s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2'] }), s('forAigc', say('room.forAigc'))],
+    lighting: [s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp', 'light-window'] }), s('forAigc', say('lighting.forAigc'))],
+    room: [s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2', 'room-3'] }), s('forAigc', say('room.forAigc'))],
     editor: [s('cut', { kind: 'derived', from: 'cut' })],
     tech: [
       s('code', { kind: 'code', file: 'actions/cam-a-pull-back.ts', code: "export const pullBack = { camera: 'cam-a', from: 192, to: 288, distance: [2.5, 4] }" }),
@@ -221,7 +226,7 @@ export function sampleWorkspace(text: Text): Workspace {
       title: text(`sample.scene.${id}.title`),
       summary: text(`sample.scene.${id}.summary`),
       music: text(`sample.scene.${id}.music`),
-      setId: SET_ID,
+      set: { id: SET_ID, name: text('sample.set.livingRoom') },
       files: { scene: { ...file, entities, editVersions }, prefabs },
       lightCues: [
         { id: `${id}-l1`, sceneId: id, startFrame: 0, endFrame: Math.floor(sample.scene.lengthFrames / 2), description: text('sample.light.lamp') },
@@ -242,6 +247,8 @@ export function sampleWorkspace(text: Text): Workspace {
       { id: 'p2', on: { kind: 'picture', look: 'preview', sceneId: 'receiving', frame: 127, x: 0.6, y: 0.5, entityId: 'letter' }, text: text('sample.task.k2'), taskId: 'k2' },
       { id: 'p3', on: { kind: 'timeline', sceneId: 'receiving', row: 'cut', startFrame: 0, endFrame: 96 }, text: text('sample.task.k3'), taskId: 'k3' },
       { id: 'p4', on: { kind: 'script', quote: text('sample.script.reading.line'), sceneId: 'reading' }, text: text('sample.task.k12'), taskId: 'k12' },
+      { id: 'p5', on: { kind: 'image', assetId: 'room-1', x: 0.3, y: 0.4 }, text: text('sample.task.k16'), taskId: 'k16' },
+      { id: 'p6', on: { kind: 'page', pageId: 'looks', x: 0.6, y: 120, elementText: text('sample.page.looks.title') }, text: text('sample.task.k17'), taskId: 'k17' },
     ],
     pages: pages(text),
     assets: assets(text),

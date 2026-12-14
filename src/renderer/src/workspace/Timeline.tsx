@@ -25,6 +25,7 @@ interface Props {
   finalCutId: string
   lightCues: LightCue[]
   marks: { annotation: Annotation; color: string; letter: string }[]
+  highlight: ReadonlySet<string>
   onFrame(frame: number): void
   onTogglePlay(): void
   onRestart(): void
@@ -147,7 +148,7 @@ export function Timeline(props: Props): JSX.Element {
               const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? on.startFrame : null
               if (at === null) return null
               return (
-                <button key={m.annotation.id} className={`mark avatar-${m.color}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
+                <button key={m.annotation.id} className={`mark avatar-${m.color}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
                   {m.letter}
                 </button>
               )

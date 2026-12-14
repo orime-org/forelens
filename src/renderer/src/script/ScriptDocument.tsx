@@ -49,16 +49,25 @@ interface Props {
   onChange(script: Script): void
   onAnnotate(quote: string, at: { x: number; y: number }): void
   marks: ScriptMark[]
-  // Scrolls the heading of this scene into view and lights it, when it changes.
-  focusSceneId?: string | null
+  // Scrolls the heading of this scene into view and lights it; a new token asks again for the same scene.
+  focus?: { sceneId: string; token: number } | null
   onSceneHeading?(sceneId: string): void
   t: Translate
 }
 
-export function ScriptDocument({ script, onChange, onAnnotate, marks, focusSceneId, onSceneHeading, t }: Props): JSX.Element {
+export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onSceneHeading, t }: Props): JSX.Element {
   const initial = useMemo(() => toBlocks(script), [])
   const editor = useCreateBlockNote({ schema, ...(initial.length ? { initialContent: initial } : {}) })
   const host = useRef<HTMLDivElement>(null)
+  // The script can be open in two places at once (the whole film and the script dialog): an edit made in the other one
+  // replaces this editor's content, so neither ever writes back an old copy.
+  const written = useRef(JSON.stringify(script))
+  useEffect(() => {
+    const next = JSON.stringify(script)
+    if (next === written.current) return
+    written.current = next
+    editor.replaceBlocks(editor.document, toBlocks(script))
+  }, [script, editor])
   const [selection, setSelection] = useState<{ quote: string; x: number; y: number } | null>(null)
 
   useEffect(() => {
@@ -106,12 +115,12 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focusScene
   }, [marks, script])
 
   useEffect(() => {
-    if (!focusSceneId || !host.current) return
-    const h = host.current.querySelector<HTMLElement>(`[data-scene="${focusSceneId}"]`)
-    h?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (!focus || !host.current) return
+    const h = host.current.querySelector<HTMLElement>(`[data-scene="${focus.sceneId}"]`)
+    void h?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     host.current.querySelectorAll('.sp-sceneHeading.hit').forEach((x) => x.classList.remove('hit'))
     h?.classList.add('hit')
-  }, [focusSceneId])
+  }, [focus])
 
   return (
     <div
@@ -123,7 +132,13 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focusScene
         if (h?.dataset.scene) onSceneHeading?.(h.dataset.scene)
       }}
     >
-      <BlockNoteView editor={editor} theme="light" sideMenu={false} slashMenu={false} formattingToolbar={false} onChange={() => onChange(toScript(editor.document as never))} />
+      <BlockNoteView editor={editor} theme="light" sideMenu={false} slashMenu={false} formattingToolbar={false} onChange={() => {
+          const next = toScript(editor.document as never)
+          const json = JSON.stringify(next)
+          if (json === written.current) return
+          written.current = json
+          onChange(next)
+        }} />
       {selection && selection.quote && (
         <button
           className="selection-note primary"

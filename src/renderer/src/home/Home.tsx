@@ -4,16 +4,17 @@ import type { Workspace } from '../app/workspace.js'
 
 interface Props {
   t: Translate
-  // The project open in this window, shown as a panel so the user can go back to it.
-  ws: Workspace | null
+  // The projects opened in this window, newest first, each shown as a panel the user can go back to.
+  projects: Workspace[]
+  currentId: string | null
   onNew(idea: string): void
   onOpenSample(): void
-  onOpenCurrent(): void
+  onOpen(project: Workspace): void
   onOpenFolder(): void
   onNewFolder(): void
 }
 
-export function Home({ t, ws, onNew, onOpenSample, onOpenCurrent, onOpenFolder, onNewFolder }: Props): JSX.Element {
+export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOpenFolder, onNewFolder }: Props): JSX.Element {
   const [idea, setIdea] = useState('')
   const [composing, setComposing] = useState(false)
   const create = (): void => {
@@ -46,13 +47,13 @@ export function Home({ t, ws, onNew, onOpenSample, onOpenCurrent, onOpenFolder, 
         </div>
       </div>
       <div className="home-grid">
-        {ws && ws.project.source !== 'sample' && (
-          <button className="project-card" data-testid="project-card-current" onClick={onOpenCurrent}>
+        {projects.map((ws) => (
+          <button key={ws.project.id} className="project-card" data-testid={ws.project.id === currentId ? 'project-card-current' : 'project-card'} onClick={() => onOpen(ws)}>
             <span className="project-cover">{ws.scenes.length === 0 ? t('home.noScenes') : ''}</span>
             <b>{ws.project.title}</b>
             <span className="hint">{t('home.meta', { scenes: ws.scenes.length, agents: ws.agents.length })}</span>
           </button>
-        )}
+        ))}
         <button className="project-card" data-testid="project-card-sample" onClick={onOpenSample}>
           <span className="project-cover project-cover-sample">{t('home.sample')}</span>
           <b>{t('sample.title')}</b>

@@ -111,5 +111,11 @@
   "sample.entity.chair": "椅子",
   "sample.entity.table": "テーブル",
   "sample.entity.lamp": "ランプ",
-  "sample.entity.door": "ドア"
+  "sample.entity.door": "ドア",
+  "sample.set.livingRoom": "リビング",
+  "sample.asset.light-window": "窓からの外光",
+  "sample.asset.room-3": "ドアから見たリビング",
+  "sample.task.k16": "壁をもっと古く、水のしみを残して",
+  "sample.task.k17": "2 つ目の色が明るすぎる",
+  "sample.task.k17.result": "2 つ目をグレーグリーンに変えました。"
 }

@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { launch } from './launch.js'
+import { launch, seededProject } from './launch.js'
 
 // The user paths of the UI demo, walked on the sample film.
+
+// The current time on the timeline, in seconds.
+const seconds = async (win: Page): Promise<number> => parseFloat((await win.getByTestId('time').textContent())!)
 
 const viewerPoint = async (win: Page, fx: number, fy: number): Promise<{ x: number; y: number }> => {
   const b = (await win.getByTestId('viewer').boundingBox())!
@@ -95,8 +98,13 @@ test('a message to a busy agent waits above the input, and can be sent now, take
     await win.getByTestId('send').click()
   }
   await expect(win.getByTestId('queue-tray')).toContainText('first')
+  // A withdrawn message goes back above what is being typed, and only once.
+  await composer.fill('typing')
   await win.getByTestId('queue-withdraw').first().click()
-  await expect(composer).toHaveValue('first')
+  await expect(composer).toHaveValue('first\ntyping')
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('rail-editor').click()
+  await expect(composer).toHaveValue('first\ntyping')
   await win.getByTestId('queue-remove').first().click()
   await expect(win.getByTestId('queue-tray')).not.toContainText('second')
   await win.getByTestId('queue-send-now').first().click()
@@ -153,8 +161,9 @@ test('the inspector asks before generating reference sheets and the scene, with 
   const { app, win } = await launch({ scene: 'visitor' })
   await win.getByTestId('open-inspector').click()
   await expect(win.getByTestId('inspector-drawer')).toBeVisible()
-  // Mei's sheet is already being generated; Tao's waits for the user.
+  // Mei's sheet waits for the user; the music is being checked, so it cannot be ordered again.
   await expect(win.getByTestId('confirm-references')).toContainText('Generate 1 sheet')
+  await expect(win.getByTestId('confirm-music')).toBeDisabled()
   await win.getByTestId('confirm-references').click()
   await expect(win.getByTestId('inspector-references')).toContainText('Generating')
   await expect(win.getByTestId('inspector-spent')).toBeVisible()
@@ -186,5 +195,270 @@ test('an agent bound to a set shows the place by name', async () => {
   await win.getByTestId('rail-room').click()
   await expect(win.getByTestId('agent-panel')).toContainText('Location · Living room')
   await expect(win.getByTestId('agent-panel')).not.toContainText('living-room')
+  await app.close()
+})
+
+test('a scene without its references missing can be generated as a trial or for delivery', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('open-inspector').click()
+  await expect(win.getByTestId('inspector-references')).toContainText('All here')
+  await expect(win.getByTestId('confirm-trial')).toBeEnabled()
+  await expect(win.getByTestId('confirm-delivery')).toContainText('version 3')
+  await app.close()
+})
+
+test('a scene with no finished video shows and plays its preview in the final look', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('look-final').click()
+  await expect(win.getByTestId('final-video')).toHaveCount(0)
+  await expect(win.getByTestId('genbar')).toContainText('the preview is playing')
+  await expect(win.getByTestId('viewer')).toContainText('No finished video yet')
+  await win.getByTestId('play').click()
+  await expect.poll(() => seconds(win)).toBeGreaterThan(0.5)
+  await app.close()
+})
+
+test('starting over from scene 1 restarts even while scene 1 plays from its start', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('play').click()
+  await expect.poll(() => seconds(win)).toBeGreaterThan(1.5)
+  await win.getByTestId('restart').click()
+  await expect.poll(() => seconds(win), { timeout: 1000 }).toBeLessThan(1)
+  await app.close()
+})
+
+test('switching the edit version while playing carries on from the frame on screen', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('play').click()
+  await expect.poll(() => seconds(win)).toBeGreaterThan(1.5)
+  const other = await win.getByTestId('cut-select').locator('option').nth(1).getAttribute('value')
+  await win.getByTestId('cut-select').selectOption(other!)
+  await expect.poll(() => seconds(win)).toBeGreaterThan(1.5)
+  await app.close()
+})
+
+test('comparing two edit versions stops when the final look is shown', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('compare').click()
+  await expect(win.getByTestId('viewer-compare')).toBeVisible()
+  await win.getByTestId('look-final').click()
+  await expect(win.getByTestId('viewer-compare')).toHaveCount(0)
+  await app.close()
+})
+
+test('the version picked for a scene stays picked after visiting another scene', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('look-final').click()
+  await win.getByTestId('version-2').click()
+  await win.getByTestId('scene-reading').click()
+  await win.getByTestId('scene-receiving').click()
+  await expect(win.getByTestId('version-2')).toHaveClass(/sel/)
+  await app.close()
+})
+
+test('a trial version is labelled and is not the version the scene uses', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('look-final').click()
+  await expect(win.getByTestId('version-1')).toContainText('Trial')
+  await expect(win.getByTestId('version-2')).toContainText('In use')
+  await expect(win.getByTestId('version-1')).not.toContainText('In use')
+  await app.close()
+})
+
+test('pins stay off the free view, and the window in its corner still goes back to the cut', async () => {
+  const { app, win } = await launch()
+  await expect(win.getByTestId('pin-p1')).toBeVisible()
+  await win.getByTestId('view-free').click()
+  await expect(win.getByTestId('pin-p1')).toHaveCount(0)
+  await win.getByTestId('pip').click()
+  await expect(win.getByTestId('view-cut')).toHaveClass(/on/)
+  await app.close()
+})
+
+test('the end-of-film notice goes away when another scene is opened', async () => {
+  test.setTimeout(90_000)
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('play').click()
+  await expect(win.getByTestId('film-ended')).toBeVisible({ timeout: 30_000 })
+  await win.getByTestId('scene-reading').click()
+  await expect(win.getByTestId('film-ended')).toHaveCount(0)
+  await app.close()
+})
+
+test('a white-model export keeps its progress and result when the user moves to the whole film and back', async () => {
+  test.setTimeout(120_000)
+  const { app, win } = await launch({ project: seededProject() })
+  await win.getByTestId('export').click()
+  await win.getByTestId('export-cut').click()
+  await win.getByTestId('scene-film').click()
+  await win.getByTestId('scene-reading').click()
+  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 90_000 })
+  await app.close()
+})
+
+test('settings keep the gateway key until the app quits and show where projects are stored', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('settings').click()
+  await expect(win.getByTestId('projects-dir')).toContainText('ForeLens')
+  await win.getByTestId('gateway-key').fill('fl-test-key')
+  await win.getByTestId('settings-save').click()
+  await win.getByTestId('settings').click()
+  await expect(win.getByTestId('gateway-key')).toHaveValue('fl-test-key')
+  await app.close()
+})
+
+test('a project made on the home page is still there after the sample was opened', async () => {
+  const { app, win } = await launch({ ready: false })
+  await win.getByTestId('setup-start').click()
+  await win.getByTestId('home-idea').fill('Rain on the roof')
+  await win.getByTestId('home-create').click()
+  await win.getByTestId('composer').fill('more rain')
+  await win.getByTestId('send').click()
+  await win.getByTestId('page-home').click()
+  await win.getByTestId('project-card-sample').click()
+  await win.getByTestId('page-home').click()
+  await win.getByTestId('project-card').filter({ hasText: 'Rain on th' }).click()
+  await expect(win.getByTestId('topbar-name')).toContainText('Rain on th')
+  await expect(win.getByTestId('agent-panel')).toContainText('more rain')
+  await app.close()
+})
+
+test('Take a look clears the notice, and opening a note lights its pin', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('notice-look').click()
+  await expect(win.getByTestId('notice')).toHaveCount(0)
+  await win.getByTestId('page-close').click()
+  await win.getByTestId('rail-lin').click()
+  await win.getByTestId('tab-tasks').click()
+  await win.getByTestId('task-k1').click()
+  await expect(win.getByTestId('pin-p1')).toHaveClass(/highlighted/)
+  await app.close()
+})
+
+test('the script edited in its dialog shows in the whole film, and a scene node finds its heading again', async () => {
+  const { app, win } = await launch()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 520))
+  await win.getByTestId('scene-film').click()
+  await win.getByTestId('rail-writer').click()
+  const dialog = win.getByTestId('script-dialog')
+  await dialog.locator('.bn-editor').click()
+  await win.keyboard.press('ControlOrMeta+End')
+  await win.keyboard.type(' Rain falls.')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const film = win.getByTestId('film').getByTestId('script-document')
+  await expect(film).toContainText('Rain falls.')
+  await win.getByTestId('film-scene-visitor').click()
+  const heading = film.locator('[data-scene="visitor"]')
+  await expect(heading).toBeInViewport()
+  await film.locator('..').evaluate((el) => el.scrollTo(0, 0))
+  await expect(heading).not.toBeInViewport()
+  await win.getByTestId('film-scene-visitor').click()
+  await expect(heading).toBeInViewport()
+  await app.close()
+})
+
+test('the whole-film canvas stays put while the shot map scrolls', async () => {
+  const { app, win } = await launch()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 640))
+  await win.getByTestId('scene-film').click()
+  const canvas = win.getByTestId('film').locator('canvas')
+  const before = (await canvas.boundingBox())!.y
+  const scrolled = await win.locator('.film-map').evaluate((el) => {
+    el.scrollBy(0, 200)
+    return el.scrollTop
+  })
+  expect(scrolled).toBeGreaterThan(0)
+  expect((await canvas.boundingBox())!.y).toBe(before)
+  await app.close()
+})
+
+test('a note names a whole agent name with spaces', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('add-agent').click()
+  await win.getByTestId('template-general').click()
+  await win.getByTestId('agent-name').fill('Art Lead')
+  await win.getByTestId('agent-save').click()
+  await win.getByTestId('annotate').click()
+  const at = await viewerPoint(win, 0.3, 0.6)
+  await win.mouse.click(at.x, at.y)
+  await win.getByTestId('annotation-box').getByRole('button', { name: '@Art Lead' }).click()
+  await expect(win.getByTestId('annotation-text')).toHaveValue('@Art Lead ')
+  await win.getByTestId('annotation-text').pressSequentially('softer')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.getByTestId('agent-panel')).toContainText('Art Lead')
+  await expect(win.getByTestId('agent-panel')).toContainText('softer')
+  await app.close()
+})
+
+test('a note on a picture in the asset library opens above the picture dialog and keeps the agent colour', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('open-assets').click()
+  await win.getByTestId('asset-room-1').click()
+  await expect(win.getByTestId('image-dialog')).toBeVisible()
+  await expect(win.getByTestId('pin-p5')).toHaveClass(/avatar-/)
+  const picture = (await win.getByTestId('image-dialog').locator('.picture').boundingBox())!
+  await win.mouse.click(picture.x + picture.width * 0.7, picture.y + picture.height * 0.3)
+  await win.getByTestId('annotation-text').fill('Darker corner')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.getByTestId('image-dialog').locator('.pin')).toHaveCount(2)
+  await app.close()
+})
+
+test("a pin on an agent's page stays on its content while the page scrolls", async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('notice-look').click()
+  const pin = win.getByTestId('pin-p6')
+  const before = (await pin.boundingBox())!.y
+  await win.getByTestId('page-frame').evaluate((f) => {
+    const page = (f as HTMLIFrameElement).contentWindow!
+    page.document.body.style.minHeight = '3000px'
+    page.scrollBy(0, 60)
+  })
+  await expect.poll(async () => before - (await pin.boundingBox())!.y).toBeCloseTo(60, 0)
+  await app.close()
+})
+
+test('files dropped on the stage go into the asset library, which opens', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('viewer').evaluate((el) => {
+    const data = new DataTransfer()
+    data.items.add(new File(['x'], 'storyboard.png', { type: 'image/png' }))
+    el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
+  })
+  await expect(win.getByTestId('asset-drawer')).toContainText('storyboard.png')
+  await win.getByTestId('open-assets').click()
+  await win.getByTestId('open-assets').click()
+  await expect(win.getByTestId('asset-drawer')).toContainText('storyboard.png')
+  await app.close()
+})
+
+test('the window never leaves the app for a dropped file or link', async () => {
+  const { app, win } = await launch({ ready: false })
+  await win.getByTestId('setup-start').click()
+  const url = win.url()
+  await win.evaluate(() => (window.location.href = 'https://example.com/'))
+  // The refused navigation never finishes, so the check reads the window from the main process and the page itself.
+  const shown = (): Promise<string> => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getURL())
+  await expect.poll(shown, { timeout: 2000 }).toBe(url)
+  expect(await win.evaluate(() => document.querySelector('[data-testid="home"]') !== null)).toBe(true)
+  await app.close()
+})
+
+test('the asset library says who an upload is for and how it is used, and names owners by name', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('open-assets').click()
+  await expect(win.getByTestId('asset-upload-coat')).toContainText('Lin · as a reference')
+  await win.getByTestId('asset-sfx-steps').click()
+  await expect(win.getByTestId('image-dialog')).toContainText('Sound · Footsteps')
+  await app.close()
+})
+
+test('an emoji avatar keeps a skin tone or a flag whole', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('add-agent').click()
+  await win.getByTestId('emoji-input').fill('👍🏽')
+  await expect(win.getByTestId('emoji-input')).toHaveValue('👍🏽')
+  await win.getByTestId('emoji-input').fill('🇸🇬')
+  await expect(win.getByTestId('emoji-input')).toHaveValue('🇸🇬')
   await app.close()
 })

@@ -111,5 +111,11 @@
   "sample.entity.chair": "의자",
   "sample.entity.table": "탁자",
   "sample.entity.lamp": "스탠드",
-  "sample.entity.door": "문"
+  "sample.entity.door": "문",
+  "sample.set.livingRoom": "거실",
+  "sample.asset.light-window": "창밖 자연광",
+  "sample.asset.room-3": "문에서 본 거실",
+  "sample.task.k16": "벽을 더 낡게, 물 얼룩을 남겨 줘",
+  "sample.task.k17": "두 번째 색이 너무 밝아",
+  "sample.task.k17.result": "두 번째를 회녹색으로 바꿨습니다."
 }

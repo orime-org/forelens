@@ -8,7 +8,7 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Annotation, Generation } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
-import { paintView } from '../engine/paint.js'
+import { fitCanvas, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
@@ -38,7 +38,10 @@ interface Props {
   compare: SceneBundle | null
   annotating: boolean
   pins: { annotation: Annotation; color: string; letter: string; done: boolean }[]
-  highlightEntity: string | null
+  // Ids lit for a few seconds after Take a look: entities and annotations.
+  highlight: ReadonlySet<string>
+  // Changes each time playback is started, so starting over from the same frame restarts the video.
+  playToken: number
   t: Translate
   onView(view: PreviewView): void
   onFinal(generationId: string): void
@@ -53,10 +56,15 @@ interface Props {
 const PIN_WINDOW_FRAMES = 36
 
 export function Stage(props: Props): JSX.Element {
-  const { bundle, frame, look, view, versions, final, inUseId, compare, annotating, pins, highlightEntity, t } = props
+  const { bundle, frame, look, view, versions, final, inUseId, compare, annotating, pins, highlight, t } = props
+  // Without a finished video the final look shows the preview of the cut and plays on the preview clock.
+  const finalVideo = look === 'final' ? (final?.videoUrl ?? null) : null
+  const drawn = finalVideo ? 'final' : 'preview'
+  const free = look === 'preview' && view.kind === 'free'
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<HTMLDivElement>(null)
+  const surface = useRef<HTMLDivElement>(null)
   const second = useRef<HTMLDivElement>(null)
   const pipBox = useRef<HTMLButtonElement>(null)
   const thumbs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -70,7 +78,7 @@ export function Stage(props: Props): JSX.Element {
   const world = useMemo(() => buildWorld(bundle), [bundle])
 
   // The free view: its own camera driven by MapControls, which also sees each scene camera drawn as a frustum.
-  const free = useMemo(() => {
+  const freeView = useMemo(() => {
     const camera = new THREE.PerspectiveCamera(50, aspect, 0.05, 200)
     camera.position.set(0.8, 6, 6)
     camera.layers.enable(1)
@@ -84,8 +92,8 @@ export function Stage(props: Props): JSX.Element {
   }, [world, bundle, aspect])
   const controls = useRef<MapControls | null>(null)
   useEffect(() => {
-    if (look !== 'preview' || view.kind !== 'free' || !viewer.current) return
-    const c = new MapControls(free.camera, viewer.current)
+    if (!free || !surface.current) return
+    const c = new MapControls(freeView.camera, surface.current)
     c.target.set(0.8, 0, 0.8)
     c.minDistance = 2
     c.maxDistance = 25
@@ -96,22 +104,18 @@ export function Stage(props: Props): JSX.Element {
       c.dispose()
       controls.current = null
     }
-  }, [free, look, view.kind])
+  }, [freeView, free])
 
-  const pip: Pip = look === 'final' ? { kind: 'cut' } : view.kind !== 'cut' ? { kind: 'cut' } : final ? { kind: 'final', generation: final } : null
+  const pip: Pip = look === 'final' ? (finalVideo ? { kind: 'cut' } : null) : view.kind !== 'cut' ? { kind: 'cut' } : final?.videoUrl ? { kind: 'final', generation: final } : null
 
   const draw = useCallback(() => {
     const r = renderer.current
     const box = host.current?.getBoundingClientRect()
     if (!r || !box) return
     performance.mark('forelens-draw', { detail: frame })
-    // The canvas is shown at exactly its drawing-buffer size, whole device pixels: a buffer stretched over a fractional
-    // height shifts each picture by a different part of a pixel depending on where it sits.
-    const dpr = window.devicePixelRatio
-    const height = Math.floor(box.height * dpr) / dpr
-    r.setSize(Math.floor(box.width * dpr) / dpr, height, true)
+    const height = fitCanvas(r, box)
     applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
-    for (const { id, helper } of free.helpers) {
+    for (const { id, helper } of freeView.helpers) {
       helper.update()
       helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
     }
@@ -125,19 +129,18 @@ export function Stage(props: Props): JSX.Element {
     }
     if (look === 'preview') {
       for (const c of bundle.cameras) paint(thumbs.current[c.id], world.cameras[c.id])
-      if (view.kind === 'free') paint(viewer.current, free.camera)
-      else paint(viewer.current, world.cameras[viewerCamera])
       if (compare && second.current) paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
     }
+    if (drawn === 'preview') paint(viewer.current, free ? freeView.camera : world.cameras[viewerCamera])
     if (pip?.kind === 'cut') paint(pipBox.current, world.cameras[liveCamera])
     const v = viewer.current
     const camera = world.cameras[viewerCamera]
-    if (v && camera && look === 'preview' && view.kind !== 'free') {
+    if (v && camera && drawn === 'preview' && !free) {
       const b = v.getBoundingClientRect()
       // Names are drawn over the canvas as page elements, so they never reach an exported video.
       setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     } else setLabels([])
-  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, view.kind, compare, free, pip?.kind])
+  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeView, pip?.kind])
 
   useEffect(() => {
     const r = createPreviewRenderer(canvas.current!)
@@ -158,7 +161,7 @@ export function Stage(props: Props): JSX.Element {
   const fps = bundle.fps
   useEffect(() => {
     const v = video.current
-    if (!v || look !== 'final') return
+    if (!v || !finalVideo) return
     if (!props.playing) {
       v.pause()
       if (Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
@@ -171,7 +174,7 @@ export function Stage(props: Props): JSX.Element {
       if (!v.ended) id = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(id)
-  }, [props.playing, look, final?.id])
+  }, [props.playing, props.playToken, finalVideo])
   useEffect(() => {
     const v = pipVideo.current
     if (v && Math.abs(v.currentTime - frame / fps) > 1 / fps) v.currentTime = frame / fps
@@ -193,7 +196,7 @@ export function Stage(props: Props): JSX.Element {
     const y = (e.clientY - b.top - fit.y) / fit.height
     if (x < 0 || x > 1 || y < 0 || y > 1) return
     let entityId: string | null = null
-    if (look === 'preview' && view.kind !== 'free') {
+    if (drawn === 'preview' && !free) {
       idPass.current ??= createIdPass(bundle)
       entityId = idPass.current.entityAt(frame, viewerCamera, x, y)
     }
@@ -203,13 +206,18 @@ export function Stage(props: Props): JSX.Element {
   const focal = (id: string): string => `${bundle.cameras.find((c) => c.id === id)?.focalLength ?? ''}mm`
   const viewerLabel =
     look === 'final'
-      ? t('viewer.final', { version: final?.version ?? 0 })
+      ? final?.videoUrl
+        ? `${t('viewer.final', { version: final.version })}${final.mode === 'trial' ? ` · ${t('asset.trial')}` : ''}`
+        : t('viewer.noFinal')
       : view.kind === 'free'
         ? t('viewer.free')
         : view.kind === 'camera'
           ? t(viewerCamera === liveCamera ? 'viewer.followLive' : 'viewer.follow', { camera: viewerCamera, focal: focal(viewerCamera) })
           : t('viewer.preview', { camera: liveCamera, focal: focal(liveCamera) })
-  const visiblePins = pins.filter((p) => p.annotation.on.kind === 'picture' && p.annotation.on.look === look && Math.abs(p.annotation.on.frame - frame) <= PIN_WINDOW_FRAMES)
+  // A pin sits on the picture it was made on: the same look, near the same frame, and on a finished video the same version.
+  const visiblePins = free
+    ? []
+    : pins.filter(({ annotation: { on } }) => on.kind === 'picture' && on.look === look && Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES && (on.look === 'preview' || !on.generationId || on.generationId === final?.id))
 
   return (
     <div className="vbody" ref={host}>
@@ -237,14 +245,14 @@ export function Stage(props: Props): JSX.Element {
             : versions.map((g) => (
                 <button key={g.id} data-testid={`version-${g.version}`} className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`} onClick={() => props.onFinal(g.id)}>
                   {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
-                  <span className="viewport-label">{t('viewer.version', { version: g.version })}</span>
+                  <span className="viewport-label">{t('viewer.version', { version: g.version })}{g.mode === 'trial' && ` · ${t('asset.trial')}`}</span>
                   {inUseId === g.id && <span className="on-air-badge">{t('viewer.inUse')}</span>}
                 </button>
               ))}
       </div>
       <div className={`viewer-wrap${compare ? ' comparing' : ''}`}>
         <div
-          className={`viewer${annotating ? ' annotating' : ''}${view.kind === 'free' && look === 'preview' ? ' free' : ''}`}
+          className={`viewer${annotating ? ' annotating' : ''}${free ? ' free' : ''}`}
           ref={viewer}
           data-testid="viewer"
           onClick={pick}
@@ -255,21 +263,22 @@ export function Stage(props: Props): JSX.Element {
             else void wrap.requestFullscreen()
           }}
         >
-          {look === 'final' && (final?.videoUrl ? <video ref={video} className="final-video" src={final.videoUrl} data-testid="final-video" /> : <p className="viewer-empty">{t('viewer.noFinal')}</p>)}
+          <div className="viewer-surface" ref={surface} />
+          {finalVideo && <video ref={video} className="final-video" src={finalVideo} data-testid="final-video" />}
           <span className="viewport-label viewer-name">{viewerLabel}</span>
           {labels
             .filter((l) => l.visible)
             .map((l) => (
-              <span key={l.id} className={`entity-label${highlightEntity === l.id ? ' highlighted' : ''}`} style={{ left: l.x, top: l.y }}>
+              <span key={l.id} className={`entity-label${highlight.has(l.id) ? ' highlighted' : ''}`} style={{ left: l.x, top: l.y }}>
                 {l.name}
               </span>
             ))}
-          {look === 'preview' && view.kind === 'cut' && !final && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
+          {look === 'preview' && view.kind === 'cut' && !final?.videoUrl && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
           {look === 'preview' && view.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
           {visiblePins.map((p) => (
             <button
               key={p.annotation.id}
-              className={`pin avatar-${p.color}${p.done ? ' done' : ''}`}
+              className={`pin avatar-${p.color}${p.done ? ' done' : ''}${highlight.has(p.annotation.id) ? ' highlighted' : ''}`}
               style={{ left: `${(p.annotation.on as { x: number }).x * 100}%`, top: `${(p.annotation.on as { y: number }).y * 100}%` }}
               data-testid={`pin-${p.annotation.id}`}
               title={p.annotation.text}
@@ -287,8 +296,6 @@ export function Stage(props: Props): JSX.Element {
               className={`pip${pip.kind === 'final' ? ' pip-final' : ''}`}
               data-testid="pip"
               title={t('viewer.pipSwap')}
-              // The free view's MapControls captures every press on the viewer; a press on this window stays here.
-              onPointerDownCapture={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
                 props.onSwapPip()

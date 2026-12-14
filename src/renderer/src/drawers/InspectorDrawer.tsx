@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import type { Translate } from '../i18n.js'
-import type { Workspace, WorkspaceAction } from '../app/workspace.js'
+import { activeJob, missingReferences, nameOf, nextVersion, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 
@@ -20,25 +20,24 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets }:
   const scene = ws.scenes[index]!
   const bundle = sceneBundle(ws, sceneId)
   const usd = (n: number): string => t('money.usd', { amount: n.toFixed(2) })
-  const entities = bundle ? Object.keys(bundle.scene.entities).filter((id) => bundle.scene.entities[id]!.kind === 'character' || ws.assets.some((a) => a.owner === id)) : []
-  const sheets = ws.assets.filter((a) => a.kind === 'reference' && entities.includes(a.owner))
-  const missing = sheets.filter((a) => a.source === 'needed')
+  const { sheets, missing } = missingReferences(ws, sceneId)
   const waiting = missing.filter((a) => a.step === 'awaiting_confirm')
   const generating = missing.some((a) => a.step === 'generating')
-  const location = ws.assets.filter((a) => a.kind === 'location' && a.owner === scene.setId)
+  const location = ws.assets.filter((a) => a.kind === 'location' && a.source !== 'needed' && a.owner === scene.set?.id)
   const previous = index > 0 ? ws.scenes[index - 1] : null
-  const job = ws.generations.find((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && (g.status === 'generating' || g.status === 'verifying'))
-  const nextVersion = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId).length + 1
+  const job = activeJob(ws, { kind: 'scene', sceneId })
+  const musicJob = activeJob(ws, { kind: 'music' })
   const seconds = bundle ? bundle.scene.lengthFrames / bundle.fps : 0
   const sceneCost = seconds * SAMPLE_ESTIMATES.videoPerSecondUsd
-  const music = ws.generations.filter((g) => g.target.kind === 'music').at(-1)
-  const aigcText = (title: string): string => ws.outputs.aigc?.find((s) => s.title === t(`output.${title}`))?.parts.find((p) => p.kind === 'text')?.text ?? t('inspector.noPrompt')
+  const musicReady = ws.generations.some((g) => g.target.kind === 'music' && g.status === 'ready')
+  const aigc = ws.agents.find((a) => a.template === 'aigc')
+  const aigcText = (key: string): string => (aigc ? ws.outputs[aigc.id] : undefined)?.find((s) => s.key === key)?.parts.find((p) => p.kind === 'text')?.text ?? t('inspector.noPrompt')
   const allowanceLeft = Math.max(0, ws.project.settings.trialAllowanceUsd - ws.spentUsd.trial)
   const confirm = (mode: 'trial' | 'delivery'): void => {
     dispatch({ type: 'confirmGeneration', target: { kind: 'scene', sceneId }, mode, costUsd: mode === 'trial' ? sceneCost * SAMPLE_ESTIMATES.trialShare : sceneCost })
     onClose()
   }
-  const ownerName = (id: string): string => bundle?.names[id] ?? id
+  const ownerName = (id: string | null): string => (id ? nameOf(ws, id) : '')
   return (
     <aside className="drawer" data-testid="inspector-drawer">
       <div className="drawer-head">
@@ -123,18 +122,18 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets }:
             {t('inspector.confirmTrial')} · {usd(sceneCost * SAMPLE_ESTIMATES.trialShare)}
           </button>
           <button className="primary" data-testid="confirm-delivery" disabled={missing.length > 0 || !!job} onClick={() => confirm('delivery')}>
-            {job ? t('inspector.generating') : t('inspector.confirmScene', { scene: scene.title, version: nextVersion })} · {usd(sceneCost)}
+            {job ? t('inspector.generating') : t('inspector.confirmScene', { scene: scene.title, version: nextVersion(ws, { kind: 'scene', sceneId }) })} · {usd(sceneCost)}
           </button>
         </p>
       </section>
       <section data-testid="inspector-music">
         <h4>{t('inspector.music')}</h4>
         <p>{aigcText('musicPrompt')}</p>
-        {music && music.status === 'ready' ? (
+        {musicReady && !musicJob ? (
           <span className="chip chip-ok">{t('inspector.musicReady')}</span>
         ) : (
-          <button disabled={music?.status === 'generating'} onClick={() => dispatch({ type: 'confirmGeneration', target: { kind: 'music' }, mode: 'delivery', costUsd: SAMPLE_ESTIMATES.musicUsd })}>
-            {music?.status === 'generating' ? t('inspector.generating') : t('inspector.confirmMusic')} · {usd(SAMPLE_ESTIMATES.musicUsd)}
+          <button data-testid="confirm-music" disabled={!!musicJob} onClick={() => dispatch({ type: 'confirmGeneration', target: { kind: 'music' }, mode: 'delivery', costUsd: SAMPLE_ESTIMATES.musicUsd })}>
+            {musicJob ? t(`generation.status.${musicJob.status}`, { version: musicJob.version }) : t('inspector.confirmMusic')} · {usd(SAMPLE_ESTIMATES.musicUsd)}
           </button>
         )}
       </section>

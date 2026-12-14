@@ -198,6 +198,15 @@ button.danger {
   font: var(--font-body-strong);
   margin: 0;
 }
+/* A folder path in a field: one line, cut at the end, the whole path on hover. */
+.field .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--font-caption);
+}
 .field-row {
   flex-direction: row;
   align-items: flex-start;
@@ -869,17 +878,18 @@ button.annotating-on {
   object-fit: contain;
   background: var(--color-viewport);
 }
-.viewer-empty {
+/* What Take a look points at, lit for a few seconds. */
+.entity-label.highlighted,
+.pin.highlighted,
+.mark.highlighted,
+.task.highlighted {
+  outline: 2px dashed var(--color-annotation);
+  outline-offset: 2px;
+}
+/* The free view's camera control listens here, under the pins and buttons drawn over the picture. */
+.viewer-surface {
   position: absolute;
   inset: 0;
-  margin: 0;
-  display: grid;
-  place-items: center;
-  color: var(--color-on-viewport);
-  background: var(--color-viewport);
-}
-.entity-label.highlighted {
-  outline: 2px dashed var(--color-annotation);
 }
 .pin,
 .mark {
@@ -1023,8 +1033,15 @@ button.annotating-on {
   border-right: 1px solid var(--color-border);
   background: var(--color-paper);
 }
+.film-map-view {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
 .film-map {
   position: relative;
+  flex: 1;
   overflow: auto;
   padding: var(--spacing-xl);
 }
@@ -1223,6 +1240,7 @@ button.annotating-on {
   position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 .page-body iframe {
   width: 100%;
@@ -1308,9 +1326,14 @@ button.annotating-on {
 }
 
 /* annotation box and picture dialog */
+/* A modal dialog of its own, so it also opens above the image and script dialogs; it sits where the user pointed. */
 .annotation-box {
   position: fixed;
-  z-index: 60;
+  inset: auto;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  color: inherit;
   width: var(--spacing-annotation-box-width);
   display: flex;
   flex-direction: column;
@@ -1320,6 +1343,9 @@ button.annotating-on {
   border-radius: var(--rounded-lg);
   background: var(--color-surface-panel);
   box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
+}
+.annotation-box::backdrop {
+  background: transparent;
 }
 .annotation-box.dropping {
   border-color: var(--color-primary);

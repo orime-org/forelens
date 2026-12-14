@@ -111,5 +111,11 @@
   "sample.entity.chair": "椅子",
   "sample.entity.table": "桌子",
   "sample.entity.lamp": "台灯",
-  "sample.entity.door": "门"
+  "sample.entity.door": "门",
+  "sample.set.livingRoom": "客厅",
+  "sample.asset.light-window": "窗外天光",
+  "sample.asset.room-3": "从门口看客厅",
+  "sample.task.k16": "墙再旧一点，留点水渍",
+  "sample.task.k17": "第二套颜色太亮了",
+  "sample.task.k17.result": "第二套改成了灰绿色。"
 }

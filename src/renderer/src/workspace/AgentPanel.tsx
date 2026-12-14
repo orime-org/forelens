@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { boundName, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isOpen, nameOf as displayName, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
 
-const OPEN = new Set<Task['status']>(['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated'])
 // Order of the task list: working first, finished last with the newest on top.
 const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued', 'done', 'failed', 'undone']
 
@@ -27,18 +26,20 @@ interface Props {
   t: Translate
   actions: PanelActions
   dropping: boolean
+  // Task ids lit for a few seconds after Take a look.
+  highlight: ReadonlySet<string>
 }
 
-export function AgentPanel({ ws, dispatch, t, actions, dropping }: Props): JSX.Element {
+export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Props): JSX.Element {
   const agent = ws.agents.find((a) => a.id === ws.ui.selectedAgentId) ?? ws.agents[0]!
   const isDirector = agent.template === 'director'
   const tasks = isDirector ? ws.tasks : ws.tasks.filter((k) => k.agentId === agent.id)
-  const openCount = tasks.filter((k) => OPEN.has(k.status)).length
+  const openCount = tasks.filter(isOpen).length
   const tab = ws.ui.agentTab
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
   const nameOf = (id: string): string => (id === 'user' ? t('agent.you') : (ws.agents.find((a) => a.id === id)?.name ?? id))
   const templateName = t(`template.${agent.template}`)
-  const bound = agent.boundEntityId ? boundName(ws, agent.boundEntityId) : null
+  const bound = agent.boundEntityId ? displayName(ws, agent.boundEntityId) : null
 
   return (
     <aside className={`agent-panel${dropping ? ' dropping' : ''}`} data-testid="agent-panel" data-drop="chat">
@@ -62,7 +63,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping }: Props): JSX.E
       </div>
       <div className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} nameOf={nameOf} actions={actions} />}
-        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} nameOf={nameOf} dispatch={dispatch} actions={actions} />}
+        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} nameOf={nameOf} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} />
@@ -115,7 +116,7 @@ function Chat({ ws, agent, t, nameOf, actions }: { ws: Workspace; agent: Agent; 
   )
 }
 
-function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; nameOf(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions }): JSX.Element {
+function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions, highlight }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; nameOf(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions; highlight: ReadonlySet<string> }): JSX.Element {
   if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
   const sorted = [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0))
   const card = (k: Task): JSX.Element => {
@@ -124,7 +125,7 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions }: { ws: W
     return (
       <div
         key={k.id}
-        className={`task avatar-border-${color?.kind === 'image' ? 'none' : color?.kind === 'emoji' ? color.color : color?.value}${annotation ? ' task-from-note' : ''}`}
+        className={`task avatar-border-${color?.kind === 'image' ? 'none' : color?.kind === 'emoji' ? color.color : color?.value}${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
         data-testid={`task-${k.id}`}
         onClick={annotation ? () => actions.openTaskSource(k) : undefined}
       >
@@ -133,7 +134,7 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions }: { ws: W
             {t(`task.status.${k.status}`)}
             {k.status === 'in_progress' && k.progress && ` ${t('task.step', { step: k.progress.step, steps: k.progress.steps })}`}
             {k.status === 'delegated' && k.delegatedTo && ` · ${t('task.delegatedTo', { name: nameOf(k.delegatedTo) })}`}
-            {k.status === 'done' && k.agentId !== 'director' && ` · ${t('task.verified')}`}
+            {k.status === 'done' && ws.agents.find((a) => a.id === k.agentId)?.template !== 'director' && ` · ${t('task.verified')}`}
           </span>
           <span className="hint">
             {t(`task.source.${k.source}`, { who: nameOf(k.assignedBy) })}
@@ -173,6 +174,7 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions }: { ws: W
           )}
           {k.status === 'done' && !k.seen && (
             <button
+              data-testid={`look-${k.id}`}
               className="look"
               onClick={(e) => {
                 e.stopPropagation()
@@ -200,8 +202,8 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions }: { ws: W
   if (!director) return <>{sorted.map(card)}</>
   const groups: [string, Task[]][] = [
     ['task.group.forYou', sorted.filter((k) => k.status === 'awaiting_user' || (k.status === 'done' && !k.seen))],
-    ['task.group.working', sorted.filter((k) => OPEN.has(k.status) && k.status !== 'awaiting_user')],
-    ['task.group.done', sorted.filter((k) => !OPEN.has(k.status) && !(k.status === 'done' && !k.seen))],
+    ['task.group.working', sorted.filter((k) => isOpen(k) && k.status !== 'awaiting_user')],
+    ['task.group.done', sorted.filter((k) => !isOpen(k) && !(k.status === 'done' && !k.seen))],
   ]
   return (
     <>
@@ -325,13 +327,6 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const picker = useRef<HTMLInputElement>(null)
-  // A withdrawn message comes back into the box it was written in.
-  useEffect(() => {
-    if (ws.draft && ws.draft.agentId === agent.id) {
-      setText(ws.draft.text)
-      setFiles(ws.draft.attachments)
-    }
-  }, [ws.draft, agent.id])
   useEffect(() => {
     const add = (e: Event): void => setFiles((f) => [...f, ...(e as CustomEvent<Attachment[]>).detail])
     window.addEventListener('forelens:chat-files', add)
@@ -356,7 +351,15 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
                 <button data-testid="queue-send-now" onClick={() => dispatch({ type: 'sendNow', queueId: q.id })}>
                   {t('queue.sendNow')}
                 </button>
-                <button data-testid="queue-withdraw" onClick={() => dispatch({ type: 'withdraw', queueId: q.id })}>
+                <button
+                  data-testid="queue-withdraw"
+                  onClick={() => {
+                    // A withdrawn message goes back into the box above what is being typed (demo L1040).
+                    setText([q.text, text].filter(Boolean).join('\n'))
+                    setFiles([...files, ...q.attachments])
+                    dispatch({ type: 'removeQueued', queueId: q.id })
+                  }}
+                >
                   {t('queue.withdraw')}
                 </button>
                 <button data-testid="queue-remove" onClick={() => dispatch({ type: 'removeQueued', queueId: q.id })}>

@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { bridge, type AppSettings } from './bridge.js'
+import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
 import { newProjectWorkspace, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
-import { sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS } from './sample/project.js'
+import { sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
 import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
 import { Home } from './home/Home.js'
 import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
-
-// An error from the main process without the wrapper Electron adds around it.
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+import { useSceneExport } from './workspace/SceneExportMenu.js'
 
 type Page = 'home' | 'project'
 
 export function App(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [page, setPage] = useState<Page>('home')
-  const [ws, setWs] = useState<Workspace | null>(null)
+  // Every project opened in this window, newest first, kept with what was done in it until the app quits (design
+  // 6.3, temporary until #9 stores it); one of them is shown.
+  const [projects, setProjects] = useState<Workspace[]>([])
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const ws = projects.find((p) => p.project.id === currentId) ?? null
+  const shownId = useRef(currentId)
+  shownId.current = currentId
+  // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
+  const [gatewayKey, setGatewayKey] = useState('')
   // Why the remembered project did not open: a known problem, or an unexpected error's message.
   const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [projectError, setProjectError] = useState<ProjectProblem | string | null>(null)
@@ -33,17 +39,20 @@ export function App(): JSX.Element {
     document.documentElement.lang = locale
   }, [locale])
 
-  const dispatch = useCallback((action: WorkspaceAction) => setWs((w) => (w ? workspaceReducer(w, action) : w)), [])
+  const dispatch = useCallback((action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === shownId.current ? workspaceReducer(p, action) : p))), [])
+  const sceneExport = useSceneExport(t)
 
   // The sample film is written in the interface language, so it is made again when the language changes.
   const sampleLocale = useRef(locale)
   useEffect(() => {
-    if (ws?.project.source === 'sample' && sampleLocale.current !== locale) setWs(sampleWorkspace(t))
+    if (sampleLocale.current !== locale) setProjects((all) => all.map((p) => (p.project.source === 'sample' ? sampleWorkspace(t) : p)))
     sampleLocale.current = locale
-  }, [locale, t, ws?.project.source])
+  }, [locale, t])
 
+  const kept = (id: string): Workspace | undefined => projects.find((p) => p.project.id === id)
   const enterProject = (next: Workspace): void => {
-    setWs(next)
+    setProjects((all) => [next, ...all.filter((p) => p.project.id !== next.project.id)])
+    setCurrentId(next.project.id)
     setPage('project')
     setDrawer(null)
     setLoadError(null)
@@ -86,15 +95,15 @@ export function App(): JSX.Element {
 
   const saveSettings = (next: AppSettings): void => void bridge.setSettings(next).then(setSettings)
 
-  async function openSample(): Promise<void> {
-    await bridge.closeProject()
-    enterProject(sampleWorkspace(t))
+  // The sample and the projects made on the home page live in this window: the folder project is closed first.
+  function openInMemory(make: () => Workspace): void {
+    setProjectError(null)
+    bridge.closeProject().then(
+      () => enterProject(make()),
+      (error: unknown) => setProjectError(messageOf(error)),
+    )
   }
-
-  async function newFromIdea(idea: string): Promise<void> {
-    await bridge.closeProject()
-    enterProject(newProjectWorkspace(idea, t))
-  }
+  const openSample = (): void => openInMemory(() => kept(SAMPLE_PROJECT_ID) ?? sampleWorkspace(t))
 
   function folderAction(run: () => Promise<ProjectOpenResult | null>): void {
     setProjectError(null)
@@ -102,10 +111,16 @@ export function App(): JSX.Element {
       async (result) => {
         if (!result) return
         if ('problem' in result) setProjectError(result.problem)
-        else enterProject(await folderWorkspace(result.root, t))
+        else enterProject(kept(result.root) ?? (await folderWorkspace(result.root, t)))
       },
       (error: unknown) => setProjectError(messageOf(error)),
     )
+  }
+
+  function openKept(project: Workspace): void {
+    if (project.project.id === currentId) return setPage('project')
+    if (project.project.root) folderAction(() => bridge.reopenProject(project.project.root!))
+    else openInMemory(() => project)
   }
 
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
@@ -159,7 +174,7 @@ export function App(): JSX.Element {
       {loadError ? (
         <div className="load-error" data-testid="load-error">
           <h1>{t('project.loadFailed')}</h1>
-          <p>{typeof loadError === 'string' ? t('project.failed', { reason: loadError }) : t(`project.problem.${loadError.code}`, { path: loadError.path })}</p>
+          <p>{problemText(typeof loadError === 'string' ? loadError : { code: loadError.code, path: loadError.path }, (full) => full)}</p>
           {typeof loadError !== 'string' && loadError.detail && <pre>{loadError.detail}</pre>}
           <div className="row-actions">
             <button data-testid="back-home" onClick={() => setLoadError(null)}>
@@ -174,9 +189,18 @@ export function App(): JSX.Element {
           </div>
         </div>
       ) : inProject ? (
-        <ProjectPage ws={ws} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={openedNotification} onNotificationHandled={() => setOpenedNotification(null)} />
+        <ProjectPage ws={ws} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={openedNotification} onNotificationHandled={() => setOpenedNotification(null)} sceneExport={sceneExport} />
       ) : (
-        <Home t={t} ws={ws} onNew={(idea) => void newFromIdea(idea)} onOpenSample={() => void openSample()} onOpenCurrent={() => setPage('project')} onOpenFolder={() => folderAction(bridge.openProject)} onNewFolder={() => folderAction(bridge.newProject)} />
+        <Home
+          t={t}
+          projects={projects.filter((p) => p.project.source !== 'sample')}
+          currentId={currentId}
+          onNew={(idea) => openInMemory(() => newProjectWorkspace(idea, t))}
+          onOpenSample={openSample}
+          onOpen={openKept}
+          onOpenFolder={() => folderAction(bridge.openProject)}
+          onNewFolder={() => folderAction(bridge.newProject)}
+        />
       )}
       {(settingsOpen || firstRun) && (
         <SettingsDialog
@@ -184,12 +208,14 @@ export function App(): JSX.Element {
           locale={locale}
           settings={settings}
           firstRun={firstRun}
+          gatewayKey={gatewayKey}
+          onGatewayKey={setGatewayKey}
           onChange={saveSettings}
           onClose={() => setSettingsOpen(false)}
           onFinish={(next, sample) => {
             saveSettings({ ...next, setupDone: true })
             setSettingsOpen(false)
-            if (sample) void openSample()
+            if (sample) openSample()
           }}
         />
       )}

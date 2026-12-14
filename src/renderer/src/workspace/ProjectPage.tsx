@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
 import type { Locale, Translate } from '../i18n.js'
-import { annotationTarget, resultPage, sceneVersions, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, annotationTarget, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
-import { attachmentsFrom } from '../app/files.js'
+import { droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
-import { avatarLetter } from './Avatar.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { Rail } from './Rail.js'
 import { Stage, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
-import { SceneExportMenu } from './SceneExportMenu.js'
+import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
 import { FilmView } from '../film/FilmView.js'
 import { PageView } from '../pages/PageView.js'
 import { AssetDrawer } from '../drawers/AssetDrawer.js'
@@ -32,17 +31,22 @@ interface Props {
   setDrawer(drawer: Drawer): void
   openedNotification: string | null
   onNotificationHandled(): void
+  sceneExport: SceneExport
 }
 
 const HIGHLIGHT_MS = 4000
-const colorOf = (a: Agent | undefined): string => (!a ? 'blue' : a.avatar.kind === 'color' ? a.avatar.value : a.avatar.kind === 'emoji' ? a.avatar.color : 'blue')
+const NO_HIGHLIGHT: ReadonlySet<string> = new Set()
+let playCount = 0
 
-export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled }: Props): JSX.Element {
+export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport }: Props): JSX.Element {
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
   const [frame, setFrame] = useState(0)
-  const [playFrom, setPlayFrom] = useState<number | null>(null)
+  // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
+  const [play, setPlay] = useState<{ from: number; token: number } | null>(null)
+  const startPlay = (from: number): void => setPlay({ from, token: ++playCount })
+  const stopPlay = (): void => setPlay(null)
   const [played, setPlayed] = useState(false)
   const [filmEnded, setFilmEnded] = useState(false)
   const [compare, setCompare] = useState(false)
@@ -51,74 +55,83 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   const [imageId, setImageId] = useState<string | null>(null)
   const [filmExport, setFilmExport] = useState(false)
   const [note, setNote] = useState<NoteDraft | null>(null)
-  const [highlight, setHighlight] = useState<{ id: string; until: number } | null>(null)
+  const [highlight, setHighlight] = useState<ReadonlySet<string>>(NO_HIGHLIGHT)
   const [dropZone, setDropZone] = useState<'chat' | 'note' | 'assets' | null>(null)
-  const [finalId, setFinalId] = useState<string | null>(null)
   const pendingFrame = useRef<number | null>(null)
-  const playing = playFrom !== null
+  const playing = play !== null
   const seconds = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [locale])
 
   const sceneOrder = ws.scenes.map((s) => s.id)
   const versions = sceneId ? sceneVersions(ws, sceneId) : []
   const inUse = sceneId ? versionInUse(ws, sceneId) : null
-  const final = versions.find((g) => g.id === finalId) ?? inUse
-  const job = ws.generations.find((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && (g.status === 'generating' || g.status === 'verifying'))
+  // The version picked for each scene stays picked while the user moves around the film.
+  const final = versions.find((g) => g.id === (sceneId ? ws.ui.finalBySceneId[sceneId] : undefined)) ?? inUse
+  const pickFinal = (scene: string, generationId: string): void => dispatch({ type: 'setUi', ui: { finalBySceneId: { ...ws.ui.finalBySceneId, [scene]: generationId } } })
+  const job = sceneId ? activeJob(ws, { kind: 'scene', sceneId }) : null
   const stale = final?.status === 'stale' ? final : null
+  const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
     setFrame(pendingFrame.current ?? 0)
     pendingFrame.current = null
-    setFinalId(null)
     setCompare(false)
+    setFilmEnded(false)
   }, [sceneId])
 
   useEffect(() => {
-    if (!highlight) return
-    const timer = setTimeout(() => setHighlight(null), Math.max(0, highlight.until - Date.now()))
+    if (highlight.size === 0) return
+    const timer = setTimeout(() => setHighlight(NO_HIGHLIGHT), HIGHLIGHT_MS)
     return () => clearTimeout(timer)
   }, [highlight])
 
   // Preview playback runs on the audio clock; at the end of a scene the next one plays, and after the last the film ends.
+  // A new start begins where it was asked to; a change of edit version or look while playing carries on from the frame
+  // on screen.
+  const frameNow = useRef(frame)
+  frameNow.current = frame
+  const startedToken = useRef(0)
   useEffect(() => {
-    if (playFrom === null || !bundle || !buffers || ws.ui.look === 'final') return
+    if (play === null || !bundle || !buffers || finalPlays) return
+    const from = startedToken.current === play.token ? frameNow.current : play.from
+    startedToken.current = play.token
     const ctx = audioContext()
     void ctx.resume()
-    return startPlayback(ctx, bundle, buffers, playFrom, (p) => {
+    return startPlayback(ctx, bundle, buffers, from, (p) => {
       setFrame(p.frame)
       if (p.ended) sceneEnded()
     })
-  }, [playFrom, bundle, buffers, ws.ui.look])
+  }, [play, bundle, buffers, finalPlays])
 
   function sceneEnded(): void {
     const next = sceneOrder[sceneOrder.indexOf(sceneId ?? '') + 1]
     if (next) {
       pendingFrame.current = 0
       dispatch({ type: 'openScene', sceneId: next })
-      setPlayFrom(0)
+      startPlay(0)
     } else {
-      setPlayFrom(null)
+      stopPlay()
       setFilmEnded(true)
     }
   }
 
   const jumpTo = (target: { sceneId: string; frame: number }): void => {
-    setPlayFrom(null)
+    stopPlay()
     if (target.sceneId === sceneId) setFrame(target.frame)
     else {
       pendingFrame.current = target.frame
       dispatch({ type: 'openScene', sceneId: target.sceneId })
     }
   }
-  const flash = (id: string): void => setHighlight({ id, until: Date.now() + HIGHLIGHT_MS })
+  const flash = (...ids: (string | null | undefined)[]): void => setHighlight(new Set(ids.filter((id): id is string => !!id)))
 
   const openPage = (pageId: string): void => dispatch({ type: 'setUi', ui: { pageId, film: false } })
   const lookAtTask = (task: Task): void => {
+    dispatch({ type: 'lookedAt', taskId: task.id })
     const page = resultPage(ws, task)
     if (task.annotationId) return openTaskSource(task)
     if (page) return openPage(page.id)
     dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'output' })
-    flash(task.id)
   }
   function openTaskSource(task: Task): void {
     const a = ws.annotations.find((x) => x.id === task.annotationId)
@@ -126,16 +139,18 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
     const on = a.on
     if (on.kind === 'picture') {
       jumpTo({ sceneId: on.sceneId, frame: on.frame })
+      if (on.generationId) pickFinal(on.sceneId, on.generationId)
       dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false } })
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
     else setScriptOpen(true)
     dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
-    flash(a.id)
+    flash(a.id, task.id, on.kind === 'picture' ? on.entityId : null)
   }
   const openNotification = (n: Notification): void => {
     const target = n.target
+    dispatch({ type: 'lookedAt', notificationId: n.id })
     switch (target.kind) {
       case 'agent':
         return dispatch({ type: 'selectAgent', agentId: target.agentId, tab: 'output' })
@@ -157,8 +172,10 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
         return setDrawer('inspector')
       case 'generation': {
         const g = ws.generations.find((x) => x.id === target.generationId)
-        if (g?.target.kind === 'scene') jumpTo({ sceneId: g.target.sceneId, frame: 0 })
-        setFinalId(target.generationId)
+        if (g?.target.kind === 'scene') {
+          jumpTo({ sceneId: g.target.sceneId, frame: 0 })
+          pickFinal(g.target.sceneId, g.id)
+        }
         return dispatch({ type: 'setUi', ui: { look: 'final', pageId: null, film: false } })
       }
       case 'scene':
@@ -188,10 +205,9 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   }
 
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
-  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { defaultAgentId?: string | undefined; quote?: string; redraw?: boolean } = {}): void => {
-    setPlayFrom(null)
-    const { defaultAgentId, ...rest } = extra
-    setNote({ on, screen, defaultAgentId: defaultAgentId ?? annotationTarget(ws, on, ''), ...rest })
+  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; redraw?: boolean } = {}): void => {
+    stopPlay()
+    setNote({ on, screen, defaultAgentId: annotationTarget(ws, on, ''), ...extra })
   }
   const pickOnStage = (p: Pick, e?: { clientX: number; clientY: number }): void => {
     if (!sceneId) return
@@ -211,32 +227,27 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
     const el = (target as HTMLElement | null)?.closest('[data-drop]')
     return (el?.getAttribute('data-drop') as 'chat' | 'note' | null) ?? 'assets'
   }
+  // Skills go to the director wherever they land (demo L1170-1172); other files go where they were dropped.
   const onDrop = (e: React.DragEvent): void => {
     e.preventDefault()
     const zone = zoneOf(e.target)
     setDropZone(null)
-    const files = attachmentsFrom([...e.dataTransfer.files])
-    if (files.length === 0) return
-    const skills = files.filter((f) => f.kind === 'skill')
-    const rest = files.filter((f) => f.kind !== 'skill')
-    const director = ws.agents.find((a) => a.template === 'director')!
-    if (skills.length > 0 && zone !== 'note') dispatch({ type: 'send', agentId: director.id, text: t('skill.install'), attachments: skills })
-    if (rest.length === 0) return
-    if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: files }))
-    else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
-    else {
-      setDrawer('assets')
-      window.dispatchEvent(new CustomEvent('forelens:asset-files', { detail: rest }))
-    }
+    void droppedFiles(e.dataTransfer).then((files) => {
+      const skills = files.filter((f) => f.kind === 'skill')
+      const rest = files.filter((f) => f.kind !== 'skill')
+      const director = ws.agents.find((a) => a.template === 'director')!
+      if (skills.length > 0) dispatch({ type: 'send', agentId: director.id, text: t('skill.install'), attachments: skills })
+      if (rest.length === 0) return
+      if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
+      else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
+      else {
+        dispatch({ type: 'addUploads', files: rest })
+        setDrawer('assets')
+      }
+    })
   }
 
-  const agentOf = (id: string): Agent | undefined => ws.agents.find((a) => a.id === id)
   const sceneAnnotations = ws.annotations.filter((a) => (a.on.kind === 'picture' || a.on.kind === 'timeline') && a.on.sceneId === sceneId)
-  const markOf = (a: Annotation): { annotation: Annotation; color: string; letter: string; done: boolean } => {
-    const task = ws.tasks.find((k) => k.id === a.taskId)
-    const agent = agentOf(task?.agentId ?? '')
-    return { annotation: a, color: colorOf(agent), letter: agent ? avatarLetter(agent) : '?', done: task?.status === 'done' }
-  }
   const openNoteTask = (a: Annotation): void => {
     const task = ws.tasks.find((k) => k.id === a.taskId)
     if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
@@ -246,21 +257,20 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   const playState: PlayState = playing ? 'playing' : played && frame > 0 ? 'paused' : 'start'
   const togglePlay = (): void => {
     setFilmEnded(false)
-    if (playing) return setPlayFrom(null)
+    if (playing) return stopPlay()
     setPlayed(true)
-    setPlayFrom(bundle && frame >= bundle.scene.lengthFrames - 1 ? 0 : frame)
+    startPlay(bundle && frame >= bundle.scene.lengthFrames - 1 ? 0 : frame)
   }
   const restart = (): void => {
     setFilmEnded(false)
     setPlayed(true)
     if (sceneOrder[0]) jumpTo({ sceneId: sceneOrder[0], frame: 0 })
-    setPlayFrom(0)
+    startPlay(0)
   }
 
-  const compareBundle = compare && scene?.files ? (() => {
-    const other = scene.files.scene.editVersions.find((v) => v.id !== (ws.ui.cutBySceneId[scene.id] ?? scene.files!.scene.finalCutId))
-    return other ? sceneBundle(ws, scene.id, other.id) : null
-  })() : null
+  const shownCut = sceneId ? shownCutId(ws, sceneId) : undefined
+  const otherCut = compare && ws.ui.look === 'preview' ? scene?.files?.scene.editVersions.find((v) => v.id !== shownCut) : undefined
+  const compareBundle = otherCut && scene ? sceneBundle(ws, scene.id, otherCut.id) : null
 
   const latestNote = ws.notifications.at(-1)
   const page = ws.ui.pageId ? ws.pages.find((p) => p.id === ws.ui.pageId) : null
@@ -300,11 +310,11 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
       onDrop={onDrop}
     >
       <Rail ws={ws} dispatch={dispatch} t={t} playing={playing} onAdd={() => setAgentDialog({ agent: null })} onOpenScript={() => setScriptOpen(true)} />
-      <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} />
+      <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} highlight={highlight} />
       <main className="main">
         <div className="scene-strip" data-testid="scene-strip">
           <button data-testid="scene-film" className={`scene-chip${ws.ui.film ? ' on' : ''}`} onClick={() => {
-            setPlayFrom(null)
+            stopPlay()
             dispatch({ type: 'openFilm' })
           }}>
             {t('film.title')}
@@ -318,7 +328,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
                 data-testid={`scene-${s.id}`}
                 className={`scene-chip${!ws.ui.film && !page && s.id === sceneId ? ' on' : ''}`}
                 onClick={() => {
-                  setPlayFrom(null)
+                  stopPlay()
                   dispatch({ type: 'setUi', ui: { pageId: null } })
                   dispatch({ type: 'openScene', sceneId: s.id })
                 }}
@@ -346,9 +356,9 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
           <FilmView ws={ws} dispatch={dispatch} t={t} onJump={(target) => {
             dispatch({ type: 'setUi', ui: { film: false, look: target.final ? 'final' : 'preview' } })
             jumpTo(target)
-          }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at, { defaultAgentId: ws.agents.find((a) => a.template === 'writer')?.id })} />
+          }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
-          <PageView ws={ws} page={page} t={t} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at, { defaultAgentId: page.agentId })} onPin={openNoteTask} />
+          <PageView ws={ws} page={page} t={t} highlight={highlight} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNoteTask} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
         ) : !bundle || !buffers ? (
@@ -393,7 +403,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
                 <button data-testid="fullscreen" title={t('viewer.fullscreenTip')} onClick={() => void document.querySelector('.viewer-wrap')?.requestFullscreen()}>
                   {t('viewer.fullscreen')}
                 </button>
-                <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} t={t} />
+                <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} job={sceneExport} t={t} />
               </div>
               <Stage
                 bundle={bundle}
@@ -406,11 +416,12 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
                 inUseId={inUse?.id ?? null}
                 compare={compareBundle}
                 annotating={ws.ui.annotating}
-                pins={sceneAnnotations.map(markOf)}
-                highlightEntity={highlight && !highlight.id.includes('-') ? highlight.id : null}
+                pins={sceneAnnotations.map((a) => pinOf(ws, a))}
+                highlight={highlight}
+                playToken={play?.token ?? 0}
                 t={t}
                 onView={(view) => dispatch({ type: 'setUi', ui: { preview: view } })}
-                onFinal={setFinalId}
+                onFinal={(id) => pickFinal(scene.id, id)}
                 onSwapPip={() => {
                   if (ws.ui.look === 'final') dispatch({ type: 'setUi', ui: { look: 'preview', preview: { kind: 'cut' } } })
                   else if (ws.ui.preview.kind !== 'cut') dispatch({ type: 'setUi', ui: { preview: { kind: 'cut' } } })
@@ -443,19 +454,17 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
               editVersions={scene.files.scene.editVersions}
               finalCutId={scene.files.scene.finalCutId}
               lightCues={scene.lightCues}
-              marks={sceneAnnotations.map(markOf)}
+              marks={sceneAnnotations.map((a) => pinOf(ws, a))}
+              highlight={highlight}
               onFrame={(f) => {
-                setPlayFrom(null)
+                stopPlay()
                 setFrame(f)
               }}
               onTogglePlay={togglePlay}
               onRestart={restart}
               onCut={(cutId) => dispatch({ type: 'showCut', sceneId: scene.id, cutId })}
               onSetFinal={(cutId) => dispatch({ type: 'setFinalCut', sceneId: scene.id, cutId })}
-              onBlock={(b, at) => {
-                const owner = b.row === 'cut' ? ws.agents.find((a) => a.template === 'editor') : b.row === 'light' ? ws.agents.find((a) => a.template === 'lighting') : b.row.startsWith('sound-') ? ws.agents.find((a) => a.template === (b.row === 'sound-music' ? 'music' : 'sound')) : ws.agents.find((a) => a.boundEntityId === b.row)
-                annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame }, at, { defaultAgentId: owner?.id, quote: `${b.rowName} · ${b.label}` })
-              }}
+              onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame }, at, { quote: `${b.rowName} · ${b.label}` })}
               onMark={openNoteTask}
               t={t}
               formatSeconds={(s) => seconds.format(s)}
@@ -466,8 +475,8 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
       {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={setImageId} />}
       {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} />}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
-      {scriptOpen && <ScriptDialog ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at, { defaultAgentId: ws.agents.find((a) => a.template === 'writer')?.id })} />}
-      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} onClose={() => setImageId(null)} onAnnotate={(x, y, at, agentId) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { defaultAgentId: agentId, redraw: true })} onSay={(text, agentId) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [], agentId })} onPin={openNoteTask} />}
+      {scriptOpen && <ScriptDialog ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />}
+      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNoteTask} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

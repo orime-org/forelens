@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import type { Translate } from '../i18n.js'
-import { railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Avatar } from './Avatar.js'
 
 const GROUP = { location: 'rail.group.locations', actor: 'rail.group.actors', prop: 'rail.group.props', camera: 'rail.group.cameras' } as const
@@ -16,7 +16,7 @@ interface Props {
 
 export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): JSX.Element {
   const agents = railOf(ws)
-  const open = (agentId: string): number => ws.tasks.filter((k) => k.agentId === agentId && !['done', 'undone', 'failed'].includes(k.status)).length
+  const open = (agentId: string): number => ws.tasks.filter((k) => k.agentId === agentId && isOpen(k)).length
   let lastGroup = ''
   return (
     <nav className="rail" data-testid="rail">

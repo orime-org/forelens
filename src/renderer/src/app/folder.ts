@@ -1,6 +1,6 @@
 import { fromSample } from '../../../shared/scene-file.js'
 import { bridge } from '../bridge.js'
-import { makeWorkspace, type Text, type Workspace } from './workspace.js'
+import { makeWorkspace, newDirector, type Text, type Workspace } from './workspace.js'
 
 // The last part of a path, which names the file or folder.
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
@@ -13,8 +13,8 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
   return makeWorkspace(
     {
       project: { id: root, title: fileName(root), source: 'folder', root, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height } },
-      scenes: [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', setId: null, files: { scene: file, prefabs }, lightCues: [] }],
-      agents: [{ id: 'director', name: text('template.director'), avatar: { kind: 'color', value: 'blue' }, template: 'director', description: text('templateDescription.director'), addedBy: 'default', skills: [] }],
+      scenes: [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
+      agents: [newDirector(text)],
       tasks: [],
       messages: [],
       queue: [],

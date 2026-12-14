@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import type { AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import type { Workspace } from '../app/workspace.js'
+import { mentionedAgent, type Workspace } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 
@@ -28,12 +28,19 @@ interface Props {
 export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Props): JSX.Element {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDialogElement>(null)
   const [pos, setPos] = useState(draft.screen)
   const director = ws.agents.find((a) => a.template === 'director')!
-  const choices = [draft.defaultAgentId, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i)
-  const mention = /@(\S+)/.exec(text)?.[1]
-  const chosen = ws.agents.find((a) => a.name === mention)?.id ?? draft.defaultAgentId
+  // The agent picked by default first, then the director, then everyone else; an agent removed meanwhile drops out.
+  const choices = [draft.defaultAgentId, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i).flatMap((id) => ws.agents.filter((a) => a.id === id))
+  const named = mentionedAgent(ws, text)
+  const chosen = named?.id ?? (choices.some((a) => a.id === draft.defaultAgentId) ? draft.defaultAgentId : director.id)
+  const withoutMention = named ? text.replace(`@${named.name}`, '').trimStart() : text
+  useEffect(() => {
+    const d = box.current!
+    if (!d.open) d.showModal()
+    return () => d.close()
+  }, [])
   // The box stays inside the window.
   useLayoutEffect(() => {
     const b = box.current!.getBoundingClientRect()
@@ -50,7 +57,17 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
     onSend(text, files, chosen)
   }
   return (
-    <div ref={box} className={`annotation-box${dropping ? ' dropping' : ''}`} style={{ left: pos.x, top: pos.y }} data-testid="annotation-box" data-drop="note">
+    <dialog
+      ref={box}
+      className={`annotation-box${dropping ? ' dropping' : ''}`}
+      style={{ left: pos.x, top: pos.y }}
+      data-testid="annotation-box"
+      data-drop="note"
+      onCancel={(e) => {
+        e.preventDefault()
+        onCancel()
+      }}
+    >
       {draft.quote && <div className="task-quote">{draft.quote}</div>}
       <textarea
         autoFocus
@@ -69,18 +86,14 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
             e.preventDefault()
             send()
           }
-          if (e.key === 'Escape') onCancel()
         }}
       />
       <div className="annotation-who">
-        {choices.map((id) => {
-          const a = ws.agents.find((x) => x.id === id)!
-          return (
-            <button key={id} data-testid={`annotation-to-${id}`} className={chosen === id ? 'on' : ''} onClick={() => setText(`@${a.name} ${text.replace(/^@\S+\s*/, '')}`)}>
-              @{a.name}
-            </button>
-          )
-        })}
+        {choices.map((a) => (
+          <button key={a.id} data-testid={`annotation-to-${a.id}`} className={chosen === a.id ? 'on' : ''} onClick={() => setText(`@${a.name} ${withoutMention}`)}>
+            @{a.name}
+          </button>
+        ))}
       </div>
       {files.length > 0 && (
         <div className="attachments">
@@ -100,6 +113,6 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
           {draft.redraw ? t('annotation.sendRedraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) }) : t('annotation.send')}
         </button>
       </div>
-    </div>
+    </dialog>
   )
 }

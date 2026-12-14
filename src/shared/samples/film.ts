@@ -3,11 +3,13 @@ import { readingSample, type Sample } from './reading.js'
 
 // The two scenes around the reading scene in the sample film: in "receiving" Tao brings the letter in through the
 // door and hands it to Lin; in "visitor" Mei comes back to the doorway and Lin, the letter open on the table, stands
-// up to face her. Both play in the reading scene's room with the same people and props, so only the action differs.
+// up to face her. Both play in the reading scene's room with its people and props; Mei is not in "receiving".
 
-function sceneFrom(id: string, lengthFrames: number, start: SceneData['startState'], operations: Operation[]): SceneData {
+function sceneFrom(id: string, lengthFrames: number, start: SceneData['startState'], operations: Operation[], absent: string[] = []): SceneData {
   const { scene } = readingSample()
-  const base: SceneData = { id, lengthFrames, entities: scene.entities, startState: start, tracks: {} }
+  const entities = Object.fromEntries(Object.entries(scene.entities).filter(([entityId]) => !absent.includes(entityId)))
+  const transforms = Object.fromEntries(Object.entries(start.transforms).filter(([entityId]) => entityId in entities))
+  const base: SceneData = { id, lengthFrames, entities, startState: { ...start, transforms }, tracks: {} }
   return operations.reduce(applyOperation, base)
 }
 
@@ -21,7 +23,6 @@ export function receivingSample(): Sample {
         ...reading.scene.startState.transforms,
         lin: { position: [0.5, 0, 1.5], yawDeg: 180 },
         tao: { position: [-1.5, 0, -1.8], yawDeg: 0 },
-        mei: { position: [3.5, 0, 3], yawDeg: 180 },
         letter: { position: [-1.5, 0.9, -1.6], yawDeg: 0 },
       },
       propStates: { letter: 'folded', door: 'closed' },
@@ -36,6 +37,7 @@ export function receivingSample(): Sample {
       { op: 'move', entityId: 'tao', keys: [{ frame: 132, position: [0.2, 0, 0.9], yawDeg: 60 }, { frame: 191, position: [-1.5, 0, -1.6], yawDeg: 180 }] },
       { op: 'play_clip', entityId: 'tao', clip: 'walk', startFrame: 132, frames: 60, loop: true },
     ],
+    ['mei'],
   )
   return {
     ...reading,

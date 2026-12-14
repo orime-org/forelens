@@ -4,7 +4,7 @@ import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { paintView } from '../engine/paint.js'
+import { fitCanvas, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld, type World } from '../engine/world.js'
@@ -38,7 +38,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
   const [playAll, setPlayAll] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
   const [folded, setFolded] = useState<Set<string>>(new Set())
-  const [focusScene, setFocusScene] = useState<string | null>(null)
+  const [focusScene, setFocusScene] = useState<{ sceneId: string; token: number } | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const map = useRef<HTMLDivElement>(null)
   const cards = useRef<Record<string, HTMLElement | null>>({})
@@ -46,7 +46,8 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
   const scenes = useMemo(
     () =>
       ws.scenes.flatMap((s) => {
-        const bundle = sceneBundle(ws, s.id)
+        // The film shows each scene's final cut, the one its finished video is made from.
+        const bundle = sceneBundle(ws, s.id, s.files?.scene.finalCutId)
         if (!bundle) return []
         const gen = versionInUse(ws, s.id)
         const rows = timelineRows(bundle.scene, bundle.cut).filter((r) => r.kind !== 'cut')
@@ -76,7 +77,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
     const paint = (): void => {
       const box = map.current?.getBoundingClientRect()
       if (!box) return
-      r.setSize(box.width, box.height, false)
+      const height = fitCanvas(r, { width: map.current!.clientWidth, height: map.current!.clientHeight })
       r.setScissorTest(false)
       r.setClearColor(0x000000, 0)
       r.clear()
@@ -91,7 +92,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
           const length = shot.segment.endFrame - shot.segment.startFrame
           const frame = shot.segment.startFrame + (moving ? Math.floor(((performance.now() - start) / 1000) * shot.bundle.fps) % length : 0)
           applyFrame(world.graph, evaluateFrame(shot.bundle.scene, frame))
-          paintView(r, world.scene, world.cameras[shot.segment.cameraId] as THREE.Camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, box.height, shot.bundle.width / shot.bundle.height)
+          paintView(r, world.scene, world.cameras[shot.segment.cameraId] as THREE.Camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, shot.bundle.width / shot.bundle.height)
         }
       if (playAll || hover) id = requestAnimationFrame(paint)
     }
@@ -126,11 +127,13 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
       <div className={`film-body${showScript ? '' : ' no-script'}`}>
         {showScript && (
           <div className="film-script">
-            <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotateScript} marks={scriptMarks(ws, dispatch)} focusSceneId={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
+            <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotateScript} marks={scriptMarks(ws, dispatch)} focus={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
           </div>
         )}
-        <div className="film-map" ref={map}>
+        {/* The canvas stays put behind the scrolling map; each shot is painted where its card is now. */}
+        <div className="film-map-view">
           <canvas ref={canvas} className="stage-canvas" />
+          <div className="film-map" ref={map}>
           <div className="mm">
             <div className="mnode root">
               {ws.project.title}
@@ -139,7 +142,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
             <div className="kids">
               {scenes.map(({ scene, shots }, i) => (
                 <div className="kid" key={scene.id}>
-                  <div className="mnode scene has" data-scene-node={scene.id} data-testid={`film-scene-${scene.id}`} onClick={() => setFocusScene(scene.id)}>
+                  <div className="mnode scene has" data-scene-node={scene.id} data-testid={`film-scene-${scene.id}`} onClick={() => setFocusScene({ sceneId: scene.id, token: (focusScene?.token ?? 0) + 1 })}>
                     <div className="mnode-title">{t('scene.chip', { n: i + 1, title: scene.title })}</div>
                     <div className="mnode-summary">{scene.summary}</div>
                     {scene.music && <div className="hint">♪ {scene.music}</div>}
@@ -190,6 +193,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                 </div>
               ))}
             </div>
+          </div>
           </div>
         </div>
       </div>

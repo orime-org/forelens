@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react'
+import { bridge } from '../bridge.js'
 import { THIRD_PARTY } from '../../../shared/third-party.js'
 import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js'
 import type { AppSettings } from '../bridge.js'
@@ -10,6 +11,9 @@ interface Props {
   settings: AppSettings
   // The first time the app opens: "Before you start", with a way to look at the sample first.
   firstRun: boolean
+  // Kept by the window until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
+  gatewayKey: string
+  onGatewayKey(key: string): void
   onChange(next: AppSettings): void
   onClose(): void
   onFinish(next: AppSettings, openSample: boolean): void
@@ -17,11 +21,10 @@ interface Props {
 
 const WORKERS = ['claude', 'chatgpt', 'apiKey'] as const
 
-export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClose, onFinish }: Props): JSX.Element {
+export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGatewayKey, onChange, onClose, onFinish }: Props): JSX.Element {
   const [worker, setWorker] = useState(settings.worker)
-  // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
-  const [gatewayKey, setGatewayKey] = useState('')
-  const next = { ...settings, worker }
+  const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
+  const next = { ...settings, worker, projectsDir }
   const footer = firstRun ? (
     <>
       <button data-testid="setup-sample" onClick={() => onFinish(next, true)}>
@@ -61,9 +64,20 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
       </section>
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>
-        <input data-testid="gateway-key" type="password" value={gatewayKey} onChange={(e) => setGatewayKey(e.target.value)} />
+        <input data-testid="gateway-key" type="password" value={gatewayKey} onChange={(e) => onGatewayKey(e.target.value)} />
         <span className="hint">{t('setup.gatewayKey.hint')}</span>
       </label>
+      <section className="field">
+        <h3>{t('setup.projectsDir')}</h3>
+        <div className="row-actions">
+          <code className="path" data-testid="projects-dir" title={projectsDir ?? ''}>
+            {projectsDir}
+          </code>
+          <button data-testid="projects-dir-change" onClick={() => void bridge.pickProjectsDir().then((dir) => dir && setProjectsDir(dir))}>
+            {t('setup.projectsDir.change')}
+          </button>
+        </div>
+      </section>
       <label className="field">
         <h3>{t('settings.language')}</h3>
         <select data-testid="language-select" value={settings.language ?? locale} onChange={(e) => onChange({ ...next, language: e.target.value as Locale })}>

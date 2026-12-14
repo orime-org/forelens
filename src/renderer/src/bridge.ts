@@ -20,6 +20,10 @@ interface ForeLensBridge {
   openProject(): Promise<ProjectOpenResult | null>
   // The window moved to the sample or a project that lives in memory: the folder project closes and is forgotten.
   closeProject(): Promise<void>
+  // Goes back to a project folder opened earlier in this run.
+  reopenProject(root: string): Promise<ProjectOpenResult>
+  // Asks where new project folders go; null when the user cancels.
+  pickProjectsDir(): Promise<string | null>
   // Shown by the system only while the window is not in front; resolves to whether it was shown.
   notify(note: { id: string; title: string; body: string }): Promise<boolean>
   onNotificationOpen(listener: (id: string) => void): () => void
@@ -27,3 +31,6 @@ interface ForeLensBridge {
 }
 
 export const bridge = (window as unknown as { forelens: ForeLensBridge }).forelens
+
+// An error from the main process without the wrapper Electron adds around it.
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
