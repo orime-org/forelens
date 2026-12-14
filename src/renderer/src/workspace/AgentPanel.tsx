@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { isOpen, nameOf as displayName, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
@@ -37,9 +37,9 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const openCount = tasks.filter(isOpen).length
   const tab = ws.ui.agentTab
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
-  const nameOf = (id: string): string => (id === 'user' ? t('agent.you') : (ws.agents.find((a) => a.id === id)?.name ?? id))
+  const who = (id: string): string => (id === 'user' ? t('agent.you') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
-  const bound = agent.boundEntityId ? displayName(ws, agent.boundEntityId) : null
+  const bound = agent.boundEntityId ? nameOf(ws, agent.boundEntityId) : null
 
   return (
     <aside className={`agent-panel${dropping ? ' dropping' : ''}`} data-testid="agent-panel" data-drop="chat">
@@ -62,8 +62,8 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         ))}
       </div>
       <div className="agent-body" data-testid="agent-body">
-        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} nameOf={nameOf} actions={actions} />}
-        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} nameOf={nameOf} dispatch={dispatch} actions={actions} highlight={highlight} />}
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} nameOf={who} actions={actions} />}
+        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} nameOf={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} />
@@ -120,12 +120,12 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions, highlight
   if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
   const sorted = [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0))
   const card = (k: Task): JSX.Element => {
-    const color = ws.agents.find((a) => a.id === k.agentId)?.avatar
+    const owner = ws.agents.find((a) => a.id === k.agentId)
     const annotation = k.annotationId ? ws.annotations.find((a) => a.id === k.annotationId) : undefined
     return (
       <div
         key={k.id}
-        className={`task avatar-border-${color?.kind === 'image' ? 'none' : color?.kind === 'emoji' ? color.color : color?.value}${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
+        className={`task avatar-border-${!owner || owner.avatar.kind === 'image' ? 'none' : avatarColor(owner)}${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
         data-testid={`task-${k.id}`}
         onClick={annotation ? () => actions.openTaskSource(k) : undefined}
       >

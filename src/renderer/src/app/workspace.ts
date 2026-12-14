@@ -101,20 +101,24 @@ export function makeWorkspace(records: WorkspaceRecords, text: Text): Workspace 
   return { ...records, ui: initialUi(records), problem: null, text }
 }
 
-// The first `count` characters as the user sees them: an emoji with a skin tone, a flag or a family stays whole.
-export function firstGraphemes(value: string, count: number): string {
-  return [...new Intl.Segmenter().segment(value)]
-    .slice(0, count)
-    .map((g) => g.segment)
-    .join('')
-}
+// The characters of a text as the user sees them: an emoji with a skin tone, a flag or a family is one.
+export const graphemes = (value: string): string[] => [...new Intl.Segmenter().segment(value)].map((g) => g.segment)
+
+export const firstGraphemes = (value: string, count: number): string => graphemes(value).slice(0, count).join('')
+
+// The letter on an avatar and on a pin: the first character of the agent's name.
+export const avatarLetter = (agent: Agent): string => graphemes(agent.name)[0] ?? '?'
+
+// The colour that stands for an agent: its colour, its emoji's colour, or blue behind a picture.
+export const avatarColor = (agent: Agent): string => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : 'blue')
 
 // The director every project starts with.
 export function newDirector(text: Text): Agent {
   return { id: 'director', name: text('template.director'), avatar: { kind: 'color', value: 'blue' }, template: 'director', description: text('templateDescription.director'), addedBy: 'default', skills: [] }
 }
 
-export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => ws.agents.find((a) => a.template === 'director')!
+export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
+export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!
 
 // A project made from one sentence on the home page: the director alone, no scenes, the sentence as its first message.
 export function newProjectWorkspace(idea: string, text: Text): Workspace {
@@ -144,8 +148,6 @@ export function newProjectWorkspace(idea: string, text: Text): Workspace {
 }
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
-
-const director = defaultDirector
 
 // A task the agent still has to finish.
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
@@ -186,11 +188,10 @@ export function mentionedAgent(ws: Workspace, text: string): Agent | undefined {
 // Who owns an asset's picture: lighting references the lighting agent, location pictures the location agent of that
 // set, people and props art, anything else the AIGC agent (demo L1251-1255).
 function assetAgent(ws: Workspace, asset: Asset): Agent | undefined {
-  const by = (template: string): Agent | undefined => ws.agents.find((a) => a.template === template)
-  if (asset.kind === 'lighting') return by('lighting')
+  if (asset.kind === 'lighting') return byTemplate(ws, 'lighting')
   if (asset.kind === 'location') return ws.agents.find((a) => a.boundEntityId === asset.owner)
-  if (asset.kind === 'reference') return by('art')
-  return by('aigc')
+  if (asset.kind === 'reference') return byTemplate(ws, 'art')
+  return byTemplate(ws, 'aigc')
 }
 
 // Who an annotation goes to: the agent named with @ in the text; else the one picked in the box, while it exists;
@@ -200,20 +201,19 @@ export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { ki
   if (named) return named.id
   const exists = (id: string | undefined): id is string => !!id && ws.agents.some((a) => a.id === id)
   if (exists(on.agentId)) return on.agentId
-  const by = (template: string): Agent | undefined => ws.agents.find((a) => a.template === template)
   const keeper = ((): Agent | undefined => {
     switch (on.kind) {
       case 'picture':
         if (on.look === 'final') return undefined
-        return (on.entityId ? ws.agents.find((a) => a.boundEntityId === on.entityId) : undefined) ?? by('location')
+        return (on.entityId ? ws.agents.find((a) => a.boundEntityId === on.entityId) : undefined) ?? byTemplate(ws, 'location')
       case 'timeline':
-        if (on.row === 'cut') return by('editor')
-        if (on.row === 'light') return by('lighting')
-        if (on.row === 'sound-music') return by('music')
-        if (on.row?.startsWith('sound-')) return by('sound')
+        if (on.row === 'cut') return byTemplate(ws, 'editor')
+        if (on.row === 'light') return byTemplate(ws, 'lighting')
+        if (on.row === 'sound-music') return byTemplate(ws, 'music')
+        if (on.row?.startsWith('sound-')) return byTemplate(ws, 'sound')
         return ws.agents.find((a) => a.boundEntityId === on.row)
       case 'script':
-        return by('writer')
+        return byTemplate(ws, 'writer')
       case 'page': {
         const maker = ws.pages.find((p) => p.id === on.pageId)?.agentId
         return ws.agents.find((a) => a.id === maker)
@@ -224,15 +224,14 @@ export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { ki
       }
     }
   })()
-  return (keeper ?? director(ws)).id
+  return (keeper ?? defaultDirector(ws)).id
 }
 
 // How a pin looks: the colour and letter of the agent the note went to, and whether that task is done.
 export function pinOf(ws: Workspace, annotation: Annotation): { annotation: Annotation; color: string; letter: string; done: boolean } {
   const task = ws.tasks.find((k) => k.id === annotation.taskId)
   const agent = ws.agents.find((a) => a.id === task?.agentId)
-  const color = !agent || agent.avatar.kind === 'image' ? 'blue' : agent.avatar.kind === 'emoji' ? agent.avatar.color : agent.avatar.value
-  return { annotation, color, letter: agent ? ([...agent.name][0] ?? '?') : '?', done: task?.status === 'done' }
+  return { annotation, color: agent ? avatarColor(agent) : 'blue', letter: agent ? avatarLetter(agent) : '?', done: task?.status === 'done' }
 }
 
 // A scene's finished versions that have a video, newest first.
@@ -326,14 +325,14 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'removeAgent': {
       const agent = ws.agents.find((a) => a.id === action.agentId)
       if (!agent || agent.template === 'director') return ws
-      const selected = ws.ui.selectedAgentId === agent.id ? director(ws).id : ws.ui.selectedAgentId
+      const selected = ws.ui.selectedAgentId === agent.id ? defaultDirector(ws).id : ws.ui.selectedAgentId
       return { ...ws, agents: ws.agents.filter((a) => a.id !== agent.id), ui: { ...ws.ui, selectedAgentId: selected } }
     }
     case 'removeSkill':
       return { ...ws, agents: ws.agents.map((a) => (a.id === action.agentId ? { ...a, skills: a.skills.filter((k) => k.name !== action.name) } : a)) }
     case 'selectAgent': {
       const tab = action.tab ?? ws.ui.agentTab
-      const openedDirectorChat = action.agentId === director(ws).id && tab === 'chat'
+      const openedDirectorChat = action.agentId === defaultDirector(ws).id && tab === 'chat'
       return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab } }
     }
     case 'openScene': {
@@ -401,7 +400,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const { target } = action
       const version = nextVersion(ws, target)
       const at = now()
-      const aigc = ws.agents.find((a) => a.template === 'aigc') ?? director(ws)
+      const aigc = byTemplate(ws, 'aigc') ?? defaultDirector(ws)
       const scene = target.kind === 'scene' ? ws.scenes.find((s) => s.id === target.sceneId)?.title : null
       const task: Task = { id: newId('t'), source: 'delegation', assignedBy: 'user', agentId: aigc.id, content: scene ? ws.text('generation.taskScene', { scene, version }) : ws.text('generation.taskMusic', { version }), status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
       return {

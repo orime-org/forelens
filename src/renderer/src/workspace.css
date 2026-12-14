@@ -620,9 +620,6 @@ button.danger {
 .tile-needed .tile-picture {
   border-style: dashed;
 }
-.tile-new .tile-picture {
-  border-color: var(--color-primary);
-}
 .tile-caption {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -24,13 +24,32 @@ const WORKERS = ['claude', 'chatgpt', 'apiKey'] as const
 export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGatewayKey, onChange, onClose, onFinish }: Props): JSX.Element {
   const [worker, setWorker] = useState(settings.worker)
   const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
+  // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
+  const [key, setKey] = useState(gatewayKey)
   const next = { ...settings, worker, projectsDir }
+  const keep = (): void => {
+    onGatewayKey(key)
+    onChange(next)
+  }
   const footer = firstRun ? (
     <>
-      <button data-testid="setup-sample" onClick={() => onFinish(next, true)}>
+      <button
+        data-testid="setup-sample"
+        onClick={() => {
+          onGatewayKey(key)
+          onFinish(next, true)
+        }}
+      >
         {t('setup.sample')}
       </button>
-      <button className="primary" data-testid="setup-start" onClick={() => onFinish(next, false)}>
+      <button
+        className="primary"
+        data-testid="setup-start"
+        onClick={() => {
+          onGatewayKey(key)
+          onFinish(next, false)
+        }}
+      >
         {t('setup.start')}
       </button>
     </>
@@ -41,7 +60,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
         className="primary"
         data-testid="settings-save"
         onClick={() => {
-          onChange(next)
+          keep()
           onClose()
         }}
       >
@@ -64,7 +83,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
       </section>
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>
-        <input data-testid="gateway-key" type="password" value={gatewayKey} onChange={(e) => onGatewayKey(e.target.value)} />
+        <input data-testid="gateway-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} />
         <span className="hint">{t('setup.gatewayKey.hint')}</span>
       </label>
       <section className="field">
@@ -80,7 +99,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
       </section>
       <label className="field">
         <h3>{t('settings.language')}</h3>
-        <select data-testid="language-select" value={settings.language ?? locale} onChange={(e) => onChange({ ...next, language: e.target.value as Locale })}>
+        <select data-testid="language-select" value={settings.language ?? locale} onChange={(e) => onChange({ ...settings, language: e.target.value as Locale })}>
           {LOCALES.map((l) => (
             <option key={l} value={l}>
               {LANGUAGE_NAMES[l]}
@@ -90,7 +109,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
       </label>
       <label className="field">
         <h3>{t('settings.appearance')}</h3>
-        <select data-testid="theme-select" value={settings.theme} onChange={(e) => onChange({ ...next, theme: e.target.value as AppSettings['theme'] })}>
+        <select data-testid="theme-select" value={settings.theme} onChange={(e) => onChange({ ...settings, theme: e.target.value as AppSettings['theme'] })}>
           <option value="system">{t('theme.system')}</option>
           <option value="light">{t('theme.light')}</option>
           <option value="dark">{t('theme.dark')}</option>

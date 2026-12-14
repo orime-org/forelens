@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
 import type { Attachment } from '../../../shared/workspace/records.js'
+import { SYSTEM_FILES } from '../../../shared/system-files.js'
 import { bridge } from '../bridge.js'
 
 const SKILL = /(^SKILL\.md$|\.skill$|\.zip$)/i
@@ -30,18 +31,24 @@ export function attachmentsFrom(files: File[]): Attachment[] {
   })
 }
 
+// What a folder holds; a folder that cannot be listed holds nothing for the drop.
 const entriesOf = async (folder: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> => {
   const reader = folder.createReader()
   const all: FileSystemEntry[] = []
   for (;;) {
-    const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
+    const batch = await new Promise<FileSystemEntry[]>((resolve) => reader.readEntries(resolve, () => resolve([])))
     if (batch.length === 0) return all
     all.push(...batch)
   }
 }
 const fileOf = (entry: FileSystemFileEntry): Promise<File> => new Promise((resolve, reject) => entry.file(resolve, reject))
 
-// What a drop brings: a folder holding SKILL.md is one skill; any other folder brings the files directly inside it.
+// The files that could be read; one that cannot (no permission, a broken link) is left out of the drop.
+const readable = async (entries: FileSystemFileEntry[]): Promise<File[]> =>
+  (await Promise.allSettled(entries.map(fileOf))).flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+
+// What a drop brings: a folder holding SKILL.md is one skill; any other folder brings the files directly inside it,
+// without the ones the system writes there.
 export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]> {
   // The items can only be read during the drop event, so they are all taken before the first await.
   const items = [...transfer.items].filter((i) => i.kind === 'file').map((i) => ({ entry: i.webkitGetAsEntry(), file: i.getAsFile() }))
@@ -50,7 +57,7 @@ export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]
     if (entry?.isDirectory) {
       const children = await entriesOf(entry as FileSystemDirectoryEntry)
       if (children.some((c) => c.isFile && /^SKILL\.md$/i.test(c.name))) out.push({ id: nextId(), name: entry.name, kind: 'skill', url: '', ...(file ? pathOf(file) : {}) })
-      else out.push(...attachmentsFrom(await Promise.all(children.filter((c) => c.isFile).map((c) => fileOf(c as FileSystemFileEntry)))))
+      else out.push(...attachmentsFrom(await readable(children.filter((c) => c.isFile && !SYSTEM_FILES.has(c.name)) as FileSystemFileEntry[])))
     } else if (file) out.push(...attachmentsFrom([file]))
   }
   return out

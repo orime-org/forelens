@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState, type JSX } from 'react'
 import { AVATAR_COLORS, TEMPLATES, type Agent, type Template } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem, graphemes, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Dialog } from './Dialog.js'
 
 // The draft with its binding set, or without one; a binding never stays undefined on the draft.
 const withBinding = ({ boundEntityId: _old, ...rest }: NewAgent, id: string | undefined): NewAgent => (id ? { ...rest, boundEntityId: id } : rest)
 
 // The emoji typed last, whole: a skin tone, a flag or a family is one character to the user.
-const lastEmoji = (value: string): string => [...new Intl.Segmenter().segment(value)].at(-1)?.segment ?? ''
+const lastEmoji = (value: string): string => graphemes(value).at(-1) ?? ''
 
 const ENTITY_OF: Partial<Record<Template, 'location' | 'character' | 'prop' | 'camera'>> = { location: 'location', actor: 'character', prop: 'prop', camera: 'camera' }
 

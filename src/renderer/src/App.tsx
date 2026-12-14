@@ -44,8 +44,13 @@ export function App(): JSX.Element {
 
   // The sample film is written in the interface language, so it is made again when the language changes.
   const sampleLocale = useRef(locale)
+  // The sample's later note is delivered once to each sample made, not on every return to it.
+  const laterDelivered = useRef(false)
   useEffect(() => {
-    if (sampleLocale.current !== locale) setProjects((all) => all.map((p) => (p.project.source === 'sample' ? sampleWorkspace(t) : p)))
+    if (sampleLocale.current !== locale) {
+      setProjects((all) => all.map((p) => (p.project.source === 'sample' ? sampleWorkspace(t) : p)))
+      laterDelivered.current = false
+    }
     sampleLocale.current = locale
   }, [locale, t])
 
@@ -72,26 +77,46 @@ export function App(): JSX.Element {
   // The sample delivers a director's note a little after it opens; the system shows it while the window is not in front.
   const sampleOpen = ws?.project.source === 'sample'
   useEffect(() => {
-    if (!sampleOpen) return
-    const timer = setTimeout(() => dispatch({ type: 'deliverNotification', notification: sampleLaterNotification(t) }), SAMPLE_NOTIFICATION_DELAY_MS)
+    if (!sampleOpen || laterDelivered.current) return
+    const timer = setTimeout(() => {
+      laterDelivered.current = true
+      dispatch({ type: 'deliverNotification', notification: sampleLaterNotification(t) })
+    }, SAMPLE_NOTIFICATION_DELAY_MS)
     return () => clearTimeout(timer)
   }, [sampleOpen, dispatch, t])
+  // A system notification carries its project and note, so a click opens that project and the place the note points at.
   const lastNote = ws?.notifications.at(-1)
   const notified = useRef(new Set<string>())
   useEffect(() => {
-    if (!lastNote || notified.current.has(lastNote.id)) return
-    notified.current.add(lastNote.id)
-    void bridge.notify({ id: lastNote.id, title: t('notification.director'), body: lastNote.text })
+    if (!ws || !lastNote) return
+    const id = JSON.stringify([ws.project.id, lastNote.id])
+    if (notified.current.has(id)) return
+    notified.current.add(id)
+    void bridge.notify({ id, title: t('notification.director'), body: lastNote.text })
   }, [lastNote, t])
+  const [clickedNote, setClickedNote] = useState<{ projectId: string; noteId: string } | null>(null)
   const [openedNotification, setOpenedNotification] = useState<string | null>(null)
   useEffect(
     () =>
       bridge.onNotificationOpen((id) => {
-        setPage('project')
-        setOpenedNotification(id)
+        const [projectId, noteId] = JSON.parse(id) as [string, string]
+        setClickedNote({ projectId, noteId })
       }),
     [],
   )
+  useEffect(() => {
+    if (!clickedNote) return
+    if (projectError) return setClickedNote(null)
+    if (clickedNote.projectId !== currentId) {
+      const project = kept(clickedNote.projectId)
+      if (project) openKept(project)
+      else setClickedNote(null)
+      return
+    }
+    setPage('project')
+    setOpenedNotification(clickedNote.noteId)
+    setClickedNote(null)
+  }, [clickedNote, currentId, projectError])
 
   const saveSettings = (next: AppSettings): void => void bridge.setSettings(next).then(setSettings)
 

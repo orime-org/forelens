@@ -14,6 +14,7 @@ import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
 import type { Translate } from '../i18n.js'
 import type { Look, PreviewView } from '../app/workspace.js'
+import { Pin } from './Pin.js'
 
 // What the small picture in the top-right corner of the viewer shows (design section 7, demo L888-893).
 export type Pip = { kind: 'cut' } | { kind: 'final'; generation: Generation } | null
@@ -74,7 +75,7 @@ export function Stage(props: Props): JSX.Element {
   const [labels, setLabels] = useState<Label[]>([])
   const aspect = bundle.width / bundle.height
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
-  const viewerCamera = view.kind === 'camera' ? view.cameraId : liveCamera
+  const viewerCamera = look === 'preview' && view.kind === 'camera' ? view.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle), [bundle])
 
   // The free view: its own camera driven by MapControls, which also sees each scene camera drawn as a frustum.
@@ -217,7 +218,7 @@ export function Stage(props: Props): JSX.Element {
   // A pin sits on the picture it was made on: the same look, near the same frame, and on a finished video the same version.
   const visiblePins = free
     ? []
-    : pins.filter(({ annotation: { on } }) => on.kind === 'picture' && on.look === look && Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES && (on.look === 'preview' || !on.generationId || on.generationId === final?.id))
+    : pins.filter(({ annotation: { on } }) => on.kind === 'picture' && on.look === drawn && Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES && (on.look === 'preview' || !on.generationId || on.generationId === final?.id))
 
   return (
     <div className="vbody" ref={host}>
@@ -255,6 +256,7 @@ export function Stage(props: Props): JSX.Element {
           className={`viewer${annotating ? ' annotating' : ''}${free ? ' free' : ''}`}
           ref={viewer}
           data-testid="viewer"
+          data-camera={drawn === 'preview' ? (free ? 'free' : viewerCamera) : 'final'}
           onClick={pick}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest('.pip, .pin, .genbar, .overlay')) return
@@ -275,21 +277,10 @@ export function Stage(props: Props): JSX.Element {
             ))}
           {look === 'preview' && view.kind === 'cut' && !final?.videoUrl && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
           {look === 'preview' && view.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
-          {visiblePins.map((p) => (
-            <button
-              key={p.annotation.id}
-              className={`pin avatar-${p.color}${p.done ? ' done' : ''}${highlight.has(p.annotation.id) ? ' highlighted' : ''}`}
-              style={{ left: `${(p.annotation.on as { x: number }).x * 100}%`, top: `${(p.annotation.on as { y: number }).y * 100}%` }}
-              data-testid={`pin-${p.annotation.id}`}
-              title={p.annotation.text}
-              onClick={(e) => {
-                e.stopPropagation()
-                props.onPin(p.annotation)
-              }}
-            >
-              {p.letter}
-            </button>
-          ))}
+          {visiblePins.map((p) => {
+            const on = p.annotation.on as { x: number; y: number }
+            return <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} style={{ left: `${on.x * 100}%`, top: `${on.y * 100}%` }} onOpen={props.onPin} />
+          })}
           {pip && (
             <button
               ref={pipBox}

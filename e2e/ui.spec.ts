@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { launch, seededProject } from './launch.js'
 
@@ -232,8 +233,11 @@ test('switching the edit version while playing carries on from the frame on scre
   await win.getByTestId('play').click()
   await expect.poll(() => seconds(win)).toBeGreaterThan(1.5)
   const other = await win.getByTestId('cut-select').locator('option').nth(1).getAttribute('value')
+  const before = await seconds(win)
   await win.getByTestId('cut-select').selectOption(other!)
-  await expect.poll(() => seconds(win)).toBeGreaterThan(1.5)
+  // Starting over would show about 0.3 s here.
+  await win.waitForTimeout(300)
+  expect(await seconds(win)).toBeGreaterThanOrEqual(before)
   await app.close()
 })
 
@@ -460,5 +464,106 @@ test('an emoji avatar keeps a skin tone or a flag whole', async () => {
   await expect(win.getByTestId('emoji-input')).toHaveValue('👍🏽')
   await win.getByTestId('emoji-input').fill('🇸🇬')
   await expect(win.getByTestId('emoji-input')).toHaveValue('🇸🇬')
+  await app.close()
+})
+
+// Moves the playhead to the last frame with a press at the right end of the ruler.
+const toEnd = async (win: Page): Promise<void> => {
+  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.mouse.move(lanes.x + lanes.width - 0.5, lanes.y + 8)
+  await win.mouse.down()
+  await win.mouse.up()
+}
+
+test('play at the end of a scene in the final look plays that scene again', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('look-final').click()
+  await toEnd(win)
+  await win.getByTestId('play').click()
+  await win.waitForTimeout(500)
+  await expect(win.getByTestId('scene-receiving')).toHaveClass(/on/)
+  expect(await seconds(win)).toBeLessThan(2)
+  await app.close()
+})
+
+test('switching from the final look to the preview while playing carries on', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('look-final').click()
+  await win.getByTestId('play').click()
+  await expect.poll(() => seconds(win)).toBeGreaterThan(1.5)
+  const before = await seconds(win)
+  await win.getByTestId('look-preview').click()
+  await win.waitForTimeout(300)
+  expect(await seconds(win)).toBeGreaterThanOrEqual(before)
+  await app.close()
+})
+
+test('the final look of a scene without a finished video shows the cut, and a note there goes to who keeps the thing', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  const live = (await win.getByTestId('viewer').getAttribute('data-camera'))!
+  const other = (await win.locator('[data-testid^="view-cam-"]').evaluateAll((els, onAir) => els.map((e) => e.getAttribute('data-testid')!.slice(5)).find((id) => id !== onAir), live))!
+  await win.getByTestId(`view-${other}`).click()
+  await expect(win.getByTestId('viewer')).toHaveAttribute('data-camera', other)
+  await win.getByTestId('look-final').click()
+  await expect(win.getByTestId('viewer')).toHaveAttribute('data-camera', live)
+  await win.getByTestId('annotate').click()
+  const at = await viewerPoint(win, 0.5, 0.6)
+  await win.mouse.click(at.x, at.y)
+  await expect(win.getByTestId('annotation-to-director')).not.toHaveClass(/on/)
+  await win.getByTestId('annotation-text').fill('Softer here')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.locator('[data-testid^="pin-"]').last()).toBeVisible()
+  await app.close()
+})
+
+test('settings Cancel drops a typed gateway key', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('settings').click()
+  await win.getByTestId('gateway-key').fill('kept-key')
+  await win.getByTestId('settings-save').click()
+  await win.getByTestId('settings').click()
+  await win.getByTestId('gateway-key').fill('wrong-key')
+  await win.getByTestId('settings-panel').getByRole('button', { name: 'Cancel' }).click()
+  await win.getByTestId('settings').click()
+  await expect(win.getByTestId('gateway-key')).toHaveValue('kept-key')
+  await app.close()
+})
+
+test("the sample's later note comes once, not again on every return to the sample", async () => {
+  const { app, win } = await launch({ ready: false })
+  await win.clock.install()
+  await win.getByTestId('setup-sample').click()
+  await win.clock.runFor(21_000)
+  await expect(win.getByTestId('notice')).toContainText('(1 more)')
+  await win.getByTestId('notice-dismiss').click()
+  await win.getByTestId('page-home').click()
+  await win.getByTestId('project-card-sample').click()
+  await win.clock.runFor(21_000)
+  await expect(win.getByTestId('notice')).not.toContainText('(1 more)')
+  await app.close()
+})
+
+test('a file dropped on an agent page goes into the asset library', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('notice-look').click()
+  const box = (await win.getByTestId('page-frame').boundingBox())!
+  // A drop as the system makes it, aimed at the page itself.
+  const cdp = await win.context().newCDPSession(win)
+  const data = { items: [], files: [join(process.cwd(), 'src/renderer/src/sample/media/ref-lin.png')], dragOperationsMask: 1 }
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data })
+  await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
+  await app.close()
+})
+
+test('a system notification opens its own project and the place it points at', async () => {
+  const { app, win } = await launch({ ready: false })
+  await win.getByTestId('setup-sample').click()
+  await expect(win.getByTestId('notice')).toBeVisible()
+  await win.getByTestId('page-home').click()
+  await win.getByTestId('home-idea').fill('Another film')
+  await win.getByTestId('home-create').click()
+  await expect(win.getByTestId('topbar-name')).toContainText('Another fi')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('notification:open', JSON.stringify(['sample-letter', 'n1'])))
+  await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
   await app.close()
 })

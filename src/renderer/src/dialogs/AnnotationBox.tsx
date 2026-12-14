@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import type { AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { mentionedAgent, type Workspace } from '../app/workspace.js'
+import { annotationTarget, defaultDirector, mentionedAgent, type Workspace } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 
@@ -9,7 +9,6 @@ export interface NoteDraft {
   on: AnnotationOn
   // Where the user pointed, in window coordinates; the box opens next to it.
   screen: { x: number; y: number }
-  defaultAgentId: string
   // What the annotation is about, quoted above the box (a timeline block, a script passage).
   quote?: string
   // Annotating a picture asks for it to be drawn again, which has a price.
@@ -30,11 +29,12 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
   const [files, setFiles] = useState<Attachment[]>([])
   const box = useRef<HTMLDialogElement>(null)
   const [pos, setPos] = useState(draft.screen)
-  const director = ws.agents.find((a) => a.template === 'director')!
-  // The agent picked by default first, then the director, then everyone else; an agent removed meanwhile drops out.
-  const choices = [draft.defaultAgentId, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i).flatMap((id) => ws.agents.filter((a) => a.id === id))
+  const director = defaultDirector(ws)
+  // Whoever keeps what was pointed at first, then the director, then everyone else.
+  const keeper = annotationTarget(ws, draft.on, '')
+  const choices = [keeper, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i).flatMap((id) => ws.agents.filter((a) => a.id === id))
   const named = mentionedAgent(ws, text)
-  const chosen = named?.id ?? (choices.some((a) => a.id === draft.defaultAgentId) ? draft.defaultAgentId : director.id)
+  const chosen = annotationTarget(ws, draft.on, text)
   const withoutMention = named ? text.replace(`@${named.name}`, '').trimStart() : text
   useEffect(() => {
     const d = box.current!

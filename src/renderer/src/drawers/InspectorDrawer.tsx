@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import type { Translate } from '../i18n.js'
-import { activeJob, missingReferences, nameOf, nextVersion, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, byTemplate, missingReferences, nameOf, nextVersion, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 
@@ -30,7 +30,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets }:
   const seconds = bundle ? bundle.scene.lengthFrames / bundle.fps : 0
   const sceneCost = seconds * SAMPLE_ESTIMATES.videoPerSecondUsd
   const musicReady = ws.generations.some((g) => g.target.kind === 'music' && g.status === 'ready')
-  const aigc = ws.agents.find((a) => a.template === 'aigc')
+  const aigc = byTemplate(ws, 'aigc')
   const aigcText = (key: string): string => (aigc ? ws.outputs[aigc.id] : undefined)?.find((s) => s.key === key)?.parts.find((p) => p.kind === 'text')?.text ?? t('inspector.noPrompt')
   const allowanceLeft = Math.max(0, ws.project.settings.trialAllowanceUsd - ws.spentUsd.trial)
   const confirm = (mode: 'trial' | 'delivery'): void => {

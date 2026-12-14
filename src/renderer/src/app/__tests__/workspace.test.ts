@@ -18,6 +18,8 @@ import {
   pinOf,
   shownCutId,
   firstGraphemes,
+  avatarColor,
+  avatarLetter,
   defaultDirector,
   type Workspace,
 } from '../workspace.js'
@@ -324,8 +326,9 @@ describe('the sample shows every state', () => {
 
 describe('open tasks', () => {
   it('counts a task as open until it is done, failed or undone', () => {
-    const ws = sample()
-    expect(ws.tasks.filter(isOpen).map((k) => k.status).sort()).toEqual(ws.tasks.filter((k) => !['done', 'failed', 'undone'].includes(k.status)).map((k) => k.status).sort())
+    const task = sample().tasks[0]!
+    const open = Object.fromEntries(TASK_STATUSES.map((status) => [status, isOpen({ ...task, status })]))
+    expect(open).toEqual({ queued: true, awaiting_user: true, in_progress: true, verifying: true, delegated: true, done: false, failed: false, undone: false })
   })
 })
 
@@ -356,12 +359,25 @@ describe('who an annotation goes to', () => {
   })
 })
 
-describe('pins', () => {
+describe('pins and avatars', () => {
   it('take the colour and letter of the agent the note went to, and show when it is done', () => {
     const ws = sample()
-    const done = ws.annotations.find((a) => ws.tasks.find((k) => k.id === a.taskId)?.status === 'done')!
-    const agent = ws.agents.find((a) => a.id === ws.tasks.find((k) => k.id === done.taskId)!.agentId)!
-    expect(pinOf(ws, done)).toMatchObject({ color: agent.avatar.kind === 'color' ? agent.avatar.value : 'blue', letter: [...agent.name][0], done: true })
+    // p1 went to Lin's actor agent, pink, and is done.
+    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p1')!)).toMatchObject({ color: 'pink', letter: 's', done: true })
+    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p2')!)).toMatchObject({ done: false })
+  })
+
+  it('colour an emoji avatar by its colour and an image avatar blue', () => {
+    const base = sample().agents[0]!
+    expect(avatarColor({ ...base, avatar: { kind: 'color', value: 'teal' } })).toBe('teal')
+    expect(avatarColor({ ...base, avatar: { kind: 'emoji', value: '🙂', color: 'orange' } })).toBe('orange')
+    expect(avatarColor({ ...base, avatar: { kind: 'image', url: 'blob:x' } })).toBe('blue')
+  })
+
+  it('letter a name by its first character as the user sees it', () => {
+    const base = sample().agents[0]!
+    expect(avatarLetter({ ...base, name: '👍🏽 Bob' })).toBe('👍🏽')
+    expect(avatarLetter({ ...base, name: '' })).toBe('?')
   })
 })
 

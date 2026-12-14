@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react'
 import type { Annotation } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { nameOf, pinOf, type Workspace } from '../app/workspace.js'
+import { Pin } from '../workspace/Pin.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 import { Dialog } from './Dialog.js'
 
@@ -40,23 +41,9 @@ export function ImageDialog({ ws, assetId, t, onClose, onAnnotate, onSay, onPin,
         {asset.media === 'image' && asset.url && <img src={asset.url} alt={asset.label} />}
         {asset.media === 'video' && asset.url && <video src={asset.url} controls />}
         {asset.media === 'audio' && asset.url && <audio src={asset.url} controls />}
-        {pins.map(({ annotation: a, color, letter, done }) => {
-          const on = a.on as { x: number; y: number }
-          return (
-            <button
-              key={a.id}
-              className={`pin avatar-${color}${done ? ' done' : ''}${highlight.has(a.id) ? ' highlighted' : ''}`}
-              data-testid={`pin-${a.id}`}
-              style={{ left: `${on.x * 100}%`, top: `${on.y * 100}%` }}
-              title={a.text}
-              onClick={(e) => {
-                e.stopPropagation()
-                onPin(a)
-              }}
-            >
-              {letter}
-            </button>
-          )
+        {pins.map((p) => {
+          const on = p.annotation.on as { x: number; y: number }
+          return <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} style={{ left: `${on.x * 100}%`, top: `${on.y * 100}%` }} onOpen={onPin} />
         })}
       </div>
       <div className="picture-say">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
 import type { Locale, Translate } from '../i18n.js'
-import { activeJob, annotationTarget, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, annotationTarget, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
@@ -92,9 +92,12 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   frameNow.current = frame
   const startedToken = useRef(0)
   useEffect(() => {
-    if (play === null || !bundle || !buffers || finalPlays) return
-    const from = startedToken.current === play.token ? frameNow.current : play.from
+    if (play === null || !bundle || !buffers) return
+    // The token counts as started whichever look plays it, so a look switch carries on instead of starting over.
+    const fresh = startedToken.current !== play.token
     startedToken.current = play.token
+    if (finalPlays) return
+    const from = fresh ? play.from : frameNow.current
     const ctx = audioContext()
     void ctx.resume()
     return startPlayback(ctx, bundle, buffers, from, (p) => {
@@ -207,11 +210,12 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
   const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; redraw?: boolean } = {}): void => {
     stopPlay()
-    setNote({ on, screen, defaultAgentId: annotationTarget(ws, on, ''), ...extra })
+    setNote({ on, screen, ...extra })
   }
   const pickOnStage = (p: Pick, e?: { clientX: number; clientY: number }): void => {
     if (!sceneId) return
-    annotateAt({ kind: 'picture', look: ws.ui.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(ws.ui.look === 'final' && final ? { generationId: final.id } : {}) }, e ? { x: e.clientX, y: e.clientY } : lastPointer.current)
+    // The note is on the picture drawn: a finished video, or the preview shown while a scene has none.
+    annotateAt({ kind: 'picture', look: finalPlays ? 'final' : 'preview', sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(finalPlays && final ? { generationId: final.id } : {}) }, e ? { x: e.clientX, y: e.clientY } : lastPointer.current)
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {
@@ -230,13 +234,14 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   // Skills go to the director wherever they land (demo L1170-1172); other files go where they were dropped.
   const onDrop = (e: React.DragEvent): void => {
     e.preventDefault()
-    const zone = zoneOf(e.target)
+    receive(e.dataTransfer, zoneOf(e.target))
+  }
+  function receive(transfer: DataTransfer, zone: 'chat' | 'note' | 'assets'): void {
     setDropZone(null)
-    void droppedFiles(e.dataTransfer).then((files) => {
+    void droppedFiles(transfer).then((files) => {
       const skills = files.filter((f) => f.kind === 'skill')
       const rest = files.filter((f) => f.kind !== 'skill')
-      const director = ws.agents.find((a) => a.template === 'director')!
-      if (skills.length > 0) dispatch({ type: 'send', agentId: director.id, text: t('skill.install'), attachments: skills })
+      if (skills.length > 0) dispatch({ type: 'send', agentId: defaultDirector(ws).id, text: t('skill.install'), attachments: skills })
       if (rest.length === 0) return
       if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
       else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
@@ -259,7 +264,9 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
     setFilmEnded(false)
     if (playing) return stopPlay()
     setPlayed(true)
-    startPlay(bundle && frame >= bundle.scene.lengthFrames - 1 ? 0 : frame)
+    const from = bundle && frame >= bundle.scene.lengthFrames - 1 ? 0 : frame
+    setFrame(from)
+    startPlay(from)
   }
   const restart = (): void => {
     setFilmEnded(false)
@@ -358,7 +365,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
             jumpTo(target)
           }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
-          <PageView ws={ws} page={page} t={t} highlight={highlight} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNoteTask} />
+          <PageView ws={ws} page={page} t={t} highlight={highlight} onDropFiles={(transfer) => receive(transfer, 'assets')} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNoteTask} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
         ) : !bundle || !buffers ? (
