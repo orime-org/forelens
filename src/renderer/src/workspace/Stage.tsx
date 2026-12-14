@@ -5,7 +5,7 @@ import { cameraAt } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { fitAspect } from '../../../shared/camera.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import type { Annotation, Generation, PictureView } from '../../../shared/workspace/records.js'
+import type { Annotation, FreePose, Generation, PictureView } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
 import { fitCanvas, paintView } from '../engine/paint.js'
@@ -31,6 +31,14 @@ export interface Pick {
 
 // What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
 const OVER_PICTURE = '.pip, .pin, .genbar, .overlay'
+
+const poseOf = (camera: THREE.Camera, controls: MapControls): FreePose => ({ position: camera.position.toArray(), target: controls.target.toArray() })
+const samePose = (a: FreePose, b: FreePose): boolean => [...a.position, ...a.target].every((v, i) => Math.abs(v - [...b.position, ...b.target][i]!) < 1e-3)
+// While annotating, a drag on the free view points at something; the wheel still zooms.
+const holdStill = (controls: MapControls, still: boolean): void => {
+  controls.enablePan = !still
+  controls.enableRotate = !still
+}
 
 interface Props {
   bundle: SceneBundle
@@ -68,7 +76,9 @@ export function Stage(props: Props): JSX.Element {
   // Without a finished video the final look shows the preview of the cut and plays on the preview clock.
   const finalVideo = look === 'final' ? (final?.videoUrl ?? null) : null
   const drawn: Look = finalVideo ? 'final' : 'preview'
-  const free = look === 'preview' && view.kind === 'free'
+  // The view on screen: the final look without a finished video shows the cut.
+  const shown: PreviewView = look === 'preview' ? view : { kind: 'cut' }
+  const free = shown.kind === 'free'
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<HTMLDivElement>(null)
@@ -82,7 +92,7 @@ export function Stage(props: Props): JSX.Element {
   const [labels, setLabels] = useState<Label[]>([])
   const aspect = bundle.width / bundle.height
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
-  const viewerCamera = look === 'preview' && view.kind === 'camera' ? view.cameraId : liveCamera
+  const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle), [bundle])
 
   // The free view: its own camera driven by MapControls, which also sees each scene camera drawn as a frustum.
@@ -99,24 +109,42 @@ export function Stage(props: Props): JSX.Element {
     return { camera, helpers }
   }, [world, bundle, aspect])
   const controls = useRef<MapControls | null>(null)
+  const [freePose, setFreePose] = useState<FreePose | null>(null)
+  const annotatingNow = useRef(annotating)
+  annotatingNow.current = annotating
   useEffect(() => {
     if (!free || !surface.current) return
     const c = new MapControls(freeView.camera, surface.current)
     c.target.set(0.8, 0, 0.8)
     c.minDistance = 2
     c.maxDistance = 25
-    c.addEventListener('change', () => latestDraw.current())
+    holdStill(c, annotatingNow.current)
+    c.addEventListener('change', () => {
+      setFreePose(poseOf(freeView.camera, c))
+      latestDraw.current()
+    })
     c.update()
+    setFreePose(poseOf(freeView.camera, c))
     controls.current = c
     return () => {
       c.dispose()
       controls.current = null
+      setFreePose(null)
     }
   }, [freeView, free])
-  // While annotating, a press on the free view points at something instead of moving the view.
   useEffect(() => {
-    if (controls.current) controls.current.enabled = !annotating
-  }, [annotating, free])
+    if (controls.current) holdStill(controls.current, annotating)
+  }, [annotating])
+  // A note opened in the free view sends the camera back to where the note was made.
+  const goTo = view.kind === 'free' ? view.pose : undefined
+  useEffect(() => {
+    const c = controls.current
+    if (!c || !goTo) return
+    freeView.camera.position.fromArray(goTo.position)
+    c.target.fromArray(goTo.target)
+    c.update()
+    setFreePose(poseOf(freeView.camera, c))
+  }, [goTo, freeView, free])
 
   const pip: Pip = look === 'final' ? (finalVideo ? { kind: 'cut' } : null) : view.kind !== 'cut' ? { kind: 'cut' } : final?.videoUrl ? { kind: 'final', generation: final } : null
 
@@ -208,9 +236,14 @@ export function Stage(props: Props): JSX.Element {
     const y = (e.clientY - b.top - fit.y) / fit.height
     if (x < 0 || x > 1 || y < 0 || y > 1) return
     if (drawn === 'final') return props.onPick({ look: drawn, x, y, entityId: null })
+    if (free && !controls.current) return
     idPass.current ??= createIdPass(bundle)
     const entityId = idPass.current.entityAt(frame, free ? freeView.camera : viewerCamera, x, y)
-    const at: PictureView = free ? { kind: 'free' } : { kind: view.kind === 'camera' ? 'camera' : 'cut', cameraId: viewerCamera }
+    const at: PictureView = free
+      ? { kind: 'free', pose: poseOf(freeView.camera, controls.current!) }
+      : shown.kind === 'camera'
+        ? { kind: 'camera', cameraId: viewerCamera }
+        : { kind: 'cut', cameraId: viewerCamera, cutId: bundle.cut.id }
     props.onPick({ look: drawn, x, y, entityId, view: at })
   }
 
@@ -225,14 +258,16 @@ export function Stage(props: Props): JSX.Element {
         : view.kind === 'camera'
           ? t(viewerCamera === liveCamera ? 'viewer.followLive' : 'viewer.follow', { camera: viewerCamera, focal: focal(viewerCamera) })
           : t('viewer.preview', { camera: liveCamera, focal: focal(liveCamera) })
-  // A pin sits on the picture it was made on: the same look, near the same frame, on the preview the same camera (the
-  // free view moves, so its pins stay off the picture) and on a finished video the same version.
+  // A pin shows only where the picture is the one it was made on: the same look, near the same frame, on the preview
+  // the same camera (in the free view the same pose), on a finished video the same version.
+  const onSamePicture = (v: PictureView | undefined): boolean =>
+    v?.kind === 'free' ? free && freePose !== null && samePose(v.pose, freePose) : !free && v?.cameraId === viewerCamera
   const visiblePins = pins.filter(
     ({ annotation: { on } }) =>
       on.kind === 'picture' &&
       on.look === drawn &&
       Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES &&
-      (on.look === 'preview' ? !free && on.view?.kind !== 'free' && on.view?.cameraId === viewerCamera : !on.generationId || on.generationId === final?.id),
+      (on.look === 'preview' ? onSamePicture(on.view) : !on.generationId || on.generationId === final?.id),
   )
 
   return (

@@ -14,6 +14,19 @@ const viewerPoint = async (win: Page, fx: number, fy: number): Promise<{ x: numb
   return { x: b.x + b.width * fx, y: b.y + b.height * fy }
 }
 
+// Sends a note at a point of the picture and returns its id, read from the new mark on the timeline.
+const noteAt = async (win: Page, fx: number, fy: number): Promise<string> => {
+  const marks = (): Promise<string[]> => win.locator('[data-testid^="mark-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice('mark-'.length)))
+  const before = await marks()
+  const at = await viewerPoint(win, fx, fy)
+  await win.mouse.click(at.x, at.y)
+  await win.getByTestId('annotation-text').fill('Here')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.getByTestId('annotation-box')).toHaveCount(0)
+  return (await marks()).find((id) => !before.includes(id))!
+}
+const viewerShot = (win: Page): Promise<Buffer> => win.getByTestId('viewer').screenshot({ animations: 'disabled' })
+
 test('a new project from an idea starts with the director alone and no scenes', async () => {
   const { app, win } = await launch({ ready: false })
   await win.getByTestId('setup-start').click()
@@ -118,6 +131,87 @@ test('a note in the free view goes to the agent of what was clicked', async () =
       }
     }
   expect(found).toBe(true)
+  await app.close()
+})
+
+test('a mark in the timeline note row goes back to the camera the note was made on', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('thumb-cam-c').click()
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.5)
+  await win.getByTestId('view-cut').click()
+  await expect(win.getByTestId(`pin-${id}`)).toHaveCount(0)
+  await win.getByTestId(`mark-${id}`).click()
+  await expect(win.getByTestId('thumb-cam-c')).toHaveClass(/sel/)
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await app.close()
+})
+
+test('a note made on one edit version opens on that version again', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.5)
+  await win.getByTestId('cut-select').selectOption('cut-2')
+  await expect(win.getByTestId(`pin-${id}`)).toHaveCount(0)
+  await win.getByTestId(`mark-${id}`).click()
+  await expect(win.getByTestId('cut-select')).toHaveValue('cut-1')
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await app.close()
+})
+
+test('a note in the final look of a scene without a finished video is a note on the cut', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('thumb-cam-d').click()
+  await win.getByTestId('look-final').click()
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.5)
+  await win.getByTestId('look-preview').click()
+  await win.getByTestId('thumb-cam-d').click()
+  await win.getByTestId(`mark-${id}`).click()
+  await expect(win.getByTestId('view-cut')).toHaveClass(/on/)
+  await app.close()
+})
+
+test('annotating in the free view holds the view still against a drag but still zooms, also after the edit version changes', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('view-free').click()
+  await win.getByTestId('annotate').click()
+  await win.getByTestId('cut-select').selectOption('cut-2')
+  const still = await viewerShot(win)
+  const from = await viewerPoint(win, 0.5, 0.6)
+  await win.mouse.move(from.x, from.y)
+  await win.mouse.down()
+  await win.mouse.move(from.x + 120, from.y + 40, { steps: 10 })
+  await win.mouse.up()
+  await win.keyboard.press('Escape')
+  await expect(win.getByTestId('annotation-box')).toHaveCount(0)
+  await win.mouse.move(2, 2)
+  expect((await viewerShot(win)).equals(still)).toBe(true)
+  await win.mouse.move(from.x, from.y)
+  await win.mouse.wheel(0, -400)
+  await win.mouse.move(2, 2)
+  await expect.poll(async () => (await viewerShot(win)).equals(still)).toBe(false)
+  await app.close()
+})
+
+test('a pin in the free view shows while the view is where the note was made, and its mark brings the view back', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('view-free').click()
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.6)
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  // Sending the note ends annotation mode, so the drag moves the view.
+  await expect(win.getByTestId('annotate')).not.toHaveClass(/annotating-on/)
+  const from = await viewerPoint(win, 0.3, 0.8)
+  await win.mouse.move(from.x, from.y)
+  await win.mouse.down()
+  await win.mouse.move(from.x + 120, from.y + 40, { steps: 10 })
+  await win.mouse.up()
+  await expect(win.getByTestId(`pin-${id}`)).toHaveCount(0)
+  await win.getByTestId('view-cut').click()
+  await win.getByTestId(`mark-${id}`).click()
+  await expect(win.getByTestId('view-free')).toHaveClass(/on/)
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
   await app.close()
 })
 

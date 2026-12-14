@@ -76,11 +76,17 @@ export const ChatMessageSchema = z.object({
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>
 
-// The preview view a note on the preview was made in, with the scene camera that drew the picture there.
+const Point3 = z.tuple([z.number(), z.number(), z.number()])
+// Where the free view's camera stands and what it looks at.
+export const FreePoseSchema = z.object({ position: Point3, target: Point3 })
+export type FreePose = z.infer<typeof FreePoseSchema>
+
+// The whole place on the preview a note was made on: the view, the scene camera drawing the picture there, the edit
+// version that chose that camera in the cut, and the free camera's pose.
 export const PictureViewSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('cut'), cameraId: z.string() }),
+  z.object({ kind: z.literal('cut'), cameraId: z.string(), cutId: z.string() }),
   z.object({ kind: z.literal('camera'), cameraId: z.string() }),
-  z.object({ kind: z.literal('free') }),
+  z.object({ kind: z.literal('free'), pose: FreePoseSchema }),
 ])
 export type PictureView = z.infer<typeof PictureViewSchema>
 

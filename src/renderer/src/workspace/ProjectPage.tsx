@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
 import type { Locale, Translate } from '../i18n.js'
-import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
@@ -138,18 +138,25 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   }
   function openTaskSource(task: Task): void {
     const a = ws.annotations.find((x) => x.id === task.annotationId)
-    if (!a) return
+    if (a) openNote(a)
+  }
+  // Every way into a note (its pin, its mark, its task, Take a look, a notification) returns to the whole place it was
+  // made on and opens its agent's tasks.
+  function openNote(a: Annotation): void {
     const on = a.on
     if (on.kind === 'picture') {
       jumpTo({ sceneId: on.sceneId, frame: on.frame })
       if (on.generationId) pickFinal(on.sceneId, on.generationId)
-      dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false, ...(on.view ? { preview: on.view.kind === 'camera' ? { kind: 'camera', cameraId: on.view.cameraId } : { kind: on.view.kind } } : {}) } })
+      if (on.view?.kind === 'cut') dispatch({ type: 'showCut', sceneId: on.sceneId, cutId: on.view.cutId })
+      const preview: PreviewView | undefined = on.view && (on.view.kind === 'cut' ? { kind: 'cut' } : on.view)
+      dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false, ...(preview ? { preview } : {}) } })
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
     else setScriptOpen(true)
-    dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
-    flash(a.id, task.id, on.kind === 'picture' ? on.entityId : null)
+    const task = ws.tasks.find((k) => k.id === a.taskId)
+    if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
+    flash(a.id, a.taskId, on.kind === 'picture' ? on.entityId : null)
   }
   const openNotification = (n: Notification): void => {
     const target = n.target
@@ -252,12 +259,6 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   }
 
   const sceneAnnotations = ws.annotations.filter((a) => (a.on.kind === 'picture' || a.on.kind === 'timeline') && a.on.sceneId === sceneId)
-  const openNoteTask = (a: Annotation): void => {
-    const task = ws.tasks.find((k) => k.id === a.taskId)
-    if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
-    flash(a.taskId)
-  }
-
   const playState: PlayState = playing ? 'playing' : played && frame > 0 ? 'paused' : 'start'
   const togglePlay = (): void => {
     setFilmEnded(false)
@@ -364,7 +365,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
             jumpTo(target)
           }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
-          <PageView ws={ws} page={page} t={t} highlight={highlight} onDropFiles={(transfer) => receive(transfer, 'assets')} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNoteTask} />
+          <PageView ws={ws} page={page} t={t} highlight={highlight} onDropFiles={(transfer) => receive(transfer, 'assets')} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNote} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
         ) : !bundle || !buffers ? (
@@ -438,7 +439,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
                   if (ended) sceneEnded()
                 }}
                 onPick={pickOnStage}
-                onPin={openNoteTask}
+                onPin={openNote}
                 status={statusBar}
                 overlay={
                   filmEnded && (
@@ -471,7 +472,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
               onCut={(cutId) => dispatch({ type: 'showCut', sceneId: scene.id, cutId })}
               onSetFinal={(cutId) => dispatch({ type: 'setFinalCut', sceneId: scene.id, cutId })}
               onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame }, at, { quote: `${b.rowName} · ${b.label}` })}
-              onMark={openNoteTask}
+              onMark={openNote}
               t={t}
               formatSeconds={(s) => seconds.format(s)}
             />
@@ -482,7 +483,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
       {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} />}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
       {scriptOpen && <ScriptDialog ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />}
-      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNoteTask} />}
+      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

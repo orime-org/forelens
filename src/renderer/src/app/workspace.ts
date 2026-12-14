@@ -5,6 +5,7 @@ import {
   type AnnotationOn,
   type Asset,
   type Attachment,
+  type FreePose,
   type Notification,
   type Generation,
   type Page,
@@ -18,7 +19,8 @@ export type Text = (key: string, values?: Record<string, string | number>) => st
 
 export type AgentTab = 'chat' | 'tasks' | 'output'
 export type Look = 'preview' | 'final'
-export type PreviewView = { kind: 'cut' } | { kind: 'camera'; cameraId: string } | { kind: 'free' }
+// The free view can be sent to a pose (a note's); without one it stays where the user left it.
+export type PreviewView = { kind: 'cut' } | { kind: 'camera'; cameraId: string } | { kind: 'free'; pose?: FreePose }
 
 export interface WorkspaceUi {
   sceneId: string | null
