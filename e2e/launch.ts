@@ -28,10 +28,10 @@ export async function launch(options: { userData?: string; lang?: string; ready?
     writeFileSync(file, JSON.stringify({ ...before, lastProject: options.project, setupDone: true }))
   }
   // The run's home is inside its user data folder, so the default projects folder (~/ForeLens) is never made in the
-  // real home.
+  // real home. os.homedir() reads HOME on macOS and Linux and USERPROFILE on Windows.
   const home = join(userData, 'home')
   mkdirSync(home, { recursive: true })
-  const app = await electron.launch({ args: ['.', `--lang=${options.lang ?? 'en-US'}`, `--user-data-dir=${userData}`], env: { ...process.env, HOME: home }, colorScheme: null })
+  const app = await electron.launch({ args: ['.', `--lang=${options.lang ?? 'en-US'}`, `--user-data-dir=${userData}`], env: { ...process.env, HOME: home, USERPROFILE: home }, colorScheme: null })
   const win = await app.firstWindow()
   // Automated runs stay silent, as Playwright's own Chromium launch does with --mute-audio. FORELENS_AUDIBLE=1 is the
   // one manual run that plays through the real output, to record the latency the system reports for it.
