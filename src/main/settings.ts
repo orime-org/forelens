@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { SettingsSchema, type Settings } from '../shared/settings.js'
@@ -20,4 +20,16 @@ export function loadSettings(dir: string): Settings {
 
 export function saveSettings(dir: string, settings: Settings): void {
   writeJsonAtomic(join(dir, 'settings.json'), SettingsSchema.parse(settings))
+}
+
+// The folder new projects go in, created so the folder picker opens in it (the picker opens a missing folder's parent);
+// none when it cannot be made, and the picker opens where the system chooses.
+export function projectsBase(dir: string): string | undefined {
+  const base = loadSettings(dir).projectsDir!
+  try {
+    mkdirSync(base, { recursive: true })
+    return base
+  } catch {
+    return undefined
+  }
 }

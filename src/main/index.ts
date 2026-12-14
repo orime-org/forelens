@@ -8,7 +8,8 @@ import type { SceneBundle } from '../shared/scene-file.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
-import { loadSettings, saveSettings, SettingsSchema, type Settings } from './settings.js'
+import { SYSTEM_FILES } from '../shared/system-files.js'
+import { loadSettings, projectsBase, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -34,8 +35,6 @@ function createWindow(): void {
 // Notifications still on screen; Electron only fires a notification's click while something holds it.
 const shown = new Set<Notification>()
 
-// Files the operating system writes into folders the user browses; a folder holding only these is empty to the user.
-const SYSTEM_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 
 void app.whenReady().then(() => {
   const dir = app.getPath('userData')
@@ -63,7 +62,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
-    const root = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'], loadSettings(dir).projectsDir ?? undefined)
+    const root = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'], projectsBase(dir))
     if (!root) return null
     if (existsSync(join(root, 'project.json'))) return { problem: { code: 'alreadyProject', path: root } }
     if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
@@ -77,7 +76,7 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('project:reopen', (_event, root: unknown): ProjectOpenResult => opened(host.reopen(z.string().parse(root))))
   ipcMain.handle('project:close', () => host.close())
-  ipcMain.handle('settings:pickProjectsDir', (event) => pickFolder(event.sender, ['openDirectory', 'createDirectory'], loadSettings(dir).projectsDir ?? undefined))
+  ipcMain.handle('settings:pickProjectsDir', (event) => pickFolder(event.sender, ['openDirectory', 'createDirectory'], projectsBase(dir)))
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
   ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')

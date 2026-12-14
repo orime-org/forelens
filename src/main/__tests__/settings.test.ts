@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadSettings, saveSettings } from '../settings.js'
+import { loadSettings, projectsBase, saveSettings } from '../settings.js'
 
 const dir = (): string => mkdtempSync(join(tmpdir(), 'forelens-settings-'))
 const projectsDir = join(homedir(), 'ForeLens')
@@ -33,4 +33,20 @@ describe('app settings', () => {
     writeFileSync(join(d, 'settings.json'), '{"language":"ko","theme":"light"}')
     expect(loadSettings(d)).toEqual({ language: 'ko', theme: 'light', lastProject: null, setupDone: false, worker: null, projectsDir })
   })
+
+  it('creates the projects folder before it is offered to the new-project picker', () => {
+    const d = dir()
+    const base = join(d, 'films', 'ForeLens')
+    saveSettings(d, { ...loadSettings(d), projectsDir: base })
+    expect(projectsBase(d)).toBe(base)
+    expect(existsSync(base)).toBe(true)
+  })
+
+  it('offers no folder when the projects folder cannot be made', () => {
+    const d = dir()
+    writeFileSync(join(d, 'taken'), '')
+    saveSettings(d, { ...loadSettings(d), projectsDir: join(d, 'taken', 'ForeLens') })
+    expect(projectsBase(d)).toBeUndefined()
+  })
 })
+
