@@ -60,6 +60,13 @@ export class ProjectHost {
     return null
   }
 
+  // Goes back to a folder opened earlier in this run, kept in the window's project list.
+  reopen(rawRoot: string): ProjectProblem | null {
+    const root = resolve(rawRoot)
+    if (!this.opened.has(root)) throw new Error(`only a project opened in this run can be reopened: ${root}`)
+    return this.open(root)
+  }
+
   // The window moved to the sample or to a project that lives in memory: no folder is open and none is remembered.
   close(): void {
     this.current?.project.close()

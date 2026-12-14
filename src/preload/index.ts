@@ -10,7 +10,9 @@ contextBridge.exposeInMainWorld('forelens', {
   saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
   newProject: () => ipcRenderer.invoke('project:new'),
   openProject: () => ipcRenderer.invoke('project:open'),
+  reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),
+  pickProjectsDir: () => ipcRenderer.invoke('settings:pickProjectsDir'),
   notify: (note: { id: string; title: string; body: string }) => ipcRenderer.invoke('app:notify', note),
   onNotificationOpen: (listener: (id: string) => void) => {
     const handler = (_event: unknown, id: string): void => listener(id)

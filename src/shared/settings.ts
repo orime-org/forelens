@@ -11,5 +11,7 @@ export const SettingsSchema = z.object({
   setupDone: z.boolean().default(false),
   // Who does the work: the user's Claude or ChatGPT membership, or an API key or our gateway.
   worker: z.enum(['claude', 'chatgpt', 'apiKey']).nullable().default(null),
+  // Where new project folders go; the main process fills in ~/ForeLens until the user picks another place.
+  projectsDir: z.string().min(1).nullable().default(null),
 })
 export type Settings = z.infer<typeof SettingsSchema>

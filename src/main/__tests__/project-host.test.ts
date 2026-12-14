@@ -73,4 +73,16 @@ describe('the project host', () => {
     host.start()
     expect(() => host.saveExport(mkdtempSync(join(tmpdir(), 'elsewhere-')), target, bytes)).toThrow()
   })
+
+  it('reopens a folder opened earlier in this run, and no other', () => {
+    const host = new ProjectHost(userData())
+    const first = film()
+    const second = film()
+    expect(host.open(first)).toBeNull()
+    expect(host.open(second)).toBeNull()
+    expect(host.reopen(first)).toBeNull()
+    expect(host.state().root).toBe(first)
+    expect(() => host.reopen(film())).toThrow()
+    host.close()
+  })
 })
