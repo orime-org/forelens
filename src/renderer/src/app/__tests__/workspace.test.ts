@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
+import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES, type Agent } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import { ASSET_STEPS } from '../../../../shared/workspace/records.js'
 import {
@@ -21,6 +21,7 @@ import {
   avatarColor,
   avatarLetter,
   defaultDirector,
+  byTemplate,
   type Workspace,
 } from '../workspace.js'
 
@@ -115,7 +116,7 @@ describe('agents', () => {
     let ws = sample()
     ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: '', template: 'general', description: 'x', avatar: { kind: 'color', value: 'green' } } })
     expect(ws.agents.at(-1)!.name).toBe('template.general')
-    const director = ws.agents.find((a) => a.template === 'director')!
+    const director = byTemplate(ws, 'director')!
     ws = workspaceReducer(ws, { type: 'removeAgent', agentId: director.id })
     expect(ws.agents).toContain(director)
   })
@@ -138,8 +139,8 @@ describe('annotations', () => {
   it('goes to the first agent named with @, else to the agent bound to the picked entity, else to the location agent', () => {
     const ws = sample()
     const lin = ws.agents.find((a) => a.boundEntityId === 'lin')!
-    const location = ws.agents.find((a) => a.template === 'location')!
-    const director = ws.agents.find((a) => a.template === 'director')!
+    const location = byTemplate(ws, 'location')!
+    const director = byTemplate(ws, 'director')!
     expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, 'too fast')).toBe(lin.id)
     expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, 'too dark')).toBe(location.id)
     expect(annotationTarget(ws, { kind: 'picture', look: 'final', entityId: 'lin' }, 'odd')).toBe(director.id)
@@ -173,7 +174,7 @@ describe('edit versions', () => {
 describe('notifications', () => {
   it('collects delivered notifications and clears them when the director chat is opened', () => {
     let ws = sample()
-    const director = ws.agents.find((a) => a.template === 'director')!
+    const director = byTemplate(ws, 'director')!
     ws = workspaceReducer(ws, { type: 'deliverNotification', notification: { id: 'n9', text: 'done', target: { kind: 'agent', agentId: director.id } } })
     expect(ws.notifications.at(-1)!.id).toBe('n9')
     ws = workspaceReducer(ws, { type: 'selectAgent', agentId: director.id, tab: 'chat' })
@@ -246,7 +247,7 @@ describe('what Take a look opens and what a binding is called', () => {
 
   it('keeps the set name when its location agent is renamed or removed', () => {
     let ws = sample()
-    const room = ws.agents.find((a) => a.template === 'location')!
+    const room = byTemplate(ws, 'location')!
     ws = workspaceReducer(ws, { type: 'editAgent', agentId: room.id, agent: { name: 'Scout', template: 'location', description: '', avatar: room.avatar, boundEntityId: room.boundEntityId! } })
     expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
     ws = workspaceReducer(ws, { type: 'removeAgent', agentId: room.id })
@@ -340,22 +341,16 @@ describe('who an annotation goes to', () => {
     expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, '@Art Lead softer')).toBe(lead.id)
   })
 
-  it('falls back to the director when the chosen agent no longer exists', () => {
-    const ws = sample()
-    const director = defaultDirector(ws)
-    expect(annotationTarget(ws, { kind: 'page', agentId: 'gone' }, 'odd')).toBe(director.id)
-  })
-
   it('sends a timeline block to the owner of its row, the script to the writer, a page to its maker and an image to its owner', () => {
     const ws = sample()
-    const by = (template: string): string => ws.agents.find((a) => a.template === template)!.id
+    const by = (template: Agent['template']): string => byTemplate(ws, template)!.id
     expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 24 }, 'x')).toBe(by('editor'))
     expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'light', startFrame: 0, endFrame: 24 }, 'x')).toBe(by('lighting'))
     expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'lin', startFrame: 0, endFrame: 24 }, 'x')).toBe(ws.agents.find((a) => a.boundEntityId === 'lin')!.id)
     expect(annotationTarget(ws, { kind: 'script', quote: 'q' }, 'x')).toBe(by('writer'))
     expect(annotationTarget(ws, { kind: 'page', pageId: 'board', x: 0, y: 0, elementText: '' }, 'x')).toBe('editor')
     expect(annotationTarget(ws, { kind: 'image', assetId: 'ref-lin', x: 0, y: 0 }, 'x')).toBe(by('art'))
-    expect(annotationTarget(ws, { kind: 'image', assetId: 'room-1', x: 0, y: 0 }, 'x')).toBe(ws.agents.find((a) => a.template === 'location')!.id)
+    expect(annotationTarget(ws, { kind: 'image', assetId: 'room-1', x: 0, y: 0 }, 'x')).toBe(byTemplate(ws, 'location')!.id)
   })
 })
 
@@ -371,7 +366,7 @@ describe('pins and avatars', () => {
     const base = sample().agents[0]!
     expect(avatarColor({ ...base, avatar: { kind: 'color', value: 'teal' } })).toBe('teal')
     expect(avatarColor({ ...base, avatar: { kind: 'emoji', value: '🙂', color: 'orange' } })).toBe('orange')
-    expect(avatarColor({ ...base, avatar: { kind: 'image', url: 'blob:x' } })).toBe('blue')
+    expect(avatarColor({ ...base, avatar: { kind: 'image', url: 'blob:x' } })).toBeUndefined()
   })
 
   it('letter a name by its first character as the user sees it', () => {

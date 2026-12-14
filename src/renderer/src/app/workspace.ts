@@ -60,7 +60,7 @@ export type WorkspaceAction =
   | { type: 'selectAgent'; agentId: string; tab?: AgentTab }
   | { type: 'openScene'; sceneId: string }
   | { type: 'openFilm' }
-  | { type: 'annotate'; on: AnnotationOn; text: string; attachments: Attachment[]; agentId?: string }
+  | { type: 'annotate'; on: AnnotationOn; text: string; attachments: Attachment[] }
   | { type: 'showCut'; sceneId: string; cutId: string }
   | { type: 'setFinalCut'; sceneId: string; cutId: string }
   | { type: 'deliverNotification'; notification: Notification }
@@ -81,7 +81,7 @@ const newId = (prefix: string): string => `${prefix}-${Date.now().toString(36)}-
 const now = (): string => new Date().toISOString()
 
 export function initialUi(records: WorkspaceRecords): WorkspaceUi {
-  const director = records.agents.find((a) => a.template === 'director')
+  const director = byTemplate(records, 'director')
   if (!director) throw new Error('a project always has a director')
   return {
     sceneId: records.scenes[0]?.id ?? null,
@@ -110,7 +110,8 @@ export const firstGraphemes = (value: string, count: number): string => grapheme
 export const avatarLetter = (agent: Agent): string => graphemes(agent.name)[0] ?? '?'
 
 // The colour that stands for an agent: its colour, its emoji's colour, or blue behind a picture.
-export const avatarColor = (agent: Agent): string => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : 'blue')
+// The colour of an avatar; a picture has none of its own.
+export const avatarColor = (agent: Agent): string | undefined => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : undefined)
 
 // The director every project starts with.
 export function newDirector(text: Text): Agent {
@@ -196,11 +197,9 @@ function assetAgent(ws: Workspace, asset: Asset): Agent | undefined {
 
 // Who an annotation goes to: the agent named with @ in the text; else the one picked in the box, while it exists;
 // else whoever keeps what was pointed at, and the director when nobody does.
-export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { kind: AnnotationOn['kind']; agentId?: string }, text: string): string {
+export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
   const named = mentionedAgent(ws, text)
   if (named) return named.id
-  const exists = (id: string | undefined): id is string => !!id && ws.agents.some((a) => a.id === id)
-  if (exists(on.agentId)) return on.agentId
   const keeper = ((): Agent | undefined => {
     switch (on.kind) {
       case 'picture':
@@ -231,7 +230,7 @@ export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { ki
 export function pinOf(ws: Workspace, annotation: Annotation): { annotation: Annotation; color: string; letter: string; done: boolean } {
   const task = ws.tasks.find((k) => k.id === annotation.taskId)
   const agent = ws.agents.find((a) => a.id === task?.agentId)
-  return { annotation, color: agent ? avatarColor(agent) : 'blue', letter: agent ? avatarLetter(agent) : '?', done: task?.status === 'done' }
+  return { annotation, color: (agent && avatarColor(agent)) ?? 'blue', letter: agent ? avatarLetter(agent) : '?', done: task?.status === 'done' }
 }
 
 // A scene's finished versions that have a video, newest first.
@@ -342,7 +341,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'openFilm':
       return { ...ws, ui: { ...ws.ui, film: true } }
     case 'annotate': {
-      const agentId = annotationTarget(ws, { ...action.on, ...(action.agentId ? { agentId: action.agentId } : {}) }, action.text)
+      const agentId = annotationTarget(ws, action.on, action.text)
       const annotationId = newId('a')
       const taskId = newId('t')
       const at = now()

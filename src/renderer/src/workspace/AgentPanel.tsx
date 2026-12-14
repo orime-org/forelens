@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { avatarColor, byTemplate, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
@@ -62,8 +62,8 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         ))}
       </div>
       <div className="agent-body" data-testid="agent-body">
-        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} nameOf={who} actions={actions} />}
-        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} nameOf={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} />}
+        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} />
@@ -71,7 +71,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   )
 }
 
-function Chat({ ws, agent, t, nameOf, actions }: { ws: Workspace; agent: Agent; t: Translate; nameOf(id: string): string; actions: PanelActions }): JSX.Element {
+function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions }): JSX.Element {
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
   // A block body: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
@@ -87,7 +87,7 @@ function Chat({ ws, agent, t, nameOf, actions }: { ws: Workspace; agent: Agent; 
         return (
           <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
             {m.note && <span className="message-note">{m.note}</span>}
-            {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: nameOf(m.from) })}</span>}
+            {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
             <span className="message-text">{m.text}</span>
             {m.attachments.map((a) => (
               <FileChip key={a.id} file={a} />
@@ -116,7 +116,7 @@ function Chat({ ws, agent, t, nameOf, actions }: { ws: Workspace; agent: Agent; 
   )
 }
 
-function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions, highlight }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; nameOf(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions; highlight: ReadonlySet<string> }): JSX.Element {
+function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; who(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions; highlight: ReadonlySet<string> }): JSX.Element {
   if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
   const sorted = [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0))
   const card = (k: Task): JSX.Element => {
@@ -125,7 +125,7 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions, highlight
     return (
       <div
         key={k.id}
-        className={`task avatar-border-${!owner || owner.avatar.kind === 'image' ? 'none' : avatarColor(owner)}${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
+        className={`task avatar-border-${(owner && avatarColor(owner)) ?? 'none'}${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
         data-testid={`task-${k.id}`}
         onClick={annotation ? () => actions.openTaskSource(k) : undefined}
       >
@@ -133,12 +133,12 @@ function TaskList({ ws, tasks, director, t, nameOf, dispatch, actions, highlight
           <span className={`task-status task-status-${k.status}`}>
             {t(`task.status.${k.status}`)}
             {k.status === 'in_progress' && k.progress && ` ${t('task.step', { step: k.progress.step, steps: k.progress.steps })}`}
-            {k.status === 'delegated' && k.delegatedTo && ` · ${t('task.delegatedTo', { name: nameOf(k.delegatedTo) })}`}
+            {k.status === 'delegated' && k.delegatedTo && ` · ${t('task.delegatedTo', { name: who(k.delegatedTo) })}`}
             {k.status === 'done' && ws.agents.find((a) => a.id === k.agentId)?.template !== 'director' && ` · ${t('task.verified')}`}
           </span>
           <span className="hint">
-            {t(`task.source.${k.source}`, { who: nameOf(k.assignedBy) })}
-            {director && ` → ${nameOf(k.agentId)}`}
+            {t(`task.source.${k.source}`, { who: who(k.assignedBy) })}
+            {director && ` → ${who(k.agentId)}`}
             {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
           </span>
           <button
@@ -241,7 +241,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
   // With no writer the director keeps the script.
-  const keepsScript = agent.template === 'director' && !ws.agents.some((a) => a.template === 'writer') && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
+  const keepsScript = agent.template === 'director' && !byTemplate(ws, 'writer') && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
   if (sections.length === 0 && pages.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
   return (
     <>

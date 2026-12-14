@@ -13,13 +13,15 @@ import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
 import type { Translate } from '../i18n.js'
-import type { Look, PreviewView } from '../app/workspace.js'
+import type { Look, pinOf, PreviewView } from '../app/workspace.js'
 import { Pin } from './Pin.js'
 
 // What the small picture in the top-right corner of the viewer shows (design section 7, demo L888-893).
 export type Pip = { kind: 'cut' } | { kind: 'final'; generation: Generation } | null
 
 export interface Pick {
+  // The picture drawn where the user pointed: a finished video, or the preview shown while a scene has none.
+  look: Look
   x: number
   y: number
   entityId: string | null
@@ -38,7 +40,7 @@ interface Props {
   // The second edit version drawn beside the first while comparing.
   compare: SceneBundle | null
   annotating: boolean
-  pins: { annotation: Annotation; color: string; letter: string; done: boolean }[]
+  pins: ReturnType<typeof pinOf>[]
   // Ids lit for a few seconds after Take a look: entities and annotations.
   highlight: ReadonlySet<string>
   // Changes each time playback is started, so starting over from the same frame restarts the video.
@@ -60,7 +62,7 @@ export function Stage(props: Props): JSX.Element {
   const { bundle, frame, look, view, versions, final, inUseId, compare, annotating, pins, highlight, t } = props
   // Without a finished video the final look shows the preview of the cut and plays on the preview clock.
   const finalVideo = look === 'final' ? (final?.videoUrl ?? null) : null
-  const drawn = finalVideo ? 'final' : 'preview'
+  const drawn: Look = finalVideo ? 'final' : 'preview'
   const free = look === 'preview' && view.kind === 'free'
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -201,7 +203,7 @@ export function Stage(props: Props): JSX.Element {
       idPass.current ??= createIdPass(bundle)
       entityId = idPass.current.entityAt(frame, viewerCamera, x, y)
     }
-    props.onPick({ x, y, entityId })
+    props.onPick({ look: drawn, x, y, entityId })
   }
 
   const focal = (id: string): string => `${bundle.cameras.find((c) => c.id === id)?.focalLength ?? ''}mm`
@@ -277,10 +279,9 @@ export function Stage(props: Props): JSX.Element {
             ))}
           {look === 'preview' && view.kind === 'cut' && !final?.videoUrl && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
           {look === 'preview' && view.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
-          {visiblePins.map((p) => {
-            const on = p.annotation.on as { x: number; y: number }
-            return <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} style={{ left: `${on.x * 100}%`, top: `${on.y * 100}%` }} onOpen={props.onPin} />
-          })}
+          {visiblePins.map((p) => (
+            <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={props.onPin} />
+          ))}
           {pip && (
             <button
               ref={pipBox}

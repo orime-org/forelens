@@ -21,7 +21,7 @@ interface Props {
   t: Translate
   dropping: boolean
   onCancel(): void
-  onSend(text: string, files: Attachment[], agentId: string): void
+  onSend(text: string, files: Attachment[]): void
 }
 
 export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Props): JSX.Element {
@@ -34,7 +34,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
   const keeper = annotationTarget(ws, draft.on, '')
   const choices = [keeper, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i).flatMap((id) => ws.agents.filter((a) => a.id === id))
   const named = mentionedAgent(ws, text)
-  const chosen = annotationTarget(ws, draft.on, text)
+  const chosen = named?.id ?? keeper
   const withoutMention = named ? text.replace(`@${named.name}`, '').trimStart() : text
   useEffect(() => {
     const d = box.current!
@@ -54,7 +54,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
   const picker = useRef<HTMLInputElement>(null)
   const send = (): void => {
     if (!text.trim() && files.length === 0) return
-    onSend(text, files, chosen)
+    onSend(text, files)
   }
   return (
     <dialog

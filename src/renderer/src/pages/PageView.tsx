@@ -88,10 +88,9 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
             }}
           />
         )}
-        {pins.map((p) => {
-          const on = p.annotation.on as { x: number; y: number }
-          return <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} style={{ left: `${on.x * 100}%`, top: on.y - scrollY }} onOpen={onPin} />
-        })}
+        {pins.map((p) => (
+          <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} pageScroll={scrollY} onOpen={onPin} />
+        ))}
       </div>
     </div>
   )

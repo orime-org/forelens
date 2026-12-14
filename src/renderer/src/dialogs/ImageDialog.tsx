@@ -41,10 +41,9 @@ export function ImageDialog({ ws, assetId, t, onClose, onAnnotate, onSay, onPin,
         {asset.media === 'image' && asset.url && <img src={asset.url} alt={asset.label} />}
         {asset.media === 'video' && asset.url && <video src={asset.url} controls />}
         {asset.media === 'audio' && asset.url && <audio src={asset.url} controls />}
-        {pins.map((p) => {
-          const on = p.annotation.on as { x: number; y: number }
-          return <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} style={{ left: `${on.x * 100}%`, top: `${on.y * 100}%` }} onOpen={onPin} />
-        })}
+        {pins.map((p) => (
+          <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={onPin} />
+        ))}
       </div>
       <div className="picture-say">
         <input data-testid="image-say" value={text} placeholder={t('image.sayPlaceholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && say()} />

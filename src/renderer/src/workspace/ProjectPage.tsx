@@ -214,8 +214,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   }
   const pickOnStage = (p: Pick, e?: { clientX: number; clientY: number }): void => {
     if (!sceneId) return
-    // The note is on the picture drawn: a finished video, or the preview shown while a scene has none.
-    annotateAt({ kind: 'picture', look: finalPlays ? 'final' : 'preview', sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(finalPlays && final ? { generationId: final.id } : {}) }, e ? { x: e.clientX, y: e.clientY } : lastPointer.current)
+    annotateAt({ kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.look === 'final' && final ? { generationId: final.id } : {}) }, e ? { x: e.clientX, y: e.clientY } : lastPointer.current)
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {
@@ -492,8 +491,8 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
           t={t}
           dropping={dropZone === 'note'}
           onCancel={() => setNote(null)}
-          onSend={(text, files, agentId) => {
-            dispatch({ type: 'annotate', on: note.on, text, attachments: files, agentId })
+          onSend={(text, files) => {
+            dispatch({ type: 'annotate', on: note.on, text, attachments: files })
             setNote(null)
           }}
         />

@@ -27,29 +27,16 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
   // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
   const [key, setKey] = useState(gatewayKey)
   const next = { ...settings, worker, projectsDir }
-  const keep = (): void => {
+  const finish = (sample: boolean): void => {
     onGatewayKey(key)
-    onChange(next)
+    onFinish(next, sample)
   }
   const footer = firstRun ? (
     <>
-      <button
-        data-testid="setup-sample"
-        onClick={() => {
-          onGatewayKey(key)
-          onFinish(next, true)
-        }}
-      >
+      <button data-testid="setup-sample" onClick={() => finish(true)}>
         {t('setup.sample')}
       </button>
-      <button
-        className="primary"
-        data-testid="setup-start"
-        onClick={() => {
-          onGatewayKey(key)
-          onFinish(next, false)
-        }}
-      >
+      <button className="primary" data-testid="setup-start" onClick={() => finish(false)}>
         {t('setup.start')}
       </button>
     </>
@@ -60,7 +47,8 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
         className="primary"
         data-testid="settings-save"
         onClick={() => {
-          keep()
+          onGatewayKey(key)
+          onChange(next)
           onClose()
         }}
       >
