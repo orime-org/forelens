@@ -615,7 +615,8 @@ test('Take a look clears the notice, and opening a note lights its pin', async (
 
 test('the script edited in its dialog shows in the whole film, and a scene node finds its heading again', async () => {
   const { app, win } = await launch()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 520))
+  // Short enough that the last scene's heading is out of the script column at its top.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 440))
   await win.getByTestId('scene-film').click()
   await win.getByTestId('rail-writer').click()
   const dialog = win.getByTestId('script-dialog')
