@@ -26,6 +26,20 @@ const noteAt = async (win: Page, fx: number, fy: number): Promise<string> => {
   return (await marks()).find((id) => !before.includes(id))!
 }
 const viewerShot = (win: Page): Promise<Buffer> => win.getByTestId('viewer').screenshot({ animations: 'disabled' })
+// Drags across the free view from a point clear of pins, moving it when annotation mode is off.
+const dragView = async (win: Page): Promise<void> => {
+  const from = await viewerPoint(win, 0.3, 0.8)
+  await win.mouse.move(from.x, from.y)
+  await win.mouse.down()
+  await win.mouse.move(from.x + 120, from.y + 40, { steps: 10 })
+  await win.mouse.up()
+}
+// Moves the playhead to a share of the scene's length by clicking the ruler.
+const seekTo = async (win: Page, share: number): Promise<void> => {
+  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.mouse.click(lanes.x + lanes.width * share, lanes.y + 6)
+}
+const videoTime = (win: Page): Promise<number> => win.getByTestId('final-video').evaluate((v: HTMLVideoElement) => v.currentTime)
 
 test('a new project from an idea starts with the director alone and no scenes', async () => {
   const { app, win } = await launch({ ready: false })
@@ -202,16 +216,84 @@ test('a pin in the free view shows while the view is where the note was made, an
   await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
   // Sending the note ends annotation mode, so the drag moves the view.
   await expect(win.getByTestId('annotate')).not.toHaveClass(/annotating-on/)
-  const from = await viewerPoint(win, 0.3, 0.8)
-  await win.mouse.move(from.x, from.y)
-  await win.mouse.down()
-  await win.mouse.move(from.x + 120, from.y + 40, { steps: 10 })
-  await win.mouse.up()
+  await dragView(win)
   await expect(win.getByTestId(`pin-${id}`)).toHaveCount(0)
   await win.getByTestId('view-cut').click()
   await win.getByTestId(`mark-${id}`).click()
   await expect(win.getByTestId('view-free')).toHaveClass(/on/)
   await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  // Every open is a jump of its own.
+  await dragView(win)
+  await expect(win.getByTestId(`pin-${id}`)).toHaveCount(0)
+  await win.getByTestId(`mark-${id}`).click()
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await app.close()
+})
+
+test("a note's free-view place is not carried into another scene", async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('view-free').click()
+  const fresh = await viewerShot(win)
+  await win.getByTestId('scene-reading').click()
+  await dragView(win)
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.6)
+  await win.getByTestId('view-cut').click()
+  await win.getByTestId(`mark-${id}`).click()
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await win.getByTestId('scene-receiving').click()
+  await expect(win.getByTestId('view-free')).toHaveClass(/on/)
+  await win.mouse.move(2, 2)
+  await expect.poll(async () => (await viewerShot(win)).equals(fresh)).toBe(true)
+  await app.close()
+})
+
+test('the free view keeps where the user left it when the view, the look or the edit version changes', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('view-free').click()
+  await dragView(win)
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.6)
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await win.getByTestId('view-cut').click()
+  await win.getByTestId('view-free').click()
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await win.getByTestId('cut-select').selectOption('cut-2')
+  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await app.close()
+})
+
+test('the finished video follows the playhead while stopped, also when a note on it is opened', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('look-final').click()
+  await expect(win.getByTestId('final-video')).toBeVisible()
+  await seekTo(win, 0.5)
+  await expect.poll(() => videoTime(win)).toBeGreaterThan(1)
+  const at = await videoTime(win)
+  await win.getByTestId('annotate').click()
+  const id = await noteAt(win, 0.5, 0.5)
+  await seekTo(win, 0.1)
+  await expect.poll(() => videoTime(win)).toBeLessThan(at - 1)
+  await win.getByTestId(`mark-${id}`).click()
+  await expect.poll(async () => Math.abs((await videoTime(win)) - at)).toBeLessThan(0.1)
+  await app.close()
+})
+
+test('a note on the timeline opened from its task leaves the whole film and an agent page for its scene', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('scene-film').click()
+  await win.getByTestId('rail-editor').click()
+  await win.getByTestId('tab-tasks').click()
+  await win.getByTestId('task-k3').click()
+  await expect(win.getByTestId('timeline-lanes')).toBeVisible()
+  await expect(win.getByTestId('scene-film')).not.toHaveClass(/on/)
+  await win.getByTestId('notice-look').click()
+  await expect(win.getByTestId('page-close')).toBeVisible()
+  await win.getByTestId('rail-editor').click()
+  await win.getByTestId('tab-tasks').click()
+  await win.getByTestId('task-k3').click()
+  await expect(win.getByTestId('page-close')).toHaveCount(0)
+  await expect(win.getByTestId('timeline-lanes')).toBeVisible()
   await app.close()
 })
 

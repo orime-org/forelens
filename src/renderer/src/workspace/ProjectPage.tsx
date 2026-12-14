@@ -150,7 +150,10 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
       if (on.view?.kind === 'cut') dispatch({ type: 'showCut', sceneId: on.sceneId, cutId: on.view.cutId })
       const preview: PreviewView | undefined = on.view && (on.view.kind === 'cut' ? { kind: 'cut' } : on.view)
       dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false, ...(preview ? { preview } : {}) } })
-    } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
+    } else if (on.kind === 'timeline') {
+      jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
+      dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
+    }
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
     else setScriptOpen(true)
