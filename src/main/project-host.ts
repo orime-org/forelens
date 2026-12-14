@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared/export-plan.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
 import { readingSample } from '../shared/samples/reading.js'
+import { SYSTEM_FILES } from '../shared/system-files.js'
 import { NewerProjectError, writeFileAtomic } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
 import { loadSettings, saveSettings } from './settings.js'
@@ -15,7 +16,7 @@ interface Opened {
   project: SceneProject
 }
 
-export const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 // The real project folder the window shows, if any. The sample film and a project made on the home page live in the
 // renderer only, so the host can also have no project open; switching happens in place, without reloading the window.
@@ -96,8 +97,11 @@ export class ProjectHost {
     const root = resolve(rawRoot)
     const exists = existsSync(join(root, 'project.json'))
     if (!exists && !seed) return { problem: { code: 'moved', path: rawRoot } }
+    if (exists && seed) return { problem: { code: 'alreadyProject', path: root } }
     if (!exists) {
       try {
+        // A new project goes only where nothing of the user's is; a name taken by a file fails here (ENOTDIR).
+        if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
         seedProject(root, readingSample())
       } catch (error) {
         return { problem: { code: 'notCreated', path: root, detail: reason(error) } }

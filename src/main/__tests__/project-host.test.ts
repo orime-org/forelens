@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -41,6 +41,28 @@ describe('the project host', () => {
     const host = new ProjectHost(dir)
     host.start()
     expect(host.state()).toEqual({ root: null, problem: { code: 'moved', path: '/nowhere/film' } })
+  })
+
+  it('makes a new project only in a folder that holds nothing of the user', () => {
+    const host = new ProjectHost(userData())
+    const existing = film()
+    expect(host.open(existing, true)).toEqual({ code: 'alreadyProject', path: existing })
+    const busy = mkdtempSync(join(tmpdir(), 'forelens-busy-'))
+    writeFileSync(join(busy, 'notes.txt'), 'mine')
+    expect(host.open(busy, true)).toEqual({ code: 'notEmpty', path: busy })
+    expect(readdirSync(busy)).toEqual(['notes.txt'])
+    const system = mkdtempSync(join(tmpdir(), 'forelens-dsstore-'))
+    writeFileSync(join(system, '.DS_Store'), '')
+    expect(host.open(system, true)).toBeNull()
+    host.close()
+  })
+
+  it('says a new project could not be made where a file already has the name', () => {
+    const host = new ProjectHost(userData())
+    const file = join(mkdtempSync(join(tmpdir(), 'forelens-file-')), 'Rooftop')
+    writeFileSync(file, 'mine')
+    expect(host.open(file, true)).toMatchObject({ code: 'notCreated', path: file, detail: expect.stringContaining('ENOTDIR') })
+    expect(readFileSync(file, 'utf8')).toBe('mine')
   })
 
   it('opens a project, remembers it, and forgets it when the sample is opened instead', () => {

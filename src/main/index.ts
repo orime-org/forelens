@@ -1,14 +1,13 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
-import { ProjectHost, reason, SCENE_ID } from './project-host.js'
-import { SYSTEM_FILES } from '../shared/system-files.js'
+import { ProjectHost, SCENE_ID } from './project-host.js'
 import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
 import { textFor } from './text.js'
 
@@ -76,15 +75,7 @@ void app.whenReady().then(() => {
       showsTagField: false,
     })
     if (picked.canceled || !picked.filePath) return null
-    const root = picked.filePath
-    try {
-      if (existsSync(join(root, 'project.json'))) return { problem: { code: 'alreadyProject', path: root } }
-      if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
-    } catch (error) {
-      // The name taken by a file (ENOTDIR), a folder that cannot be listed (EACCES).
-      return { problem: { code: 'notCreated', path: root, detail: reason(error) } }
-    }
-    return opened(host.open(root, true))
+    return opened(host.open(picked.filePath, true))
   })
   ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
     const root = await pickFolder(event.sender, ['openDirectory'])
