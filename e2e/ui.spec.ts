@@ -25,7 +25,11 @@ const noteAt = async (win: Page, fx: number, fy: number): Promise<string> => {
   await expect(win.getByTestId('annotation-box')).toHaveCount(0)
   return (await marks()).find((id) => !before.includes(id))!
 }
-const viewerShot = (win: Page): Promise<Buffer> => win.getByTestId('viewer').screenshot({ animations: 'disabled' })
+// The picture inside the viewer, clear of its edges, where a caret from a control nearby can blink.
+const viewerShot = async (win: Page): Promise<Buffer> => {
+  const b = (await win.getByTestId('viewer').boundingBox())!
+  return win.screenshot({ animations: 'disabled', clip: { x: b.x + 8, y: b.y + 8, width: b.width - 16, height: b.height - 16 } })
+}
 // Drags across the free view from a point clear of pins, moving it when annotation mode is off.
 const dragView = async (win: Page): Promise<void> => {
   const from = await viewerPoint(win, 0.3, 0.8)
@@ -186,12 +190,18 @@ test('a note in the final look of a scene without a finished video is a note on 
   await app.close()
 })
 
-test('annotating in the free view holds the view still against a drag but still zooms, also after the edit version changes', async () => {
+test('annotating in the free view holds the view still against a drag but still zooms, also after the edit version or the scene changes', async () => {
   const { app, win } = await launch({ scene: 'visitor' })
   // Annotation mode first, so the free view's controls are made while it is on.
   await win.getByTestId('annotate').click()
   await win.getByTestId('view-free').click()
   await win.getByTestId('cut-select').selectOption('cut-2')
+  await win.getByTestId('scene-receiving').click()
+  await expect(win.getByTestId('view-free')).toHaveClass(/on/)
+  await expect(win.getByTestId('annotate')).toHaveClass(/annotating-on/)
+  // The new scene's first frames are still being drawn; take the still picture once two shots agree.
+  await win.mouse.move(2, 2)
+  await expect.poll(async () => (await viewerShot(win)).equals(await viewerShot(win))).toBe(true)
   const still = await viewerShot(win)
   const from = await viewerPoint(win, 0.5, 0.6)
   await win.mouse.move(from.x, from.y)

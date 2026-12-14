@@ -140,6 +140,7 @@ export function Stage(props: Props): JSX.Element {
       latestDraw.current()
     })
     c.update()
+    holdStill(c, annotating)
     controls.current = c
     return () => {
       c.dispose()
@@ -149,7 +150,7 @@ export function Stage(props: Props): JSX.Element {
   }, [freeCamera, freeTarget, free])
   useEffect(() => {
     if (controls.current) holdStill(controls.current, annotating)
-  }, [annotating, free, freeCamera])
+  }, [annotating])
   // Opening a free-view note is one jump to where it was made: the camera moves there and the request is dropped, so
   // the next open jumps again and nothing later pulls the camera back.
   const goTo = view.kind === 'free' ? view.pose : undefined
