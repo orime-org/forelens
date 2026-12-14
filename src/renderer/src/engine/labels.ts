@@ -51,8 +51,10 @@ export function declutter(labels: Label[]): Label[] {
     while (moved) {
       moved = false
       for (const p of placed) {
-        if (Math.abs(p.x - next.x) < (labelWidth(p.name) + labelWidth(next.name)) / 2 && Math.abs(p.y - next.y) < LABEL_BOX_HEIGHT) {
-          next.y = p.y - LABEL_BOX_HEIGHT
+        // Only a move upwards counts: a name a hair inside the box would otherwise be set to the same place forever.
+        const above = p.y - LABEL_BOX_HEIGHT
+        if (Math.abs(p.x - next.x) < (labelWidth(p.name) + labelWidth(next.name)) / 2 && Math.abs(p.y - next.y) < LABEL_BOX_HEIGHT && above < next.y) {
+          next.y = above
           moved = true
         }
       }

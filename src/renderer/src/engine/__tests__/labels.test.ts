@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { buildThreeCamera } from '../camera-view.js'
-import { declutter, LABEL_BOX_HEIGHT, labelPositions } from '../labels.js'
+import { declutter, LABEL_BOX_HEIGHT, labelPositions, type Label } from '../labels.js'
 import { applyFrame, buildSceneGraph } from '../scene-graph.js'
 
 const s = readingSample()
@@ -77,4 +77,12 @@ describe('declutter', () => {
     ])
     expect(out.find((l) => l.id === 'b')!.y).toBe(100)
   })
+
+  it('finishes when a name lands a hair inside the box of the one it was lifted above', () => {
+    // Positions met in a short window: Letter sits 20 px above Chair, but floating point puts it a hair closer.
+    const at = (id: string, x: number, y: number, depth: number): Label => ({ id, name: id, x, y, visible: true, depth })
+    const out = declutter([at('Lin', 245.15189813224868, 0.5310249467880603, 1), at('Chair', 248.2526463631871, -19.46897505321194, 2), at('Letter', 247.65203869580853, -39.468975053211935, 3)])
+    expect(out.find((l) => l.id === 'Letter')!.y).toBeLessThanOrEqual(-39.46)
+  })
 })
+
