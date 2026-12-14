@@ -198,6 +198,8 @@ test('hovering a thumbnail keeps its picture visible and Play keeps its fill', a
 test('scrolling the camera list keeps every picture inside its frame', async () => {
   const { app, win } = await launch()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1024, 700))
+  // The notice row takes height from the viewport area; without it the list is still shorter than its cameras.
+  await win.getByTestId('notice-dismiss').click()
   const list = win.locator('.thumbs')
   await expect.poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(80)
   const thumb = win.getByTestId('thumb-cam-c')

@@ -29,7 +29,20 @@ export function ImageDialog({ ws, assetId, t, onClose, onAnnotate, onSay, onPin,
     setText('')
   }
   return (
-    <Dialog title={title} testId="image-dialog" className="picture-dialog" onClose={onClose}>
+    <Dialog
+      title={title}
+      testId="image-dialog"
+      className="picture-dialog"
+      onClose={onClose}
+      footer={
+        <>
+          <button onClick={onClose}>{t('dialog.close')}</button>
+          <button className="primary" disabled={!text.trim()} onClick={say}>
+            {t('image.redraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}
+          </button>
+        </>
+      }
+    >
       <div
         className="picture"
         onClick={(e) => {
@@ -45,13 +58,7 @@ export function ImageDialog({ ws, assetId, t, onClose, onAnnotate, onSay, onPin,
           <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={onPin} />
         ))}
       </div>
-      <div className="picture-say">
-        <input data-testid="image-say" value={text} placeholder={t('image.sayPlaceholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && say()} />
-        <button onClick={onClose}>{t('dialog.close')}</button>
-        <button className="primary" disabled={!text.trim()} onClick={say}>
-          {t('image.redraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}
-        </button>
-      </div>
+      <input className="picture-say" data-testid="image-say" value={text} placeholder={t('image.sayPlaceholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && say()} />
     </Dialog>
   )
 }

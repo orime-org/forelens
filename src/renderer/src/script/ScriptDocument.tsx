@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { BlockNoteSchema, type PartialBlock } from '@blocknote/core'
 import { createReactBlockSpec, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
+import { useColorScheme } from '@mantine/hooks'
 import '@blocknote/mantine/style.css'
 import type { Script } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
@@ -59,6 +60,7 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
   const initial = useMemo(() => toBlocks(script), [])
   const editor = useCreateBlockNote({ schema, ...(initial.length ? { initialContent: initial } : {}) })
   const host = useRef<HTMLDivElement>(null)
+  const scheme = useColorScheme()
   // The script can be open in two places at once (the whole film and the script dialog): an edit made in the other one
   // replaces this editor's content, so neither ever writes back an old copy.
   const written = useRef(JSON.stringify(script))
@@ -132,7 +134,7 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
         if (h?.dataset.scene) onSceneHeading?.(h.dataset.scene)
       }}
     >
-      <BlockNoteView editor={editor} theme="light" sideMenu={false} slashMenu={false} formattingToolbar={false} onChange={() => {
+      <BlockNoteView editor={editor} theme={scheme} sideMenu={false} slashMenu={false} formattingToolbar={false} onChange={() => {
           const next = toScript(editor.document as never)
           const json = JSON.stringify(next)
           if (json === written.current) return

@@ -1,14 +1,12 @@
-import { useMemo, useRef, useState, type JSX } from 'react'
-import { AVATAR_COLORS, TEMPLATES, type Agent, type Template } from '../../../shared/workspace/records.js'
+import { useMemo, useState, type JSX } from 'react'
+import { TEMPLATES, type Agent, type Template } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, graphemes, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { AvatarPicker } from './AvatarPicker.js'
 import { Dialog } from './Dialog.js'
 
 // The draft with its binding set, or without one; a binding never stays undefined on the draft.
 const withBinding = ({ boundEntityId: _old, ...rest }: NewAgent, id: string | undefined): NewAgent => (id ? { ...rest, boundEntityId: id } : rest)
-
-// The emoji typed last, whole: a skin tone, a flag or a family is one character to the user.
-const lastEmoji = (value: string): string => graphemes(value).at(-1) ?? ''
 
 const ENTITY_OF: Partial<Record<Template, 'location' | 'character' | 'prop' | 'camera'>> = { location: 'location', actor: 'character', prop: 'prop', camera: 'camera' }
 
@@ -24,7 +22,6 @@ interface Props {
 export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Element {
   const editingDirector = agent?.template === 'director'
   const [draft, setDraft] = useState<NewAgent>(() => ({ name: agent?.name ?? '', template: agent?.template ?? 'general', description: agent?.description ?? t('templateDescription.general'), avatar: agent?.avatar ?? { kind: 'color', value: 'green' }, ...(agent?.boundEntityId ? { boundEntityId: agent.boundEntityId } : {}) }))
-  const picker = useRef<HTMLInputElement>(null)
   // Things an entity agent can be bound to, from every scene: locations, people, props and cameras.
   const options = useMemo(() => {
     const kind = ENTITY_OF[draft.template]
@@ -107,7 +104,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
                 onClick={() => setDraft(withBinding({ ...draft, template: k, description: t(`templateDescription.${k}`) }, ENTITY_OF[k] ? draft.boundEntityId : undefined))}
               >
                 <b>{t(`template.${k}`)}</b>
-                <span className="hint">{t(`templateSummary.${k}`)}</span>
+                <span className="hint">{taken ? t('agent.taken') : t(`templateSummary.${k}`)}</span>
               </button>
             )
           })}
@@ -132,14 +129,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
       </label>
       <section className="field">
         <h3>{t('agent.avatar')}</h3>
-        <div className="swatches">
-          {AVATAR_COLORS.map((c) => (
-            <button key={c} className={`swatch avatar-${c}${draft.avatar.kind === 'color' && draft.avatar.value === c ? ' on' : ''}`} aria-label={c} onClick={() => setDraft({ ...draft, avatar: { kind: 'color', value: c } })} />
-          ))}
-          <input className="emoji-input" data-testid="emoji-input" placeholder="🙂" value={draft.avatar.kind === 'emoji' ? draft.avatar.value : ''} onChange={(e) => setDraft({ ...draft, avatar: e.target.value ? { kind: 'emoji', value: lastEmoji(e.target.value), color: draft.avatar.kind === 'color' ? draft.avatar.value : 'blue' } : { kind: 'color', value: 'blue' } })} />
-          <button onClick={() => picker.current?.click()}>{t('agent.avatarImage')}</button>
-          <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && setDraft({ ...draft, avatar: { kind: 'image', url: URL.createObjectURL(e.target.files[0]) } })} />
-        </div>
+        <AvatarPicker agent={draft} t={t} onChange={(avatar) => setDraft({ ...draft, avatar })} />
       </section>
       {problem && <p className="status status-error">{t(problem)}</p>}
     </Dialog>

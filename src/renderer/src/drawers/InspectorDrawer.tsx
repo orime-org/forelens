@@ -70,43 +70,21 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets }:
       </section>
       <section data-testid="inspector-video">
         <h4>{t('inspector.stepVideo', { scene: scene.title })}</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>{t('inspector.material')}</th>
-              <th>{t('inspector.why')}</th>
-              <th>{t('inspector.from')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {previous && (
-              <tr>
-                <td>{t('inspector.previousScene', { scene: previous.title })}</td>
-                <td>{t('inspector.why.previous')}</td>
-                <td>{t('inspector.from.previous')}</td>
-              </tr>
-            )}
-            {sheets.map((a) => (
-              <tr key={a.id}>
-                <td>{t('inspector.sheet', { name: ownerName(a.owner) })}</td>
-                <td>{t('inspector.why.sheet')}</td>
-                <td>{a.source === 'needed' ? t(`asset.step.${a.step}`) : t('inspector.from.library')}</td>
-              </tr>
-            ))}
-            {location.length > 0 && (
-              <tr>
-                <td>{t('inspector.locationImages', { count: location.length })}</td>
-                <td>{t('inspector.why.location')}</td>
-                <td>{t('inspector.from.library')}</td>
-              </tr>
-            )}
-            <tr>
-              <td>{t('inspector.whiteModel')}</td>
-              <td>{t('inspector.why.whiteModel')}</td>
-              <td>{t('inspector.from.techDirector')}</td>
-            </tr>
-          </tbody>
-        </table>
+        <ul className="material-list">
+          {[
+            ...(previous ? [[t('inspector.previousScene', { scene: previous.title }), t('inspector.why.previous'), t('inspector.from.previous')]] : []),
+            ...sheets.map((a) => [t('inspector.sheet', { name: ownerName(a.owner) }), t('inspector.why.sheet'), a.source === 'needed' ? t(`asset.step.${a.step}`) : t('inspector.from.library')]),
+            ...(location.length > 0 ? [[t('inspector.locationImages', { count: location.length }), t('inspector.why.location'), t('inspector.from.library')]] : []),
+            [t('inspector.whiteModel'), t('inspector.why.whiteModel'), t('inspector.from.techDirector')],
+          ].map(([material, why, from]) => (
+            <li key={material}>
+              <b>{material}</b>
+              <span className="hint">
+                {why} · {from}
+              </span>
+            </li>
+          ))}
+        </ul>
         <h4>{t('inspector.videoPrompt')}</h4>
         <p>{aigcText('videoPrompt')}</p>
         <h4>{t('inspector.soundPrompt')}</h4>

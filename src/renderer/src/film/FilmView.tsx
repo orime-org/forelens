@@ -179,12 +179,12 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                             {s.videoUrl && <ShotVideo url={s.videoUrl} from={s.segment.startFrame / s.bundle.fps} to={s.segment.endFrame / s.bundle.fps} playing={playAll || hover === s.key} />}
                           </span>
                           <span className="shot-caption">
-                            <b>
-                              {s.segment.cameraId}
-                              {s.videoUrl && <span className="final-tag">{s.stale ? t('film.finalOld') : t('film.final')}</span>}
-                            </b>
-                            <span>{t('film.shotRange', { from: (s.segment.startFrame / s.bundle.fps).toFixed(1), to: (s.segment.endFrame / s.bundle.fps).toFixed(1), camera: s.segment.cameraId })}</span>
-                            <span>{s.actions.join(' · ')}</span>
+                            <b>{`${s.segment.cameraId} · ${s.bundle.cameras.find((c) => c.id === s.segment.cameraId)?.focalLength ?? ''}mm`}</b>
+                            <span>
+                              {t('film.shotRange', { from: (s.segment.startFrame / s.bundle.fps).toFixed(1), to: (s.segment.endFrame / s.bundle.fps).toFixed(1) })}
+                              {s.videoUrl && <span className={`chip ${s.stale ? 'chip-warn' : 'chip-ok'} final-tag`}>{s.stale ? t('film.finalOld') : t('film.final')}</span>}
+                            </span>
+                            <span title={s.actions.join(' · ')}>{s.actions.join(' · ')}</span>
                           </span>
                         </button>
                       ))}

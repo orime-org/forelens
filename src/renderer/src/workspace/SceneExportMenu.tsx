@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useRef, useState, type JSX } from 'react'
 import type { ExportTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Translate } from '../i18n.js'
@@ -38,9 +38,10 @@ export function useSceneExport(t: Translate): SceneExport {
 // This scene's white-model exports: the final cut, or one camera.
 export function SceneExportMenu({ ws, bundle, buffers, job, t }: { ws: Workspace; bundle: SceneBundle; buffers: SoundBuffers; job: SceneExport; t: Translate }): JSX.Element {
   const [open, setOpen] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
   const { progress, result } = job
   const run = (target: ExportTarget): void => {
-    setOpen(false)
+    menu.current?.hidePopover()
     job.run(target, bundle, buffers, ws.project.root)
   }
   return (
@@ -55,23 +56,19 @@ export function SceneExportMenu({ ws, bundle, buffers, job, t }: { ws: Workspace
             {t('export.failed', { reason: result.error })}
           </span>
         ))}
-      <div className="anchor">
-        <button data-testid="export" disabled={progress !== null} className={open ? 'open' : ''} onClick={() => setOpen(!open)}>
-          {progress === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(progress * 100) })}
+      <button data-testid="export" disabled={progress !== null} className={open ? 'open' : ''} popoverTarget="export-menu">
+        {progress === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(progress * 100) })}
+      </button>
+      <div ref={menu} id="export-menu" popover="auto" className="menu" data-testid="export-menu" onToggle={(e) => setOpen(e.newState === 'open')}>
+        <button data-testid="export-cut" onClick={() => run({ kind: 'cut' })}>
+          {t('export.whiteModel')}
         </button>
-        {open && (
-          <div className="export-menu">
-            <button data-testid="export-cut" onClick={() => run({ kind: 'cut' })}>
-              {t('export.whiteModel')}
-            </button>
-            <div className="menu-caption">{t('export.eachCamera')}</div>
-            {bundle.cameras.map((c) => (
-              <button key={c.id} data-testid={`export-${c.id}`} onClick={() => run({ kind: 'camera', cameraId: c.id })}>
-                {c.id}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="menu-caption">{t('export.eachCamera')}</div>
+        {bundle.cameras.map((c) => (
+          <button key={c.id} data-testid={`export-${c.id}`} onClick={() => run({ kind: 'camera', cameraId: c.id })}>
+            {c.id}
+          </button>
+        ))}
       </div>
     </>
   )

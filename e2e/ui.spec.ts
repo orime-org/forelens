@@ -135,10 +135,12 @@ test('a note in the free view goes to the agent of what was clicked', async () =
   await win.getByTestId('annotate').click()
   let found = false
   // The window in the top-right corner (the cut) is left out: a click there leaves the free view.
+  const pip = (await win.getByTestId('pip').boundingBox())!
   for (let fy = 0.4; fy < 0.95 && !found; fy += 0.05)
     for (let fx = 0.05; fx < 0.95 && !found; fx += 0.04) {
       await expect(win.getByTestId('viewer')).toHaveAttribute('data-camera', 'free')
       const at = await viewerPoint(win, fx, fy)
+      if (at.x >= pip.x && at.x <= pip.x + pip.width && at.y >= pip.y && at.y <= pip.y + pip.height) continue
       await win.mouse.click(at.x, at.y)
       if ((await win.getByTestId('annotation-box').count()) === 0) continue
       found = (await win.getByTestId('annotation-to-lin').getAttribute('class')) === 'on'
@@ -729,13 +731,64 @@ test('the asset library says who an upload is for and how it is used, and names 
   await app.close()
 })
 
-test('an emoji avatar keeps a skin tone or a flag whole', async () => {
+test('the avatar opens an emoji grid with a random one and the default back, and keeps its colour', async () => {
   const { app, win } = await launch()
   await win.getByTestId('add-agent').click()
-  await win.getByTestId('emoji-input').fill('👍🏽')
-  await expect(win.getByTestId('emoji-input')).toHaveValue('👍🏽')
-  await win.getByTestId('emoji-input').fill('🇸🇬')
-  await expect(win.getByTestId('emoji-input')).toHaveValue('🇸🇬')
+  const dialog = win.getByTestId('agent-dialog')
+  const avatar = dialog.getByTestId('avatar-change').locator('.avatar')
+  await dialog.getByTestId('agent-name').fill('Gaffer')
+  await expect(avatar).toHaveText('G')
+  await dialog.getByTestId('avatar-change').click()
+  await expect(win.getByTestId('avatar-picker')).toBeVisible()
+  await expect(win.getByTestId('avatar-emoji')).toHaveCount(32)
+  await win.locator('[data-testid="avatar-emoji"][data-emoji="🎬"]').click()
+  await expect(win.getByTestId('avatar-picker')).toBeHidden()
+  await expect(avatar).toHaveText('🎬')
+  await dialog.getByTestId('swatch-pink').click()
+  await expect(avatar).toHaveText('🎬')
+  await expect(avatar).toHaveClass(/avatar-pink/)
+  await dialog.getByTestId('avatar-change').click()
+  await win.getByTestId('avatar-random').click()
+  const random = await avatar.textContent()
+  expect(random).not.toBe('🎬')
+  expect(await win.locator(`[data-testid="avatar-emoji"][data-emoji="${random}"]`).count()).toBe(1)
+  await dialog.getByTestId('avatar-change').click()
+  await win.getByTestId('avatar-reset').click()
+  await expect(avatar).toHaveText('G')
+  await expect(avatar).toHaveClass(/avatar-pink/)
+  // Esc closes the open grid, not the dialog under it.
+  await dialog.getByTestId('avatar-change').click()
+  await win.keyboard.press('Escape')
+  await expect(win.getByTestId('avatar-picker')).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await app.close()
+})
+
+test('the notice leaves every scene chip clickable in a narrow window', async () => {
+  const { app, win } = await launch()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1024, 720))
+  await expect(win.getByTestId('notice')).toBeVisible()
+  const hits = await win.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid^="scene-"].scene-chip')].map((chip) => {
+      const r = chip.getBoundingClientRect()
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === chip
+    }),
+  )
+  expect(hits.length).toBeGreaterThan(1)
+  expect(hits.every(Boolean)).toBe(true)
+  await app.close()
+})
+
+test('the export menu closes on a click outside it and on Esc', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('export').click()
+  await expect(win.getByTestId('export-menu')).toBeVisible()
+  await win.getByTestId('timeline-lanes').click({ position: { x: 4, y: 4 } })
+  await expect(win.getByTestId('export-menu')).toBeHidden()
+  await win.getByTestId('export').click()
+  await expect(win.getByTestId('export-menu')).toBeVisible()
+  await win.keyboard.press('Escape')
+  await expect(win.getByTestId('export-menu')).toBeHidden()
   await app.close()
 })
 

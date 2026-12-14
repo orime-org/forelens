@@ -20,7 +20,7 @@ export function AssetDrawer({ ws, dispatch, t, dropping, onClose, onOpen }: Prop
   const uploads = ws.assets.filter((a) => a.kind === 'upload')
   const groups = [...new Set(ws.assets.filter((a) => a.kind !== 'upload').map((a) => a.owner))].filter((o): o is string => o !== null)
   const tile = (a: Asset): JSX.Element => (
-    <button key={a.id} className={`tile${a.url ? '' : ' tile-needed'}${a.trial ? ' tile-trial' : ''}`} data-testid={`asset-${a.id}`} onClick={() => a.url && onOpen(a.id)}>
+    <button key={a.id} className={`tile${a.url ? '' : ' tile-needed'}${a.trial ? ' tile-trial' : ''}`} data-testid={`asset-${a.id}`} title={a.label} onClick={() => a.url && onOpen(a.id)}>
       <span className="tile-picture">{a.source === 'needed' ? t(`asset.step.${a.step}`) : !a.url ? '▤' : a.media === 'audio' ? '♪' : a.media === 'model' ? '◈' : a.media === 'video' ? <video src={a.url} muted /> : <img src={a.url} alt="" />}</span>
       <span className="tile-caption">{a.label}</span>
       {a.source === 'generated' && <span className="hint">{t('asset.generated')}</span>}

@@ -168,7 +168,7 @@ export function App(): JSX.Element {
             ForeLens
           </span>
         )}
-        <div className="segmented topbar-pages">
+        <div className="segmented segmented-outline topbar-pages">
           <button data-testid="page-home" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
             {t('topbar.home')}
           </button>

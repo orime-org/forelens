@@ -299,7 +299,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
                       const a = ws.assets.find((x) => x.id === id)
                       if (!a) return null
                       return (
-                        <button key={id} className={`tile${a.url ? '' : ' tile-needed'}`} onClick={() => a.url && actions.openAsset(id)}>
+                        <button key={id} className={`tile${a.url ? '' : ' tile-needed'}`} title={a.label} onClick={() => a.url && actions.openAsset(id)}>
                           <span className="tile-picture">{a.url ? <img src={a.url} alt="" /> : t(`asset.step.${a.step}`)}</span>
                           <span className="tile-caption">{a.label}</span>
                         </button>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import type { AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { annotationTarget, defaultDirector, mentionedAgent, type Workspace } from '../app/workspace.js'
+import { annotationTarget, avatarColor, defaultDirector, mentionedAgent, type Workspace } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 
@@ -91,7 +91,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
       <div className="annotation-who">
         {choices.map((a) => (
           <button key={a.id} data-testid={`annotation-to-${a.id}`} className={chosen === a.id ? 'on' : ''} onClick={() => setText(`@${a.name} ${withoutMention}`)}>
-            @{a.name}
+            {avatarColor(a) && <span className={`who-dot avatar-${avatarColor(a)}`} />}@{a.name}
           </button>
         ))}
       </div>

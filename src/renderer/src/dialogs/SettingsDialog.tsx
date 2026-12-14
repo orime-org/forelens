@@ -103,6 +103,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
           <option value="dark">{t('theme.dark')}</option>
         </select>
       </label>
+      {!firstRun && (
       <section className="about">
         <h3>{t('settings.about')}</h3>
         <p>{t('about.credits', { author: 'Sam Wasserman', site: 'wassermanproductions.com' })}</p>
@@ -115,6 +116,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
           ))}
         </ul>
       </section>
+      )}
     </Dialog>
   )
 }

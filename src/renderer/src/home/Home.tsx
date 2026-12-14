@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react'
 import type { Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
+import { sampleMediaUrl } from '../sample/media.js'
 
 interface Props {
   t: Translate
@@ -55,12 +56,15 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOp
           </button>
         ))}
         <button className="project-card" data-testid="project-card-sample" onClick={onOpenSample}>
-          <span className="project-cover project-cover-sample">{t('home.sample')}</span>
+          <span className="project-cover project-cover-sample">
+            <img src={sampleMediaUrl('room-1.png') ?? undefined} alt="" />
+            <span className="viewport-label">{t('home.sample')}</span>
+          </span>
           <b>{t('sample.title')}</b>
           <span className="hint">{t('home.sampleMeta')}</span>
         </button>
       </div>
-      <div className="row-actions">
+      <div className="row-actions home-folder-actions">
         <button data-testid="project-open" onClick={onOpenFolder}>
           {t('project.open')}
         </button>

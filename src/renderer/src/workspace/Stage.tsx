@@ -319,7 +319,7 @@ export function Stage(props: Props): JSX.Element {
                 <button key={g.id} data-testid={`version-${g.version}`} className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`} onClick={() => props.onFinal(g.id)}>
                   {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
                   <span className="viewport-label">{t('viewer.version', { version: g.version })}{g.mode === 'trial' && ` · ${t('asset.trial')}`}</span>
-                  {inUseId === g.id && <span className="on-air-badge">{t('viewer.inUse')}</span>}
+                  {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
                 </button>
               ))}
       </div>

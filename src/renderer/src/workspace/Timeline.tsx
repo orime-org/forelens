@@ -68,7 +68,7 @@ export function Timeline(props: Props): JSX.Element {
           {t('timeline.time', { current: formatSeconds(frame / bundle.fps), total: formatSeconds(length / bundle.fps) })}
         </span>
         <span className="hint">{t('timeline.frame', { frame })}</span>
-        <span className="hint timeline-tip">{t('timeline.annotateTip')}</span>
+        <span className="hint timeline-tip" title={t('timeline.annotateTip')}>{t('timeline.annotateTip')}</span>
       </div>
       <div className="tracks">
         <div className="names">

@@ -109,10 +109,10 @@ export const graphemes = (value: string): string[] => [...new Intl.Segmenter().s
 export const firstGraphemes = (value: string, count: number): string => graphemes(value).slice(0, count).join('')
 
 // The letter on an avatar and on a pin: the first character of the agent's name.
-export const avatarLetter = (agent: Agent): string => graphemes(agent.name)[0] ?? '?'
+export const avatarLetter = (agent: Pick<Agent, 'name'>): string => graphemes(agent.name)[0] ?? '?'
 
 // The colour of an avatar; a picture has none of its own.
-export const avatarColor = (agent: Agent): string | undefined => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : undefined)
+export const avatarColor = (agent: Pick<Agent, 'avatar'>): string | undefined => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : undefined)
 
 // The director every project starts with.
 export function newDirector(text: Text): Agent {

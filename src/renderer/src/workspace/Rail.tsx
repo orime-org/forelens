@@ -39,7 +39,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): 
               <button
                 className={`rail-agent${selected ? ' on' : ''}`}
                 data-testid={`rail-${a.id}`}
-                title={`${a.name} · ${t(`template.${a.template}`)}`}
+                title={`${a.name} · ${t(`template.${a.template}`)} · ${t(`agent.addedBy.${a.addedBy}`)}`}
                 onClick={() => {
                   dispatch({ type: 'selectAgent', agentId: a.id })
                   if (a.template === 'writer') onOpenScript()
@@ -50,7 +50,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): 
                 {tasks > 0 && <span className="count-badge rail-count">{tasks}</span>}
                 {unread > 0 && <span className="unread-badge">{unread}</span>}
               </button>
-              <span className="rail-by">{t(`agent.addedBy.${a.addedBy}`)}</span>
+              {a.addedBy !== 'director' && <span className="rail-by">{t(`agent.addedBy.${a.addedBy}`)}</span>}
             </div>
           )
         })}

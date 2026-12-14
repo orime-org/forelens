@@ -377,7 +377,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           <div className="stage">
             <div className="vwrap">
               <div className="vbar">
-                <div className="segmented">
+                <div className="segmented segmented-outline">
                   <button data-testid="look-preview" className={ws.ui.look === 'preview' ? 'on' : ''} onClick={() => dispatch({ type: 'setUi', ui: { look: 'preview' } })}>
                     {t('viewer.lookPreview')}
                   </button>

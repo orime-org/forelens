@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import type { Agent } from '../../../shared/workspace/records.js'
 import { avatarColor, avatarLetter } from '../app/workspace.js'
 
-export function Avatar({ agent, small, className }: { agent: Agent; small?: boolean; className?: string }): JSX.Element {
+export function Avatar({ agent, small, className }: { agent: Pick<Agent, 'name' | 'avatar'>; small?: boolean; className?: string }): JSX.Element {
   const a = agent.avatar
   const color = avatarColor(agent)
   return (
