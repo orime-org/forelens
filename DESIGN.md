@@ -321,7 +321,7 @@ Component colours above name the dark-theme tokens; in the light theme each comp
 - Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
 - Do keep the viewport, camera thumbnails and exported video identical in both themes.
 - Do use the on-air family only for what is on air: `on-air-viewport` over pictures, `on-air` for the playhead, `on-air-fill` for the badge.
-- Do keep the primary fill for Play and the selected camera view; every other action uses the outlined `button`.
+- Do keep the primary fill for Play, the selected camera view and the unread-notes badge; every other action uses the outlined `button`.
 - Do mark selection and on-air with the border colour; never with a shadow.
 - Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
 - Don't add a shadow to anything that rests in the layout.
