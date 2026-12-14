@@ -12,10 +12,22 @@ const pickFolder = async (app: ElectronApplication, path: string): Promise<void>
   }, path)
 }
 
-// Home, then Open project folder or New project folder on the folder the picker returns.
+// The next path the system's save dialog returns; the options it was opened with are kept for `newDialogOptions`.
+const nameNew = async (app: ElectronApplication, path: string): Promise<void> => {
+  await app.evaluate(({ dialog }, p) => {
+    dialog.showSaveDialog = (async (_win: unknown, options: Electron.SaveDialogOptions) => {
+      ;(globalThis as { newDialogOptions?: unknown }).newDialogOptions = options
+      return { canceled: false, filePath: p }
+    }) as typeof dialog.showSaveDialog
+  }, path)
+}
+const newDialogOptions = (app: ElectronApplication): Promise<Electron.SaveDialogOptions> =>
+  app.evaluate(() => (globalThis as { newDialogOptions?: Electron.SaveDialogOptions }).newDialogOptions!)
+
+// Home, then Open on the folder the picker returns, or New on the path the save dialog returns.
 const fromHome = async (app: ElectronApplication, win: Page, action: 'project-open' | 'project-new', folder: string): Promise<void> => {
   await win.getByTestId('page-home').click()
-  await pickFolder(app, folder)
+  await (action === 'project-new' ? nameNew : pickFolder)(app, folder)
   await win.getByTestId('home').getByTestId(action).click()
 }
 
@@ -89,6 +101,20 @@ test('a remembered project folder that is gone is reported, not recreated', asyn
   await expect(again.win.getByTestId('load-error')).not.toContainText('Error invoking')
   expect(existsSync(film)).toBe(false)
   await again.app.close()
+})
+
+test('New asks for a project name in the projects folder and makes the project a folder of that name', async () => {
+  const { app, win, userData } = await launch({ lang: 'zh-CN' })
+  const projects = join(userData, 'home', 'ForeLens')
+  mkdirSync(join(projects, '未命名项目'), { recursive: true })
+  await fromHome(app, win, 'project-new', join(projects, 'Rooftop'))
+  await expect(win.getByTestId('topbar-name')).toContainText('Rooftop')
+  await expect.poll(() => existsSync(join(projects, 'Rooftop', 'project.json'))).toBe(true)
+  const options = await newDialogOptions(app)
+  expect(options.defaultPath).toBe(join(projects, '未命名项目 2'))
+  expect(options.nameFieldLabel).toBe('项目名称：')
+  expect(options.buttonLabel).toBe('创建')
+  await app.close()
 })
 
 test('New refuses a folder that already holds other files, in the language of the interface', async () => {

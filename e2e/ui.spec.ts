@@ -301,9 +301,9 @@ test('a white-model export keeps its progress and result when the user moves to 
 })
 
 test('settings keep the gateway key until the app quits and show where projects are stored', async () => {
-  const { app, win } = await launch()
+  const { app, win, userData } = await launch()
   await win.getByTestId('settings').click()
-  await expect(win.getByTestId('projects-dir')).toContainText('ForeLens')
+  await expect(win.getByTestId('projects-dir')).toContainText(join(userData, 'home', 'ForeLens'))
   await win.getByTestId('gateway-key').fill('fl-test-key')
   await win.getByTestId('settings-save').click()
   await win.getByTestId('settings').click()

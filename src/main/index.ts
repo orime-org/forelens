@@ -9,7 +9,8 @@ import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
-import { loadSettings, projectsBase, saveSettings, SettingsSchema, type Settings } from './settings.js'
+import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
+import { textFor } from './text.js'
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -62,8 +63,18 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
-    const root = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'], projectsBase(dir))
-    if (!root) return null
+    // Named and placed like a saved file (as Unity Hub, Android Studio and IntelliJ ask for a project name and a
+    // location); the project becomes a new folder of that name.
+    const t = textFor(loadSettings(dir).language)
+    const base = projectsBase(dir)
+    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
+      defaultPath: base ? join(base, untitledIn(base, t('project.newDialog.untitled'))) : t('project.newDialog.untitled'),
+      nameFieldLabel: t('project.newDialog.name'),
+      buttonLabel: t('project.newDialog.create'),
+      properties: ['createDirectory', 'showOverwriteConfirmation'],
+    })
+    if (picked.canceled || !picked.filePath) return null
+    const root = picked.filePath
     if (existsSync(join(root, 'project.json'))) return { problem: { code: 'alreadyProject', path: root } }
     if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
     return opened(host.open(root, true))

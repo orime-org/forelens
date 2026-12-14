@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadSettings, projectsBase, saveSettings } from '../settings.js'
+import { loadSettings, projectsBase, saveSettings, untitledIn } from '../settings.js'
 
 const dir = (): string => mkdtempSync(join(tmpdir(), 'forelens-settings-'))
 const projectsDir = join(homedir(), 'ForeLens')
@@ -50,3 +50,16 @@ describe('app settings', () => {
   })
 })
 
+
+describe('the name a new project is offered', () => {
+  it('is the untitled name while nothing in the projects folder has it', () => {
+    expect(untitledIn(dir(), 'Untitled project')).toBe('Untitled project')
+  })
+
+  it('counts up past names already taken', () => {
+    const d = dir()
+    mkdirSync(join(d, 'Untitled project'))
+    writeFileSync(join(d, 'Untitled project 2'), '')
+    expect(untitledIn(d, 'Untitled project')).toBe('Untitled project 3')
+  })
+})
