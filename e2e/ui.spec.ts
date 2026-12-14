@@ -188,8 +188,9 @@ test('a note in the final look of a scene without a finished video is a note on 
 
 test('annotating in the free view holds the view still against a drag but still zooms, also after the edit version changes', async () => {
   const { app, win } = await launch({ scene: 'visitor' })
-  await win.getByTestId('view-free').click()
+  // Annotation mode first, so the free view's controls are made while it is on.
   await win.getByTestId('annotate').click()
+  await win.getByTestId('view-free').click()
   await win.getByTestId('cut-select').selectOption('cut-2')
   const still = await viewerShot(win)
   const from = await viewerPoint(win, 0.5, 0.6)
@@ -248,18 +249,29 @@ test("a note's free-view place is not carried into another scene", async () => {
   await app.close()
 })
 
-test('the free view keeps where the user left it when the view, the look or the edit version changes', async () => {
+test('the free view keeps where the user left it within a scene: across views, looks, edit versions, an agent page and the whole film', async () => {
   const { app, win } = await launch({ scene: 'visitor' })
   await win.getByTestId('view-free').click()
   await dragView(win)
   await win.getByTestId('annotate').click()
   const id = await noteAt(win, 0.5, 0.6)
-  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  const pin = win.getByTestId(`pin-${id}`)
+  await expect(pin).toBeVisible()
   await win.getByTestId('view-cut').click()
   await win.getByTestId('view-free').click()
-  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await expect(pin).toBeVisible()
+  await win.getByTestId('look-final').click()
+  await win.getByTestId('look-preview').click()
+  await expect(pin).toBeVisible()
   await win.getByTestId('cut-select').selectOption('cut-2')
-  await expect(win.getByTestId(`pin-${id}`)).toBeVisible()
+  await expect(pin).toBeVisible()
+  await win.getByTestId('notice-look').click()
+  await win.getByTestId('page-close').click()
+  await expect(pin).toBeVisible()
+  await win.getByTestId('scene-film').click()
+  await win.getByTestId('scene-visitor').click()
+  await expect(win.getByTestId('view-free')).toHaveClass(/on/)
+  await expect(pin).toBeVisible()
   await app.close()
 })
 

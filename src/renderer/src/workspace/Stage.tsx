@@ -29,6 +29,19 @@ export interface Pick {
   view?: PictureView
 }
 
+// The free view's camera and what it looks at. The project page keeps one per scene, so the user's place survives
+// views, looks, edit versions, an agent page and the whole film, and a new scene starts at the default place.
+export interface FreeRig {
+  camera: THREE.PerspectiveCamera
+  target: THREE.Vector3
+}
+export function newFreeRig(): FreeRig {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 200)
+  camera.position.set(0.8, 6, 6)
+  camera.layers.enable(1)
+  return { camera, target: new THREE.Vector3(0.8, 0, 0.8) }
+}
+
 // What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
 const OVER_PICTURE = '.pip, .pin, .genbar, .overlay'
 
@@ -46,6 +59,7 @@ interface Props {
   playing: boolean
   look: Look
   view: PreviewView
+  freeRig: FreeRig
   // The finished versions of this scene, newest first, and the one shown in the final look.
   versions: Generation[]
   final: Generation | null
@@ -95,20 +109,12 @@ export function Stage(props: Props): JSX.Element {
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle), [bundle])
 
-  // The free view: its own camera driven by MapControls, which also sees each scene camera drawn as a frustum. The
-  // camera and what it looks at live as long as this scene's stage, so switching views, looks or edit versions keeps
-  // the user's place.
-  const freeCamera = useMemo(() => {
-    const camera = new THREE.PerspectiveCamera(50, aspect, 0.05, 200)
-    camera.position.set(0.8, 6, 6)
-    camera.layers.enable(1)
-    return camera
-  }, [])
-  const freeTarget = useMemo(() => new THREE.Vector3(0.8, 0, 0.8), [])
+  const { camera: freeCamera, target: freeTarget } = props.freeRig
   useEffect(() => {
     freeCamera.aspect = aspect
     freeCamera.updateProjectionMatrix()
   }, [freeCamera, aspect])
+  // Each scene camera drawn as a frustum, seen only by the free view.
   const frustums = useMemo(
     () =>
       bundle.cameras.map((c) => {

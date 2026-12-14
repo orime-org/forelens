@@ -336,7 +336,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab } }
     }
     case 'openScene': {
-      const preview = ws.ui.preview.kind === 'camera' ? { kind: 'cut' as const } : ws.ui.preview
+      // A camera view becomes the cut, and the free view starts at the new scene's own place.
+      const preview = ws.ui.preview.kind === 'camera' ? { kind: 'cut' as const } : ws.ui.preview.kind === 'free' ? { kind: 'free' as const } : ws.ui.preview
       return { ...ws, ui: { ...ws.ui, sceneId: action.sceneId, film: false, preview } }
     }
     case 'openFilm':

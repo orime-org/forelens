@@ -120,6 +120,12 @@ describe('agents', () => {
     expect(ws.agents).toContain(director)
   })
 
+  it("keeps the free view on a scene change but drops a note's pose that was not used yet", () => {
+    let ws = workspaceReducer(sample(), { type: 'setUi', ui: { preview: { kind: 'free', pose: { position: [1, 2, 3], target: [0, 0, 0] } } } })
+    ws = workspaceReducer(ws, { type: 'openScene', sceneId: 'receiving' })
+    expect(ws.ui.preview).toEqual({ kind: 'free' })
+  })
+
   it('lists the crew first and then only the entities of the current scene', () => {
     const ws = sample()
     const rail = (sceneId: string): string[] => railOf(workspaceReducer(ws, { type: 'openScene', sceneId })).map((a) => a.id)

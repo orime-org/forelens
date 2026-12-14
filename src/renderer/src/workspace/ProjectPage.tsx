@@ -7,7 +7,7 @@ import { droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { Rail } from './Rail.js'
-import { Stage, type Pick } from './Stage.js'
+import { newFreeRig, Stage, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
 import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
 import { FilmView } from '../film/FilmView.js'
@@ -42,6 +42,10 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
+  // The free camera of the scene on screen, kept while the stage comes and goes and made anew for another scene.
+  const place = `${ws.project.id}/${sceneId}`
+  const [freeRig, setFreeRig] = useState(() => ({ place, ...newFreeRig() }))
+  if (freeRig.place !== place) setFreeRig({ place, ...newFreeRig() })
   const [frame, setFrame] = useState(0)
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
   const [play, setPlay] = useState<{ from: number; token: number } | null>(null)
@@ -118,8 +122,10 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
     }
   }
 
+  // Goes to a moment of a scene and shows the stage, leaving the whole film or an agent page.
   const jumpTo = (target: { sceneId: string; frame: number }): void => {
     stopPlay()
+    dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
     if (target.sceneId === sceneId) setFrame(target.frame)
     else {
       pendingFrame.current = target.frame
@@ -149,11 +155,8 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
       if (on.generationId) pickFinal(on.sceneId, on.generationId)
       if (on.view?.kind === 'cut') dispatch({ type: 'showCut', sceneId: on.sceneId, cutId: on.view.cutId })
       const preview: PreviewView | undefined = on.view && (on.view.kind === 'cut' ? { kind: 'cut' } : on.view)
-      dispatch({ type: 'setUi', ui: { look: on.look, pageId: null, film: false, ...(preview ? { preview } : {}) } })
-    } else if (on.kind === 'timeline') {
-      jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
-      dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
-    }
+      dispatch({ type: 'setUi', ui: { look: on.look, ...(preview ? { preview } : {}) } })
+    } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
     else setScriptOpen(true)
@@ -195,7 +198,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
         return jumpTo({ sceneId: target.sceneId, frame: 0 })
       case 'moment':
         jumpTo({ sceneId: target.sceneId, frame: target.frame })
-        dispatch({ type: 'setUi', ui: { look: 'preview', pageId: null, film: false } })
+        dispatch({ type: 'setUi', ui: { look: 'preview' } })
         if (target.entityId) flash(target.entityId)
     }
   }
@@ -364,7 +367,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
         )}
         {ws.ui.film ? (
           <FilmView ws={ws} dispatch={dispatch} t={t} onJump={(target) => {
-            dispatch({ type: 'setUi', ui: { film: false, look: target.final ? 'final' : 'preview' } })
+            dispatch({ type: 'setUi', ui: { look: target.final ? 'final' : 'preview' } })
             jumpTo(target)
           }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
@@ -417,6 +420,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
               </div>
               <Stage
                 bundle={bundle}
+                freeRig={freeRig}
                 frame={frame}
                 playing={playing}
                 look={ws.ui.look}
