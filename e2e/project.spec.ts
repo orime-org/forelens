@@ -114,6 +114,7 @@ test('New asks for a project name in the projects folder and makes the project a
   expect(options.defaultPath).toBe(join(projects, '未命名项目 2'))
   expect(options.nameFieldLabel).toBe('项目名称：')
   expect(options.buttonLabel).toBe('创建')
+  expect(options.showsTagField).toBe(false)
   await app.close()
 })
 
@@ -139,6 +140,16 @@ test('an export started before switching projects is saved into the project it s
   await expect(win.getByTestId('topbar-name')).toContainText('other-film')
   await expect.poll(() => mp4s(root).length, { timeout: 120_000 }).toBe(1)
   expect(mp4s(other)).toEqual([])
+  await app.close()
+})
+
+test('New on the name of an existing file says the project could not be created, in the language of the interface', async () => {
+  const { app, win } = await launch({ lang: 'zh-CN' })
+  const file = join(mkdtempSync(join(tmpdir(), 'forelens-file-')), 'Rooftop')
+  writeFileSync(file, 'mine')
+  await fromHome(app, win, 'project-new', file)
+  await expect(win.getByTestId('project-error')).toContainText('无法在 Rooftop 新建项目。')
+  expect(readFileSync(file, 'utf8')).toBe('mine')
   await app.close()
 })
 

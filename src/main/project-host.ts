@@ -15,7 +15,7 @@ interface Opened {
   project: SceneProject
 }
 
-const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 // The real project folder the window shows, if any. The sample film and a project made on the home page live in the
 // renderer only, so the host can also have no project open; switching happens in place, without reloading the window.

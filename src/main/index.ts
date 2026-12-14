@@ -7,7 +7,7 @@ import type { ProjectOpenResult, ProjectProblem } from '../shared/project-proble
 import type { SceneBundle } from '../shared/scene-file.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
-import { ProjectHost, SCENE_ID } from './project-host.js'
+import { ProjectHost, reason, SCENE_ID } from './project-host.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
 import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
 import { textFor } from './text.js'
@@ -72,11 +72,18 @@ void app.whenReady().then(() => {
       nameFieldLabel: t('project.newDialog.name'),
       buttonLabel: t('project.newDialog.create'),
       properties: ['createDirectory', 'showOverwriteConfirmation'],
+      // The project is a folder made after the dialog closes, so tags typed here would land on nothing.
+      showsTagField: false,
     })
     if (picked.canceled || !picked.filePath) return null
     const root = picked.filePath
-    if (existsSync(join(root, 'project.json'))) return { problem: { code: 'alreadyProject', path: root } }
-    if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
+    try {
+      if (existsSync(join(root, 'project.json'))) return { problem: { code: 'alreadyProject', path: root } }
+      if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
+    } catch (error) {
+      // The name taken by a file (ENOTDIR), a folder that cannot be listed (EACCES).
+      return { problem: { code: 'notCreated', path: root, detail: reason(error) } }
+    }
     return opened(host.open(root, true))
   })
   ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
