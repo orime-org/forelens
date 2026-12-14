@@ -305,12 +305,13 @@ button:disabled {
 }
 .timeline-block {
   position: absolute;
-  top: var(--spacing-xs);
-  bottom: var(--spacing-xs);
+  top: var(--spacing-2xs);
+  bottom: var(--spacing-2xs);
   padding: 0 var(--spacing-sm);
   border-radius: var(--rounded-sm);
   font: var(--font-caption);
-  line-height: calc(var(--spacing-timeline-row) - var(--spacing-xs) * 2);
+  line-height: calc(var(--spacing-timeline-row) - var(--spacing-2xs) * 2);
+  text-align: left;
   color: var(--color-on-track);
   white-space: nowrap;
   overflow: hidden;

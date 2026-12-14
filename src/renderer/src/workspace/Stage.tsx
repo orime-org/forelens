@@ -194,8 +194,12 @@ export function Stage(props: Props): JSX.Element {
     const camera = world.cameras[viewerCamera]
     if (v && camera && drawn === 'preview' && !free) {
       const b = v.getBoundingClientRect()
+      const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height }
+      })
       // Names are drawn over the canvas as page elements, so they never reach an exported video.
-      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     } else setLabels([])
   }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind])
 
@@ -360,7 +364,7 @@ export function Stage(props: Props): JSX.Element {
               }}
             >
               {pip.kind === 'final' && pip.generation.videoUrl && <video ref={pipVideo} src={pip.generation.videoUrl} muted />}
-              <span className="viewport-label">{pip.kind === 'final' ? t('viewer.version', { version: pip.generation.version }) : t('viewer.cut')}</span>
+              <span className="viewport-label">{pip.kind === 'final' ? t('viewer.final', { version: pip.generation.version }) : t('viewer.cut')}</span>
             </button>
           )}
           {props.status}

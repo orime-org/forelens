@@ -22,8 +22,6 @@
   --color-avatar-purple: #9b8cf5;
   --color-avatar-teal: #4fb3bf;
   --color-avatar-yellow: #d6b64c;
-  --color-paper: #fbfaf7;
-  --color-on-paper: #222222;
   --color-count: #f0a35b;
   --color-on-count: #111111;
   --color-on-primary: #ffffff;
@@ -42,6 +40,8 @@
   --color-error: #c4321f;
   --color-shadow: #0000001f;
   --color-message-user: #dde7fb;
+  --color-paper: #fbfaf7;
+  --color-on-paper: #222222;
   --spacing-2xs: 2px;
   --spacing-xs: 4px;
   --spacing-sm: 6px;
@@ -54,7 +54,7 @@
   --spacing-select-width: 140px;
   --spacing-shadow-offset: 8px;
   --spacing-shadow-blur: 24px;
-  --spacing-timeline-row: 22px;
+  --spacing-timeline-row: 24px;
   --spacing-track-name-column: 150px;
   --spacing-topbar-height: 44px;
   --spacing-rail-width: 64px;
@@ -69,9 +69,12 @@
   --spacing-avatar: 42px;
   --spacing-avatar-small: 34px;
   --spacing-pin: 22px;
+  --spacing-target: 24px;
   --rounded-sm: 4px;
   --rounded-md: 6px;
   --rounded-lg: 8px;
+  --rounded-full: 9999px;
+  --font-display: 600 22px/1.3 system-ui;
   --font-title: 600 15px/1.4 system-ui;
   --font-body: 400 13px/1.5 system-ui;
   --font-body-strong: 600 13px/1.5 system-ui;
@@ -103,5 +106,7 @@
     --color-error: #ff8f73;
     --color-shadow: #00000066;
     --color-message-user: #24324d;
+    --color-paper: #22262e;
+    --color-on-paper: #e6e8ec;
   }
 }

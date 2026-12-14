@@ -50,6 +50,7 @@ button.danger {
 .chip-warn {
   color: var(--color-annotation);
   border-color: var(--color-annotation);
+  background: var(--color-surface-panel);
 }
 .chip-ok {
   color: var(--color-success);
@@ -265,8 +266,8 @@ button.danger {
   align-items: center;
 }
 .swatch {
-  width: var(--spacing-xl);
-  height: var(--spacing-xl);
+  width: var(--spacing-target);
+  height: var(--spacing-target);
   padding: 0;
   border-radius: var(--rounded-lg);
 }
@@ -359,6 +360,7 @@ button.danger {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
   padding: var(--spacing-lg) 0;
   display: flex;
   flex-direction: column;
@@ -373,6 +375,10 @@ button.danger {
 }
 .rail-group,
 .rail-by {
+  max-width: var(--spacing-rail-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: var(--font-caption);
   color: var(--color-on-surface-muted);
 }
@@ -521,10 +527,15 @@ button.danger {
 .task-status-done { color: var(--color-success); }
 .task-status-failed { color: var(--color-error); }
 .task-status-undone { color: var(--color-on-surface-muted); }
+.task-x,
+.notice-x {
+  min-width: var(--spacing-target);
+  min-height: var(--spacing-target);
+  border: none;
+  padding: 0;
+}
 .task-x {
   margin-left: auto;
-  border: none;
-  padding: 0 var(--spacing-xs);
   color: var(--color-on-surface-muted);
 }
 .task-quote {
@@ -795,10 +806,9 @@ button.danger {
   box-shadow: inset 0 0 0 1px var(--color-primary);
 }
 .notice {
-  position: absolute;
-  z-index: 6;
-  top: var(--spacing-md);
-  right: var(--spacing-lg);
+  align-self: flex-end;
+  flex-shrink: 0;
+  margin: var(--spacing-sm) var(--spacing-xl) 0;
   max-width: calc(var(--spacing-agent-panel-width) + var(--spacing-avatar) * 1.5);
   display: flex;
   align-items: center;
@@ -807,7 +817,6 @@ button.danger {
   border: 1px solid var(--color-primary);
   border-radius: var(--rounded-lg);
   background: var(--color-message-user);
-  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
   font: var(--font-label);
 }
 .notice-text {
@@ -817,9 +826,7 @@ button.danger {
   overflow: hidden;
 }
 .notice-x {
-  border: none;
-  padding: 0 var(--spacing-xs);
-  color: var(--color-on-surface-muted);
+  color: var(--color-on-surface);
 }
 .stage {
   flex: 1;
@@ -1115,16 +1122,28 @@ button.annotating-on {
 }
 .mnode .fold {
   position: absolute;
-  right: calc(-1 * var(--spacing-md));
+  right: calc(-1 * var(--spacing-target) / 2);
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
-  width: var(--spacing-xl);
-  height: var(--spacing-xl);
+  width: var(--spacing-target);
+  height: var(--spacing-target);
   padding: 0;
-  border-radius: 50%;
-  background: var(--color-surface-panel);
+  border: none;
+  background: transparent;
   font: var(--font-caption);
+}
+.mnode .fold::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--spacing-target) - var(--spacing-xl)) / 2);
+  z-index: -1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-full);
+  background: var(--color-surface-panel);
+}
+.mnode .fold:hover:not(:disabled) {
+  background: transparent;
 }
 .shots {
   flex: 1;
@@ -1361,10 +1380,14 @@ button.annotating-on {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-xs);
-  max-height: calc(var(--spacing-avatar) * 1.25);
+  max-height: calc(var(--spacing-target) * 3 + var(--spacing-xs) * 2);
   overflow-y: auto;
 }
 .annotation-who button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  height: var(--spacing-target);
   padding: 0 var(--spacing-sm);
   border-radius: var(--rounded-lg);
   font: var(--font-caption);

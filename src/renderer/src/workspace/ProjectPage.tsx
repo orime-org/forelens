@@ -351,7 +351,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         {latestNote && (
           <div className="notice" data-testid="notice">
             <span className="notice-text">
-              <b>{t('notification.director')}</b> {latestNote.text}
+              <b>{t('notification.speaker', { name: t('notification.director') })}</b> {latestNote.text}
               {ws.notifications.length > 1 && ` ${t('notification.more', { count: ws.notifications.length - 1 })}`}
             </span>
             <button className="look" data-testid="notice-look" onClick={() => openNotification(latestNote)}>
