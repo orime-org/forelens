@@ -20,7 +20,6 @@ import {
   firstGraphemes,
   avatarColor,
   avatarLetter,
-  defaultDirector,
   byTemplate,
   type Workspace,
 } from '../workspace.js'

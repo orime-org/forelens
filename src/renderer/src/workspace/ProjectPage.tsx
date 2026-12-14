@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
 import type { Locale, Translate } from '../i18n.js'
-import { activeJob, annotationTarget, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
@@ -212,9 +212,9 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
     stopPlay()
     setNote({ on, screen, ...extra })
   }
-  const pickOnStage = (p: Pick, e?: { clientX: number; clientY: number }): void => {
+  const pickOnStage = (p: Pick): void => {
     if (!sceneId) return
-    annotateAt({ kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.look === 'final' && final ? { generationId: final.id } : {}) }, e ? { x: e.clientX, y: e.clientY } : lastPointer.current)
+    annotateAt({ kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.look === 'final' && final ? { generationId: final.id } : {}) }, lastPointer.current)
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {
@@ -437,7 +437,7 @@ export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, opened
                   setFrame(f)
                   if (ended) sceneEnded()
                 }}
-                onPick={(p) => pickOnStage(p)}
+                onPick={pickOnStage}
                 onPin={openNoteTask}
                 status={statusBar}
                 overlay={

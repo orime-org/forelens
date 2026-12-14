@@ -109,7 +109,6 @@ export const firstGraphemes = (value: string, count: number): string => grapheme
 // The letter on an avatar and on a pin: the first character of the agent's name.
 export const avatarLetter = (agent: Agent): string => graphemes(agent.name)[0] ?? '?'
 
-// The colour that stands for an agent: its colour, its emoji's colour, or blue behind a picture.
 // The colour of an avatar; a picture has none of its own.
 export const avatarColor = (agent: Agent): string | undefined => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : undefined)
 
@@ -195,8 +194,8 @@ function assetAgent(ws: Workspace, asset: Asset): Agent | undefined {
   return byTemplate(ws, 'aigc')
 }
 
-// Who an annotation goes to: the agent named with @ in the text; else the one picked in the box, while it exists;
-// else whoever keeps what was pointed at, and the director when nobody does.
+// Who an annotation goes to: the agent named with @ in the text; else whoever keeps what was pointed at, and the
+// director when nobody does.
 export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
   const named = mentionedAgent(ws, text)
   if (named) return named.id
