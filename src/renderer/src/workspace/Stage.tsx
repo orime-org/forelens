@@ -29,8 +29,8 @@ export interface Pick {
   view?: PictureView
 }
 
-// The free view's camera and what it looks at. The project page keeps one per scene, so the user's place survives
-// views, looks, edit versions, an agent page and the whole film, and a new scene starts at the default place.
+// The free view's camera and what it looks at. The app keeps the one for the scene on screen and makes a new one
+// when the scene or project changes.
 export interface FreeRig {
   camera: THREE.PerspectiveCamera
   target: THREE.Vector3
@@ -149,7 +149,7 @@ export function Stage(props: Props): JSX.Element {
   }, [freeCamera, freeTarget, free])
   useEffect(() => {
     if (controls.current) holdStill(controls.current, annotating)
-  }, [annotating, free])
+  }, [annotating, free, freeCamera])
   // Opening a free-view note is one jump to where it was made: the camera moves there and the request is dropped, so
   // the next open jumps again and nothing later pulls the camera back.
   const goTo = view.kind === 'free' ? view.pose : undefined

@@ -7,7 +7,7 @@ import { droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { Rail } from './Rail.js'
-import { newFreeRig, Stage, type Pick } from './Stage.js'
+import { Stage, type FreeRig, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
 import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
 import { FilmView } from '../film/FilmView.js'
@@ -24,6 +24,7 @@ export type Drawer = 'assets' | 'inspector' | null
 
 interface Props {
   ws: Workspace
+  freeRig: FreeRig
   dispatch(action: WorkspaceAction): void
   t: Translate
   locale: Locale
@@ -38,14 +39,10 @@ const HIGHLIGHT_MS = 4000
 const NO_HIGHLIGHT: ReadonlySet<string> = new Set()
 let playCount = 0
 
-export function ProjectPage({ ws, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport }: Props): JSX.Element {
+export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport }: Props): JSX.Element {
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
-  // The free camera of the scene on screen, kept while the stage comes and goes and made anew for another scene.
-  const place = `${ws.project.id}/${sceneId}`
-  const [freeRig, setFreeRig] = useState(() => ({ place, ...newFreeRig() }))
-  if (freeRig.place !== place) setFreeRig({ place, ...newFreeRig() })
   const [frame, setFrame] = useState(0)
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
   const [play, setPlay] = useState<{ from: number; token: number } | null>(null)

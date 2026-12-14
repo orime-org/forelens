@@ -9,6 +9,7 @@ import { SettingsDialog } from './dialogs/SettingsDialog.js'
 import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
 import { Home } from './home/Home.js'
 import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
+import { newFreeRig } from './workspace/Stage.js'
 import { useSceneExport } from './workspace/SceneExportMenu.js'
 
 type Page = 'home' | 'project'
@@ -21,6 +22,11 @@ export function App(): JSX.Element {
   const [projects, setProjects] = useState<Workspace[]>([])
   const [currentId, setCurrentId] = useState<string | null>(null)
   const ws = projects.find((p) => p.project.id === currentId) ?? null
+  // The free camera of the scene on screen lives with the projects, so the user's place survives the stage, the
+  // project page and the home page coming and going; another scene or project gets a new one at the default place.
+  const place = `${currentId}/${ws?.ui.sceneId}`
+  const [freeRig, setFreeRig] = useState(() => ({ place, ...newFreeRig() }))
+  if (freeRig.place !== place) setFreeRig({ place, ...newFreeRig() })
   const shownId = useRef(currentId)
   shownId.current = currentId
   // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
@@ -209,7 +215,7 @@ export function App(): JSX.Element {
           </div>
         </div>
       ) : inProject ? (
-        <ProjectPage ws={ws} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} />
+        <ProjectPage ws={ws} freeRig={freeRig} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} />
       ) : (
         <Home
           t={t}

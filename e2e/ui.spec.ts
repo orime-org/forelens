@@ -249,7 +249,7 @@ test("a note's free-view place is not carried into another scene", async () => {
   await app.close()
 })
 
-test('the free view keeps where the user left it within a scene: across views, looks, edit versions, an agent page and the whole film', async () => {
+test('the free view keeps where the user left it within a scene: across views, looks, edit versions, an agent page, the whole film and the home page', async () => {
   const { app, win } = await launch({ scene: 'visitor' })
   await win.getByTestId('view-free').click()
   await dragView(win)
@@ -270,6 +270,10 @@ test('the free view keeps where the user left it within a scene: across views, l
   await expect(pin).toBeVisible()
   await win.getByTestId('scene-film').click()
   await win.getByTestId('scene-visitor').click()
+  await expect(win.getByTestId('view-free')).toHaveClass(/on/)
+  await expect(pin).toBeVisible()
+  await win.getByTestId('page-home').click()
+  await win.getByTestId('page-project').click()
   await expect(win.getByTestId('view-free')).toHaveClass(/on/)
   await expect(pin).toBeVisible()
   await app.close()
