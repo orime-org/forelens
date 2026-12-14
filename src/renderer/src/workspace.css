@@ -880,6 +880,10 @@ input.picture-say {
   background: var(--color-message-user);
   font: var(--font-label);
 }
+.notice > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .notice-text {
   display: -webkit-box;
   -webkit-line-clamp: 2;
