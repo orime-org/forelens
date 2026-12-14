@@ -1,202 +1,251 @@
-import { useEffect, useMemo, useState, type JSX } from 'react'
-import type { SceneBundle } from '../../shared/scene-file.js'
-import { bridge, type AppSettings } from './bridge.js'
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
+import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
-import { ExportProblem, exportVideo } from './engine/export-video.js'
-import { durationsOf, loadSoundBuffers, startPlayback, type SoundBuffers } from './engine/sound.js'
-import type { ExportTarget } from '../../shared/export-plan.js'
-import type { ProjectProblem } from '../../shared/project-problem.js'
-import { Settings } from './Settings.js'
-import { Stage, type View } from './Stage.js'
-import { Timeline } from './Timeline.js'
+import { fileName, folderWorkspace } from './app/folder.js'
+import { newProjectWorkspace, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
+import { sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID } from './sample/project.js'
+import { SettingsDialog } from './dialogs/SettingsDialog.js'
+import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
+import { Home } from './home/Home.js'
+import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
+import { newFreeRig } from './workspace/Stage.js'
+import { useSceneExport } from './workspace/SceneExportMenu.js'
 
-// The last part of a path, which names the file or folder.
-const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
-
-// An error from the main process without the wrapper Electron adds around it.
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+type Page = 'home' | 'project'
 
 export function App(): JSX.Element {
-  const [bundle, setBundle] = useState<SceneBundle | null>(null)
-  // Why the project did not open: a known problem, or an unexpected error's message.
-  const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [audio, setAudio] = useState<{ ctx: AudioContext; buffers: SoundBuffers } | null>(null)
-  const [frame, setFrame] = useState(0)
-  const [view, setView] = useState<View>('cut')
-  // The frame playback started from; null while stopped.
-  const [playFrom, setPlayFrom] = useState<number | null>(null)
-  const playing = playFrom !== null
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [exportOpen, setExportOpen] = useState(false)
-  // Export progress 0-1 while running; the saved file or the failure afterwards.
-  const [exporting, setExporting] = useState<number | null>(null)
+  const [page, setPage] = useState<Page>('home')
+  // Every project opened in this window, newest first, kept with what was done in it until the app quits (design
+  // 6.3, temporary until #9 stores it); one of them is shown.
+  const [projects, setProjects] = useState<Workspace[]>([])
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const ws = projects.find((p) => p.project.id === currentId) ?? null
+  // The free camera of the scene on screen lives with the projects, so the user's place survives the stage, the
+  // project page and the home page coming and going; another scene or project gets a new one at the default place.
+  const place = `${currentId}/${ws?.ui.sceneId}`
+  const [freeRig, setFreeRig] = useState(() => ({ place, ...newFreeRig() }))
+  if (freeRig.place !== place) setFreeRig({ place, ...newFreeRig() })
+  const shownId = useRef(currentId)
+  shownId.current = currentId
+  // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
+  const [gatewayKey, setGatewayKey] = useState('')
+  // Why the remembered project did not open: a known problem, or an unexpected error's message.
+  const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [projectError, setProjectError] = useState<ProjectProblem | string | null>(null)
-  const [exportResult, setExportResult] = useState<{ file: string } | { error: string } | null>(null)
-
-  useEffect(() => {
-    void bridge.getSettings().then(setSettings)
-    bridge
-      .getProblem()
-      .then(async (problem) => {
-        if (problem) return setLoadError(problem)
-        const loaded = await bridge.getScene()
-        const ctx = new AudioContext({ latencyHint: 'interactive' })
-        const buffers = await loadSoundBuffers(ctx, loaded.sounds, bridge.getAudio)
-        setAudio({ ctx, buffers })
-        setBundle(loaded)
-      })
-      .catch((e: unknown) => setLoadError(messageOf(e)))
-  }, [])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false)
+  const [drawer, setDrawer] = useState<Drawer>(null)
+  const [ready, setReady] = useState(false)
 
   const locale = settings?.language ?? pickLocale(navigator.languages)
   const t = useMemo(() => createTranslator(locale), [locale])
-  const seconds = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [locale])
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
 
+  const dispatch = useCallback((action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === shownId.current ? workspaceReducer(p, action) : p))), [])
+  const sceneExport = useSceneExport(t)
+
+  // The sample film is written in the interface language, so it is made again when the language changes.
+  const sampleLocale = useRef(locale)
+  // The sample's later note is delivered once to each sample made, not on every return to it.
+  const laterDelivered = useRef(false)
   useEffect(() => {
-    if (playFrom === null || !bundle || !audio) return
-    const { ctx, buffers } = audio
-    void ctx.resume()
-    return startPlayback(ctx, bundle, buffers, playFrom, (p) => {
-      setFrame(p.frame)
-      if (p.ended) setPlayFrom(null)
-    })
-  }, [playFrom, bundle, audio])
-
-  function switchProject(open: () => Promise<ProjectProblem | null>): void {
-    setProjectError(null)
-    open().then(setProjectError, (error: unknown) => setProjectError(messageOf(error)))
-  }
-
-  async function runExport(target: ExportTarget): Promise<void> {
-    if (!bundle) return
-    setExportOpen(false)
-    setExportResult(null)
-    setExporting(0)
-    try {
-      const bytes = await exportVideo(bundle, target, audio!.buffers, setExporting)
-      setExportResult({ file: await bridge.saveExport(target, bytes) })
-    } catch (error) {
-      setExportResult({ error: error instanceof ExportProblem ? t(`export.problem.${error.code}`) : messageOf(error) })
-    } finally {
-      setExporting(null)
+    if (sampleLocale.current !== locale) {
+      setProjects((all) => all.map((p) => (p.project.source === 'sample' ? sampleWorkspace(t) : p)))
+      laterDelivered.current = false
     }
+    sampleLocale.current = locale
+  }, [locale, t])
+
+  const kept = (id: string): Workspace | undefined => projects.find((p) => p.project.id === id)
+  const enterProject = (next: Workspace): void => {
+    setProjects((all) => [next, ...all.filter((p) => p.project.id !== next.project.id)])
+    setCurrentId(next.project.id)
+    setPage('project')
+    setDrawer(null)
+    setLoadError(null)
   }
 
-  // Switching projects reloads the window, so it waits for a running export.
-  const projectButtons = (
-    <>
-      <button data-testid="project-new" disabled={exporting !== null} onClick={() => switchProject(bridge.newProject)}>
-        {t('project.new')}
-      </button>
-      <button data-testid="project-open" disabled={exporting !== null} onClick={() => switchProject(bridge.openProject)}>
-        {t('project.open')}
-      </button>
-    </>
-  )
-  // Why a project did not open, on the load error page.
-  const problemView = (problem: ProjectProblem | string): JSX.Element =>
-    typeof problem === 'string' ? (
-      <p>{t('project.failed', { reason: problem })}</p>
-    ) : (
-      <>
-        <p>{t(`project.problem.${problem.code}`, { path: problem.path })}</p>
-        {problem.detail && <pre>{problem.detail}</pre>}
-      </>
-    )
-  // The same reason as one status line: the folder by name, the full path and any detail on hover.
-  const problemLine = (problem: ProjectProblem | string, path: (full: string) => string): string =>
-    typeof problem === 'string'
-      ? t('project.failed', { reason: problem })
-      : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
-  const projectErrorLine = projectError && (
-    <span className="status status-error" data-testid="project-error" title={problemLine(projectError, (full) => full)}>
-      {problemLine(projectError, fileName)}
-    </span>
-  )
+  useEffect(() => {
+    void Promise.all([bridge.getSettings(), bridge.getProjectState()])
+      .then(async ([s, state]) => {
+        setSettings(s)
+        if (state.problem) setLoadError(state.problem)
+        else if (state.root) enterProject(await folderWorkspace(state.root, createTranslator(s.language ?? pickLocale(navigator.languages))))
+      })
+      .catch((e: unknown) => setLoadError(messageOf(e)))
+      .finally(() => setReady(true))
+  }, [])
 
-  if (settings && loadError) {
-    return (
-      <div className="app load-error" data-testid="load-error">
-        <h1>{t('project.loadFailed')}</h1>
-        {problemView(loadError)}
-        <div className="vbar">{projectButtons}</div>
-        {projectErrorLine}
-      </div>
+  // The sample delivers a director's note a little after it opens; the system shows it while the window is not in front.
+  const sampleOpen = ws?.project.source === 'sample'
+  useEffect(() => {
+    if (!sampleOpen || laterDelivered.current) return
+    const timer = setTimeout(() => {
+      laterDelivered.current = true
+      dispatch({ type: 'deliverNotification', notification: sampleLaterNotification(t) })
+    }, SAMPLE_NOTIFICATION_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [sampleOpen, dispatch, t])
+  // A system notification carries its project and note, so a click opens that project and the place the note points at.
+  const lastNote = ws?.notifications.at(-1)
+  // Each note is sent once; a sample made again brings new notes, sent again.
+  const notified = useRef(new WeakSet<object>())
+  useEffect(() => {
+    if (!ws || !lastNote || notified.current.has(lastNote)) return
+    notified.current.add(lastNote)
+    void bridge.notify({ id: JSON.stringify([ws.project.id, lastNote.id]), title: t('notification.director'), body: lastNote.text })
+  }, [lastNote, t])
+  // A clicked note waits until its project is open; an error from that switch drops it.
+  const [clickedNote, setClickedNote] = useState<{ projectId: string; noteId: string } | null>(null)
+  useEffect(
+    () =>
+      bridge.onNotificationOpen((id) => {
+        const [projectId, noteId] = JSON.parse(id) as [string, string]
+        setProjectError(null)
+        setClickedNote({ projectId, noteId })
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (!clickedNote) return
+    if (projectError) return setClickedNote(null)
+    if (clickedNote.projectId === currentId) return setPage('project')
+    const project = kept(clickedNote.projectId)
+    if (project) openKept(project)
+    else setClickedNote(null)
+  }, [clickedNote, currentId, projectError])
+
+  const saveSettings = (next: AppSettings): void => void bridge.setSettings(next).then(setSettings)
+
+  // The sample and the projects made on the home page live in this window: the folder project is closed first.
+  function openInMemory(make: () => Workspace): void {
+    setProjectError(null)
+    bridge.closeProject().then(
+      () => enterProject(make()),
+      (error: unknown) => setProjectError(messageOf(error)),
     )
   }
-  if (!settings || !bundle || !audio) return <div className="app" />
+  const openSample = (): void => openInMemory(() => kept(SAMPLE_PROJECT_ID) ?? sampleWorkspace(t))
+
+  function folderAction(run: () => Promise<ProjectOpenResult | null>): void {
+    setProjectError(null)
+    run().then(
+      async (result) => {
+        if (!result) return
+        if ('problem' in result) setProjectError(result.problem)
+        else enterProject(kept(result.root) ?? (await folderWorkspace(result.root, t)))
+      },
+      (error: unknown) => setProjectError(messageOf(error)),
+    )
+  }
+
+  function openKept(project: Workspace): void {
+    if (project.project.id === currentId) return setPage('project')
+    if (project.project.root) folderAction(() => bridge.reopenProject(project.project.root!))
+    else openInMemory(() => project)
+  }
+
+  const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
+    typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
+
+  if (!ready || !settings) return <div className="app-root" />
+
+  const inProject = page === 'project' && ws !== null && loadError === null
+  const firstRun = !settings.setupDone
   return (
-    <div className="app">
-      <div className="vwrap">
-        <div className="vbar">
-          <div className="segmented">
-            <button className={view === 'cut' ? 'on' : ''} onClick={() => setView('cut')}>
-              {t('viewer.cut')}
+    <div className="app-root">
+      <header className="topbar">
+        {inProject ? (
+          <button className="topbar-name" data-testid="topbar-name" title={t('projectSettings.title')} onClick={() => setProjectSettingsOpen(true)}>
+            {t('topbar.projectName', { project: ws.project.title })}
+          </button>
+        ) : (
+          <span className="topbar-name" data-testid="topbar-name">
+            ForeLens
+          </span>
+        )}
+        <div className="segmented segmented-outline topbar-pages">
+          <button data-testid="page-home" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
+            {t('topbar.home')}
+          </button>
+          <button data-testid="page-project" className={page === 'project' ? 'on' : ''} disabled={!ws} onClick={() => setPage('project')}>
+            {t('topbar.project')}
+          </button>
+        </div>
+        <div className="sp">
+          {projectError && (
+            <span className="status status-error" data-testid="project-error" title={problemText(projectError, (f) => f)}>
+              {problemText(projectError, fileName)}
+            </span>
+          )}
+        </div>
+        {inProject && ws.scenes.length > 0 && (
+          <>
+            <button data-testid="open-assets" className={drawer === 'assets' ? 'open' : ''} onClick={() => setDrawer(drawer === 'assets' ? null : 'assets')}>
+              {t('assets.title')}
             </button>
-            {bundle.cameras.map((c) => (
-              <button key={c.id} className={view === c.id ? 'on' : ''} onClick={() => setView(c.id)}>
-                {c.id}
-              </button>
-            ))}
-          </div>
-          <div className="sp">
-            {exportResult &&
-              ('file' in exportResult ? (
-                <span className="status status-success" data-testid="export-result" title={exportResult.file}>
-                  {t('export.done', { file: fileName(exportResult.file) })}
-                </span>
-              ) : (
-                <span className="status status-error" data-testid="export-result" title={t('export.failed', { reason: exportResult.error })}>
-                  {t('export.failed', { reason: exportResult.error })}
-                </span>
-              ))}
-            {projectErrorLine}
-          </div>
-          {projectButtons}
-          <div className="anchor">
-            <button data-testid="export" disabled={exporting !== null} className={exportOpen ? 'open' : ''} onClick={() => setExportOpen(!exportOpen)}>
-              {exporting === null ? t('toolbar.export') : t('export.running', { percent: Math.floor(exporting * 100) })}
+            <button data-testid="open-inspector" className={drawer === 'inspector' ? 'open' : ''} onClick={() => setDrawer(drawer === 'inspector' ? null : 'inspector')}>
+              {t('inspector.title')}
             </button>
-            {exportOpen && (
-              <div className="export-menu">
-                <button data-testid="export-cut" onClick={() => void runExport({ kind: 'cut' })}>
-                  {t('export.whiteModel')}
-                </button>
-                <div className="menu-caption">{t('export.eachCamera')}</div>
-                {bundle.cameras.map((c) => (
-                  <button key={c.id} data-testid={`export-${c.id}`} onClick={() => void runExport({ kind: 'camera', cameraId: c.id })}>
-                    {c.id}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="anchor">
-            <button data-testid="settings" className={settingsOpen ? 'open' : ''} onClick={() => setSettingsOpen(!settingsOpen)}>
-              {t('settings.title')}
+          </>
+        )}
+        <button data-testid="settings" onClick={() => setSettingsOpen(true)}>
+          {t('settings.title')}
+        </button>
+      </header>
+      {loadError ? (
+        <div className="load-error" data-testid="load-error">
+          <h1>{t('project.loadFailed')}</h1>
+          <p>{problemText(typeof loadError === 'string' ? loadError : { code: loadError.code, path: loadError.path }, (full) => full)}</p>
+          {typeof loadError !== 'string' && loadError.detail && <pre>{loadError.detail}</pre>}
+          <div className="row-actions">
+            <button data-testid="back-home" onClick={() => setLoadError(null)}>
+              {t('project.backHome')}
             </button>
-            {settingsOpen && <Settings settings={settings} locale={locale} onChange={(next) => void bridge.setSettings(next).then(setSettings)} t={t} />}
+            <button data-testid="project-new" onClick={() => folderAction(bridge.newProject)}>
+              {t('project.new')}
+            </button>
+            <button data-testid="project-open" onClick={() => folderAction(bridge.openProject)}>
+              {t('project.open')}
+            </button>
           </div>
         </div>
-        <Stage bundle={bundle} frame={frame} view={view} onSelect={setView} t={t} />
-      </div>
-      <Timeline
-        bundle={bundle}
-        soundDurations={durationsOf(audio.buffers)}
-        frame={frame}
-        playing={playing}
-        onFrame={(f) => {
-          setPlayFrom(null)
-          setFrame(f)
-        }}
-        onTogglePlay={() => setPlayFrom(playing ? null : frame >= bundle.scene.lengthFrames - 1 ? 0 : frame)}
-        t={t}
-        formatSeconds={(s) => seconds.format(s)}
-      />
+      ) : inProject ? (
+        <ProjectPage ws={ws} freeRig={freeRig} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} />
+      ) : (
+        <Home
+          t={t}
+          projects={projects.filter((p) => p.project.source !== 'sample')}
+          currentId={currentId}
+          onNew={(idea) => openInMemory(() => newProjectWorkspace(idea, t))}
+          onOpenSample={openSample}
+          onOpen={openKept}
+          onOpenFolder={() => folderAction(bridge.openProject)}
+          onNewFolder={() => folderAction(bridge.newProject)}
+        />
+      )}
+      {(settingsOpen || firstRun) && (
+        <SettingsDialog
+          t={t}
+          locale={locale}
+          settings={settings}
+          firstRun={firstRun}
+          gatewayKey={gatewayKey}
+          onGatewayKey={setGatewayKey}
+          onChange={saveSettings}
+          onClose={() => setSettingsOpen(false)}
+          onFinish={(next, sample) => {
+            saveSettings({ ...next, setupDone: true })
+            setSettingsOpen(false)
+            if (sample) openSample()
+          }}
+        />
+      )}
+      {projectSettingsOpen && ws && <ProjectSettingsDialog t={t} settings={ws.project.settings} onSave={(s) => dispatch({ type: 'projectSettings', settings: s })} onClose={() => setProjectSettingsOpen(false)} />}
     </div>
   )
 }

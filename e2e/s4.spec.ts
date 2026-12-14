@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { arch, cpus, platform } from 'node:os'
 import { expect, test } from '@playwright/test'
 import { readingSample } from '../src/shared/samples/reading.js'
-import { launch, report } from './launch.js'
+import { launch, report, seededProject } from './launch.js'
 
 function probe(file: string): { width: number; height: number; frameRate: string; frames: number; seconds: number } {
   const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate,nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' })
@@ -13,7 +13,7 @@ function probe(file: string): { width: number; height: number; frameRate: string
 // Spike S4 (design 6.7): how long a 1080p, 24 fps, 10 s export takes on this machine, one file per camera.
 test('S4: exports the cut and one file per camera and records how long each takes', async () => {
   test.setTimeout(1_800_000)
-  const { app, win } = await launch()
+  const { app, win } = await launch({ project: seededProject() })
   const gpu = await win.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2')
     const info = gl?.getExtension('WEBGL_debug_renderer_info')

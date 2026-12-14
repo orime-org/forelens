@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
-import { AUDIBLE, launch, report } from './launch.js'
+import { AUDIBLE, launch, report, seededProject } from './launch.js'
 import { requireTestBuild } from './measure-page.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone and the line also carry one every second.
@@ -21,7 +21,7 @@ type Recorder = {
 // draw, and a tap on everything the app sends to the speakers that reports each sync pulse on the audio clock.
 async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & { lanes: { x: number; y: number; width: number } }> {
   requireTestBuild('pulse-tap.js')
-  const opened = await launch()
+  const opened = await launch({ project: seededProject() })
   await opened.win.addInitScript(() => {
     const w = window as unknown as Recorder & { __tap?: AudioWorkletNode }
     w.__starts = []
@@ -206,7 +206,7 @@ function streams(file: string): Streams {
 
 test('S3: the exported file carries the mixed sound in step with the picture', async () => {
   test.setTimeout(180_000)
-  const { app, win } = await launch()
+  const { app, win } = await launch({ project: seededProject() })
   await win.getByTestId('export').click()
   await win.getByTestId('export-cut').click()
   const result = win.getByTestId('export-result')

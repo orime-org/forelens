@@ -13,6 +13,24 @@ body {
   font: var(--font-body);
   overflow: hidden;
 }
+b,
+strong,
+th {
+  font-weight: 600;
+}
+p,
+ul,
+ol {
+  margin: 0;
+}
+ul,
+ol {
+  padding-left: var(--spacing-xl);
+}
+input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--color-primary);
+}
 button,
 select {
   font: var(--font-label);
@@ -55,6 +73,12 @@ button:disabled {
   color: var(--color-on-primary);
   background: var(--color-primary-fill);
   border-color: var(--color-primary-fill);
+}
+.segmented.segmented-outline button.on {
+  color: var(--color-primary);
+  background: transparent;
+  border-color: var(--color-border);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
 }
 .anchor {
   position: relative;
@@ -183,50 +207,6 @@ button:disabled {
   padding: var(--spacing-2xs) var(--spacing-sm);
   border-radius: var(--rounded-sm);
 }
-.settings-panel,
-.export-menu {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + var(--spacing-xs));
-  right: 0;
-  background: var(--color-surface-panel);
-  border: 1px solid var(--color-border);
-  border-radius: var(--rounded-lg);
-  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
-}
-.settings-panel {
-  width: var(--spacing-panel-width);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-  padding: var(--spacing-md) var(--spacing-xl);
-}
-.settings-panel label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font: var(--font-label);
-}
-.settings-panel select {
-  width: var(--spacing-select-width);
-}
-.settings-panel .about {
-  border-top: 1px solid var(--color-border-subtle);
-  padding-top: var(--spacing-md);
-}
-.settings-panel .about h3 {
-  font: var(--font-title);
-  margin: 0;
-}
-.settings-panel .about h4 {
-  font: var(--font-body-strong);
-  margin: var(--spacing-md) 0 0;
-}
-.settings-panel .about p {
-  font: var(--font-caption);
-  color: var(--color-on-surface-muted);
-  margin: var(--spacing-xs) 0 0;
-}
 .timeline {
   max-height: var(--spacing-timeline-max-height);
   border-top: 1px solid var(--color-border);
@@ -240,6 +220,16 @@ button:disabled {
   gap: var(--spacing-lg);
   padding: var(--spacing-sm) var(--spacing-xl);
   border-bottom: 1px solid var(--color-border);
+}
+.controls > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.controls > .timeline-tip {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .play-button {
   font: var(--font-body-strong);
@@ -305,12 +295,13 @@ button:disabled {
 }
 .timeline-block {
   position: absolute;
-  top: var(--spacing-xs);
-  bottom: var(--spacing-xs);
+  top: var(--spacing-2xs);
+  bottom: var(--spacing-2xs);
   padding: 0 var(--spacing-sm);
   border-radius: var(--rounded-sm);
   font: var(--font-caption);
-  line-height: calc(var(--spacing-timeline-row) - var(--spacing-xs) * 2);
+  line-height: calc(var(--spacing-timeline-row) - var(--spacing-2xs) * 2);
+  text-align: left;
   color: var(--color-on-track);
   white-space: nowrap;
   overflow: hidden;
@@ -368,13 +359,26 @@ button:disabled {
   white-space: pre-wrap;
   margin: 0;
 }
-.export-menu {
-  display: flex;
-  flex-direction: column;
+/* A menu is a platform popover opened by the button that names it: a click outside, Esc or another popover closes it,
+   and it opens below that button. */
+.menu[popover] {
+  inset: auto;
+  margin: var(--spacing-xs) 0 0;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block;
   padding: var(--spacing-xs);
+  background: var(--color-surface-panel);
+  color: var(--color-on-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-lg);
+  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
   white-space: nowrap;
 }
-.export-menu button {
+.menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.menu > button {
   border: 0;
   text-align: left;
   padding: var(--spacing-xs) var(--spacing-md);

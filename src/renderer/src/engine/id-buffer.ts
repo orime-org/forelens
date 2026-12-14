@@ -33,6 +33,9 @@ export function paintIds(world: World): Record<string, number> {
 export interface IdPass {
   // Pixels of each entity in one frame through one camera, at export size.
   pixelsAt(frame: number, cameraId: string): Record<string, number>
+  // The entity drawn at a point of the picture (0-1 from the top-left), or null for the room and the background.
+  // The camera is a scene camera's id, or a camera of the window's own (the free view).
+  entityAt(frame: number, camera: string | THREE.Camera, x: number, y: number): string | null
   dispose(): void
 }
 
@@ -44,14 +47,24 @@ export function createIdPass(bundle: SceneBundle): IdPass {
   const r = createIdRenderer(document.createElement('canvas'), width, height)
   const gl = r.getContext()
   const pixels = new Uint8Array(width * height * 4)
+  const byColor = new Map(Object.entries(colors).map(([id, c]) => [c, id]))
+  const render = (frame: number, cameraOrId: string | THREE.Camera): void => {
+    const camera = typeof cameraOrId === 'string' ? world.cameras[cameraOrId] : cameraOrId
+    if (!camera) throw new Error(`${String(cameraOrId)} is not a camera in this scene`)
+    applyFrame(world.graph, evaluateFrame(scene, frame))
+    r.render(world.scene, camera)
+  }
   return {
     pixelsAt(frame, cameraId) {
-      const camera = world.cameras[cameraId]
-      if (!camera) throw new Error(`${cameraId} is not a camera in this scene`)
-      applyFrame(world.graph, evaluateFrame(scene, frame))
-      r.render(world.scene, camera)
+      render(frame, cameraId)
       gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
       return countColors(pixels, colors)
+    },
+    entityAt(frame, camera, x, y) {
+      render(frame, camera)
+      const px = new Uint8Array(4)
+      gl.readPixels(Math.min(width - 1, Math.floor(x * width)), Math.min(height - 1, Math.floor((1 - y) * height)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      return byColor.get((px[0]! << 16) | (px[1]! << 8) | px[2]!) ?? null
     },
     dispose: () => r.dispose(),
   }

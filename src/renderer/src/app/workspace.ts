@@ -1,0 +1,416 @@
+import {
+  CREW_TEMPLATES,
+  type Agent,
+  type Annotation,
+  type AnnotationOn,
+  type Asset,
+  type Attachment,
+  type FreePose,
+  type Notification,
+  type Generation,
+  type Page,
+  type ProjectSettings,
+  type Task,
+  type WorkspaceRecords,
+} from '../../../shared/workspace/records.js'
+
+// Looks up interface text; the store writes a few generated sentences (an unnamed agent's name, a files-only message).
+export type Text = (key: string, values?: Record<string, string | number>) => string
+
+export type AgentTab = 'chat' | 'tasks' | 'output'
+export type Look = 'preview' | 'final'
+// The free view can be sent once to a pose (an opened note's); the stage moves there and drops the pose.
+export type PreviewView = { kind: 'cut' } | { kind: 'camera'; cameraId: string } | { kind: 'free'; pose?: FreePose }
+
+export interface WorkspaceUi {
+  sceneId: string | null
+  // The whole-film view shown in place of a scene.
+  film: boolean
+  selectedAgentId: string
+  agentTab: AgentTab
+  look: Look
+  preview: PreviewView
+  cutBySceneId: Record<string, string>
+  finalBySceneId: Record<string, string>
+  annotating: boolean
+  pageId: string | null
+}
+
+export interface Workspace extends WorkspaceRecords {
+  ui: WorkspaceUi
+  // What the last action refused, as an interface message key; cleared by the next action.
+  problem: string | null
+  text: Text
+}
+
+export interface NewAgent {
+  name: string
+  template: Agent['template']
+  description: string
+  avatar: Agent['avatar']
+  boundEntityId?: string
+}
+
+export type WorkspaceAction =
+  | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
+  | { type: 'sendNow'; queueId: string }
+  | { type: 'removeQueued'; queueId: string }
+  | { type: 'addAgent'; agent: NewAgent }
+  | { type: 'editAgent'; agentId: string; agent: NewAgent }
+  | { type: 'removeAgent'; agentId: string }
+  | { type: 'removeSkill'; agentId: string; name: string }
+  | { type: 'selectAgent'; agentId: string; tab?: AgentTab }
+  | { type: 'openScene'; sceneId: string }
+  | { type: 'openFilm' }
+  | { type: 'annotate'; on: AnnotationOn; text: string; attachments: Attachment[] }
+  | { type: 'showCut'; sceneId: string; cutId: string }
+  | { type: 'setFinalCut'; sceneId: string; cutId: string }
+  | { type: 'deliverNotification'; notification: Notification }
+  | { type: 'dismissNotification' }
+  | { type: 'lookedAt'; notificationId?: string; taskId?: string }
+  | { type: 'addUploads'; files: Attachment[] }
+  | { type: 'projectSettings'; settings: ProjectSettings }
+  | { type: 'keepTrial'; assetId: string }
+  | { type: 'deleteTask'; taskId: string }
+  | { type: 'undoTask'; taskId: string }
+  | { type: 'setUi'; ui: Partial<WorkspaceUi> }
+  | { type: 'editScript'; script: WorkspaceRecords['script'] }
+  | { type: 'confirmGeneration'; target: Generation['target']; mode: Generation['mode']; costUsd: number }
+  | { type: 'confirmReferences'; costUsd: number }
+
+let counter = 0
+const newId = (prefix: string): string => `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`
+const now = (): string => new Date().toISOString()
+
+export function initialUi(records: WorkspaceRecords): WorkspaceUi {
+  const director = byTemplate(records, 'director')
+  if (!director) throw new Error('a project always has a director')
+  return {
+    sceneId: records.scenes[0]?.id ?? null,
+    film: false,
+    selectedAgentId: director.id,
+    agentTab: 'chat',
+    look: 'preview',
+    preview: { kind: 'cut' },
+    cutBySceneId: {},
+    finalBySceneId: {},
+    annotating: false,
+    pageId: null,
+  }
+}
+
+export function makeWorkspace(records: WorkspaceRecords, text: Text): Workspace {
+  return { ...records, ui: initialUi(records), problem: null, text }
+}
+
+// The characters of a text as the user sees them: an emoji with a skin tone, a flag or a family is one.
+export const graphemes = (value: string): string[] => [...new Intl.Segmenter().segment(value)].map((g) => g.segment)
+
+export const firstGraphemes = (value: string, count: number): string => graphemes(value).slice(0, count).join('')
+
+// The letter on an avatar and on a pin: the first character of the agent's name.
+export const avatarLetter = (agent: Pick<Agent, 'name'>): string => graphemes(agent.name)[0] ?? '?'
+
+// The colour of an avatar; a picture has none of its own.
+export const avatarColor = (agent: Pick<Agent, 'avatar'>): string | undefined => (agent.avatar.kind === 'color' ? agent.avatar.value : agent.avatar.kind === 'emoji' ? agent.avatar.color : undefined)
+
+// The director every project starts with.
+export function newDirector(text: Text): Agent {
+  return { id: 'director', name: text('template.director'), avatar: { kind: 'color', value: 'blue' }, template: 'director', description: text('templateDescription.director'), addedBy: 'default', skills: [] }
+}
+
+export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
+export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!
+
+// A project made from one sentence on the home page: the director alone, no scenes, the sentence as its first message.
+export function newProjectWorkspace(idea: string, text: Text): Workspace {
+  const director = newDirector(text)
+  const short = firstGraphemes(idea, 10)
+  const title = short === idea ? idea : `${short}…`
+  const at = now()
+  return makeWorkspace(
+    {
+      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080 } },
+      scenes: [],
+      agents: [director],
+      tasks: [],
+      messages: [{ id: newId('m'), agentId: director.id, from: 'user', text: idea, attachments: [], at }],
+      queue: [],
+      annotations: [],
+      pages: [],
+      assets: [],
+      generations: [],
+      outputs: {},
+      script: { sections: [{ sceneId: null, blocks: [{ type: 'action', text: idea }] }] },
+      notifications: [],
+      spentUsd: { trial: 0, delivery: 0 },
+    },
+    text,
+  )
+}
+
+const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
+
+// A task the agent still has to finish.
+export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
+
+function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[], insertedIntoTurn = false): Workspace {
+  const body = text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text
+  const taskId = newId('t')
+  const at = now()
+  const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId, content: body, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+  const message = { id: newId('m'), agentId, from: 'user' as const, text: body, attachments, taskId, at, ...(insertedIntoTurn ? { insertedIntoTurn: true } : {}) }
+  return { ...ws, messages: [...ws.messages, message], tasks: [...ws.tasks, task] }
+}
+
+// Why an agent cannot be added or saved as it stands, as a message key; null when it can.
+export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | null): string | null {
+  const others = ws.agents.filter((a) => a.id !== editing)
+  if ((CREW_TEMPLATES as readonly string[]).includes(agent.template) && others.some((a) => a.template === agent.template)) return 'agent.templateTaken'
+  if (agent.boundEntityId && others.some((a) => a.boundEntityId === agent.boundEntityId)) return 'agent.entityTaken'
+  return null
+}
+
+const toAgent = (ws: Workspace, agent: NewAgent, id: string, addedBy: Agent['addedBy'], skills: Agent['skills']): Agent => ({
+  id,
+  name: agent.name.trim() || ws.text(`template.${agent.template}`),
+  avatar: agent.avatar,
+  template: agent.template,
+  description: agent.description,
+  ...(agent.boundEntityId ? { boundEntityId: agent.boundEntityId } : {}),
+  addedBy,
+  skills,
+})
+
+// The agent named after @ in the text: the longest agent name that follows an @, so names with spaces match whole.
+export function mentionedAgent(ws: Workspace, text: string): Agent | undefined {
+  return [...ws.agents].sort((a, b) => b.name.length - a.name.length).find((a) => text.includes(`@${a.name}`))
+}
+
+// Who owns an asset's picture: lighting references the lighting agent, location pictures the location agent of that
+// set, people and props art, anything else the AIGC agent (demo L1251-1255).
+function assetAgent(ws: Workspace, asset: Asset): Agent | undefined {
+  if (asset.kind === 'lighting') return byTemplate(ws, 'lighting')
+  if (asset.kind === 'location') return ws.agents.find((a) => a.boundEntityId === asset.owner)
+  if (asset.kind === 'reference') return byTemplate(ws, 'art')
+  return byTemplate(ws, 'aigc')
+}
+
+// Who an annotation goes to: the agent named with @ in the text; else whoever keeps what was pointed at, and the
+// director when nobody does.
+export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
+  const named = mentionedAgent(ws, text)
+  if (named) return named.id
+  const keeper = ((): Agent | undefined => {
+    switch (on.kind) {
+      case 'picture':
+        if (on.look === 'final') return undefined
+        return (on.entityId ? ws.agents.find((a) => a.boundEntityId === on.entityId) : undefined) ?? byTemplate(ws, 'location')
+      case 'timeline':
+        if (on.row === 'cut') return byTemplate(ws, 'editor')
+        if (on.row === 'light') return byTemplate(ws, 'lighting')
+        if (on.row === 'sound-music') return byTemplate(ws, 'music')
+        if (on.row?.startsWith('sound-')) return byTemplate(ws, 'sound')
+        return ws.agents.find((a) => a.boundEntityId === on.row)
+      case 'script':
+        return byTemplate(ws, 'writer')
+      case 'page': {
+        const maker = ws.pages.find((p) => p.id === on.pageId)?.agentId
+        return ws.agents.find((a) => a.id === maker)
+      }
+      case 'image': {
+        const asset = ws.assets.find((a) => a.id === on.assetId)
+        return asset ? assetAgent(ws, asset) : undefined
+      }
+    }
+  })()
+  return (keeper ?? defaultDirector(ws)).id
+}
+
+// How a pin looks: the colour and letter of the agent the note went to, and whether that task is done.
+export function pinOf(ws: Workspace, annotation: Annotation): { annotation: Annotation; color: string; letter: string; done: boolean } {
+  const task = ws.tasks.find((k) => k.id === annotation.taskId)
+  const agent = ws.agents.find((a) => a.id === task?.agentId)
+  return { annotation, color: (agent && avatarColor(agent)) ?? 'blue', letter: agent ? avatarLetter(agent) : '?', done: task?.status === 'done' }
+}
+
+// A scene's finished versions that have a video, newest first.
+export function sceneVersions(ws: Workspace, sceneId: string): Generation[] {
+  return ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === sceneId && g.videoUrl).sort((a, b) => b.version - a.version)
+}
+
+// The version a scene uses: the newest ready delivery, else the newest delivery. A trial never goes into the film
+// (product doc 1.8).
+export function versionInUse(ws: Workspace, sceneId: string): Generation | null {
+  const delivered = sceneVersions(ws, sceneId).filter((g) => g.mode === 'delivery')
+  return delivered.find((g) => g.status === 'ready') ?? delivered[0] ?? null
+}
+
+const sameTarget = (a: Generation['target'], b: Generation['target']): boolean => a.kind === b.kind && (a.kind === 'music' || a.sceneId === (b as { sceneId: string }).sceneId)
+
+// The generation still running for a scene or the music, including the director's check of it.
+export function activeJob(ws: Workspace, target: Generation['target']): Generation | null {
+  return ws.generations.find((g) => sameTarget(g.target, target) && (g.status === 'generating' || g.status === 'verifying')) ?? null
+}
+
+export function nextVersion(ws: Workspace, target: Generation['target']): number {
+  return ws.generations.filter((g) => sameTarget(g.target, target)).reduce((n, g) => Math.max(n, g.version), 0) + 1
+}
+
+// The reference sheets of the people and props in a scene, and which of them are still to be made.
+export function missingReferences(ws: Workspace, sceneId: string): { sheets: Asset[]; missing: Asset[] } {
+  const entities = ws.scenes.find((s) => s.id === sceneId)?.files?.scene.entities ?? {}
+  const sheets = ws.assets.filter((a) => a.kind === 'reference' && a.owner !== null && a.owner in entities)
+  return { sheets, missing: sheets.filter((a) => a.source === 'needed') }
+}
+
+// The edit version shown for a scene: the one picked in this window, else the final cut.
+export function shownCutId(ws: Workspace, sceneId: string): string | undefined {
+  return ws.ui.cutBySceneId[sceneId] ?? ws.scenes.find((s) => s.id === sceneId)?.files?.scene.finalCutId
+}
+
+// The page a task produced, if it produced one.
+export function resultPage(ws: Workspace, task: Task): Page | null {
+  return ws.pages.find((p) => p.taskId === task.id) ?? null
+}
+
+// What an id is called on screen: an entity or a set by its name, an agent by its name, anything else as it is.
+export function nameOf(ws: Workspace, id: string): string {
+  for (const s of ws.scenes) {
+    const entity = s.files?.scene.entities[id]
+    if (entity) return entity.name
+    if (s.set?.id === id) return s.set.name
+  }
+  return ws.agents.find((a) => a.id === id)?.name ?? id
+}
+
+export function railOf(ws: Workspace): Agent[] {
+  const crew = ws.agents.filter((a) => a.boundEntityId === undefined)
+  const current = ws.scenes.find((s) => s.id === ws.ui.sceneId)
+  const scene = current?.files?.scene
+  if (!current || !scene) return crew
+  const inScene = new Set<string>([...Object.keys(scene.entities), ...scene.cameras.map((c) => c.id), ...(current.set ? [current.set.id] : [])])
+  return [...crew, ...ws.agents.filter((a) => a.boundEntityId !== undefined && inScene.has(a.boundEntityId))]
+}
+
+export function workspaceReducer(state: Workspace, action: WorkspaceAction): Workspace {
+  const ws: Workspace = { ...state, problem: null }
+  switch (action.type) {
+    case 'send': {
+      if (action.text.trim() === '' && action.attachments.length === 0) return ws
+      if (isBusy(ws, action.agentId)) return { ...ws, queue: [...ws.queue, { id: newId('q'), agentId: action.agentId, text: action.text, attachments: action.attachments }] }
+      return deliver(ws, action.agentId, action.text, action.attachments)
+    }
+    case 'sendNow': {
+      const queued = ws.queue.find((q) => q.id === action.queueId)
+      if (!queued) return ws
+      return deliver({ ...ws, queue: ws.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments, true)
+    }
+    case 'removeQueued':
+      return { ...ws, queue: ws.queue.filter((q) => q.id !== action.queueId) }
+    case 'addAgent': {
+      const problem = agentProblem(ws, action.agent, null)
+      if (problem) return { ...ws, problem }
+      const agent = toAgent(ws, action.agent, newId('agent'), 'user', [])
+      return { ...ws, agents: [...ws.agents, agent], ui: { ...ws.ui, selectedAgentId: agent.id } }
+    }
+    case 'editAgent': {
+      const old = ws.agents.find((a) => a.id === action.agentId)
+      if (!old) return ws
+      const agent = old.template === 'director' ? { ...action.agent, template: 'director' as const } : action.agent
+      const problem = agentProblem(ws, agent, old.id)
+      if (problem) return { ...ws, problem }
+      return { ...ws, agents: ws.agents.map((a) => (a.id === old.id ? toAgent(ws, agent, old.id, old.addedBy, old.skills) : a)) }
+    }
+    case 'removeAgent': {
+      const agent = ws.agents.find((a) => a.id === action.agentId)
+      if (!agent || agent.template === 'director') return ws
+      const selected = ws.ui.selectedAgentId === agent.id ? defaultDirector(ws).id : ws.ui.selectedAgentId
+      return { ...ws, agents: ws.agents.filter((a) => a.id !== agent.id), ui: { ...ws.ui, selectedAgentId: selected } }
+    }
+    case 'removeSkill':
+      return { ...ws, agents: ws.agents.map((a) => (a.id === action.agentId ? { ...a, skills: a.skills.filter((k) => k.name !== action.name) } : a)) }
+    case 'selectAgent': {
+      const tab = action.tab ?? ws.ui.agentTab
+      const openedDirectorChat = action.agentId === defaultDirector(ws).id && tab === 'chat'
+      return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab } }
+    }
+    case 'openScene': {
+      // A camera view becomes the cut; the free view keeps no pose a note left unused.
+      const preview: PreviewView = { kind: ws.ui.preview.kind === 'free' ? 'free' : 'cut' }
+      return { ...ws, ui: { ...ws.ui, sceneId: action.sceneId, film: false, preview } }
+    }
+    case 'openFilm':
+      return { ...ws, ui: { ...ws.ui, film: true } }
+    case 'annotate': {
+      const agentId = annotationTarget(ws, action.on, action.text)
+      const annotationId = newId('a')
+      const taskId = newId('t')
+      const at = now()
+      const content = action.text.trim() === '' && action.attachments.length > 0 ? ws.text('annotation.filesOnly', { count: action.attachments.length }) : action.text
+      const task: Task = { id: taskId, source: 'annotation', assignedBy: 'user', agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, annotationId, createdAt: at, updatedAt: at, ...(action.on.kind === 'script' ? { quote: action.on.quote } : {}) }
+      return {
+        ...ws,
+        annotations: [...ws.annotations, { id: annotationId, on: action.on, text: content, taskId }],
+        tasks: [...ws.tasks, task],
+        messages: [...ws.messages, { id: newId('m'), agentId, from: 'user', text: content, attachments: action.attachments, taskId, at }],
+        ui: { ...ws.ui, selectedAgentId: agentId, agentTab: 'chat', annotating: false },
+      }
+    }
+    case 'showCut':
+      return { ...ws, ui: { ...ws.ui, cutBySceneId: { ...ws.ui.cutBySceneId, [action.sceneId]: action.cutId } } }
+    case 'setFinalCut':
+      return {
+        ...ws,
+        scenes: ws.scenes.map((s) => (s.id === action.sceneId && s.files && s.files.scene.editVersions.some((v) => v.id === action.cutId) ? { ...s, files: { ...s.files, scene: { ...s.files.scene, finalCutId: action.cutId } } } : s)),
+      }
+    case 'deliverNotification':
+      return { ...ws, notifications: [...ws.notifications, action.notification] }
+    case 'dismissNotification':
+      return { ...ws, notifications: ws.notifications.slice(0, -1) }
+    case 'lookedAt':
+      return {
+        ...ws,
+        notifications: ws.notifications.filter((n) => n.id !== action.notificationId),
+        tasks: ws.tasks.map((k) => (k.id === action.taskId ? { ...k, seen: true } : k)),
+      }
+    case 'addUploads': {
+      const media = (kind: Attachment['kind']): Asset['media'] => (kind === 'video' || kind === 'audio' || kind === 'model' ? kind : 'image')
+      const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false }))
+      return { ...ws, assets: [...ws.assets, ...added] }
+    }
+    case 'projectSettings':
+      return { ...ws, project: { ...ws.project, settings: action.settings } }
+    case 'keepTrial':
+      return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
+    case 'deleteTask':
+      return { ...ws, tasks: ws.tasks.filter((t) => t.id !== action.taskId) }
+    case 'undoTask':
+      return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
+    case 'setUi':
+      return { ...ws, ui: { ...ws.ui, ...action.ui } }
+    case 'editScript':
+      return { ...ws, script: action.script }
+    case 'confirmReferences':
+      return {
+        ...ws,
+        assets: ws.assets.map((a) => (a.step === 'awaiting_confirm' ? { ...a, step: 'generating' } : a)),
+        spentUsd: { ...ws.spentUsd, delivery: ws.spentUsd.delivery + action.costUsd },
+      }
+    case 'confirmGeneration': {
+      const { target } = action
+      const version = nextVersion(ws, target)
+      const at = now()
+      const aigc = byTemplate(ws, 'aigc') ?? defaultDirector(ws)
+      const scene = target.kind === 'scene' ? ws.scenes.find((s) => s.id === target.sceneId)?.title : null
+      const task: Task = { id: newId('t'), source: 'delegation', assignedBy: 'user', agentId: aigc.id, content: scene ? ws.text('generation.taskScene', { scene, version }) : ws.text('generation.taskMusic', { version }), status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+      return {
+        ...ws,
+        generations: [...ws.generations, { id: newId('gen'), target: action.target, version, status: 'generating', mode: action.mode, costUsd: action.costUsd, videoUrl: null }],
+        tasks: [...ws.tasks, task],
+        spentUsd: { ...ws.spentUsd, [action.mode]: ws.spentUsd[action.mode] + action.costUsd },
+        ui: { ...ws.ui, look: action.target.kind === 'scene' ? 'final' : ws.ui.look },
+      }
+    }
+  }
+}

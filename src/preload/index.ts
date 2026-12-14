@@ -1,13 +1,23 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 contextBridge.exposeInMainWorld('forelens', {
   version: 1,
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (settings: unknown) => ipcRenderer.invoke('settings:set', settings),
-  getProblem: () => ipcRenderer.invoke('project:problem'),
+  getProjectState: () => ipcRenderer.invoke('project:state'),
   getScene: () => ipcRenderer.invoke('project:scene'),
   getAudio: (file: string) => ipcRenderer.invoke('project:audio', file),
-  saveExport: (target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', target, bytes),
+  saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
   newProject: () => ipcRenderer.invoke('project:new'),
   openProject: () => ipcRenderer.invoke('project:open'),
+  reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
+  closeProject: () => ipcRenderer.invoke('project:close'),
+  pickProjectsDir: () => ipcRenderer.invoke('settings:pickProjectsDir'),
+  notify: (note: { id: string; title: string; body: string }) => ipcRenderer.invoke('app:notify', note),
+  onNotificationOpen: (listener: (id: string) => void) => {
+    const handler = (_event: unknown, id: string): void => listener(id)
+    ipcRenderer.on('notification:open', handler)
+    return () => ipcRenderer.removeListener('notification:open', handler)
+  },
+  pathForFile: (file: File) => webUtils.getPathForFile(file),
 })

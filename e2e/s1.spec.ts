@@ -30,6 +30,10 @@ test('S1: scrubbing for 10 s with every camera and every person of the reading s
   // Scrub from inside the page: on every displayed frame, record how many stage repaints had happened, then move
   // the pointer one step through the timeline's own handler. Input then arrives at display rate, so a displayed
   // frame without a new picture is the stage falling behind.
+  // The drag starts with a real press on the ruler, as a user's does; the timeline follows moves only after that press.
+  const ruler = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.mouse.move(ruler.x + 1, ruler.y + 8)
+  await win.mouse.down()
   const { frames, idleFrames } = await win.evaluate(
     () =>
       new Promise<{ frames: { t: number; draws: number }[]; idleFrames: number }>((done) => {
@@ -47,12 +51,13 @@ test('S1: scrubbing for 10 s with every camera and every person of the reading s
           if (t - first > 11_000) return done({ frames, idleFrames })
           const phase = (step++ % 240) / 240
           const x = phase < 0.5 ? phase * 2 : 2 - phase * 2
-          lanes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1, clientX: box.x + 1 + x * (box.width - 2), clientY: box.y + 8 }))
+          lanes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1, clientX: box.x + 1 + x * (box.width - 2), clientY: box.y + 8 }))
           requestAnimationFrame(tick)
         }
         requestAnimationFrame(tick)
       }),
   )
+  await win.mouse.up()
   const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!
   const p95 = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.95)]!
   const gaps = (xs: { t: number }[]): number[] => xs.slice(1).map((f, i) => f.t - xs[i]!.t)

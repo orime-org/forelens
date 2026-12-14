@@ -1,0 +1,420 @@
+import { describe, expect, it } from 'vitest'
+import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES, type Agent } from '../../../../shared/workspace/records.js'
+import { sampleWorkspace } from '../../sample/project.js'
+import { ASSET_STEPS } from '../../../../shared/workspace/records.js'
+import {
+  newProjectWorkspace,
+  workspaceReducer,
+  annotationTarget,
+  railOf,
+  resultPage,
+  nameOf,
+  sceneVersions,
+  versionInUse,
+  activeJob,
+  nextVersion,
+  isOpen,
+  missingReferences,
+  pinOf,
+  shownCutId,
+  firstGraphemes,
+  avatarColor,
+  avatarLetter,
+  byTemplate,
+  type Workspace,
+} from '../workspace.js'
+
+const text = (key: string): string => key
+const sample = (): Workspace => sampleWorkspace(text)
+
+describe('the sample project', () => {
+  it('passes the workspace schema', () => {
+    expect(() => WorkspaceSchema.parse(sample())).not.toThrow()
+  })
+
+  it('shows every task status and every generation status at least once', () => {
+    const ws = sample()
+    for (const status of TASK_STATUSES) expect(ws.tasks.some((t) => t.status === status), status).toBe(true)
+    for (const status of GENERATION_STATUSES) expect(ws.generations.some((g) => g.status === status), status).toBe(true)
+  })
+
+  it('has three scenes in order and one director', () => {
+    const ws = sample()
+    expect(ws.scenes.map((s) => s.id)).toEqual(['receiving', 'reading', 'visitor'])
+    expect(ws.agents.filter((a) => a.template === 'director')).toHaveLength(1)
+  })
+
+  it('gives every entity a single whole reference sheet, never one per angle', () => {
+    const ws = sample()
+    const sheets = ws.assets.filter((a) => a.kind === 'reference')
+    const owners = sheets.map((a) => a.owner)
+    expect(new Set(owners).size).toBe(owners.length)
+  })
+})
+
+describe('a new project', () => {
+  it('starts with only the director, no scenes, and the idea as the first message to the director', () => {
+    const ws = newProjectWorkspace('A girl reads a letter that changes everything', text)
+    expect(ws.scenes).toEqual([])
+    expect(ws.agents.map((a) => a.template)).toEqual(['director'])
+    expect(ws.messages).toHaveLength(1)
+    expect(ws.messages[0]).toMatchObject({ agentId: ws.agents[0]!.id, from: 'user', text: 'A girl reads a letter that changes everything' })
+    expect(ws.project.title).toBe('A girl rea…')
+  })
+})
+
+describe('sending a message', () => {
+  it('goes straight to an idle agent as a message and a queued task', () => {
+    let ws = newProjectWorkspace('idea', text)
+    const director = ws.agents[0]!.id
+    ws = workspaceReducer(ws, { type: 'send', agentId: director, text: 'make it rain', attachments: [] })
+    expect(ws.messages.at(-1)).toMatchObject({ from: 'user', text: 'make it rain' })
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: director, source: 'message', status: 'queued', content: 'make it rain' })
+    expect(ws.queue).toEqual([])
+  })
+
+  it('waits in the tray while the agent is working, and can be sent now or removed', () => {
+    let ws = sample()
+    const busy = ws.tasks.find((t) => t.status === 'in_progress')!.agentId
+    ws = workspaceReducer(ws, { type: 'send', agentId: busy, text: 'first', attachments: [] })
+    ws = workspaceReducer(ws, { type: 'send', agentId: busy, text: 'second', attachments: [] })
+    expect(ws.queue.map((q) => q.text)).toEqual(['first', 'second'])
+    const [first, second] = ws.queue
+    ws = workspaceReducer(ws, { type: 'sendNow', queueId: first!.id })
+    expect(ws.queue.map((q) => q.text)).toEqual(['second'])
+    expect(ws.messages.at(-1)).toMatchObject({ text: 'first', insertedIntoTurn: true })
+    expect(workspaceReducer(ws, { type: 'removeQueued', queueId: second!.id }).queue).toEqual([])
+  })
+
+  it('names the files when only attachments are sent', () => {
+    let ws = newProjectWorkspace('idea', text)
+    const file = { id: 'f1', name: 'a.png', kind: 'image' as const, url: 'blob:x' }
+    ws = workspaceReducer(ws, { type: 'send', agentId: ws.agents[0]!.id, text: '', attachments: [file] })
+    expect(ws.messages.at(-1)!.text).toBe('chat.filesOnly')
+  })
+})
+
+describe('agents', () => {
+  it('adds a crew template only once per project', () => {
+    let ws = sample()
+    const before = ws.agents.length
+    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: '', template: 'writer', description: 'x', avatar: { kind: 'color', value: 'blue' } } })
+    expect(ws.agents).toHaveLength(before)
+    expect(ws.problem).toBe('agent.templateTaken')
+  })
+
+  it('binds one entity to one agent only', () => {
+    let ws = sample()
+    const lin = ws.agents.find((a) => a.boundEntityId === 'lin')!
+    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: 'Lin 2', template: 'actor', boundEntityId: 'lin', description: 'x', avatar: { kind: 'color', value: 'pink' } } })
+    expect(ws.agents.filter((a) => a.boundEntityId === 'lin')).toEqual([lin])
+    expect(ws.problem).toBe('agent.entityTaken')
+  })
+
+  it('names an unnamed agent after its template and never removes the director', () => {
+    let ws = sample()
+    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: '', template: 'general', description: 'x', avatar: { kind: 'color', value: 'green' } } })
+    expect(ws.agents.at(-1)!.name).toBe('template.general')
+    const director = byTemplate(ws, 'director')!
+    ws = workspaceReducer(ws, { type: 'removeAgent', agentId: director.id })
+    expect(ws.agents).toContain(director)
+  })
+
+  it("keeps the free view on a scene change but drops a note's pose that was not used yet", () => {
+    let ws = workspaceReducer(sample(), { type: 'setUi', ui: { preview: { kind: 'free', pose: { position: [1, 2, 3], target: [0, 0, 0] } } } })
+    ws = workspaceReducer(ws, { type: 'openScene', sceneId: 'receiving' })
+    expect(ws.ui.preview).toEqual({ kind: 'free' })
+  })
+
+  it('lists the crew first and then only the entities of the current scene', () => {
+    const ws = sample()
+    const rail = (sceneId: string): string[] => railOf(workspaceReducer(ws, { type: 'openScene', sceneId })).map((a) => a.id)
+    const reading = rail('reading')
+    const receiving = rail('receiving')
+    // The receiving scene is shot on cam-a, cam-d and cam-e only.
+    expect(reading).toContain('cam-b')
+    expect(receiving).not.toContain('cam-b')
+    expect(receiving).not.toContain('cam-f')
+    const crew = ws.agents.filter((a) => a.boundEntityId === undefined).map((a) => a.id)
+    expect(reading.slice(0, crew.length)).toEqual(crew)
+  })
+})
+
+describe('annotations', () => {
+  it('goes to the first agent named with @, else to the agent bound to the picked entity, else to the location agent', () => {
+    const ws = sample()
+    const lin = ws.agents.find((a) => a.boundEntityId === 'lin')!
+    const location = byTemplate(ws, 'location')!
+    const director = byTemplate(ws, 'director')!
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, 'too fast')).toBe(lin.id)
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, 'too dark')).toBe(location.id)
+    expect(annotationTarget(ws, { kind: 'picture', look: 'final', entityId: 'lin' }, 'odd')).toBe(director.id)
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, `@${director.name} look`)).toBe(director.id)
+  })
+
+  it('creates the annotation, its task and a message to the chosen agent', () => {
+    let ws = sample()
+    const before = { a: ws.annotations.length, t: ws.tasks.length }
+    ws = workspaceReducer(ws, { type: 'annotate', on: { kind: 'picture', look: 'preview', entityId: 'letter', sceneId: 'reading', frame: 48, x: 0.5, y: 0.5 }, text: 'fold it twice', attachments: [] })
+    expect(ws.annotations).toHaveLength(before.a + 1)
+    expect(ws.tasks).toHaveLength(before.t + 1)
+    expect(ws.tasks.at(-1)).toMatchObject({ source: 'annotation', annotationId: ws.annotations.at(-1)!.id })
+    expect(ws.ui.selectedAgentId).toBe(ws.tasks.at(-1)!.agentId)
+    expect(ws.ui.agentTab).toBe('chat')
+  })
+})
+
+describe('edit versions', () => {
+  it('switches the version shown and sets the final cut', () => {
+    let ws = sample()
+    const scene = ws.scenes.find((s) => s.files && s.files.scene.editVersions.length > 1)!
+    const other = scene.files!.scene.editVersions.find((v) => v.id !== scene.files!.scene.finalCutId)!
+    ws = workspaceReducer(ws, { type: 'showCut', sceneId: scene.id, cutId: other.id })
+    expect(ws.ui.cutBySceneId[scene.id]).toBe(other.id)
+    ws = workspaceReducer(ws, { type: 'setFinalCut', sceneId: scene.id, cutId: other.id })
+    expect(ws.scenes.find((s) => s.id === scene.id)!.files!.scene.finalCutId).toBe(other.id)
+  })
+})
+
+describe('notifications', () => {
+  it('collects delivered notifications and clears them when the director chat is opened', () => {
+    let ws = sample()
+    const director = byTemplate(ws, 'director')!
+    ws = workspaceReducer(ws, { type: 'deliverNotification', notification: { id: 'n9', text: 'done', target: { kind: 'agent', agentId: director.id } } })
+    expect(ws.notifications.at(-1)!.id).toBe('n9')
+    ws = workspaceReducer(ws, { type: 'selectAgent', agentId: director.id, tab: 'chat' })
+    expect(ws.notifications).toEqual([])
+  })
+})
+
+describe('project settings', () => {
+  it('keeps direct generation off by default and stores the trial allowance', () => {
+    let ws = sample()
+    expect(ws.project.settings.directGeneration).toBe(false)
+    ws = workspaceReducer(ws, { type: 'projectSettings', settings: { directGeneration: true, trialAllowanceUsd: 3 } })
+    expect(ws.project.settings).toEqual({ directGeneration: true, trialAllowanceUsd: 3 })
+  })
+
+  it('turns a trial asset into a final one', () => {
+    let ws = sample()
+    const trial = ws.assets.find((a) => a.trial)!
+    ws = workspaceReducer(ws, { type: 'keepTrial', assetId: trial.id })
+    expect(ws.assets.find((a) => a.id === trial.id)!.trial).toBe(false)
+  })
+})
+
+describe('confirming a generation', () => {
+  it('adds the next version as generating, gives the AIGC agent the task and counts trial and delivery apart', () => {
+    let ws = sample()
+    const before = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving').length
+    ws = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'trial', costUsd: 0.3 })
+    const mine = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving')
+    expect(mine).toHaveLength(before + 1)
+    expect(mine.at(-1)).toMatchObject({ status: 'generating', mode: 'trial', version: before + 1, videoUrl: null })
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: 'aigc', source: 'delegation', status: 'queued' })
+    expect(ws.spentUsd.trial).toBeCloseTo(0.6)
+    expect(ws.ui.look).toBe('final')
+  })
+})
+
+describe('confirming the missing reference sheets', () => {
+  it('starts every sheet waiting for confirmation and leaves the others as they are', () => {
+    let ws = sample()
+    const waiting = ws.assets.filter((a) => a.step === 'awaiting_confirm').map((a) => a.id)
+    const others = ws.assets.filter((a) => a.step !== 'awaiting_confirm')
+    ws = workspaceReducer(ws, { type: 'confirmReferences', costUsd: 0.08 })
+    for (const id of waiting) expect(ws.assets.find((a) => a.id === id)!.step).toBe('generating')
+    for (const a of others) expect(ws.assets.find((x) => x.id === a.id)!.step).toBe(a.step)
+    expect(ws.spentUsd.delivery).toBeCloseTo(4.58)
+  })
+})
+
+describe('what Take a look opens and what a binding is called', () => {
+  it("opens the page a task produced, not the agent's latest page", () => {
+    const ws = sample()
+    const looks = ws.tasks.find((k) => k.id === 'k8')!
+    expect(ws.pages.filter((p) => p.agentId === looks.agentId).length).toBeGreaterThan(1)
+    expect(resultPage(ws, looks)?.id).toBe('looks')
+  })
+
+  it('has no page for a task that produced none', () => {
+    const ws = sample()
+    expect(resultPage(ws, ws.tasks.find((k) => k.id === 'k6')!)).toBeNull()
+  })
+
+  it('names an entity by its name, a set by the name stored with its scenes, and an agent by its name', () => {
+    const ws = sample()
+    expect(nameOf(ws, 'lin')).toBe('sample.entity.lin')
+    expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
+    expect(nameOf(ws, 'sound')).toBe('template.sound')
+    expect(nameOf(ws, 'nobody')).toBe('nobody')
+  })
+
+  it('keeps the set name when its location agent is renamed or removed', () => {
+    let ws = sample()
+    const room = byTemplate(ws, 'location')!
+    ws = workspaceReducer(ws, { type: 'editAgent', agentId: room.id, agent: { name: 'Scout', template: 'location', description: '', avatar: room.avatar, boundEntityId: room.boundEntityId! } })
+    expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
+    ws = workspaceReducer(ws, { type: 'removeAgent', agentId: room.id })
+    expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
+  })
+})
+
+describe('which finished version a scene uses', () => {
+  it('lists the versions with a video, newest first', () => {
+    expect(sceneVersions(sample(), 'receiving').map((g) => g.version)).toEqual([2, 1])
+    expect(sceneVersions(sample(), 'visitor')).toEqual([])
+  })
+
+  it('uses the newest ready version over a newer stale one', () => {
+    expect(versionInUse(sample(), 'receiving')?.version).toBe(1)
+  })
+
+  it('falls back to the newest delivery when none is ready, and to none without a video', () => {
+    const ws = sample()
+    expect(versionInUse(ws, 'reading')).toMatchObject({ version: 2, status: 'stale', mode: 'delivery' })
+    expect(versionInUse(ws, 'visitor')).toBeNull()
+  })
+
+  it('never uses a trial version, which stays out of the film', () => {
+    const ws = sample()
+    expect(sceneVersions(ws, 'reading').some((g) => g.mode === 'trial')).toBe(true)
+    const onlyTrial = { ...ws, generations: ws.generations.filter((g) => !(g.target.kind === 'scene' && g.target.sceneId === 'reading' && g.mode === 'delivery')) }
+    expect(versionInUse(onlyTrial, 'reading')).toBeNull()
+  })
+})
+
+describe('generation jobs and versions', () => {
+  it('finds the job still running for a target, counting the director check', () => {
+    const ws = sample()
+    expect(activeJob(ws, { kind: 'scene', sceneId: 'reading' })?.status).toBe('generating')
+    expect(activeJob(ws, { kind: 'scene', sceneId: 'receiving' })).toBeNull()
+    expect(activeJob(ws, { kind: 'music' })?.status).toBe('verifying')
+  })
+
+  it('numbers the next version after the highest one, as confirming does', () => {
+    const ws = sample()
+    const next = nextVersion(ws, { kind: 'scene', sceneId: 'receiving' })
+    expect(next).toBe(3)
+    const after = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'delivery', costUsd: 1 })
+    expect(after.generations.at(-1)!.version).toBe(next)
+  })
+})
+
+describe('reference sheets a scene still needs', () => {
+  it('lists only the people and props in that scene', () => {
+    const ws = sample()
+    expect(missingReferences(ws, 'receiving').missing).toEqual([])
+    expect(missingReferences(ws, 'reading').missing.map((a) => a.owner)).toEqual(['mei'])
+  })
+})
+
+describe('the sample shows every state', () => {
+  it('shows every asset step, with the step visible on a still-needed asset', () => {
+    const ws = sample()
+    for (const step of ASSET_STEPS) expect(ws.assets.some((a) => a.step === step), step).toBe(true)
+    for (const a of ws.assets) if (a.step !== 'ready') expect(a.source, a.id).toBe('needed')
+  })
+
+  it('has a scene with no finished version, a scene whose version in use is out of date, and a trial version', () => {
+    const ws = sample()
+    expect(ws.scenes.some((s) => ws.generations.every((g) => g.target.kind !== 'scene' || g.target.sceneId !== s.id))).toBe(true)
+    expect(ws.scenes.some((s) => versionInUse(ws, s.id)?.status === 'stale')).toBe(true)
+    expect(ws.generations.some((g) => g.mode === 'trial')).toBe(true)
+  })
+
+  it('has annotations on an image and on a page', () => {
+    const kinds = sample().annotations.map((a) => a.on.kind)
+    expect(kinds).toContain('image')
+    expect(kinds).toContain('page')
+  })
+})
+
+describe('open tasks', () => {
+  it('counts a task as open until it is done, failed or undone', () => {
+    const task = sample().tasks[0]!
+    const open = Object.fromEntries(TASK_STATUSES.map((status) => [status, isOpen({ ...task, status })]))
+    expect(open).toEqual({ queued: true, awaiting_user: true, in_progress: true, verifying: true, delegated: true, done: false, failed: false, undone: false })
+  })
+})
+
+describe('who an annotation goes to', () => {
+  it('matches a whole name with spaces after @', () => {
+    let ws = sample()
+    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: 'Art Lead', template: 'general', description: '', avatar: { kind: 'color', value: 'pink' } } })
+    const lead = ws.agents.at(-1)!
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, '@Art Lead softer')).toBe(lead.id)
+  })
+
+  it('sends a timeline block to the owner of its row, the script to the writer, a page to its maker and an image to its owner', () => {
+    const ws = sample()
+    const by = (template: Agent['template']): string => byTemplate(ws, template)!.id
+    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 24 }, 'x')).toBe(by('editor'))
+    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'light', startFrame: 0, endFrame: 24 }, 'x')).toBe(by('lighting'))
+    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'lin', startFrame: 0, endFrame: 24 }, 'x')).toBe(ws.agents.find((a) => a.boundEntityId === 'lin')!.id)
+    expect(annotationTarget(ws, { kind: 'script', quote: 'q' }, 'x')).toBe(by('writer'))
+    expect(annotationTarget(ws, { kind: 'page', pageId: 'board', x: 0, y: 0, elementText: '' }, 'x')).toBe('editor')
+    expect(annotationTarget(ws, { kind: 'image', assetId: 'ref-lin', x: 0, y: 0 }, 'x')).toBe(by('art'))
+    expect(annotationTarget(ws, { kind: 'image', assetId: 'room-1', x: 0, y: 0 }, 'x')).toBe(byTemplate(ws, 'location')!.id)
+  })
+})
+
+describe('pins and avatars', () => {
+  it('take the colour and letter of the agent the note went to, and show when it is done', () => {
+    const ws = sample()
+    // p1 went to Lin's actor agent, pink, and is done.
+    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p1')!)).toMatchObject({ color: 'pink', letter: 's', done: true })
+    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p2')!)).toMatchObject({ done: false })
+  })
+
+  it('colour an emoji avatar by its colour and an image avatar blue', () => {
+    const base = sample().agents[0]!
+    expect(avatarColor({ ...base, avatar: { kind: 'color', value: 'teal' } })).toBe('teal')
+    expect(avatarColor({ ...base, avatar: { kind: 'emoji', value: '🙂', color: 'orange' } })).toBe('orange')
+    expect(avatarColor({ ...base, avatar: { kind: 'image', url: 'blob:x' } })).toBeUndefined()
+  })
+
+  it('letter a name by its first character as the user sees it', () => {
+    const base = sample().agents[0]!
+    expect(avatarLetter({ ...base, name: '👍🏽 Bob' })).toBe('👍🏽')
+    expect(avatarLetter({ ...base, name: '' })).toBe('?')
+  })
+})
+
+describe('Take a look', () => {
+  it('clears the notification and marks the task seen', () => {
+    let ws = sample()
+    const note = ws.notifications[0]!
+    ws = workspaceReducer(ws, { type: 'lookedAt', notificationId: note.id, taskId: 'k8' })
+    expect(ws.notifications.find((n) => n.id === note.id)).toBeUndefined()
+    expect(ws.tasks.find((k) => k.id === 'k8')!.seen).toBe(true)
+  })
+})
+
+describe('uploads', () => {
+  it('keeps dropped files in the project as the user\'s uploads', () => {
+    let ws = sample()
+    const before = ws.assets.length
+    ws = workspaceReducer(ws, { type: 'addUploads', files: [{ id: 'f1', name: 'coat.png', kind: 'image', url: 'blob:coat' }] })
+    expect(ws.assets).toHaveLength(before + 1)
+    expect(ws.assets.at(-1)).toMatchObject({ kind: 'upload', source: 'user', label: 'coat.png', url: 'blob:coat', media: 'image', step: 'ready', owner: null })
+  })
+})
+
+describe('the edit version shown', () => {
+  it('is the one picked in this window, else the final cut', () => {
+    let ws = sample()
+    const scene = ws.scenes.find((s) => s.files && s.files.scene.editVersions.length > 1)!
+    expect(shownCutId(ws, scene.id)).toBe(scene.files!.scene.finalCutId)
+    const other = scene.files!.scene.editVersions.find((v) => v.id !== scene.files!.scene.finalCutId)!
+    ws = workspaceReducer(ws, { type: 'showCut', sceneId: scene.id, cutId: other.id })
+    expect(shownCutId(ws, scene.id)).toBe(other.id)
+  })
+})
+
+describe('cutting text by what the user sees as characters', () => {
+  it('never splits an emoji', () => {
+    expect(firstGraphemes('👍🏽👨‍👩‍👧🇸🇬abc', 3)).toBe('👍🏽👨‍👩‍👧🇸🇬')
+    expect(newProjectWorkspace('一二三四五六七八九👍🏽十一', text).project.title).toBe('一二三四五六七八九👍🏽…')
+  })
+})

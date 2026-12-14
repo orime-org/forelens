@@ -1,12 +1,6 @@
-import { app, Menu, type MenuItemConstructorOptions } from 'electron'
-import en from '../../locales/en.json'
-import ja from '../../locales/ja.json'
-import ko from '../../locales/ko.json'
-import zhCN from '../../locales/zh-CN.json'
-import zhTW from '../../locales/zh-TW.json'
-import { pickLocale, type Locale } from '../shared/locales.js'
-
-const CATALOGS: Record<Locale, Record<string, string>> = { en, 'zh-CN': zhCN, 'zh-TW': zhTW, ja, ko }
+import { Menu, type MenuItemConstructorOptions } from 'electron'
+import type { Locale } from '../shared/locales.js'
+import { textFor } from './text.js'
 
 // The macOS menu bar in the interface language; Windows and Linux show no menu bar, the window has its own toolbar.
 export function setAppMenu(language: Locale | null): void {
@@ -14,8 +8,7 @@ export function setAppMenu(language: Locale | null): void {
     Menu.setApplicationMenu(null)
     return
   }
-  const catalog = CATALOGS[language ?? pickLocale([app.getLocale(), ...app.getPreferredSystemLanguages()])]
-  const t = (key: string): string => catalog[key] ?? key
+  const t = textFor(language)
   const template: MenuItemConstructorOptions[] = [
     {
       label: 'ForeLens',

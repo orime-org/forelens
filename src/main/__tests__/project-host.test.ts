@@ -1,0 +1,110 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { readingSample } from '../../shared/samples/reading.js'
+import { seedProject } from '../scene-store.js'
+import { loadSettings, saveSettings } from '../settings.js'
+import { ProjectHost } from '../project-host.js'
+
+const userData = (): string => mkdtempSync(join(tmpdir(), 'forelens-host-'))
+const film = (): string => {
+  const root = join(mkdtempSync(join(tmpdir(), 'forelens-film-')), 'film')
+  seedProject(root, readingSample())
+  return root
+}
+const target = { kind: 'cut' } as const
+const bytes = new Uint8Array([1, 2, 3])
+
+describe('the project host', () => {
+  it('starts with no project open when none is remembered, and writes no project of its own', () => {
+    const dir = userData()
+    const host = new ProjectHost(dir)
+    host.start()
+    expect(host.state()).toEqual({ root: null, problem: null })
+    expect(existsSync(join(dir, 'projects'))).toBe(false)
+  })
+
+  it('reopens the remembered project', () => {
+    const dir = userData()
+    const root = film()
+    saveSettings(dir, { ...loadSettings(dir), lastProject: root })
+    const host = new ProjectHost(dir)
+    host.start()
+    expect(host.state()).toEqual({ root, problem: null })
+    host.close()
+  })
+
+  it('reports a remembered project that is gone', () => {
+    const dir = userData()
+    saveSettings(dir, { ...loadSettings(dir), lastProject: '/nowhere/film' })
+    const host = new ProjectHost(dir)
+    host.start()
+    expect(host.state()).toEqual({ root: null, problem: { code: 'moved', path: '/nowhere/film' } })
+  })
+
+  it('makes a new project only in a folder that holds nothing of the user', () => {
+    const host = new ProjectHost(userData())
+    const existing = film()
+    expect(host.open(existing, true)).toEqual({ code: 'alreadyProject', path: existing })
+    const busy = mkdtempSync(join(tmpdir(), 'forelens-busy-'))
+    writeFileSync(join(busy, 'notes.txt'), 'mine')
+    expect(host.open(busy, true)).toEqual({ code: 'notEmpty', path: busy })
+    expect(readdirSync(busy)).toEqual(['notes.txt'])
+    const system = mkdtempSync(join(tmpdir(), 'forelens-dsstore-'))
+    writeFileSync(join(system, '.DS_Store'), '')
+    expect(host.open(system, true)).toBeNull()
+    host.close()
+  })
+
+  it('says a new project could not be made where a file already has the name', () => {
+    const host = new ProjectHost(userData())
+    const file = join(mkdtempSync(join(tmpdir(), 'forelens-file-')), 'Rooftop')
+    writeFileSync(file, 'mine')
+    expect(host.open(file, true)).toMatchObject({ code: 'notCreated', path: file, detail: expect.stringContaining('ENOTDIR') })
+    expect(readFileSync(file, 'utf8')).toBe('mine')
+  })
+
+  it('opens a project, remembers it, and forgets it when the sample is opened instead', () => {
+    const dir = userData()
+    const host = new ProjectHost(dir)
+    host.start()
+    const root = film()
+    expect(host.open(root)).toBeNull()
+    expect(loadSettings(dir).lastProject).toBe(root)
+    host.close()
+    expect(host.state().root).toBeNull()
+    expect(loadSettings(dir).lastProject).toBeNull()
+  })
+
+  it('saves an export into the project the export started in, even after switching projects', () => {
+    const host = new ProjectHost(userData())
+    host.start()
+    const first = film()
+    const second = film()
+    host.open(first)
+    host.open(second)
+    const file = host.saveExport(first, target, bytes)
+    expect(file.startsWith(join(first, 'exports'))).toBe(true)
+    expect(readdirSync(join(first, 'exports'))).toHaveLength(1)
+    host.close()
+  })
+
+  it('refuses to write an export into a folder it never opened', () => {
+    const host = new ProjectHost(userData())
+    host.start()
+    expect(() => host.saveExport(mkdtempSync(join(tmpdir(), 'elsewhere-')), target, bytes)).toThrow()
+  })
+
+  it('reopens a folder opened earlier in this run, and no other', () => {
+    const host = new ProjectHost(userData())
+    const first = film()
+    const second = film()
+    expect(host.open(first)).toBeNull()
+    expect(host.open(second)).toBeNull()
+    expect(host.reopen(first)).toBeNull()
+    expect(host.state().root).toBe(first)
+    expect(() => host.reopen(film())).toThrow()
+    host.close()
+  })
+})

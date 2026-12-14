@@ -1,0 +1,382 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import * as THREE from 'three'
+import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
+import { cameraAt } from '../../../shared/edit-version.js'
+import { evaluateFrame } from '../../../shared/evaluate.js'
+import { fitAspect } from '../../../shared/camera.js'
+import type { SceneBundle } from '../../../shared/scene-file.js'
+import type { Annotation, FreePose, Generation, PictureView } from '../../../shared/workspace/records.js'
+import { createIdPass, type IdPass } from '../engine/id-buffer.js'
+import { viewerLabels, type Label } from '../engine/labels.js'
+import { fitCanvas, paintView } from '../engine/paint.js'
+import { createPreviewRenderer } from '../engine/renderers.js'
+import { applyFrame } from '../engine/scene-graph.js'
+import { buildWorld } from '../engine/world.js'
+import type { Translate } from '../i18n.js'
+import type { Look, pinOf, PreviewView } from '../app/workspace.js'
+import { Pin } from './Pin.js'
+
+// What the small picture in the top-right corner of the viewer shows (design section 7, demo L888-893).
+export type Pip = { kind: 'cut' } | { kind: 'final'; generation: Generation } | null
+
+export interface Pick {
+  // The picture drawn where the user pointed: the finished video in the final look, otherwise the preview (the preview
+  // look, or the final look of a scene without a finished video).
+  look: Look
+  x: number
+  y: number
+  entityId: string | null
+  // Where on the preview: the view and the camera drawing it.
+  view?: PictureView
+}
+
+// The free view's camera and what it looks at. The app keeps the one for the scene on screen and makes a new one
+// when the scene or project changes.
+export interface FreeRig {
+  camera: THREE.PerspectiveCamera
+  target: THREE.Vector3
+}
+export function newFreeRig(): FreeRig {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 200)
+  camera.position.set(0.8, 6, 6)
+  camera.layers.enable(1)
+  return { camera, target: new THREE.Vector3(0.8, 0, 0.8) }
+}
+
+// What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
+const OVER_PICTURE = '.pip, .pin, .genbar, .overlay'
+
+const poseOf = (camera: THREE.Camera, controls: MapControls): FreePose => ({ position: camera.position.toArray(), target: controls.target.toArray() })
+const samePose = (a: FreePose, b: FreePose): boolean => [...a.position, ...a.target].every((v, i) => Math.abs(v - [...b.position, ...b.target][i]!) < 1e-3)
+// While annotating, a drag on the free view points at something; the wheel still zooms.
+const holdStill = (controls: MapControls, still: boolean): void => {
+  controls.enablePan = !still
+  controls.enableRotate = !still
+}
+
+interface Props {
+  bundle: SceneBundle
+  frame: number
+  playing: boolean
+  look: Look
+  view: PreviewView
+  freeRig: FreeRig
+  // The finished versions of this scene, newest first, and the one shown in the final look.
+  versions: Generation[]
+  final: Generation | null
+  inUseId: string | null
+  // The second edit version drawn beside the first while comparing.
+  compare: SceneBundle | null
+  annotating: boolean
+  pins: ReturnType<typeof pinOf>[]
+  // Ids lit for a few seconds after Take a look: entities and annotations.
+  highlight: ReadonlySet<string>
+  // Changes each time playback is started, so starting over from the same frame restarts the video.
+  playToken: number
+  t: Translate
+  onView(view: PreviewView): void
+  onFinal(generationId: string): void
+  onSwapPip(): void
+  onFinalFrame(frame: number, ended: boolean): void
+  onPick(pick: Pick): void
+  onPin(annotation: Annotation): void
+  status: ReactNode
+  overlay: ReactNode
+}
+
+const PIN_WINDOW_FRAMES = 36
+
+export function Stage(props: Props): JSX.Element {
+  const { bundle, frame, look, view, versions, final, inUseId, compare, annotating, pins, highlight, t } = props
+  // Without a finished video the final look shows the preview of the cut and plays on the preview clock.
+  const finalVideo = look === 'final' ? (final?.videoUrl ?? null) : null
+  const drawn: Look = finalVideo ? 'final' : 'preview'
+  // The view on screen: the final look without a finished video shows the cut.
+  const shown: PreviewView = look === 'preview' ? view : { kind: 'cut' }
+  const free = shown.kind === 'free'
+  const host = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const viewer = useRef<HTMLDivElement>(null)
+  const surface = useRef<HTMLDivElement>(null)
+  const second = useRef<HTMLDivElement>(null)
+  const pipBox = useRef<HTMLButtonElement>(null)
+  const thumbs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const renderer = useRef<THREE.WebGLRenderer | null>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  const pipVideo = useRef<HTMLVideoElement>(null)
+  const [labels, setLabels] = useState<Label[]>([])
+  const aspect = bundle.width / bundle.height
+  const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
+  const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
+  const world = useMemo(() => buildWorld(bundle), [bundle])
+
+  const { camera: freeCamera, target: freeTarget } = props.freeRig
+  useEffect(() => {
+    freeCamera.aspect = aspect
+    freeCamera.updateProjectionMatrix()
+  }, [freeCamera, aspect])
+  // Each scene camera drawn as a frustum, seen only by the free view.
+  const frustums = useMemo(
+    () =>
+      bundle.cameras.map((c) => {
+        const helper = new THREE.CameraHelper(world.cameras[c.id]!)
+        helper.layers.set(1)
+        world.scene.add(helper)
+        return { id: c.id, helper }
+      }),
+    [world, bundle],
+  )
+  const controls = useRef<MapControls | null>(null)
+  // Where the free camera is, kept up to date by the controls' change events; a free-view note stores this pose and
+  // its pin is compared with it.
+  const [freePose, setFreePose] = useState<FreePose | null>(null)
+  useEffect(() => {
+    if (!free || !surface.current) return
+    const c = new MapControls(freeCamera, surface.current)
+    c.target = freeTarget
+    c.minDistance = 2
+    c.maxDistance = 25
+    c.addEventListener('change', () => {
+      setFreePose(poseOf(freeCamera, c))
+      latestDraw.current()
+    })
+    c.update()
+    holdStill(c, annotating)
+    controls.current = c
+    return () => {
+      c.dispose()
+      controls.current = null
+      setFreePose(null)
+    }
+  }, [freeCamera, freeTarget, free])
+  useEffect(() => {
+    if (controls.current) holdStill(controls.current, annotating)
+  }, [annotating])
+  // Opening a free-view note is one jump to where it was made: the camera moves there and the request is dropped, so
+  // the next open jumps again and nothing later pulls the camera back.
+  const goTo = view.kind === 'free' ? view.pose : undefined
+  useEffect(() => {
+    const c = controls.current
+    if (!c || !goTo) return
+    freeCamera.position.fromArray(goTo.position)
+    freeTarget.fromArray(goTo.target)
+    c.update()
+    props.onView({ kind: 'free' })
+  }, [goTo, free])
+
+  const pip: Pip = look === 'final' ? (finalVideo ? { kind: 'cut' } : null) : shown.kind !== 'cut' ? { kind: 'cut' } : final?.videoUrl ? { kind: 'final', generation: final } : null
+
+  const draw = useCallback(() => {
+    const r = renderer.current
+    const box = host.current?.getBoundingClientRect()
+    if (!r || !box) return
+    performance.mark('forelens-draw', { detail: frame })
+    const height = fitCanvas(r, box)
+    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    for (const { id, helper } of frustums) {
+      helper.update()
+      helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
+    }
+    r.setScissorTest(false)
+    r.setClearColor(0x000000, 0)
+    r.clear()
+    const paint = (el: Element | null | undefined, camera: THREE.Camera | undefined): void => {
+      if (!el || !camera) return
+      const b = el.getBoundingClientRect()
+      paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, aspect)
+    }
+    if (look === 'preview') {
+      for (const c of bundle.cameras) paint(thumbs.current[c.id], world.cameras[c.id])
+      if (compare && second.current) paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
+    }
+    if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
+    if (pip?.kind === 'cut') paint(pipBox.current, world.cameras[liveCamera])
+    const v = viewer.current
+    const camera = world.cameras[viewerCamera]
+    if (v && camera && drawn === 'preview' && !free) {
+      const b = v.getBoundingClientRect()
+      const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height }
+      })
+      // Names are drawn over the canvas as page elements, so they never reach an exported video.
+      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+    } else setLabels([])
+  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind])
+
+  useEffect(() => {
+    const r = createPreviewRenderer(canvas.current!)
+    r.setPixelRatio(window.devicePixelRatio)
+    renderer.current = r
+    return () => r.dispose()
+  }, [])
+  const latestDraw = useRef(draw)
+  latestDraw.current = draw
+  useEffect(() => {
+    const observer = new ResizeObserver(() => latestDraw.current())
+    if (host.current) observer.observe(host.current)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => draw(), [draw])
+
+  // The finished video follows the timeline while stopped and drives it while playing.
+  const fps = bundle.fps
+  useEffect(() => {
+    const v = video.current
+    if (v && finalVideo && !props.playing && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
+  }, [frame, fps, props.playing, finalVideo])
+  useEffect(() => {
+    const v = video.current
+    if (!v || !finalVideo) return
+    if (!props.playing) return v.pause()
+    v.currentTime = frame / fps
+    void v.play()
+    let id = requestAnimationFrame(function tick() {
+      props.onFinalFrame(Math.min(bundle.scene.lengthFrames - 1, Math.floor(v.currentTime * fps)), v.ended)
+      if (!v.ended) id = requestAnimationFrame(tick)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [props.playing, props.playToken, finalVideo])
+  useEffect(() => {
+    const v = pipVideo.current
+    if (v && Math.abs(v.currentTime - frame / fps) > 1 / fps) v.currentTime = frame / fps
+  }, [frame, fps, pip?.kind])
+
+  const idPass = useRef<IdPass | null>(null)
+  useEffect(
+    () => () => {
+      idPass.current?.dispose()
+      idPass.current = null
+    },
+    [bundle],
+  )
+  const pick = (e: React.MouseEvent<HTMLDivElement>): void => {
+    if (!annotating || !viewer.current || (e.target as HTMLElement).closest(OVER_PICTURE)) return
+    const b = viewer.current.getBoundingClientRect()
+    const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
+    const x = (e.clientX - b.left - fit.x) / fit.width
+    const y = (e.clientY - b.top - fit.y) / fit.height
+    if (x < 0 || x > 1 || y < 0 || y > 1) return
+    if (drawn === 'final') return props.onPick({ look: drawn, x, y, entityId: null })
+    const at: PictureView | null =
+      shown.kind === 'free'
+        ? freePose && { kind: 'free', pose: freePose }
+        : shown.kind === 'camera'
+          ? { kind: 'camera', cameraId: viewerCamera }
+          : { kind: 'cut', cameraId: viewerCamera, cutId: bundle.cut.id }
+    if (!at) return
+    idPass.current ??= createIdPass(bundle)
+    const entityId = idPass.current.entityAt(frame, free ? freeCamera : viewerCamera, x, y)
+    props.onPick({ look: drawn, x, y, entityId, view: at })
+  }
+
+  const focal = (id: string): string => `${bundle.cameras.find((c) => c.id === id)?.focalLength ?? ''}mm`
+  const viewerLabel =
+    look === 'final'
+      ? final?.videoUrl
+        ? `${t('viewer.final', { version: final.version })}${final.mode === 'trial' ? ` · ${t('asset.trial')}` : ''}`
+        : t('viewer.noFinal')
+      : shown.kind === 'free'
+        ? t('viewer.free')
+        : shown.kind === 'camera'
+          ? t(viewerCamera === liveCamera ? 'viewer.followLive' : 'viewer.follow', { camera: viewerCamera, focal: focal(viewerCamera) })
+          : t('viewer.preview', { camera: liveCamera, focal: focal(liveCamera) })
+  // A pin shows only where the picture is the one it was made on: the same look, near the same frame, on the preview
+  // the same camera (in the free view the same pose), on a finished video the same version.
+  const onSamePicture = (v: PictureView | undefined): boolean =>
+    v?.kind === 'free' ? free && freePose !== null && samePose(v.pose, freePose) : !free && v?.cameraId === viewerCamera
+  const visiblePins = pins.filter(
+    ({ annotation: { on } }) =>
+      on.kind === 'picture' &&
+      on.look === drawn &&
+      Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES &&
+      (on.look === 'preview' ? onSamePicture(on.view) : !on.generationId || on.generationId === final?.id),
+  )
+
+  return (
+    <div className="vbody" ref={host}>
+      <canvas ref={canvas} className="stage-canvas" />
+      <div className="thumbs" onScroll={() => latestDraw.current()}>
+        {look === 'preview'
+          ? bundle.cameras.map((c) => (
+              <button
+                key={c.id}
+                ref={(el) => {
+                  thumbs.current[c.id] = el
+                }}
+                data-testid={`thumb-${c.id}`}
+                className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
+                onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
+              >
+                <span className="viewport-label">
+                  {c.id} · {focal(c.id)}
+                </span>
+                {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
+              </button>
+            ))
+          : versions.length === 0
+            ? <p className="none">{t('viewer.noFinal')}</p>
+            : versions.map((g) => (
+                <button key={g.id} data-testid={`version-${g.version}`} className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`} onClick={() => props.onFinal(g.id)}>
+                  {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
+                  <span className="viewport-label">{t('viewer.version', { version: g.version })}{g.mode === 'trial' && ` · ${t('asset.trial')}`}</span>
+                  {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
+                </button>
+              ))}
+      </div>
+      <div className={`viewer-wrap${compare ? ' comparing' : ''}`}>
+        <div
+          className={`viewer${annotating ? ' annotating' : ''}${free && !annotating ? ' free' : ''}`}
+          ref={viewer}
+          data-testid="viewer"
+          data-camera={drawn === 'preview' ? (free ? 'free' : viewerCamera) : 'final'}
+          onClick={pick}
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest(OVER_PICTURE)) return
+            const wrap = e.currentTarget.parentElement!
+            if (document.fullscreenElement) void document.exitFullscreen()
+            else void wrap.requestFullscreen()
+          }}
+        >
+          <div className="viewer-surface" ref={surface} />
+          {finalVideo && <video ref={video} className="final-video" src={finalVideo} data-testid="final-video" />}
+          <span className="viewport-label viewer-name">{viewerLabel}</span>
+          {labels
+            .filter((l) => l.visible)
+            .map((l) => (
+              <span key={l.id} className={`entity-label${highlight.has(l.id) ? ' highlighted' : ''}`} style={{ left: l.x, top: l.y }}>
+                {l.name}
+              </span>
+            ))}
+          {look === 'preview' && shown.kind === 'cut' && !final?.videoUrl && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
+          {shown.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
+          {visiblePins.map((p) => (
+            <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={props.onPin} />
+          ))}
+          {pip && (
+            <button
+              ref={pipBox}
+              className={`pip${pip.kind === 'final' ? ' pip-final' : ''}`}
+              data-testid="pip"
+              title={t('viewer.pipSwap')}
+              onClick={(e) => {
+                e.stopPropagation()
+                props.onSwapPip()
+              }}
+            >
+              {pip.kind === 'final' && pip.generation.videoUrl && <video ref={pipVideo} src={pip.generation.videoUrl} muted />}
+              <span className="viewport-label">{pip.kind === 'final' ? t('viewer.final', { version: pip.generation.version }) : t('viewer.cut')}</span>
+            </button>
+          )}
+          {props.status}
+          {props.overlay}
+        </div>
+        {compare && (
+          <div className="viewer viewer-second" ref={second} data-testid="viewer-compare">
+            <span className="viewport-label viewer-name">{compare.cut.id}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

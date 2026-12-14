@@ -34,16 +34,24 @@ export function labelPositions(graph: SceneGraph, names: Record<string, string>,
 }
 
 // Labels for a viewer element whose picture is letterboxed to the project aspect.
-export function viewerLabels(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, viewer: { width: number; height: number }, aspect: number): Label[] {
-  return declutter(labelPositions(graph, names, camera, fitAspect({ x: 0, y: 0, width: viewer.width, height: viewer.height }, aspect)))
+// `keepOut` holds the boxes of what is drawn over the picture (its caption, the on-air badge, the picture-in-picture).
+export function viewerLabels(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, viewer: { width: number; height: number }, aspect: number, keepOut: Rect[] = []): Label[] {
+  const picture = fitAspect({ x: 0, y: 0, width: viewer.width, height: viewer.height }, aspect)
+  return declutter(labelPositions(graph, names, camera, picture), { picture, keepOut })
 }
 
 // Approximate size of a name box drawn with the caption font, in CSS pixels.
 export const LABEL_BOX_HEIGHT = 20
 const labelWidth = (name: string): number => [...name].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e80 ? 11 : 7), 0) + 12
 
-// Lifts each name above any nearer name it would cover, so every name stays readable.
-export function declutter(labels: Label[]): Label[] {
+const covers = (l: Label, r: Rect): boolean => {
+  const half = labelWidth(l.name) / 2
+  return l.x + half > r.x && l.x - half < r.x + r.width && l.y > r.y && l.y - LABEL_BOX_HEIGHT < r.y + r.height
+}
+
+// Lifts each name above any nearer name it would cover, so every name stays readable; then moves a name that would
+// sit on something kept clear to just below it, and keeps every name whole inside the top of the picture.
+export function declutter(labels: Label[], clear: { picture?: Rect; keepOut?: Rect[] } = {}): Label[] {
   const placed: Label[] = []
   for (const label of [...labels].filter((l) => l.visible).sort((a, b) => a.depth - b.depth)) {
     const next = { ...label }
@@ -51,12 +59,16 @@ export function declutter(labels: Label[]): Label[] {
     while (moved) {
       moved = false
       for (const p of placed) {
-        if (Math.abs(p.x - next.x) < (labelWidth(p.name) + labelWidth(next.name)) / 2 && Math.abs(p.y - next.y) < LABEL_BOX_HEIGHT) {
-          next.y = p.y - LABEL_BOX_HEIGHT
+        // Only a move upwards counts: a name a hair inside the box would otherwise be set to the same place forever.
+        const above = p.y - LABEL_BOX_HEIGHT
+        if (Math.abs(p.x - next.x) < (labelWidth(p.name) + labelWidth(next.name)) / 2 && Math.abs(p.y - next.y) < LABEL_BOX_HEIGHT && above < next.y) {
+          next.y = above
           moved = true
         }
       }
     }
+    for (const r of clear.keepOut ?? []) if (covers(next, r)) next.y = r.y + r.height + LABEL_BOX_HEIGHT
+    if (clear.picture) next.y = Math.max(next.y, clear.picture.y + LABEL_BOX_HEIGHT)
     placed.push(next)
   }
   return labels.map((l) => placed.find((p) => p.id === l.id) ?? l)

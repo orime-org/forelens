@@ -1,6 +1,15 @@
 import type * as THREE from 'three'
 import { fitAspect, type Rect } from '../../../shared/camera.js'
 
+// Sizes the canvas to the box it fills, in whole device pixels, and returns the height it is drawn at. A drawing buffer
+// stretched over a fractional height shifts each picture by a different part of a pixel depending on where it sits.
+export function fitCanvas(r: THREE.WebGLRenderer, box: { width: number; height: number }): number {
+  const dpr = window.devicePixelRatio
+  const height = Math.floor(box.height * dpr) / dpr
+  r.setSize(Math.floor(box.width * dpr) / dpr, height, true)
+  return height
+}
+
 // Paints one camera into an area of the canvas: the area is cleared to black, then the picture is drawn letterboxed
 // to the project aspect. Areas are in CSS pixels from the canvas's top-left corner.
 export function paintView(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, area: Rect, canvasHeight: number, aspect: number): void {

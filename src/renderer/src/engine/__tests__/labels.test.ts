@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { buildThreeCamera } from '../camera-view.js'
-import { declutter, LABEL_BOX_HEIGHT, labelPositions } from '../labels.js'
+import { declutter, LABEL_BOX_HEIGHT, labelPositions, type Label } from '../labels.js'
 import { applyFrame, buildSceneGraph } from '../scene-graph.js'
 
 const s = readingSample()
@@ -77,4 +77,29 @@ describe('declutter', () => {
     ])
     expect(out.find((l) => l.id === 'b')!.y).toBe(100)
   })
+
+  it('finishes when a name lands a hair inside the box of the one it was lifted above', () => {
+    // Positions met in a short window: Letter sits 20 px above Chair, but floating point puts it a hair closer.
+    const at = (id: string, x: number, y: number, depth: number): Label => ({ id, name: id, x, y, visible: true, depth })
+    const out = declutter([at('Lin', 245.15189813224868, 0.5310249467880603, 1), at('Chair', 248.2526463631871, -19.46897505321194, 2), at('Letter', 247.65203869580853, -39.468975053211935, 3)])
+    expect(out.find((l) => l.id === 'Letter')!.y).toBeLessThanOrEqual(-39.46)
+  })
+
+  it('moves a name out of a box kept clear for the picture caption, to just below it', () => {
+    const caption = { x: 8, y: 6, width: 180, height: 18 }
+    const [lin] = declutter([{ id: 'lin', name: 'Lin', x: 60, y: 20, visible: true, depth: 2 }], { keepOut: [caption] })
+    expect(lin!.y).toBe(caption.y + caption.height + LABEL_BOX_HEIGHT)
+    expect(lin!.x).toBe(60)
+  })
+
+  it('leaves a name beside a kept-clear box where it is', () => {
+    const [chair] = declutter([{ id: 'chair', name: 'Chair', x: 400, y: 20, visible: true, depth: 2 }], { keepOut: [{ x: 8, y: 6, width: 180, height: 18 }] })
+    expect(chair!.y).toBe(20)
+  })
+
+  it('keeps a whole name inside the top of the picture', () => {
+    const [tao] = declutter([{ id: 'tao', name: 'Tao', x: 300, y: 50, visible: true, depth: 2 }], { picture: { x: 0, y: 40, width: 800, height: 450 } })
+    expect(tao!.y).toBe(40 + LABEL_BOX_HEIGHT)
+  })
 })
+
