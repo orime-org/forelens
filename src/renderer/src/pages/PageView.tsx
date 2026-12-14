@@ -42,19 +42,21 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
       e.preventDefault()
       latestDrop.current(e.dataTransfer)
     }
+    // On the window, which the page keeps when it replaces the frame's first blank document; a later page gets a new
+    // window, attached on its load.
     const attach = (): void => {
       follow()
       el.contentWindow?.addEventListener('scroll', follow)
-      el.contentDocument?.addEventListener('dragover', over)
-      el.contentDocument?.addEventListener('drop', drop)
+      el.contentWindow?.addEventListener('dragover', over)
+      el.contentWindow?.addEventListener('drop', drop)
     }
     el.addEventListener('load', attach)
     attach()
     return () => {
       el.removeEventListener('load', attach)
       el.contentWindow?.removeEventListener('scroll', follow)
-      el.contentDocument?.removeEventListener('dragover', over)
-      el.contentDocument?.removeEventListener('drop', drop)
+      el.contentWindow?.removeEventListener('dragover', over)
+      el.contentWindow?.removeEventListener('drop', drop)
     }
   }, [page.id])
   return (
