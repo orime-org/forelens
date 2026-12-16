@@ -940,6 +940,8 @@ test("a sample made again in another language sends its later note to the system
   await expect.poll(laterSent).toBe(1)
   await win.getByTestId('settings').click()
   await win.getByTestId('language-select').selectOption('ja')
+  // The sample is made again, and its note timed again, once the setting is saved and the window speaks Japanese.
+  await expect(win.locator('html')).toHaveAttribute('lang', 'ja')
   await win.clock.runFor(21_000)
   await expect.poll(laterSent).toBe(2)
   await app.close()
