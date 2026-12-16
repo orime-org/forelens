@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { resolveSegments } from '../src/shared/edit-version.js'
-import { readingSample } from '../src/shared/samples/reading.js'
+import { prototypeScene } from '../src/shared/samples/prototype.js'
 import { launch, report, REPORT_DIR } from './launch.js'
 import { openMeasurePage } from './measure-page.js'
 
@@ -18,7 +18,7 @@ interface Label {
 
 test('S5: the ID pass finds the same people and props in each sampled picture as a person looking at it', async () => {
   test.setTimeout(300_000)
-  const sample = readingSample()
+  const sample = prototypeScene()
   const samples = sample.cameras.flatMap((c) => Array.from({ length: 20 }, (_, i) => ({ frame: i * 12, camera: c.id })))
   const { app, win } = await launch()
   await openMeasurePage(win)
@@ -54,7 +54,7 @@ test('S5: the engine finds the same people and props in each shot of the final c
   const { app, win } = await launch()
   await openMeasurePage(win)
   const cast = await win.evaluate(() => (window as unknown as { forelensMeasure: { s5Shots(): Promise<Record<string, string[]>> } }).forelensMeasure.s5Shots())
-  const sample = readingSample()
+  const sample = prototypeScene()
   const shotFrames = resolveSegments(sample.cut, sample.scene.lengthFrames).flatMap((seg) =>
     Array.from({ length: Math.ceil((seg.endFrame - seg.startFrame) / 2) }, (_, i) => ({ shot: seg.shotId, frame: seg.startFrame + i * 2, camera: seg.cameraId })),
   )

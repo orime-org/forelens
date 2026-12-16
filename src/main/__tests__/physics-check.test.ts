@@ -4,6 +4,7 @@ import type { PhysicsProblem, Waiver } from '../../shared/physics.js'
 import type { Shape } from '../../shared/prefab.js'
 import type { RoomBounds } from '../../shared/room.js'
 import { receivingSample, visitorSample } from '../../shared/samples/film.js'
+import { prototypeScene } from '../../shared/samples/prototype.js'
 import { readingSample } from '../../shared/samples/reading.js'
 import { REAL_WORLD, type World } from '../../shared/world.js'
 import { checkPhysics } from '../physics-check.js'
@@ -71,6 +72,13 @@ describe('a scene that keeps to the rules', () => {
     const s = make()
     expect(s.waivers).toEqual([])
     expect(checkPhysics(s)).toEqual({ problems: [], staleWaivers: [] })
+  })
+})
+
+describe('the reading scene as it was first built', () => {
+  it('reports the door that opens by itself, the letter that opens at once and the walk into the chair', () => {
+    const found = checkPhysics(prototypeScene()).problems.map((p) => `${p.entityId} ${p.detail} ${p.startFrame}-${p.endFrame}`)
+    expect(found).toEqual(expect.arrayContaining(['door spinsUp 54-60', 'letter nobody 120-120', 'letter tooQuick 120-120', expect.stringMatching(/^lin overlapsThing/), 'tao clipPace 0-239']))
   })
 })
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
 import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
+import { prototypeScene } from '../../../../shared/samples/prototype.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { WALLS, wallAt, type RoomBounds, type Wall } from '../../../../shared/room.js'
 import { applyFrame, buildSceneGraph, entityColors, type Shapes } from '../scene-graph.js'
@@ -41,7 +42,7 @@ describe('white-model scene graph', () => {
   })
 
   it('gives every entity of the reading scene its own colour', () => {
-    const sample = readingSample()
+    const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     const colours = Object.values(g.nodes).map((n) => {
       let hex = -1
@@ -264,7 +265,7 @@ describe('white-model room', () => {
   })
 
   it('turns a node so that yaw 0 faces +Z and yaw 90 faces +X', () => {
-    const sample = readingSample()
+    const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     const facing = (yawDeg: number): THREE.Vector3 => {
       applyFrame(g, { ...evaluateFrame(sample.scene, 0), tao: { ...evaluateFrame(sample.scene, 0).tao!, yawDeg } })
@@ -276,7 +277,7 @@ describe('white-model room', () => {
   })
 
   it('puts every person\'s right hand on the right of the way they face', () => {
-    const sample = readingSample()
+    const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     applyFrame(g, evaluateFrame(sample.scene, 0))
     g.root.updateMatrixWorld(true)
@@ -293,7 +294,7 @@ describe('white-model room', () => {
     const sample = readingSample()
     const g = buildSceneGraph(sample.scene, sample.shapes, sample.room)
     const opening = sample.room.openings.find((o) => o.wall === 'minZ')!
-    for (let frame = 54; frame <= 72; frame++) {
+    for (let frame = 34; frame <= 62; frame++) {
       applyFrame(g, evaluateFrame(sample.scene, frame))
       g.root.updateMatrixWorld(true)
       const door = g.nodes.door!
