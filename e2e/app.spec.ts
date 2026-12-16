@@ -237,9 +237,9 @@ test('scrolling the camera list keeps every picture inside its frame', async () 
   await app.close()
 })
 
-test('the timeline names the hand that reaches in the language of the interface', async () => {
+test('the timeline names the hand that reaches and what it reaches for, in the language of the interface', async () => {
   const { app, win } = await launch({ lang: 'zh-CN' })
-  await expect(win.locator('.timeline-block', { hasText: '右手 → letter' })).toHaveCount(1)
+  await expect(win.locator('.timeline-block', { hasText: '右手 → 信' })).toHaveCount(1)
   await app.close()
 })
 

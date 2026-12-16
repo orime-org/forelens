@@ -238,6 +238,9 @@ describe('what holds things up', () => {
     const at = (y: number) => details(check({ ann: person([0, y, 0]) }))
     expect(at(0.04)).toEqual([])
     expect(at(0.06)).toEqual(['ann floats'])
+    // What it says is how far above the ground she is.
+    expect(check({ ann: person([0, 1.5, 0]) }).problems[0]!.measured).toBeCloseTo(1.5, 2)
+    expect(check({ ann: person([0, 1.5, 0]), table: { shape: TABLE, at: [0, 0, 0] } }).problems[0]!.measured).toBeCloseTo(0.7, 2)
     expect(at(-0.04)).toEqual([])
     expect(at(-0.06)).toEqual(['ann sinks'])
   })

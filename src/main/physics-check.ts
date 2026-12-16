@@ -103,6 +103,8 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
   const airborne: Record<string, boolean[]> = {}
   for (const id of ids) {
     airborne[id] = everyFrame.map(() => false)
+    // How far it is above whatever is under it.
+    const gaps = everyFrame.map(() => 0)
     if (pull === 0 || shapes[id]!.fixed) continue
     const sunk: (number | null)[] = []
     let around: Solid[] = []
@@ -122,12 +124,13 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
       const others = ids.filter((o) => o !== id && root(o, f) !== id).map((o) => solids[o]!)
       around = [solids[id]!, ...others]
       const unchanged = around.length === standingBefore.length && around.every((o, i) => o === standingBefore[i])
-      airborne[id]![f] = unchanged ? airborne[id]![f - 1]! : dropTo(placed[id]!, sizes[id]!, pillar(id), tolerance, others) > tolerance
+      gaps[f] = unchanged ? gaps[f - 1]! : Math.min(height, dropTo(placed[id]!, sizes[id]!, pillar(id), tolerance, others))
+      airborne[id]![f] = gaps[f] > tolerance
     }
     for (const s of runs(sunk)) report('sinks', id, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
-    for (const s of runs(airborne[id]!.map((a) => (a ? 0 : null)))) {
+    for (const s of runs(gaps.map((g) => (g > tolerance ? g : null)))) {
       const off = offFall(everyFrame.slice(s.start, s.end + 1).map((f) => at(id, f).y * up), pull, fps)
-      if (off > tolerance) report('floats', id, { startFrame: s.start, endFrame: s.end, measured: off, limit: tolerance })
+      if (off > tolerance) report('floats', id, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
     }
   }
 
