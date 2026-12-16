@@ -450,7 +450,7 @@
   "physics.fix.outOfReach": "Bring {other} next to it, or have them pick it up first",
   "physics.fix.overlapsThing": "Go round {other}, or move one of them away. To sit or lie on it, name it in the clip (on)",
   "physics.fix.overlapsRoom": "Keep it inside the room, or go through a doorway",
-  "physics.fix.floats": "Put it down on something. If the building holds it, such as a picture on a wall or a hanging lamp, mark its prefab as fixed (fixed). To let it fall or jump, give its height a key every 0.2 seconds",
+  "physics.fix.floats": "Put it down on something, or have someone hold it (attach). If the building holds it, such as a picture on a wall or a hanging lamp, mark its prefab as fixed (fixed). To let it fall or jump, give its height a key every 0.2 seconds",
   "physics.fix.sinks": "Put its position on the floor, or on the ceiling when gravity points up",
   "physics.frames": "Frames {from}–{to}",
   "physics.label.where": "When",

@@ -24,14 +24,23 @@ interface Props {
 export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, onAnnotate, onShow, onClose }: Props): JSX.Element {
   const { box, style } = usePointedDialog(screen)
   const [at, setAt] = useState(0)
-  const [reason, setReason] = useState('')
+  // What is written for each problem on its page, kept while the user turns through them.
+  const [reasons, setReasons] = useState<Record<number, string>>({})
+  const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const problem = mark.problems[at]
   const waiver = problem?.waiver ?? mark.stale
   const words = problem && problemText(problem, names, t)
   const { startFrame, endFrame } = problem ?? mark
   // The box stays open when saving fails, so what the user wrote is not lost.
-  const save = (run: () => Promise<void>): void => void run().then(onClose, (error: unknown) => setFailed(messageOf(error)))
+  const reason = reasons[at] ?? ''
+  const save = (run: () => Promise<void>): void => {
+    setSaving(true)
+    void run().then(onClose, (error: unknown) => {
+      setSaving(false)
+      setFailed(messageOf(error))
+    })
+  }
   const facts: [string, string][] = [
     [t('physics.label.where'), t('physics.frames', { from: startFrame, to: endFrame })],
     ...(words ? ([[t('physics.label.found'), words.found], [t('physics.label.limit'), words.limit], [t('physics.label.fix'), words.fix]] as [string, string][]) : []),
@@ -51,7 +60,7 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
         // A click beside the box closes it, unless a reason is being written.
         const b = box.current!.getBoundingClientRect()
         const beside = e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom
-        if (beside && !reason.trim()) onClose()
+        if (beside && !Object.values(reasons).some((r) => r.trim())) onClose()
       }}
     >
       <h3 className="problem-title">
@@ -65,7 +74,6 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
               const next = (at + 1) % mark.problems.length
               setAt(next)
               onShow(mark.problems[next]!)
-              setReason('')
               setFailed(null)
             }}
           >
@@ -84,7 +92,7 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
       {problem && !waiver && (
         <label className="problem-reason">
           <span className="hint">{t('physics.reason.hint')}</span>
-          <textarea data-testid="problem-reason" value={reason} placeholder={t('physics.reason.placeholder')} onChange={(e) => setReason(e.target.value)} />
+          <textarea data-testid="problem-reason" value={reason} placeholder={t('physics.reason.placeholder')} onChange={(e) => setReasons({ ...reasons, [at]: e.target.value })} />
         </label>
       )}
       {failed && <p className="status-error">{t('physics.reason.failed', { reason: failed })}</p>}
@@ -97,11 +105,11 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
           {t('dialog.close')}
         </button>
         {waiver ? (
-          <button data-testid="problem-remove-reason" onClick={() => save(() => onRemoveReason(waiver.id))}>
+          <button data-testid="problem-remove-reason" disabled={saving} onClick={() => save(() => onRemoveReason(waiver.id))}>
             {t('physics.reason.remove')}
           </button>
         ) : (
-          <button className="primary" data-testid="problem-keep" disabled={!reason.trim()} onClick={() => problem && save(() => onReason(problem, reason.trim()))}>
+          <button className="primary" data-testid="problem-keep" disabled={saving || !reason.trim()} onClick={() => problem && save(() => onReason(problem, reason.trim()))}>
             {t('physics.reason.save')}
           </button>
         )}

@@ -450,7 +450,7 @@
   "physics.fix.outOfReach": "{other}을(를) 그 옆으로 옮기거나 먼저 들게 하세요",
   "physics.fix.overlapsThing": "{other}을(를) 피해 가거나 둘 중 하나를 옮기세요. 앉거나 누우려면 동작에 적으세요(on)",
   "physics.fix.overlapsRoom": "방 안에 두거나 문으로 지나가게 하세요",
-  "physics.fix.floats": "무언가 위에 놓으세요. 벽의 그림이나 매단 조명처럼 건물이 받치는 것은 프리팹을 고정으로 표시하세요(fixed). 떨어뜨리거나 뛰게 하려면 높이에 0.2초마다 키를 두세요",
+  "physics.fix.floats": "무언가 위에 놓거나 사람이 들게 하세요(attach). 벽의 그림이나 매단 조명처럼 건물이 받치는 것은 프리팹을 고정으로 표시하세요(fixed). 떨어뜨리거나 뛰게 하려면 높이에 0.2초마다 키를 두세요",
   "physics.fix.sinks": "위치를 바닥에 맞추세요. 중력이 위를 향하면 천장에 맞추세요",
   "physics.frames": "프레임 {from}–{to}",
   "physics.label.where": "구간",

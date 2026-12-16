@@ -450,7 +450,7 @@
   "physics.fix.outOfReach": "{other} をそばまで歩かせるか、先に持たせる",
   "physics.fix.overlapsThing": "{other} をよけるか、どちらかを動かす。座る・寝る場合は動作に書く（on）",
   "physics.fix.overlapsRoom": "部屋の中にとどめるか、出入り口を通る",
-  "physics.fix.floats": "何かの上に置く。壁の絵や吊り照明のように建物が支えているものは、プレハブを固定にする（fixed）。落とす・跳ばせるなら、高さに 0.2 秒ごとにキーを打つ",
+  "physics.fix.floats": "何かの上に置くか、人に持たせる（attach）。壁の絵や吊り照明のように建物が支えているものは、プレハブを固定にする（fixed）。落とす・跳ばせるなら、高さに 0.2 秒ごとにキーを打つ",
   "physics.fix.sinks": "位置を床の上に合わせる。重力が上向きなら天井に合わせる",
   "physics.frames": "フレーム {from}–{to}",
   "physics.label.where": "区間",

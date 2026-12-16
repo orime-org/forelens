@@ -6,7 +6,7 @@ import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
 import type { PhysicsInput, SceneBundle } from '../shared/scene-file.js'
-import { serveAgentPages, staysPut } from './agent-pages.js'
+import { serveAgentPages, staysPut, trackPages } from './agent-pages.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
@@ -31,6 +31,7 @@ function createWindow(): void {
   win.webContents.on('will-frame-navigate', (details) => {
     if (staysPut(details, win.webContents.mainFrame)) details.preventDefault()
   })
+  trackPages(win.webContents)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) void win.loadURL(devUrl)

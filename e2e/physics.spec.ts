@@ -1,3 +1,4 @@
+import type { Waiver } from '../src/shared/physics.js'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -212,5 +213,34 @@ test('the inspector opened from the top bar lists the whole scene again', async 
   await win.getByTestId('inspector-drawer').getByRole('button', { name: 'Close' }).click()
   await win.getByTestId('open-inspector').click()
   await expect(win.getByTestId('problem-item')).toHaveCount(7)
+  await app.close()
+})
+
+test('the problem box keeps what is written on every page and saves it once, and stays in a smaller window', async () => {
+  const root = withProblems()
+  const { app, win } = await launch({ project: root })
+  const size = (width: number, height: number): Promise<void> => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s[0]!, s[1]!), [width, height])
+  await size(1400, 880)
+  await win.getByTestId('physics-door').last().click()
+  await win.getByTestId('problem-reason').fill('A long story reason')
+  for (let i = 0; i < 3; i++) await win.getByTestId('problem-next').click()
+  await expect(win.getByTestId('problem-reason')).toHaveValue('A long story reason')
+  await size(1000, 600)
+  await expect.poll(async () => { const b = (await win.getByTestId('problem-box').boundingBox())!; return b.y + b.height }).toBeLessThanOrEqual(600)
+  await win.getByTestId('problem-keep').dblclick()
+  await expect(win.getByTestId('problem-box')).toBeHidden()
+  await win.waitForTimeout(500)
+  expect((JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { waivers: unknown[] }).waivers).toHaveLength(1)
+  await app.close()
+})
+
+test('a box taller than the window scrolls to its buttons', async () => {
+  const scene = { ...prototypeScene(), waivers: [{ id: 'w', rule: 'untouched', entityId: 'door', startFrame: 54, endFrame: 60, reason: 'the wind blows hard '.repeat(60) }] satisfies Waiver[] }
+  const { app, win } = await launch({ project: seededProject('reading', scene) })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 600))
+  await win.getByTestId('physics-door').first().click()
+  await win.getByTestId('problem-remove-reason').scrollIntoViewIfNeeded()
+  const button = (await win.getByTestId('problem-remove-reason').boundingBox())!
+  expect(button.y + button.height).toBeLessThanOrEqual(600)
   await app.close()
 })

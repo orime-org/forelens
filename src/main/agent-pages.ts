@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ipcMain, protocol } from 'electron'
+import { ipcMain, protocol, webFrameMain, type WebContents } from 'electron'
 import { z } from 'zod'
 import { PAGE_SCHEME, withBridge } from '../shared/page-bridge.js'
 
@@ -19,9 +19,29 @@ export function serveAgentPages(): void {
     new URL(request.url).hostname === shown.host ? new Response(withBridge(shown.html), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(null, { status: 404 }),
   )
   // The address changes with the content, so a page made again is loaded again.
-  ipcMain.handle('page:show', (_event, key: unknown, html: unknown): string => {
+  ipcMain.handle('page:show', (event, key: unknown, html: unknown): string => {
     shown = { host: hash(z.string().parse(key)), html: z.string().parse(html) }
+    // A page shown again would load in the process it ran in before, which may be stuck in a loop of the old version.
+    const stuck = processes.get(shown.host)
+    if (stuck !== undefined && stuck !== event.sender.getOSProcessId()) {
+      processes.delete(shown.host)
+      try {
+        process.kill(stuck, 'SIGKILL')
+      } catch {
+        // It had already ended.
+      }
+    }
     return `${PAGE_SCHEME}://${shown.host}/?${hash(shown.html)}`
+  })
+}
+
+// The system process each page ran in, by its host.
+const processes = new Map<string, number>()
+
+export function trackPages(contents: WebContents): void {
+  contents.on('did-frame-navigate', (_event, url, _code, _status, isMainFrame, processId, routingId) => {
+    const pid = webFrameMain.fromId(processId, routingId)?.osProcessId
+    if (!isMainFrame && url.startsWith(`${PAGE_SCHEME}:`) && pid !== undefined) processes.set(new URL(url).hostname, pid)
   })
 }
 

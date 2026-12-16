@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { expect, test, type Frame, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 import { launch } from './launch.js'
 
 // Shows `html` where the agent's page is, through the same door the window shows every page by.
@@ -216,5 +216,149 @@ test("a picture dragged about inside a page is the page's own", async () => {
   expect(stopped).toBe(false)
   await win.waitForTimeout(300)
   await expect(win.getByTestId('page-drop')).toHaveCount(0)
+  await app.close()
+})
+
+// What the page frame shows, read by the app itself: a page in a loop does not answer the test's own probes.
+const shownText = (app: ElectronApplication): Promise<string> =>
+  app.evaluate(async ({ BrowserWindow }) => {
+    const frame = BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => f.url.startsWith('forelens-page:'))
+    return frame ? String(await Promise.race([frame.executeJavaScript('document.body.innerText'), new Promise((done) => setTimeout(() => done('(no answer)'), 500))])) : '(no frame)'
+  })
+
+test('a page made again after it froze shows the new version, also after closing it', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('notice-look').click()
+  await expect.poll(() => shownText(app)).toContain('pick one')
+  // Run by the window itself: ending the old page's process makes Playwright give the window up for crashed.
+  const inWindow = (script: string): Promise<unknown> => app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(code), script)
+  const show = (html: string): Promise<unknown> =>
+    inWindow(`(async () => { const f = document.querySelector('[data-testid=page-frame]'); f.src = await window.forelens.showPage('looks', ${JSON.stringify(html)}) })()`)
+  const looping = '<!doctype html><h1>stuck</h1><script>setTimeout(() => { for (;;); }, 300)</script>'
+  await show(looping)
+  await new Promise((done) => setTimeout(done, 800))
+  expect(await shownText(app)).toBe('(no answer)')
+  await show('<!doctype html><h1>fixed</h1>')
+  await expect.poll(() => shownText(app), { timeout: 5000 }).toBe('fixed')
+  await show(looping)
+  await new Promise((done) => setTimeout(done, 800))
+  await inWindow(`document.querySelector('[data-testid=page-close]').click()`)
+  for (const id of ['rail-art', 'tab-output', 'page-button-looks']) {
+    await inWindow(`document.querySelector('[data-testid=${id}]').click()`)
+    await new Promise((done) => setTimeout(done, 300))
+  }
+  await show('<!doctype html><h1>fixed again</h1>')
+  await expect.poll(() => shownText(app), { timeout: 5000 }).toBe('fixed again')
+  await Promise.race([app.close(), new Promise((done) => setTimeout(done, 5000))])
+})
+
+test('a pin stays on what it marks however the page scrolls or is drawn again', async () => {
+  const { app, win } = await launch()
+  const layouts = {
+    'a panel with a margin round it': '<main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="red dress" style="height:60px">red</p><div style="height:3000px"></div></main>',
+    'a header above a panel': '<header style="height:60px">head</header><main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="red dress" style="height:60px">red</p><div style="height:3000px"></div></main>',
+  }
+  for (const [name, body] of Object.entries(layouts)) {
+    const page = await showPage(win, `<!doctype html><body>${body}</body>`, name)
+    // Boxes of things in the page are in window pixels, as the frame's own is.
+    const frame = (await win.getByTestId('page-frame').boundingBox())!
+    const target = { x: (await page.locator('#t').boundingBox())!.x - frame.x, y: (await page.locator('#t').boundingBox())!.y - frame.y }
+    await win.getByTestId('page-annotate').click()
+    await win.getByTestId('page-veil').click({ position: { x: target.x + 20, y: target.y + 20 } })
+    await win.getByTestId('annotation-text').fill(name)
+    await win.getByTestId('annotation-send').click()
+    const pin = win.locator('.page-body .pin').last()
+    const onTarget = async (): Promise<number> => {
+      const [p, t] = [(await pin.boundingBox())!, (await page.locator('#t').boundingBox())!]
+      return Math.round(p.y + p.height / 2 - (t.y + 20))
+    }
+    await expect.poll(onTarget, { message: name }).toBeLessThan(3)
+    // The wheel while annotating reaches the part of the page under the pointer.
+    await win.getByTestId('page-annotate').click()
+    await win.mouse.move(frame.x + target.x + 20, frame.y + target.y + 20)
+    await win.mouse.wheel(0, 120)
+    await expect.poll(() => page.evaluate(() => document.getElementById('s')!.scrollTop), { message: name }).toBe(120)
+    await win.getByTestId('page-annotate').click()
+    await expect.poll(async () => Math.abs(await onTarget()), { message: name }).toBeLessThan(3)
+    // Drawn again from the top: the pin goes back with it.
+    await page.evaluate(() => {
+      const s = document.getElementById('s')!
+      s.outerHTML = s.outerHTML
+    })
+    await expect.poll(async () => Math.abs(await onTarget()), { message: name }).toBeLessThan(3)
+  }
+  // A small list and a text field scrolled by the user leave other pins where they are.
+  const page = await showPage(win, '<!doctype html><h1>title</h1><div id="l" style="width:200px;height:100px;overflow:auto"><div style="height:900px">x</div></div><textarea id="a" rows="2"></textarea>', 'small')
+  const before = await pinY(win)
+  await page.evaluate(() => void (document.getElementById('l')!.scrollTop = 200))
+  await page.locator('#a').fill('1\n2\n3\n4\n5\n6\n7\n8\n9\n10')
+  await win.waitForTimeout(300)
+  expect(await pinY(win)).toBe(before)
+  await app.close()
+})
+
+test('what a note on a page quotes: a word in a drawing, nothing for empty space in a wrapper', async () => {
+  const { app, win } = await launch()
+  await showPage(win, '<!doctype html><svg width="600" height="200"><text x="20" y="60" font-size="40">Lin by the window</text></svg>', 'svg')
+  expect(await noteAt(win, 60, 50)).toBe('Lin by the window')
+  await win.keyboard.press('Escape')
+  await showPage(win, '<!doctype html><body><div id="app" style="min-height:100vh"><h1>Costumes for Lin</h1><p>red dress</p></div></body>', 'wrapper')
+  const frame = (await win.getByTestId('page-frame').boundingBox())!
+  expect(await noteAt(win, frame.width / 2, frame.height - 60)).toBe('')
+  await app.close()
+})
+
+test('going back from one page to the one before does not leave an empty frame', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('notice-look').click()
+  await expect.poll(() => shownText(app)).toContain('pick one')
+  await win.getByTestId('rail-art').click()
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('page-button-bio').click()
+  await expect(win.getByTestId('page-view')).toContainText('character notes')
+  await expect.poll(() => shownText(app)).toContain('character notes')
+  // The mouse's back button, then a page that goes back by itself.
+  const box = (await win.getByTestId('page-frame').boundingBox())!
+  const cdp = await win.context().newCDPSession(win)
+  for (const type of ['mousePressed', 'mouseReleased'] as const) await cdp.send('Input.dispatchMouseEvent', { type, x: box.x + 50, y: box.y + 50, button: 'back', clickCount: 1 })
+  await win.waitForTimeout(800)
+  expect(await shownText(app)).toContain('character notes')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => f.url.startsWith('forelens-page:'))!.executeJavaScript('history.back()'))
+  await win.waitForTimeout(800)
+  expect(await shownText(app)).toContain('character notes')
+  await app.close()
+})
+
+test('files over a page are taken, after a card was dragged on it, and over a frame inside it', async () => {
+  const inner = createServer((_request, response) => response.setHeader('content-type', 'text/html').end('<p>map</p>'))
+  await new Promise<void>((done) => inner.listen(0, '127.0.0.1', done))
+  const { app, win } = await launch()
+  const data = { items: [], files: [join(process.cwd(), 'src/renderer/src/sample/media/ref-lin.png')], dragOperationsMask: 1 }
+  const page = await showPage(win, '<!doctype html><div id="b"><p id="c" draggable="true">card</p></div>', 'board')
+  // A card dragged and the board drawn again on its drop: the card's dragend never comes.
+  await page.evaluate(() => {
+    document.getElementById('c')!.dispatchEvent(new DragEvent('dragstart', { bubbles: true }))
+    document.getElementById('b')!.innerHTML = '<p>redrawn</p>'
+  })
+  const frame = (await win.getByTestId('page-frame').boundingBox())!
+  await win.mouse.move(frame.x + 100, frame.y + 100)
+  await win.mouse.move(frame.x + 140, frame.y + 140)
+  const inPage = await win.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver'] as const) await inPage.send('Input.dispatchDragEvent', { type, x: 50, y: 50, data })
+  await expect(win.getByTestId('page-drop')).toBeVisible()
+  await win.getByTestId('page-close').click()
+  await showPage(win, `<!doctype html><body style="margin:0"><iframe style="border:0;width:100vw;height:100vh" src="http://127.0.0.1:${(inner.address() as AddressInfo).port}/"></iframe></body>`, 'map')
+  // Files come into the window over its bar first, and on over the page.
+  const bar = (await win.locator('.page-bar').boundingBox())!
+  const cdp = await win.context().newCDPSession(win)
+  const at = (type: 'dragEnter' | 'dragOver' | 'drop', x: number, y: number): Promise<unknown> => cdp.send('Input.dispatchDragEvent', { type, x, y, data })
+  await at('dragEnter', bar.x + 50, bar.y + 10)
+  await at('dragOver', bar.x + 50, bar.y + 10)
+  await expect(win.getByTestId('page-drop')).toBeVisible()
+  const box = (await win.getByTestId('page-frame').boundingBox())!
+  await at('dragOver', box.x + box.width / 2, box.y + box.height / 2)
+  await at('drop', box.x + box.width / 2, box.y + box.height / 2)
+  await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
+  inner.close()
   await app.close()
 })

@@ -8,7 +8,7 @@ export interface TimelineBlock {
   limb?: Limb
   // Set on a change of state: who makes it and with which hands; the label is the state it ends in.
   change?: { actor?: string | undefined; hands?: Hand[] | undefined }
-  // Set where a prop without states moves; it has no label of its own.
+  // Set where a prop moves; it has no label of its own.
   move?: boolean
   startFrame: number
   endFrame: number

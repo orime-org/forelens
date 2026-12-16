@@ -450,7 +450,7 @@
   "physics.fix.outOfReach": "讓{other}先走到它旁邊，或者先拿起它",
   "physics.fix.overlapsThing": "繞開{other}，或者把其中一個挪開；要坐在或躺在它上面，在動作裡寫明（on）",
   "physics.fix.overlapsRoom": "留在房間裡，或者從門洞走",
-  "physics.fix.floats": "放到支撐面上；掛在牆上或吊著的，把預製件標成固定在建築上（fixed）；要它掉下去或跳起來，高度每 0.2 秒放一個關鍵影格",
+  "physics.fix.floats": "放到支撐面上，或者讓人拿著（attach）；掛在牆上或吊著的，把預製件標成固定在建築上（fixed）；要它掉下去或跳起來，高度每 0.2 秒放一個關鍵影格",
   "physics.fix.sinks": "把位置移到地面上；重力向上時移到天花板上",
   "physics.frames": "第 {from}–{to} 影格",
   "physics.label.where": "哪一段",

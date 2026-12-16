@@ -97,7 +97,16 @@ export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
-  z.object({ kind: z.literal('page'), pageId: Id, x: z.number(), y: z.number(), elementText: z.string() }),
+  z.object({
+    kind: z.literal('page'),
+    pageId: Id,
+    x: z.number(),
+    y: z.number(),
+    elementText: z.string(),
+    // The element the note is on, as the child indices from the page's body down, and the place in it as shares of its
+    // width and height: the pin goes where the element goes.
+    anchor: z.object({ path: z.array(z.number().int().nonnegative()), x: z.number(), y: z.number() }).optional(),
+  }),
 ])
 export type AnnotationOn = z.infer<typeof AnnotationOnSchema>
 

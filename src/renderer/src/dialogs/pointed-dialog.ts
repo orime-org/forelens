@@ -18,6 +18,7 @@ export function usePointedDialog(screen: { x: number; y: number }): { box: RefOb
     place()
     const sized = new ResizeObserver(place)
     sized.observe(box.current!)
+    sized.observe(document.documentElement)
     return () => sized.disconnect()
   }, [screen])
   return { box, style: { left: pos.x, top: pos.y } }

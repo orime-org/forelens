@@ -1443,7 +1443,8 @@ button.annotating-on {
   inset: auto;
   margin: 0;
   max-width: none;
-  max-height: none;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   color: inherit;
   width: var(--spacing-annotation-box-width);
   display: flex;
