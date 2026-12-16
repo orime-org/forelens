@@ -43,6 +43,11 @@ describe('what is worked out keeps to the rules it is checked by', () => {
     expect(run({ bird: { shape: bird, at: [0, 3, -40], kind: 'prop' } }, [{ op: 'go', id: 'g', entityId: 'bird', path: [[0, 3, -40], [0, 3, 40]], startFrame: 0 }]).details).toEqual([])
   })
 
+  it('reports a walk squeezed into too short a time for its clip', () => {
+    const walker = { ann: { shape: { ...PERSON, clipSpeeds: { walk: [0.5, 2.1] as [number, number] } }, at: [0, 0, 0] as Vec3 } }
+    expect(run(walker, [walk([[0, 0, 0], [0, 0, 3]], { frames: 24 })]).details).toContain('ann clipPace')
+  })
+
   it('walks a path with a point written twice as if it were written once', () => {
     const once = run(ann, [walk([[0, 0, 0], [0, 0, 1], [1, 0, 1]])])
     const twice = run(ann, [walk([[0, 0, 0], [0, 0, 1], [0, 0, 1], [1, 0, 1]])])

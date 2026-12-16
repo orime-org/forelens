@@ -383,12 +383,14 @@ function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | u
     }
     const ops: Operation[] = [{ op: 'move', entityId: o.entityId, keys }]
     // A side step plays no clip. A walk plays, frame by frame, the clip whose speeds hold how fast it goes: a walk
-    // while speeding up and slowing down, a run in between, and the slowest clip from a standstill.
+    // while speeding up and slowing down, a run in between.
     if (o.yawDeg !== undefined) return ops
     const clips = Object.entries(shape?.clipSpeeds ?? {}).filter(([name]) => scene.entities[o.entityId]?.clips.includes(name)).sort((a, b) => a[1][0] - b[1][0])
     const clipAt = (k: number): string | undefined => {
       const v = Math.hypot(...([0, 1, 2] as const).map((i) => keys[k + 1]!.position[i] - keys[k]!.position[i]) as [number, number, number]) * fps
-      return clips.find(([, [low, high]]) => low <= v + 1e-6 && v <= high + 1e-6)?.[0] ?? (clips[0] && v < clips[0][1][0] ? clips[0][0] : undefined)
+      // Slower than every clip is the slowest one starting off or stopping; faster than every clip is the fastest one,
+      // which the check then finds too slow a clip for the pace.
+      return clips.find(([, [low, high]]) => low <= v + 1e-6 && v <= high + 1e-6)?.[0] ?? (v < (clips[0]?.[1][0] ?? 0) ? clips[0]?.[0] : clips.at(-1)?.[0])
     }
     let from = 0
     for (let k = 1; k <= frames; k++) {

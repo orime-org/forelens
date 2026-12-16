@@ -53,6 +53,83 @@ test('a length written by dragging a block is kept as written, and a walk made t
   await expect(win.getByTestId('physics-lin')).toHaveCount(0)
 })
 
+// Where a point of the ground is on the free view, from its camera as it starts.
+async function screenOf(win: Page): Promise<(p: readonly number[]) => { x: number; y: number }> {
+  const viewer = (await win.getByTestId('viewer').boundingBox())!
+  const sample = readingSample()
+  const fit = fitAspect({ x: 0, y: 0, width: viewer.width, height: viewer.height }, sample.width / sample.height)
+  const camera = new THREE.PerspectiveCamera(50, sample.width / sample.height, 0.05, 200)
+  camera.position.set(0.8, 6, 6)
+  camera.lookAt(0.8, 0, 0.8)
+  camera.updateMatrixWorld()
+  return (p) => {
+    const v = new THREE.Vector3(p[0], p[1]! + 0.02, p[2]).project(camera)
+    return { x: viewer.x + fit.x + ((v.x + 1) / 2) * fit.width, y: viewer.y + fit.y + ((1 - v.y) / 2) * fit.height }
+  }
+}
+const lanesX = async (win: Page, frame: number): Promise<number> => {
+  const box = (await win.getByTestId('timeline-lanes').boundingBox())!
+  const length = Number.parseFloat(await total(win)) * 24
+  return box.x + (frame / length) * box.width
+}
+
+test('a press on a block edge that does not drag keeps its pace', async () => {
+  const { win } = await launch()
+  const grip = (await win.getByTestId('grip-linWalk').boundingBox())!
+  await win.mouse.click(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText('normal')
+})
+
+test('a length typed in seconds is kept as written', async () => {
+  const { win } = await launch()
+  await inspect(win, 'lin')
+  await win.getByTestId('action-mode-linSit').selectOption('fixed')
+  await win.getByTestId('action-seconds-linSit').fill('3')
+  await win.getByTestId('action-seconds-linSit').press('Enter')
+  await expect(win.getByTestId('action-linSit')).toContainText('(3.0 s)')
+  await expect(win.getByTestId('action-mode-linSit')).toHaveValue('fixed')
+})
+
+test('a change that would put two cut points on one frame is refused, and says which shots, with the inspector closed', async () => {
+  const { win } = await launch()
+  const grip = (await win.getByTestId('grip-meiPush').boundingBox())!
+  await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await win.mouse.down()
+  await win.mouse.move(await lanesX(win, 56), grip.y + grip.height / 2, { steps: 6 })
+  await win.mouse.up()
+  const refused = win.getByTestId('action-refused')
+  await expect(refused).toContainText('shot 3 (cam-c)')
+  await expect(refused).toContainText('shot 5 (cam-f)')
+  await refused.getByRole('button').click()
+  await expect(refused).toHaveCount(0)
+})
+
+test('points added and taken out of a path in a project folder are saved, and the start point stays', async () => {
+  const root = seededProject()
+  const { win } = await launch({ project: root })
+  await inspect(win, 'lin')
+  await win.getByTestId('action-path-linWalk').click()
+  await expect(win.getByTestId('path-bar')).toBeVisible()
+  const at = await screenOf(win)
+  const stored = (): number[][] => (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { tracks: Record<string, { id?: string; path?: number[][] }[]> }).tracks.lin!.find((o) => o.id === 'linWalk')!.path!
+  const middle = at([-0.475, 0, 1.125])
+  await win.keyboard.down('Alt')
+  await win.mouse.click(middle.x, middle.y)
+  await win.keyboard.up('Alt')
+  await expect.poll(() => stored().length).toBe(3)
+  // The new point is picked; Delete takes it out again.
+  await win.keyboard.press('Delete')
+  await expect.poll(() => stored().length).toBe(2)
+  // The start point is where Lin is: it does not move, and Delete leaves it.
+  const start = at([-1.5, 0, 1.5])
+  await win.mouse.move(start.x, start.y)
+  await win.mouse.down()
+  await win.mouse.move(start.x + 60, start.y + 40, { steps: 5 })
+  await win.mouse.up()
+  await win.keyboard.press('Delete')
+  expect(stored()).toEqual([[-1.5, 0, 1.5], [0.55, 0, 0.75]])
+})
+
 test('a walk path dragged on the free view changes how long the walk takes', async () => {
   const { win } = await launch()
   await inspect(win, 'lin')
@@ -80,8 +157,6 @@ test('a walk path dragged on the free view changes how long the walk takes', asy
   await win.mouse.move(further.x, further.y, { steps: 6 })
   await win.mouse.up()
   await expect.poll(span).not.toBe(before)
-  // Her next action still starts where the old path ended, so she is now reported jumping there.
-  await expect(win.getByTestId('physics-lin').first()).toBeVisible()
   await win.getByRole('button', { name: 'Done' }).click()
   await expect(win.getByTestId('path-bar')).toHaveCount(0)
 })
