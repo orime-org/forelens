@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three'
+import { Box3, type Vector3 } from 'three'
 import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemDetail } from '../shared/physics.js'
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { ceilingSolid, floorSolid, passesInto, wallSolids, type Solid } from './physics-geometry.js'
@@ -271,21 +271,27 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
     for (const r of runs(passed.map((p, f) => (p && depths[f] === null && (depths[f + 1] ?? null) === null ? 0 : null)))) report(details[1], id, { ...other, startFrame: r.start, endFrame: Math.min(r.end + 1, last) })
   }
 
+  // Where each body is between a frame and the next, and over the whole scene: most pairs never come near each other.
+  const ways = Object.fromEntries(s.ids.map((id) => [id, s.everyFrame.map((f) => s.solid(id, f).bounds.clone().union(s.solid(id, Math.min(f + 1, last)).bounds))]))
+  const whole = Object.fromEntries(s.ids.map((id) => [id, ways[id]!.reduce((all, way) => all.union(way), new Box3())]))
+
   for (const [i, a] of s.ids.entries()) {
     if (!shapes[a]!.fixed) {
       const depths = s.everyFrame.map((f) => (carried(a, f) ? null : tooDeep(Math.max(...walls.map((w) => s.depthBetween(s.solid(a, f), w))))))
       tell(['overlapsRoom', 'throughRoom'], a, depths, s.everyFrame.map((f) => !carried(a, f) && passes(a, f, walls)), {})
     }
     for (const b of s.ids.slice(i + 1)) {
-      if (shapes[a]!.fixed && shapes[b]!.fixed) continue
+      if ((shapes[a]!.fixed && shapes[b]!.fixed) || !whole[a]!.intersectsBox(whole[b]!)) continue
+      const near = s.everyFrame.map((f) => ways[a]![f]!.intersectsBox(ways[b]![f]!))
       // Two that belong together: one carries the other, one sits on the other, or one is a step for the other.
       const together = (f: number): boolean =>
         carried(a, f) || carried(b, f) || s.root(a, f) === s.root(b, f) || s.clipAt(a, f)?.on?.entityId === b || s.clipAt(b, f)?.on?.entityId === a || s.isStepFor(a, b, f) || s.isStepFor(b, a, f)
       const depths = s.everyFrame.map((f) => {
+        if (!near[f]) return null
         const deep = tooDeep(s.depthBetween(s.solid(a, f), s.solid(b, f)))
         return deep === null || together(f) ? null : deep
       })
-      const passed = s.everyFrame.map((f) => (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)) && !together(f))
+      const passed = s.everyFrame.map((f) => near[f]! && (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)) && !together(f))
       // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
       const weight = (id: string): number => (s.isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
       const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]

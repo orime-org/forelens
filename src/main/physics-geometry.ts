@@ -52,6 +52,7 @@ export const depthIn = (a: Solid, b: Solid): number => Math.max(0, -distance(a, 
 // Whether the middle of something going from one place to another in a straight line goes into `solid`: what is thin
 // or fast can be on one side of it on a frame and on the other side on the next.
 export function passesInto(from: Vector3, to: Vector3, solid: Solid): boolean {
+  if (!new Box3().setFromPoints([from, to]).intersectsBox(solid.bounds)) return false
   const way = to.clone().sub(from)
   return solid.shape.castRay(new RAPIER.Ray(from, way), solid.position, solid.quaternion, 1, true) >= 0
 }

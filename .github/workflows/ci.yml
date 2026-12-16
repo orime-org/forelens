@@ -47,9 +47,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/s4.spec.ts
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/s4.spec.ts e2e/agent-page.spec.ts
       - if: runner.os != 'Linux'
-        run: pnpm exec playwright test e2e/s4.spec.ts
+        run: pnpm exec playwright test e2e/s4.spec.ts e2e/agent-page.spec.ts
       - if: always()
         uses: actions/upload-artifact@v7
         with:

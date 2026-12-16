@@ -26,6 +26,7 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
   const ids = Object.keys(scene.entities)
   const { gravity, tolerance } = world
   const up = gravity < 0 ? -1 : 1
+  const people = ids.filter((id) => scene.entities[id]!.kind === 'character')
   const everyFrame = Array.from({ length: scene.lengthFrames }, (_, f) => f)
   const isPerson = (id: string): boolean => scene.entities[id]!.kind === 'character'
   const isPillar = (id: string): boolean => isPerson(id) && shapes[id]!.body !== 'box'
@@ -85,7 +86,7 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
       return []
     })
   const touched = (id: string, f: number): boolean =>
-    reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f)) || ids.some((person) => isPerson(person) && restingOn(person, f) === id)
+    reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f)) || people.some((person) => clipAt(person, f)?.on?.entityId === id && restingOn(person, f) === id)
 
   const ground = up * (up > 0 ? room.min[1] : room.max[1])
   // Heights are measured against gravity, from the ground people stand on.
