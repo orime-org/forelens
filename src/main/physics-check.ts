@@ -67,7 +67,7 @@ export function checkPhysics(input: PhysicsInput): PhysicsReport {
 function checkSupport({ fps, shapes, world: { gravity, tolerance } }: PhysicsInput, s: PhysicsScene, report: Report): Record<string, boolean[]> {
   const airborne: Record<string, boolean[]> = {}
   for (const id of s.ids) {
-    const free = s.everyFrame.map((f) => gravity !== 0 && !shapes[id]!.fixed && !s.heldBy(id, f))
+    const free = s.everyFrame.map((f) => gravity !== 0 && !shapes[id]!.fixed && !s.flies(id) && !s.heldBy(id, f))
     const gaps = s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) > tolerance ? s.gapBelow(id, f) : 0))
     airborne[id] = gaps.map((g) => g > tolerance)
     for (const r of runs(s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) < -tolerance ? -s.heightOf(id, f) : null)))) report('sinks', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
@@ -97,7 +97,7 @@ const START_SECONDS = 0.5
 const STOP_SECONDS = 1.1
 
 function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
-  for (const id of s.ids.filter(s.isPerson)) {
+  for (const id of s.ids.filter(s.movesItself)) {
     const { maxSpeed, maxAcceleration } = s.limitsOf(id)
     // In the air only the way along the ground is theirs; up and down is for `support`.
     const flat = (v: Vector3, inAir: boolean): Vector3 => (inAir ? v.setY(0) : v)
@@ -106,10 +106,10 @@ function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airb
     for (const o of scene.tracks[id] ?? []) {
       const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
       if (o.op !== 'play_clip' || !pace) continue
-      // Starting off and coming to a stop are slower than any walk: the slowest pace is not asked of the first
-      // START_SECONDS and the last STOP_SECONDS of the clip (design 5.4).
-      const paced = (f: number): boolean => f >= o.startFrame + Math.round(START_SECONDS * fps) && f < o.startFrame + o.frames - Math.round(STOP_SECONDS * fps)
-      const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && ((v < pace[0] - 1e-6 && paced(f)) || v > pace[1] + 1e-6) ? v : null))
+      // Starting off and coming to a stop are slower than any walk: over the first START_SECONDS and the last
+      // STOP_SECONDS of the clip the slowest pace asked rises from nothing and falls back to it (design 5.4).
+      const slowest = (f: number): number => pace[0] * Math.min(1, (f - o.startFrame) / (START_SECONDS * fps), (o.startFrame + o.frames - 1 - f) / (STOP_SECONDS * fps))
+      const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < slowest(f) - 1e-6 || v > pace[1] + 1e-6) ? v : null))
       for (const r of runs(offPace)) report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
     }
     // Only whole half seconds are compared, so someone under way when the scene begins or ends is not starting or
@@ -160,7 +160,7 @@ type Excess = { measured: number; limit: number } | null
 
 // Things that gain speed or start to turn with nobody touching them.
 function checkUntouched(input: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
-  for (const id of s.ids.filter((i) => !s.isPerson(i))) {
+  for (const id of s.ids.filter((i) => !s.movesItself(i))) {
     const { speeding, spinning } = gains(input, s, id, airborne[id]!)
     for (const r of runs(spinning.map((v) => v?.measured ?? null))) report('spinsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: spinning[r.start]!.limit })
     for (const r of runs(speeding.map((v, f) => (spinning[f] ? null : (v?.measured ?? null))))) report('speedsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: speeding[r.start]!.limit })

@@ -63,7 +63,9 @@ describe('durations worked out from speeds', () => {
 
   it('moves a dog and a bird at their own speeds, and takes a written speed as it is', () => {
     const dog: Operation = { op: 'go', id: 'dog', entityId: 'dog', path: [[0, 0, 3], [4, 0, 3]], pace: 'trot', startFrame: 0 }
-    expect(span(scene([dog]), 'dog').endFrame).toBe(Math.ceil((4 / 2.0 + 0.8) * FPS))
+    // A dog speeds up and slows down at the rate that takes it to its walk (1.3 m/s) in 0.5 s and back in 1.1 s.
+    const [up, down] = [1.3 / 0.5, 1.3 / 1.1]
+    expect(span(scene([dog]), 'dog').endFrame).toBe(Math.ceil((4 / 2.0 + 2.0 / (2 * up) + 2.0 / (2 * down)) * FPS))
     const bird: Operation = { op: 'go', id: 'bird', entityId: 'bird', path: [[0, 3, 0], [0, 3, 13.5]], speed: 13.5, startFrame: 0 }
     expect(span(scene([bird]), 'bird').endFrame).toBeLessThan(3 * FPS)
   })

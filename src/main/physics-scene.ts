@@ -4,6 +4,7 @@ import type { Operation, Vec3 } from '../shared/operations.js'
 import { poses, sizeAt, type Pose } from '../shared/pose.js'
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { depthIn, distance, dropTo, middleOf, solidOf, type Solid } from './physics-geometry.js'
+import { MOVER_LIMITS } from '../shared/timing.js'
 
 // How high a step people take without climbing: stairs are up to 0.2 m, and character controllers allow more (PhysX
 // 0.5 m, Jolt 0.4 m by default).
@@ -29,10 +30,15 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
   const people = ids.filter((id) => scene.entities[id]!.kind === 'character')
   const everyFrame = Array.from({ length: scene.lengthFrames }, (_, f) => f)
   const isPerson = (id: string): boolean => scene.entities[id]!.kind === 'character'
+  // People, animals, vehicles and birds move by themselves; other things only when something moves them.
+  const movesItself = (id: string): boolean => isPerson(id) || ['quadruped', 'bird', 'vehicle'].includes(shapes[id]!.mover ?? '')
+  // A bird holds itself up.
+  const flies = (id: string): boolean => shapes[id]!.mover === 'bird'
   const isPillar = (id: string): boolean => isPerson(id) && shapes[id]!.body !== 'box'
   const limitsOf = (id: string): Record<'maxSpeed' | 'maxAcceleration' | 'reach', number> => {
     const own = shapes[id]!.limits
-    return { maxSpeed: own?.maxSpeed ?? world.maxSpeed, maxAcceleration: own?.maxAcceleration ?? world.maxAcceleration, reach: own?.reach ?? world.reach }
+    const mover = shapes[id]!.mover ? MOVER_LIMITS[shapes[id]!.mover!] : undefined
+    return { maxSpeed: own?.maxSpeed ?? mover?.maxSpeed ?? world.maxSpeed, maxAcceleration: own?.maxAcceleration ?? mover?.maxAcceleration ?? world.maxAcceleration, reach: own?.reach ?? world.reach }
   }
 
   // Most things stand still most of the time: a solid that has not moved is the same object as the frame before, and
@@ -155,5 +161,5 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
     return dropTo(along, [across, STRIDE], STEP_UP, higher) <= tolerance && Math.min(height, dropTo(along, [across, STRIDE], 0, lower)) <= STEP_UP ? 0 : gap
   }
 
-  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, touched, heightOf, isStepFor, gapBelow, depthBetween }
+  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, movesItself, flies, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, touched, heightOf, isStepFor, gapBelow, depthBetween }
 }

@@ -82,7 +82,7 @@ describe('a scene that keeps to the rules', () => {
 describe('the reading scene as it was first built', () => {
   it('reports the door that opens by itself, the letter that opens at once and the walk into the chair', () => {
     const found = checkPhysics(prototypeScene()).problems.map((p) => `${p.entityId} ${p.detail} ${p.startFrame}-${p.endFrame}`)
-    expect(found).toEqual(expect.arrayContaining(['door spinsUp 54-60', 'letter nobody 120-120', 'letter tooQuick 120-120', expect.stringMatching(/^lin overlapsThing/), 'tao clipPace 12-214']))
+    expect(found).toEqual(expect.arrayContaining(['door spinsUp 54-60', 'letter nobody 120-120', 'letter tooQuick 120-120', expect.stringMatching(/^lin overlapsThing/), 'tao clipPace 7-225']))
   })
 })
 
@@ -103,13 +103,16 @@ describe('how fast people move', () => {
   it('reports a walk clip whose pace does not fit the distance, both ways', () => {
     const walk = (to: number) => check({ ann: person([0, 0, 0]) }, [move('ann', [0, [0, 0, 0]], [48, [to, 0, 0]]), { op: 'play_clip', entityId: 'ann', clip: 'walk', startFrame: 0, frames: 48, loop: true }])
     expect(details(walk(2))).toEqual([])
-    // The slowest pace is not asked of the first half second and the last 1.1 s, while a walker starts off and stops.
-    expect(walk(0.6).problems).toEqual([expect.objectContaining({ detail: 'clipPace', clip: 'walk', limitMin: 0.5, limit: 2.1, startFrame: 12, endFrame: 22 })])
+    // Over the first half second and the last 1.1 s the slowest pace asked rises from nothing and falls back to it.
+    expect(walk(0.6).problems).toEqual([expect.objectContaining({ detail: 'clipPace', clip: 'walk', limitMin: 0.5, limit: 2.1, startFrame: 8, endFrame: 32 })])
     expect(details(walk(4.4))).toEqual(['ann clipPace'])
   })
 
   it('lets a walk start off from standing and slow down to a stop', () => {
-    const steps = [move('ann', [0, [0, 0, 0]], [12, [0.17, 0, 0]], [36, [1.52, 0, 0]], [62, [1.9, 0, 0]]), { op: 'play_clip' as const, entityId: 'ann', clip: 'walk', startFrame: 0, frames: 62, loop: true }]
+    // Up to 1.35 m/s in 0.5 s, on at that pace for 1 s, then down to a stop in 1.1 s.
+    const [up, down, v] = [1.35 / 0.5, 1.35 / 1.1, 1.35]
+    const x = (t: number): number => (t < 0.5 ? (up * t * t) / 2 : t < 1.5 ? (up * 0.25) / 2 + v * (t - 0.5) : (up * 0.25) / 2 + v + v * (t - 1.5) - (down * (t - 1.5) ** 2) / 2)
+    const steps = [keyed('ann', 0, 62, (t) => [Math.round(x(t) * 1000) / 1000, 0, 0]), { op: 'play_clip' as const, entityId: 'ann', clip: 'walk', startFrame: 0, frames: 62, loop: true }]
     expect(details(check({ ann: person([0, 0, 0]) }, steps))).toEqual([])
   })
 
