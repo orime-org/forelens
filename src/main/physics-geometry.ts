@@ -47,25 +47,29 @@ export function distance(a: Solid, b: Solid, within = 100): number {
 }
 
 // How deep two solids are in each other, 0 when they are not.
-export const depthIn = (a: Solid, b: Solid): number => (a.bounds.intersectsBox(b.bounds) ? Math.max(0, -distance(a, b, 0)) : 0)
+export const depthIn = (a: Solid, b: Solid): number => Math.max(0, -distance(a, b, 0))
 
-// How far something standing on `pose` is above the nearest of `others`, along its up. The probe is its footprint,
-// `inset` smaller all round so that touching a wall beside it does not count, and starts `inset` higher so that
-// resting a little deep does.
-export function dropTo(pose: Pose, [w, , d]: Vec3, pillar: boolean, inset: number, others: Solid[]): number {
-  const half = (side: number): number => Math.max(0.005, side / 2 - inset)
-  const side = Math.min(w, d)
-  const probe = new RAPIER.Cuboid(half(pillar ? side : w), 0.0005, half(pillar ? side : d))
+// Whether the middle of something going from one place to another in a straight line goes into `solid`: what is thin
+// or fast can be on one side of it on a frame and on the other side on the next.
+export function passesInto(from: Vector3, to: Vector3, solid: Solid): boolean {
+  const way = to.clone().sub(from)
+  return solid.shape.castRay(new RAPIER.Ray(from, way), solid.position, solid.quaternion, 1, true) >= 0
+}
+
+// How far below `pose` the nearest of `others` is, along its up; negative when it is above. The probe is a flat
+// footprint, half the given sides, that starts `lift` higher, so a surface up to that much above counts too.
+export function dropTo(pose: Pose, [halfWidth, halfDepth]: [number, number], lift: number, others: Solid[]): number {
+  const probe = new RAPIER.Cuboid(halfWidth, 0.0005, halfDepth)
   const up = upOf(pose)
-  const from = up.clone().multiplyScalar(inset).add(pose.position)
+  const from = up.clone().multiplyScalar(lift).add(pose.position)
   const down = up.clone().negate()
   const still = new Vector3()
-  const reach = Math.hypot(w, d) / 2
+  const reach = Math.hypot(halfWidth, halfDepth)
   let nearest = Infinity
   for (const o of others) {
     if (from.x + reach < o.bounds.min.x || from.x - reach > o.bounds.max.x || from.z + reach < o.bounds.min.z || from.z - reach > o.bounds.max.z) continue
     const hit = probe.castShape(from, pose.quaternion, down, o.shape, o.position, o.quaternion, still, 0, 100, true)
-    if (hit) nearest = Math.min(nearest, hit.time_of_impact - inset)
+    if (hit) nearest = Math.min(nearest, hit.time_of_impact - lift)
   }
   return nearest
 }
@@ -83,5 +87,5 @@ export function wallSolids(room: RoomBounds): Solid[] {
 }
 
 // The solid ground under the room's floor and over its ceiling, which run on past the walls.
-export const floorSolid = ({ min }: RoomBounds): Solid => box([-WIDE, min[1] - 1, -WIDE], [WIDE, min[1], WIDE])
-export const ceilingSolid = ({ max }: RoomBounds): Solid => box([-WIDE, max[1], -WIDE], [WIDE, max[1] + 1, WIDE])
+export const floorSolid = ({ min }: RoomBounds): Solid => box([-WIDE, min[1] - WIDE, -WIDE], [WIDE, min[1], WIDE])
+export const ceilingSolid = ({ max }: RoomBounds): Solid => box([-WIDE, max[1], -WIDE], [WIDE, max[1] + WIDE, WIDE])

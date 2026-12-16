@@ -1,12 +1,8 @@
-import { Vector3 } from 'three'
-import { evaluateFrame, type EntityFrame } from '../shared/evaluate.js'
-import type { Operation, Vec3 } from '../shared/operations.js'
+import type { Vector3 } from 'three'
 import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemDetail } from '../shared/physics.js'
-import { poses, sizeAt, type Pose } from '../shared/pose.js'
 import type { PhysicsInput } from '../shared/scene-file.js'
-import { ceilingSolid, depthIn, distance, dropTo, floorSolid, middleOf, solidOf, wallSolids, type Solid } from './physics-geometry.js'
-
-export type { PhysicsInput }
+import { ceilingSolid, floorSolid, passesInto, wallSolids, type Solid } from './physics-geometry.js'
+import { physicsScene, type PhysicsScene } from './physics-scene.js'
 
 // Time a walker takes to reach their pace (Helbing's social force model, tau = 0.5 s): speeds are compared between
 // half seconds, because straight lines between keys change speed within one frame.
@@ -14,15 +10,12 @@ const PACE_SECONDS = 0.5
 // What counts as not faster: 0.1 m/s from rest, 1 degree a second.
 const ENERGY_SLACK = 0.005
 const SPIN_SLACK = 1
+// Keys are written to the centimetre and the whole degree, so two pieces of an even movement differ by this much over
+// their length.
+const KEY_SLIP = 0.03
+const KEY_TURN_SLIP = 2
 // The longest straight piece of a fall whose energy is evened out; longer ones float, which `support` reports.
 const FALL_KEY_SECONDS = 0.25
-
-interface Moment {
-  frames: Record<string, EntityFrame>
-  poses: Record<string, Pose>
-  sizes: Record<string, Vec3>
-  solids: Record<string, Solid>
-}
 
 interface Span {
   start: number
@@ -43,230 +36,21 @@ function runs(values: (number | null)[]): Span[] {
 }
 
 type Found = Omit<PhysicsProblem, 'rule' | 'detail' | 'entityId' | 'waiver'>
+type Report = (detail: ProblemDetail, entityId: string, found: Found) => void
 
 // Compares the keyframed motion with the project's world (design 6.3). Nothing is simulated or changed.
-export function checkPhysics({ fps, scene, shapes, room, world, waivers }: PhysicsInput): PhysicsReport {
-  const ids = Object.keys(scene.entities)
-  const isPerson = (id: string): boolean => scene.entities[id]!.kind === 'character'
-  const people = ids.filter(isPerson)
-  const props = ids.filter((id) => !isPerson(id))
-  const pillar = (id: string): boolean => isPerson(id) && shapes[id]!.body !== 'box'
-  const limitsOf = (id: string): Record<'maxSpeed' | 'maxAcceleration' | 'reach', number> => {
-    const own = shapes[id]!.limits
-    return { maxSpeed: own?.maxSpeed ?? world.maxSpeed, maxAcceleration: own?.maxAcceleration ?? world.maxAcceleration, reach: own?.reach ?? world.reach }
-  }
-  const { gravity, tolerance } = world
-  const up = gravity < 0 ? -1 : 1
-  const pull = Math.abs(gravity)
-  const length = scene.lengthFrames
-  const everyFrame = Array.from({ length }, (_, f) => f)
-  const everyStep = everyFrame.slice(1).map((f) => f - 1)
-  const tracks = Object.values(scene.tracks).flat()
-
-  // Most things stand still most of the time: a solid that has not moved is the same object as the frame before, and
-  // what was measured between two of them is not measured again.
-  const measured = new Map<Solid, Map<Solid, number>>()
-  const depthBetween = (a: Solid, b: Solid): number => {
-    const known = measured.get(a) ?? new Map<Solid, number>()
-    measured.set(a, known)
-    const depth = known.get(b) ?? depthIn(a, b)
-    known.set(b, depth)
-    return depth
-  }
-  const moments: Moment[] = []
-  for (const f of everyFrame) {
-    const frames = evaluateFrame(scene, f)
-    const placed = poses(frames, shapes, gravity)
-    const sizes = Object.fromEntries(ids.map((id) => [id, sizeAt(shapes[id]!, frames[id]!)]))
-    const before = moments.at(-1)
-    const still = (id: string): boolean => !!before && before.poses[id]!.position.equals(placed[id]!.position) && before.poses[id]!.quaternion.equals(placed[id]!.quaternion) && before.sizes[id]!.every((n, i) => n === sizes[id]![i])
-    moments.push({ frames, poses: placed, sizes, solids: Object.fromEntries(ids.map((id) => [id, still(id) ? before!.solids[id]! : solidOf(placed[id]!, sizes[id]!, pillar(id))])) })
-  }
-  const at = (id: string, f: number): Vector3 => moments[f]!.poses[id]!.position
-  const heldBy = (id: string, f: number): EntityFrame['attachedTo'] => moments[f]!.frames[id]!.attachedTo
-  // What carries everything above it: the end of a chain of attachments.
-  const root = (id: string, f: number): string => {
-    const holder = heldBy(id, f)
-    return holder ? root(holder.entityId, f) : id
-  }
-  const gapTo = (person: string, id: string, f: number): number => distance(middleOf(moments[f]!.poses[person]!, moments[f]!.sizes[person]![1]), moments[f]!.solids[id]!)
-  const withinReach = (person: string, id: string, f: number): boolean => gapTo(person, id, f) <= limitsOf(person).reach
-  // The clip last started is the one whose pose a person keeps; `on` is the thing they do it on.
-  const clipAt = (id: string, f: number): Extract<Operation, { op: 'play_clip' }> | undefined =>
-    (scene.tracks[id] ?? []).filter((o) => o.op === 'play_clip').findLast((o) => o.startFrame <= f)
-
+export function checkPhysics(input: PhysicsInput): PhysicsReport {
   const problems: PhysicsProblem[] = []
-  const report = (detail: ProblemDetail, entityId: string, found: Found): void => void problems.push({ rule: PROBLEM_DETAILS[detail], detail, entityId, ...found })
+  const report: Report = (detail, entityId, found) => void problems.push({ rule: PROBLEM_DETAILS[detail], detail, entityId, ...found })
+  const s = physicsScene(input)
+  const airborne = checkSupport(input, s, report)
+  checkPeople(input, s, airborne, report)
+  checkLeaps(input, s, report)
+  checkUntouched(input, s, airborne, report)
+  checkChangesOfState(input, s, report)
+  checkOverlaps(input, s, report)
 
-  // --- support: what is off the ground has to be falling ---
-  const ground = up * (up > 0 ? room.min[1] : room.max[1])
-  const airborne: Record<string, boolean[]> = {}
-  for (const id of ids) {
-    airborne[id] = everyFrame.map(() => false)
-    // How far it is above whatever is under it.
-    const gaps = everyFrame.map(() => 0)
-    if (pull === 0 || shapes[id]!.fixed) continue
-    const sunk: (number | null)[] = []
-    let around: Solid[] = []
-    for (const f of everyFrame) {
-      const { poses: placed, sizes, solids } = moments[f]!
-      const height = at(id, f).y * up - ground
-      sunk.push(!heldBy(id, f) && height < -tolerance ? -height : null)
-      const standingBefore = around
-      around = []
-      if (heldBy(id, f) || height <= tolerance) continue
-      const on = clipAt(id, f)?.on
-      if (on) {
-        const point = placed[on.entityId]!
-        const rest = new Vector3(...shapes[on.entityId]!.attachPoints[on.point]!.position).applyQuaternion(point.quaternion).add(point.position)
-        if (Math.abs(rest.y - at(id, f).y) <= tolerance) continue
-      }
-      const others = ids.filter((o) => o !== id && root(o, f) !== id).map((o) => solids[o]!)
-      around = [solids[id]!, ...others]
-      const unchanged = around.length === standingBefore.length && around.every((o, i) => o === standingBefore[i])
-      gaps[f] = unchanged ? gaps[f - 1]! : Math.min(height, dropTo(placed[id]!, sizes[id]!, pillar(id), tolerance, others))
-      airborne[id]![f] = gaps[f] > tolerance
-    }
-    for (const s of runs(sunk)) report('sinks', id, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
-    for (const s of runs(gaps.map((g) => (g > tolerance ? g : null)))) {
-      const off = offFall(everyFrame.slice(s.start, s.end + 1).map((f) => at(id, f).y * up), pull, fps)
-      if (off > tolerance) report('floats', id, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
-    }
-  }
-
-  // --- how fast people move ---
-  for (const id of people) {
-    const { maxSpeed, maxAcceleration } = limitsOf(id)
-    const flat = (v: Vector3, inAir: boolean): Vector3 => (inAir ? v.setY(0) : v)
-    const speeds = everyStep.map((s) => (heldBy(id, s) || heldBy(id, s + 1) ? null : flat(at(id, s + 1).clone().sub(at(id, s)), airborne[id]![s]! || airborne[id]![s + 1]!).length() * fps))
-    for (const s of runs(speeds.map((v) => (v !== null && v > maxSpeed + 1e-6 ? v : null)))) report('tooFast', id, { startFrame: s.start, endFrame: s.end + 1, measured: s.worst, limit: maxSpeed })
-    for (const o of scene.tracks[id] ?? []) {
-      const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
-      if (o.op !== 'play_clip' || !pace) continue
-      const offPace = speeds.map((v, s) => (v !== null && s >= o.startFrame && s < o.startFrame + o.frames && clipAt(id, s) === o && (v < pace[0] - 1e-6 || v > pace[1] + 1e-6) ? v : null))
-      for (const s of runs(offPace)) report('clipPace', id, { startFrame: s.start, endFrame: s.end + 1, measured: s.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
-    }
-    // Only whole half seconds are compared, so someone under way when the scene begins or ends is not starting or
-    // stopping at once.
-    const w = Math.round(PACE_SECONDS * fps)
-    const changes = everyFrame.map((f) => {
-      if (f < w || f + w >= length) return null
-      const window = everyFrame.slice(f - w, f + w + 1)
-      if (window.some((g) => heldBy(id, g))) return null
-      const turn = flat(at(id, f + w).clone().add(at(id, f - w)).addScaledVector(at(id, f), -2), window.some((g) => airborne[id]![g])).length()
-      const acceleration = turn / (w / fps) ** 2
-      return acceleration > maxAcceleration + 1e-6 ? acceleration : null
-    })
-    for (const s of runs(changes)) report('sudden', id, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: maxAcceleration })
-  }
-
-  // --- things moving with nobody touching them ---
-  const touches = tracks.flatMap((o) => {
-    if (o.op === 'reach' && 'entityId' in o.target) return [{ person: o.entityId, id: o.target.entityId, from: o.startFrame, to: o.startFrame + o.frames }]
-    if (o.op === 'change_state' && o.actor !== undefined) return [{ person: o.actor, id: o.entityId, from: o.startFrame, to: o.endFrame }]
-    return []
-  })
-  for (const id of props) {
-    for (const f of everyFrame.slice(1)) {
-      const [before, after] = [heldBy(id, f - 1), heldBy(id, f)]
-      if (before?.entityId === after?.entityId && before?.point === after?.point) continue
-      const holder = [root(id, f), root(id, f - 1)].find((r) => r !== id && isPerson(r))
-      const reach = holder ? limitsOf(holder).reach : world.reach
-      const jump = at(id, f).distanceTo(at(id, f - 1))
-      if (jump > reach) report('jumps', id, { startFrame: f - 1, endFrame: f, measured: jump, limit: reach })
-    }
-    const touched = (f: number): boolean => touches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f))
-    const alone = everyStep.map((s) => !heldBy(id, s) && !heldBy(id, s + 1) && !touched(s))
-    const { speeding, spinning } = gains(id, alone)
-    for (const g of runs(spinning.map((v) => v?.measured ?? null))) report('spinsUp', id, { startFrame: g.start, endFrame: g.end + 1, measured: g.worst, limit: spinning[g.start]!.limit })
-    for (const g of runs(speeding.map((v, s) => (spinning[s] ? null : (v?.measured ?? null))))) report('speedsUp', id, { startFrame: g.start, endFrame: g.end + 1, measured: g.worst, limit: speeding[g.start]!.limit })
-  }
-
-  // For each step, the speed and turning rate of a thing that has more of either than it was left with. What it had
-  // when the scene began, or when it was last touched, is its own; after that it can only lose it.
-  function gains(id: string, alone: boolean[]): Record<'speeding' | 'spinning', ({ measured: number; limit: number } | null)[]> {
-    const speeding: ({ measured: number; limit: number } | null)[] = alone.map(() => null)
-    const spinning = [...speeding]
-    const stepOf = (s: number): { v: Vector3; spin: number } => ({ v: at(id, s + 1).clone().sub(at(id, s)).multiplyScalar(fps), spin: Math.abs(moments[s + 1]!.frames[id]!.yawDeg - moments[s]!.frames[id]!.yawDeg) * fps })
-    let energyLeft = Infinity
-    let spinLeft = Infinity
-    for (let s = 0; s < alone.length; ) {
-      if (!alone[s]) {
-        energyLeft = spinLeft = Infinity
-        s++
-        continue
-      }
-      // One straight piece of the path: energy is compared between whole pieces, because inside one the height changes
-      // and the speed does not.
-      const { v, spin } = stepOf(s)
-      let end = s + 1
-      while (alone[end]) {
-        const next = stepOf(end)
-        if (next.v.distanceTo(v) > 1e-6 || Math.abs(next.spin - spin) > 1e-6) break
-        end++
-      }
-      const seconds = (end - s) / fps
-      const rise = Math.abs(v.y)
-      const high = pull * up * ((at(id, s).y + at(id, end).y) / 2)
-      const falling = rise > 0.01
-      const had = v.lengthSq() / 2 + high + (falling ? (pull * Math.min(seconds, FALL_KEY_SECONDS)) ** 2 / 8 : 0)
-      // Keys sit on whole frames, so a falling thing can be half a frame's travel off, or the tolerance.
-      const off = Math.max(tolerance, rise / fps / 2)
-      const least = (v.x ** 2 + v.z ** 2 + (falling ? Math.max(0, rise - off / seconds) : rise) ** 2) / 2 + high
-      const tooMuch = least > energyLeft + ENERGY_SLACK
-      const tooFast = spin > spinLeft + SPIN_SLACK
-      for (let k = s; k < end; k++) {
-        if (tooMuch) speeding[k] = { measured: v.length(), limit: Math.sqrt(Math.max(0, 2 * (energyLeft - high))) }
-        if (tooFast) spinning[k] = { measured: spin, limit: spinLeft }
-      }
-      energyLeft = Math.min(energyLeft, had)
-      spinLeft = Math.min(spinLeft, spin)
-      s = end
-    }
-    return { speeding, spinning }
-  }
-
-  // --- changes of state ---
-  for (const o of tracks) {
-    if (o.op !== 'change_state') continue
-    const span = { startFrame: o.startFrame, endFrame: Math.min(o.endFrame, length - 1) }
-    const { actor } = o
-    if (actor === undefined) report('nobody', o.entityId, span)
-    else if (!o.hands) report('noHands', o.entityId, { ...span, otherId: actor })
-    const seconds = (o.endFrame - o.startFrame) / fps
-    if (seconds < world.minStateChangeSeconds - 1e-6) report('tooQuick', o.entityId, { ...span, measured: seconds, limit: world.minStateChangeSeconds })
-    if (actor === undefined) continue
-    const gaps = everyFrame.slice(span.startFrame, span.endFrame + 1).map((f) => (root(o.entityId, f) === actor ? 0 : gapTo(actor, o.entityId, f)))
-    const { reach } = limitsOf(actor)
-    for (const s of runs(gaps.map((g) => (g > reach ? g : null)))) report('outOfReach', o.entityId, { otherId: actor, startFrame: o.startFrame + s.start, endFrame: o.startFrame + s.end, measured: s.worst, limit: reach })
-  }
-
-  // --- bodies in each other ---
-  const walls = wallSolids(room)
-  // The surface things rest on is left to `support`.
-  if (gravity >= 0) walls.push(ceilingSolid(room))
-  if (gravity <= 0) walls.push(floorSolid(room))
-  const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)
-  const carried = (id: string, f: number): boolean => !isPerson(id) && heldBy(id, f) !== null
-  for (const [i, a] of ids.entries()) {
-    if (!shapes[a]!.fixed) {
-      const depths = everyFrame.map((f) => (carried(a, f) ? null : tooDeep(Math.max(...walls.map((w) => depthBetween(moments[f]!.solids[a]!, w))))))
-      for (const s of runs(depths)) report('overlapsRoom', a, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
-    }
-    for (const b of ids.slice(i + 1)) {
-      if (shapes[a]!.fixed && shapes[b]!.fixed) continue
-      const depths = everyFrame.map((f) => {
-        const deep = tooDeep(depthBetween(moments[f]!.solids[a]!, moments[f]!.solids[b]!))
-        if (deep === null || carried(a, f) || carried(b, f) || root(a, f) === root(b, f)) return null
-        return clipAt(a, f)?.on?.entityId === b || clipAt(b, f)?.on?.entityId === a ? null : deep
-      })
-      // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
-      const weight = (id: string): number => (isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
-      const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]
-      for (const s of runs(depths)) report('overlapsThing', entityId, { otherId, startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
-    }
-  }
-
+  const { waivers } = input
   const matches = (p: PhysicsProblem, w: PhysicsInput['waivers'][number]): boolean => p.rule === w.rule && p.entityId === w.entityId && p.startFrame <= w.endFrame && w.startFrame <= p.endFrame
   return {
     problems: problems
@@ -279,8 +63,24 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
   }
 }
 
+// What is off the ground has to be falling. Returns which frames each thing is off the ground on.
+function checkSupport({ fps, shapes, world: { gravity, tolerance } }: PhysicsInput, s: PhysicsScene, report: Report): Record<string, boolean[]> {
+  const airborne: Record<string, boolean[]> = {}
+  for (const id of s.ids) {
+    const free = s.everyFrame.map((f) => gravity !== 0 && !shapes[id]!.fixed && !s.heldBy(id, f))
+    const gaps = s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) > tolerance ? s.gapBelow(id, f) : 0))
+    airborne[id] = gaps.map((g) => g > tolerance)
+    for (const r of runs(s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) < -tolerance ? -s.heightOf(id, f) : null)))) report('sinks', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
+    for (const r of runs(gaps.map((g) => (g > tolerance ? g : null)))) {
+      const heights = s.everyFrame.slice(r.start, r.end + 1).map((f) => s.heightOf(id, f))
+      if (offFall(heights, Math.abs(gravity), fps) > tolerance) report('floats', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
+    }
+  }
+  return airborne
+}
+
 // How far a height over time strays from free fall: adding the fall back leaves a straight line, fitted by least
-// squares. Landing is keyed on a whole frame, so the last piece may be half a frame's fall off.
+// squares. Landing is keyed on a whole frame, before or after the real one, so the last piece may be a frame's fall off.
 function offFall(heights: number[], pull: number, fps: number): number {
   const line = heights.map((h, i) => h + (pull * (i / fps) ** 2) / 2)
   const middle = (line.length - 1) / 2
@@ -288,6 +88,208 @@ function offFall(heights: number[], pull: number, fps: number): number {
   const spread = line.reduce((n, _, i) => n + (i - middle) ** 2, 0)
   const slope = spread === 0 ? 0 : line.reduce((n, y, i) => n + (i - middle) * (y - mean), 0) / spread
   const landing = line.length - FALL_KEY_SECONDS * fps
-  const halfFrame = Math.max(0, (heights.at(-2) ?? 0) - heights.at(-1)!) / 2
-  return Math.max(...line.map((y, i) => Math.abs(y - mean - slope * (i - middle)) - (i >= landing ? halfFrame : 0)))
+  const lastFrame = Math.max(0, (heights.at(-2) ?? 0) - heights.at(-1)!)
+  return Math.max(...line.map((y, i) => Math.abs(y - mean - slope * (i - middle)) - (i >= landing ? lastFrame : 0)))
+}
+
+// How fast people move, and how fast they change it.
+function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
+  for (const id of s.ids.filter(s.isPerson)) {
+    const { maxSpeed, maxAcceleration } = s.limitsOf(id)
+    // In the air only the way along the ground is theirs; up and down is for `support`.
+    const flat = (v: Vector3, inAir: boolean): Vector3 => (inAir ? v.setY(0) : v)
+    const speeds = s.everyStep.map((f) => (s.heldBy(id, f) || s.heldBy(id, f + 1) ? null : flat(s.at(id, f + 1).clone().sub(s.at(id, f)), airborne[id]![f]! || airborne[id]![f + 1]!).length() * fps))
+    for (const r of runs(speeds.map((v) => (v !== null && v > maxSpeed + 1e-6 ? v : null)))) report('tooFast', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: maxSpeed })
+    for (const o of scene.tracks[id] ?? []) {
+      const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
+      if (o.op !== 'play_clip' || !pace) continue
+      const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < pace[0] - 1e-6 || v > pace[1] + 1e-6) ? v : null))
+      for (const r of runs(offPace)) report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
+    }
+    // Only whole half seconds are compared, so someone under way when the scene begins or ends is not starting or
+    // stopping at once.
+    const w = Math.round(PACE_SECONDS * fps)
+    const changes = s.everyFrame.map((f) => {
+      if (f < w || f + w >= s.everyFrame.length) return null
+      const window = s.everyFrame.slice(f - w, f + w + 1)
+      if (window.some((g) => s.heldBy(id, g))) return null
+      const turn = flat(s.at(id, f + w).clone().add(s.at(id, f - w)).addScaledVector(s.at(id, f), -2), window.some((g) => airborne[id]![g])).length()
+      const acceleration = turn / (w / fps) ** 2
+      return acceleration > maxAcceleration + 1e-6 ? acceleration : null
+    })
+    for (const r of runs(changes)) report('sudden', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: maxAcceleration })
+  }
+}
+
+// Things that are somewhere else from one frame to the next: taken or put down from afar, people suddenly on or off
+// something, and things that leap while a hand is on them.
+function checkLeaps({ world }: PhysicsInput, s: PhysicsScene, report: Report): void {
+  for (const id of s.ids) {
+    for (const f of s.everyStep) {
+      const [before, after] = [s.heldBy(id, f), s.heldBy(id, f + 1)]
+      const leap = s.at(id, f).distanceTo(s.at(id, f + 1))
+      if (before?.entityId === after?.entityId && before?.point === after?.point) {
+        if (!before && leap > world.reach && s.touched(id, f)) report('jumps', id, { startFrame: f, endFrame: f + 1, measured: leap, limit: world.reach })
+        continue
+      }
+      // Whoever takes it or gets on, measured where the two were before; or whoever lets go or gets off, where they are
+      // after.
+      const holder = (after ?? before)!.entityId
+      const free = after ? f : f + 1
+      const person = s.isPerson(id) ? id : s.root(holder, free)
+      const other = s.isPerson(id) ? holder : id
+      if (!s.isPerson(person)) {
+        if (leap > world.reach) report('jumps', id, { startFrame: f, endFrame: f + 1, measured: leap, limit: world.reach })
+        continue
+      }
+      const { reach } = s.limitsOf(person)
+      const gap = s.gapTo(person, other, free)
+      // A hand that is far out itself, as on a creature with long arms, takes nothing from afar.
+      if (gap > reach && leap > reach) report('takenFar', id, { otherId: s.isPerson(id) ? holder : person, startFrame: f, endFrame: f + 1, measured: gap, limit: reach })
+    }
+  }
+}
+
+type Excess = { measured: number; limit: number } | null
+
+// Things that gain speed or start to turn with nobody touching them.
+function checkUntouched(input: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
+  for (const id of s.ids.filter((i) => !s.isPerson(i))) {
+    const { speeding, spinning } = gains(input, s, id, airborne[id]!)
+    for (const r of runs(spinning.map((v) => v?.measured ?? null))) report('spinsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: spinning[r.start]!.limit })
+    for (const r of runs(speeding.map((v, f) => (spinning[f] ? null : (v?.measured ?? null))))) report('speedsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: speeding[r.start]!.limit })
+  }
+}
+
+// For each step, the speed and turning rate of a thing that has more of either than it was left with. What it had when
+// it was last touched is its own, and after that it can only lose it. A thing at rest on something, or fixed to the
+// building, when the scene begins has none; one already in the air, or adrift without gravity, keeps what it has.
+function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string, airborne: boolean[]): Record<'speeding' | 'spinning', Excess[]> {
+  const pull = Math.abs(world.gravity)
+  const speeding: Excess[] = s.everyStep.map(() => null)
+  const spinning = [...speeding]
+  const alone = s.everyStep.map((f) => !s.heldBy(id, f) && !s.heldBy(id, f + 1) && !s.touched(id, f))
+  const heightEnergy = (f: number): number => pull * s.heightOf(id, f)
+  const atRest = shapes[id]!.fixed || (pull > 0 && !airborne[0])
+  let energyLeft = atRest ? heightEnergy(0) : Infinity
+  let spinLeft = atRest ? 0 : Infinity
+
+  // The path from `start` to `end`, as the even movement it comes to.
+  const pieceOf = (start: number, end: number) => {
+    const seconds = (end - start) / fps
+    const v = s.at(id, end).clone().sub(s.at(id, start)).divideScalar(seconds)
+    return { v, spin: (s.yaw(id, end) - s.yaw(id, start)) / seconds, seconds, falling: Math.abs(v.y) > 0.01 }
+  }
+  // Straight pieces as they were keyed, then joined while they only differ by how exactly keys are written. A fall is
+  // left in its pieces: its speed really changes from one to the next.
+  const endOf = (start: number): number => {
+    const straight = (from: number): number => {
+      const first = pieceOf(from, from + 1)
+      let end = from + 1
+      while (alone[end] && pieceOf(end, end + 1).v.distanceTo(first.v) < 1e-6 && Math.abs(pieceOf(end, end + 1).spin - first.spin) < 1e-6) end++
+      return end
+    }
+    let end = straight(start)
+    while (alone[end]) {
+      const [whole, next] = [pieceOf(start, end), pieceOf(end, straight(end))]
+      const seconds = Math.min(whole.seconds, next.seconds)
+      if (whole.falling || next.falling || whole.v.distanceTo(next.v) > KEY_SLIP / seconds || Math.abs(whole.spin - next.spin) > KEY_TURN_SLIP / seconds) break
+      end = straight(end)
+    }
+    return end
+  }
+
+  for (let start = 0; start < alone.length; ) {
+    if (!alone[start]) {
+      energyLeft = spinLeft = Infinity
+      start++
+      continue
+    }
+    const end = endOf(start)
+    const { v, spin, seconds, falling } = pieceOf(start, end)
+    const [along, rise, turning] = [Math.hypot(v.x, v.z), Math.abs(v.y), Math.abs(spin)]
+    const high = (heightEnergy(start) + heightEnergy(end)) / 2
+    const had = (along ** 2 + rise ** 2) / 2 + high + (falling ? (pull * Math.min(seconds, FALL_KEY_SECONDS)) ** 2 / 8 : 0)
+    // The least it can really have: keys are rounded, and sit on whole frames, so a falling thing can be a frame's
+    // travel off.
+    const slip = KEY_SLIP / seconds
+    const riseSlip = falling ? Math.max(world.tolerance, rise / fps) / seconds : slip
+    const least = (Math.max(0, along - slip) ** 2 + Math.max(0, rise - riseSlip) ** 2) / 2 + high - (falling ? (pull * KEY_SLIP) / 2 : 0)
+    for (let f = start; f < end; f++) {
+      if (least > energyLeft + ENERGY_SLACK) speeding[f] = { measured: v.length(), limit: Math.sqrt(Math.max(0, 2 * (energyLeft - high))) }
+      if (turning - KEY_TURN_SLIP / seconds > spinLeft + SPIN_SLACK) spinning[f] = { measured: turning, limit: spinLeft }
+    }
+    energyLeft = Math.min(energyLeft, had)
+    spinLeft = Math.min(spinLeft, turning)
+    start = end
+  }
+  return { speeding, spinning }
+}
+
+// Who changes a thing, with which hand, for how long and from how near.
+function checkChangesOfState({ fps, scene, world }: PhysicsInput, s: PhysicsScene, report: Report): void {
+  const last = s.everyFrame.length - 1
+  for (const o of Object.values(scene.tracks).flat()) {
+    if (o.op !== 'change_state') continue
+    // A change may end, or even start, on the scene's end, one past its last frame.
+    const span = { startFrame: Math.min(o.startFrame, last), endFrame: Math.min(o.endFrame, last) }
+    const { actor } = o
+    if (actor === undefined) report('nobody', o.entityId, span)
+    else if (!o.hands) report('noHands', o.entityId, { ...span, otherId: actor })
+    const seconds = (o.endFrame - o.startFrame) / fps
+    if (seconds < world.minStateChangeSeconds - 1e-6) report('tooQuick', o.entityId, { ...span, measured: seconds, limit: world.minStateChangeSeconds })
+    if (actor === undefined) continue
+    const { reach } = s.limitsOf(actor)
+    const gaps = s.everyFrame.slice(span.startFrame, span.endFrame + 1).map((f) => (s.root(o.entityId, f) === actor ? 0 : s.gapTo(actor, o.entityId, f)))
+    for (const r of runs(gaps.map((g) => (g > reach ? g : null)))) report('outOfReach', o.entityId, { otherId: actor, startFrame: span.startFrame + r.start, endFrame: span.startFrame + r.end, measured: r.worst, limit: reach })
+  }
+}
+
+// Bodies in each other and in the room, on a frame or on the way from one frame to the next.
+function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsInput, s: PhysicsScene, report: Report): void {
+  const walls = wallSolids(room)
+  // The surface things rest on is left to `support`.
+  if (gravity >= 0) walls.push(ceilingSolid(room))
+  if (gravity <= 0) walls.push(floorSolid(room))
+  const last = s.everyFrame.length - 1
+  const carried = (id: string, f: number): boolean => !s.isPerson(id) && s.heldBy(id, f) !== null
+  const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)
+  // Whether the middle of `id` goes into one of `others` on the way to the next frame. `drift` is the thing the others
+  // are, when it moves too.
+  const passes = (id: string, f: number, others: Solid[], drift?: string): boolean => {
+    if (f === last || (s.solid(id, f) === s.solid(id, f + 1) && (drift === undefined || s.solid(drift, f) === s.solid(drift, f + 1)))) return false
+    // What is taken or put down on this step goes by hand, not in a straight line.
+    if ([id, drift].some((i) => i !== undefined && (s.heldBy(i, f) || s.heldBy(i, f + 1)))) return false
+    const from = s.solid(id, f).position
+    const to = s.solid(id, f + 1).position.clone()
+    if (drift !== undefined) to.sub(s.solid(drift, f + 1).position).add(s.solid(drift, f).position)
+    return others.some((o) => passesInto(from, to, o))
+  }
+  // Overlaps that show on a frame, and passages that show on none: one that also shows is told once, as an overlap.
+  const tell = (details: [ProblemDetail, ProblemDetail], id: string, depths: (number | null)[], passed: boolean[], other: { otherId?: string }): void => {
+    for (const r of runs(depths)) report(details[0], id, { ...other, startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
+    for (const r of runs(passed.map((p, f) => (p && depths[f] === null && (depths[f + 1] ?? null) === null ? 0 : null)))) report(details[1], id, { ...other, startFrame: r.start, endFrame: Math.min(r.end + 1, last) })
+  }
+
+  for (const [i, a] of s.ids.entries()) {
+    if (!shapes[a]!.fixed) {
+      const depths = s.everyFrame.map((f) => (carried(a, f) ? null : tooDeep(Math.max(...walls.map((w) => s.depthBetween(s.solid(a, f), w))))))
+      tell(['overlapsRoom', 'throughRoom'], a, depths, s.everyFrame.map((f) => !carried(a, f) && passes(a, f, walls)), {})
+    }
+    for (const b of s.ids.slice(i + 1)) {
+      if (shapes[a]!.fixed && shapes[b]!.fixed) continue
+      // Two that belong together: one carries the other, one sits on the other, or one is a step for the other.
+      const together = (f: number): boolean =>
+        carried(a, f) || carried(b, f) || s.root(a, f) === s.root(b, f) || s.clipAt(a, f)?.on?.entityId === b || s.clipAt(b, f)?.on?.entityId === a || s.isStepFor(a, b, f) || s.isStepFor(b, a, f)
+      const depths = s.everyFrame.map((f) => {
+        const deep = tooDeep(s.depthBetween(s.solid(a, f), s.solid(b, f)))
+        return deep === null || together(f) ? null : deep
+      })
+      const passed = s.everyFrame.map((f) => passes(a, f, [s.solid(b, f)], b) && !together(f))
+      // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
+      const weight = (id: string): number => (s.isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
+      const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]
+      tell(['overlapsThing', 'throughThing'], entityId, depths, passed, { otherId })
+    }
+  }
 }

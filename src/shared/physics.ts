@@ -15,8 +15,8 @@ export const WaiverSchema = z.object({
 })
 export type Waiver = z.infer<typeof WaiverSchema>
 
-// What is wrong, finer than the rule: each has its own message and its own way to fix it (physics.problem.<detail>,
-// physics.fix.<detail>).
+// What is wrong, finer than the rule: each has its own words, under physics.rule, physics.found, physics.limit and
+// physics.fix.
 export const PROBLEM_DETAILS = {
   tooFast: 'speed',
   clipPace: 'speed',
@@ -24,12 +24,15 @@ export const PROBLEM_DETAILS = {
   speedsUp: 'untouched',
   spinsUp: 'untouched',
   jumps: 'untouched',
+  takenFar: 'untouched',
   nobody: 'state-actor',
   noHands: 'state-actor',
   tooQuick: 'state-duration',
   outOfReach: 'state-reach',
   overlapsThing: 'overlap',
   overlapsRoom: 'overlap',
+  throughThing: 'overlap',
+  throughRoom: 'overlap',
   floats: 'support',
   sinks: 'support',
 } as const satisfies Record<string, PhysicsRule>
