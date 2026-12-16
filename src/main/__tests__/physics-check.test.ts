@@ -82,7 +82,7 @@ describe('a scene that keeps to the rules', () => {
 describe('the reading scene as it was first built', () => {
   it('reports the door that opens by itself, the letter that opens at once and the walk into the chair', () => {
     const found = checkPhysics(prototypeScene()).problems.map((p) => `${p.entityId} ${p.detail} ${p.startFrame}-${p.endFrame}`)
-    expect(found).toEqual(expect.arrayContaining(['door spinsUp 54-60', 'letter nobody 120-120', 'letter tooQuick 120-120', expect.stringMatching(/^lin overlapsThing/), 'tao clipPace 0-239']))
+    expect(found).toEqual(expect.arrayContaining(['door spinsUp 54-60', 'letter nobody 120-120', 'letter tooQuick 120-120', expect.stringMatching(/^lin overlapsThing/), 'tao clipPace 12-214']))
   })
 })
 
@@ -103,8 +103,14 @@ describe('how fast people move', () => {
   it('reports a walk clip whose pace does not fit the distance, both ways', () => {
     const walk = (to: number) => check({ ann: person([0, 0, 0]) }, [move('ann', [0, [0, 0, 0]], [48, [to, 0, 0]]), { op: 'play_clip', entityId: 'ann', clip: 'walk', startFrame: 0, frames: 48, loop: true }])
     expect(details(walk(2))).toEqual([])
-    expect(walk(0.6).problems).toEqual([expect.objectContaining({ detail: 'clipPace', clip: 'walk', limitMin: 0.5, limit: 2.1, startFrame: 0, endFrame: 48 })])
+    // The slowest pace is not asked of the first half second and the last 1.1 s, while a walker starts off and stops.
+    expect(walk(0.6).problems).toEqual([expect.objectContaining({ detail: 'clipPace', clip: 'walk', limitMin: 0.5, limit: 2.1, startFrame: 12, endFrame: 22 })])
     expect(details(walk(4.4))).toEqual(['ann clipPace'])
+  })
+
+  it('lets a walk start off from standing and slow down to a stop', () => {
+    const steps = [move('ann', [0, [0, 0, 0]], [12, [0.17, 0, 0]], [36, [1.52, 0, 0]], [62, [1.9, 0, 0]]), { op: 'play_clip' as const, entityId: 'ann', clip: 'walk', startFrame: 0, frames: 62, loop: true }]
+    expect(details(check({ ann: person([0, 0, 0]) }, steps))).toEqual([])
   })
 
   it('reports going from standing to a run at once, not to a walk', () => {

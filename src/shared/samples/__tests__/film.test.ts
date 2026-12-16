@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromSample, toBundle, SceneFileSchema } from '../../scene-file.js'
+import { cutOf, fromSample, toBundle, SceneFileSchema } from '../../scene-file.js'
 import { receivingSample, visitorSample, VISITOR_SECOND_CUT } from '../film.js'
 import { validateEditVersion } from '../../edit-version.js'
 
@@ -16,7 +16,7 @@ describe('the sample film around the reading scene', () => {
 
   it('gives the visitor scene a second valid edit version on its own cameras', () => {
     const v = visitorSample()
-    expect(validateEditVersion(VISITOR_SECOND_CUT, v.scene.lengthFrames)).toEqual([])
+    expect(validateEditVersion(cutOf(v, VISITOR_SECOND_CUT), v.scene.lengthFrames)).toEqual([])
     for (const s of VISITOR_SECOND_CUT.shots) expect(v.cameras.map((c) => c.id)).toContain(s.cameraId)
   })
 })

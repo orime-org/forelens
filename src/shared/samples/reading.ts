@@ -1,6 +1,5 @@
-import { applyOperation, type Entity, type Operation, type SceneData, type Vec3 } from '../operations.js'
+import { applyOperation, type Entity, type IntentOperation, type Operation, type SceneIntent, type Vec3 } from '../operations.js'
 import type { WrittenEditVersion } from '../edit-version.js'
-import type { SceneIntent } from '../operations.js'
 import type { Waiver } from '../physics.js'
 import type { RoomBounds } from '../room.js'
 import { resolveBundle, type SceneBundle } from '../scene-file.js'
@@ -23,7 +22,7 @@ const SAMPLE_RATE = 48000
 // The sample clips: a room tone under the whole scene and the line both carry a marker every second, so a clip that
 // starts at frame 0 and one that starts later are both checked when playback joins them part-way.
 const CLIPS: Record<string, { seconds: number; toneHz: number; markerEverySeconds?: number }> = {
-  'room-tone.wav': { seconds: 10, toneHz: 110, markerEverySeconds: 1 },
+  'room-tone.wav': { seconds: 12, toneHz: 110, markerEverySeconds: 1 },
   'letter-rustle.wav': { seconds: 0.5, toneHz: 880 },
   'lin-line.wav': { seconds: 2, toneHz: 220, markerEverySeconds: 1 },
 }
@@ -50,7 +49,8 @@ export const FILM_SHAPES: Shapes = {
   lin: { size: [0.45, 1.65, 0.3], attachPoints: { ...HANDS, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } }, clipHeights: { sit: 1.2, read: 1.2 }, clipSpeeds: WALK },
   mei: { size: [0.42, 1.6, 0.28], attachPoints: HANDS, clipSpeeds: WALK },
   tao: { size: [0.5, 1.8, 0.32], attachPoints: HANDS, clipSpeeds: WALK },
-  letter: { size: [0.21, 0.01, 0.15], attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] } },
+  // Unfolding a letter takes about as long as the measured span of opening one by hand; an inference, as no study was found.
+  letter: { size: [0.21, 0.01, 0.15], attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] }, stateSeconds: 1.25 },
   chair: { size: [0.5, 0.45, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
   table: { size: [1.2, 0.75, 0.7], attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
   lamp: { size: [0.2, 0.45, 0.2], attachPoints: {} },
@@ -81,9 +81,10 @@ export function pushDoorOpen(by: string, limb: 'hand_l' | 'hand_r', from: number
 // The letter-reading scene: Lin walks to the chair at the table, sits, picks up the letter and unfolds it; Mei comes up
 // to the door in the back wall, pushes it open and walks in.
 export function readingSample(): Sample {
-  const base: SceneData = {
+  const base: SceneIntent = {
     id: 'reading',
-    lengthFrames: 240,
+    // Left out: the scene ends when its last action does.
+    lengthFrames: 0,
     entities: castOf(FILM_ENTITIES, ['tao']),
     startState: {
       transforms: {
@@ -101,30 +102,32 @@ export function readingSample(): Sample {
     tracks: {},
   }
   const onChair = { entityId: 'chair', point: 'seat' }
-  const operations: Operation[] = [
-    // She stops beside the chair and slides onto it as she sits.
-    { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [-1.5, 0, 1.5], yawDeg: 90 }, { frame: 48, position: [0.55, 0, 0.75], yawDeg: 110 }, { frame: 72, position: [1, 0, 0.75], yawDeg: 180 }] },
-    { op: 'play_clip', entityId: 'lin', clip: 'walk', startFrame: 0, frames: 48, loop: true },
-    { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 48, frames: 24, on: onChair },
-    { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 72, frames: 12 },
-    { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 84 },
-    // At 3.5 s she turns 15 degrees to the left in her seat.
-    { op: 'move', entityId: 'lin', keys: [{ frame: 84, position: [1, 0, 0.75], yawDeg: 180 }, { frame: 96, position: [1, 0, 0.75], yawDeg: 195 }] },
-    { op: 'change_state', entityId: 'letter', state: 'open', startFrame: 88, endFrame: 118, actor: 'lin', hands: ['hand_l', 'hand_r'] },
-    { op: 'play_clip', entityId: 'lin', clip: 'read', startFrame: 120, frames: 120, on: onChair },
-    { op: 'move', entityId: 'mei', keys: [{ frame: 12, position: [-1.5, 0, -2.6], yawDeg: 0 }, { frame: 36, position: [-1.5, 0, -1.8], yawDeg: 0 }] },
-    { op: 'play_clip', entityId: 'mei', clip: 'walk', startFrame: 12, frames: 24, loop: true },
-    { op: 'play_clip', entityId: 'mei', clip: 'stand', startFrame: 36, frames: 24 },
-    ...pushDoorOpen('mei', 'hand_r', 36),
-    { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 78, position: [-1.5, 0, -0.9], yawDeg: 30 }, { frame: 114, position: [0.2, 0, -0.6], yawDeg: 60 }, { frame: 126, position: [0.2, 0, -0.6], yawDeg: 30 }] },
-    { op: 'play_clip', entityId: 'mei', clip: 'walk', startFrame: 60, frames: 54, loop: true },
-    { op: 'play_clip', entityId: 'mei', clip: 'stand', startFrame: 114, frames: 126 },
+  // Written as a user or an agent would: who goes where at what pace, each action after or with another; the frames
+  // are worked out (design 6.10).
+  const operations: IntentOperation[] = [
+    { op: 'go', id: 'linWalk', entityId: 'lin', path: [[-1.5, 0, 1.5], [0.55, 0, 0.75]], pace: 'normal', startFrame: 0 },
+    // She sits, sliding sideways onto the chair and turning to the table as she does.
+    { op: 'play_clip', id: 'linSit', entityId: 'lin', clip: 'sit', on: onChair, after: { id: 'linWalk' } },
+    { op: 'go', id: 'linSlide', entityId: 'lin', path: [[0.55, 0, 0.75], [1, 0, 0.75]], yawDeg: 180, pace: 'slow', with: { id: 'linSit' } },
+    { op: 'reach', id: 'linReach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, after: { id: 'linSit' } },
+    { op: 'attach', id: 'linTake', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, after: { id: 'linReach' } },
+    // With the letter in her hand she turns 15 degrees to the left in her seat.
+    { op: 'go', id: 'linTurn', entityId: 'lin', yawDeg: 195, after: { id: 'linReach' } },
+    { op: 'change_state', id: 'linUnfold', entityId: 'letter', state: 'open', actor: 'lin', hands: ['hand_l', 'hand_r'], after: { id: 'linReach', delayFrames: 4 } },
+    { op: 'play_clip', id: 'linRead', entityId: 'lin', clip: 'read', frames: 120, on: onChair, after: { id: 'linUnfold', delayFrames: 2 } },
+    { op: 'go', id: 'meiApproach', entityId: 'mei', path: [[-1.5, 0, -2.6], [-1.5, 0, -1.8]], pace: 'slow', startFrame: 12 },
+    // She holds the door with her hand for as long as it swings open.
+    { op: 'reach', id: 'meiPush', entityId: 'mei', limb: 'hand_r', target: { entityId: 'door' }, frames: 60, after: { id: 'meiApproach' } },
+    { op: 'go', id: 'doorSwing', entityId: 'door', yawDeg: -90, with: { id: 'meiPush' } },
+    { op: 'go', id: 'meiEnter', entityId: 'mei', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.9], [0.2, 0, -0.6]], pace: 'normal', after: { id: 'meiPush' } },
+    { op: 'go', id: 'meiTurn', entityId: 'mei', yawDeg: 30, after: { id: 'meiEnter' } },
+    { op: 'play_clip', id: 'meiStand', entityId: 'mei', clip: 'stand', frames: 24, after: { id: 'meiEnter' } },
   ]
   return sampleOf({
     fps: 24,
     width: 1920,
     height: 1080,
-    scene: operations.reduce(applyOperation, base),
+    scene: operations.reduce((scene, o) => applyOperation(scene, o), base),
     cameras: [
       { id: 'cam-a', position: [-2.5, 1.7, 4], target: [0.5, 0.9, 0.5], focalLength: 24, sensor: 'super35' },
       { id: 'cam-b', position: [1, 1.25, -1.3], target: [1, 1.05, 0.75], focalLength: 50, sensor: 'super35' },
@@ -138,17 +141,19 @@ export function readingSample(): Sample {
       id: 'cut-1',
       shots: [
         { shotId: 's1', startFrame: 0, cameraId: 'cam-a' },
-        { shotId: 's2', startFrame: 36, cameraId: 'cam-d' },
-        { shotId: 's3', startFrame: 84, cameraId: 'cam-c' },
-        { shotId: 's4', startFrame: 120, cameraId: 'cam-b' },
-        { shotId: 's5', startFrame: 180, cameraId: 'cam-f' },
+        // Cut to Mei as she puts her hand on the door, to the letter as Lin takes it, to Lin as she reads, and to Mei
+        // once she is in the room.
+        { shotId: 's2', cameraId: 'cam-d', with: { id: 'meiPush' } },
+        { shotId: 's3', cameraId: 'cam-c', after: { id: 'linReach' } },
+        { shotId: 's4', cameraId: 'cam-b', with: { id: 'linRead' } },
+        { shotId: 's5', cameraId: 'cam-f', after: { id: 'meiEnter' } },
       ],
     },
     sounds: [
       { id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 },
-      { id: 'letter-rustle', track: 'sfx', file: 'letter-rustle.wav', startFrame: 84 },
+      { id: 'letter-rustle', track: 'sfx', file: 'letter-rustle.wav', with: { id: 'linUnfold' } },
       // Off the room tone's whole-second markers, so the line's own pulse is heard apart from them.
-      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 130 },
+      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', with: { id: 'linRead', delayFrames: 6 } },
     ],
     audioFiles: Object.fromEntries(Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)])),
     world: REAL_WORLD,

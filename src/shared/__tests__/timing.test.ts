@@ -68,6 +68,16 @@ describe('durations worked out from speeds', () => {
     expect(span(scene([bird]), 'bird').endFrame).toBeLessThan(3 * FPS)
   })
 
+  it('steps sideways along a path while facing the way written, with no walking clip', () => {
+    const side: Operation = { op: 'go', id: 'side', entityId: 'ann', path: [[0, 0, 0], [0.5, 0, 0]], yawDeg: 45, pace: 'slow', startFrame: 0 }
+    const r = resolveScene(scene([side]), shapes, FPS)
+    const keys = (r.scene.tracks.ann!.find((o) => o.op === 'move') as Extract<Operation, { op: 'move' }>).keys
+    expect(keys.at(-1)).toMatchObject({ position: [0.5, 0, 0], yawDeg: 45 })
+    expect(r.scene.tracks.ann!.some((o) => o.op === 'play_clip')).toBe(false)
+    const walked = resolveScene(scene([walk]), shapes, FPS)
+    expect(walked.scene.tracks.ann!.find((o) => o.op === 'play_clip')).toMatchObject({ clip: 'walk', startFrame: 0, frames: walked.spans.walk!.endFrame, loop: true })
+  })
+
   it('turns a door at its turning speed', () => {
     const open: Operation = { op: 'go', id: 'swing', entityId: 'door', yawDeg: 90, startFrame: 10 }
     expect(span(scene([open]), 'swing')).toEqual({ startFrame: 10, endFrame: 10 + Math.ceil((90 / 36) * FPS) })

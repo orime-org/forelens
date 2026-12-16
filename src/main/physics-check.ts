@@ -93,6 +93,9 @@ function offFall(heights: number[], pull: number, fps: number): number {
 }
 
 // How fast people move, and how fast they change it.
+const START_SECONDS = 0.5
+const STOP_SECONDS = 1.1
+
 function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
   for (const id of s.ids.filter(s.isPerson)) {
     const { maxSpeed, maxAcceleration } = s.limitsOf(id)
@@ -103,7 +106,10 @@ function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airb
     for (const o of scene.tracks[id] ?? []) {
       const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
       if (o.op !== 'play_clip' || !pace) continue
-      const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < pace[0] - 1e-6 || v > pace[1] + 1e-6) ? v : null))
+      // Starting off and coming to a stop are slower than any walk: the slowest pace is not asked of the first
+      // START_SECONDS and the last STOP_SECONDS of the clip (design 5.4).
+      const paced = (f: number): boolean => f >= o.startFrame + Math.round(START_SECONDS * fps) && f < o.startFrame + o.frames - Math.round(STOP_SECONDS * fps)
+      const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && ((v < pace[0] - 1e-6 && paced(f)) || v > pace[1] + 1e-6) ? v : null))
       for (const r of runs(offPace)) report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
     }
     // Only whole half seconds are compared, so someone under way when the scene begins or ends is not starting or

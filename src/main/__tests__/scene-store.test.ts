@@ -133,7 +133,7 @@ describe('scene project on disk', () => {
       expect(r.hash).toBe(createHash('sha256').update(bytes).digest('hex'))
       expect(r.source).toBe('sample')
     }
-    expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(10000)
+    expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(12000)
   })
 
   it('reopens a scene after a prop is carried, put down and then held what carried it', () => {
@@ -315,7 +315,7 @@ describe('a scene written with speeds and actions that follow others', () => {
   it('stores the walk as written and works its frames out on every read', () => {
     const { dir, p } = seeded()
     const { bundle } = p.applyOperation('reading', 't', walk)
-    expect(stored(dir).tracks.lin!.at(-1)).toMatchObject({ op: 'go', id: 'linCross' })
+    expect(stored(dir).tracks.lin!.find((o) => o.id === 'linCross')).toMatchObject({ op: 'go', id: 'linCross' })
     expect(bundle.spans.linCross!.startFrame).toBe(140)
     expect(bundle.scene.tracks.lin!.some((o) => o.op === 'move' && o.keys[0]!.frame === 140)).toBe(true)
     p.close()
@@ -350,9 +350,9 @@ describe('a scene written with speeds and actions that follow others', () => {
     const again = openSceneProject(dir)
     const b = again.bundle('reading')
     const span = b.spans.linCross!
-    expect(span.startFrame).toBe(240)
+    expect(span.startFrame).toBe(b.spans.linRead!.endFrame)
     expect(b.scene.lengthFrames).toBe(span.endFrame)
-    expect(b.cut.shots.at(-1)).toEqual({ shotId: 'cross', cameraId: 'cam-a', startFrame: 240 })
+    expect(b.cut.shots.at(-1)).toEqual({ shotId: 'cross', cameraId: 'cam-a', startFrame: span.startFrame })
     expect(b.sounds.find((s) => s.id === 'steps')!.startFrame).toBe(span.endFrame + 2)
     expect(b.waivers.find((w) => w.id === 'w')).toMatchObject({ startFrame: span.startFrame, endFrame: span.endFrame })
     again.close()
@@ -362,7 +362,7 @@ describe('a scene written with speeds and actions that follow others', () => {
     const { dir, p } = seeded()
     p.close()
     const file = JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
-    file.tracks.lin.push({ ...walk, startFrame: 84 })
+    file.tracks.lin.push({ ...walk, startFrame: 120 })
     file.editVersions[0].shots.push({ shotId: 'cross', cameraId: 'cam-a', with: { id: 'linCross' } })
     writeFileSync(join(dir, 'scenes/reading/scene.json'), JSON.stringify(file))
     expect(() => openSceneProject(dir).bundle('reading')).toThrow(/shot cross must start after shot s3|shot s3 must start after shot cross/)

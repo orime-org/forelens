@@ -9,13 +9,15 @@ describe('exportPlan', () => {
 
   it('follows the final cut frame by frame for the white-model video', () => {
     const plan = exportPlan(s, { kind: 'cut' })
-    expect(plan).toHaveLength(240)
+    expect(plan).toHaveLength(s.scene.lengthFrames)
+    const [, s2, s3, s4, s5] = s.cut.shots.map((shot) => shot.startFrame)
     expect(plan[0]).toBe('cam-a')
-    expect(plan[35]).toBe('cam-a')
-    expect(plan[36]).toBe('cam-d')
-    expect(plan[84]).toBe('cam-c')
-    expect(plan[120]).toBe('cam-b')
-    expect(plan[239]).toBe('cam-f')
+    expect(plan[s2! - 1]).toBe('cam-a')
+    expect(plan[s2!]).toBe('cam-d')
+    expect(plan[s3!]).toBe('cam-c')
+    expect(plan[s4!]).toBe('cam-b')
+    expect(plan[s5!]).toBe('cam-f')
+    expect(plan.at(-1)).toBe('cam-f')
   })
 
   it('stays on one camera for a per-camera export', () => {

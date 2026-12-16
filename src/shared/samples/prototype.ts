@@ -59,8 +59,21 @@ export function prototypeScene(): SceneBundle {
     cameras: reading.cameras.map((c) => (c.id === 'cam-c' ? { ...c, position: [0.45, 1.5, 1.6], target: [0.78, 0.95, 0.45] } : c)),
     written: {
       scene: operations.reduce(applyOperation, base),
-      cut: { ...reading.cut, shots: reading.cut.shots.map((s) => (s.shotId === 's2' ? { ...s, startFrame: 60 } : s)) },
-      sounds: reading.sounds,
+      cut: {
+        id: 'cut-1',
+        shots: [
+          { shotId: 's1', startFrame: 0, cameraId: 'cam-a' },
+          { shotId: 's2', startFrame: 60, cameraId: 'cam-d' },
+          { shotId: 's3', startFrame: 84, cameraId: 'cam-c' },
+          { shotId: 's4', startFrame: 120, cameraId: 'cam-b' },
+          { shotId: 's5', startFrame: 180, cameraId: 'cam-f' },
+        ],
+      },
+      sounds: [
+        { id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 },
+        { id: 'letter-rustle', track: 'sfx', file: 'letter-rustle.wav', startFrame: 84 },
+        { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 130 },
+      ],
       waivers: [],
     },
   })

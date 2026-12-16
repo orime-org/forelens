@@ -77,7 +77,7 @@ export const GoSchema = z.object({
   entityId: id,
   startFrame: frame.optional(),
   path: z.array(vec3).min(2).optional().describe('Points the path goes through, the first where it starts; written by an agent and adjusted by the user.'),
-  yawDeg: z.number().optional().describe('A facing to turn to, for a door or a person turning on the spot.'),
+  yawDeg: z.number().optional().describe('A facing to turn to, for a door or a person turning on the spot; with a path, the facing kept while stepping along it.'),
   pace: z.string().optional().describe('A pace of this kind of mover, such as slow, normal, brisk, jog, run or sprint for a person.'),
   speed: z.number().positive().optional().describe('Metres per second along a path, or degrees per second when turning.'),
   frames: frame.positive().optional().describe('A duration written as it is, in place of one worked out from the speed.'),

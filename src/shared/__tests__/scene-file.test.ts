@@ -95,6 +95,16 @@ describe('a scene written before changes of state had an actor and a duration', 
   it('reads set_state as a change made at once by nobody, and writes the new form', () => {
     const { file: f, prefabs } = file((f) => {
       f.tracks.letter = []
+      // What started on the letter's actions starts on their frames.
+      const spans = readingSample().spans
+      for (const o of [...Object.values(f.tracks).flat(), ...f.editVersions.flatMap((v) => v.shots), ...f.sounds] as { startFrame?: number; after?: { id: string }; with?: { id: string } }[]) {
+        const on = o.after ?? o.with
+        if (on && !Object.values(f.tracks).flat().some((x) => x.id === on.id)) {
+          o.startFrame = o.after ? spans[on.id]!.endFrame : spans[on.id]!.startFrame
+          delete o.after
+          delete o.with
+        }
+      }
     })
     const old = JSON.parse(JSON.stringify(f)) as { tracks: Record<string, unknown[]>; waivers?: unknown }
     old.tracks.letter = [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }]

@@ -255,9 +255,10 @@ describe('white-model room', () => {
       g.root.updateMatrixWorld(true)
       return g.nodes.letter!.getWorldQuaternion(new THREE.Quaternion())
     }
-    // The letter's rotation from frame 84 to 96 is a 15 degree turn about the vertical axis.
-    const before = turnOf(84)
-    const relative = turnOf(96).multiply(before.invert())
+    // The letter's rotation over Lin's turn in her seat is a 15 degree turn about the vertical axis.
+    const turn = sample.spans.linTurn!
+    const before = turnOf(turn.startFrame)
+    const relative = turnOf(turn.endFrame).multiply(before.invert())
     const angle = (2 * Math.acos(Math.min(1, Math.abs(relative.w))) * 180) / Math.PI
     const axis = new THREE.Vector3(relative.x, relative.y, relative.z).normalize()
     expect(angle).toBeCloseTo(15, 3)
@@ -294,7 +295,8 @@ describe('white-model room', () => {
     const sample = readingSample()
     const g = buildSceneGraph(sample.scene, sample.shapes, sample.room)
     const opening = sample.room.openings.find((o) => o.wall === 'minZ')!
-    for (let frame = 34; frame <= 62; frame++) {
+    const swing = sample.spans.doorSwing!
+    for (let frame = swing.startFrame - 2; frame <= swing.endFrame + 2; frame++) {
       applyFrame(g, evaluateFrame(sample.scene, frame))
       g.root.updateMatrixWorld(true)
       const door = g.nodes.door!
@@ -304,7 +306,7 @@ describe('white-model room', () => {
       expect(Math.abs(hinge.z - sample.room.min[2]), `hinge z at ${frame}`).toBeLessThan(0.03)
       expect(freeEdge.z, `free edge at ${frame}`).toBeGreaterThanOrEqual(sample.room.min[2] - 1e-6)
     }
-    applyFrame(g, evaluateFrame(sample.scene, 72))
+    applyFrame(g, evaluateFrame(sample.scene, swing.endFrame + 12))
     g.root.updateMatrixWorld(true)
     // Fully open, the door lies along the side of the doorway, inside the room.
     expect(g.nodes.door!.localToWorld(new THREE.Vector3(0.45, 0, 0)).z).toBeCloseTo(sample.room.min[2] + 0.9, 2)

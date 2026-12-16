@@ -36,6 +36,7 @@ const BEND_ACCELERATION = 3
 // Slopes from this angle up are stairs, taken more slowly (Fujiyama and Tyler 2010); gentler ones are walked as flat.
 const STAIRS_DEG = 15
 const STEP = 0.02
+const BEND_SPAN = 0.15
 
 export function moverOf(scene: Pick<SceneData, 'entities'>, shapes: Shapes, id: string): Mover {
   const shape = shapes[id]
@@ -105,11 +106,16 @@ function walkAlong(path: Vec3[], cruise: number, mover: Mover): Walk {
     }
   }
   const gap = (i: number): number => Math.hypot(points[i + 1]![0] - points[i]![0], points[i + 1]![1] - points[i]![1], points[i + 1]![2] - points[i]![2])
+  // A bend is measured over BEND_SPAN of path on each side, so the corners left between the short straight pieces
+  // of the smoothed curve read as the curve they stand for.
+  const reach = Math.max(1, Math.round(BEND_SPAN / STEP))
   for (let i = 1; i < points.length - 1; i++) {
-    const u = [points[i]![0] - points[i - 1]![0], points[i]![2] - points[i - 1]![2]]
-    const v = [points[i + 1]![0] - points[i]![0], points[i + 1]![2] - points[i]![2]]
+    const back = points[Math.max(0, i - reach)]!
+    const ahead = points[Math.min(points.length - 1, i + reach)]!
+    const u = [points[i]![0] - back[0], points[i]![2] - back[2]]
+    const v = [ahead[0] - points[i]![0], ahead[2] - points[i]![2]]
     const bend = Math.abs(Math.atan2(u[0]! * v[1]! - u[1]! * v[0]!, u[0]! * v[0]! + u[1]! * v[1]!))
-    const curvature = bend / Math.max(1e-9, (gap(i - 1) + gap(i)) / 2)
+    const curvature = bend / Math.max(1e-9, (Math.hypot(u[0]!, u[1]!) + Math.hypot(v[0]!, v[1]!)) / 2)
     if (curvature > 1e-6) caps[i] = Math.min(caps[i]!, Math.sqrt(BEND_ACCELERATION / curvature))
   }
   const [startSeconds, stopSeconds] = START_STOP[mover]
@@ -318,12 +324,14 @@ function goFrames(o: Extract<IntentOperation, { op: 'go' }>, start: number, fram
     const maxTurn = (shape?.turnSpeed ?? TURN_SPEED[mover]) / fps
     let yaw = pose.yawDeg
     for (let k = 0; k <= frames; k++) {
-      const { position, heading } = path.at((k / frames) * path.seconds)
+      const { position, heading: travel } = path.at((k / frames) * path.seconds)
+      // A path with a facing written is walked facing that way, a step to the side or back.
+      const heading = o.yawDeg ?? travel
       if (heading !== null) yaw += Math.max(-maxTurn, Math.min(maxTurn, wrap(heading - yaw)))
       keys.push({ frame: start + k, position: position.map(round) as Vec3, yawDeg: round(yaw) })
     }
     const cruise = o.speed ?? paceSpeed(mover, shape, o.pace)
-    const clip = Object.entries(shape?.clipSpeeds ?? {}).find(([name, [low, high]]) => scene.entities[o.entityId]?.clips.includes(name) && low <= cruise && cruise <= high)?.[0]
+    const clip = o.yawDeg !== undefined ? undefined : Object.entries(shape?.clipSpeeds ?? {}).find(([name, [low, high]]) => scene.entities[o.entityId]?.clips.includes(name) && low <= cruise && cruise <= high)?.[0]
     const ops: Operation[] = [{ op: 'move', entityId: o.entityId, keys }]
     if (clip) ops.push({ op: 'play_clip', entityId: o.entityId, clip, startFrame: start, frames, loop: true })
     return ops

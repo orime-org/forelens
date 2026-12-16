@@ -44,12 +44,14 @@ describe('the reading sample', () => {
     }
   })
 
-  it('turns Lin 15 degrees to the left at 3.5 s without moving her', () => {
+  it('turns Lin 15 degrees to the left in her seat once she has the letter, without moving her', () => {
     const at = (frame: number) => evaluateFrame(s.scene, frame).lin!
-    expect(at(84).yawDeg).toBe(180)
-    expect(at(96).yawDeg).toBe(195)
-    expect(at(120).yawDeg).toBe(195)
-    expect(at(96).position).toEqual(at(84).position)
+    const { startFrame, endFrame } = s.spans.linTurn!
+    expect(startFrame / s.fps).toBeCloseTo(5, 0)
+    expect(at(startFrame).yawDeg).toBeCloseTo(180, 3)
+    expect(at(endFrame).yawDeg).toBeCloseTo(195, 3)
+    expect(at(endFrame + 24).yawDeg).toBeCloseTo(195, 3)
+    expect(at(endFrame).position).toEqual(at(startFrame).position)
   })
 
   it('sets the door in the back wall, with Mei outside the room until she comes through the doorway', () => {
