@@ -365,7 +365,7 @@ describe('a scene written with speeds and actions that follow others', () => {
     file.tracks.lin.push({ ...walk, startFrame: 120 })
     file.editVersions[0].shots.push({ shotId: 'cross', cameraId: 'cam-a', with: { id: 'linCross' } })
     writeFileSync(join(dir, 'scenes/reading/scene.json'), JSON.stringify(file))
-    expect(() => openSceneProject(dir).bundle('reading')).toThrow(/shot cross must start after shot s3|shot s3 must start after shot cross/)
+    expect(() => openSceneProject(dir).bundle('reading')).toThrow(/shots (s3 and cross|cross and s3) start on the same frame/)
   })
 })
 

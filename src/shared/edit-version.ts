@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { timedStart } from './operations.js'
+import { Refusal } from './refusal.js'
 import { frameOfStart, type Span } from './timing.js'
 const ShotEntrySchema = z.object({ shotId: z.string().min(1), startFrame: z.number().int().nonnegative(), cameraId: z.string().min(1) })
 export type ShotEntry = z.infer<typeof ShotEntrySchema>
@@ -16,8 +17,15 @@ export type WrittenEditVersion = z.infer<typeof WrittenEditVersionSchema>
 // another shot's frame is refused, as an action past the scene end is.
 export function resolveCut(version: WrittenEditVersion, spans: Record<string, Span>, sceneLength: number): EditVersion {
   const shots = version.shots
-    .map(({ after, with: alongside, ...shot }) => ({ ...shot, startFrame: frameOfStart(shot, after, alongside, spans, `shot ${shot.shotId}`) }))
+    .map(({ after, with: alongside, ...shot }) => ({ ...shot, startFrame: frameOfStart(shot, after, alongside, spans, { shot: shot.shotId }) }))
     .sort((a, b) => a.startFrame - b.startFrame)
+  const first = shots[0]
+  if (first && first.startFrame !== 0) throw new Refusal('firstShot', { shot: first.shotId }, `edit version ${version.id}: the first shot, ${first.shotId}, starts at frame ${first.startFrame}, not 0`)
+  shots.forEach((shot, i) => {
+    const before = shots[i - 1]
+    if (before && before.startFrame === shot.startFrame) throw new Refusal('shotsTogether', { shot: shot.shotId, other: before.shotId }, `edit version ${version.id}: shots ${before.shotId} and ${shot.shotId} start on the same frame, ${shot.startFrame}`)
+    if (shot.startFrame >= sceneLength) throw new Refusal('shotPastEnd', { shot: shot.shotId }, `edit version ${version.id}: shot ${shot.shotId} starts at or after the scene end (${sceneLength})`)
+  })
   const resolved = { id: version.id, shots }
   const problems = validateEditVersion(resolved, sceneLength)
   if (problems.length > 0) throw new Error(`edit version ${version.id}: ${problems.join('; ')}`)

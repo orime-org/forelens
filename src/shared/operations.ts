@@ -1,3 +1,4 @@
+import { Refusal } from './refusal.js'
 import { z } from 'zod'
 import { findAttachmentCycle } from './evaluate.js'
 
@@ -200,7 +201,7 @@ function validate(scene: SceneIntent, o: IntentOperation): void {
   if (o.op === 'go' && !o.path && o.yawDeg === undefined) throw new Error('go needs a path to follow or a facing to turn to')
   if (o.op !== 'move') {
     const starts = [o.startFrame !== undefined, o.after !== undefined, o.with !== undefined].filter(Boolean).length
-    if (starts !== 1) throw new Error(`${o.id ?? o.op} needs exactly one start: startFrame, after or with`)
+    if (starts !== 1) throw new Refusal('oneStart', { action: o.id ?? o.op }, `${o.id ?? o.op} needs exactly one start: startFrame, after or with`)
   }
   const end = endOf(o)
   if (scene.lengthFrames > 0 && end !== undefined && end > scene.lengthFrames) throw new Error(`the operation ends at frame ${end}, past the scene end (${scene.lengthFrames})`)
@@ -243,13 +244,13 @@ function refuseBrokenStarts<S extends SceneIntent>(scene: S): S {
   const byId = new Map(allOf(scene).flatMap((o) => (o.id === undefined ? [] : [[o.id, o] as const])))
   for (const o of allOf(scene)) {
     const on = startsOn(o)
-    if (on !== undefined && !byId.has(on)) throw new Error(`${o.id ?? o.op} starts on ${on}, which is not in the scene`)
+    if (on !== undefined && !byId.has(on)) throw new Refusal('startsOnMissing', { action: o.id ?? o.op, on }, `${o.id ?? o.op} starts on ${on}, which is not in the scene`)
   }
   for (const first of byId.keys()) {
     const chain = [first]
     for (let at = startsOn(byId.get(first)!); at !== undefined; at = startsOn(byId.get(at)!)) {
       chain.push(at)
-      if (at === first) throw new Error(`actions start on each other in a loop: ${chain.join(' -> ')}`)
+      if (at === first) throw new Refusal('startLoop', { action: first }, `actions start on each other in a loop: ${chain.join(' -> ')}`)
       if (chain.length > byId.size + 1) break
     }
   }
@@ -267,7 +268,8 @@ export function applyOperation(scene: SceneIntent, input: IntentOperation): Scen
 // Takes out the action with this id; one that others start after or with stays, so that none of them loses its start.
 export function removeOperation(scene: SceneIntent, opId: string): SceneIntent {
   const followers = allOf(scene).filter((o) => startsOn(o) === opId)
-  if (followers.length > 0) throw new Error(`${opId} cannot be removed: ${followers.map((o) => o.id ?? o.op).join(', ')} start on it`)
+  if (followers.length > 0) throw new Refusal('followed', { action: opId, actions: followers.map((o) => o.id ?? o.op).join(',') }, `${opId} cannot be removed: ${followers.map((o) => o.id ?? o.op).join(', ')} start on it`)
+  if (!allOf(scene).some((o) => o.id === opId)) throw new Refusal('noAction', { action: opId }, `there is no action ${opId}`)
   return withoutOperation(scene, opId)
 }
 
