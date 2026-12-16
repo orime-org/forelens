@@ -5,6 +5,8 @@ import { applyOperations, OperationSchema, StartStateSchema, validateStartState,
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { SoundSchema, type Sound } from './sound.js'
+import { WaiverSchema, type Waiver } from './waiver.js'
+import type { World } from './world.js'
 
 // world/prefabs/<id>.json (design 6.2).
 export const PrefabSchema = ShapeSchema.extend({
@@ -13,9 +15,19 @@ export const PrefabSchema = ShapeSchema.extend({
   clips: z.array(z.string()),
 }).superRefine((p, ctx) => {
   for (const s of Object.keys(p.stateSizes ?? {})) if (!p.states.includes(s)) ctx.addIssue({ code: 'custom', path: ['stateSizes', s], message: `${s} is not one of the states` })
-  for (const c of Object.keys(p.clipHeights ?? {})) if (!p.clips.includes(c)) ctx.addIssue({ code: 'custom', path: ['clipHeights', c], message: `${c} is not one of the clips` })
+  for (const key of ['clipHeights', 'clipSpeeds'] as const) {
+    for (const c of Object.keys(p[key] ?? {})) if (!p.clips.includes(c)) ctx.addIssue({ code: 'custom', path: [key, c], message: `${c} is not one of the clips` })
+  }
 })
 export type Prefab = z.infer<typeof PrefabSchema>
+
+// Before changes of state had an actor and a duration they were stored as set_state on one frame: read as a change
+// nobody is named for, made at once.
+const LegacySetState = z.object({ op: z.literal('set_state'), entityId: z.string(), frame: z.number(), state: z.string() })
+const StoredOperationSchema = z.preprocess((o) => {
+  const old = LegacySetState.safeParse(o)
+  return old.success ? { op: 'change_state', entityId: old.data.entityId, state: old.data.state, startFrame: old.data.frame, endFrame: old.data.frame } : o
+}, OperationSchema)
 
 // scenes/<id>/scene.json (design 6.1).
 export const SceneFileSchema = z
@@ -25,13 +37,15 @@ export const SceneFileSchema = z
     // A prefab id names its file in world/prefabs.
     entities: z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) })),
     startState: StartStateSchema,
-    tracks: z.record(z.string(), z.array(OperationSchema)),
+    tracks: z.record(z.string(), z.array(StoredOperationSchema)),
     cameras: z.array(CameraSchema),
     editVersions: z.array(EditVersionSchema).min(1),
     finalCutId: z.string().min(1),
     sounds: z.array(SoundSchema),
     // Written by every ForeLens that stores rooms; a scene without one gets a room worked out from its positions.
     room: RoomSchema.optional(),
+    // Story reasons for what the physics check would report.
+    waivers: z.array(WaiverSchema).default([]),
   })
   .superRefine((s, ctx) => {
     if (!s.editVersions.some((v) => v.id === s.finalCutId)) {
@@ -69,9 +83,13 @@ export interface SceneBundle {
   names: Record<string, string>
   sounds: Sound[]
   room: RoomBounds
+  world: World
+  waivers: Waiver[]
 }
 
-export function toBundle(project: { fps: number; width: number; height: number }, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {
+export type ProjectFormat = Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>
+
+export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {
   const entities: Record<string, Entity> = {}
   const shapes: Shapes = {}
   const names: Record<string, string> = {}
@@ -93,7 +111,7 @@ export function toBundle(project: { fps: number; width: number; height: number }
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const room = file.room ?? roomBounds(scene)
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds, room }
+  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds, room, world: project.world, waivers: file.waivers }
 }
 
 export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
@@ -115,6 +133,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       finalCutId: sample.cut.id,
       sounds: sample.sounds,
       room: sample.room,
+      waivers: sample.waivers,
     },
     prefabs,
   }

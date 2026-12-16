@@ -1,3 +1,4 @@
+import { WorldSchema } from '../world.js'
 import { z } from 'zod'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 
@@ -207,7 +208,7 @@ export const WorkspaceSchema = z.object({
     root: z.string().nullable(),
     settings: ProjectSettingsSchema,
     style: z.string(),
-    format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive() }),
+    format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive(), world: WorldSchema }),
   }),
   scenes: z.array(WorkspaceSceneSchema),
   agents: z.array(AgentSchema),

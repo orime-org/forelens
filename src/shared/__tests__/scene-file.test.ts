@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../samples/reading.js'
+import { REAL_WORLD } from '../world.js'
 import { fromSample, SceneFileSchema, toBundle, type SceneFile } from '../scene-file.js'
 
-const project = { fps: 24, width: 1920, height: 1080 }
+const project = { fps: 24, width: 1920, height: 1080, world: REAL_WORLD }
 
 function file(change: (f: SceneFile) => void): ReturnType<typeof fromSample> {
   const built = fromSample(readingSample())
@@ -16,7 +17,7 @@ describe('reading a scene file', () => {
       f.tracks.lin = [...f.tracks.lin!].reverse()
     })
     const scene = toBundle(project, f, prefabs).scene
-    const starts = scene.tracks.lin!.map((o) => ('startFrame' in o ? o.startFrame : o.op === 'move' ? o.keys[0]!.frame : o.frame))
+    const starts = scene.tracks.lin!.map((o) => ('startFrame' in o ? o.startFrame : o.keys[0]!.frame))
     expect(starts).toEqual([...starts].sort((a, b) => a - b))
   })
 
@@ -40,7 +41,7 @@ describe('reading a scene file', () => {
   })
 
   it('applies the action rules to what it reads', () => {
-    const bad = file((f) => f.tracks.letter!.push({ op: 'set_state', entityId: 'letter', frame: 10, state: 'burnt' }))
+    const bad = file((f) => f.tracks.letter!.push({ op: 'change_state', entityId: 'letter', state: 'burnt', startFrame: 10, endFrame: 10 }))
     expect(() => toBundle(project, bad.file, bad.prefabs)).toThrow(/letter has no state burnt/)
   })
 
@@ -89,3 +90,39 @@ describe('reading a scene file', () => {
 
 })
 
+
+describe('a scene written before changes of state had an actor and a duration', () => {
+  it('reads set_state as a change made at once by nobody, and writes the new form', () => {
+    const { file: f, prefabs } = file((f) => {
+      f.tracks.letter = []
+    })
+    const old = JSON.parse(JSON.stringify(f)) as { tracks: Record<string, unknown[]>; waivers?: unknown }
+    old.tracks.letter = [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }]
+    delete old.waivers
+    const read = SceneFileSchema.parse(old)
+    expect(read.tracks.letter).toEqual([{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 120, endFrame: 120 }])
+    expect(read.waivers).toEqual([])
+    expect(toBundle(project, read, prefabs).scene.tracks.letter).toEqual(read.tracks.letter)
+  })
+})
+
+describe('what a bundle carries for the picture and the check', () => {
+  const waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 10, reason: 'the wind blows it open' } as const
+
+  it('brings the world and the story reasons along, and they survive a round trip', () => {
+    const { file: f, prefabs } = file((f) => {
+      f.waivers = [waiver]
+    })
+    const bundle = toBundle({ ...project, world: { ...REAL_WORLD, gravity: -9.81 } }, SceneFileSchema.parse(f), prefabs)
+    expect(bundle.world.gravity).toBe(-9.81)
+    expect(bundle.waivers).toEqual([waiver])
+    expect(fromSample(bundle).file.waivers).toEqual([waiver])
+  })
+
+  it('refuses an empty reason', () => {
+    const { file: f } = file((f) => {
+      f.waivers = [{ ...waiver, reason: '  ' }]
+    })
+    expect(SceneFileSchema.safeParse(f).success).toBe(false)
+  })
+})

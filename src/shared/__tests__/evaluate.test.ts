@@ -13,9 +13,30 @@ const reading = build(readingScene(), [
   { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 24, frames: 24 },
   { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 48, frames: 12 },
   { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
-  { op: 'set_state', entityId: 'letter', frame: 120, state: 'open' },
+  { op: 'change_state', entityId: 'letter', state: 'open', startFrame: 96, endFrame: 120, actor: 'lin', hands: ['hand_l', 'hand_r'] },
   { op: 'play_clip', entityId: 'lin', clip: 'read', startFrame: 120, frames: 120 },
 ])
+
+describe('a change of state', () => {
+  it('runs from the old state to the new one over its frames', () => {
+    expect(evaluateFrame(reading, 95).letter).toMatchObject({ state: 'folded', changing: null })
+    expect(evaluateFrame(reading, 96).letter).toMatchObject({ state: 'folded', changing: { to: 'open', progress: 0 } })
+    expect(evaluateFrame(reading, 108).letter).toMatchObject({ state: 'folded', changing: { to: 'open', progress: 0.5 } })
+    expect(evaluateFrame(reading, 120).letter).toMatchObject({ state: 'open', changing: null })
+  })
+
+  it('takes effect at once when it starts and ends on one frame', () => {
+    const s = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 50, endFrame: 50 }])
+    expect(evaluateFrame(s, 49).letter).toMatchObject({ state: 'folded', changing: null })
+    expect(evaluateFrame(s, 50).letter).toMatchObject({ state: 'open', changing: null })
+  })
+
+  it('starts the next change from the state the last one reached', () => {
+    const s = build(reading, [{ op: 'change_state', entityId: 'letter', state: 'folded', startFrame: 200, endFrame: 220 }])
+    expect(evaluateFrame(s, 210).letter).toMatchObject({ state: 'open', changing: { to: 'folded', progress: 0.5 } })
+    expect(evaluateFrame(s, 220).letter?.state).toBe('folded')
+  })
+})
 
 describe('evaluateFrame', () => {
   it('starts from the scene start state', () => {
@@ -37,7 +58,7 @@ describe('evaluateFrame', () => {
     expect(evaluateFrame(reading, 130).lin?.lastClip).toBe('read')
   })
 
-  it('attaches from the start frame and changes state at its frame', () => {
+  it('attaches from the start frame and holds the old state until a change ends', () => {
     expect(evaluateFrame(reading, 59).letter?.attachedTo).toBeNull()
     expect(evaluateFrame(reading, 60).letter?.attachedTo).toEqual({ entityId: 'lin', point: 'hand_r' })
     expect(evaluateFrame(reading, 119).letter?.state).toBe('folded')

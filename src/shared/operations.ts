@@ -10,9 +10,19 @@ const transform = z.object({ position: vec3, yawDeg: z.number() })
 
 const attachTarget = z.object({ entityId: id, point: id })
 export type AttachTarget = z.infer<typeof attachTarget>
+const HandSchema = LimbSchema.exclude(['head'])
+export type Hand = z.infer<typeof HandSchema>
 
 export const OperationSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('play_clip'), entityId: id, clip: id, startFrame: frame, frames: frame.positive(), loop: z.boolean().optional() }),
+  z.object({
+    op: z.literal('play_clip'),
+    entityId: id,
+    clip: id,
+    startFrame: frame,
+    frames: frame.positive(),
+    loop: z.boolean().optional(),
+    on: attachTarget.optional().describe('The object the clip is done on, such as the chair a person sits on: the two may overlap while the clip lasts.'),
+  }),
   z.object({
     op: z.literal('move'),
     entityId: id,
@@ -39,7 +49,15 @@ export const OperationSchema = z.discriminatedUnion('op', [
     startFrame: frame,
     frames: frame.positive(),
   }),
-  z.object({ op: z.literal('set_state'), entityId: id, frame, state: id }),
+  z.object({
+    op: z.literal('change_state'),
+    entityId: id,
+    state: id,
+    startFrame: frame,
+    endFrame: frame.describe('The new state holds from this frame on; the object is shown between its two states until then.'),
+    actor: id.optional().describe('The person who makes the change.'),
+    hands: z.array(HandSchema).min(1).max(2).optional(),
+  }),
 ])
 
 export type Operation = z.infer<typeof OperationSchema>
@@ -71,7 +89,6 @@ export interface SceneData {
 
 function startOf(o: Operation): number {
   if (o.op === 'move') return o.keys[0]?.frame ?? 0
-  if (o.op === 'set_state') return o.frame
   return o.startFrame
 }
 
@@ -84,8 +101,8 @@ function endOf(o: Operation): number {
       return o.keys.at(-1)?.frame ?? 0
     case 'attach':
       return o.endFrame ?? o.startFrame
-    case 'set_state':
-      return o.frame
+    case 'change_state':
+      return o.endFrame
   }
 }
 
@@ -118,6 +135,7 @@ function validate(scene: SceneData, o: Operation): void {
   if (o.op === 'play_clip' && !e.clips.includes(o.clip)) {
     throw new Error(`${o.entityId} has no clip ${o.clip}; its clips are ${e.clips.join(', ')}`)
   }
+  if (o.op === 'play_clip' && o.on && !entityOf(scene, o.on.entityId).attachPoints.includes(o.on.point)) throw new Error(`${o.on.entityId} has no attach point ${o.on.point}`)
   if (o.op === 'move' && o.keys.some((k, i) => i > 0 && k.frame <= (o.keys[i - 1]?.frame ?? -1))) {
     throw new Error('move keys must have increasing frames')
   }
@@ -130,8 +148,13 @@ function validate(scene: SceneData, o: Operation): void {
     const t = entityOf(scene, o.target.entityId)
     if (o.target.point !== undefined && !t.attachPoints.includes(o.target.point)) throw new Error(`${o.target.entityId} has no attach point ${o.target.point}`)
   }
-  if (o.op === 'set_state' && !e.states.includes(o.state)) {
-    throw new Error(`${o.entityId} has no state ${o.state}; its states are ${e.states.join(', ')}`)
+  if (o.op === 'change_state') {
+    if (!e.states.includes(o.state)) throw new Error(`${o.entityId} has no state ${o.state}; its states are ${e.states.join(', ')}`)
+    if (o.endFrame < o.startFrame) throw new Error('endFrame must not be before startFrame')
+    if (o.actor !== undefined) {
+      const actor = entityOf(scene, o.actor)
+      if (actor.kind !== 'character') throw new Error(`a change of state is made by a character; ${o.actor} is a ${actor.kind}`)
+    }
   }
   const end = endOf(o)
   if (end > scene.lengthFrames) throw new Error(`the operation ends at frame ${end}, past the scene end (${scene.lengthFrames})`)
@@ -141,7 +164,12 @@ function place(scene: SceneData, input: Operation): SceneData {
   const o = OperationSchema.parse(input)
   validate(scene, o)
   const existing = scene.tracks[o.entityId] ?? []
-  const track = o.op === 'set_state' ? existing.filter((x) => !(x.op === 'set_state' && x.frame === o.frame)) : [...existing]
+  // A change starting on the same frame as another replaces it.
+  const track = o.op === 'change_state' ? existing.filter((x) => !(x.op === 'change_state' && x.startFrame === o.startFrame)) : [...existing]
+  if (o.op === 'change_state') {
+    const during = track.find((x) => x.op === 'change_state' && x.startFrame < o.endFrame && o.startFrame < x.endFrame)
+    if (during?.op === 'change_state') throw new Error(`${o.entityId} is already changing in frames ${during.startFrame}-${during.endFrame}`)
+  }
   track.push(o)
   track.sort((a, b) => startOf(a) - startOf(b))
   return { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }

@@ -31,7 +31,7 @@ const safeAudioName = (name: string): string => {
 const sceneFile = (root: string, sceneId: string): string => join(root, 'scenes', sceneId, 'scene.json')
 
 export function seedProject(root: string, sample: SceneBundle & { audioFiles?: Record<string, Uint8Array> }): void {
-  const init = { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height }
+  const init = { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height, world: sample.world }
   const built = fromSample(sample)
   // The new film meets every rule the reader applies before anything is written.
   const file = SceneFileSchema.parse(built.file)

@@ -29,7 +29,7 @@ export function receivingSample(): Sample {
       attachments: { letter: { entityId: 'tao', point: 'hand_r' } },
     },
     [
-      { op: 'set_state', entityId: 'door', frame: 12, state: 'open' },
+      { op: 'change_state', entityId: 'door', state: 'open', startFrame: 12, endFrame: 12 },
       { op: 'move', entityId: 'tao', keys: [{ frame: 24, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 96, position: [0.2, 0, 0.9], yawDeg: 60 }] },
       { op: 'play_clip', entityId: 'tao', clip: 'walk', startFrame: 24, frames: 72, loop: true },
       { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 108, frames: 12 },

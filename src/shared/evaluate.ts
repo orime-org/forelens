@@ -5,7 +5,9 @@ type Of<K extends Operation['op']> = Extract<Operation, { op: K }>
 export interface EntityFrame {
   position: Vec3
   yawDeg: number
+  // While a change runs this is still the old state; `changing` says what it is becoming and how far along it is (0-1).
   state: string | null
+  changing: { to: string; progress: number } | null
   attachedTo: AttachTarget | null
   // The clip started most recently, kept after it ends until another starts: a person who sat down stays seated.
   lastClip: string | null
@@ -22,7 +24,7 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
     const start = scene.startState.transforms[id] ?? { position: [0, 0, 0] as Vec3, yawDeg: 0 }
     result[id] = {
       ...transformAt(pick('move'), frame, start),
-      state: lastStarted(pick('set_state'), frame, (o) => o.frame)?.state ?? scene.startState.propStates[id] ?? scene.entities[id]!.states[0] ?? null,
+      ...stateAt(pick('change_state'), frame, scene.startState.propStates[id] ?? scene.entities[id]!.states[0] ?? null),
       attachedTo: attachmentAt(pick('attach'), frame, scene.startState.attachments[id] ?? null),
       lastClip: lastStarted(pick('play_clip'), frame, (o) => o.startFrame)?.clip ?? null,
     }
@@ -32,6 +34,14 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
 
 function lastStarted<T>(ops: T[], frame: number, startOf: (o: T) => number): T | undefined {
   return ops.filter((o) => startOf(o) <= frame).at(-1)
+}
+
+function stateAt(changes: Of<'change_state'>[], frame: number, initial: string | null): Pick<EntityFrame, 'state' | 'changing'> {
+  const current = changes.find((o) => o.startFrame <= frame && frame < o.endFrame)
+  return {
+    state: changes.filter((o) => o.endFrame <= frame).at(-1)?.state ?? initial,
+    changing: current ? { to: current.state, progress: (frame - current.startFrame) / (current.endFrame - current.startFrame) } : null,
+  }
 }
 
 function transformAt(moves: Of<'move'>[], frame: number, start: { position: Vec3; yawDeg: number }): { position: Vec3; yawDeg: number } {

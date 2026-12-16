@@ -45,20 +45,27 @@ describe('timelineRows', () => {
     })
   })
 
-  it('shows a prop with states as spans of each state from the start state on', () => {
-    const s = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+  it('shows the states of a prop as spans, with each change as a span of its own naming who makes it and with which hand', () => {
+    const s = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 96, endFrame: 120, actor: 'lin', hands: ['hand_l'] }])
     const letter = timelineRows(s, cut).find((r) => r.entityId === 'letter')
     expect(letter).toEqual({
-      kind: 'prop-state',
+      kind: 'prop',
       entityId: 'letter',
       blocks: [
-        { label: 'folded', startFrame: 0, endFrame: 120 },
+        { label: 'folded', startFrame: 0, endFrame: 96 },
+        { label: 'open', change: { actor: 'lin', hands: ['hand_l'] }, startFrame: 96, endFrame: 120 },
         { label: 'open', startFrame: 120, endFrame: 240 },
       ],
     })
   })
 
-  it('leaves out props without states', () => {
+  it('gives a stateless prop a row when it moves or has a problem', () => {
+    const moved = build(readingScene(), [{ op: 'move', entityId: 'chair', keys: [{ frame: 10, position: [1, 0, 0], yawDeg: 180 }, { frame: 34, position: [1.5, 0, 0], yawDeg: 180 }] }])
+    expect(timelineRows(moved, cut).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [{ label: '', move: true, startFrame: 10, endFrame: 34 }] })
+    expect(timelineRows(readingScene(), cut, new Set(['chair'])).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [] })
+  })
+
+  it('leaves out a stateless prop that stays put', () => {
     expect(timelineRows(readingScene(), cut).some((r) => r.entityId === 'chair')).toBe(false)
   })
 })

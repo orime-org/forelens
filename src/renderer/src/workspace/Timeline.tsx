@@ -37,7 +37,7 @@ interface Props {
   formatSeconds(seconds: number): string
 }
 
-const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', 'prop-state': 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
+const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
 
 export function Timeline(props: Props): JSX.Element {
   const { bundle, soundDurations, frame, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props

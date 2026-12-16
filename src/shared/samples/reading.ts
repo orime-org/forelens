@@ -2,6 +2,7 @@ import { applyOperation, type Operation, type SceneData } from '../operations.js
 import type { SceneBundle } from '../scene-file.js'
 import type { Shape } from '../prefab.js'
 import { encodeWav, pulseClip } from '../sound.js'
+import { REAL_WORLD } from '../world.js'
 
 // audioFiles holds the WAV bytes for each sound file, written into the project's audio/ folder when seeding.
 export type Sample = SceneBundle & { audioFiles: Record<string, Uint8Array> }
@@ -56,12 +57,12 @@ export function readingSample(): Sample {
     { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 84 },
     // At 3.5 s she turns 15 degrees to the left in her seat.
     { op: 'move', entityId: 'lin', keys: [{ frame: 84, position: [1, 0, 0.75], yawDeg: 180 }, { frame: 96, position: [1, 0, 0.75], yawDeg: 195 }] },
-    { op: 'set_state', entityId: 'letter', frame: 120, state: 'open' },
+    { op: 'change_state', entityId: 'letter', state: 'open', startFrame: 120, endFrame: 120 },
     { op: 'play_clip', entityId: 'lin', clip: 'read', startFrame: 120, frames: 120 },
     // The door swings 90 degrees into the room about its hinge at the left edge of the doorway: one key a frame on
     // the arc around the hinge, so the straight-line interpolation between keys keeps the hinge in the frame.
     { op: 'move', entityId: 'door', keys: [{ frame: 54, position: [-1.5, 0, -1.2], yawDeg: 0 }, { frame: 55, position: [-1.5153, 0, -1.0835], yawDeg: -15 }, { frame: 56, position: [-1.5603, 0, -0.975], yawDeg: -30 }, { frame: 57, position: [-1.6318, 0, -0.8818], yawDeg: -45 }, { frame: 58, position: [-1.725, 0, -0.8103], yawDeg: -60 }, { frame: 59, position: [-1.8335, 0, -0.7653], yawDeg: -75 }, { frame: 60, position: [-1.95, 0, -0.75], yawDeg: -90 }] },
-    { op: 'set_state', entityId: 'door', frame: 60, state: 'open' },
+    { op: 'change_state', entityId: 'door', state: 'open', startFrame: 60, endFrame: 60 },
     { op: 'move', entityId: 'mei', keys: [{ frame: 60, position: [-1.5, 0, -1.8], yawDeg: 0 }, { frame: 72, position: [-1.5, 0, -0.9], yawDeg: 0 }, { frame: 108, position: [0.2, 0, -0.6], yawDeg: 60 }, { frame: 120, position: [0.2, 0, -0.6], yawDeg: 30 }] },
     { op: 'play_clip', entityId: 'mei', clip: 'walk', startFrame: 60, frames: 48, loop: true },
     { op: 'play_clip', entityId: 'mei', clip: 'stand', startFrame: 108, frames: 132 },
@@ -101,6 +102,8 @@ export function readingSample(): Sample {
     ],
     audioFiles: Object.fromEntries(Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)])),
     // The back wall stands where the door is; the doorway is the door's width and height.
+    world: REAL_WORLD,
+    waivers: [],
     room: { min: [-3.5, 0, -1.2], max: [5, 2.8, 4], openings: [{ wall: 'minZ', from: -1.95, to: -1.05, height: 2.1 }] },
     names: { lin: 'Lin', mei: 'Mei', tao: 'Tao', letter: 'Letter', chair: 'Chair', table: 'Table', lamp: 'Lamp', door: 'Door' },
     shapes: {

@@ -15,6 +15,12 @@ export const ShapeSchema = z.object({
   body: z.enum(['pillar', 'box']).optional(),
   // Characters: body height while a clip is the one last started, e.g. a seated clip lowers the pillar.
   clipHeights: z.record(z.string(), z.number().positive()).optional(),
+  // Characters: the slowest and fastest metres per second a clip looks right at, e.g. a walk.
+  clipSpeeds: z.record(z.string(), z.tuple([z.number().nonnegative(), z.number().positive()])).optional(),
+  // Characters: limits of their own in place of the project's, e.g. a creature faster than a person.
+  limits: z.object({ maxSpeed: z.number().positive(), maxAcceleration: z.number().positive(), reach: z.number().positive() }).partial().optional(),
+  // Props held up by the building, such as a door or a hanging lamp: nothing has to carry them.
+  fixed: z.boolean().optional(),
 })
 export type Shape = z.infer<typeof ShapeSchema>
 export type Shapes = Record<string, Shape>

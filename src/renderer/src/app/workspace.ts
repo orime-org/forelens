@@ -1,3 +1,4 @@
+import { REAL_WORLD } from '../../../shared/world.js'
 import {
   CREW_TEMPLATES,
   type Agent,
@@ -130,7 +131,7 @@ export function newProjectWorkspace(idea: string, text: Text): Workspace {
   const at = now()
   return makeWorkspace(
     {
-      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080 } },
+      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
       agents: [director],
       tasks: [],

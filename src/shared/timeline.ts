@@ -1,22 +1,27 @@
 import { resolveSegments, type EditVersion } from './edit-version.js'
 import { evaluateFrame } from './evaluate.js'
-import type { Limb, SceneData } from './operations.js'
+import type { Hand, Limb, SceneData } from './operations.js'
 
 export interface TimelineBlock {
   label: string
   // Set on a reach block; the window names the limb in the user's language.
   limb?: Limb
+  // Set on a change of state: who makes it and with which hands; the label is the state it ends in.
+  change?: { actor?: string | undefined; hands?: Hand[] | undefined }
+  // Set where a prop without states moves; it has no label of its own.
+  move?: boolean
   startFrame: number
   endFrame: number
 }
 
 export interface TimelineRow {
-  kind: 'cut' | 'character' | 'prop-state'
+  kind: 'cut' | 'character' | 'prop'
   entityId: string | null
   blocks: TimelineBlock[]
 }
 
-export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] {
+// Everyone has a row; a prop has one when it has states, moves, or is in `alsoShow` (the props with a problem).
+export function timelineRows(scene: SceneData, cut: EditVersion, alsoShow: ReadonlySet<string> = new Set()): TimelineRow[] {
   const length = scene.lengthFrames
   const rows: TimelineRow[] = [
     { kind: 'cut', entityId: null, blocks: resolveSegments(cut, length).map((s) => ({ label: s.cameraId, startFrame: s.startFrame, endFrame: s.endFrame })) },
@@ -36,12 +41,17 @@ export function timelineRows(scene: SceneData, cut: EditVersion): TimelineRow[] 
       })
       rows.push({ kind: 'character', entityId: id, blocks })
     } else if (entity.states.length > 0) {
-      const changes = [
-        { frame: 0, state: evaluateFrame(scene, 0)[id]!.state! },
-        ...track.flatMap((o) => (o.op === 'set_state' ? [{ frame: o.frame, state: o.state }] : [])),
-      ]
-      const blocks = changes.map((c, i) => ({ label: c.state, startFrame: c.frame, endFrame: changes[i + 1]?.frame ?? length }))
-      rows.push({ kind: 'prop-state', entityId: id, blocks: blocks.filter((b) => b.endFrame > b.startFrame) })
+      const changes = track.filter((o) => o.op === 'change_state')
+      const steady = [{ from: 0, state: evaluateFrame(scene, 0)[id]!.state! }, ...changes.map((c) => ({ from: c.endFrame, state: c.state }))]
+      const blocks = steady.flatMap(({ from, state }, i): TimelineBlock[] => {
+        const next = changes[i]
+        const span = { label: state, startFrame: from, endFrame: next?.startFrame ?? length }
+        return next ? [span, { label: next.state, change: { actor: next.actor, hands: next.hands }, startFrame: next.startFrame, endFrame: next.endFrame }] : [span]
+      })
+      rows.push({ kind: 'prop', entityId: id, blocks: blocks.filter((b) => b.endFrame > b.startFrame) })
+    } else {
+      const blocks = track.flatMap((o) => (o.op === 'move' && o.keys.length > 1 ? [{ label: '', move: true, startFrame: o.keys[0]!.frame, endFrame: Math.min(o.keys.at(-1)!.frame, length) }] : []))
+      if (blocks.length > 0 || alsoShow.has(id)) rows.push({ kind: 'prop', entityId: id, blocks })
     }
   }
   return rows
