@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
+import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
 import type { Locale, Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -7,7 +7,7 @@ import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
 import { bridge } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
-import { droppedFiles } from '../app/files.js'
+import { attachmentsFrom, droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { ProblemBox } from './ProblemBox.js'
@@ -282,18 +282,19 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
   function receive(transfer: DataTransfer, zone: 'chat' | 'note' | 'assets'): void {
     setDropZone(null)
-    void droppedFiles(transfer).then((files) => {
-      const skills = files.filter((f) => f.kind === 'skill')
-      const rest = files.filter((f) => f.kind !== 'skill')
-      if (skills.length > 0) dispatch({ type: 'send', agentId: defaultDirector(ws).id, text: t('skill.install'), attachments: skills })
-      if (rest.length === 0) return
-      if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
-      else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
-      else {
-        dispatch({ type: 'addUploads', files: rest })
-        setDrawer('assets')
-      }
-    })
+    void droppedFiles(transfer).then((files) => take(files, zone))
+  }
+  function take(files: Attachment[], zone: 'chat' | 'note' | 'assets'): void {
+    const skills = files.filter((f) => f.kind === 'skill')
+    const rest = files.filter((f) => f.kind !== 'skill')
+    if (skills.length > 0) dispatch({ type: 'send', agentId: defaultDirector(ws).id, text: t('skill.install'), attachments: skills })
+    if (rest.length === 0) return
+    if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
+    else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
+    else {
+      dispatch({ type: 'addUploads', files: rest })
+      setDrawer('assets')
+    }
   }
 
   const sceneAnnotations = ws.annotations.filter((a) => (a.on.kind === 'picture' || a.on.kind === 'timeline') && a.on.sceneId === sceneId)
@@ -408,7 +409,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             jumpTo(target)
           }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
-          <PageView ws={ws} page={page} t={t} highlight={highlight} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at, elementText ? { quote: elementText } : {})} onPin={openNote} />
+          <PageView ws={ws} page={page} t={t} highlight={highlight} onFiles={(files) => take(attachmentsFrom(files), 'assets')} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at, elementText ? { quote: elementText } : {})} onPin={openNote} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
         ) : !bundle || !buffers ? (

@@ -21,8 +21,9 @@ interface ForeLensBridge {
   removeWaiver(root: string, sceneId: string, waiverId: string): Promise<void>
   saveWorld(root: string, world: World): Promise<void>
   getAudio(file: string): Promise<Uint8Array>
-  // Serves an agent's page apart from the window; resolves to the address the frame loads it from.
-  showPage(html: string): Promise<string>
+  // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same
+  // key share what they store.
+  showPage(key: string, html: string): Promise<string>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
   saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
