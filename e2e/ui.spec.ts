@@ -588,7 +588,12 @@ test('settings keep the gateway key until the app quits and show where projects 
 test('a project made on the home page is still there after the sample was opened', async () => {
   const { app, win } = await launch({ ready: false })
   await win.getByTestId('setup-start').click()
-  await win.getByTestId('home-idea').fill('Rain on the roof')
+  // The first-run settings close and are saved before the home page is typed into, as a person would wait.
+  await expect(win.getByTestId('setup-start')).toHaveCount(0)
+  await expect(async () => {
+    await win.getByTestId('home-idea').fill('Rain on the roof')
+    await expect(win.getByTestId('home-create')).toBeEnabled({ timeout: 1000 })
+  }).toPass()
   await win.getByTestId('home-create').click()
   await win.getByTestId('composer').fill('more rain')
   await win.getByTestId('send').click()
