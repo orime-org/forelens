@@ -34,6 +34,15 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
   const { startFrame, endFrame } = problem ?? mark
   // The box stays open when saving fails, so what the user wrote is not lost.
   const reason = reasons[at] ?? ''
+  // Every page with a reason written, saved one after another; what is saved leaves the list, so a failure keeps the
+  // rest for another try.
+  const written = Object.entries(reasons).flatMap(([i, r]) => (r.trim() && mark.problems[+i] && !mark.problems[+i]!.waiver ? [[+i, r.trim()] as const] : []))
+  const keep = async (): Promise<void> => {
+    for (const [i, r] of written) {
+      await onReason(mark.problems[i]!, r)
+      setReasons(({ [i]: _, ...rest }) => rest)
+    }
+  }
   const save = (run: () => Promise<void>): void => {
     setSaving(true)
     void run().then(onClose, (error: unknown) => {
@@ -109,7 +118,7 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
             {t('physics.reason.remove')}
           </button>
         ) : (
-          <button className="primary" data-testid="problem-keep" disabled={saving || !reason.trim()} onClick={() => problem && save(() => onReason(problem, reason.trim()))}>
+          <button className="primary" data-testid="problem-keep" disabled={saving || written.length === 0} onClick={() => save(keep)}>
             {t('physics.reason.save')}
           </button>
         )}

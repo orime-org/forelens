@@ -257,11 +257,11 @@ test('a page made again after it froze shows the new version, also after closing
 test('a pin stays on what it marks however the page scrolls or is drawn again', async () => {
   const { app, win } = await launch()
   const layouts = {
-    'a panel with a margin round it': '<main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="red dress" style="height:60px">red</p><div style="height:3000px"></div></main>',
-    'a header above a panel': '<header style="height:60px">head</header><main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="red dress" style="height:60px">red</p><div style="height:3000px"></div></main>',
+    'a panel with a margin round it': '<main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
+    'a header above a panel': '<header style="height:60px">head</header><main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
   }
   for (const [name, body] of Object.entries(layouts)) {
-    const page = await showPage(win, `<!doctype html><body>${body}</body>`, name)
+    const page = await showPage(win, `<!doctype html><body>${body.replace('CHOICE', name)}</body>`, name)
     // Boxes of things in the page are in window pixels, as the frame's own is.
     const frame = (await win.getByTestId('page-frame').boundingBox())!
     const target = { x: (await page.locator('#t').boundingBox())!.x - frame.x, y: (await page.locator('#t').boundingBox())!.y - frame.y }
@@ -362,5 +362,40 @@ test('files over a page are taken, after a card was dragged on it, and over a fr
   await at('drop', box.x + box.width / 2, box.y + box.height / 2)
   await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
   inner.close()
+  await app.close()
+})
+
+test('a pin is shown only where its element can be seen, and finds its words again after the page changes', async () => {
+  const { app, win } = await launch()
+  const noteOn = async (page: Frame, selector: string, text: string): Promise<void> => {
+    const frame = (await win.getByTestId('page-frame').boundingBox())!
+    const box = (await page.locator(selector).boundingBox())!
+    await win.getByTestId('page-annotate').click()
+    await win.getByTestId('page-veil').click({ position: { x: box.x - frame.x + 10, y: box.y - frame.y + 8 } })
+    await win.getByTestId('annotation-text').fill(text)
+    await win.getByTestId('annotation-send').click()
+  }
+  const pin = (text: string) => win.locator('.page-body .pin').filter({ has: win.locator(`xpath=self::*[@title="${text}"]`) })
+  // Hidden by the page's own tab: no pin; shown again: the pin is back on it.
+  let page = await showPage(win, '<!doctype html><h1>t</h1><button id="b" onclick="c.hidden = !c.hidden">Props</button><div id="c"><p id="t">red dress</p></div>', 'tabs')
+  await noteOn(page, '#t', 'tabbed')
+  await expect(pin('tabbed')).toBeVisible()
+  await page.locator('#b').click()
+  await expect(pin('tabbed')).toHaveCount(0)
+  await page.locator('#b').click()
+  await expect(pin('tabbed')).toBeVisible()
+  // Scrolled under the page's header: no pin on the header.
+  page = await showPage(win, '<!doctype html><body style="margin:0"><header style="height:220px"><h1>head</h1></header><main id="m" style="height:400px;overflow:auto"><p id="t" style="margin:0">Shot 1</p><div style="height:2000px"></div></main></body>', 'clip')
+  await noteOn(page, '#t', 'clipped')
+  await expect(pin('clipped')).toBeVisible()
+  await page.evaluate(() => void (document.getElementById('m')!.scrollTop = 150))
+  await expect(pin('clipped')).toHaveCount(0)
+  // The page made again with a shot on top: the pin stays on the shot it quotes.
+  const list = (items: string[]): string => `<!doctype html><h1>shots</h1><ul>${items.map((s) => `<li>${s}</li>`).join('')}</ul>`
+  page = await showPage(win, list(['Shot 1', 'Shot 2', 'Shot 3']), 'shots')
+  await noteOn(page, 'li:nth-child(3)', 'third')
+  page = await showPage(win, list(['Shot 0', 'Shot 1', 'Shot 2', 'Shot 3']), 'shots')
+  const third = (await page.locator('li:nth-child(4)').boundingBox())!
+  await expect.poll(async () => Math.abs((await pin('third').boundingBox())!.y - third.y) < third.height).toBe(true)
   await app.close()
 })

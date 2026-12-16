@@ -14,7 +14,7 @@ export type PagePlace = { x: number; y: number } | null
 export type ToPage =
   | { forelens: 'what-is-at'; ask: number; x: number; y: number }
   | { forelens: 'wheel'; x: number; y: number; dx: number; dy: number }
-  | { forelens: 'watch'; anchors: Record<string, PageAnchor> }
+  | { forelens: 'watch'; anchors: Record<string, PageAnchor & { text: string }> }
 export type FromPage =
   | { forelens: 'scrolled'; y: number }
   | { forelens: 'at'; ask: number; text: string; anchor: PageAnchor | null }
@@ -47,14 +47,30 @@ function pageBridge(): void {
 
   // Notes are pinned to elements, and the pins follow them wherever the page scrolls or draws them; the page's own
   // scroll is told too, for notes made on its ground.
-  let watched: Record<string, PageAnchor> = {}
+  // A note is found by its place first and checked against the words it quotes; when the page has changed and those
+  // words are elsewhere, it moves to them (Hypothesis anchors notes the same way: a position, then the quoted text).
+  let watched: Record<string, PageAnchor & { text: string }> = {}
   let told = ''
+  let changes = 0
+  new MutationObserver(() => void changes++).observe(view, { subtree: true, childList: true, characterData: true })
+  const found = new Map<string, { path: number[]; at: number }>()
+  const elementOf = (id: string, anchor: PageAnchor & { text: string }): Element | null => {
+    const known = found.get(id)
+    const el = elementAt(known?.path ?? anchor.path)
+    if (!anchor.text || wordsOf(el) === anchor.text || known?.at === changes) return el
+    const moved = [...view.body.querySelectorAll('*')].find((e) => wordsOf(e) === anchor.text)
+    found.set(id, { path: moved ? pathOf(moved) : (known?.path ?? anchor.path), at: changes })
+    return moved ?? el
+  }
   const follow = (): void => {
     const places: Record<string, PagePlace> = {}
     for (const [id, anchor] of Object.entries(watched)) {
-      const el = elementAt(anchor.path)
+      const el = elementOf(id, anchor)
       const box = el?.getBoundingClientRect()
-      places[id] = box ? { x: box.left + anchor.x * box.width, y: box.top + anchor.y * box.height } : null
+      const point = box && { x: box.left + anchor.x * box.width, y: box.top + anchor.y * box.height }
+      // Only where the element can be seen there: not hidden, scrolled away under something, or covered.
+      const seen = point && view.elementFromPoint(point.x, point.y)
+      places[id] = point && el && seen && el.contains(seen) ? point : null
     }
     const now = JSON.stringify([places, view.scrollingElement?.scrollTop ?? 0])
     if (now !== told) {
@@ -88,6 +104,7 @@ function pageBridge(): void {
     const message = e.data
     if (message.forelens === 'watch') {
       watched = message.anchors
+      found.clear()
       told = ''
     }
     if (message.forelens === 'wheel') {

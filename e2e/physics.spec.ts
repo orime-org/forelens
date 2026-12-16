@@ -244,3 +244,16 @@ test('a box taller than the window scrolls to its buttons', async () => {
   expect(button.y + button.height).toBeLessThanOrEqual(600)
   await app.close()
 })
+
+test('keeping reasons saves what is written on every page of the box', async () => {
+  const root = withProblems()
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('physics-door').last().click()
+  await win.getByTestId('problem-reason').fill('First reason')
+  await win.getByTestId('problem-next').click()
+  await win.getByTestId('problem-reason').fill('Second reason')
+  await win.getByTestId('problem-keep').click()
+  await expect(win.getByTestId('problem-box')).toBeHidden()
+  await expect.poll(() => (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { waivers: { reason: string }[] }).waivers.map((w) => w.reason).sort()).toEqual(['First reason', 'Second reason'])
+  await app.close()
+})

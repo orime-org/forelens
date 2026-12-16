@@ -34,7 +34,7 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
   // A pin goes where the element it is on goes; a note made on the page's ground stays at its height in the page.
   const [scrollY, setScrollY] = useState(0)
   const [places, setPlaces] = useState<Record<string, PagePlace>>({})
-  const anchors = Object.fromEntries(pins.flatMap((p) => (p.annotation.on.kind === 'page' && p.annotation.on.anchor ? [[p.annotation.id, p.annotation.on.anchor]] : [])))
+  const anchors = Object.fromEntries(pins.flatMap((p) => (p.annotation.on.kind === 'page' && p.annotation.on.anchor ? [[p.annotation.id, { ...p.annotation.on.anchor, text: p.annotation.on.elementText }]] : [])))
   const anchorsKey = JSON.stringify(anchors)
   const [address, setAddress] = useState<string | null>(null)
   // Files are held over the page: a layer of the window lies over it, so they are dropped like anywhere else. The
@@ -117,9 +117,12 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
           />
         )}
         {(filesOver || filesDragged) && <div className="page-drop" data-testid="page-drop" onDragLeave={() => setFilesOver(false)} onDrop={() => setFilesOver(false)} onPointerMove={() => setFilesOver(false)} />}
-        {pins.map((p) => (
-          <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} pageScroll={scrollY} at={places[p.annotation.id] ?? undefined} onOpen={onPin} />
-        ))}
+        {/* A pin on an element is drawn only while the page says where that element can be seen. */}
+        {pins.map((p) =>
+          p.annotation.id in anchors && !places[p.annotation.id] ? null : (
+            <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} pageScroll={scrollY} at={places[p.annotation.id] ?? undefined} onOpen={onPin} />
+          ),
+        )}
       </div>
     </div>
   )
