@@ -73,7 +73,6 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:addWaiver', (_event, root: unknown, sceneId: unknown, waiver: unknown) => host.addWaiver(root, z.string().parse(sceneId), waiver))
   ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
   ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
-  ipcMain.handle('project:removeOperation', (_event, root: unknown, sceneId: unknown, opId: unknown) => host.removeOperation(root, z.string().parse(sceneId), z.string().parse(opId)))
   ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
   ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
     // Named and placed like a saved file (as Unity Hub, Android Studio and IntelliJ ask for a project name and a

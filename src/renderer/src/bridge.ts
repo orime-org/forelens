@@ -21,7 +21,6 @@ interface ForeLensBridge {
   addWaiver(root: string, sceneId: string, waiver: Waiver): Promise<void>
   removeWaiver(root: string, sceneId: string, waiverId: string): Promise<void>
   applyOperation(root: string, sceneId: string, op: IntentOperation): Promise<void>
-  removeOperation(root: string, sceneId: string, opId: string): Promise<void>
   saveWorld(root: string, world: World): Promise<void>
   getAudio(file: string): Promise<Uint8Array>
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same

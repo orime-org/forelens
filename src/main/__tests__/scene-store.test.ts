@@ -368,3 +368,74 @@ describe('a scene written with speeds and actions that follow others', () => {
     expect(() => openSceneProject(dir).bundle('reading')).toThrow(/shot cross must start after shot s3|shot s3 must start after shot cross/)
   })
 })
+
+describe('fourth review: writing actions from the main process', () => {
+  const seeded = (sample = readingSample()): { dir: string; p: ReturnType<typeof openSceneProject> } => {
+    const dir = root()
+    seedProject(dir, sample)
+    return { dir, p: openSceneProject(dir) }
+  }
+  const records = (dir: string): number => {
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const n = (db.prepare('select count(*) as n from task_changes').get() as { n: number }).n
+    db.close()
+    return n
+  }
+  const byUser = (id: string) => ({ id, source: 'user', assignedBy: 'user', agentId: 'user', content: 'change' })
+
+  it('moves an action written again under its id to the one it is now for, as the window does', () => {
+    const { p } = seeded()
+    const { bundle } = p.applyOperation('reading', byUser('t1'), { op: 'go', id: 'meiTurn', entityId: 'lin', yawDeg: 200, after: { id: 'linRead' } })
+    expect(Object.keys(bundle.written.scene.tracks).filter((e) => bundle.written.scene.tracks[e]!.some((o) => o.id === 'meiTurn'))).toEqual(['lin'])
+    p.close()
+  })
+
+  it('writes and records nothing for a change that changes nothing', () => {
+    const { dir, p } = seeded()
+    const before = readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')
+    const walk = p.bundle('reading').written.scene.tracks.lin!.find((o) => o.id === 'linWalk')!
+    p.applyOperation('reading', byUser('t2'), walk)
+    expect(records(dir)).toBe(0)
+    expect(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')).toBe(before)
+    p.close()
+  })
+
+  it('lists a story reason for an action that is gone as no longer needed, and never lets it keep another problem', () => {
+    const { p } = seeded()
+    p.applyOperation('reading', byUser('t3'), { op: 'go', id: 'dash', entityId: 'mei', path: [[0.2, 0, -0.6], [0.2, 0, 2]], frames: 3, after: { id: 'meiEnter' } })
+    const problem = p.check('reading').problems.find((x) => x.entityId === 'mei')!
+    p.addWaiver('reading', byUser('t4'), { id: 'w', rule: problem.rule, entityId: 'mei', opId: 'dash', startFrame: problem.startFrame, endFrame: problem.endFrame, reason: 'she runs' })
+    p.removeOperation('reading', byUser('t5'), 'dash')
+    p.applyOperation('reading', byUser('t6'), { op: 'go', id: 'dash2', entityId: 'mei', path: [[0.2, 0, -0.6], [0.2, 0, 2]], frames: 3, after: { id: 'meiEnter' } })
+    const after = p.check('reading')
+    expect(after.problems.find((x) => x.entityId === 'mei' && x.rule === problem.rule)?.waiver).toBeUndefined()
+    expect(after.staleWaivers.map((w) => w.id)).toEqual(['w'])
+    p.close()
+  })
+
+  it('refuses to remove an action a shot of another edit version starts on, and says which shot', () => {
+    const sample = readingSample()
+    const { dir } = seeded(sample)
+    const path = join(dir, 'scenes/reading/scene.json')
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    file.editVersions.push({ id: 'cut-2', shots: [{ shotId: 'x1', startFrame: 0, cameraId: 'cam-a' }, { shotId: 'x2', cameraId: 'cam-b', after: { id: 'linTurn' } }] })
+    writeFileSync(path, JSON.stringify(file))
+    const p = openSceneProject(dir)
+    expect(() => p.removeOperation('reading', byUser('t7'), 'linTurn')).toThrow(/x2/)
+    p.close()
+  })
+
+  it('keeps the room a scene was opened with when it writes a file that had none', () => {
+    const { dir } = seeded()
+    const path = join(dir, 'scenes/reading/scene.json')
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    delete file.room
+    writeFileSync(path, JSON.stringify(file))
+    const p = openSceneProject(dir)
+    const room = p.bundle('reading').room
+    const walk = p.bundle('reading').written.scene.tracks.lin!.find((o) => o.id === 'linWalk')! as Extract<IntentOperation, { op: 'go' }>
+    p.applyOperation('reading', byUser('t8'), { ...walk, path: [walk.path![0]!, [4, 0, 3], walk.path!.at(-1)!] })
+    expect(JSON.parse(readFileSync(path, 'utf8')).room).toEqual(room)
+    p.close()
+  })
+})

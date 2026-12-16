@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { removeOperation, type IntentOperation } from '../shared/operations.js'
+import type { IntentOperation } from '../shared/operations.js'
 import type { PhysicsProblem, Waiver } from '../shared/physics.js'
 import { problemText } from '../shared/physics-text.js'
 import type { World } from '../shared/world.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
-import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
+import { editTracks, fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
 import { agentText } from './agent-text.js'
 import { checkPhysics } from './physics-check.js'
 import { createProject, openProject, readValid, writeJsonAtomic, type ProjectStore } from './project-store.js'
@@ -99,13 +99,14 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
 export function openSceneProject(root: string): SceneProject {
   const store = openProject(root)
   const readScene = (sceneId: string): SceneFile => readValid(sceneFile(root, sceneId), SceneFileSchema, `scenes/${sceneId}/scene.json`)
-  const bundleOf = (file: SceneFile): SceneBundle => {
+  const prefabsOf = (file: SceneFile): Record<string, Prefab> => {
     const prefabs: Record<string, Prefab> = {}
     for (const { prefab } of Object.values(file.entities)) {
       prefabs[prefab] ??= readValid(join(root, 'world', 'prefabs', `${prefab}.json`), PrefabSchema, `world/prefabs/${prefab}.json`)
     }
-    return toBundle(store.project, file, prefabs)
+    return prefabs
   }
+  const bundleOf = (file: SceneFile): SceneBundle => toBundle(store.project, file, prefabsOf(file))
   const checked = (bundle: SceneBundle): CheckedScene => {
     const { problems, staleWaivers } = checkPhysics(bundle)
     const explain = (p: PhysicsProblem): ExplainedProblem => {
@@ -142,32 +143,32 @@ export function openSceneProject(root: string): SceneProject {
     const updated = SceneFileSchema.parse({ ...file, waivers: change(file) })
     return write(sceneId, task, updated, bundleOf(updated), { path: 'waivers', before: file.waivers, after: updated.waivers })
   }
+  // Changes an action the way the window does (editTracks), so both are refused and agree alike. A scene file written
+  // before rooms were stored keeps the room it was opened with.
+  const editAction = (sceneId: string, task: string | TaskInput, edit: Parameters<typeof editTracks>[3]): CheckedScene => {
+    const file = readScene(sceneId)
+    const updated = editTracks(store.project, file, prefabsOf(file), edit)
+    return writeTracks(sceneId, task, file, { ...updated, room: file.room ?? bundleOf(file).room })
+  }
   // Writes the tracks as written; the record names the one track that changed, or all of them when an action moved
-  // from one track to another.
-  const writeTracks = (sceneId: string, task: string | TaskInput, file: SceneFile, bundle: SceneBundle): CheckedScene => {
+  // from one track to another. A change that changes nothing is neither written nor recorded.
+  const writeTracks = (sceneId: string, task: string | TaskInput, file: SceneFile, edited: SceneFile): CheckedScene => {
+    const bundle = bundleOf(edited)
     // A track holding the same actions as before is kept as stored, in its own order.
     const same = (x: unknown[] = [], y: unknown[] = []): boolean => JSON.stringify(x.map((o) => JSON.stringify(o)).sort()) === JSON.stringify(y.map((o) => JSON.stringify(o)).sort())
     const written = bundle.written.scene.tracks
     const tracks = Object.fromEntries(Object.entries(written).flatMap(([id, track]) => (track.length === 0 ? [] : [[id, same(file.tracks[id], track) ? file.tracks[id]! : track]])))
     const changed = [...new Set([...Object.keys(file.tracks), ...Object.keys(tracks)])].filter((id) => !same(file.tracks[id], tracks[id]))
+    if (changed.length === 0) return checked(bundleOf(file))
     const change = changed.length === 1 ? { path: `tracks.${changed[0]}`, before: file.tracks[changed[0]!] ?? [], after: tracks[changed[0]!] ?? [] } : { path: 'tracks', before: file.tracks, after: tracks }
-    return write(sceneId, task, { ...file, tracks }, bundle, change)
+    return write(sceneId, task, { ...edited, tracks }, bundle, change)
   }
   return {
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
     createTask: (task) => insertTask(task, 'running'),
-    applyOperation(sceneId, task, op) {
-      const file = readScene(sceneId)
-      return writeTracks(sceneId, task, file, bundleOf({ ...file, tracks: { ...file.tracks, [op.entityId]: [...(file.tracks[op.entityId] ?? []), op] } }))
-    },
-    removeOperation(sceneId, task, opId) {
-      const file = readScene(sceneId)
-      const kept = removeOperation(bundleOf(file).written.scene, opId)
-      const owner = Object.keys(file.tracks).find((id) => file.tracks[id]!.some((o) => o.id === opId))
-      if (owner === undefined) throw new Error(`there is no action ${opId}`)
-      return writeTracks(sceneId, task, file, bundleOf({ ...file, tracks: kept.tracks }))
-    },
+    applyOperation: (sceneId, task, op) => editAction(sceneId, task, { set: op }),
+    removeOperation: (sceneId, task, opId) => editAction(sceneId, task, { remove: opId }),
     addWaiver: (sceneId, task, waiver) =>
       writeWaivers(sceneId, task, (file) => {
         if (!(waiver.entityId in file.entities)) throw new Error(`${waiver.entityId} is not in this scene`)

@@ -51,7 +51,7 @@ export function checkPhysics(input: PhysicsInput): PhysicsReport {
   checkOverlaps(input, s, report)
 
   const { waivers } = input
-  const matches = (p: PhysicsProblem, w: PhysicsInput['waivers'][number]): boolean => p.rule === w.rule && p.entityId === w.entityId && p.startFrame <= w.endFrame && w.startFrame <= p.endFrame
+  const matches = (p: PhysicsProblem, w: PhysicsInput['waivers'][number]): boolean => !w.gone && p.rule === w.rule && p.entityId === w.entityId && p.startFrame <= w.endFrame && w.startFrame <= p.endFrame
   return {
     problems: problems
       .map((p) => {

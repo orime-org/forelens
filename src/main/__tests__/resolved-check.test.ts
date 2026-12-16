@@ -85,9 +85,11 @@ describe('working out many actions', () => {
       const start = i === 0 ? { startFrame: 0 } : { after: { id: `g${i - 1}` } }
       return i % 2 === 0 ? { op: 'go', id: `g${i}`, entityId: 'ann', path: [[0, 0, i % 4 === 0 ? 0 : 2], [0, 0, i % 4 === 0 ? 2 : 0]], ...start } : { op: 'go', id: `g${i}`, entityId: 'ann', yawDeg: i % 4 === 1 ? 180 : 0, ...start }
     })
+    const base: SceneIntent = { id: 's', lengthFrames: 0, entities: { ann: { kind: 'character', clips: ['walk'], attachPoints: [], states: [] } }, startState: { transforms: { ann: { position: [0, 0, 0], yawDeg: 0 } }, propStates: {}, attachments: {} }, tracks: {} }
+    const scene = ops.reduce((s, o) => applyOperation(s, o), base)
     const t0 = performance.now()
-    run(ann, ops)
-    expect(performance.now() - t0).toBeLessThan(400)
+    resolveScene(scene, { ann: PERSON }, FPS)
+    expect(performance.now() - t0).toBeLessThan(150)
   })
 
   it('refuses an action written to last more than an hour', () => {

@@ -97,7 +97,8 @@ export interface SceneBundle {
   sounds: Sound[]
   room: RoomBounds
   world: World
-  waivers: Waiver[]
+  // A reason whose action is gone is `gone`: it keeps nothing and is listed as no longer needed.
+  waivers: (Waiver & { gone?: true })[]
 }
 
 // What the physics check reads of a scene.
@@ -125,7 +126,10 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room ? { room: file.room } : {}) })
+  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room ? { room: file.room } : {}) })
+  // Every edit version, not only the one shown, keeps its cut points on the scene.
+  for (const version of file.editVersions) if (version !== cut) resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
+  return bundle
 }
 
 // Works out the frames of a written scene: its actions, cut points, sound starts and the frames of story reasons
@@ -134,7 +138,7 @@ export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut'
   const { written } = input
   const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps)
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, `sound ${sound.id}`) }))
-  const waivers = written.waivers.map((w) => (w.opId && spans[w.opId] ? { ...w, ...spans[w.opId] } : w))
+  const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
   return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room ?? roomBounds(scene) }
 }
 

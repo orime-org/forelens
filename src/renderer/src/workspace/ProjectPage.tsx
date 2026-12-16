@@ -276,15 +276,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
   // A changed action goes into the project folder first and is shown once it is there; one the reader would refuse
   // is not saved, and the reason is shown.
-  async function editAction(edit: { set: IntentOperation } | { remove: string }): Promise<void> {
+  async function editAction(op: IntentOperation): Promise<void> {
     const files = ws.scenes.find((s) => s.id === sceneId)?.files
     if (!sceneId || !files) return
     try {
-      const file = editTracks(ws.project.format, files.scene, files.prefabs, edit)
-      if (ws.project.root) {
-        if ('set' in edit) await bridge.applyOperation(ws.project.root, sceneId, edit.set)
-        else await bridge.removeOperation(ws.project.root, sceneId, edit.remove)
-      }
+      const file = editTracks(ws.project.format, files.scene, files.prefabs, { set: op })
+      if (ws.project.root) await bridge.applyOperation(ws.project.root, sceneId, op)
       setActionRefused(null)
       dispatch({ type: 'setSceneFile', sceneId, file })
     } catch (error) {
@@ -513,7 +510,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 onPick={pickOnStage}
                 onPin={openNote}
                 path={pathOp?.op === 'go' && pathOp.path ? pathOp.path : null}
-                onPath={(path) => pathOp?.op === 'go' && void editAction({ set: { ...pathOp, path } })}
+                onPath={(path) => pathOp?.op === 'go' && void editAction({ ...pathOp, path })}
                 onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}
                 overlay={
@@ -556,7 +553,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               }}
               onDuration={(opId, frames) => {
                 const action = writtenActions(bundle).get(opId)
-                if (action) void editAction({ set: withDuration(action, frames) })
+                if (action) void editAction(withDuration(action, frames))
               }}
               t={t}
               formatSeconds={(s) => seconds.format(s)}
@@ -565,7 +562,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         )}
       </main>
       {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={setImageId} />}
-      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction({ set: op })} actionRefused={actionRefused} />}
+      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} actionRefused={actionRefused} />}
       {problemBox && bundle && sceneId && (
         <ProblemBox
           key={`${problemBox.mark.entityId}-${problemBox.mark.startFrame}-${problemBox.mark.problems[0]?.detail ?? problemBox.mark.stale?.id}`}

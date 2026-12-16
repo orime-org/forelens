@@ -46,6 +46,17 @@ describe('what the user changes in the window', () => {
     expect(() => host.saveWorld(root, { ...REAL_WORLD, tolerance: 0 })).toThrow()
     host.close()
   })
+
+  it("refuses a scene that is not one of the project folder's own", () => {
+    const root = film()
+    const host = new ProjectHost(userData())
+    host.open(root)
+    for (const sceneId of ['../../other/scenes/reading', 'reading/..', '']) {
+      expect(() => host.addWaiver(root, sceneId, waiver), sceneId).toThrow(/not a scene of this project/)
+      expect(() => host.applyOperation(root, sceneId, { op: 'go', id: 'x', entityId: 'lin', yawDeg: 10, startFrame: 0 }), sceneId).toThrow(/not a scene of this project/)
+    }
+    host.close()
+  })
 })
 
 describe('the project host', () => {

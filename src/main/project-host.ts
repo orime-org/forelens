@@ -53,28 +53,25 @@ export class ProjectHost {
   }
 
   // What the user changes in the window goes into the folder it was shown from, and nowhere else.
-  private projectAt(root: unknown): SceneProject {
+  private projectAt(root: unknown, sceneId?: string): SceneProject {
     if (this.current?.root !== root) throw new Error(`${String(root)} is not the open project`)
+    if (sceneId !== undefined && sceneId !== SCENE_ID) throw new Error(`${sceneId} is not a scene of this project`)
     return this.project()
   }
 
   addWaiver(root: unknown, sceneId: string, raw: unknown): void {
     const waiver = WaiverSchema.parse(raw)
-    this.projectAt(root).addWaiver(sceneId, byUser(waiver.reason), waiver)
+    this.projectAt(root, sceneId).addWaiver(sceneId, byUser(waiver.reason), waiver)
   }
 
   removeWaiver(root: unknown, sceneId: string, waiverId: string): void {
-    this.projectAt(root).removeWaiver(sceneId, byUser(`remove story reason ${waiverId}`), waiverId)
+    this.projectAt(root, sceneId).removeWaiver(sceneId, byUser(`remove story reason ${waiverId}`), waiverId)
   }
 
   // An action the user changed in the window: a pace, a duration or a path.
   applyOperation(root: unknown, sceneId: string, raw: unknown): void {
     const op = IntentOperationSchema.parse(raw)
-    this.projectAt(root).applyOperation(sceneId, byUser(`change ${op.id ?? op.op} of ${op.entityId}`), op)
-  }
-
-  removeOperation(root: unknown, sceneId: string, opId: string): void {
-    this.projectAt(root).removeOperation(sceneId, byUser(`remove ${opId}`), opId)
+    this.projectAt(root, sceneId).applyOperation(sceneId, byUser(`change ${op.id ?? op.op} of ${op.entityId}`), op)
   }
 
   saveWorld(root: unknown, world: unknown): void {
