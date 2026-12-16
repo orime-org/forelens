@@ -689,6 +689,7 @@ test("a pin on an agent's page stays on its content while the page scrolls", asy
   const pin = win.getByTestId('pin-p6')
   const before = (await pin.boundingBox())!.y
   const page = (await (await win.getByTestId('page-frame').elementHandle())!.contentFrame())!
+  await page.locator('h1').waitFor()
   await page.evaluate(() => {
     document.body.style.minHeight = '3000px'
     scrollBy(0, 60)

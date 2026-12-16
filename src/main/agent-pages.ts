@@ -19,21 +19,32 @@ export function serveAgentPages(): void {
     new URL(request.url).hostname === shown.host ? new Response(withBridge(shown.html), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(null, { status: 404 }),
   )
   // The address changes with the content, so a page made again is loaded again.
-  ipcMain.handle('page:show', (event, key: unknown, html: unknown): string => {
-    shown = { host: hash(z.string().parse(key)), html: z.string().parse(html) }
-    // A page shown again would load in the process it ran in before, which may be stuck in a loop of the old version.
-    const stuck = processes.get(shown.host)
-    if (stuck !== undefined && stuck !== event.sender.getOSProcessId()) {
-      processes.delete(shown.host)
-      try {
-        process.kill(stuck, 'SIGKILL')
-      } catch {
-        // It had already ended.
+  ipcMain.handle('page:show', async (event, key: unknown, html: unknown): Promise<string> => {
+    const host = hash(z.string().parse(key))
+    const page = { host, html: z.string().parse(html) }
+    shown = page
+    // A page shown again would load in the process it ran in before, which may be stuck in a loop of the old version:
+    // that process is ended when the page is no longer on screen, or is on screen and does not answer.
+    const old = processes.get(host)
+    if (old !== undefined && old !== event.sender.getOSProcessId()) {
+      const showing = event.sender.mainFrame.framesInSubtree.filter((f) => f.url.startsWith(`${PAGE_SCHEME}://${host}/`))
+      const answers = await Promise.all(showing.map((f) => Promise.race([f.executeJavaScript('0').then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), STUCK_MS))])))
+      if (answers.every((answered) => !answered)) {
+        processes.delete(host)
+        try {
+          process.kill(old, 'SIGKILL')
+        } catch {
+          // It had already ended.
+        }
       }
     }
-    return `${PAGE_SCHEME}://${shown.host}/?${hash(shown.html)}`
+    return `${PAGE_SCHEME}://${page.host}/?${hash(page.html)}`
   })
+
 }
+
+// How long a page on screen may take to answer before it counts as stuck.
+const STUCK_MS = 500
 
 // The system process each page ran in, by its host.
 const processes = new Map<string, number>()

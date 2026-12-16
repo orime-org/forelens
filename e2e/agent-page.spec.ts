@@ -132,13 +132,15 @@ test("a page's own names, its slow pictures and its smooth scrolling leave the w
     'a scroller of its own': '<style>html, body { height: 100%; overflow: hidden } main { height: 100%; overflow: auto }</style>',
   }
   for (const [name, extra] of Object.entries(pages)) {
-    await showPage(win, `<!doctype html><body style="margin:0"><main><div data-choice="red dress" style="height:400px">card</div><div style="height:3000px"></div></main>${extra}</body>`, name)
+    const page = await showPage(win, `<!doctype html><body style="margin:0"><main><div data-choice="red dress" style="height:400px">card</div><div style="height:3000px"></div></main>${extra}</body>`, name)
     const before = await pinY(win)
     await win.getByTestId('page-annotate').click()
     const veil = (await win.getByTestId('page-veil').boundingBox())!
     await win.mouse.move(veil.x + 30, veil.y + 100)
     for (let i = 0; i < 4; i++) await win.mouse.wheel(0, 25)
-    await expect.poll(async () => before - (await pinY(win)), { message: name }).toBeCloseTo(100, 0)
+    // A note made on the page's ground moves with the page; a part that scrolls by itself takes the wheel.
+    if (name === 'a scroller of its own') await expect.poll(() => page.evaluate(() => document.querySelector('main')!.scrollTop)).toBe(100)
+    else await expect.poll(async () => before - (await pinY(win)), { message: name }).toBeCloseTo(100, 0)
     if (name === 'a slow picture') {
       await win.waitForTimeout(2000)
       expect(before - (await pinY(win)), 'after the picture arrived').toBeCloseTo(100, 0)
