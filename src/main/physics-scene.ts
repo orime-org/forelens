@@ -93,8 +93,17 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
   const heightOf = (id: string, f: number): number => at(id, f).y * up - ground
   // The top of a thing that stands upright; nothing steps onto what is carried.
   const topOf = (id: string, f: number): number => (heldBy(id, f) ? Infinity : heightOf(id, f) + moments[f]!.sizes[id]![1])
-  // A thing low enough for this person to step onto.
-  const isStepFor = (person: string, id: string, f: number): boolean => isPerson(person) && topOf(id, f) <= heightOf(person, f) + STEP_UP
+  // Going up or down: the height differs from the frame before or after.
+  const climbing = (id: string, f: number): boolean => [f - 1, f + 1].some((g) => g >= 0 && g < everyFrame.length && Math.abs(heightOf(id, g) - heightOf(id, f)) > 1e-3)
+  // A thing this person is climbing over as a step: going up or down, its top is reached from their feet in rises of at
+  // most a step, through the tops of the things within a stride of them (Recast links walkable surfaces the same way).
+  const isStepFor = (person: string, id: string, f: number): boolean => {
+    if (!isPerson(person) || !climbing(person, f)) return false
+    const me = solid(person, f)
+    const tops = ids.filter((o) => o !== person && me.bounds.clone().expandByScalar(STRIDE).intersectsBox(solid(o, f).bounds) && distance(me, solid(o, f)) <= STRIDE).map((o) => topOf(o, f)).sort((a, b) => a - b)
+    const reached = tops.reduce((base, top) => (top <= base + STEP_UP ? Math.max(base, top) : base), heightOf(person, f))
+    return topOf(id, f) <= Math.max(reached, heightOf(person, f) + STEP_UP)
+  }
 
   // How far something is above what holds it up; 0 or less when it rests on it.
   const gapBelow = (id: string, f: number): number => {
@@ -109,13 +118,15 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
       if (height <= rest.y * up - ground + tolerance) return 0
     }
     // The footprint is a little smaller than the body, so touching a wall beside it does not hold it up.
-    const half = (side: number, grow: number): number => Math.max(0.005, (isPillar(id) ? Math.min(w, d) : side) / 2 + grow)
-    const gap = Math.min(height, dropTo(pose, [half(w, -tolerance), half(d, -tolerance)], tolerance, others.map((o) => solid(o, f))))
-    if (gap <= tolerance || !isPerson(id)) return gap
-    // Between two steps the feet are above one and below the other: the higher one is within a stride.
-    const steps = others.filter((o) => isStepFor(id, o, f)).map((o) => solid(o, f))
-    return dropTo(pose, [half(w, STRIDE), half(d, STRIDE)], STEP_UP, steps) <= tolerance ? 0 : gap
+    const half = (side: number, grow: number): [number, number] => [Math.max(0.005, (isPillar(id) ? Math.min(w, d) : w) / 2 + grow), Math.max(0.005, (isPillar(id) ? Math.min(w, d) : d) / 2 + grow)]
+    const gap = Math.min(height, dropTo(pose, half(0, -tolerance), tolerance, others.map((o) => solid(o, f))))
+    if (gap <= tolerance || !isPerson(id) || !climbing(id, f)) return gap
+    // Between two steps the feet are over one step and below the next, each within a step and a stride.
+    const higher = others.filter((o) => topOf(o, f) >= height).map((o) => solid(o, f))
+    const lower = others.filter((o) => topOf(o, f) < height).map((o) => solid(o, f))
+    const stride = half(0, STRIDE)
+    return dropTo(pose, stride, STEP_UP, higher) <= tolerance && Math.min(height, dropTo(pose, stride, 0, lower)) <= STEP_UP ? 0 : gap
   }
 
-  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, sizeOf: (id: string, f: number): Vec3 => moments[f]!.sizes[id]!, heldBy, root, gapTo, clipAt, touched, heightOf, isStepFor, gapBelow, depthBetween }
+  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, touched, heightOf, isStepFor, gapBelow, depthBetween }
 }

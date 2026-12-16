@@ -7,8 +7,8 @@ import { physicsScene, type PhysicsScene } from './physics-scene.js'
 // Time a walker takes to reach their pace (Helbing's social force model, tau = 0.5 s): speeds are compared between
 // half seconds, because straight lines between keys change speed within one frame.
 const PACE_SECONDS = 0.5
-// What counts as not faster: 0.1 m/s from rest, 1 degree a second.
-const ENERGY_SLACK = 0.005
+// What counts as not faster, beyond how exactly keys are written: 0.03 m/s from rest, 1 degree a second.
+const ENERGY_SLACK = 0.0005
 const SPIN_SLACK = 1
 // Keys are written to the centimetre and the whole degree, so two pieces of an even movement differ by this much over
 // their length.
@@ -174,27 +174,39 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
   let energyLeft = atRest ? heightEnergy(0) : Infinity
   let spinLeft = atRest ? 0 : Infinity
 
-  // The path from `start` to `end`, as the even movement it comes to.
+  // The path from `start` to `end`, as the even movement it comes to. Something in the air falls.
   const pieceOf = (start: number, end: number) => {
     const seconds = (end - start) / fps
     const v = s.at(id, end).clone().sub(s.at(id, start)).divideScalar(seconds)
-    return { v, spin: (s.yaw(id, end) - s.yaw(id, start)) / seconds, seconds, falling: Math.abs(v.y) > 0.01 }
+    const spin = (s.yaw(id, end) - s.yaw(id, start)) / seconds
+    return { v, spin, seconds, still: v.lengthSq() < 1e-12 && Math.abs(spin) < 1e-9, falling: pull > 0 && (airborne[start]! || airborne[end]! || Math.abs(v.y) > 0.01) }
   }
-  // Straight pieces as they were keyed, then joined while they only differ by how exactly keys are written. A fall is
-  // left in its pieces: its speed really changes from one to the next.
+  // Frames keyed in one straight line.
+  const straight = (from: number): number => {
+    const first = pieceOf(from, from + 1)
+    let end = from + 1
+    while (alone[end] && pieceOf(end, end + 1).v.distanceTo(first.v) < 1e-6 && Math.abs(pieceOf(end, end + 1).spin - first.spin) < 1e-6) end++
+    return end
+  }
+  // Whether every frame from `start` to `end` lies on the even movement between them, as closely as keys are written.
+  const even = (start: number, end: number): boolean => {
+    const { v, spin } = pieceOf(start, end)
+    return s.everyFrame.slice(start, end + 1).every((f) => {
+      const t = (f - start) / fps
+      return s.at(id, f).distanceTo(s.at(id, start).clone().addScaledVector(v, t)) <= KEY_SLIP / 2 && Math.abs(s.yaw(id, f) - s.yaw(id, start) - spin * t) <= KEY_TURN_SLIP / 2
+    })
+  }
+  // Straight pieces joined while they lie on one even movement; a fall is left in its pieces, whose speed really
+  // changes, and standing still is never joined to moving.
   const endOf = (start: number): number => {
-    const straight = (from: number): number => {
-      const first = pieceOf(from, from + 1)
-      let end = from + 1
-      while (alone[end] && pieceOf(end, end + 1).v.distanceTo(first.v) < 1e-6 && Math.abs(pieceOf(end, end + 1).spin - first.spin) < 1e-6) end++
-      return end
-    }
     let end = straight(start)
+    const first = pieceOf(start, end)
+    if (first.falling) return end
     while (alone[end]) {
-      const [whole, next] = [pieceOf(start, end), pieceOf(end, straight(end))]
-      const seconds = Math.min(whole.seconds, next.seconds)
-      if (whole.falling || next.falling || whole.v.distanceTo(next.v) > KEY_SLIP / seconds || Math.abs(whole.spin - next.spin) > KEY_TURN_SLIP / seconds) break
-      end = straight(end)
+      const next = straight(end)
+      const piece = pieceOf(end, next)
+      if (piece.falling || piece.still !== first.still || !even(start, next)) break
+      end = next
     }
     return end
   }
@@ -209,17 +221,19 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
     const { v, spin, seconds, falling } = pieceOf(start, end)
     const [along, rise, turning] = [Math.hypot(v.x, v.z), Math.abs(v.y), Math.abs(spin)]
     const high = (heightEnergy(start) + heightEnergy(end)) / 2
-    const had = (along ** 2 + rise ** 2) / 2 + high + (falling ? (pull * Math.min(seconds, FALL_KEY_SECONDS)) ** 2 / 8 : 0)
-    // The least it can really have: keys are rounded, and sit on whole frames, so a falling thing can be a frame's
-    // travel off.
+    // Keys are rounded and sit on whole frames, so a falling thing can be a frame's travel off: what it can have had
+    // and the least it really has are both taken that far.
     const slip = KEY_SLIP / seconds
     const riseSlip = falling ? Math.max(world.tolerance, rise / fps) / seconds : slip
-    const least = (Math.max(0, along - slip) ** 2 + Math.max(0, rise - riseSlip) ** 2) / 2 + high - (falling ? (pull * KEY_SLIP) / 2 : 0)
+    const fallSlack = falling ? (pull * Math.min(seconds, FALL_KEY_SECONDS)) ** 2 / 8 + (pull * KEY_SLIP) / 2 : 0
+    const had = ((along + slip) ** 2 + (rise + riseSlip) ** 2) / 2 + high + fallSlack
+    const least = (Math.max(0, along - slip) ** 2 + Math.max(0, rise - riseSlip) ** 2) / 2 + high - fallSlack
     for (let f = start; f < end; f++) {
       if (least > energyLeft + ENERGY_SLACK) speeding[f] = { measured: v.length(), limit: Math.sqrt(Math.max(0, 2 * (energyLeft - high))) }
       if (turning - KEY_TURN_SLIP / seconds > spinLeft + SPIN_SLACK) spinning[f] = { measured: turning, limit: spinLeft }
     }
-    energyLeft = Math.min(energyLeft, had)
+    // Landing loses what is lost in the bounce, which is not keyed; what it has is read again on the way up.
+    if (v.y * s.up >= 0 || airborne[end]) energyLeft = Math.min(energyLeft, had)
     spinLeft = Math.min(spinLeft, turning)
     start = end
   }
@@ -254,16 +268,15 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
   const last = s.everyFrame.length - 1
   const carried = (id: string, f: number): boolean => !s.isPerson(id) && s.heldBy(id, f) !== null
   const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)
-  // Whether the middle of `id` goes into one of `others` on the way to the next frame. `drift` is the thing the others
+  // Whether `id` goes into one of `others` on the way to the next frame. `drift` is the thing the others
   // are, when it moves too.
   const passes = (id: string, f: number, others: Solid[], drift?: string): boolean => {
     if (f === last || (s.solid(id, f) === s.solid(id, f + 1) && (drift === undefined || s.solid(drift, f) === s.solid(drift, f + 1)))) return false
     // What is taken or put down on this step goes by hand, not in a straight line.
     if ([id, drift].some((i) => i !== undefined && (s.heldBy(i, f) || s.heldBy(i, f + 1)))) return false
-    const from = s.solid(id, f).position
     const to = s.solid(id, f + 1).position.clone()
     if (drift !== undefined) to.sub(s.solid(drift, f + 1).position).add(s.solid(drift, f).position)
-    return others.some((o) => passesInto(from, to, o))
+    return others.some((o) => passesInto(s.solid(id, f), to, o, tolerance))
   }
   // Overlaps that show on a frame, and passages that show on none: one that also shows is told once, as an overlap.
   const tell = (details: [ProblemDetail, ProblemDetail], id: string, depths: (number | null)[], passed: boolean[], other: { otherId?: string }): void => {
@@ -291,7 +304,7 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
         const deep = tooDeep(s.depthBetween(s.solid(a, f), s.solid(b, f)))
         return deep === null || together(f) ? null : deep
       })
-      const passed = s.everyFrame.map((f) => near[f]! && (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)) && !together(f))
+      const passed = s.everyFrame.map((f) => near[f]! && (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)) && !together(f) && !together(Math.min(f + 1, last)))
       // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
       const weight = (id: string): number => (s.isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
       const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]

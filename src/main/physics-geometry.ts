@@ -49,12 +49,29 @@ export function distance(a: Solid, b: Solid, within = 100): number {
 // How deep two solids are in each other, 0 when they are not.
 export const depthIn = (a: Solid, b: Solid): number => Math.max(0, -distance(a, b, 0))
 
-// Whether the middle of something going from one place to another in a straight line goes into `solid`: what is thin
-// or fast can be on one side of it on a frame and on the other side on the next.
-export function passesInto(from: Vector3, to: Vector3, solid: Solid): boolean {
-  if (!new Box3().setFromPoints([from, to]).intersectsBox(solid.bounds)) return false
-  const way = to.clone().sub(from)
-  return solid.shape.castRay(new RAPIER.Ray(from, way), solid.position, solid.quaternion, 1, true) >= 0
+// The body less `inset` all round: what may graze something without going into it.
+const cores = new WeakMap<RAPIER.Shape, Map<number, RAPIER.Shape>>()
+function coreOf(shape: RAPIER.Shape, inset: number): RAPIER.Shape {
+  const known = cores.get(shape) ?? new Map<number, RAPIER.Shape>()
+  cores.set(shape, known)
+  let core = known.get(inset)
+  if (!core) {
+    if (shape instanceof RAPIER.Capsule) core = new RAPIER.Capsule(shape.halfHeight, Math.max(0.001, shape.radius - inset))
+    else if (shape instanceof RAPIER.Cuboid) core = new RAPIER.Cuboid(...([shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z].map((h) => Math.max(0.001, h - inset)) as [number, number, number]))
+    else core = shape
+    known.set(inset, core)
+  }
+  return core
+}
+
+// Whether a body going in a straight line from `from` to the place `to` goes into `solid` on the way: what is thin or
+// fast can be on one side of it on a frame and on the other side on the next.
+export function passesInto(from: Solid, to: Vector3, solid: Solid, inset: number): boolean {
+  const way = to.clone().sub(from.position)
+  const swept = from.bounds.clone().union(from.bounds.clone().translate(way))
+  if (!swept.intersectsBox(solid.bounds)) return false
+  const hit = coreOf(from.shape, inset).castShape(from.position, from.quaternion, way, solid.shape, solid.position, solid.quaternion, new Vector3(), 0, 1, false)
+  return hit !== null && hit.time_of_impact > 0
 }
 
 // How far below `pose` the nearest of `others` is, along its up; negative when it is above. The probe is a flat
