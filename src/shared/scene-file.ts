@@ -5,7 +5,7 @@ import { applyOperations, OperationSchema, StartStateSchema, validateStartState,
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { SoundSchema, type Sound } from './sound.js'
-import { WaiverSchema, type Waiver } from './waiver.js'
+import { WaiverSchema, type Waiver } from './physics.js'
 import type { World } from './world.js'
 
 // world/prefabs/<id>.json (design 6.2).
