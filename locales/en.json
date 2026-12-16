@@ -494,5 +494,6 @@
   "projectSettings.reach": "How far a hand reaches (m)",
   "projectSettings.minStateChange": "Shortest change of state (s)",
   "projectSettings.tolerance": "Allowed error (m)",
-  "projectSettings.saveFailed": "The settings could not be saved: {reason}"
+  "projectSettings.saveFailed": "The settings could not be saved: {reason}",
+  "physics.failed": "The action could not be checked: {reason}"
 }

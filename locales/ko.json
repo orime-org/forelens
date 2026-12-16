@@ -494,5 +494,6 @@
   "projectSettings.reach": "손이 닿는 거리(m)",
   "projectSettings.minStateChange": "상태 변화의 최소 시간(초)",
   "projectSettings.tolerance": "허용 오차(m)",
-  "projectSettings.saveFailed": "설정을 저장하지 못했습니다: {reason}"
+  "projectSettings.saveFailed": "설정을 저장하지 못했습니다: {reason}",
+  "physics.failed": "동작을 점검하지 못했습니다: {reason}"
 }

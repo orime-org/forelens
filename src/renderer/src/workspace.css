@@ -1522,3 +1522,127 @@ button.annotating-on {
 .vbar button {
   white-space: nowrap;
 }
+
+/* What the physics check found, on the timeline, in its box and in the inspector */
+.physics-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: var(--spacing-sm);
+  padding: 0;
+  border: 1px solid var(--color-error);
+  border-radius: var(--rounded-sm);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-error) 40%, transparent) 0 4px, color-mix(in srgb, var(--color-error) 12%, transparent) 4px 8px);
+  cursor: pointer;
+}
+.physics-mark:hover {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-error) 55%, transparent) 0 4px, color-mix(in srgb, var(--color-error) 20%, transparent) 4px 8px);
+}
+.physics-mark.kept {
+  border-color: var(--color-on-surface-muted);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-on-surface-muted) 35%, transparent) 0 4px, transparent 4px 8px);
+}
+.physics-mark.stale {
+  border: 1px dashed var(--color-on-surface-muted);
+  background: transparent;
+}
+.row-name {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.row-name:hover {
+  background: none;
+  color: var(--color-on-surface);
+}
+.problem-count {
+  display: inline-block;
+  min-width: var(--spacing-lg);
+  margin-left: var(--spacing-xs);
+  padding: 0 var(--spacing-xs);
+  border-radius: var(--rounded-full);
+  background: var(--color-count);
+  color: var(--color-on-count);
+  font: var(--font-caption);
+  text-align: center;
+}
+.problem-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  font: var(--font-body-strong);
+}
+.problem-next {
+  margin-left: auto;
+  font: var(--font-caption);
+}
+.problem-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--spacing-sm);
+  height: var(--spacing-sm);
+  margin-right: var(--spacing-xs);
+  border-radius: var(--rounded-full);
+  background: var(--color-error);
+}
+.problem-dot.kept {
+  background: var(--color-on-surface-muted);
+}
+.problem-facts {
+  display: grid;
+  gap: var(--spacing-xs);
+  margin: 0;
+  font: var(--font-label);
+}
+.problem-facts > div {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spacing-sm);
+}
+.problem-facts dt {
+  min-width: calc(var(--spacing-xl) * 3);
+  color: var(--color-on-surface-muted);
+}
+.problem-facts dd {
+  margin: 0;
+}
+.problem-reason {
+  display: grid;
+  gap: var(--spacing-xs);
+}
+.problem-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.problem-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2xs);
+  width: 100%;
+  height: auto;
+  padding: var(--spacing-sm);
+  text-align: left;
+  white-space: normal;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-md);
+}
+details.field summary {
+  cursor: pointer;
+  font: var(--font-body-strong);
+}
+input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}

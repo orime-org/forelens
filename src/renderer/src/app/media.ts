@@ -32,7 +32,7 @@ export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { b
   const cutId = ws && sceneId ? ws.ui.cutBySceneId[sceneId] : undefined
   const files = ws?.scenes.find((s) => s.id === sceneId)?.files
   // Rebuilt only when the stored scene or the picked edit version changes, so the stage keeps its world otherwise.
-  const bundle = useMemo(() => (ws && sceneId ? sceneBundle(ws, sceneId, cutId) : null), [files, cutId, sceneId])
+  const bundle = useMemo(() => (ws && sceneId ? sceneBundle(ws, sceneId, cutId) : null), [files, cutId, sceneId, ws?.project.format])
   const [buffers, setBuffers] = useState<{ key: string; buffers: SoundBuffers } | null>(null)
   const source = ws?.project.source
   const key = `${ws?.project.id}/${sceneId}`

@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import type { AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { annotationTarget, avatarColor, defaultDirector, mentionedAgent, type Workspace } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
+import { usePointedDialog } from './pointed-dialog.js'
 
 export interface NoteDraft {
   on: AnnotationOn
@@ -27,8 +28,7 @@ interface Props {
 export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Props): JSX.Element {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
-  const box = useRef<HTMLDialogElement>(null)
-  const [pos, setPos] = useState(draft.screen)
+  const { box, style } = usePointedDialog(draft.screen)
   const director = defaultDirector(ws)
   // Whoever keeps what was pointed at first, then the director, then everyone else.
   const keeper = annotationTarget(ws, draft.on, '')
@@ -36,16 +36,6 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
   const named = mentionedAgent(ws, text)
   const chosen = named?.id ?? keeper
   const withoutMention = named ? text.replace(`@${named.name}`, '').trimStart() : text
-  useEffect(() => {
-    const d = box.current!
-    if (!d.open) d.showModal()
-    return () => d.close()
-  }, [])
-  // The box stays inside the window.
-  useLayoutEffect(() => {
-    const b = box.current!.getBoundingClientRect()
-    setPos({ x: Math.max(8, Math.min(draft.screen.x + 12, window.innerWidth - b.width - 8)), y: Math.max(8, Math.min(draft.screen.y + 12, window.innerHeight - b.height - 8)) })
-  }, [draft.screen])
   useEffect(() => {
     const add = (e: Event): void => setFiles((f) => [...f, ...(e as CustomEvent<Attachment[]>).detail])
     window.addEventListener('forelens:note-files', add)
@@ -60,7 +50,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
     <dialog
       ref={box}
       className={`annotation-box${dropping ? ' dropping' : ''}`}
-      style={{ left: pos.x, top: pos.y }}
+      style={style}
       data-testid="annotation-box"
       data-drop="note"
       onCancel={(e) => {

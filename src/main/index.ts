@@ -3,10 +3,12 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from '
 import { existsSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
+import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
+import { checkPhysics, type PhysicsInput } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
 import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
 import { textFor } from './text.js'
@@ -61,6 +63,11 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:state', () => host.state())
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
+  // Every scene the window shows is checked here, where the agents' changes are checked too.
+  ipcMain.handle('physics:check', (_event, scene: PhysicsInput): PhysicsReport => checkPhysics(scene))
+  ipcMain.handle('project:addWaiver', (_event, root: unknown, sceneId: unknown, waiver: unknown) => host.addWaiver(root, z.string().parse(sceneId), waiver))
+  ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
+  ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
   ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
     // Named and placed like a saved file (as Unity Hub, Android Studio and IntelliJ ask for a project name and a
     // location); the project becomes a new folder of that name.

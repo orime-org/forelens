@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES, type Agent } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
+import type { PhysicsProblem } from '../../../../shared/physics.js'
+import { REAL_WORLD } from '../../../../shared/world.js'
+import { openProblems, physicsMarks } from '../physics-marks.js'
 import { ASSET_STEPS } from '../../../../shared/workspace/records.js'
 import {
   newProjectWorkspace,
@@ -416,5 +419,43 @@ describe('cutting text by what the user sees as characters', () => {
   it('never splits an emoji', () => {
     expect(firstGraphemes('👍🏽👨‍👩‍👧🇸🇬abc', 3)).toBe('👍🏽👨‍👩‍👧🇸🇬')
     expect(newProjectWorkspace('一二三四五六七八九👍🏽十一', text).project.title).toBe('一二三四五六七八九👍🏽…')
+  })
+})
+
+describe('story reasons and the world', () => {
+  const waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 10, reason: 'the wind' } as const
+  const kept = (ws: Workspace) => ws.scenes.find((s) => s.id === 'reading')!.files!.scene.waivers
+
+  it('adds a reason to its scene and takes it away again', () => {
+    const added = workspaceReducer(sample(), { type: 'addWaiver', sceneId: 'reading', waiver })
+    expect(kept(added)).toEqual([waiver])
+    expect(added.scenes.find((s) => s.id === 'visitor')!.files!.scene.waivers).toEqual([])
+    expect(kept(workspaceReducer(added, { type: 'removeWaiver', sceneId: 'reading', waiverId: 'w1' }))).toEqual([])
+  })
+
+  it('changes the world every scene of the project plays in', () => {
+    const ws = workspaceReducer(sample(), { type: 'projectWorld', world: { ...REAL_WORLD, gravity: 0 } })
+    expect(ws.project.format.world.gravity).toBe(0)
+  })
+})
+
+describe('marks of the physics check on the timeline', () => {
+  const problem = (over: Partial<PhysicsProblem>): PhysicsProblem => ({ rule: 'untouched', detail: 'speedsUp', entityId: 'door', startFrame: 10, endFrame: 20, ...over })
+  const stale = { id: 'w2', rule: 'speed', entityId: 'lin', startFrame: 5, endFrame: 6, reason: 'late' } as const
+
+  it('makes one mark for problems on the same frames, with every problem that meets it', () => {
+    const marks = physicsMarks({ problems: [problem({}), problem({ detail: 'spinsUp' }), problem({ startFrame: 18, endFrame: 30 }), problem({ entityId: 'lin' })], staleWaivers: [stale] })
+    expect(marks.map((m) => [m.entityId, m.startFrame, m.endFrame, m.problems.length, m.stale?.id])).toEqual([
+      ['door', 10, 20, 3, undefined],
+      ['door', 18, 30, 3, undefined],
+      ['lin', 10, 20, 1, undefined],
+      ['lin', 5, 6, 0, 'w2'],
+    ])
+    // The problem the mark stands for comes first.
+    expect(marks[1]!.problems[0]).toMatchObject({ startFrame: 18 })
+  })
+
+  it('counts only problems without a story reason', () => {
+    expect(openProblems({ problems: [problem({}), problem({ waiver: { ...stale } })], staleWaivers: [] })).toHaveLength(1)
   })
 })

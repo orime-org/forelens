@@ -87,6 +87,8 @@ export interface SceneBundle {
   waivers: Waiver[]
 }
 
+// What the physics check reads of a scene.
+export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'>
 export type ProjectFormat = Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>
 
 export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {

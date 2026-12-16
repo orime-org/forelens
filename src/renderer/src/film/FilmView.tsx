@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type * as THREE from 'three'
 import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
+import { blockText } from '../workspace/block-text.js'
 import { timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { fitCanvas, paintView } from '../engine/paint.js'
@@ -58,11 +59,11 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
           bundle,
           videoUrl: gen?.videoUrl ?? null,
           stale: gen?.status === 'stale',
-          actions: rows.flatMap((r) => r.blocks.filter((b) => b.startFrame < segment.endFrame && b.endFrame > segment.startFrame).map((b) => `${bundle.names[r.entityId ?? ''] ?? ''} ${b.label}`.trim())),
+          actions: rows.flatMap((r) => r.blocks.filter((b) => b.startFrame < segment.endFrame && b.endFrame > segment.startFrame).map((b) => `${bundle.names[r.entityId ?? ''] ?? ''} ${blockText(b, bundle.names, t)}`.trim())),
         }))
         return [{ scene: s, bundle, shots }]
       }),
-    [ws.scenes, ws.generations],
+    [ws.scenes, ws.generations, t],
   )
   const worlds = useMemo(() => Object.fromEntries(scenes.map(({ scene, bundle }) => [scene.id, buildWorld(bundle)])) as Record<string, World>, [scenes])
   const totalSeconds = scenes.reduce((n, s) => n + s.bundle.scene.lengthFrames / s.bundle.fps, 0)

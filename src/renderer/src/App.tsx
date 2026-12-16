@@ -245,7 +245,19 @@ export function App(): JSX.Element {
           }}
         />
       )}
-      {projectSettingsOpen && ws && <ProjectSettingsDialog t={t} settings={ws.project.settings} onSave={(s) => dispatch({ type: 'projectSettings', settings: s })} onClose={() => setProjectSettingsOpen(false)} />}
+      {projectSettingsOpen && ws && (
+        <ProjectSettingsDialog
+          t={t}
+          settings={ws.project.settings}
+          world={ws.project.format.world}
+          onSave={async (settings, world) => {
+            if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
+            dispatch({ type: 'projectSettings', settings })
+            dispatch({ type: 'projectWorld', world })
+          }}
+          onClose={() => setProjectSettingsOpen(false)}
+        />
+      )}
     </div>
   )
 }

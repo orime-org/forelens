@@ -1,7 +1,9 @@
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import type { SceneBundle } from '../../shared/scene-file.js'
+import type { PhysicsReport, Waiver } from '../../shared/physics.js'
+import type { PhysicsInput, SceneBundle } from '../../shared/scene-file.js'
+import type { World } from '../../shared/world.js'
 
 export type AppSettings = Settings
 
@@ -12,6 +14,12 @@ interface ForeLensBridge {
   // The project folder open in the main process, or why the remembered one could not be opened.
   getProjectState(): Promise<{ root: string | null; problem: ProjectProblem | null }>
   getScene(): Promise<SceneBundle>
+  // What in a scene breaks the rules of the project's world.
+  checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>
+  // Changes the user makes to the project folder at `root`, which has to be the open one.
+  addWaiver(root: string, sceneId: string, waiver: Waiver): Promise<void>
+  removeWaiver(root: string, sceneId: string, waiverId: string): Promise<void>
+  saveWorld(root: string, world: World): Promise<void>
   getAudio(file: string): Promise<Uint8Array>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
   saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>

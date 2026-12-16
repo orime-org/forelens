@@ -1,4 +1,6 @@
-import { REAL_WORLD } from '../../../shared/world.js'
+import type { Waiver } from '../../../shared/physics.js'
+import type { SceneFile } from '../../../shared/scene-file.js'
+import { REAL_WORLD, type World } from '../../../shared/world.js'
 import {
   CREW_TEMPLATES,
   type Agent,
@@ -66,6 +68,9 @@ export type WorkspaceAction =
   | { type: 'annotate'; on: AnnotationOn; text: string; attachments: Attachment[] }
   | { type: 'showCut'; sceneId: string; cutId: string }
   | { type: 'setFinalCut'; sceneId: string; cutId: string }
+  | { type: 'addWaiver'; sceneId: string; waiver: Waiver }
+  | { type: 'removeWaiver'; sceneId: string; waiverId: string }
+  | { type: 'projectWorld'; world: World }
   | { type: 'deliverNotification'; notification: Notification }
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
@@ -294,6 +299,11 @@ export function railOf(ws: Workspace): Agent[] {
   return [...crew, ...ws.agents.filter((a) => a.boundEntityId !== undefined && inScene.has(a.boundEntityId))]
 }
 
+const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile) => SceneFile): Workspace => ({
+  ...ws,
+  scenes: ws.scenes.map((s) => (s.id === sceneId && s.files ? { ...s, files: { ...s.files, scene: change(s.files.scene) } } : s)),
+})
+
 export function workspaceReducer(state: Workspace, action: WorkspaceAction): Workspace {
   const ws: Workspace = { ...state, problem: null }
   switch (action.type) {
@@ -361,10 +371,13 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'showCut':
       return { ...ws, ui: { ...ws.ui, cutBySceneId: { ...ws.ui.cutBySceneId, [action.sceneId]: action.cutId } } }
     case 'setFinalCut':
-      return {
-        ...ws,
-        scenes: ws.scenes.map((s) => (s.id === action.sceneId && s.files && s.files.scene.editVersions.some((v) => v.id === action.cutId) ? { ...s, files: { ...s.files, scene: { ...s.files.scene, finalCutId: action.cutId } } } : s)),
-      }
+      return withSceneFile(ws, action.sceneId, (scene) => (scene.editVersions.some((v) => v.id === action.cutId) ? { ...scene, finalCutId: action.cutId } : scene))
+    case 'addWaiver':
+      return withSceneFile(ws, action.sceneId, (scene) => ({ ...scene, waivers: [...scene.waivers, action.waiver] }))
+    case 'removeWaiver':
+      return withSceneFile(ws, action.sceneId, (scene) => ({ ...scene, waivers: scene.waivers.filter((w) => w.id !== action.waiverId) }))
+    case 'projectWorld':
+      return { ...ws, project: { ...ws.project, format: { ...ws.project.format, world: action.world } } }
     case 'deliverNotification':
       return { ...ws, notifications: [...ws.notifications, action.notification] }
     case 'dismissNotification':

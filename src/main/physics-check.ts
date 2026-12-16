@@ -3,10 +3,10 @@ import { evaluateFrame, type EntityFrame } from '../shared/evaluate.js'
 import type { Operation, Vec3 } from '../shared/operations.js'
 import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemDetail } from '../shared/physics.js'
 import { poses, sizeAt, type Pose } from '../shared/pose.js'
-import type { SceneBundle } from '../shared/scene-file.js'
+import type { PhysicsInput } from '../shared/scene-file.js'
 import { ceilingSolid, depthIn, distance, dropTo, floorSolid, middleOf, solidOf, wallSolids, type Solid } from './physics-geometry.js'
 
-export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'>
+export type { PhysicsInput }
 
 // Time a walker takes to reach their pace (Helbing's social force model, tau = 0.5 s): speeds are compared between
 // half seconds, because straight lines between keys change speed within one frame.

@@ -1,9 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared/export-plan.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
+import { WaiverSchema } from '../shared/physics.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
+import { WorldSchema } from '../shared/world.js'
 import { NewerProjectError, writeFileAtomic } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
 import { loadSettings, saveSettings } from './settings.js'
@@ -43,6 +46,34 @@ export class ProjectHost {
   project(): SceneProject {
     if (!this.current) throw new Error('no project folder is open')
     return this.current.project
+  }
+
+  // What the user changes in the window goes into the folder it was shown from, and nowhere else.
+  private projectAt(root: unknown): SceneProject {
+    if (this.current?.root !== root) throw new Error(`${String(root)} is not the open project`)
+    return this.project()
+  }
+
+  addWaiver(root: unknown, sceneId: string, raw: unknown): void {
+    const project = this.projectAt(root)
+    const waiver = WaiverSchema.parse(raw)
+    project.addWaiver(sceneId, this.userChange(project, waiver.reason), waiver)
+  }
+
+  removeWaiver(root: unknown, sceneId: string, waiverId: string): void {
+    const project = this.projectAt(root)
+    project.removeWaiver(sceneId, this.userChange(project, `remove story reason ${waiverId}`), waiverId)
+  }
+
+  saveWorld(root: unknown, world: unknown): void {
+    this.projectAt(root).saveWorld(WorldSchema.parse(world))
+  }
+
+  // Every change record belongs to a task; one the user makes by hand is a task already done.
+  private userChange(project: SceneProject, content: string): string {
+    const id = randomUUID()
+    project.createTask({ id, source: 'user', assignedBy: 'user', agentId: 'user', content }, 'done')
+    return id
   }
 
   // Opens (seed: creates) the folder; the open project stays until the next one reads back and is remembered.

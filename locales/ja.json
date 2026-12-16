@@ -494,5 +494,6 @@
   "projectSettings.reach": "手の届く距離（m）",
   "projectSettings.minStateChange": "状態変化の最短時間（秒）",
   "projectSettings.tolerance": "許容誤差（m）",
-  "projectSettings.saveFailed": "設定を保存できませんでした：{reason}"
+  "projectSettings.saveFailed": "設定を保存できませんでした：{reason}",
+  "physics.failed": "動きを確認できませんでした：{reason}"
 }

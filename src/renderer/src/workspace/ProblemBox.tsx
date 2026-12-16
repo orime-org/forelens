@@ -1,0 +1,102 @@
+import { useState, type JSX } from 'react'
+import { problemText } from '../../../shared/physics-text.js'
+import type { PhysicsProblem } from '../../../shared/physics.js'
+import type { PhysicsMark } from '../app/physics-marks.js'
+import { messageOf } from '../bridge.js'
+import { usePointedDialog } from '../dialogs/pointed-dialog.js'
+import type { Translate } from '../i18n.js'
+
+interface Props {
+  mark: PhysicsMark
+  screen: { x: number; y: number }
+  names: Record<string, string>
+  t: Translate
+  onReason(problem: PhysicsProblem, reason: string): Promise<void>
+  onRemoveReason(waiverId: string): Promise<void>
+  onAnnotate(): void
+  onClose(): void
+}
+
+// What the physics check says about a place on the timeline: what was found, how to put it right, and the story reason
+// that keeps it. Problems that meet on the same frames are turned through one by one.
+export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, onAnnotate, onClose }: Props): JSX.Element {
+  const { box, style } = usePointedDialog(screen)
+  const [at, setAt] = useState(0)
+  const [reason, setReason] = useState('')
+  const [failed, setFailed] = useState<string | null>(null)
+  const problem = mark.problems[at]
+  const waiver = problem?.waiver ?? mark.stale
+  const words = problem && problemText(problem, names, t)
+  const { startFrame, endFrame } = problem ?? mark
+  // The box stays open when saving fails, so what the user wrote is not lost.
+  const save = (run: () => Promise<void>): void => void run().then(onClose, (error: unknown) => setFailed(messageOf(error)))
+  const facts: [string, string][] = [
+    [t('physics.label.where'), t('physics.frames', { from: startFrame, to: endFrame })],
+    ...(words ? ([[t('physics.label.found'), words.found], [t('physics.label.limit'), words.limit], [t('physics.label.fix'), words.fix]] as [string, string][]) : []),
+    ...(waiver ? ([[t('physics.label.reason'), waiver.reason]] as [string, string][]) : []),
+  ]
+  return (
+    <dialog
+      ref={box}
+      className="annotation-box problem-box"
+      style={style}
+      data-testid="problem-box"
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => e.target === box.current && onClose()}
+    >
+      <h3 className="problem-title">
+        <span className={`problem-dot${waiver ? ' kept' : ''}`} />
+        {names[mark.entityId] ?? mark.entityId} · {words ? words.rule : t('physics.reason.stale')}
+        {mark.problems.length > 1 && (
+          <button
+            className="problem-next"
+            data-testid="problem-next"
+            onClick={() => {
+              setAt((at + 1) % mark.problems.length)
+              setReason('')
+              setFailed(null)
+            }}
+          >
+            {at + 1}/{mark.problems.length} ›
+          </button>
+        )}
+      </h3>
+      <dl className="problem-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {problem && !waiver && (
+        <label className="problem-reason">
+          <span className="hint">{t('physics.reason.hint')}</span>
+          <textarea data-testid="problem-reason" value={reason} placeholder={t('physics.reason.placeholder')} onChange={(e) => setReason(e.target.value)} />
+        </label>
+      )}
+      {failed && <p className="status-error">{t('physics.reason.failed', { reason: failed })}</p>}
+      <div className="annotation-actions">
+        <button data-testid="problem-annotate" onClick={onAnnotate}>
+          {t('annotation.toggle')}
+        </button>
+        <span className="sp" />
+        <button data-testid="problem-close" onClick={onClose}>
+          {t('dialog.close')}
+        </button>
+        {waiver ? (
+          <button data-testid="problem-remove-reason" onClick={() => save(() => onRemoveReason(waiver.id))}>
+            {t('physics.reason.remove')}
+          </button>
+        ) : (
+          <button className="primary" data-testid="problem-keep" disabled={!reason.trim()} onClick={() => problem && save(() => onReason(problem, reason.trim()))}>
+            {t('physics.reason.save')}
+          </button>
+        )}
+      </div>
+    </dialog>
+  )
+}

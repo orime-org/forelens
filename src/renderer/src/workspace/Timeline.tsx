@@ -5,6 +5,8 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
+import type { PhysicsMark } from '../app/physics-marks.js'
+import { blockText } from './block-text.js'
 
 export type PlayState = 'start' | 'playing' | 'paused'
 
@@ -33,6 +35,10 @@ interface Props {
   onSetFinal(cutId: string): void
   onBlock(block: TimelineBlock, at: { x: number; y: number }): void
   onMark(annotation: Annotation): void
+  physics: PhysicsMark[]
+  onProblem(mark: PhysicsMark, at: { x: number; y: number }): void
+  // Opens the action check of the person or thing a row belongs to.
+  onInspect(entityId: string): void
   t: Translate
   formatSeconds(seconds: number): string
 }
@@ -50,7 +56,7 @@ export function Timeline(props: Props): JSX.Element {
   }
   const seconds = Math.floor(length / bundle.fps)
   const rows = [
-    ...timelineRows(bundle.scene, bundle.cut).map((r) => ({ key: r.entityId ?? 'cut', name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
+    ...timelineRows(bundle.scene, bundle.cut, new Set(props.physics.map((m) => m.entityId))).map((r) => ({ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
     { key: 'light', name: t('timeline.light'), kind: 'light' as const, blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })) },
     ...soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
   ]
@@ -90,6 +96,10 @@ export function Timeline(props: Props): JSX.Element {
                     </button>
                   )}
                 </span>
+              ) : 'entityId' in row && row.entityId ? (
+                <button className="row-name" data-testid={`row-${row.entityId}`} title={t('physics.inspect', { name: row.name })} onClick={() => props.onInspect(row.entityId!)}>
+                  {row.name}
+                </button>
               ) : (
                 row.name
               )}
@@ -102,7 +112,7 @@ export function Timeline(props: Props): JSX.Element {
           ref={lanes}
           data-testid="timeline-lanes"
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest('.timeline-block, .mark')) return
+            if ((e.target as HTMLElement).closest('.timeline-block, .physics-mark, .mark')) return
             e.currentTarget.setPointerCapture(e.pointerId)
             seek(e)
           }}
@@ -121,8 +131,8 @@ export function Timeline(props: Props): JSX.Element {
                 const text =
                   'missing' in b && b.missing
                     ? t('timeline.soundMissing', { sound: b.label })
-                    : 'limb' in b && b.limb
-                      ? t('timeline.reach', { limb: t(`timeline.limb.${b.limb as string}`), target: b.label })
+                    : 'entityId' in row
+                      ? blockText(b, bundle.names, t)
                       : b.label
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
@@ -140,6 +150,21 @@ export function Timeline(props: Props): JSX.Element {
                   </button>
                 )
               })}
+              {'entityId' in row &&
+                // Longer marks first, so a short one inside a long one stays on top and can be clicked.
+                props.physics
+                  .filter((m) => m.entityId === row.entityId)
+                  .sort((a, b) => b.endFrame - b.startFrame - (a.endFrame - a.startFrame))
+                  .map((m) => (
+                    <button
+                      key={`${m.startFrame}-${m.endFrame}-${m.stale?.id ?? ''}`}
+                      className={`physics-mark${m.stale ? ' stale' : m.problems[0]!.waiver ? ' kept' : ''}`}
+                      data-testid={`physics-${m.entityId}`}
+                      style={{ left: pct(m.startFrame), width: pct(Math.min(m.endFrame + 1, length) - m.startFrame) }}
+                      title={m.stale ? t('physics.reason.stale') : t(`physics.rule.${m.problems[0]!.detail}`)}
+                      onClick={(e) => props.onProblem(m, { x: e.clientX, y: e.clientY })}
+                    />
+                  ))}
             </div>
           ))}
           <div className="row marks">
