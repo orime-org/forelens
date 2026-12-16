@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Quaternion, Vector3 } from 'three'
+import { Box3, Quaternion, Vector3 } from 'three'
 import type { Vec3 } from '../shared/operations.js'
 import type { Pose } from '../shared/pose.js'
 import { wallAt, wallPieces, WALLS, type RoomBounds } from '../shared/room.js'
@@ -12,6 +12,8 @@ export interface Solid {
   shape: RAPIER.Shape
   position: Vector3
   quaternion: Quaternion
+  // Everything that could touch it is in this box; most pairs are far apart and need no closer look.
+  bounds: Box3
 }
 
 const UPRIGHT = new Quaternion()
@@ -19,25 +21,33 @@ const box = (min: Vec3, max: Vec3): Solid => ({
   shape: new RAPIER.Cuboid((max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2),
   position: new Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2),
   quaternion: UPRIGHT,
+  bounds: new Box3(new Vector3(...min), new Vector3(...max)),
 })
 
 const upOf = (pose: Pose): Vector3 => new Vector3(0, 1, 0).applyQuaternion(pose.quaternion)
 // The solid standing on a pose's point, `height` tall.
-const standing = (shape: RAPIER.Shape, pose: Pose, height: number): Solid => ({ shape, position: upOf(pose).multiplyScalar(height / 2).add(pose.position), quaternion: pose.quaternion })
+function standing(shape: RAPIER.Shape, pose: Pose, [w, h, d]: Vec3): Solid {
+  const position = upOf(pose).multiplyScalar(h / 2).add(pose.position)
+  const across = Math.hypot(w, h, d)
+  return { shape, position, quaternion: pose.quaternion, bounds: new Box3().setFromCenterAndSize(position, new Vector3(across, across, across)) }
+}
 
 // People are capsules as wide as the pillar drawn for them, everything else a box.
 export function solidOf(pose: Pose, [w, h, d]: Vec3, pillar: boolean): Solid {
   const radius = Math.min(w, d) / 2
-  return standing(pillar ? new RAPIER.Capsule(Math.max(0, h / 2 - radius), radius) : new RAPIER.Cuboid(w / 2, h / 2, d / 2), pose, h)
+  return standing(pillar ? new RAPIER.Capsule(Math.max(0, h / 2 - radius), radius) : new RAPIER.Cuboid(w / 2, h / 2, d / 2), pose, [w, h, d])
 }
 
 // The line up the middle of a person, which reach is measured from.
-export const middleOf = (pose: Pose, height: number): Solid => standing(new RAPIER.Capsule(height / 2, 0.001), pose, height)
+export const middleOf = (pose: Pose, height: number): Solid => standing(new RAPIER.Capsule(height / 2, 0.001), pose, [0, height, 0])
 
 // Distance between two solids; negative is how deep they are in each other.
 export function distance(a: Solid, b: Solid, within = 100): number {
   return a.shape.contactShape(a.position, a.quaternion, b.shape, b.position, b.quaternion, within)?.distance ?? Infinity
 }
+
+// How deep two solids are in each other, 0 when they are not.
+export const depthIn = (a: Solid, b: Solid): number => (a.bounds.intersectsBox(b.bounds) ? Math.max(0, -distance(a, b, 0)) : 0)
 
 // How far something standing on `pose` is above the nearest of `others`, along its up. The probe is its footprint,
 // `inset` smaller all round so that touching a wall beside it does not count, and starts `inset` higher so that
@@ -50,8 +60,10 @@ export function dropTo(pose: Pose, [w, , d]: Vec3, pillar: boolean, inset: numbe
   const from = up.clone().multiplyScalar(inset).add(pose.position)
   const down = up.clone().negate()
   const still = new Vector3()
+  const reach = Math.hypot(w, d) / 2
   let nearest = Infinity
   for (const o of others) {
+    if (from.x + reach < o.bounds.min.x || from.x - reach > o.bounds.max.x || from.z + reach < o.bounds.min.z || from.z - reach > o.bounds.max.z) continue
     const hit = probe.castShape(from, pose.quaternion, down, o.shape, o.position, o.quaternion, still, 0, 100, true)
     if (hit) nearest = Math.min(nearest, hit.time_of_impact - inset)
   }

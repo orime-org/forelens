@@ -6,6 +6,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import { decodeWav } from '../../shared/sound.js'
+import type { Operation } from '../../shared/operations.js'
+import type { Waiver } from '../../shared/physics.js'
+import { REAL_WORLD } from '../../shared/world.js'
 import { openSceneProject, seedProject } from '../scene-store.js'
 
 const root = (): string => join(mkdtempSync(join(tmpdir(), 'forelens-scene-')), 'reading')
@@ -199,3 +202,65 @@ describe('scene project on disk', () => {
 
 })
 
+
+describe('what an agent gets back from a change', () => {
+  const open = (dir: string) => {
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'door', content: 'shut the door' })
+    return p
+  }
+  // The door swings shut by itself at the end of the scene.
+  const shut: Operation = { op: 'move', entityId: 'door', keys: [{ frame: 200, position: [-1.95, 0, -0.75], yawDeg: -90 }, { frame: 224, position: [-1.5, 0, -1.2], yawDeg: 0 }] }
+  const wind: Waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 200, endFrame: 224, reason: 'the wind blows the door shut' }
+
+  it('lists every problem in the scene with what was found and how to fix it', () => {
+    const p = open(root())
+    const { bundle, problems, staleWaivers } = p.applyOperation('reading', 't', shut)
+    expect(bundle.scene.tracks.door!.at(-1)).toEqual(shut)
+    expect(problems).toEqual([expect.objectContaining({ rule: 'untouched', entityId: 'door', startFrame: 200, endFrame: 224, message: expect.stringMatching(/^Door: Turns with nobody touching it\. /), fix: expect.stringMatching(/push or pull it/) })])
+    expect(staleWaivers).toEqual([])
+    expect(p.check('reading').problems).toEqual(problems)
+    p.close()
+  })
+
+  it('keeps a problem with a story reason, hands the reason on, and records both changes', () => {
+    const dir = root()
+    const p = open(dir)
+    p.applyOperation('reading', 't', shut)
+    const added = p.addWaiver('reading', 't', wind)
+    expect(added.problems).toEqual([expect.objectContaining({ entityId: 'door', waiver: wind })])
+    expect(added.bundle.waivers).toEqual([wind])
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').waivers).toEqual([wind])
+    expect(again.removeWaiver('reading', 't', 'w1').problems[0]!.waiver).toBeUndefined()
+    expect(again.bundle('reading').waivers).toEqual([])
+    again.close()
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const rows = db.prepare("select before_value, after_value from task_changes where field_path = 'waivers' order by id").all() as { before_value: string; after_value: string }[]
+    db.close()
+    expect(rows.map((r) => [JSON.parse(r.before_value), JSON.parse(r.after_value)])).toEqual([[[], [wind]], [[wind], []]])
+  })
+
+  it('refuses a reason with no words, for something not in the scene, or with an id already used, and one that is not there to remove', () => {
+    const p = open(root())
+    expect(() => p.addWaiver('reading', 't', { ...wind, reason: ' ' })).toThrow()
+    expect(() => p.addWaiver('reading', 't', { ...wind, entityId: 'ghost' })).toThrow(/ghost is not in this scene/)
+    p.addWaiver('reading', 't', wind)
+    expect(() => p.addWaiver('reading', 't', wind)).toThrow(/w1 is already used/)
+    expect(() => p.removeWaiver('reading', 't', 'w9')).toThrow(/no story reason w9/)
+    p.close()
+  })
+
+  it('saves the world of the project and checks by it from then on', () => {
+    const dir = root()
+    const p = open(dir)
+    p.saveWorld({ ...REAL_WORLD, maxSpeed: 0.8 })
+    expect(p.check('reading').problems.map((x) => x.detail)).toContain('tooFast')
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').world.maxSpeed).toBe(0.8)
+    again.close()
+  })
+})

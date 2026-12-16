@@ -4,7 +4,7 @@ import type { Operation, Vec3 } from '../shared/operations.js'
 import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemDetail } from '../shared/physics.js'
 import { poses, sizeAt, type Pose } from '../shared/pose.js'
 import type { SceneBundle } from '../shared/scene-file.js'
-import { ceilingSolid, distance, dropTo, floorSolid, middleOf, solidOf, wallSolids, type Solid } from './physics-geometry.js'
+import { ceilingSolid, depthIn, distance, dropTo, floorSolid, middleOf, solidOf, wallSolids, type Solid } from './physics-geometry.js'
 
 export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'>
 
@@ -63,12 +63,25 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
   const everyStep = everyFrame.slice(1).map((f) => f - 1)
   const tracks = Object.values(scene.tracks).flat()
 
-  const moments = everyFrame.map((f): Moment => {
+  // Most things stand still most of the time: a solid that has not moved is the same object as the frame before, and
+  // what was measured between two of them is not measured again.
+  const measured = new Map<Solid, Map<Solid, number>>()
+  const depthBetween = (a: Solid, b: Solid): number => {
+    const known = measured.get(a) ?? new Map<Solid, number>()
+    measured.set(a, known)
+    const depth = known.get(b) ?? depthIn(a, b)
+    known.set(b, depth)
+    return depth
+  }
+  const moments: Moment[] = []
+  for (const f of everyFrame) {
     const frames = evaluateFrame(scene, f)
     const placed = poses(frames, shapes, gravity)
     const sizes = Object.fromEntries(ids.map((id) => [id, sizeAt(shapes[id]!, frames[id]!)]))
-    return { frames, poses: placed, sizes, solids: Object.fromEntries(ids.map((id) => [id, solidOf(placed[id]!, sizes[id]!, pillar(id))])) }
-  })
+    const before = moments.at(-1)
+    const still = (id: string): boolean => !!before && before.poses[id]!.position.equals(placed[id]!.position) && before.poses[id]!.quaternion.equals(placed[id]!.quaternion) && before.sizes[id]!.every((n, i) => n === sizes[id]![i])
+    moments.push({ frames, poses: placed, sizes, solids: Object.fromEntries(ids.map((id) => [id, still(id) ? before!.solids[id]! : solidOf(placed[id]!, sizes[id]!, pillar(id))])) })
+  }
   const at = (id: string, f: number): Vector3 => moments[f]!.poses[id]!.position
   const heldBy = (id: string, f: number): EntityFrame['attachedTo'] => moments[f]!.frames[id]!.attachedTo
   // What carries everything above it: the end of a chain of attachments.
@@ -92,10 +105,13 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
     airborne[id] = everyFrame.map(() => false)
     if (pull === 0 || shapes[id]!.fixed) continue
     const sunk: (number | null)[] = []
+    let around: Solid[] = []
     for (const f of everyFrame) {
       const { poses: placed, sizes, solids } = moments[f]!
       const height = at(id, f).y * up - ground
       sunk.push(!heldBy(id, f) && height < -tolerance ? -height : null)
+      const standingBefore = around
+      around = []
       if (heldBy(id, f) || height <= tolerance) continue
       const on = clipAt(id, f)?.on
       if (on) {
@@ -104,7 +120,9 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
         if (Math.abs(rest.y - at(id, f).y) <= tolerance) continue
       }
       const others = ids.filter((o) => o !== id && root(o, f) !== id).map((o) => solids[o]!)
-      airborne[id]![f] = dropTo(placed[id]!, sizes[id]!, pillar(id), tolerance, others) > tolerance
+      around = [solids[id]!, ...others]
+      const unchanged = around.length === standingBefore.length && around.every((o, i) => o === standingBefore[i])
+      airborne[id]![f] = unchanged ? airborne[id]![f - 1]! : dropTo(placed[id]!, sizes[id]!, pillar(id), tolerance, others) > tolerance
     }
     for (const s of runs(sunk)) report('sinks', id, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
     for (const s of runs(airborne[id]!.map((a) => (a ? 0 : null)))) {
@@ -225,19 +243,19 @@ export function checkPhysics({ fps, scene, shapes, room, world, waivers }: Physi
   // The surface things rest on is left to `support`.
   if (gravity >= 0) walls.push(ceilingSolid(room))
   if (gravity <= 0) walls.push(floorSolid(room))
-  const depth = (d: number): number | null => (d < -tolerance - 1e-4 ? -d : null)
+  const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)
   const carried = (id: string, f: number): boolean => !isPerson(id) && heldBy(id, f) !== null
   for (const [i, a] of ids.entries()) {
     if (!shapes[a]!.fixed) {
-      const depths = everyFrame.map((f) => (carried(a, f) ? null : depth(Math.min(...walls.map((w) => distance(moments[f]!.solids[a]!, w, 0))))))
+      const depths = everyFrame.map((f) => (carried(a, f) ? null : tooDeep(Math.max(...walls.map((w) => depthBetween(moments[f]!.solids[a]!, w))))))
       for (const s of runs(depths)) report('overlapsRoom', a, { startFrame: s.start, endFrame: s.end, measured: s.worst, limit: tolerance })
     }
     for (const b of ids.slice(i + 1)) {
       if (shapes[a]!.fixed && shapes[b]!.fixed) continue
       const depths = everyFrame.map((f) => {
-        if (carried(a, f) || carried(b, f) || root(a, f) === root(b, f)) return null
-        if (clipAt(a, f)?.on?.entityId === b || clipAt(b, f)?.on?.entityId === a) return null
-        return depth(distance(moments[f]!.solids[a]!, moments[f]!.solids[b]!, 0))
+        const deep = tooDeep(depthBetween(moments[f]!.solids[a]!, moments[f]!.solids[b]!))
+        if (deep === null || carried(a, f) || carried(b, f) || root(a, f) === root(b, f)) return null
+        return clipAt(a, f)?.on?.entityId === b || clipAt(b, f)?.on?.entityId === a ? null : deep
       })
       // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
       const weight = (id: string): number => (isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
