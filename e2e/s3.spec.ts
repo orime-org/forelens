@@ -84,7 +84,7 @@ test('S3: after a scrub and Play, clips that start and clips already playing sou
   const { app, win, lanes } = await openRecordedApp()
   const deviceBefore = await win.evaluate(defaultOutputLabel)
   const trials: { fromFrame: number; pulseFrame: number; clipStart: string | null; scheduleErrorMs: number }[] = []
-  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90, 125, 128, 150]) {
+  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90, 121, 150, 170]) {
     const pulseFrame = PULSE_FRAMES.find((f) => f >= fromFrame)!
     await scrubTo(win, lanes, fromFrame)
     await win.getByTestId('play').click()
@@ -117,8 +117,8 @@ test('S3: after a scrub and Play, clips that start and clips already playing sou
   report('s3-live.json', { trials, ...context })
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(trials.some((t) => t.clipStart === null)).toBe(true)
-  // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
-  expect(trials.find((t) => t.fromFrame === 150)).toMatchObject({ pulseFrame: 154, clipStart: null })
+  // From frame 170 the next pulse is the line's own marker at 186, inside a clip that started at 162.
+  expect(trials.find((t) => t.fromFrame === 170)).toMatchObject({ pulseFrame: 186, clipStart: null })
   expect(trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of trials) expect(Math.abs(trial.scheduleErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
   if (AUDIBLE) expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)

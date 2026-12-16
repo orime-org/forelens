@@ -131,7 +131,9 @@ test('the exported white model shows the letter being opened', async () => {
     }
     return n
   }
-  const sizes = [96, 103, 110, 119].map(shown)
+  // From 8 frames into the unfolding to the frame after it ends.
+  const unfold = readingSample().spans.linUnfold!
+  const sizes = [unfold.startFrame + 8, unfold.startFrame + 15, unfold.startFrame + 22, unfold.endFrame + 1].map(shown)
   console.log('letter pixels', sizes)
   for (let i = 1; i < sizes.length; i++) expect(sizes[i]!).toBeGreaterThan(sizes[i - 1]! * 1.1)
 })
@@ -235,7 +237,9 @@ test('the problem box keeps what is written on every page and saves it once, and
 })
 
 test('a box taller than the window scrolls to its buttons', async () => {
-  const scene = { ...prototypeScene(), waivers: [{ id: 'w', rule: 'untouched', entityId: 'door', startFrame: 54, endFrame: 60, reason: 'the wind blows hard '.repeat(60) }] satisfies Waiver[] }
+  const base = prototypeScene()
+  // A scene file holds what was written, so the reason goes into the written scene.
+  const scene = { ...base, written: { ...base.written, waivers: [{ id: 'w', rule: 'untouched', entityId: 'door', startFrame: 54, endFrame: 60, reason: 'the wind blows hard '.repeat(60) }] satisfies Waiver[] } }
   const { app, win } = await launch({ project: seededProject('reading', scene) })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 600))
   await win.getByTestId('physics-door').first().click()

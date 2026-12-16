@@ -49,7 +49,7 @@ test('S4: exports the cut and one file per camera and records how long each take
     const took = outcome.ms / 1000
     const file = (await result.getAttribute('title'))!
     const video = probe(file)
-    expect(video, target).toMatchObject({ width: 1920, height: 1080, frameRate: '24/1', frames: 240 })
+    expect(video, target).toMatchObject({ width: 1920, height: 1080, frameRate: '24/1', frames: readingSample().scene.lengthFrames })
     exports.push({ target, exportSeconds: took, video })
   }
   await app.close()

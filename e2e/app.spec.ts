@@ -11,7 +11,7 @@ test('opens the main screen with the viewer, the camera thumbnails and the cut o
   await expect(win).toHaveTitle('ForeLens')
   for (const id of ['cam-a', 'cam-b', 'cam-c']) await expect(win.getByTestId(`thumb-${id}`)).toBeVisible()
   await expect(win.getByTestId('thumb-cam-a')).toHaveClass(/live/)
-  await expect(win.getByTestId('time')).toHaveText('0.0 / 10.0 s')
+  await expect(win.getByTestId('time')).toHaveText('0.0 / 11.5 s')
   await expect(win.getByTestId('viewer').locator('.entity-label', { hasText: 'Lin' })).toBeVisible()
   expect(await win.evaluate(() => (window as unknown as { forelens: { version: number } }).forelens.version)).toBe(1)
   expect(errors).toEqual([])
@@ -24,9 +24,10 @@ test('scrubbing the timeline moves the picture, the time and the camera on air',
   const lanes = win.getByTestId('timeline-lanes')
   const box = (await lanes.boundingBox())!
   await win.mouse.click(box.x + box.width * 0.5 + 1, box.y + 8)
-  await expect(win.getByTestId('time')).toHaveText('5.0 / 10.0 s')
-  await expect(win.getByText('Frame 120')).toBeVisible()
-  await expect(win.getByTestId('thumb-cam-b')).toHaveClass(/live/)
+  // Halfway through the 276 frames: frame 138, inside the shot of the letter on cam-c (120–156).
+  await expect(win.getByTestId('time')).toHaveText('5.8 / 11.5 s')
+  await expect(win.getByText('Frame 138')).toBeVisible()
+  await expect(win.getByTestId('thumb-cam-c')).toHaveClass(/live/)
   const after = await win.getByTestId('viewer').screenshot()
   expect(after.equals(before)).toBe(false)
   await app.close()
@@ -135,7 +136,7 @@ function probe(file: string): { codec: string; width: number; height: number; fr
 }
 
 for (const [label, button] of [['white-model video', 'export-cut'], ['one camera', 'export-cam-b']] as const) {
-  test(`exports the ${label} as a 10 s 1920x1080 H.264 file in the project folder`, async () => {
+  test(`exports the ${label} as an 11.5 s 1920x1080 H.264 file in the project folder`, async () => {
     const root = seededProject()
     const { app, win } = await launch({ project: root })
     await win.getByTestId('export').click()
@@ -144,7 +145,7 @@ for (const [label, button] of [['white-model video', 'export-cut'], ['one camera
     await expect(result).toContainText('Saved', { timeout: 120_000 })
     const file = (await result.getAttribute('title'))!
     expect(realpathSync(file).startsWith(join(realpathSync(root), 'exports'))).toBe(true)
-    expect(probe(file)).toEqual({ codec: 'h264', width: 1920, height: 1080, frames: 240, duration: 10 })
+    expect(probe(file)).toEqual({ codec: 'h264', width: 1920, height: 1080, frames: 276, duration: 11.5 })
     await app.close()
   })
 }
