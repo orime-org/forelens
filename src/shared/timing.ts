@@ -51,6 +51,14 @@ export function moverOf(scene: Pick<SceneData, 'entities'>, shapes: Shapes, id: 
   return shape?.body === 'box' ? 'quadruped' : 'person'
 }
 
+// Whether an action's length can be worked out when none is written: from a pace or a turning speed, a usual length,
+// or its prefab's.
+export function canWorkOut(o: IntentOperation, shapes: Shapes): boolean {
+  if (o.op === 'play_clip') return shapes[o.entityId]?.clipSeconds?.[o.clip] !== undefined || USUAL_CLIP_SECONDS[o.clip] !== undefined
+  if (o.op === 'change_state') return shapes[o.entityId]?.stateSeconds !== undefined
+  return o.op === 'go' || o.op === 'reach'
+}
+
 export function paceSpeed(mover: Mover, shape: Shape | undefined, pace: string | undefined): number {
   const paces = { ...PACES[mover], ...shape?.paces }
   const name = pace ?? Object.keys(PACES[mover])[0]!

@@ -7,7 +7,7 @@ import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import type { PhysicsMark } from '../app/physics-marks.js'
 import { blockText } from './block-text.js'
-import { durationOf, paceText, writtenActions } from './actions.js'
+import { actionName, durationOf, paceText, writtenActions } from './actions.js'
 
 export type PlayState = 'start' | 'playing' | 'paused'
 
@@ -60,7 +60,7 @@ export function Timeline(props: Props): JSX.Element {
   const seconds = Math.floor(length / bundle.fps)
   const written = writtenActions(bundle)
   // While a block's right edge is dragged: the action and the frame the edge is on.
-  const [stretch, setStretch] = useState<{ opId: string; end: number } | null>(null)
+  const [stretch, setStretch] = useState<{ opId: string; end: number; fromX: number } | null>(null)
   const frameAt = (clientX: number): number => {
     const box = lanes.current!.getBoundingClientRect()
     return Math.round(((clientX - box.left) / box.width) * length)
@@ -138,14 +138,16 @@ export function Timeline(props: Props): JSX.Element {
           {rows.map((row) => (
             <div className="row" key={row.key}>
               {row.blocks.map((b) => {
+                const opId = 'opId' in b ? b.opId : undefined
+                const action = opId !== undefined ? written.get(opId) : undefined
                 const text =
                   'missing' in b && b.missing
                     ? t('timeline.soundMissing', { sound: b.label })
                     : 'entityId' in row
-                      ? blockText(b, bundle.names, t)
+                      ? action && (('turn' in b && b.turn) || ('step' in b && b.step))
+                        ? actionName(action, bundle, t)
+                        : blockText(b, bundle.names, t)
                       : b.label
-                const opId = 'opId' in b ? b.opId : undefined
-                const action = opId !== undefined ? written.get(opId) : undefined
                 // The first block of an action carries its marks; a walk's clip and its move share the action.
                 const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
                 const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
@@ -176,13 +178,15 @@ export function Timeline(props: Props): JSX.Element {
                         onPointerDown={(e) => {
                           e.stopPropagation()
                           e.currentTarget.setPointerCapture(e.pointerId)
-                          setStretch({ opId: opId!, end: b.endFrame })
+                          setStretch({ opId: opId!, end: b.endFrame, fromX: e.clientX })
                         }}
-                        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && setStretch({ opId: opId!, end: frameAt(e.clientX) })}
+                        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && stretch && setStretch({ ...stretch, end: frameAt(e.clientX) })}
                         onPointerUp={(e) => {
                           if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                          // A press on the edge that does not drag leaves the length as it is.
+                          const dragged = stretch !== null && Math.abs(e.clientX - stretch.fromX) >= 3
                           setStretch(null)
-                          props.onDuration(opId!, Math.max(1, frameAt(e.clientX) - b.startFrame))
+                          if (dragged) props.onDuration(opId!, Math.max(1, frameAt(e.clientX) - b.startFrame))
                         }}
                       />
                     )}

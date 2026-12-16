@@ -1726,3 +1726,8 @@ input[aria-invalid='true'] {
   flex-shrink: 0;
   color: var(--color-on-viewport);
 }
+.genbar.refused {
+  border-color: var(--color-error);
+  white-space: normal;
+  max-width: calc(100% - var(--spacing-xl) * 2);
+}

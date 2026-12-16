@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import type { IntentOperation } from '../../../../shared/operations.js'
+import { Refusal } from '../../../../shared/refusal.js'
+import { readingSample } from '../../../../shared/samples/reading.js'
+import { editTracks, fromSample } from '../../../../shared/scene-file.js'
+import { REAL_WORLD } from '../../../../shared/world.js'
+import { createTranslator } from '../../i18n.js'
+import { actionName, paceName, paceText, refusalText } from '../actions.js'
+
+const b = readingSample()
+const zh = createTranslator('zh-CN')
+const en = createTranslator('en')
+
+describe('words for actions and refusals', () => {
+  it('names a door swinging, a bird flying and a person turning by how each moves', () => {
+    const door = b.written.scene.tracks.door!.find((o) => o.id === 'doorSwing')!
+    expect(actionName(door, b, zh)).toBe('转动')
+    expect(actionName(b.written.scene.tracks.lin!.find((o) => o.id === 'linTurn')!, b, zh)).toBe('转身')
+    const bird = { ...b, shapes: { ...b.shapes, lin: { ...b.shapes.lin!, mover: 'bird' as const } } }
+    expect(actionName(b.written.scene.tracks.lin!.find((o) => o.id === 'linWalk')!, bird, zh)).toBe('飞过去')
+  })
+
+  it("shows a prefab's own pace as written and the built-in ones in the user's language", () => {
+    expect(paceName('limp', en)).toBe('limp')
+    expect(paceName('brisk', zh)).toBe('快走')
+    const own = { ...b, shapes: { ...b.shapes, lin: { ...b.shapes.lin!, paces: { limp: 0.6 } } } }
+    expect(paceText({ op: 'go', id: 'x', entityId: 'lin', path: [[0, 0, 0], [1, 0, 0]], pace: 'limp', startFrame: 0 }, own, en)).toBe('limp')
+  })
+
+  it('says a refused change in the user language, naming shots by place and camera and actions by who does what', () => {
+    const { file, prefabs } = fromSample(b)
+    const push = b.written.scene.tracks.mei!.find((o) => o.id === 'meiPush')!
+    let error: unknown
+    try {
+      editTracks({ fps: 24, width: 1920, height: 1080, world: REAL_WORLD }, file, prefabs, { set: { ...push, frames: 10 } as IntentOperation })
+    } catch (e) {
+      error = e
+    }
+    expect(error).toBeInstanceOf(Refusal)
+    const text = refusalText(error, b, zh)
+    expect(text).toContain('第 3 个镜头（cam-c）')
+    expect(text).toContain('第 5 个镜头（cam-f）')
+    expect(text).not.toMatch(/s3|s5|shot/)
+    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linSlide' }, 'x'), b, zh)).toBe('Lin · sit, Lin · 走过去跟着Lin · 走过去，不能删掉它')
+    expect(refusalText(new Error('disk full'), b, zh)).toBeNull()
+  })
+})

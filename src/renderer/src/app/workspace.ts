@@ -354,10 +354,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'openScene': {
       // A camera view becomes the cut; the free view keeps no pose a note left unused.
       const preview: PreviewView = { kind: ws.ui.preview.kind === 'free' ? 'free' : 'cut' }
-      return { ...ws, ui: { ...ws.ui, sceneId: action.sceneId, film: false, preview } }
+      return { ...ws, ui: { ...ws.ui, sceneId: action.sceneId, film: false, preview, pathOpId: null } }
     }
     case 'openFilm':
-      return { ...ws, ui: { ...ws.ui, film: true } }
+      return { ...ws, ui: { ...ws.ui, film: true, pathOpId: null } }
     case 'annotate': {
       const agentId = annotationTarget(ws, action.on, action.text)
       const annotationId = newId('a')

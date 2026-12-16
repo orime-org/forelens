@@ -3,12 +3,12 @@ import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } 
 import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
 import type { IntentOperation } from '../../../shared/operations.js'
 import { editTracks } from '../../../shared/scene-file.js'
-import { withDuration, writtenActions } from './actions.js'
+import { refusalText, withDuration, writtenActions } from './actions.js'
 import type { Locale, Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
-import { bridge } from '../bridge.js'
+import { bridge, messageOf } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
@@ -59,6 +59,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const [inspected, setInspected] = useState<string | null>(null)
   // Why the last change to an action was not saved, shown in the inspector until the next change.
   const [actionRefused, setActionRefused] = useState<string | null>(null)
+  useEffect(() => setActionRefused(null), [sceneId])
   useEffect(() => {
     if (drawer !== 'inspector') setInspected(null)
   }, [drawer])
@@ -285,7 +286,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       setActionRefused(null)
       dispatch({ type: 'setSceneFile', sceneId, file })
     } catch (error) {
-      setActionRefused(error instanceof Error ? error.message : String(error))
+      setActionRefused((bundle && refusalText(error, bundle, t)) ?? messageOf(error))
     }
   }
   async function removeReason(waiverId: string): Promise<void> {
@@ -346,6 +347,14 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const page = ws.ui.pageId ? ws.pages.find((p) => p.id === ws.ui.pageId) : null
 
   const statusBar = (() => {
+    // A change to an action that was not saved says why on the picture, wherever it was made.
+    if (actionRefused)
+      return (
+        <div className="genbar refused" data-testid="action-refused">
+          <span>{t('action.refused', { reason: actionRefused })}</span>
+          <button onClick={() => setActionRefused(null)}>{t('dialog.close')}</button>
+        </div>
+      )
     if (ws.ui.look !== 'final' || !sceneId) return null
     if (job) return <div className="genbar" data-testid="genbar">{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</div>
     if (versions.length === 0)
@@ -562,7 +571,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         )}
       </main>
       {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={setImageId} />}
-      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} actionRefused={actionRefused} />}
+      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} />}
       {problemBox && bundle && sceneId && (
         <ProblemBox
           key={`${problemBox.mark.entityId}-${problemBox.mark.startFrame}-${problemBox.mark.problems[0]?.detail ?? problemBox.mark.stale?.id}`}

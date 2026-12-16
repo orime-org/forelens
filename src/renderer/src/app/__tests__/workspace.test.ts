@@ -459,3 +459,11 @@ describe('marks of the physics check on the timeline', () => {
     expect(openProblems({ problems: [problem({}), problem({ waiver: { ...stale } })], staleWaivers: [] })).toHaveLength(1)
   })
 })
+
+describe('adjusting a walk path', () => {
+  it('stops when another scene or the whole film is opened, since action ids are a scene of their own', () => {
+    const editing = workspaceReducer(sample(), { type: 'setUi', ui: { pathOpId: 'meiEnter', preview: { kind: 'free' } } })
+    expect(workspaceReducer(editing, { type: 'openScene', sceneId: 'visitor' }).ui.pathOpId).toBeNull()
+    expect(workspaceReducer(editing, { type: 'openFilm' }).ui.pathOpId).toBeNull()
+  })
+})

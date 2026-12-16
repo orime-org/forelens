@@ -22,13 +22,11 @@ interface Props {
   onInspect(entityId: string | null): void
   onProblem(mark: PhysicsMark, at: { x: number; y: number }): void
   onEditAction(op: IntentOperation): void
-  // Why the last change to an action was not saved.
-  actionRefused: string | null
 }
 
 // Before money is spent: what this scene needs, why, where each part comes from, the prompts, the model and the
 // estimate, with trial and delivery counted apart (product doc 1.8, F409).
-export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, physics, inspected, onInspect, onProblem, onEditAction, actionRefused }: Props): JSX.Element {
+export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, physics, inspected, onInspect, onProblem, onEditAction }: Props): JSX.Element {
   const index = ws.scenes.findIndex((s) => s.id === sceneId)
   const scene = ws.scenes[index]!
   const bundle = sceneBundle(ws, sceneId)
@@ -93,7 +91,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
       {inspected && bundle && (
         <section data-testid="inspector-actions">
           <h4>{t('action.heading', { name: nameOf(ws, inspected) })}</h4>
-          <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} refused={actionRefused} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
+          <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
         </section>
       )}
       <section data-testid="inspector-references">

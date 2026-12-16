@@ -1,5 +1,6 @@
 import type { IntentOperation } from '../../../shared/operations.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
+import { Refusal } from '../../../shared/refusal.js'
 import { moverOf, PACES } from '../../../shared/timing.js'
 import type { Translate } from '../i18n.js'
 
@@ -35,11 +36,62 @@ export function pacesOf(bundle: Pick<SceneBundle, 'scene' | 'shapes'>, entityId:
   return Object.keys({ ...PACES[moverOf(bundle.scene, bundle.shapes, entityId)], ...bundle.shapes[entityId]?.paces })
 }
 
+// A pace's name: the ones every mover has in the user's language, a prefab's own as written.
+export function paceName(pace: string, t: Translate): string {
+  return Object.values(PACES).some((paces) => pace in paces) ? t(`pace.${pace}`) : pace
+}
+
 // What a walk or a turn moves by, shown on its block: its pace, or a speed written as it is. A duration written as
 // it is shows nothing.
 export function paceText(o: IntentOperation, bundle: Pick<SceneBundle, 'scene' | 'shapes'>, t: Translate): string | null {
   if (o.op !== 'go' || o.frames !== undefined) return null
   if (o.speed !== undefined) return o.path ? t('action.speed', { speed: o.speed }) : t('action.turnSpeed', { speed: o.speed })
   if (!o.path) return null
-  return t(`pace.${o.pace ?? pacesOf(bundle, o.entityId)[0]!}`)
+  return paceName(o.pace ?? pacesOf(bundle, o.entityId)[0]!, t)
+}
+
+// What an action is, named by how its mover moves: a door swings, a bird flies, a car drives.
+export function actionName(o: IntentOperation, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names'>, t: Translate): string {
+  const names = bundle.names
+  switch (o.op) {
+    case 'go': {
+      const mover = moverOf(bundle.scene, bundle.shapes, o.entityId)
+      if (!o.path) return mover === 'object' ? t('action.swing') : t('timeline.turn')
+      return { person: t('action.go'), quadruped: t('action.go'), bird: t('action.fly'), vehicle: t('action.drive'), object: t('timeline.move') }[mover]
+    }
+    case 'play_clip':
+      return o.clip
+    case 'reach':
+      return t('timeline.reach', { limb: t(`timeline.limb.${o.limb}`), target: 'entityId' in o.target ? (names[o.target.entityId] ?? o.target.entityId) : o.target.position.join(', ') })
+    case 'change_state':
+      return o.state
+    case 'attach':
+      return t('action.attach', { to: names[o.to.entityId] ?? o.to.entityId })
+    case 'move':
+      return t('timeline.move')
+  }
+}
+
+// Why a change was not saved, in the user's language: actions by who does them and what they do, shots by their
+// place in the cut and their camera. Null for anything that is not a refusal of the scene rules.
+export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written' | 'cut'>, t: Translate): string | null {
+  if (!(error instanceof Refusal)) return null
+  const actions = writtenActions(bundle)
+  const action = (id: string): string => {
+    const o = actions.get(id)
+    return o ? `${bundle.names[o.entityId] ?? o.entityId} · ${actionName(o, bundle, t)}` : id
+  }
+  const shot = (id: string): string => {
+    const at = bundle.written.cut.shots.findIndex((s) => s.shotId === id)
+    return at < 0 ? id : t('refusal.shot', { n: at + 1, camera: bundle.written.cut.shots[at]!.cameraId })
+  }
+  const p = error.params
+  const values: Record<string, string | number> = { ...p }
+  if (typeof p.action === 'string') values.action = action(p.action)
+  if (typeof p.actions === 'string') values.actions = p.actions.split(',').map(action).join(', ')
+  if (typeof p.shot === 'string') values.shot = shot(p.shot)
+  if (typeof p.other === 'string') values.other = shot(p.other)
+  if (typeof p.sound === 'string') values.shot = t('refusal.sound', { sound: p.sound })
+  if (typeof p.pace === 'string') values.pace = paceName(p.pace, t)
+  return t(`refusal.${error.code}`, values)
 }

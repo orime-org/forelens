@@ -160,10 +160,13 @@ export function Stage(props: Props): JSX.Element {
   }, [annotating])
 
   // The path being adjusted: a point dragged moves on the ground, or up and down with Shift held; Alt and a click on a
-  // stretch adds a point there; Delete takes out the picked point, never the first one, where the walk starts.
+  // stretch adds a point there; Delete takes out the picked point. The first point is where the walk starts, the
+  // mover's place, and is neither dragged nor taken out.
   const editing = free && !annotating && drawn === 'preview' ? props.path : null
   const [draft, setDraft] = useState<Vec3[] | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
+  const pickedNow = useRef<number | null>(null)
+  pickedNow.current = picked
   useEffect(() => setDraft(null), [props.path])
   const pathGroup = useMemo(() => {
     const g = new THREE.Group()
@@ -190,20 +193,21 @@ export function Stage(props: Props): JSX.Element {
       return r
     }
     const round = (v: THREE.Vector3): Vec3 => [Math.round(v.x * 100) / 100, Math.max(0, Math.round(v.y * 100) / 100), Math.round(v.z * 100) / 100]
-    let drag: { index: number; plane: THREE.Plane; points: Vec3[]; pointerId: number } | null = null
+    let drag: { index: number; plane: THREE.Plane; points: Vec3[]; pointerId: number; moved: boolean } | null = null
     const down = (e: PointerEvent): void => {
       const path = latestPath.current.path
       if (e.button !== 0 || !path || (e.target as HTMLElement).closest(OVER_PICTURE)) return
       const hit = rayAt(e).intersectObjects(pathGroup.children, false)[0]
       if (!hit) return setPicked(null)
       e.stopPropagation()
+      if (hit.object.userData.point === 0) return setPicked(null)
       if (hit.object.userData.point !== undefined) {
         const index = hit.object.userData.point as number
         const at = new THREE.Vector3(...path[index]!)
         const facing = freeCamera.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
         const plane = e.shiftKey ? new THREE.Plane().setFromNormalAndCoplanarPoint(facing, at) : new THREE.Plane(new THREE.Vector3(0, 1, 0), -at.y)
         if (controls.current) controls.current.enabled = false
-        drag = { index, plane, points: path.map((p) => [...p] as Vec3), pointerId: e.pointerId }
+        drag = { index, plane, points: path.map((p) => [...p] as Vec3), pointerId: e.pointerId, moved: false }
         setPicked(index)
         el.setPointerCapture(e.pointerId)
       } else if (e.altKey && hit.object.userData.segment !== undefined) {
@@ -216,23 +220,25 @@ export function Stage(props: Props): JSX.Element {
       if (!drag) return
       const p = rayAt(e).ray.intersectPlane(drag.plane, new THREE.Vector3())
       if (!p) return
-      drag.points[drag.index] = round(p)
+      const next = round(p)
+      if (next.some((v, i) => v !== drag!.points[drag!.index]![i])) drag.moved = true
+      drag.points[drag.index] = next
       setDraft([...drag.points])
     }
     const up = (): void => {
       if (!drag) return
       if (el.hasPointerCapture(drag.pointerId)) el.releasePointerCapture(drag.pointerId)
       if (controls.current) controls.current.enabled = true
-      latestPath.current.onPath(drag.points)
+      if (drag.moved) latestPath.current.onPath(drag.points)
       drag = null
     }
     const key = (e: KeyboardEvent): void => {
       const path = latestPath.current.path
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || !path || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return
-      setPicked((index) => {
-        if (index !== null && index > 0 && path.length > 2) latestPath.current.onPath(path.filter((_, i) => i !== index))
-        return null
-      })
+      const index = pickedNow.current
+      if (index === null || index === 0 || path.length <= 2) return
+      latestPath.current.onPath(path.filter((_, i) => i !== index))
+      setPicked(null)
     }
     el.addEventListener('pointerdown', down, true)
     el.addEventListener('pointermove', move)
