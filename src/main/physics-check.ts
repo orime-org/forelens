@@ -1,4 +1,4 @@
-import { Box3, type Vector3 } from 'three'
+import { Box3, Vector3 } from 'three'
 import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemDetail } from '../shared/physics.js'
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { ceilingSolid, floorSolid, passesInto, wallSolids, type Solid } from './physics-geometry.js'
@@ -179,7 +179,7 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
     const seconds = (end - start) / fps
     const v = s.at(id, end).clone().sub(s.at(id, start)).divideScalar(seconds)
     const spin = (s.yaw(id, end) - s.yaw(id, start)) / seconds
-    return { v, spin, seconds, still: v.lengthSq() < 1e-12 && Math.abs(spin) < 1e-9, falling: pull > 0 && (airborne[start]! || airborne[end]! || Math.abs(v.y) > 0.01) }
+    return { v, spin, seconds, falling: pull > 0 && (airborne[start]! || airborne[end]! || Math.abs(v.y) > 0.01) }
   }
   // Frames keyed in one straight line.
   const straight = (from: number): number => {
@@ -188,25 +188,26 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
     while (alone[end] && pieceOf(end, end + 1).v.distanceTo(first.v) < 1e-6 && Math.abs(pieceOf(end, end + 1).spin - first.spin) < 1e-6) end++
     return end
   }
-  // Whether every frame from `start` to `end` lies on the even movement between them, as closely as keys are written.
-  const even = (start: number, end: number): boolean => {
+  // Whether the frames where straight pieces meet lie on the even movement from `start` to `end`, as closely as keys
+  // are written; between them the path is straight, so it is never further off than at these frames.
+  const even = (start: number, end: number, joints: number[]): boolean => {
     const { v, spin } = pieceOf(start, end)
-    return s.everyFrame.slice(start, end + 1).every((f) => {
+    return joints.every((f) => {
       const t = (f - start) / fps
       return s.at(id, f).distanceTo(s.at(id, start).clone().addScaledVector(v, t)) <= KEY_SLIP / 2 && Math.abs(s.yaw(id, f) - s.yaw(id, start) - spin * t) <= KEY_TURN_SLIP / 2
     })
   }
   // Straight pieces joined while they lie on one even movement; a fall is left in its pieces, whose speed really
-  // changes, and standing still is never joined to moving.
+  // changes.
   const endOf = (start: number): number => {
     let end = straight(start)
-    const first = pieceOf(start, end)
-    if (first.falling) return end
+    if (pieceOf(start, end).falling) return end
+    const joints = [end]
     while (alone[end]) {
       const next = straight(end)
-      const piece = pieceOf(end, next)
-      if (piece.falling || piece.still !== first.still || !even(start, next)) break
+      if (pieceOf(end, next).falling || !even(start, next, joints)) break
       end = next
+      joints.push(end)
     }
     return end
   }
@@ -233,7 +234,7 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
       if (turning - KEY_TURN_SLIP / seconds > spinLeft + SPIN_SLACK) spinning[f] = { measured: turning, limit: spinLeft }
     }
     // Landing loses what is lost in the bounce, which is not keyed; what it has is read again on the way up.
-    if (v.y * s.up >= 0 || airborne[end]) energyLeft = Math.min(energyLeft, had)
+    if (!falling || v.y * s.up >= 0 || airborne[end]) energyLeft = Math.min(energyLeft, had)
     spinLeft = Math.min(spinLeft, turning)
     start = end
   }
@@ -270,13 +271,20 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
   const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)
   // Whether `id` goes into one of `others` on the way to the next frame. `drift` is the thing the others
   // are, when it moves too.
-  const passes = (id: string, f: number, others: Solid[], drift?: string): boolean => {
-    if (f === last || (s.solid(id, f) === s.solid(id, f + 1) && (drift === undefined || s.solid(drift, f) === s.solid(drift, f + 1)))) return false
+  // Where `id` goes on the way to the next frame, seen from `drift`; null when the frames' own check already covers it.
+  const stepOf = (id: string, f: number, drift?: string): Vector3 | null => {
+    if (f === last || (s.solid(id, f) === s.solid(id, f + 1) && (drift === undefined || s.solid(drift, f) === s.solid(drift, f + 1)))) return null
     // What is taken or put down on this step goes by hand, not in a straight line.
-    if ([id, drift].some((i) => i !== undefined && (s.heldBy(i, f) || s.heldBy(i, f + 1)))) return false
+    if ([id, drift].some((i) => i !== undefined && (s.heldBy(i, f) || s.heldBy(i, f + 1)))) return null
     const to = s.solid(id, f + 1).position.clone()
     if (drift !== undefined) to.sub(s.solid(drift, f + 1).position).add(s.solid(drift, f).position)
-    return others.some((o) => passesInto(s.solid(id, f), to, o, tolerance))
+    // Neither frame is in deeper than the tolerance, and depth changes no faster than the body moves, so a step shorter
+    // than twice the tolerance cannot go deeper than that on the way either.
+    return to.distanceTo(s.solid(id, f).position) > 2 * tolerance ? to : null
+  }
+  const passes = (id: string, f: number, others: Solid[], drift?: string): boolean => {
+    const to = stepOf(id, f, drift)
+    return to !== null && others.some((o) => passesInto(s.solid(id, f), to, o, tolerance))
   }
   // Overlaps that show on a frame, and passages that show on none: one that also shows is told once, as an overlap.
   const tell = (details: [ProblemDetail, ProblemDetail], id: string, depths: (number | null)[], passed: boolean[], other: { otherId?: string }): void => {
@@ -297,14 +305,15 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
       if ((shapes[a]!.fixed && shapes[b]!.fixed) || !whole[a]!.intersectsBox(whole[b]!)) continue
       const near = s.everyFrame.map((f) => ways[a]![f]!.intersectsBox(ways[b]![f]!))
       // Two that belong together: one carries the other, one sits on the other, or one is a step for the other.
+      const known: (boolean | undefined)[] = []
       const together = (f: number): boolean =>
-        carried(a, f) || carried(b, f) || s.root(a, f) === s.root(b, f) || s.clipAt(a, f)?.on?.entityId === b || s.clipAt(b, f)?.on?.entityId === a || s.isStepFor(a, b, f) || s.isStepFor(b, a, f)
+        (known[f] ??= carried(a, f) || carried(b, f) || s.root(a, f) === s.root(b, f) || s.clipAt(a, f)?.on?.entityId === b || s.clipAt(b, f)?.on?.entityId === a || s.isStepFor(a, b, f) || s.isStepFor(b, a, f))
       const depths = s.everyFrame.map((f) => {
         if (!near[f]) return null
         const deep = tooDeep(s.depthBetween(s.solid(a, f), s.solid(b, f)))
         return deep === null || together(f) ? null : deep
       })
-      const passed = s.everyFrame.map((f) => near[f]! && (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)) && !together(f) && !together(Math.min(f + 1, last)))
+      const passed = s.everyFrame.map((f) => near[f]! && (stepOf(a, f, b) !== null || stepOf(b, f, a) !== null) && !together(f) && !together(Math.min(f + 1, last)) && (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)))
       // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
       const weight = (id: string): number => (s.isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
       const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]

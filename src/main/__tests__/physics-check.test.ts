@@ -592,3 +592,61 @@ describe('things moving freely, keyed on every frame', () => {
     }
   })
 })
+
+describe('third review', () => {
+  const flight = (rise: number, run: number, count: number): Record<string, Placed> =>
+    Object.fromEntries(Array.from({ length: count }, (_, i): [string, Placed] => [`s${i + 1}`, { shape: { size: [1.2, (i + 1) * rise, run], attachPoints: {} }, at: [0, 0, i * run + run / 2] }]))
+  const hand: Placed = { ...person([0.6, 0, 0.5]) }
+
+  it('lets a pushed door coast to a stop keyed in whole degrees, at every frame rate', () => {
+    const wrong: string[] = []
+    for (const fps of [24, 30, 60]) {
+      for (const degrees of [30, 90, 110]) {
+        for (const push of [5, 8]) {
+          const coast = 2 * fps
+          const end = push + coast
+          const top = degrees / ((push / 2 + coast / 2) / fps)
+          const angle = (f: number): number => {
+            const [t, pushed] = [f / fps, push / fps]
+            if (f <= push) return (top * t * t) / (2 * pushed)
+            const u = t - pushed
+            return (top * pushed) / 2 + top * u - (top / (coast / fps)) * (u * u) / 2
+          }
+          const keys = Array.from({ length: end + 1 }, (_, f) => ({ frame: 24 + f, position: [0, 0, 0] as Vec3, yawDeg: Math.round(angle(f)) }))
+          const door: Placed = { shape: { size: [0.9, 2, 0.05], attachPoints: {}, fixed: true }, at: [0, 0, 0] }
+          const r = checkPhysics({ fps, scene: [{ op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'door' }, startFrame: 22, frames: push + 2 } as Operation, { op: 'move', entityId: 'door', keys } as Operation].reduce(applyOperation, sceneOf({ ann: hand, door }, end + 48)), shapes: { ann: hand.shape, door: door.shape }, room: ROOM, world: REAL_WORLD, waivers: [] })
+          wrong.push(...r.problems.filter((p) => p.entityId === 'door').map((p) => `${fps} fps ${degrees} deg: ${p.detail}`))
+        }
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('reports a box easing to half a metre a second by itself, keyed to the centimetre at 60 fps', () => {
+    const keys: [number, Vec3][] = [[0, [0, 0, 0]], ...Array.from({ length: 61 }, (_, f): [number, Vec3] => [60 + f, [Math.round(25 * (f / 60) ** 2) / 100, 0, 0]])]
+    const r = checkPhysics({ fps: 60, scene: applyOperation(sceneOf({ box: { shape: CUP, at: [0, 0, 0] } }, 150), move('box', ...keys)), shapes: { box: CUP }, room: ROOM, world: REAL_WORLD, waivers: [] })
+    expect(r.problems.map((p) => p.detail)).toEqual(['speedsUp'])
+  })
+
+  it('reports a let-go thing that drifts down in zero gravity and then flies off by itself', () => {
+    const cup: Placed = { shape: CUP, at: [-0.25, 0.9, 0.2], on: { entityId: 'ann', point: 'hand_r' } }
+    const r = check({ ann: person([0, 0, 0]), cup }, [{ op: 'attach', entityId: 'cup', to: { entityId: 'ann', point: 'hand_r' }, startFrame: 0, endFrame: 24 } as Operation, move('cup', [24, [-0.25, 0.9, 0.2]], [72, [0.15, 0.6, 0.2]], [96, [3, 0.3, 0.2]])], { world: { gravity: 0 } })
+    expect(details(r)).toEqual(['cup speedsUp'])
+  })
+
+  it('reports someone rising into the air beside a friend, a table or the side of a flight', () => {
+    const bob = [move('ann', [0, [0, 0, 0]], [12, [0, 0.2, 0]], [24, [0, 0, 0]], [36, [0, 0.2, 0]], [48, [0, 0, 0]])]
+    expect(details(check({ ann: person([0, 0, 0]), bo: person([0.45, 0, 0]) }, bob))).toContain('ann floats')
+    const rise = check({ ann: person([0, 0, 0]), table: { shape: TABLE, at: [0.75, 0, 0] } }, [move('ann', [0, [0, 0, 0]], [48, [0, 0.2, 0]])])
+    expect(rise.problems.find((p) => p.detail === 'floats')?.startFrame).toBeLessThan(20)
+    const beside = check({ ann: person([0.9, 0, -0.3]), ...flight(0.17, 0.28, 8) }, [move('ann', [0, [0.9, 0, -0.3]], [72, [0.9, 1.36, 2.54]])], { frames: 100 })
+    expect(beside.problems.find((p) => p.detail === 'floats')?.startFrame).toBeLessThan(30)
+  })
+
+  it('lets someone pause on a flight, and a dog stand on a step', () => {
+    const stairs = { ...flight(0.17, 0.28, 8), landing: { shape: { size: [1.2, 1.36, 2], attachPoints: {} }, at: [0, 0, 8 * 0.28 + 1] } as Placed }
+    expect(details(check({ ann: person([0, 0, -0.3]), ...stairs }, [move('ann', [0, [0, 0, -0.3]], [36, [0, 0.68, 1.12]], [60, [0, 0.68, 1.12]], [96, [0, 1.36, 2.54]])]))).toEqual([])
+    const dog: Placed = { shape: { ...PERSON, size: [0.3, 0.6, 0.9], body: 'box' }, at: [0, 0.68, 3 * 0.28 + 0.14] }
+    expect(details(check({ dog, ...stairs }, [], { frames: 48 }))).toEqual([])
+  })
+})

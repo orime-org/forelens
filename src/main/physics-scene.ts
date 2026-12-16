@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { evaluateFrame, type EntityFrame } from '../shared/evaluate.js'
 import type { Operation, Vec3 } from '../shared/operations.js'
 import { poses, sizeAt, type Pose } from '../shared/pose.js'
@@ -97,12 +97,32 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
   const climbing = (id: string, f: number): boolean => [f - 1, f + 1].some((g) => g >= 0 && g < everyFrame.length && Math.abs(heightOf(id, g) - heightOf(id, f)) > 1e-3)
   // A thing this person is climbing over as a step: going up or down, its top is reached from their feet in rises of at
   // most a step, through the tops of the things within a stride of them (Recast links walkable surfaces the same way).
+  // The highest top a person climbing reaches from their feet, in rises of at most a step, through the tops of the things
+  // within a stride of them; worked out once a frame.
+  const reached = new Map<string, number>()
+  const reachedBy = (person: string, f: number): number => {
+    const key = `${person}@${f}`
+    let top = reached.get(key)
+    if (top === undefined) {
+      const me = solid(person, f)
+      const near = me.bounds.clone().expandByScalar(STRIDE)
+      const tops = ids.filter((o) => o !== person && near.intersectsBox(solid(o, f).bounds) && distance(me, solid(o, f)) <= STRIDE).map((o) => topOf(o, f)).sort((x, y) => x - y)
+      top = tops.reduce((base, t) => (t <= base + STEP_UP ? Math.max(base, t) : base), heightOf(person, f))
+      reached.set(key, top)
+    }
+    return top
+  }
+  // Standing still, a body reaches over the next step from the one it stands on: a thing low enough to step onto counts
+  // as a step while the middle of the body is not inside it.
   const isStepFor = (person: string, id: string, f: number): boolean => {
-    if (!isPerson(person) || !climbing(person, f)) return false
-    const me = solid(person, f)
-    const tops = ids.filter((o) => o !== person && me.bounds.clone().expandByScalar(STRIDE).intersectsBox(solid(o, f).bounds) && distance(me, solid(o, f)) <= STRIDE).map((o) => topOf(o, f)).sort((a, b) => a - b)
-    const reached = tops.reduce((base, top) => (top <= base + STEP_UP ? Math.max(base, top) : base), heightOf(person, f))
-    return topOf(id, f) <= Math.max(reached, heightOf(person, f) + STEP_UP)
+    if (!isPerson(person)) return false
+    if (!climbing(person, f)) {
+      if (topOf(id, f) > heightOf(person, f) + STEP_UP) return false
+      const [w, , d] = moments[f]!.sizes[id]!
+      const local = at(person, f).clone().sub(at(id, f)).applyQuaternion(moments[f]!.poses[id]!.quaternion.clone().invert())
+      return Math.abs(local.x) >= w / 2 - tolerance || Math.abs(local.z) >= d / 2 - tolerance
+    }
+    return topOf(id, f) <= Math.max(reachedBy(person, f), heightOf(person, f) + STEP_UP)
   }
 
   // How far something is above what holds it up; 0 or less when it rests on it.
@@ -121,11 +141,18 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
     const half = (side: number, grow: number): [number, number] => [Math.max(0.005, (isPillar(id) ? Math.min(w, d) : w) / 2 + grow), Math.max(0.005, (isPillar(id) ? Math.min(w, d) : d) / 2 + grow)]
     const gap = Math.min(height, dropTo(pose, half(0, -tolerance), tolerance, others.map((o) => solid(o, f))))
     if (gap <= tolerance || !isPerson(id) || !climbing(id, f)) return gap
-    // Between two steps the feet are over one step and below the next, each within a step and a stride.
-    const higher = others.filter((o) => topOf(o, f) >= height).map((o) => solid(o, f))
+    // Between two steps the feet are over one step and below the next, each within a step, and a stride ahead or behind
+    // along the way they go (Recast links two surfaces only when the rise between them is within the climb).
+    const higher = others.filter((o) => topOf(o, f) >= height && topOf(o, f) <= height + STEP_UP).map((o) => solid(o, f))
     const lower = others.filter((o) => topOf(o, f) < height).map((o) => solid(o, f))
-    const stride = half(0, STRIDE)
-    return dropTo(pose, stride, STEP_UP, higher) <= tolerance && Math.min(height, dropTo(pose, stride, 0, lower)) <= STEP_UP ? 0 : gap
+    const way = at(id, Math.min(f + 1, everyFrame.length - 1)).clone().sub(at(id, Math.max(f - 1, 0)))
+    way.y = 0
+    if (way.lengthSq() < 1e-8) return gap
+    // Turned in its own plane to face the way, so it keeps the body's up and down.
+    const facing = way.applyQuaternion(pose.quaternion.clone().invert())
+    const along: Pose = { position: pose.position, quaternion: pose.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(facing.x, facing.z))) }
+    const across = half(0, -tolerance)[0]
+    return dropTo(along, [across, STRIDE], STEP_UP, higher) <= tolerance && Math.min(height, dropTo(along, [across, STRIDE], 0, lower)) <= STEP_UP ? 0 : gap
   }
 
   return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, touched, heightOf, isStepFor, gapBelow, depthBetween }
