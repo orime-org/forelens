@@ -1345,6 +1345,10 @@ button.annotating-on {
   display: block;
   background: var(--color-paper);
 }
+.page-drop {
+  position: absolute;
+  inset: 0;
+}
 .page-veil {
   position: absolute;
   inset: 0;

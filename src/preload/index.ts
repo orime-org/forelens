@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('forelens', {
   removeWaiver: (root: string, sceneId: string, waiverId: string) => ipcRenderer.invoke('project:removeWaiver', root, sceneId, waiverId),
   saveWorld: (root: string, world: unknown) => ipcRenderer.invoke('project:saveWorld', root, world),
   getAudio: (file: string) => ipcRenderer.invoke('project:audio', file),
+  showPage: (html: string) => ipcRenderer.invoke('page:show', html),
   saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
   newProject: () => ipcRenderer.invoke('project:new'),
   openProject: () => ipcRenderer.invoke('project:open'),

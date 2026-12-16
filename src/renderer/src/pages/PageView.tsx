@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Annotation, Page } from '../../../shared/workspace/records.js'
+import type { FromPage, ToPage } from '../../../shared/page-bridge.js'
 import type { Translate } from '../i18n.js'
 import { pinOf, type Workspace } from '../app/workspace.js'
+import { bridge } from '../bridge.js'
 import { Pin } from '../workspace/Pin.js'
 
 interface Props {
@@ -13,52 +15,54 @@ interface Props {
   onPin(annotation: Annotation): void
   // Annotation ids lit for a few seconds after Take a look.
   highlight: ReadonlySet<string>
-  // Files dropped on the page itself, which is a document of its own that the window's drop handler never sees.
-  onDropFiles(transfer: DataTransfer): void
 }
 
-// An agent's page runs no script and reaches no network: the frame allows no scripts, and the page carries its own
-// policy, which applies on top of the window's (design section 7). Same-origin lets the annotation layer find the
-// element under the pointer.
-export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, onDropFiles }: Props): JSX.Element {
+// A page busy with its own work may never answer; the note is made without the element's text then.
+const ANSWER_MS = 500
+
+// An agent's page runs its scripts in a frame apart from the window (src/main/agent-pages.ts), and the two talk through
+// the bridge in front of the page (src/shared/page-bridge.ts).
+export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight }: Props): JSX.Element {
   const [annotating, setAnnotating] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const maker = ws.agents.find((a) => a.id === page.agentId)
   const pins = ws.annotations.filter((a) => a.on.kind === 'page' && a.on.pageId === page.id).map((a) => pinOf(ws, a))
   // A pin is kept at its place in the page (x across the width, y in page pixels), so it moves as the page scrolls.
   const [scrollY, setScrollY] = useState(0)
-  const latestDrop = useRef(onDropFiles)
-  latestDrop.current = onDropFiles
+  const [address, setAddress] = useState<string | null>(null)
+  // Files are held over the page: a layer of the window lies over it, so they are dropped like anywhere else.
+  const [filesOver, setFilesOver] = useState(false)
+  const answers = useRef(new Map<number, (text: string) => void>())
+  const asked = useRef(0)
   useEffect(() => {
-    const el = frame.current
-    if (!el) return
-    const follow = (): void => setScrollY(el.contentWindow?.scrollY ?? 0)
-    // The page runs no script of its own; these listeners belong to the window and run in it.
-    const over = (e: DragEvent): void => {
-      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
-    }
-    const drop = (e: DragEvent): void => {
-      if (!e.dataTransfer?.types.includes('Files')) return
-      e.preventDefault()
-      latestDrop.current(e.dataTransfer)
-    }
-    // On the window, which the page keeps when it replaces the frame's first blank document; a later page gets a new
-    // window, attached on its load.
-    const attach = (): void => {
-      follow()
-      el.contentWindow?.addEventListener('scroll', follow)
-      el.contentWindow?.addEventListener('dragover', over)
-      el.contentWindow?.addEventListener('drop', drop)
-    }
-    el.addEventListener('load', attach)
-    attach()
+    let live = true
+    void bridge.showPage(page.html).then((url) => live && setAddress(url))
     return () => {
-      el.removeEventListener('load', attach)
-      el.contentWindow?.removeEventListener('scroll', follow)
-      el.contentWindow?.removeEventListener('dragover', over)
-      el.contentWindow?.removeEventListener('drop', drop)
+      live = false
     }
-  }, [page.id])
+  }, [page.id, page.html])
+  useEffect(() => {
+    const hear = (e: MessageEvent<FromPage>): void => {
+      if (e.source !== frame.current?.contentWindow || !e.data) return
+      if (e.data.forelens === 'scrolled') setScrollY(Number(e.data.y) || 0)
+      if (e.data.forelens === 'files-over') setFilesOver(true)
+      if (e.data.forelens === 'at') answers.current.get(e.data.ask)?.(String(e.data.text))
+    }
+    window.addEventListener('message', hear)
+    return () => window.removeEventListener('message', hear)
+  }, [])
+  const tell = (message: ToPage): void => frame.current?.contentWindow?.postMessage(message, '*')
+  const whatIsAt = (x: number, y: number): Promise<string> =>
+    new Promise((done) => {
+      const ask = ++asked.current
+      const answer = (text: string): void => {
+        answers.current.delete(ask)
+        done(text)
+      }
+      answers.current.set(ask, answer)
+      setTimeout(() => answer(''), ANSWER_MS)
+      tell({ forelens: 'what-is-at', ask, x, y })
+    })
   return (
     <div className={`page-view${annotating ? ' annotating' : ''}`} data-testid="page-view">
       <div className="page-bar">
@@ -73,23 +77,23 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
         </button>
       </div>
       <div className="page-body">
-        <iframe ref={frame} title={page.title} sandbox="allow-same-origin" srcDoc={page.html} data-testid="page-frame" />
+        {address && <iframe ref={frame} title={page.title} sandbox="allow-scripts allow-forms" src={address} data-testid="page-frame" onLoad={() => setScrollY(0)} />}
         {annotating && (
           <div
             className="page-veil"
             data-testid="page-veil"
-            onWheel={(e) => frame.current?.contentWindow?.scrollBy(0, e.deltaY)}
+            onWheel={(e) => tell({ forelens: 'scroll-by', y: e.deltaY })}
             onClick={(e) => {
               const box = e.currentTarget.getBoundingClientRect()
               const x = e.clientX - box.left
               const y = e.clientY - box.top
-              const el = (frame.current?.contentDocument?.elementFromPoint(x, y)?.closest('[data-choice]') ?? frame.current?.contentDocument?.elementFromPoint(x, y)) as HTMLElement | null | undefined
-              const text = el?.dataset?.choice ?? el?.textContent?.trim().slice(0, 80) ?? ''
-              onAnnotate(x / box.width, y + scrollY, text, { x: e.clientX, y: e.clientY })
+              const at = { x: e.clientX, y: e.clientY }
+              void whatIsAt(x, y).then((text) => onAnnotate(x / box.width, y + scrollY, text, at))
               setAnnotating(false)
             }}
           />
         )}
+        {filesOver && <div className="page-drop" data-testid="page-drop" onDragLeave={() => setFilesOver(false)} onDrop={() => setFilesOver(false)} />}
         {pins.map((p) => (
           <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} pageScroll={scrollY} onOpen={onPin} />
         ))}

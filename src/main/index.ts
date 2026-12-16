@@ -6,6 +6,7 @@ import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
 import type { SceneBundle } from '../shared/scene-file.js'
+import { serveAgentPages } from './agent-pages.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { checkPhysics, type PhysicsInput } from './physics-check.js'
@@ -52,6 +53,7 @@ void app.whenReady().then(() => {
     return saved
   })
 
+  serveAgentPages()
   const host = new ProjectHost(dir)
   host.start()
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {

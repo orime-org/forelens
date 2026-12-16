@@ -403,7 +403,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             jumpTo(target)
           }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
-          <PageView ws={ws} page={page} t={t} highlight={highlight} onDropFiles={(transfer) => receive(transfer, 'assets')} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNote} />
+          <PageView ws={ws} page={page} t={t} highlight={highlight} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at, elementText ? { quote: elementText } : {})} onPin={openNote} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
         ) : !bundle || !buffers ? (

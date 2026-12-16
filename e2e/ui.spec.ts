@@ -688,10 +688,10 @@ test("a pin on an agent's page stays on its content while the page scrolls", asy
   await win.getByTestId('notice-look').click()
   const pin = win.getByTestId('pin-p6')
   const before = (await pin.boundingBox())!.y
-  await win.getByTestId('page-frame').evaluate((f) => {
-    const page = (f as HTMLIFrameElement).contentWindow!
-    page.document.body.style.minHeight = '3000px'
-    page.scrollBy(0, 60)
+  const page = (await (await win.getByTestId('page-frame').elementHandle())!.contentFrame())!
+  await page.evaluate(() => {
+    document.body.style.minHeight = '3000px'
+    scrollBy(0, 60)
   })
   await expect.poll(async () => before - (await pin.boundingBox())!.y).toBeCloseTo(60, 0)
   await app.close()
@@ -876,7 +876,17 @@ test('a file dropped on an agent page goes into the asset library', async () => 
   // A drop as the system makes it, aimed at the page itself.
   const cdp = await win.context().newCDPSession(win)
   const data = { items: [], files: [join(process.cwd(), 'src/renderer/src/sample/media/ref-lin.png')], dragOperationsMask: 1 }
-  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data })
+  // The page is a process of its own, so the system hands it the drag first; the layer the window then puts over the
+  // page takes it from there.
+  const page = (await (await win.getByTestId('page-frame').elementHandle())!.contentFrame())!
+  await page.locator('h1').waitFor()
+  const inPage = await win.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver'] as const) await inPage.send('Input.dispatchDragEvent', { type, x: box.width / 2, y: box.height / 2, data })
+  await expect(win.getByTestId('page-drop')).toBeVisible()
+  const drag = (type: 'dragEnter' | 'dragOver' | 'drop') => cdp.send('Input.dispatchDragEvent', { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data })
+  await drag('dragEnter')
+  await drag('dragOver')
+  await drag('drop')
   await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
   await app.close()
 })
