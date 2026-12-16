@@ -134,3 +134,83 @@ test('the exported white model shows the letter being opened', async () => {
   console.log('letter pixels', sizes)
   for (let i = 1; i < sizes.length; i++) expect(sizes[i]!).toBeGreaterThan(sizes[i - 1]! * 1.1)
 })
+
+test('a reason being written is not lost by a click on the edge of its box or beside it', async () => {
+  const { app, win } = await launch({ project: withProblems() })
+  await win.getByTestId('physics-door').first().click()
+  const box = win.getByTestId('problem-box')
+  await win.getByTestId('problem-reason').fill('The wind')
+  const b = (await box.boundingBox())!
+  await win.mouse.click(b.x + 5, b.y + b.height / 2)
+  await win.mouse.click(b.x - 40, b.y + 20)
+  await expect(win.getByTestId('problem-reason')).toHaveValue('The wind')
+  // With nothing written, a click beside it closes it and one on its edge does not.
+  await win.getByTestId('problem-reason').fill('')
+  await win.mouse.click(b.x + 5, b.y + b.height / 2)
+  await expect(box).toBeVisible()
+  await win.mouse.click(b.x - 40, b.y + 20)
+  await expect(box).toBeHidden()
+  await app.close()
+})
+
+test('a mark stays red while one of its problems is open, and everything about the box follows the page it is on', async () => {
+  const { app, win } = await launch({ project: withProblems() })
+  const mark = win.getByTestId('physics-letter').first()
+  await mark.click()
+  await win.getByTestId('problem-next').click()
+  await expect(win.getByTestId('problem-box')).toContainText('Changes in an instant')
+  await win.getByTestId('problem-annotate').click()
+  await expect(win.getByTestId('annotation-box')).toContainText('Changes in an instant')
+  await win.keyboard.press('Escape')
+  await mark.click()
+  await win.getByTestId('problem-reason').fill('magic')
+  await win.getByTestId('problem-keep').click()
+  await expect.poll(() => openCount(win)).toBe(6)
+  await expect(mark).not.toHaveClass(/kept/)
+  await expect(mark).toHaveAttribute('title', 'Changes in an instant')
+  // The door's problems are on different frames: the stage goes along.
+  await win.getByTestId('physics-door').first().click()
+  await expect(win.getByText('Frame 54', { exact: true })).toBeVisible()
+  await win.getByTestId('problem-next').click()
+  await expect(win.getByTestId('problem-box')).toContainText('Frames 60–60')
+  await expect(win.getByText('Frame 60', { exact: true })).toBeVisible()
+  await app.close()
+})
+
+for (const lang of ['en-US', 'zh-CN', 'zh-TW', 'ja', 'ko']) {
+  test(`the problem box stays in the window, with its buttons on one line, on every page (${lang})`, async () => {
+    const { app, win } = await launch({ project: withProblems(), lang })
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 600))
+    await win.getByTestId('physics-door').last().click()
+    for (let page = 0; page < 3; page++) {
+      const height = await win.evaluate(() => innerHeight)
+      await expect.poll(async () => { const b = (await win.getByTestId('problem-box').boundingBox())!; return b.y + b.height }, { message: `page ${page + 1}` }).toBeLessThanOrEqual(height)
+      const heights = await win.locator('.problem-box .annotation-actions button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
+      expect(new Set(heights.map(Math.round)).size, `page ${page + 1}: ${heights.join()}`).toBe(1)
+      await win.getByTestId('problem-next').click()
+    }
+    await app.close()
+  })
+}
+
+test('opening a problem shows the preview that has it, not the finished video', async () => {
+  const { app, win } = await launch()
+  await win.getByTestId('topbar-name').click()
+  await win.getByTestId('world-preset').selectOption('reversed')
+  await win.getByTestId('project-settings-save').click()
+  await win.getByTestId('look-final').click()
+  await win.locator('.physics-mark').first().click()
+  await expect(win.getByTestId('problem-box')).toBeVisible()
+  await expect(win.getByTestId('look-preview')).toHaveClass(/on/)
+  await app.close()
+})
+
+test('the inspector opened from the top bar lists the whole scene again', async () => {
+  const { app, win } = await launch({ project: withProblems() })
+  await win.getByTestId('row-letter').click()
+  await expect(win.getByTestId('inspector-physics')).toContainText('Action check · Letter')
+  await win.getByTestId('inspector-drawer').getByRole('button', { name: 'Close' }).click()
+  await win.getByTestId('open-inspector').click()
+  await expect(win.getByTestId('problem-item')).toHaveCount(7)
+  await app.close()
+})

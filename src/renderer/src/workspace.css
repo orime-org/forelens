@@ -1495,6 +1495,11 @@ button.annotating-on {
 .annotation-who button.on {
   border-color: var(--color-primary);
 }
+.annotation-actions button,
+.problem-next {
+  flex: none;
+  white-space: nowrap;
+}
 .annotation-actions {
   display: flex;
   gap: var(--spacing-sm);
@@ -1527,6 +1532,14 @@ button.annotating-on {
   white-space: nowrap;
 }
 
+/* Where a prop with states moves: a band along the bottom of its row, so the states above it can be read. */
+.timeline-block.under {
+  top: auto;
+  height: var(--spacing-xs);
+  padding: 0;
+  background: var(--color-on-track);
+  color: transparent;
+}
 /* What the physics check found, on the timeline, in its box and in the inspector */
 .physics-mark {
   position: absolute;

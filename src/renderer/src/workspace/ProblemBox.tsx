@@ -13,13 +13,15 @@ interface Props {
   t: Translate
   onReason(problem: PhysicsProblem, reason: string): Promise<void>
   onRemoveReason(waiverId: string): Promise<void>
-  onAnnotate(): void
+  // The problem on show, or null for a reason no longer needed.
+  onAnnotate(problem: PhysicsProblem | null): void
+  onShow(problem: PhysicsProblem): void
   onClose(): void
 }
 
 // What the physics check says about a place on the timeline: what was found, how to put it right, and the story reason
 // that keeps it. Problems that meet on the same frames are turned through one by one.
-export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, onAnnotate, onClose }: Props): JSX.Element {
+export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, onAnnotate, onShow, onClose }: Props): JSX.Element {
   const { box, style } = usePointedDialog(screen)
   const [at, setAt] = useState(0)
   const [reason, setReason] = useState('')
@@ -45,7 +47,12 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
         e.preventDefault()
         onClose()
       }}
-      onClick={(e) => e.target === box.current && onClose()}
+      onPointerDown={(e) => {
+        // A click beside the box closes it, unless a reason is being written.
+        const b = box.current!.getBoundingClientRect()
+        const beside = e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom
+        if (beside && !reason.trim()) onClose()
+      }}
     >
       <h3 className="problem-title">
         <span className={`problem-dot${waiver ? ' kept' : ''}`} />
@@ -55,7 +62,9 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
             className="problem-next"
             data-testid="problem-next"
             onClick={() => {
-              setAt((at + 1) % mark.problems.length)
+              const next = (at + 1) % mark.problems.length
+              setAt(next)
+              onShow(mark.problems[next]!)
               setReason('')
               setFailed(null)
             }}
@@ -80,7 +89,7 @@ export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, o
       )}
       {failed && <p className="status-error">{t('physics.reason.failed', { reason: failed })}</p>}
       <div className="annotation-actions">
-        <button data-testid="problem-annotate" onClick={onAnnotate}>
+        <button data-testid="problem-annotate" onClick={() => onAnnotate(problem ?? null)}>
           {t('annotation.toggle')}
         </button>
         <span className="sp" />

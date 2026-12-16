@@ -10,6 +10,9 @@ export interface PhysicsMark {
   stale?: Waiver
 }
 
+// A mark stands for a problem still to be dealt with as long as it has one.
+const openFirst = (a: PhysicsProblem, b: PhysicsProblem): number => Number(!!a.waiver) - Number(!!b.waiver)
+
 export function physicsMarks({ problems, staleWaivers }: PhysicsReport): PhysicsMark[] {
   const marks: PhysicsMark[] = []
   for (const p of problems) {
@@ -17,7 +20,7 @@ export function physicsMarks({ problems, staleWaivers }: PhysicsReport): Physics
     const same = (q: PhysicsProblem): boolean => q.startFrame === startFrame && q.endFrame === endFrame
     if (marks.some((m) => m.entityId === entityId && m.startFrame === startFrame && m.endFrame === endFrame)) continue
     const met = problems.filter((q) => q.entityId === entityId && q.startFrame <= endFrame && startFrame <= q.endFrame)
-    marks.push({ entityId, startFrame, endFrame, problems: [...met.filter(same), ...met.filter((q) => !same(q))] })
+    marks.push({ entityId, startFrame, endFrame, problems: [...met.filter(same).sort(openFirst), ...met.filter((q) => !same(q)).sort(openFirst)] })
   }
   return [...marks, ...staleWaivers.map((stale) => ({ entityId: stale.entityId, startFrame: stale.startFrame, endFrame: stale.endFrame, problems: [], stale }))]
 }

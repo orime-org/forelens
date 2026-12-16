@@ -138,7 +138,7 @@ export function Timeline(props: Props): JSX.Element {
                 return (
                   <button
                     key={`${b.label}-${b.startFrame}`}
-                    className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}`}
+                    className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}${'move' in b && b.move && row.blocks.length > 1 && !('move' in row.blocks[0]!) ? ' under' : ''}`}
                     style={{ left: pct(b.startFrame), width: `calc(${pct(b.endFrame - b.startFrame)} - var(--spacing-2xs))` }}
                     title={`${text} · ${t('timeline.clickToAnnotate')}`}
                     onClick={(e) => {

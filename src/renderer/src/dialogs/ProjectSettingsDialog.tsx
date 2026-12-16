@@ -29,11 +29,10 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
   const [typed, setTyped] = useState(() => Object.fromEntries(Object.entries(world).map(([k, v]) => [k, String(v)])) as Record<keyof World, string>)
   const [custom, setCustom] = useState(presetOf(world.gravity) === 'custom')
   const [failed, setFailed] = useState<string | null>(null)
-  const parsed = WorldSchema.safeParse(Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])))
-  const preset = custom || typed.gravity.trim() === '' ? 'custom' : presetOf(Number(typed.gravity))
-  const number = (key: keyof World, step: number): JSX.Element => (
-    <input data-testid={`world-${key}`} type="number" step={step} value={typed[key]} aria-invalid={!WorldSchema.shape[key].safeParse(typed[key].trim() === '' ? NaN : Number(typed[key])).success} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} />
-  )
+  const values = Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as World
+  const parsed = WorldSchema.safeParse(values)
+  const invalid = (key: keyof World): boolean => !WorldSchema.shape[key].safeParse(values[key]).success
+  const preset = custom ? 'custom' : presetOf(values.gravity)
   return (
     <Dialog
       title={t('projectSettings.title')}
@@ -92,7 +91,7 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
           type="number"
           step={0.1}
           value={typed.gravity}
-          aria-invalid={typed.gravity.trim() === ''}
+          aria-invalid={invalid('gravity')}
           onChange={(e) => {
             setCustom(false)
             setTyped({ ...typed, gravity: e.target.value })
@@ -106,7 +105,7 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
           {LIMITS.map(([key, label, step]) => (
             <label className="field" key={key}>
               <h3>{t(label)}</h3>
-              {number(key, step)}
+              <input data-testid={`world-${key}`} type="number" step={step} value={typed[key]} aria-invalid={invalid(key)} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} />
             </label>
           ))}
         </div>

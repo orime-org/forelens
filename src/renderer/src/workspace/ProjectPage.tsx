@@ -52,6 +52,9 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const physics = sceneId ? physicsOf(sceneId) : undefined
   // The person or thing whose action check the inspector shows; none shows the whole scene's.
   const [inspected, setInspected] = useState<string | null>(null)
+  useEffect(() => {
+    if (drawer !== 'inspector') setInspected(null)
+  }, [drawer])
   const [problemBox, setProblemBox] = useState<{ mark: PhysicsMark; screen: { x: number; y: number } } | null>(null)
   const [frame, setFrame] = useState(0)
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
@@ -250,6 +253,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // A problem is shown on its first frame, with the box next to where it was clicked.
   function openProblem(mark: PhysicsMark, screen: { x: number; y: number }): void {
     if (sceneId) jumpTo({ sceneId, frame: mark.startFrame })
+    // It is the preview that has the problem; a finished video may be older.
+    dispatch({ type: 'setUi', ui: { look: 'preview' } })
     setProblemBox({ mark, screen })
   }
   // A project folder keeps the reason on disk first, so the window never shows one that was not saved.
@@ -535,11 +540,13 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           t={t}
           onReason={keepWithReason}
           onRemoveReason={removeReason}
-          onAnnotate={() => {
+          onAnnotate={(problem) => {
             const { mark, screen } = problemBox
+            const { startFrame, endFrame } = problem ?? mark
             setProblemBox(null)
-            annotateAt({ kind: 'timeline', sceneId, row: mark.entityId, startFrame: mark.startFrame, endFrame: mark.endFrame }, screen, { quote: [bundle.names[mark.entityId], mark.problems[0] ? t(`physics.rule.${mark.problems[0].detail}`) : t('physics.reason.stale')].join(' · ') })
+            annotateAt({ kind: 'timeline', sceneId, row: mark.entityId, startFrame, endFrame }, screen, { quote: [bundle.names[mark.entityId], problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')].join(' · ') })
           }}
+          onShow={(problem) => setFrame(problem.startFrame)}
           onClose={() => setProblemBox(null)}
         />
       )}
