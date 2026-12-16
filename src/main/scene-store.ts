@@ -33,9 +33,9 @@ export interface SceneProject {
   bundle(sceneId: string): SceneBundle
   createTask(task: TaskInput): void
   // An action with the id of one already in the scene takes its place.
-  applyOperation(sceneId: string, taskId: string, op: IntentOperation): CheckedScene
+  applyOperation(sceneId: string, task: string | TaskInput, op: IntentOperation): CheckedScene
   // Refused while other actions, shots or sounds start on it.
-  removeOperation(sceneId: string, taskId: string, opId: string): CheckedScene
+  removeOperation(sceneId: string, task: string | TaskInput, opId: string): CheckedScene
   // A story reason keeps what the physics check would report.
   // `task` is the task it is done for, or a new one that is done with this change and is recorded only if it is.
   addWaiver(sceneId: string, task: string | TaskInput, waiver: Waiver): CheckedScene
@@ -144,7 +144,7 @@ export function openSceneProject(root: string): SceneProject {
   }
   // Writes the tracks as written; the record names the one track that changed, or all of them when an action moved
   // from one track to another.
-  const writeTracks = (sceneId: string, task: string, file: SceneFile, bundle: SceneBundle): CheckedScene => {
+  const writeTracks = (sceneId: string, task: string | TaskInput, file: SceneFile, bundle: SceneBundle): CheckedScene => {
     // A track holding the same actions as before is kept as stored, in its own order.
     const same = (x: unknown[] = [], y: unknown[] = []): boolean => JSON.stringify(x.map((o) => JSON.stringify(o)).sort()) === JSON.stringify(y.map((o) => JSON.stringify(o)).sort())
     const written = bundle.written.scene.tracks
@@ -157,16 +157,16 @@ export function openSceneProject(root: string): SceneProject {
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
     createTask: (task) => insertTask(task, 'running'),
-    applyOperation(sceneId, taskId, op) {
+    applyOperation(sceneId, task, op) {
       const file = readScene(sceneId)
-      return writeTracks(sceneId, taskId, file, bundleOf({ ...file, tracks: { ...file.tracks, [op.entityId]: [...(file.tracks[op.entityId] ?? []), op] } }))
+      return writeTracks(sceneId, task, file, bundleOf({ ...file, tracks: { ...file.tracks, [op.entityId]: [...(file.tracks[op.entityId] ?? []), op] } }))
     },
-    removeOperation(sceneId, taskId, opId) {
+    removeOperation(sceneId, task, opId) {
       const file = readScene(sceneId)
       const kept = removeOperation(bundleOf(file).written.scene, opId)
       const owner = Object.keys(file.tracks).find((id) => file.tracks[id]!.some((o) => o.id === opId))
       if (owner === undefined) throw new Error(`there is no action ${opId}`)
-      return writeTracks(sceneId, taskId, file, bundleOf({ ...file, tracks: kept.tracks }))
+      return writeTracks(sceneId, task, file, bundleOf({ ...file, tracks: kept.tracks }))
     },
     addWaiver: (sceneId, task, waiver) =>
       writeWaivers(sceneId, task, (file) => {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { resolveCut, WrittenEditVersionSchema, type EditVersion, type WrittenEditVersion } from './edit-version.js'
-import { applyOperations, IntentOperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData, type SceneIntent } from './operations.js'
+import { applyOperation, applyOperations, IntentOperationSchema, removeOperation, StartStateSchema, validateStartState, type Entity, type IntentOperation, type SceneData, type SceneIntent } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { WrittenSoundSchema, type Sound, type WrittenSound } from './sound.js'
@@ -136,6 +136,16 @@ export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut'
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, `sound ${sound.id}`) }))
   const waivers = written.waivers.map((w) => (w.opId && spans[w.opId] ? { ...w, ...spans[w.opId] } : w))
   return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room ?? roomBounds(scene) }
+}
+
+// A scene file with an action written (one with the id of an action already there takes its place) or removed, as
+// the reader would accept it: a change that leaves the scene unreadable is refused with the reason.
+export function editTracks(project: ProjectFormat, file: SceneFile, prefabs: Record<string, Prefab>, edit: { set: IntentOperation } | { remove: string }): SceneFile {
+  const written = toBundle(project, file, prefabs).written.scene
+  const next = 'set' in edit ? applyOperation(written, edit.set) : removeOperation(written, edit.remove)
+  const updated = { ...file, tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)) }
+  toBundle(project, updated, prefabs)
+  return updated
 }
 
 // One of the scene's edit versions on its frames.

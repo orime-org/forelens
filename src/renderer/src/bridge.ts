@@ -4,6 +4,7 @@ import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-pro
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, SceneBundle } from '../../shared/scene-file.js'
 import type { World } from '../../shared/world.js'
+import type { IntentOperation } from '../../shared/operations.js'
 
 export type AppSettings = Settings
 
@@ -19,6 +20,8 @@ interface ForeLensBridge {
   // Changes the user makes to the project folder at `root`, which has to be the open one.
   addWaiver(root: string, sceneId: string, waiver: Waiver): Promise<void>
   removeWaiver(root: string, sceneId: string, waiverId: string): Promise<void>
+  applyOperation(root: string, sceneId: string, op: IntentOperation): Promise<void>
+  removeOperation(root: string, sceneId: string, opId: string): Promise<void>
   saveWorld(root: string, world: World): Promise<void>
   getAudio(file: string): Promise<Uint8Array>
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same

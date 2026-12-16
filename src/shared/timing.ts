@@ -224,7 +224,8 @@ function compile(
         break
       }
       case 'change_state':
-        if (o.endFrame !== undefined) frames = o.endFrame - startOf(o)
+        if (o.frames !== undefined) frames = o.frames
+        else if (o.endFrame !== undefined) frames = o.endFrame - startOf(o)
         else if (shape?.stateSeconds !== undefined) frames = framesFor(shape.stateSeconds, fps)
         else throw new Error(`${o.id ?? o.entityId}: write endFrame for the change to ${o.state}, or give its prefab stateSeconds`)
         break
@@ -264,7 +265,8 @@ function compile(
   const tracks: Record<string, Operation[]> = {}
   const from = new Map<Operation, IntentOperation>()
   const spans: Record<string, Span> = {}
-  const emit = (source: IntentOperation, op: Operation): void => {
+  const emit = (source: IntentOperation, worked: Operation): void => {
+    const op = source.id === undefined ? worked : { ...worked, id: source.id }
     ;(tracks[op.entityId] ??= []).push(op)
     from.set(op, source)
   }

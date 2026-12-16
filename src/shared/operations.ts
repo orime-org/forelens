@@ -16,6 +16,8 @@ export type Hand = z.infer<typeof HandSchema>
 export const OperationSchema = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('play_clip'),
+    // Kept from the written action it was worked out from (timing.ts).
+    id: id.optional(),
     entityId: id,
     clip: id,
     startFrame: frame,
@@ -25,6 +27,7 @@ export const OperationSchema = z.discriminatedUnion('op', [
   }),
   z.object({
     op: z.literal('move'),
+    id: id.optional(),
     entityId: id,
     keys: z
       .array(
@@ -40,9 +43,10 @@ export const OperationSchema = z.discriminatedUnion('op', [
       )
       .min(1),
   }),
-  z.object({ op: z.literal('attach'), entityId: id, to: attachTarget, startFrame: frame, endFrame: frame.optional() }),
+  z.object({ op: z.literal('attach'), id: id.optional(), entityId: id, to: attachTarget, startFrame: frame, endFrame: frame.optional() }),
   z.object({
     op: z.literal('reach'),
+    id: id.optional(),
     entityId: id,
     limb: LimbSchema,
     target: z.union([z.object({ entityId: id, point: id.optional() }), z.object({ position: vec3 })]),
@@ -51,6 +55,7 @@ export const OperationSchema = z.discriminatedUnion('op', [
   }),
   z.object({
     op: z.literal('change_state'),
+    id: id.optional(),
     entityId: id,
     state: id,
     startFrame: frame,
@@ -87,7 +92,7 @@ export const IntentOperationSchema = z.discriminatedUnion('op', [
   move.extend({ id: id.optional() }),
   attach.extend({ ...timed, startFrame: frame.optional() }),
   reach.extend({ ...timed, startFrame: frame.optional(), frames: frame.positive().optional() }),
-  changeState.extend({ ...timed, startFrame: frame.optional(), endFrame: frame.optional() }),
+  changeState.extend({ ...timed, startFrame: frame.optional(), endFrame: frame.optional(), frames: frame.positive().optional().describe('A duration written as it is, for a change that starts after or with another action.') }),
   GoSchema,
 ])
 export type IntentOperation = z.infer<typeof IntentOperationSchema>

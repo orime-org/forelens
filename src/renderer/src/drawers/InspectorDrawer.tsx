@@ -6,6 +6,8 @@ import { problemText } from '../../../shared/physics-text.js'
 import type { Checked } from '../app/physics.js'
 import { physicsEntries, type PhysicsMark } from '../app/physics-marks.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
+import type { IntentOperation } from '../../../shared/operations.js'
+import { ActionList } from './ActionList.js'
 
 interface Props {
   ws: Workspace
@@ -19,11 +21,14 @@ interface Props {
   inspected: string | null
   onInspect(entityId: string | null): void
   onProblem(mark: PhysicsMark, at: { x: number; y: number }): void
+  onEditAction(op: IntentOperation): void
+  // Why the last change to an action was not saved.
+  actionRefused: string | null
 }
 
 // Before money is spent: what this scene needs, why, where each part comes from, the prompts, the model and the
 // estimate, with trial and delivery counted apart (product doc 1.8, F409).
-export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, physics, inspected, onInspect, onProblem }: Props): JSX.Element {
+export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, physics, inspected, onInspect, onProblem, onEditAction, actionRefused }: Props): JSX.Element {
   const index = ws.scenes.findIndex((s) => s.id === sceneId)
   const scene = ws.scenes[index]!
   const bundle = sceneBundle(ws, sceneId)
@@ -85,6 +90,12 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
           </button>
         )}
       </section>
+      {inspected && bundle && (
+        <section data-testid="inspector-actions">
+          <h4>{t('action.heading', { name: nameOf(ws, inspected) })}</h4>
+          <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} refused={actionRefused} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
+        </section>
+      )}
       <section data-testid="inspector-references">
         <h4>{t('inspector.stepReferences')}</h4>
         {missing.length === 0 ? (

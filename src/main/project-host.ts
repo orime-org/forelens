@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared/export-plan.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
+import { IntentOperationSchema } from '../shared/operations.js'
 import { WaiverSchema } from '../shared/physics.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
@@ -64,6 +65,16 @@ export class ProjectHost {
 
   removeWaiver(root: unknown, sceneId: string, waiverId: string): void {
     this.projectAt(root).removeWaiver(sceneId, byUser(`remove story reason ${waiverId}`), waiverId)
+  }
+
+  // An action the user changed in the window: a pace, a duration or a path.
+  applyOperation(root: unknown, sceneId: string, raw: unknown): void {
+    const op = IntentOperationSchema.parse(raw)
+    this.projectAt(root).applyOperation(sceneId, byUser(`change ${op.id ?? op.op} of ${op.entityId}`), op)
+  }
+
+  removeOperation(root: unknown, sceneId: string, opId: string): void {
+    this.projectAt(root).removeOperation(sceneId, byUser(`remove ${opId}`), opId)
   }
 
   saveWorld(root: unknown, world: unknown): void {

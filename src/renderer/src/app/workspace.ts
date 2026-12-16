@@ -37,6 +37,8 @@ export interface WorkspaceUi {
   finalBySceneId: Record<string, string>
   annotating: boolean
   pageId: string | null
+  // The walk whose path is drawn on the free view to be dragged.
+  pathOpId: string | null
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -70,6 +72,8 @@ export type WorkspaceAction =
   | { type: 'setFinalCut'; sceneId: string; cutId: string }
   | { type: 'addWaiver'; sceneId: string; waiver: Waiver }
   | { type: 'removeWaiver'; sceneId: string; waiverId: string }
+  // A scene file with an action changed, already accepted by the reader's rules (editTracks).
+  | { type: 'setSceneFile'; sceneId: string; file: SceneFile }
   | { type: 'projectWorld'; world: World }
   | { type: 'deliverNotification'; notification: Notification }
   | { type: 'dismissNotification' }
@@ -102,6 +106,7 @@ export function initialUi(records: WorkspaceRecords): WorkspaceUi {
     finalBySceneId: {},
     annotating: false,
     pageId: null,
+    pathOpId: null,
   }
 }
 
@@ -374,6 +379,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return withSceneFile(ws, action.sceneId, (scene) => (scene.editVersions.some((v) => v.id === action.cutId) ? { ...scene, finalCutId: action.cutId } : scene))
     case 'addWaiver':
       return withSceneFile(ws, action.sceneId, (scene) => ({ ...scene, waivers: [...scene.waivers, action.waiver] }))
+    case 'setSceneFile':
+      return withSceneFile(ws, action.sceneId, () => action.file)
     case 'removeWaiver':
       return withSceneFile(ws, action.sceneId, (scene) => ({ ...scene, waivers: scene.waivers.filter((w) => w.id !== action.waiverId) }))
     case 'projectWorld':

@@ -12,6 +12,8 @@ import { fitCanvas, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
+import { drawPath } from '../engine/path-marks.js'
+import type { Vec3 } from '../../../shared/operations.js'
 import type { Translate } from '../i18n.js'
 import type { Look, pinOf, PreviewView } from '../app/workspace.js'
 import { Pin } from './Pin.js'
@@ -44,7 +46,7 @@ export function newFreeRig(): FreeRig {
 }
 
 // What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
-const OVER_PICTURE = '.pip, .pin, .genbar, .overlay'
+const OVER_PICTURE = '.pip, .pin, .genbar, .overlay, .path-bar'
 
 const poseOf = (camera: THREE.Camera, controls: MapControls): FreePose => ({ position: camera.position.toArray(), target: controls.target.toArray() })
 const samePose = (a: FreePose, b: FreePose): boolean => [...a.position, ...a.target].every((v, i) => Math.abs(v - [...b.position, ...b.target][i]!) < 1e-3)
@@ -82,6 +84,10 @@ interface Props {
   onPin(annotation: Annotation): void
   status: ReactNode
   overlay: ReactNode
+  // The path of the walk being adjusted, drawn and dragged on the free view (design 6.10.3).
+  path: Vec3[] | null
+  onPath(path: Vec3[]): void
+  onPathDone(): void
 }
 
 const PIN_WINDOW_FRAMES = 36
@@ -152,6 +158,93 @@ export function Stage(props: Props): JSX.Element {
   useEffect(() => {
     if (controls.current) holdStill(controls.current, annotating)
   }, [annotating])
+
+  // The path being adjusted: a point dragged moves on the ground, or up and down with Shift held; Alt and a click on a
+  // stretch adds a point there; Delete takes out the picked point, never the first one, where the walk starts.
+  const editing = free && !annotating && drawn === 'preview' ? props.path : null
+  const [draft, setDraft] = useState<Vec3[] | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
+  useEffect(() => setDraft(null), [props.path])
+  const pathGroup = useMemo(() => {
+    const g = new THREE.Group()
+    world.scene.add(g)
+    return g
+  }, [world])
+  const shownPath = editing ? (draft ?? editing) : null
+  useEffect(() => {
+    drawPath(pathGroup, shownPath, picked)
+    latestDraw.current()
+  }, [pathGroup, shownPath, picked])
+  const latestPath = useRef({ path: editing, onPath: props.onPath })
+  latestPath.current = { path: editing, onPath: props.onPath }
+  useEffect(() => {
+    const el = viewer.current
+    if (!el || !editing) return
+    const rayAt = (e: PointerEvent): THREE.Raycaster => {
+      const b = el.getBoundingClientRect()
+      const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
+      const r = new THREE.Raycaster()
+      r.layers.enable(1)
+      r.params.Line.threshold = 0.06
+      r.setFromCamera(new THREE.Vector2(((e.clientX - b.left - fit.x) / fit.width) * 2 - 1, -((e.clientY - b.top - fit.y) / fit.height) * 2 + 1), freeCamera)
+      return r
+    }
+    const round = (v: THREE.Vector3): Vec3 => [Math.round(v.x * 100) / 100, Math.max(0, Math.round(v.y * 100) / 100), Math.round(v.z * 100) / 100]
+    let drag: { index: number; plane: THREE.Plane; points: Vec3[]; pointerId: number } | null = null
+    const down = (e: PointerEvent): void => {
+      const path = latestPath.current.path
+      if (e.button !== 0 || !path || (e.target as HTMLElement).closest(OVER_PICTURE)) return
+      const hit = rayAt(e).intersectObjects(pathGroup.children, false)[0]
+      if (!hit) return setPicked(null)
+      e.stopPropagation()
+      if (hit.object.userData.point !== undefined) {
+        const index = hit.object.userData.point as number
+        const at = new THREE.Vector3(...path[index]!)
+        const facing = freeCamera.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+        const plane = e.shiftKey ? new THREE.Plane().setFromNormalAndCoplanarPoint(facing, at) : new THREE.Plane(new THREE.Vector3(0, 1, 0), -at.y)
+        if (controls.current) controls.current.enabled = false
+        drag = { index, plane, points: path.map((p) => [...p] as Vec3), pointerId: e.pointerId }
+        setPicked(index)
+        el.setPointerCapture(e.pointerId)
+      } else if (e.altKey && hit.object.userData.segment !== undefined) {
+        const after = (hit.object.userData.segment as number) + 1
+        latestPath.current.onPath([...path.slice(0, after), round(hit.point.setY(path[after - 1]![1])), ...path.slice(after)])
+        setPicked(after)
+      }
+    }
+    const move = (e: PointerEvent): void => {
+      if (!drag) return
+      const p = rayAt(e).ray.intersectPlane(drag.plane, new THREE.Vector3())
+      if (!p) return
+      drag.points[drag.index] = round(p)
+      setDraft([...drag.points])
+    }
+    const up = (): void => {
+      if (!drag) return
+      if (el.hasPointerCapture(drag.pointerId)) el.releasePointerCapture(drag.pointerId)
+      if (controls.current) controls.current.enabled = true
+      latestPath.current.onPath(drag.points)
+      drag = null
+    }
+    const key = (e: KeyboardEvent): void => {
+      const path = latestPath.current.path
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || !path || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return
+      setPicked((index) => {
+        if (index !== null && index > 0 && path.length > 2) latestPath.current.onPath(path.filter((_, i) => i !== index))
+        return null
+      })
+    }
+    el.addEventListener('pointerdown', down, true)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    window.addEventListener('keydown', key)
+    return () => {
+      el.removeEventListener('pointerdown', down, true)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      window.removeEventListener('keydown', key)
+    }
+  }, [editing !== null, pathGroup, freeCamera, aspect])
   // Opening a free-view note is one jump to where it was made: the camera moves there and the request is dropped, so
   // the next open jumps again and nothing later pulls the camera back.
   const goTo = view.kind === 'free' ? view.pose : undefined
@@ -367,6 +460,12 @@ export function Stage(props: Props): JSX.Element {
               {pip.kind === 'final' && pip.generation.videoUrl && <video ref={pipVideo} src={pip.generation.videoUrl} muted />}
               <span className="viewport-label">{pip.kind === 'final' ? t('viewer.final', { version: pip.generation.version }) : t('viewer.cut')}</span>
             </button>
+          )}
+          {editing && (
+            <div className="path-bar" data-testid="path-bar">
+              <span>{t('action.pathHint')}</span>
+              <button onClick={props.onPathDone}>{t('action.pathDone')}</button>
+            </div>
           )}
           {props.status}
           {props.overlay}

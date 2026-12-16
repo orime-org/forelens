@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../samples/reading.js'
 import { REAL_WORLD } from '../world.js'
-import { fromSample, SceneFileSchema, toBundle, type SceneFile } from '../scene-file.js'
+import { editTracks, fromSample, SceneFileSchema, toBundle, type SceneFile } from '../scene-file.js'
+import type { IntentOperation } from '../operations.js'
 
 const project = { fps: 24, width: 1920, height: 1080, world: REAL_WORLD }
 
@@ -134,5 +135,20 @@ describe('what a bundle carries for the picture and the check', () => {
       f.waivers = [{ ...waiver, reason: '  ' }]
     })
     expect(SceneFileSchema.safeParse(f).success).toBe(false)
+  })
+})
+
+describe('changing an action written with a pace', () => {
+  it('moves what follows it when its pace changes, and refuses a change the reader would refuse', () => {
+    const { file: f, prefabs } = file(() => {})
+    const before = toBundle(project, f, prefabs)
+    const walk = before.written.scene.tracks.lin!.find((o) => o.id === 'linWalk')!
+    const slower = editTracks(project, f, prefabs, { set: { ...walk, pace: 'slow' } as IntentOperation })
+    const after = toBundle(project, slower, prefabs)
+    expect(after.spans.linSit!.startFrame).toBeGreaterThan(before.spans.linSit!.startFrame)
+    expect(after.cut.shots.find((s) => s.shotId === 's3')!.startFrame).toBe(after.spans.linReach!.endFrame)
+    expect(after.scene.lengthFrames).toBeGreaterThan(before.scene.lengthFrames)
+    expect(() => editTracks(project, f, prefabs, { remove: 'linWalk' })).toThrow(/linSit/)
+    expect(() => editTracks(project, f, prefabs, { set: { ...walk, pace: 'gallop' } as IntentOperation })).toThrow(/no pace gallop/)
   })
 })

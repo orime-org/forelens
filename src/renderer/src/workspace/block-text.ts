@@ -5,6 +5,8 @@ import type { Translate } from '../i18n.js'
 export function blockText(b: TimelineBlock, names: Record<string, string>, t: Translate): string {
   if (b.limb) return t('timeline.reach', { limb: t(`timeline.limb.${b.limb}`), target: names[b.label] ?? b.label })
   if (b.move) return t('timeline.move')
+  if (b.turn) return t('timeline.turn')
+  if (b.step) return t('action.go')
   if (!b.change) return b.label
   const { actor, hands } = b.change
   if (!actor) return t('timeline.change.nobody', { state: b.label })

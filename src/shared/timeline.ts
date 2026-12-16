@@ -10,6 +10,11 @@ export interface TimelineBlock {
   change?: { actor?: string | undefined; hands?: Hand[] | undefined }
   // Set where a prop moves; it has no label of its own.
   move?: boolean
+  // Set where a person turns, or steps aside (`step`), with no clip of their own; it has no label of its own.
+  turn?: boolean
+  step?: boolean
+  // The written action the block comes from, where it has an id.
+  opId?: string
   startFrame: number
   endFrame: number
 }
@@ -31,25 +36,29 @@ export function timelineRows(scene: SceneData, cut: EditVersion, alsoShow: Reado
     if (entity.kind === 'character') {
       // play_clip and reach are recorded as intent and shown here; reach leaves the pillar unchanged, and play_clip only
       // changes its height when the prefab gives that clip one (clipHeights).
-      const blocks = track.flatMap((o) => {
-        if (o.op === 'play_clip') return [{ label: o.clip, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
+      const clipIds = new Set(track.flatMap((o) => (o.op === 'play_clip' && o.id !== undefined ? [o.id] : [])))
+      const blocks = track.flatMap((o): TimelineBlock[] => {
+        const source = o.id === undefined ? {} : { opId: o.id }
+        if (o.op === 'play_clip') return [{ label: o.clip, ...source, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
         if (o.op === 'reach') {
           const target = 'entityId' in o.target ? o.target.entityId + (o.target.point ? `.${o.target.point}` : '') : o.target.position.join(', ')
-          return [{ label: target, limb: o.limb, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
+          return [{ label: target, limb: o.limb, ...source, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, length) }]
         }
+        // A written turn or side step has no clip, so its block is the move itself.
+        if (o.op === 'move' && o.id !== undefined && !clipIds.has(o.id) && o.keys.length > 1) return [{ label: '', ...(Math.hypot(o.keys.at(-1)!.position[0] - o.keys[0]!.position[0], o.keys.at(-1)!.position[2] - o.keys[0]!.position[2]) > 0.01 ? { step: true } : { turn: true }), opId: o.id, startFrame: o.keys[0]!.frame, endFrame: Math.min(o.keys.at(-1)!.frame, length) }]
         return []
       })
       rows.push({ kind: 'character', entityId: id, blocks })
       continue
     }
-    const moves = track.flatMap((o) => (o.op === 'move' && o.keys.length > 1 ? [{ label: '', move: true, startFrame: o.keys[0]!.frame, endFrame: Math.min(o.keys.at(-1)!.frame, length) }] : []))
+    const moves = track.flatMap((o): TimelineBlock[] => (o.op === 'move' && o.keys.length > 1 ? [{ label: '', move: true, ...(o.id === undefined ? {} : { opId: o.id }), startFrame: o.keys[0]!.frame, endFrame: Math.min(o.keys.at(-1)!.frame, length) }] : []))
     if (entity.states.length > 0) {
       const changes = track.filter((o) => o.op === 'change_state')
       const steady = [{ from: 0, state: evaluateFrame(scene, 0)[id]!.state! }, ...changes.map((c) => ({ from: c.endFrame, state: c.state }))]
       const blocks = steady.flatMap(({ from, state }, i): TimelineBlock[] => {
         const next = changes[i]
         const span = { label: state, startFrame: from, endFrame: next?.startFrame ?? length }
-        return next ? [span, { label: next.state, change: { actor: next.actor, hands: next.hands }, startFrame: next.startFrame, endFrame: next.endFrame }] : [span]
+        return next ? [span, { label: next.state, change: { actor: next.actor, hands: next.hands }, ...(next.id === undefined ? {} : { opId: next.id }), startFrame: next.startFrame, endFrame: next.endFrame }] : [span]
       })
       rows.push({ kind: 'prop', entityId: id, blocks: [...blocks.filter((b) => b.endFrame > b.startFrame), ...moves] })
     } else if (moves.length > 0 || alsoShow.has(id)) rows.push({ kind: 'prop', entityId: id, blocks: moves })

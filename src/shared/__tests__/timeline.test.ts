@@ -3,6 +3,7 @@ import { applyOperation, type Operation, type SceneData } from '../operations.js
 import { frameAtPointer, timelineRows } from '../timeline.js'
 import type { EditVersion } from '../edit-version.js'
 import { readingScene } from './fixtures.js'
+import { readingSample } from '../samples/reading.js'
 
 const cut: EditVersion = {
   id: 'cut-1',
@@ -102,5 +103,17 @@ describe('intent on the character row', () => {
     const scene = applyOperation(readingScene(), { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 72, frames: 12 })
     const row = timelineRows(scene, { id: 'c', shots: [{ shotId: 's', startFrame: 0, cameraId: 'cam' }] }).find((r) => r.entityId === 'lin')!
     expect(row.blocks).toContainEqual({ label: 'letter', limb: 'hand_r', startFrame: 72, endFrame: 84 })
+  })
+})
+
+describe('blocks of actions written with speeds', () => {
+  it('names the action each block comes from, including a turn or a side step with no clip', () => {
+    const b = readingSample()
+    const rows = timelineRows(b.scene, b.cut)
+    const lin = rows.find((r) => r.entityId === 'lin')!.blocks
+    expect(lin.find((x) => x.opId === 'linWalk')).toMatchObject({ label: 'walk', startFrame: b.spans.linWalk!.startFrame, endFrame: b.spans.linWalk!.endFrame })
+    expect(lin.find((x) => x.opId === 'linTurn')).toMatchObject({ turn: true, startFrame: b.spans.linTurn!.startFrame, endFrame: b.spans.linTurn!.endFrame })
+    expect(lin.find((x) => x.opId === 'linSlide')).toMatchObject({ step: true })
+    expect(rows.find((r) => r.entityId === 'door')!.blocks.find((x) => x.opId === 'doorSwing')).toMatchObject({ move: true })
   })
 })

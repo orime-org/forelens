@@ -104,6 +104,8 @@ describe('durations worked out from speeds', () => {
   })
 
   it('keeps a written duration as written', () => {
+    const unfold: Operation = { op: 'change_state', id: 'unfold', entityId: 'letter', state: 'open', actor: 'ann', hands: ['hand_r'], after: { id: 'walk' }, frames: 18 }
+    expect(span(scene([walk, unfold]), 'unfold').endFrame - span(scene([walk]), 'walk').endFrame).toBe(18)
     expect(span(scene([{ ...walk, frames: 12 }]), 'walk')).toEqual({ startFrame: 0, endFrame: 12 })
     expect(span(scene([walk, { ...sit, frames: 5 } as Operation]), 'sit').endFrame - span(scene([walk]), 'walk').endFrame).toBe(5)
   })

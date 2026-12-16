@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
+import type { IntentOperation } from '../../../shared/operations.js'
+import { editTracks } from '../../../shared/scene-file.js'
+import { withDuration, writtenActions } from './actions.js'
 import type { Locale, Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { usePhysics } from '../app/physics.js'
@@ -48,10 +51,14 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
+  // The walk whose path is on the free view to be dragged.
+  const pathOp = bundle && ws.ui.pathOpId ? writtenActions(bundle).get(ws.ui.pathOpId) : undefined
   const physicsOf = usePhysics(ws)
   const physics = sceneId ? physicsOf(sceneId) : undefined
   // The person or thing whose action check the inspector shows; none shows the whole scene's.
   const [inspected, setInspected] = useState<string | null>(null)
+  // Why the last change to an action was not saved, shown in the inspector until the next change.
+  const [actionRefused, setActionRefused] = useState<string | null>(null)
   useEffect(() => {
     if (drawer !== 'inspector') setInspected(null)
   }, [drawer])
@@ -260,9 +267,29 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // A project folder keeps the reason on disk first, so the window never shows one that was not saved.
   async function keepWithReason(p: PhysicsProblem, reason: string): Promise<void> {
     if (!sceneId) return
-    const waiver: Waiver = { id: crypto.randomUUID(), rule: p.rule, entityId: p.entityId, startFrame: p.startFrame, endFrame: p.endFrame, reason }
+    // The reason names the action the problem lies in, so it moves with that action when an earlier one changes.
+    const overlap = (id: string): number => Math.min(bundle!.spans[id]!.endFrame, p.endFrame + 1) - Math.max(bundle!.spans[id]!.startFrame, p.startFrame)
+    const opId = bundle ? [...writtenActions(bundle).values()].filter((o) => o.entityId === p.entityId && o.id !== undefined && bundle.spans[o.id] && overlap(o.id) > 0).sort((a, b) => overlap(b.id!) - overlap(a.id!))[0]?.id : undefined
+    const waiver: Waiver = { id: crypto.randomUUID(), rule: p.rule, entityId: p.entityId, ...(opId ? { opId } : {}), startFrame: p.startFrame, endFrame: p.endFrame, reason }
     if (ws.project.root) await bridge.addWaiver(ws.project.root, sceneId, waiver)
     dispatch({ type: 'addWaiver', sceneId, waiver })
+  }
+  // A changed action goes into the project folder first and is shown once it is there; one the reader would refuse
+  // is not saved, and the reason is shown.
+  async function editAction(edit: { set: IntentOperation } | { remove: string }): Promise<void> {
+    const files = ws.scenes.find((s) => s.id === sceneId)?.files
+    if (!sceneId || !files) return
+    try {
+      const file = editTracks(ws.project.format, files.scene, files.prefabs, edit)
+      if (ws.project.root) {
+        if ('set' in edit) await bridge.applyOperation(ws.project.root, sceneId, edit.set)
+        else await bridge.removeOperation(ws.project.root, sceneId, edit.remove)
+      }
+      setActionRefused(null)
+      dispatch({ type: 'setSceneFile', sceneId, file })
+    } catch (error) {
+      setActionRefused(error instanceof Error ? error.message : String(error))
+    }
   }
   async function removeReason(waiverId: string): Promise<void> {
     if (!sceneId) return
@@ -485,6 +512,9 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 }}
                 onPick={pickOnStage}
                 onPin={openNote}
+                path={pathOp?.op === 'go' && pathOp.path ? pathOp.path : null}
+                onPath={(path) => pathOp?.op === 'go' && void editAction({ set: { ...pathOp, path } })}
+                onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}
                 overlay={
                   filmEnded && (
@@ -524,6 +554,10 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 setInspected(entityId)
                 setDrawer('inspector')
               }}
+              onDuration={(opId, frames) => {
+                const action = writtenActions(bundle).get(opId)
+                if (action) void editAction({ set: withDuration(action, frames) })
+              }}
               t={t}
               formatSeconds={(s) => seconds.format(s)}
             />
@@ -531,7 +565,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         )}
       </main>
       {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={setImageId} />}
-      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} />}
+      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction({ set: op })} actionRefused={actionRefused} />}
       {problemBox && bundle && sceneId && (
         <ProblemBox
           key={`${problemBox.mark.entityId}-${problemBox.mark.startFrame}-${problemBox.mark.problems[0]?.detail ?? problemBox.mark.stale?.id}`}

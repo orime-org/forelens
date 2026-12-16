@@ -1664,3 +1664,65 @@ details.field summary {
 input[aria-invalid='true'] {
   border-color: var(--color-error);
 }
+
+/* actions worked out from speeds (design 6.10.3) */
+.block-pace {
+  margin-right: var(--spacing-xs);
+  padding: 0 var(--spacing-2xs);
+  border-radius: var(--rounded-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-on-surface);
+}
+.block-follows {
+  margin-right: var(--spacing-2xs);
+  font-style: normal;
+}
+.block-grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--spacing-sm);
+  height: 100%;
+  cursor: ew-resize;
+}
+.block-grip:hover {
+  background: var(--color-primary);
+}
+.action-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.action-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+}
+.action-list input[type='number'] {
+  width: var(--spacing-select-width);
+}
+/* Bottom left of the picture: the inspector, open beside it while a path is adjusted, covers its right side. */
+.path-bar {
+  position: absolute;
+  z-index: 4;
+  left: var(--spacing-xl);
+  bottom: var(--spacing-xl);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+  max-width: 50%;
+  padding: var(--spacing-md) var(--spacing-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-lg);
+  background: var(--color-viewport-scrim);
+  color: var(--color-on-viewport);
+  font: var(--font-caption);
+}
+.path-bar button {
+  flex-shrink: 0;
+  color: var(--color-on-viewport);
+}
