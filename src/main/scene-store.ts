@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Operation } from '../shared/operations.js'
+import { removeOperation, type IntentOperation } from '../shared/operations.js'
 import type { PhysicsProblem, Waiver } from '../shared/physics.js'
 import { problemText } from '../shared/physics-text.js'
 import type { World } from '../shared/world.js'
@@ -32,7 +32,10 @@ export interface CheckedScene {
 export interface SceneProject {
   bundle(sceneId: string): SceneBundle
   createTask(task: TaskInput): void
-  applyOperation(sceneId: string, taskId: string, op: Operation): CheckedScene
+  // An action with the id of one already in the scene takes its place.
+  applyOperation(sceneId: string, taskId: string, op: IntentOperation): CheckedScene
+  // Refused while other actions, shots or sounds start on it.
+  removeOperation(sceneId: string, taskId: string, opId: string): CheckedScene
   // A story reason keeps what the physics check would report.
   // `task` is the task it is done for, or a new one that is done with this change and is recorded only if it is.
   addWaiver(sceneId: string, task: string | TaskInput, waiver: Waiver): CheckedScene
@@ -139,16 +142,31 @@ export function openSceneProject(root: string): SceneProject {
     const updated = SceneFileSchema.parse({ ...file, waivers: change(file) })
     return write(sceneId, task, updated, bundleOf(updated), { path: 'waivers', before: file.waivers, after: updated.waivers })
   }
+  // Writes the tracks as written; the record names the one track that changed, or all of them when an action moved
+  // from one track to another.
+  const writeTracks = (sceneId: string, task: string, file: SceneFile, bundle: SceneBundle): CheckedScene => {
+    // A track holding the same actions as before is kept as stored, in its own order.
+    const same = (x: unknown[] = [], y: unknown[] = []): boolean => JSON.stringify(x.map((o) => JSON.stringify(o)).sort()) === JSON.stringify(y.map((o) => JSON.stringify(o)).sort())
+    const written = bundle.written.scene.tracks
+    const tracks = Object.fromEntries(Object.entries(written).flatMap(([id, track]) => (track.length === 0 ? [] : [[id, same(file.tracks[id], track) ? file.tracks[id]! : track]])))
+    const changed = [...new Set([...Object.keys(file.tracks), ...Object.keys(tracks)])].filter((id) => !same(file.tracks[id], tracks[id]))
+    const change = changed.length === 1 ? { path: `tracks.${changed[0]}`, before: file.tracks[changed[0]!] ?? [], after: tracks[changed[0]!] ?? [] } : { path: 'tracks', before: file.tracks, after: tracks }
+    return write(sceneId, task, { ...file, tracks }, bundle, change)
+  }
   return {
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
     createTask: (task) => insertTask(task, 'running'),
     applyOperation(sceneId, taskId, op) {
       const file = readScene(sceneId)
-      const entityId = op.entityId
-      const bundle = bundleOf({ ...file, tracks: { ...file.tracks, [entityId]: [...(file.tracks[entityId] ?? []), op] } })
-      const track = bundle.scene.tracks[entityId]!
-      return write(sceneId, taskId, { ...file, tracks: { ...file.tracks, [entityId]: track } }, bundle, { path: `tracks.${entityId}`, before: file.tracks[entityId] ?? [], after: track })
+      return writeTracks(sceneId, taskId, file, bundleOf({ ...file, tracks: { ...file.tracks, [op.entityId]: [...(file.tracks[op.entityId] ?? []), op] } }))
+    },
+    removeOperation(sceneId, taskId, opId) {
+      const file = readScene(sceneId)
+      const kept = removeOperation(bundleOf(file).written.scene, opId)
+      const owner = Object.keys(file.tracks).find((id) => file.tracks[id]!.some((o) => o.id === opId))
+      if (owner === undefined) throw new Error(`there is no action ${opId}`)
+      return writeTracks(sceneId, taskId, file, bundleOf({ ...file, tracks: kept.tracks }))
     },
     addWaiver: (sceneId, task, waiver) =>
       writeWaivers(sceneId, task, (file) => {

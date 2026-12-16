@@ -9,6 +9,8 @@ export const WaiverSchema = z.object({
   id: z.string().min(1),
   rule: z.enum(PHYSICS_RULES),
   entityId: z.string().min(1),
+  // The action the reason is about: its frames, worked out again after every change, take the place of the ones below.
+  opId: z.string().min(1).optional(),
   startFrame: z.number().int().nonnegative(),
   endFrame: z.number().int().nonnegative(),
   reason: z.string().trim().min(1),

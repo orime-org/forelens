@@ -1,5 +1,5 @@
 import { applyOperation, type Operation, type SceneData } from '../operations.js'
-import { castOf, FILM_ENTITIES, FILM_NAMES, FILM_SHAPES, pushDoorOpen, readingSample, type Sample } from './reading.js'
+import { castOf, FILM_ENTITIES, FILM_NAMES, FILM_SHAPES, pushDoorOpen, readingSample, sampleOf, type Sample } from './reading.js'
 
 // The two scenes around the reading scene in the sample film: in "receiving" Tao brings the letter in through the
 // door and hands it to Lin; in "visitor" Mei comes back to the doorway and Lin, the letter open on the table, stands
@@ -41,13 +41,14 @@ export function receivingSample(): Sample {
       { op: 'play_clip', entityId: 'tao', clip: 'walk', startFrame: 138, frames: 54, loop: true },
     ],
   )
-  return {
+  return sampleOf({
     ...reading,
     ...film,
     cameras: reading.cameras.filter((c) => ['cam-a', 'cam-d', 'cam-e'].includes(c.id)),
     cut: { id: 'cut-1', shots: [{ shotId: 'r1', startFrame: 0, cameraId: 'cam-d' }, { shotId: 'r2', startFrame: 96, cameraId: 'cam-a' }, { shotId: 'r3', startFrame: 132, cameraId: 'cam-e' }] },
     sounds: [{ id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 }],
-  }
+    waivers: [],
+  })
 }
 
 export function visitorSample(): Sample {
@@ -78,13 +79,14 @@ export function visitorSample(): Sample {
       { op: 'play_clip', entityId: 'lin', clip: 'stand', startFrame: 108, frames: 60 },
     ],
   )
-  return {
+  return sampleOf({
     ...reading,
     ...film,
     cameras: reading.cameras.filter((c) => ['cam-a', 'cam-b', 'cam-d', 'cam-f'].includes(c.id)),
     cut: { id: 'cut-1', shots: [{ shotId: 'v1', startFrame: 0, cameraId: 'cam-b' }, { shotId: 'v2', startFrame: 60, cameraId: 'cam-d' }, { shotId: 'v3', startFrame: 108, cameraId: 'cam-a' }] },
     sounds: [{ id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 }],
-  }
+    waivers: [],
+  })
 }
 
 // The visitor scene's second edit version: the same moments seen mostly from Lin's side.

@@ -1,11 +1,22 @@
 import { applyOperation, type Entity, type Operation, type SceneData, type Vec3 } from '../operations.js'
-import type { SceneBundle } from '../scene-file.js'
+import type { WrittenEditVersion } from '../edit-version.js'
+import type { SceneIntent } from '../operations.js'
+import type { Waiver } from '../physics.js'
+import type { RoomBounds } from '../room.js'
+import { resolveBundle, type SceneBundle } from '../scene-file.js'
+import type { WrittenSound } from '../sound.js'
 import type { Shape, Shapes } from '../prefab.js'
 import { encodeWav, pulseClip } from '../sound.js'
 import { REAL_WORLD } from '../world.js'
 
 // audioFiles holds the WAV bytes for each sound file, written into the project's audio/ folder when seeding.
 export type Sample = SceneBundle & { audioFiles: Record<string, Uint8Array> }
+
+// A sample written as a scene file would hold it, with its frames worked out.
+export function sampleOf(parts: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'cameras' | 'shapes' | 'names' | 'world'> & { scene: SceneIntent; cut: WrittenEditVersion; sounds: WrittenSound[]; waivers?: Waiver[]; room?: RoomBounds; audioFiles: Record<string, Uint8Array> }): Sample {
+  const { scene, cut, sounds, waivers = [], audioFiles, fps, width, height, cameras, shapes, names, world, room } = parts
+  return { ...resolveBundle({ fps, width, height, cameras, shapes, names, world, ...(room ? { room } : {}), written: { scene, cut, sounds, waivers } }), audioFiles }
+}
 
 const SAMPLE_RATE = 48000
 
@@ -109,7 +120,7 @@ export function readingSample(): Sample {
     { op: 'play_clip', entityId: 'mei', clip: 'walk', startFrame: 60, frames: 54, loop: true },
     { op: 'play_clip', entityId: 'mei', clip: 'stand', startFrame: 114, frames: 126 },
   ]
-  return {
+  return sampleOf({
     fps: 24,
     width: 1920,
     height: 1080,
@@ -146,7 +157,7 @@ export function readingSample(): Sample {
     room: { min: [-3.5, 0, -1.2], max: [5, 2.8, 4], openings: [{ wall: 'minZ', from: -1.95, to: -1.05, height: 2.1 }] },
     names: castOf(FILM_NAMES, ['tao']),
     shapes: castOf(FILM_SHAPES, ['tao']),
-  }
+  })
 }
 
 // Every frame where a pulse reaches the mix: each clip's first frame, and the markers of the clips that carry one

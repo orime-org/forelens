@@ -65,8 +65,11 @@ export type Operation = z.infer<typeof OperationSchema>
 // An action as it is written: it may start after or with another one, named by its `id`, and leave out how long it
 // lasts; `go` follows a path, or turns to a facing, at a pace. Working out the frames (timing.ts) turns these into
 // operations.
-const startRef = z.object({ id, delayFrames: frame.optional() })
-const timed = { id: id.optional(), after: startRef.optional().describe('Starts when this action ends.'), with: startRef.optional().describe('Starts when this action starts.') }
+export const StartRefSchema = z.object({ id, delayFrames: frame.optional() })
+export type StartRef = z.infer<typeof StartRefSchema>
+// Where something starts: a frame, or when an action named by its id ends (`after`) or starts (`with`).
+export const timedStart = { after: StartRefSchema.optional().describe('Starts when this action ends.'), with: StartRefSchema.optional().describe('Starts when this action starts.') }
+const timed = { id: id.optional(), ...timedStart }
 const [playClip, move, attach, reach, changeState] = OperationSchema.options
 export const GoSchema = z.object({
   op: z.literal('go'),

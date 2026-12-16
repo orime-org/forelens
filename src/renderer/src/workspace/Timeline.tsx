@@ -23,7 +23,7 @@ interface Props {
   soundDurations: Record<string, number>
   frame: number
   playState: PlayState
-  editVersions: EditVersion[]
+  editVersions: Pick<EditVersion, 'id'>[]
   finalCutId: string
   lightCues: LightCue[]
   marks: { annotation: Annotation; color: string; letter: string }[]

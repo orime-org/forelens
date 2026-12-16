@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import { decodeWav } from '../../shared/sound.js'
-import type { Operation } from '../../shared/operations.js'
+import type { IntentOperation, Operation } from '../../shared/operations.js'
 import type { Waiver } from '../../shared/physics.js'
 import { REAL_WORLD } from '../../shared/world.js'
 import { openSceneProject, seedProject } from '../scene-store.js'
@@ -298,5 +298,73 @@ describe.skipIf(process.platform === 'win32')('when a file of the project cannot
     expect(db.prepare('select id, status from tasks').all().map((r) => ({ ...r }))).toEqual([{ id: 't1', status: 'done' }])
     expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(1)
     db.close()
+  })
+})
+
+describe('a scene written with speeds and actions that follow others', () => {
+  const seeded = (): { dir: string; p: ReturnType<typeof openSceneProject> } => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'tao', content: 'walk' })
+    return { dir, p }
+  }
+  const stored = (dir: string): { tracks: Record<string, { op: string; id?: string }[]> } => JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
+  const walk: Extract<IntentOperation, { op: 'go' }> = { op: 'go', id: 'linCross', entityId: 'lin', path: [[1, 0, 0.75], [2.5, 0, 0.75]], pace: 'slow', startFrame: 140 }
+
+  it('stores the walk as written and works its frames out on every read', () => {
+    const { dir, p } = seeded()
+    const { bundle } = p.applyOperation('reading', 't', walk)
+    expect(stored(dir).tracks.lin!.at(-1)).toMatchObject({ op: 'go', id: 'linCross' })
+    expect(bundle.spans.linCross!.startFrame).toBe(140)
+    expect(bundle.scene.tracks.lin!.some((o) => o.op === 'move' && o.keys[0]!.frame === 140)).toBe(true)
+    p.close()
+  })
+
+  it('replaces an action written again under its id and removes one by id, recording both', () => {
+    const { dir, p } = seeded()
+    p.applyOperation('reading', 't', walk)
+    const brisk = p.applyOperation('reading', 't', { ...walk, pace: 'brisk' })
+    expect(stored(dir).tracks.lin!.filter((o) => o.id === 'linCross')).toHaveLength(1)
+    expect(brisk.bundle.spans.linCross!.endFrame).toBeLessThan(p.applyOperation('reading', 't', walk).bundle.spans.linCross!.endFrame)
+    p.removeOperation('reading', 't', 'linCross')
+    expect(stored(dir).tracks.lin!.some((o) => o.id === 'linCross')).toBe(false)
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(4)
+    db.close()
+    p.close()
+  })
+
+  it('moves a cut point, a sound and a story reason with the action they name', () => {
+    const { dir, p } = seeded()
+    p.close()
+    const file = JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
+    file.lengthFrames = undefined
+    file.tracks.lin.push({ ...walk, startFrame: undefined, after: { id: 'linRead' } })
+    const read = file.tracks.lin.find((o: { clip?: string }) => o.clip === 'read')
+    read.id = 'linRead'
+    file.editVersions[0].shots.push({ shotId: 'cross', cameraId: 'cam-a', with: { id: 'linCross' } })
+    file.sounds.push({ id: 'steps', track: 'sfx', file: 'letter-rustle.wav', after: { id: 'linCross', delayFrames: 2 } })
+    file.waivers.push({ id: 'w', rule: 'speed', entityId: 'lin', opId: 'linCross', startFrame: 0, endFrame: 1, reason: 'she hurries' })
+    writeFileSync(join(dir, 'scenes/reading/scene.json'), JSON.stringify(file))
+    const again = openSceneProject(dir)
+    const b = again.bundle('reading')
+    const span = b.spans.linCross!
+    expect(span.startFrame).toBe(240)
+    expect(b.scene.lengthFrames).toBe(span.endFrame)
+    expect(b.cut.shots.at(-1)).toEqual({ shotId: 'cross', cameraId: 'cam-a', startFrame: 240 })
+    expect(b.sounds.find((s) => s.id === 'steps')!.startFrame).toBe(span.endFrame + 2)
+    expect(b.waivers.find((w) => w.id === 'w')).toMatchObject({ startFrame: span.startFrame, endFrame: span.endFrame })
+    again.close()
+  })
+
+  it('refuses a change that puts a cut point on the frame of another', () => {
+    const { dir, p } = seeded()
+    p.close()
+    const file = JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
+    file.tracks.lin.push({ ...walk, startFrame: 84 })
+    file.editVersions[0].shots.push({ shotId: 'cross', cameraId: 'cam-a', with: { id: 'linCross' } })
+    writeFileSync(join(dir, 'scenes/reading/scene.json'), JSON.stringify(file))
+    expect(() => openSceneProject(dir).bundle('reading')).toThrow(/shot cross must start after shot s3|shot s3 must start after shot cross/)
   })
 })

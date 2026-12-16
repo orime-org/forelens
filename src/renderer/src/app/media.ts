@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { toBundle, type SceneBundle } from '../../../shared/scene-file.js'
+import { cutOf, toBundle, type SceneBundle } from '../../../shared/scene-file.js'
 import { readingSample } from '../../../shared/samples/reading.js'
 import { bridge } from '../bridge.js'
 import { loadSoundBuffers, type SoundBuffers } from '../engine/sound.js'
@@ -24,7 +24,8 @@ export function sceneBundle(ws: Workspace, sceneId: string, cutId?: string): Sce
   if (!scene?.files) return null
   const bundle = toBundle(ws.project.format, scene.files.scene, scene.files.prefabs)
   const id = cutId ?? ws.ui.cutBySceneId[sceneId] ?? scene.files.scene.finalCutId
-  const cut = scene.files.scene.editVersions.find((v) => v.id === id) ?? bundle.cut
+  const version = scene.files.scene.editVersions.find((v) => v.id === id)
+  const cut = version ? cutOf(bundle, version) : bundle.cut
   return { ...bundle, cut }
 }
 

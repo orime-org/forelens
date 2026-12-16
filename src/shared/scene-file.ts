@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
-import { EditVersionSchema, validateEditVersion, type EditVersion } from './edit-version.js'
-import { applyOperations, OperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData } from './operations.js'
+import { resolveCut, WrittenEditVersionSchema, type EditVersion, type WrittenEditVersion } from './edit-version.js'
+import { applyOperations, IntentOperationSchema, StartStateSchema, validateStartState, type Entity, type SceneData, type SceneIntent } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
-import { SoundSchema, type Sound } from './sound.js'
+import { WrittenSoundSchema, type Sound, type WrittenSound } from './sound.js'
+import { frameOfStart, resolveScene, type Span } from './timing.js'
 import { WaiverSchema, type Waiver } from './physics.js'
 import type { World } from './world.js'
 
@@ -27,21 +28,22 @@ const LegacySetState = z.object({ op: z.literal('set_state'), entityId: z.string
 const StoredOperationSchema = z.preprocess((o) => {
   const old = LegacySetState.safeParse(o)
   return old.success ? { op: 'change_state', entityId: old.data.entityId, state: old.data.state, startFrame: old.data.frame, endFrame: old.data.frame } : o
-}, OperationSchema)
+}, IntentOperationSchema)
 
 // scenes/<id>/scene.json (design 6.1).
 export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
-    lengthFrames: z.number().int().positive(),
+    // Left out, the scene ends with its last action.
+    lengthFrames: z.number().int().positive().optional(),
     // A prefab id names its file in world/prefabs.
     entities: z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) })),
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(StoredOperationSchema)),
     cameras: z.array(CameraSchema),
-    editVersions: z.array(EditVersionSchema).min(1),
+    editVersions: z.array(WrittenEditVersionSchema).min(1),
     finalCutId: z.string().min(1),
-    sounds: z.array(SoundSchema),
+    sounds: z.array(WrittenSoundSchema),
     // Written by every ForeLens that stores rooms; a scene without one gets a room worked out from its positions.
     room: RoomSchema.optional(),
     // Story reasons for what the physics check would report.
@@ -62,7 +64,6 @@ export const SceneFileSchema = z
       cameraIds.add(camera.id)
     })
     s.editVersions.forEach((v, i) => {
-      for (const problem of validateEditVersion(v, s.lengthFrames)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: problem })
       for (const shot of v.shots) {
         if (!cameraIds.has(shot.cameraId)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: `shot ${shot.shotId} uses unknown camera ${shot.cameraId}` })
       }
@@ -70,11 +71,23 @@ export const SceneFileSchema = z
   })
 export type SceneFile = z.infer<typeof SceneFileSchema>
 
-// Everything the renderer needs to show one scene.
+// What the user or an agent wrote, before frames are worked out: what a scene file stores.
+export interface WrittenScene {
+  scene: SceneIntent
+  cut: WrittenEditVersion
+  sounds: WrittenSound[]
+  waivers: Waiver[]
+}
+
+// Everything the renderer needs to show one scene. `scene`, `cut`, `sounds` and `waivers` are on their frames,
+// worked out from `written` (design 6.10.2).
 export interface SceneBundle {
   fps: number
   width: number
   height: number
+  written: WrittenScene
+  // Frames of every action with an id.
+  spans: Record<string, Span>
   scene: SceneData
   cameras: Camera[]
   cut: EditVersion
@@ -103,17 +116,31 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
     const { kind: _kind, states: _states, clips: _clips, ...shape } = p
     shapes[id] = shape
   }
-  const empty: SceneData = { id: file.id, lengthFrames: file.lengthFrames, entities, startState: file.startState, tracks: {} }
-  validateStartState(empty)
+  const empty: SceneIntent = { id: file.id, lengthFrames: file.lengthFrames ?? 0, entities, startState: file.startState, tracks: {} }
+  validateStartState(empty as SceneData)
   for (const [id, ops] of Object.entries(file.tracks)) {
     const stray = ops.find((o) => o.entityId !== id)
     if (stray) throw new Error(`tracks.${id} holds an operation for ${stray.entityId}`)
   }
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
-  const room = file.room ?? roomBounds(scene)
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  return { fps: project.fps, width: project.width, height: project.height, scene, cameras: file.cameras, cut, shapes, names, sounds: file.sounds, room, world: project.world, waivers: file.waivers }
+  return resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room ? { room: file.room } : {}) })
+}
+
+// Works out the frames of a written scene: its actions, cut points, sound starts and the frames of story reasons
+// that name an action. A scene without a stored room gets one worked out from its positions.
+export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room'> & { room?: RoomBounds }): SceneBundle {
+  const { written } = input
+  const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps)
+  const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, `sound ${sound.id}`) }))
+  const waivers = written.waivers.map((w) => (w.opId && spans[w.opId] ? { ...w, ...spans[w.opId] } : w))
+  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room ?? roomBounds(scene) }
+}
+
+// One of the scene's edit versions on its frames.
+export function cutOf(bundle: Pick<SceneBundle, 'spans' | 'scene'>, version: WrittenEditVersion): EditVersion {
+  return resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
 }
 
 export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
@@ -122,20 +149,20 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
     const shape = sample.shapes[id]!
     prefabs[id] = { ...shape, kind: e.kind, states: e.states, clips: e.clips }
   }
-  const s = sample.scene
+  const s = sample.written.scene
   return {
     file: {
       id: s.id,
-      lengthFrames: s.lengthFrames,
+      ...(s.lengthFrames > 0 ? { lengthFrames: s.lengthFrames } : {}),
       entities: Object.fromEntries(Object.keys(s.entities).map((id) => [id, { prefab: id, name: sample.names[id]! }])),
       startState: s.startState,
       tracks: s.tracks,
       cameras: sample.cameras,
-      editVersions: [sample.cut],
-      finalCutId: sample.cut.id,
-      sounds: sample.sounds,
+      editVersions: [sample.written.cut],
+      finalCutId: sample.written.cut.id,
+      sounds: sample.written.sounds,
       room: sample.room,
-      waivers: sample.waivers,
+      waivers: sample.written.waivers,
     },
     prefabs,
   }

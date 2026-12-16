@@ -1,5 +1,5 @@
 import { evaluateFrame, findAttachmentCycle } from './evaluate.js'
-import type { IntentOperation, Operation, SceneData, SceneIntent, Vec3 } from './operations.js'
+import type { IntentOperation, Operation, SceneData, SceneIntent, StartRef, Vec3 } from './operations.js'
 import type { Shape, Shapes } from './prefab.js'
 
 // Working out the frames of a scene written as intent (design 6.10): actions that start after or with others,
@@ -143,6 +143,17 @@ function walkAlong(path: Vec3[], cruise: number, mover: Mover): Walk {
       return { position: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u], heading: Math.hypot(dx, dz) > 1e-9 ? (Math.atan2(dx, dz) * 180) / Math.PI : null }
     },
   }
+}
+
+// The frame something written with a start of its own begins on: its frame, or the start or end of an action.
+export function frameOfStart(written: { startFrame?: number | undefined }, after: StartRef | undefined, alongside: StartRef | undefined, spans: Record<string, Span>, what: string): number {
+  const starts = [written.startFrame !== undefined, after !== undefined, alongside !== undefined].filter(Boolean).length
+  if (starts !== 1) throw new Error(`${what} needs exactly one start: startFrame, after or with`)
+  if (written.startFrame !== undefined) return written.startFrame
+  const ref = (after ?? alongside)!
+  const span = spans[ref.id]
+  if (!span) throw new Error(`${what} starts on ${ref.id}, which is not in the scene`)
+  return (after ? span.endFrame : span.startFrame) + (ref.delayFrames ?? 0)
 }
 
 const startRefOf = (o: IntentOperation): { id: string; delayFrames?: number | undefined; kind: 'after' | 'with' } | undefined =>

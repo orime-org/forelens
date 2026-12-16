@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { timedStart } from './operations.js'
 
 export const SOUND_TRACKS = ['dialogue', 'sfx', 'music'] as const
 export type SoundTrack = (typeof SOUND_TRACKS)[number]
@@ -11,6 +12,9 @@ export const SoundSchema = z.object({
   startFrame: z.number().int().nonnegative(),
 })
 export type Sound = z.infer<typeof SoundSchema>
+// A clip as it is written: it may start with or after an action, so a line or a rustle follows what it goes with.
+export const WrittenSoundSchema = SoundSchema.extend({ startFrame: SoundSchema.shape.startFrame.optional(), ...timedStart })
+export type WrittenSound = z.infer<typeof WrittenSoundSchema>
 
 export interface ScheduledSound {
   id: string

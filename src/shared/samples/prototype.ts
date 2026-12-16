@@ -1,5 +1,5 @@
 import { applyOperation, type Operation, type SceneData } from '../operations.js'
-import type { SceneBundle } from '../scene-file.js'
+import { resolveBundle, type SceneBundle } from '../scene-file.js'
 import { FILM_ENTITIES, FILM_NAMES, FILM_SHAPES, readingSample } from './reading.js'
 
 // The reading scene as the engine prototype was measured on, kept as it was: what each of its pictures shows was
@@ -47,12 +47,21 @@ export function prototypeScene(): SceneBundle {
     { op: 'move', entityId: 'tao', keys: [{ frame: 0, position: [3, 0, 2], yawDeg: 180 }, { frame: 239, position: [3, 0, -0.8], yawDeg: 180 }] },
     { op: 'play_clip', entityId: 'tao', clip: 'walk', startFrame: 0, frames: 240, loop: true },
   ]
-  return {
-    ...reading,
-    scene: operations.reduce(applyOperation, base),
+  const { fps, width, height, world, room } = reading
+  return resolveBundle({
+    fps,
+    width,
+    height,
+    world,
+    room,
     names: FILM_NAMES,
     shapes: FILM_SHAPES,
     cameras: reading.cameras.map((c) => (c.id === 'cam-c' ? { ...c, position: [0.45, 1.5, 1.6], target: [0.78, 0.95, 0.45] } : c)),
-    cut: { ...reading.cut, shots: reading.cut.shots.map((s) => (s.shotId === 's2' ? { ...s, startFrame: 60 } : s)) },
-  }
+    written: {
+      scene: operations.reduce(applyOperation, base),
+      cut: { ...reading.cut, shots: reading.cut.shots.map((s) => (s.shotId === 's2' ? { ...s, startFrame: 60 } : s)) },
+      sounds: reading.sounds,
+      waivers: [],
+    },
+  })
 }
