@@ -31,11 +31,12 @@ export interface CheckedScene {
 
 export interface SceneProject {
   bundle(sceneId: string): SceneBundle
-  createTask(task: TaskInput, status?: 'running' | 'done'): void
+  createTask(task: TaskInput): void
   applyOperation(sceneId: string, taskId: string, op: Operation): CheckedScene
   // A story reason keeps what the physics check would report.
-  addWaiver(sceneId: string, taskId: string, waiver: Waiver): CheckedScene
-  removeWaiver(sceneId: string, taskId: string, waiverId: string): CheckedScene
+  // `task` is the task it is done for, or a new one that is done with this change and is recorded only if it is.
+  addWaiver(sceneId: string, task: string | TaskInput, waiver: Waiver): CheckedScene
+  removeWaiver(sceneId: string, task: string | TaskInput, waiverId: string): CheckedScene
   check(sceneId: string): Omit<CheckedScene, 'bundle'>
   saveWorld(world: World): void
   // Bytes of a file in the project's audio/ folder.
@@ -110,14 +111,21 @@ export function openSceneProject(root: string): SceneProject {
     }
     return { bundle, problems: problems.map(explain), staleWaivers }
   }
+  const insertTask = (task: TaskInput, status: 'running' | 'done'): void => {
+    const now = new Date().toISOString()
+    store.db
+      .prepare('insert into tasks (id, source, assigned_by, agent_id, content, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(task.id, task.source, task.assignedBy, task.agentId, task.content, status, now, now)
+  }
   // Writes a changed scene file and its change record together: the record is rolled back if the file cannot be
   // written. `bundle` is the changed scene as the reader's rules accept it, so a file they would refuse is never written.
-  const write = (sceneId: string, taskId: string, updated: SceneFile, bundle: SceneBundle, change: { path: string; before: unknown; after: unknown }): CheckedScene => {
+  const write = (sceneId: string, task: string | TaskInput, updated: SceneFile, bundle: SceneBundle, change: { path: string; before: unknown; after: unknown }): CheckedScene => {
     store.db.exec('begin')
     try {
+      if (typeof task !== 'string') insertTask(task, 'done')
       store.db
         .prepare('insert into task_changes (task_id, target, field_path, before_value, after_value) values (?, ?, ?, ?, ?)')
-        .run(taskId, `scenes/${sceneId}/scene.json`, change.path, JSON.stringify(change.before), JSON.stringify(change.after))
+        .run(typeof task === 'string' ? task : task.id, `scenes/${sceneId}/scene.json`, change.path, JSON.stringify(change.before), JSON.stringify(change.after))
       writeJsonAtomic(sceneFile(root, sceneId), updated)
       store.db.exec('commit')
     } catch (error) {
@@ -126,20 +134,15 @@ export function openSceneProject(root: string): SceneProject {
     }
     return checked(bundle)
   }
-  const writeWaivers = (sceneId: string, taskId: string, change: (file: SceneFile) => Waiver[]): CheckedScene => {
+  const writeWaivers = (sceneId: string, task: string | TaskInput, change: (file: SceneFile) => Waiver[]): CheckedScene => {
     const file = readScene(sceneId)
     const updated = SceneFileSchema.parse({ ...file, waivers: change(file) })
-    return write(sceneId, taskId, updated, bundleOf(updated), { path: 'waivers', before: file.waivers, after: updated.waivers })
+    return write(sceneId, task, updated, bundleOf(updated), { path: 'waivers', before: file.waivers, after: updated.waivers })
   }
   return {
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
-    createTask(task, status = 'running') {
-      const now = new Date().toISOString()
-      store.db
-        .prepare('insert into tasks (id, source, assigned_by, agent_id, content, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(task.id, task.source, task.assignedBy, task.agentId, task.content, status, now, now)
-    },
+    createTask: (task) => insertTask(task, 'running'),
     applyOperation(sceneId, taskId, op) {
       const file = readScene(sceneId)
       const entityId = op.entityId
@@ -147,14 +150,14 @@ export function openSceneProject(root: string): SceneProject {
       const track = bundle.scene.tracks[entityId]!
       return write(sceneId, taskId, { ...file, tracks: { ...file.tracks, [entityId]: track } }, bundle, { path: `tracks.${entityId}`, before: file.tracks[entityId] ?? [], after: track })
     },
-    addWaiver: (sceneId, taskId, waiver) =>
-      writeWaivers(sceneId, taskId, (file) => {
+    addWaiver: (sceneId, task, waiver) =>
+      writeWaivers(sceneId, task, (file) => {
         if (!(waiver.entityId in file.entities)) throw new Error(`${waiver.entityId} is not in this scene`)
         if (file.waivers.some((w) => w.id === waiver.id)) throw new Error(`the story reason id ${waiver.id} is already used`)
         return [...file.waivers, waiver]
       }),
-    removeWaiver: (sceneId, taskId, waiverId) =>
-      writeWaivers(sceneId, taskId, (file) => {
+    removeWaiver: (sceneId, task, waiverId) =>
+      writeWaivers(sceneId, task, (file) => {
         if (!file.waivers.some((w) => w.id === waiverId)) throw new Error(`there is no story reason ${waiverId}`)
         return file.waivers.filter((w) => w.id !== waiverId)
       }),

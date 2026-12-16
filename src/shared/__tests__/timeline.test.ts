@@ -65,6 +65,14 @@ describe('timelineRows', () => {
     expect(timelineRows(readingScene(), cut, new Set(['chair'])).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [] })
   })
 
+  it('shows where a prop with states moves, after its states', () => {
+    const s = build(readingScene(), [{ op: 'move', entityId: 'letter', keys: [{ frame: 100, position: [1, 0.75, 0.2], yawDeg: 0 }, { frame: 130, position: [1.2, 0.75, 0.2], yawDeg: 0 }] }])
+    expect(timelineRows(s, cut).find((r) => r.entityId === 'letter')!.blocks).toEqual([
+      { label: 'folded', startFrame: 0, endFrame: 240 },
+      { label: '', move: true, startFrame: 100, endFrame: 130 },
+    ])
+  })
+
   it('leaves out a stateless prop that stays put', () => {
     expect(timelineRows(readingScene(), cut).some((r) => r.entityId === 'chair')).toBe(false)
   })

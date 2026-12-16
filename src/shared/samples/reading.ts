@@ -140,9 +140,9 @@ export function readingSample(): Sample {
       { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', startFrame: 130 },
     ],
     audioFiles: Object.fromEntries(Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)])),
-    // The back wall stands where the door is; the doorway is the door's width and height.
     world: REAL_WORLD,
     waivers: [],
+    // The back wall stands where the door is; the doorway is the door's width and height.
     room: { min: [-3.5, 0, -1.2], max: [5, 2.8, 4], openings: [{ wall: 'minZ', from: -1.95, to: -1.05, height: 2.1 }] },
     names: castOf(FILM_NAMES, ['tao']),
     shapes: castOf(FILM_SHAPES, ['tao']),

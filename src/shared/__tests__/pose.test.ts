@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../evaluate.js'
-import { applyOperation } from '../operations.js'
+import { applyOperation, type Operation } from '../operations.js'
 import { poses, sizeAt } from '../pose.js'
 import type { Shapes } from '../prefab.js'
 import { readingScene } from './fixtures.js'
@@ -43,6 +43,16 @@ describe('how big things are', () => {
     expect(size(19)).toEqual([0.1, 0.01, 0.15])
     expect(size(30)).toEqual([0.15, 0.006, 0.15])
     expect(size(40)).toEqual([0.2, 0.002, 0.15])
+  })
+
+  it('keeps a seated person seated while their state changes', () => {
+    const scene = readingScene()
+    scene.entities.lin!.states = ['calm', 'crying']
+    const changing = [
+      { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 0, frames: 24 },
+      { op: 'change_state', entityId: 'lin', state: 'crying', startFrame: 30, endFrame: 50, actor: 'lin', hands: ['hand_l'] },
+    ].reduce((data, o) => applyOperation(data, o as Operation), scene)
+    for (const frame of [29, 30, 40, 50]) expect(sizeAt(shapes.lin!, evaluateFrame(changing, frame).lin!)[1], `frame ${frame}`).toBe(1.2)
   })
 
   it('gives a person the height of the clip last started', () => {

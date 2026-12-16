@@ -285,7 +285,7 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
         const deep = tooDeep(s.depthBetween(s.solid(a, f), s.solid(b, f)))
         return deep === null || together(f) ? null : deep
       })
-      const passed = s.everyFrame.map((f) => passes(a, f, [s.solid(b, f)], b) && !together(f))
+      const passed = s.everyFrame.map((f) => (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)) && !together(f))
       // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
       const weight = (id: string): number => (s.isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
       const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]

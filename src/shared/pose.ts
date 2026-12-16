@@ -41,7 +41,7 @@ const stateSize = (shape: Shape, state: string | null): Vec3 => (state !== null 
 // the clip last started makes them (a seated clip keeps them low until another starts).
 export function sizeAt(shape: Shape, f: EntityFrame): Vec3 {
   const [w, h, d] = stateSize(shape, f.state)
-  if (f.changing) {
+  if (f.changing && shape.stateSizes) {
     const to = stateSize(shape, f.changing.to)
     const u = f.changing.progress
     return [MathUtils.lerp(w, to[0], u), MathUtils.lerp(h, to[1], u), MathUtils.lerp(d, to[2], u)]

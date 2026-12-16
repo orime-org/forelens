@@ -106,8 +106,9 @@ function storeFor(root: string, initial: Project, db: DatabaseSync): ProjectStor
     },
     db,
     saveProject(next) {
-      project = ProjectSchema.parse(next)
-      writeJsonAtomic(join(root, 'project.json'), project)
+      const valid = ProjectSchema.parse(next)
+      writeJsonAtomic(join(root, 'project.json'), valid)
+      project = valid
     },
     close() {
       db.close()

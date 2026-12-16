@@ -95,15 +95,32 @@ describe('rules of a change of state', () => {
     ['an end past the scene', { ...open, endFrame: 241 }, /past the scene end/],
     ['an actor that is a prop', { ...open, actor: 'chair' }, /chair is a prop/],
     ['an unknown actor', { ...open, actor: 'ghost' }, /ghost is not in this scene/],
-    ['a change overlapping another', { ...open, startFrame: 80, endFrame: 100 }, /letter is already changing in frames 60-90/],
   ])('refuses %s', (_name, op, message) => {
-    const scene = op.op === 'change_state' && op.startFrame === 80 ? applyOperation(readingScene(), open) : readingScene()
-    expect(() => applyOperation(scene, op)).toThrow(message)
+    expect(() => applyOperation(readingScene(), op)).toThrow(message)
+  })
+
+  it.each<[string, number, number]>([
+    ['starts earlier and ends inside it', 40, 70],
+    ['starts inside it and ends later', 80, 100],
+    ['covers it', 50, 100],
+    ['lies inside it', 70, 80],
+  ])('replaces the change it meets when the new one %s', (_name, startFrame, endFrame) => {
+    const s = applyOperation(applyOperation(readingScene(), open), { ...open, startFrame, endFrame })
+    expect(s.tracks.letter).toEqual([{ ...open, startFrame, endFrame }])
+  })
+
+  it('puts right a change made at once, whichever end of it the new one takes', () => {
+    const atOnce: Operation = { op: 'change_state', entityId: 'letter', state: 'open', startFrame: 120, endFrame: 120 }
+    for (const [startFrame, endFrame] of [[90, 120], [95, 125], [120, 150]] as const) {
+      const right: Operation = { ...open, startFrame, endFrame }
+      expect(applyOperation(applyOperation(readingScene(), atOnce), right).tracks.letter, `${startFrame}-${endFrame}`).toEqual([right])
+    }
   })
 
   it('lets one change start on the frame another ends', () => {
     const s = applyOperation(applyOperation(readingScene(), open), { ...open, state: 'folded', startFrame: 90, endFrame: 100 })
     expect(s.tracks.letter).toHaveLength(2)
+    expect(applyOperation(s, { ...open, startFrame: 30, endFrame: 60 }).tracks.letter).toHaveLength(3)
   })
 
   it('no longer takes set_state', () => {

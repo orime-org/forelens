@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -262,5 +262,41 @@ describe('what an agent gets back from a change', () => {
     const again = openSceneProject(dir)
     expect(again.bundle('reading').world.maxSpeed).toBe(0.8)
     again.close()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('when a file of the project cannot be written', () => {
+  const opened = () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    return { dir, p: openSceneProject(dir) }
+  }
+  const locked = (folder: string, run: () => void): void => {
+    chmodSync(folder, 0o555)
+    try {
+      expect(run).toThrow(/EACCES/)
+    } finally {
+      chmodSync(folder, 0o755)
+    }
+  }
+
+  it('keeps the world the file has', () => {
+    const { dir, p } = opened()
+    locked(dir, () => p.saveWorld({ ...REAL_WORLD, gravity: 0 }))
+    expect(p.bundle('reading').world).toEqual(REAL_WORLD)
+    p.close()
+  })
+
+  it('records neither the change nor the task made for it, and takes the next change', () => {
+    const { dir, p } = opened()
+    const waiver: Waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 1, reason: 'the wind' }
+    const task = { id: 't1', source: 'user', assignedBy: 'user', agentId: 'user', content: 'the wind' }
+    locked(join(dir, 'scenes/reading'), () => p.addWaiver('reading', task, waiver))
+    p.addWaiver('reading', task, waiver)
+    p.close()
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect(db.prepare('select id, status from tasks').all().map((r) => ({ ...r }))).toEqual([{ id: 't1', status: 'done' }])
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(1)
+    db.close()
   })
 })

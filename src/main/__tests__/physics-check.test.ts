@@ -345,7 +345,7 @@ describe('taking, putting down and getting on', () => {
   })
 
   it('lets a cup be taken from under a table, though the straight way to the hand goes through it', () => {
-    const table: Placed = { shape: { size: [1, 0.04, 1], attachPoints: {}, fixed: true }, at: [0, 0.7, 0.8] }
+    const table: Placed = { shape: { size: [1, 0.04, 1], attachPoints: {}, fixed: true }, at: [0, 0.7, 0.7] }
     expect(details(check({ ann: person([0, 0, 0]), table, cup: { shape: CUP, at: [-0.25, 0, 0.5] } }, [take(36)]))).toEqual([])
   })
 
@@ -420,7 +420,13 @@ describe('passing right through things between two frames', () => {
 
   it('reports a ball going through a screen standing in the room, and not one passing beside or over it', () => {
     const screen: Placed = { shape: { size: [1, 1.5, 0.04], attachPoints: {} }, at: [0, 0, 0] }
-    for (let k = 0; k < 8; k++) expect(thrown(0.07, [0, 1, -4 + k * 0.04], [0, 1, 4 + k * 0.04], { screen }).join(), `offset ${k}`).toMatch(/^ball (overlaps|through)Thing$/)
+    for (let k = 0; k < 8; k++) {
+      const [from, to]: [Vec3, Vec3] = [[0, 1, -4 + k * 0.04], [0, 1, 4 + k * 0.04]]
+      expect(thrown(0.07, from, to, { screen }).join(), `offset ${k}`).toMatch(/^ball (overlaps|through)Thing$/)
+      // Whichever of the two is listed first.
+      const ball: Placed = { shape: { size: [0.07, 0.07, 0.07], attachPoints: {} }, at: from }
+      expect(check({ screen, ball }, [move('ball', [0, from], [24, to])], { world: { gravity: 0 } }).problems, `offset ${k}`).toEqual([expect.objectContaining({ rule: 'overlap' })])
+    }
     expect(thrown(0.07, [0.6, 1, -4], [0.6, 1, 4], { screen })).toEqual([])
     expect(thrown(0.07, [0, 1.6, -4], [0, 1.6, 4], { screen })).toEqual([])
   })

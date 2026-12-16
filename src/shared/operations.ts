@@ -164,12 +164,11 @@ function place(scene: SceneData, input: Operation): SceneData {
   const o = OperationSchema.parse(input)
   validate(scene, o)
   const existing = scene.tracks[o.entityId] ?? []
-  // A change starting on the same frame as another replaces it.
-  const track = o.op === 'change_state' ? existing.filter((x) => !(x.op === 'change_state' && x.startFrame === o.startFrame)) : [...existing]
-  if (o.op === 'change_state') {
-    const during = track.find((x) => x.op === 'change_state' && x.startFrame < o.endFrame && o.startFrame < x.endFrame)
-    if (during?.op === 'change_state') throw new Error(`${o.entityId} is already changing in frames ${during.startFrame}-${during.endFrame}`)
-  }
+  // A change takes the place of every one it meets, so what is wrong with one is put right by writing it again. One
+  // made at once is met by a change that starts or ends on its frame.
+  const meets = (x: Operation): boolean =>
+    o.op === 'change_state' && x.op === 'change_state' && (x.startFrame === o.startFrame || (x.startFrame < o.endFrame && o.startFrame < x.endFrame) || (x.startFrame === x.endFrame && x.startFrame === o.endFrame))
+  const track = existing.filter((x) => !meets(x))
   track.push(o)
   track.sort((a, b) => startOf(a) - startOf(b))
   return { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }

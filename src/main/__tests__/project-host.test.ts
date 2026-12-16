@@ -39,7 +39,10 @@ describe('what the user changes in the window', () => {
     const root = film()
     const host = new ProjectHost(userData())
     host.open(root)
-    expect(() => host.addWaiver('/elsewhere', SCENE_ID, waiver)).toThrow(/elsewhere is not the open project/)
+    const refused = /elsewhere is not the open project/
+    expect(() => host.addWaiver('/elsewhere', SCENE_ID, waiver)).toThrow(refused)
+    expect(() => host.removeWaiver('/elsewhere', SCENE_ID, 'w1')).toThrow(refused)
+    expect(() => host.saveWorld('/elsewhere', REAL_WORLD)).toThrow(refused)
     expect(() => host.saveWorld(root, { ...REAL_WORLD, tolerance: 0 })).toThrow()
     host.close()
   })
