@@ -22,6 +22,7 @@ ForeLens is an open-source (Apache-2.0), local-first desktop app for film previs
 | End to end | Playwright `_electron` | `e2e/` | the real app started as a user starts it |
 
 - **A claim about what the user sees is settled by the end-to-end tier in the real app;** unit tests only settle what the code computes.
+- **End-to-end cases share one app window for the whole run, so the screen does not flash a window for every case.** `launch()` in `e2e/launch.ts` starts each case from a restart of that app (settings, remembered project, system dialogs, window size, the app's page); a case that needs its own user data folder or language, or changes the main process or the page's clock in ways a restart does not undo, passes `fresh: true`. Hand checks keep one window open too.
 - **End-to-end tests run muted, so a run never plays through the real output.** Specs that need the measurement page or the audio tap run on the test build (`pnpm build:test`, which `pnpm e2e` runs first); CI's export-speed job runs S4 on the user build (`pnpm build`). The one run that plays through the real output, to record the latency the system reports, is `FORELENS_AUDIBLE=1`, started by hand and never from a script or CI.
 - **Performance and timing claims (frame rate, export speed, audio drift) are measured and the numbers recorded with the machine they ran on.**
 
