@@ -62,6 +62,33 @@ export const OperationSchema = z.discriminatedUnion('op', [
 
 export type Operation = z.infer<typeof OperationSchema>
 
+// An action as it is written: it may start after or with another one, named by its `id`, and leave out how long it
+// lasts; `go` follows a path, or turns to a facing, at a pace. Working out the frames (timing.ts) turns these into
+// operations.
+const startRef = z.object({ id, delayFrames: frame.optional() })
+const timed = { id: id.optional(), after: startRef.optional().describe('Starts when this action ends.'), with: startRef.optional().describe('Starts when this action starts.') }
+const [playClip, move, attach, reach, changeState] = OperationSchema.options
+export const GoSchema = z.object({
+  op: z.literal('go'),
+  ...timed,
+  entityId: id,
+  startFrame: frame.optional(),
+  path: z.array(vec3).min(2).optional().describe('Points the path goes through, the first where it starts; written by an agent and adjusted by the user.'),
+  yawDeg: z.number().optional().describe('A facing to turn to, for a door or a person turning on the spot.'),
+  pace: z.string().optional().describe('A pace of this kind of mover, such as slow, normal, brisk, jog, run or sprint for a person.'),
+  speed: z.number().positive().optional().describe('Metres per second along a path, or degrees per second when turning.'),
+  frames: frame.positive().optional().describe('A duration written as it is, in place of one worked out from the speed.'),
+})
+export const IntentOperationSchema = z.discriminatedUnion('op', [
+  playClip.extend({ ...timed, startFrame: frame.optional(), frames: frame.positive().optional() }),
+  move.extend({ id: id.optional() }),
+  attach.extend({ ...timed, startFrame: frame.optional() }),
+  reach.extend({ ...timed, startFrame: frame.optional(), frames: frame.positive().optional() }),
+  changeState.extend({ ...timed, startFrame: frame.optional(), endFrame: frame.optional() }),
+  GoSchema,
+])
+export type IntentOperation = z.infer<typeof IntentOperationSchema>
+
 export interface Entity {
   kind: 'character' | 'prop'
   clips: string[]
@@ -79,34 +106,39 @@ export const StartStateSchema = z.object({
 })
 export type StartState = z.infer<typeof StartStateSchema>
 
-export interface SceneData {
+// A scene with its actions; `lengthFrames` 0 is a scene whose length follows its last action.
+export interface SceneData<O = Operation> {
   id: string
   lengthFrames: number
   entities: Record<string, Entity>
   startState: StartState
-  tracks: Record<string, Operation[]>
+  tracks: Record<string, O[]>
 }
+export type SceneIntent = SceneData<IntentOperation>
 
-function startOf(o: Operation): number {
+function startOf(o: IntentOperation): number {
   if (o.op === 'move') return o.keys[0]?.frame ?? 0
-  return o.startFrame
+  return o.startFrame ?? Number.POSITIVE_INFINITY
 }
 
-function endOf(o: Operation): number {
+// The last frame of an action written at frames; undefined while it waits on another or on a worked-out duration.
+function endOf(o: IntentOperation): number | undefined {
   switch (o.op) {
     case 'play_clip':
     case 'reach':
-      return o.startFrame + o.frames
+      return o.startFrame !== undefined && o.frames !== undefined ? o.startFrame + o.frames : undefined
     case 'move':
       return o.keys.at(-1)?.frame ?? 0
     case 'attach':
       return o.endFrame ?? o.startFrame
     case 'change_state':
-      return o.endFrame
+      return o.startFrame !== undefined ? o.endFrame : undefined
+    case 'go':
+      return o.startFrame !== undefined && o.frames !== undefined ? o.startFrame + o.frames : undefined
   }
 }
 
-function entityOf(scene: SceneData, entityId: string): Entity {
+function entityOf(scene: Pick<SceneData, 'entities'>, entityId: string): Entity {
   const e = scene.entities[entityId]
   if (!e) throw new Error(`${entityId} is not in this scene`)
   return e
@@ -127,7 +159,7 @@ export function validateStartState(scene: SceneData): void {
   if (cycle) throw new Error(`startState has an attachment cycle: ${cycle.join(' -> ')}`)
 }
 
-function validate(scene: SceneData, o: Operation): void {
+function validate(scene: SceneIntent, o: IntentOperation): void {
   const e = entityOf(scene, o.entityId)
   if ((o.op === 'play_clip' || o.op === 'reach') && e.kind !== 'character') {
     throw new Error(`${o.op} works on a character; ${o.entityId} is a ${e.kind}`)
@@ -142,7 +174,7 @@ function validate(scene: SceneData, o: Operation): void {
   if (o.op === 'attach') {
     if (o.to.entityId === o.entityId) throw new Error(`cannot attach ${o.entityId} to itself`)
     if (!entityOf(scene, o.to.entityId).attachPoints.includes(o.to.point)) throw new Error(`${o.to.entityId} has no attach point ${o.to.point}`)
-    if (o.endFrame !== undefined && o.endFrame <= o.startFrame) throw new Error('endFrame must be after startFrame')
+    if (o.endFrame !== undefined && o.startFrame !== undefined && o.endFrame <= o.startFrame) throw new Error('endFrame must be after startFrame')
   }
   if (o.op === 'reach' && 'entityId' in o.target) {
     const t = entityOf(scene, o.target.entityId)
@@ -150,43 +182,91 @@ function validate(scene: SceneData, o: Operation): void {
   }
   if (o.op === 'change_state') {
     if (!e.states.includes(o.state)) throw new Error(`${o.entityId} has no state ${o.state}; its states are ${e.states.join(', ')}`)
-    if (o.endFrame < o.startFrame) throw new Error('endFrame must not be before startFrame')
+    if (o.endFrame !== undefined && o.startFrame !== undefined && o.endFrame < o.startFrame) throw new Error('endFrame must not be before startFrame')
+    if (o.endFrame !== undefined && o.startFrame === undefined) throw new Error('a change of state that starts after or with another action leaves out endFrame; its length is worked out')
     if (o.actor !== undefined) {
       const actor = entityOf(scene, o.actor)
       if (actor.kind !== 'character') throw new Error(`a change of state is made by a character; ${o.actor} is a ${actor.kind}`)
     }
   }
+  if (o.op === 'go' && !o.path && o.yawDeg === undefined) throw new Error('go needs a path to follow or a facing to turn to')
+  if (o.op !== 'move') {
+    const starts = [o.startFrame !== undefined, o.after !== undefined, o.with !== undefined].filter(Boolean).length
+    if (starts !== 1) throw new Error(`${o.id ?? o.op} needs exactly one start: startFrame, after or with`)
+  }
   const end = endOf(o)
-  if (end > scene.lengthFrames) throw new Error(`the operation ends at frame ${end}, past the scene end (${scene.lengthFrames})`)
+  if (scene.lengthFrames > 0 && end !== undefined && end > scene.lengthFrames) throw new Error(`the operation ends at frame ${end}, past the scene end (${scene.lengthFrames})`)
 }
 
-function place(scene: SceneData, input: Operation): SceneData {
-  const o = OperationSchema.parse(input)
+function place(written: SceneIntent, input: IntentOperation): SceneIntent {
+  const o = IntentOperationSchema.parse(input)
+  // An action written again under its id takes the place of the one written before.
+  const scene = o.id === undefined ? written : withoutOperation(written, o.id)
   validate(scene, o)
   const existing = scene.tracks[o.entityId] ?? []
   // A change takes the place of every one it meets, so what is wrong with one is put right by writing it again. One
   // made at once is met by a change that starts or ends on its frame.
-  const meets = (x: Operation): boolean =>
-    o.op === 'change_state' && x.op === 'change_state' && (x.startFrame === o.startFrame || (x.startFrame < o.endFrame && o.startFrame < x.endFrame) || (x.startFrame === x.endFrame && x.startFrame === o.endFrame))
+  const meets = (x: IntentOperation): boolean =>
+    o.op === 'change_state' && x.op === 'change_state' && x.startFrame !== undefined && o.startFrame !== undefined && x.endFrame !== undefined && o.endFrame !== undefined && (x.startFrame === o.startFrame || (x.startFrame < o.endFrame && o.startFrame < x.endFrame) || (x.startFrame === x.endFrame && x.startFrame === o.endFrame))
   const track = existing.filter((x) => !meets(x))
   track.push(o)
   track.sort((a, b) => startOf(a) - startOf(b))
   return { ...scene, tracks: { ...scene.tracks, [o.entityId]: track } }
 }
 
-function refuseCycle(scene: SceneData): SceneData {
-  const cycle = findAttachmentCycle(scene)
+// Attachments whose frames wait on other actions are judged once the frames are worked out (timing.ts).
+function refuseCycle<S extends SceneIntent>(scene: S): S {
+  const known = Object.fromEntries(Object.entries(scene.tracks).map(([entity, track]) => [entity, track.filter((o): o is Operation => o.op !== 'go' && (o.op === 'move' || o.startFrame !== undefined))]))
+  const cycle = findAttachmentCycle({ ...scene, tracks: known } as SceneData)
   if (cycle) throw new Error(`attachment cycle: ${cycle.join(' -> ')}`)
   return scene
 }
 
-export function applyOperation(scene: SceneData, input: Operation): SceneData {
-  const next = place(scene, input)
+const allOf = (scene: SceneIntent): IntentOperation[] => Object.values(scene.tracks).flat()
+const startsOn = (o: IntentOperation): string | undefined => (o.op === 'move' ? undefined : (o.after ?? o.with)?.id)
+
+function withoutOperation(scene: SceneIntent, opId: string): SceneIntent {
+  return { ...scene, tracks: Object.fromEntries(Object.entries(scene.tracks).map(([entity, track]) => [entity, track.filter((o) => o.id !== opId)])) }
+}
+
+// Every action started after or with another names one that is in the scene, and no chain of them comes back to
+// where it began.
+function refuseBrokenStarts<S extends SceneIntent>(scene: S): S {
+  const byId = new Map(allOf(scene).flatMap((o) => (o.id === undefined ? [] : [[o.id, o] as const])))
+  for (const o of allOf(scene)) {
+    const on = startsOn(o)
+    if (on !== undefined && !byId.has(on)) throw new Error(`${o.id ?? o.op} starts on ${on}, which is not in the scene`)
+  }
+  for (const first of byId.keys()) {
+    const chain = [first]
+    for (let at = startsOn(byId.get(first)!); at !== undefined; at = startsOn(byId.get(at)!)) {
+      chain.push(at)
+      if (at === first) throw new Error(`actions start on each other in a loop: ${chain.join(' -> ')}`)
+      if (chain.length > byId.size + 1) break
+    }
+  }
+  return scene
+}
+
+// Frame-based actions give a frame-based scene; this signature is last, so `ops.reduce(applyOperation, scene)` keeps it.
+export function applyOperation(scene: SceneIntent, input: IntentOperation): SceneIntent
+export function applyOperation(scene: SceneData, input: Operation): SceneData
+export function applyOperation(scene: SceneIntent, input: IntentOperation): SceneIntent {
+  const next = refuseBrokenStarts(place(scene, input))
   return input.op === 'attach' ? refuseCycle(next) : next
+}
+
+// Takes out the action with this id; one that others start after or with stays, so that none of them loses its start.
+export function removeOperation(scene: SceneIntent, opId: string): SceneIntent {
+  const followers = allOf(scene).filter((o) => startsOn(o) === opId)
+  if (followers.length > 0) throw new Error(`${opId} cannot be removed: ${followers.map((o) => o.id ?? o.op).join(', ')} start on it`)
+  return withoutOperation(scene, opId)
 }
 
 // Builds a whole scene from stored operations: each one meets the action rules, and cycles are judged on the
 // finished scene, the same scene applyOperation judged when each attach was written.
-export function applyOperations(scene: SceneData, ops: Operation[]): SceneData {
-  return refuseCycle(ops.reduce(place, scene))
+export function applyOperations(scene: SceneIntent, ops: IntentOperation[]): SceneIntent
+export function applyOperations(scene: SceneData, ops: Operation[]): SceneData
+export function applyOperations(scene: SceneIntent, ops: IntentOperation[]): SceneIntent {
+  return refuseCycle(refuseBrokenStarts(ops.reduce(place, scene)))
 }

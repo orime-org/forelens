@@ -77,7 +77,7 @@ export function findAttachmentCycle(scene: SceneData): string[] | null {
     }
   }
   for (const frame of frames) {
-    if (frame >= scene.lengthFrames) continue
+    if (scene.lengthFrames > 0 && frame >= scene.lengthFrames) continue
     const holderOf = (id: string): string | undefined =>
       attachmentAt((scene.tracks[id] ?? []).filter((o): o is Of<'attach'> => o.op === 'attach'), frame, scene.startState.attachments[id] ?? null)?.entityId
     for (const id of Object.keys(scene.entities)) {
