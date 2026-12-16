@@ -116,6 +116,15 @@ export class ProjectHost {
     this.current?.project.close()
   }
 
+  // As at start: nothing open from before, then the project the settings remember.
+  restart(): void {
+    this.dispose()
+    this.current = null
+    this.problem = null
+    this.opened.clear()
+    this.start()
+  }
+
   // Opening succeeds only when the scene reads back. Seeds a new film only when asked: a remembered folder that lost
   // its project is reported.
   private read(rawRoot: string, seed: boolean): Opened | { problem: ProjectProblem } {

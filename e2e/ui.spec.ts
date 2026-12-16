@@ -857,7 +857,7 @@ test('settings Cancel drops a typed gateway key', async () => {
 })
 
 test("the sample's later note comes once, not again on every return to the sample", async () => {
-  const { app, win } = await launch({ ready: false })
+  const { app, win } = await launch({ ready: false, fresh: true })
   await win.clock.install()
   await win.getByTestId('setup-sample').click()
   await win.clock.runFor(21_000)
@@ -925,7 +925,7 @@ test('a system notification still opens its note after an earlier attempt to ope
 })
 
 test("a sample made again in another language sends its later note to the system again", async () => {
-  const { app, win } = await launch({ ready: false })
+  const { app, win } = await launch({ ready: false, fresh: true })
   // What the window asks the system to show, recorded in place of the system notification.
   await app.evaluate(({ ipcMain }) => {
     const sent: string[] = []

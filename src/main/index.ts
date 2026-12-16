@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
@@ -125,5 +125,23 @@ void app.whenReady().then(() => {
     return true
   })
   createWindow()
+
+  // End-to-end runs keep one window open and start each case from here: the settings a first start reads, the project
+  // they remember, the system dialogs as they were, the window at its first size. The case then loads the window again.
+  if (process.env.FORELENS_E2E === '1') {
+    const dialogs = Object.fromEntries(Object.getOwnPropertyNames(dialog).map((name) => [name, (dialog as unknown as Record<string, unknown>)[name]]))
+    ;(globalThis as { forelensRestart?: (settings: string | null) => void }).forelensRestart = (settings) => {
+      const file = join(dir, 'settings.json')
+      if (settings === null) rmSync(file, { recursive: true, force: true })
+      else writeFileSync(file, settings)
+      Object.assign(dialog, dialogs)
+      shown.forEach((note) => note.close())
+      shown.clear()
+      nativeTheme.themeSource = loadSettings(dir).theme
+      setAppMenu(loadSettings(dir).language)
+      host.restart()
+      BrowserWindow.getAllWindows().forEach((win) => win.setSize(1440, 900))
+    }
+  }
 })
 app.on('window-all-closed', () => app.quit())

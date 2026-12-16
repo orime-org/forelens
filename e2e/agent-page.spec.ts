@@ -100,7 +100,7 @@ test("a note on an agent's page names the choice under the pointer, and the whee
   await expect(win.getByTestId('annotation-box')).toContainText('red dress')
   await win.getByTestId('annotation-text').fill('this one')
   await win.getByTestId('annotation-send').click()
-  const pin = win.locator('.page-body .pin').last()
+  const pin = win.locator('.page-body .pin[title="this one"]')
   await expect(pin).toBeVisible()
   // The pin sits on the place that was clicked, and goes down with it when the page scrolls back up.
   const before = (await pin.boundingBox())!.y
@@ -229,7 +229,7 @@ const shownText = (app: ElectronApplication): Promise<string> =>
   })
 
 test('a page made again after it froze shows the new version, also after closing it', async () => {
-  const { app, win } = await launch()
+  const { app, win } = await launch({ fresh: true })
   await win.getByTestId('notice-look').click()
   await expect.poll(() => shownText(app)).toContain('pick one')
   // Run by the window itself: ending the old page's process makes Playwright give the window up for crashed.
@@ -269,7 +269,7 @@ test('a pin stays on what it marks however the page scrolls or is drawn again', 
     await win.getByTestId('page-veil').click({ position: { x: target.x + 20, y: target.y + 20 } })
     await win.getByTestId('annotation-text').fill(name)
     await win.getByTestId('annotation-send').click()
-    const pin = win.locator('.page-body .pin').last()
+    const pin = win.locator(`.page-body .pin[title="${name}"]`)
     const onTarget = async (): Promise<number> => {
       const [p, t] = [(await pin.boundingBox())!, (await page.locator('#t').boundingBox())!]
       return Math.round(p.y + p.height / 2 - (t.y + 20))

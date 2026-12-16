@@ -21,7 +21,7 @@ type Recorder = {
 // draw, and a tap on everything the app sends to the speakers that reports each sync pulse on the audio clock.
 async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & { lanes: { x: number; y: number; width: number } }> {
   requireTestBuild('pulse-tap.js')
-  const opened = await launch({ project: seededProject() })
+  const opened = await launch({ project: seededProject(), fresh: true })
   await opened.win.addInitScript(() => {
     const w = window as unknown as Recorder & { __tap?: AudioWorkletNode }
     w.__starts = []
