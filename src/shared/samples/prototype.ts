@@ -52,6 +52,7 @@ export function prototypeScene(): SceneBundle {
     scene: operations.reduce(applyOperation, base),
     names: FILM_NAMES,
     shapes: FILM_SHAPES,
+    cameras: reading.cameras.map((c) => (c.id === 'cam-c' ? { ...c, position: [0.45, 1.5, 1.6], target: [0.78, 0.95, 0.45] } : c)),
     cut: { ...reading.cut, shots: reading.cut.shots.map((s) => (s.shotId === 's2' ? { ...s, startFrame: 60 } : s)) },
   }
 }

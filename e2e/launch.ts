@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { readingSample } from '../src/shared/samples/reading.js'
+import type { SceneBundle } from '../src/shared/scene-file.js'
 import { seedProject } from '../src/main/scene-store.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,11 +9,11 @@ import { _electron as electron, expect, type ElectronApplication, type Page } fr
 export const REPORT_DIR = 'test-results/spikes'
 export const AUDIBLE = process.env.FORELENS_AUDIBLE === '1'
 
-// A real project folder named `name` with the reading scene, as the app's New Project writes it, in a fresh temporary
+// A real project folder named `name` with the reading scene (or another), as the app's New Project writes it, in a fresh temporary
 // folder.
-export function seededProject(name = 'reading'): string {
+export function seededProject(name = 'reading', scene: SceneBundle = readingSample()): string {
   const root = join(mkdtempSync(join(tmpdir(), 'forelens-film-')), name)
-  seedProject(root, readingSample())
+  seedProject(root, scene)
   return root
 }
 

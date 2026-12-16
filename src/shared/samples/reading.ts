@@ -117,7 +117,8 @@ export function readingSample(): Sample {
     cameras: [
       { id: 'cam-a', position: [-2.5, 1.7, 4], target: [0.5, 0.9, 0.5], focalLength: 24, sensor: 'super35' },
       { id: 'cam-b', position: [1, 1.25, -1.3], target: [1, 1.05, 0.75], focalLength: 50, sensor: 'super35' },
-      { id: 'cam-c', position: [0.45, 1.5, 1.6], target: [0.78, 0.95, 0.45], focalLength: 35, sensor: 'super35' },
+      // Over her right shoulder, onto the letter in her hands.
+      { id: 'cam-c', position: [1.72, 1.55, 1.25], target: [1.28, 0.95, 0.5], focalLength: 35, sensor: 'super35' },
       { id: 'cam-d', position: [-0.3, 1.6, 2.6], target: [-1.2, 1, -1.2], focalLength: 28, sensor: 'super35' },
       { id: 'cam-e', position: [1, 4, 0.4], target: [1, 0.75, 0.3], focalLength: 35, sensor: 'super35' },
       { id: 'cam-f', position: [1.6, 1.5, 1.8], target: [0.2, 1.4, -0.6], focalLength: 50, sensor: 'super35' },

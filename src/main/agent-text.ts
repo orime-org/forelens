@@ -1,5 +1,5 @@
 import { IntlMessageFormat } from 'intl-messageformat'
-import en from '../../locales/en.json'
+import en from '../../locales/en.json' with { type: 'json' }
 
 const MESSAGES: Record<string, string> = en
 
