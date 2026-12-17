@@ -7,7 +7,7 @@ import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import type { PhysicsMark } from '../app/physics-marks.js'
 import { blockText } from './block-text.js'
-import { actionName, durationOf, paceText, writtenActions } from './actions.js'
+import { durationOf, paceText, writtenActions } from './actions.js'
 
 export type PlayState = 'start' | 'playing' | 'paused'
 
@@ -144,9 +144,7 @@ export function Timeline(props: Props): JSX.Element {
                   'missing' in b && b.missing
                     ? t('timeline.soundMissing', { sound: b.label })
                     : 'entityId' in row
-                      ? action && (('turn' in b && b.turn) || ('step' in b && b.step))
-                        ? actionName(action, bundle, t)
-                        : blockText(b, bundle.names, t)
+                      ? blockText(b, bundle, t, written)
                       : b.label
                 // The first block of an action carries its marks; a walk's clip and its move share the action.
                 const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b

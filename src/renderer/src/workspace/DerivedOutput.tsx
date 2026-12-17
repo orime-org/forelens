@@ -18,7 +18,7 @@ export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Ag
       case 'actionTrack':
       case 'stateTrack': {
         const row = timelineRows(bundle.scene, bundle.cut).find((r) => r.entityId === agent.boundEntityId)
-        return row ? row.blocks.map((b) => `${sec(b.startFrame)}–${sec(b.endFrame)} ${blockText(b, bundle.names, t)}`) : []
+        return row ? row.blocks.map((b) => `${sec(b.startFrame)}–${sec(b.endFrame)} ${blockText(b, bundle, t)}`) : []
       }
       case 'cut':
       case 'cameraShots': {

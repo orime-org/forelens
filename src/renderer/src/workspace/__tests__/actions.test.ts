@@ -8,6 +8,8 @@ import { editTracks, fromSample } from '../../../../shared/scene-file.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { createTranslator } from '../../i18n.js'
 import { actionName, paceName, paceText, refusalText, worldRefusal } from '../actions.js'
+import { blockText } from '../block-text.js'
+import { timelineRows } from '../../../../shared/timeline.js'
 
 const b = readingSample()
 const zh = createTranslator('zh-CN')
@@ -82,6 +84,19 @@ describe('refusals about shots and sounds', () => {
     expect(refusalText(new Refusal('startsOnMissing', { sound: 'door-creak', on: 'meiTurn' }, 'x'), b, zh)).toBe('声音 door-creak跟着的动作不在这场戏里')
     const first = b.written.cut.shots[0]!
     expect(refusalText(new Refusal('oneStart', { shot: first.shotId }, 'x'), b, zh)).toBe(`第 1 个镜头（${first.cameraId}）要有且只有一个开始时间`)
+  })
+})
+
+describe('what a block on a row says', () => {
+  it('names a moving block by how its mover moves, as the inspector does, and keeps clip names', () => {
+    const rows = timelineRows(b.scene, b.cut)
+    const blocks = (id: string) => rows.find((r) => 'entityId' in r && r.entityId === id)!.blocks
+    const door = blocks('door').find((x) => 'opId' in x && x.opId === 'doorSwing')!
+    expect(blockText(door, b, zh)).toBe('转动')
+    const turn = blocks('lin').find((x) => 'opId' in x && x.opId === 'linTurn')!
+    expect(blockText(turn, b, zh)).toBe('转身')
+    const walk = blocks('lin').filter((x) => 'opId' in x && x.opId === 'linWalk')
+    expect(walk.map((x) => blockText(x, b, zh)).every((x) => ['walk', 'run'].includes(x))).toBe(true)
   })
 })
 

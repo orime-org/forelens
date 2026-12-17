@@ -59,7 +59,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
           bundle,
           videoUrl: gen?.videoUrl ?? null,
           stale: gen?.status === 'stale',
-          actions: rows.flatMap((r) => r.blocks.filter((b) => b.startFrame < segment.endFrame && b.endFrame > segment.startFrame).map((b) => `${bundle.names[r.entityId ?? ''] ?? ''} ${blockText(b, bundle.names, t)}`.trim())),
+          actions: rows.flatMap((r) => r.blocks.filter((b) => b.startFrame < segment.endFrame && b.endFrame > segment.startFrame).map((b) => `${bundle.names[r.entityId ?? ''] ?? ''} ${blockText(b, bundle, t)}`.trim())),
         }))
         return [{ scene: s, bundle, shots }]
       }),
