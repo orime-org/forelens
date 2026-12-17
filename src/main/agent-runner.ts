@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -10,7 +10,8 @@ export interface AgentStatus {
   installed: boolean
   loggedIn: boolean
 }
-export type AgentEvent = { runId: string; kind: 'text'; text: string } | { runId: string; kind: 'done' } | { runId: string; kind: 'error'; message: string }
+// What a run reports: reply text as it streams, then the whole reply, or why it failed.
+export type AgentEvent = { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }
 
 // GUI apps on macOS start with a short PATH; add the places these CLIs are installed so they can be found.
 const PATH = [process.env['PATH'] ?? '', join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':')
@@ -42,57 +43,150 @@ export function agentWorkdir(projectsDir: string, projectId: string): string {
 
 const running = new Map<string, ChildProcess>()
 
-// Runs one turn of an agent and reports its reply text as it comes, then done or an error.
-// `dirs` are folders holding the user's materials; Claude Code reads outside its working folder only where it is allowed to.
-export function runAgent(runId: string, program: AgentProgram, cwd: string, prompt: string, dirs: string[], emit: (event: AgentEvent) => void): void {
-  const args = program === 'claude' ? ['-p', '--output-format', 'stream-json', '--verbose', ...dirs.flatMap((d) => ['--add-dir', d]), prompt] : ['exec', '--json', '--skip-git-repo-check', prompt]
-  const child = spawn(program, args, { cwd, env: env(), stdio: ['ignore', 'pipe', 'pipe'] })
-  running.set(runId, child)
-  let buffer = ''
-  let stderr = ''
-  let ended = false
-  const end = (event: AgentEvent): void => {
-    if (ended) return
-    ended = true
-    running.delete(runId)
-    emit(event)
+// Each agent of a project keeps one session of its program, resumed on every message, so it remembers the
+// conversation itself. The session id is kept in the agent's working folder.
+const sessionFile = (cwd: string, agentId: string): string => join(cwd, '.forelens', 'agents', `${agentId}.json`)
+function loadSession(cwd: string, agentId: string, program: AgentProgram): string | null {
+  try {
+    const saved = JSON.parse(readFileSync(sessionFile(cwd, agentId), 'utf8')) as { program?: string; sessionId?: string }
+    return saved.program === program && typeof saved.sessionId === 'string' ? saved.sessionId : null
+  } catch {
+    return null
   }
-  child.stdout.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8')
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      let event: Record<string, unknown>
-      try {
-        event = JSON.parse(line) as Record<string, unknown>
-      } catch {
-        continue
-      }
-      const text = replyText(program, event)
-      if (text) emit({ runId, kind: 'text', text })
-      if ((program === 'claude' && event['type'] === 'result') || (program === 'codex' && event['type'] === 'turn.completed')) {
-        if (event['is_error'] === true) end({ runId, kind: 'error', message: String(event['result'] ?? 'error') })
-        else end({ runId, kind: 'done' })
-      }
-    }
-  })
-  child.stderr.on('data', (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString('utf8')).slice(-2000)
-  })
-  child.on('error', (error) => end({ runId, kind: 'error', message: error.message }))
-  child.on('close', (code) => end(code === 0 ? { runId, kind: 'done' } : { runId, kind: 'error', message: stderr.trim() || `exited with ${code}` }))
+}
+function saveSession(cwd: string, agentId: string, program: AgentProgram, sessionId: string): void {
+  mkdirSync(join(cwd, '.forelens', 'agents'), { recursive: true })
+  writeFileSync(sessionFile(cwd, agentId), JSON.stringify({ program, sessionId }))
+}
+
+export interface AgentRun {
+  runId: string
+  program: AgentProgram
+  cwd: string
+  agentId: string
+  // Who the agent is and how it answers; given with every turn as its system or developer instructions.
+  instructions: string
+  // What the user just said, with the files they gave.
+  message: string
+  // Folders holding the user's files; Claude Code reads outside its working folder only where it is allowed to.
+  dirs: string[]
+}
+
+// Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
+export function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): void {
+  if (run.program === 'claude') runClaude(run, emit)
+  else runCodex(run, emit)
 }
 
 export function stopAgent(runId: string): void {
   running.get(runId)?.kill()
 }
 
-function replyText(program: AgentProgram, event: Record<string, unknown>): string {
-  if (program === 'claude') {
-    if (event['type'] !== 'assistant') return ''
-    const content = (event['message'] as { content?: { type: string; text?: string }[] } | undefined)?.content ?? []
-    return content.filter((c) => c.type === 'text' && c.text).map((c) => c.text).join('')
+// Calls `done` once, whichever way the run ends.
+function finisher(runId: string, emit: (event: AgentEvent) => void): (event: AgentEvent) => void {
+  let ended = false
+  return (event) => {
+    if (ended) return
+    ended = true
+    running.get(runId)?.kill()
+    running.delete(runId)
+    emit(event)
   }
-  const item = event['item'] as { type?: string; text?: string } | undefined
-  return event['type'] === 'item.completed' && item?.type === 'agent_message' ? (item.text ?? '') : ''
+}
+
+function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => void): void {
+  let buffer = ''
+  child.stdout!.on('data', (chunk: Buffer) => {
+    buffer += chunk.toString('utf8')
+    const parts = buffer.split('\n')
+    buffer = parts.pop() ?? ''
+    for (const line of parts) {
+      if (!line.trim()) continue
+      try {
+        onLine(JSON.parse(line) as Record<string, unknown>)
+      } catch {
+        // A line that is not JSON is the program's own log output.
+      }
+    }
+  })
+}
+
+function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
+  const session = loadSession(run.cwd, run.agentId, 'claude')
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
+  const child = spawn('claude', args, { cwd: run.cwd, env: env(), stdio: ['ignore', 'pipe', 'pipe'] })
+  running.set(run.runId, child)
+  const end = finisher(run.runId, emit)
+  let text = ''
+  let stderr = ''
+  lines(child, (event) => {
+    if (event['type'] === 'system' && event['subtype'] === 'init' && typeof event['session_id'] === 'string') saveSession(run.cwd, run.agentId, 'claude', event['session_id'])
+    if (event['type'] === 'stream_event') {
+      const inner = event['event'] as { type?: string; delta?: { type?: string; text?: string }; content_block?: { type?: string } }
+      // A new text block after earlier text starts a new paragraph.
+      if (inner.type === 'content_block_start' && inner.content_block?.type === 'text' && text) {
+        text += '\n\n'
+        emit({ runId: run.runId, kind: 'delta', text: '\n\n' })
+      }
+      if (inner.type === 'content_block_delta' && inner.delta?.type === 'text_delta' && inner.delta.text) {
+        text += inner.delta.text
+        emit({ runId: run.runId, kind: 'delta', text: inner.delta.text })
+      }
+    }
+    if (event['type'] === 'result') end(event['is_error'] === true ? { runId: run.runId, kind: 'error', message: String(event['result'] ?? 'error') } : { runId: run.runId, kind: 'done', text })
+  })
+  child.stderr!.on('data', (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString('utf8')).slice(-2000)
+  })
+  child.on('error', (error) => end({ runId: run.runId, kind: 'error', message: error.message }))
+  child.on('close', (code) => end(code === 0 ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: stderr.trim() || `exited with ${code}` }))
+}
+
+// Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
+// the agent message deltas until the turn completes.
+function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
+  const child = spawn('codex', ['app-server'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
+  running.set(run.runId, child)
+  const end = finisher(run.runId, emit)
+  let nextId = 0
+  const pending = new Map<number, (result: Record<string, unknown> | null, error: string | null) => void>()
+  const request = (method: string, params: unknown): Promise<Record<string, unknown>> =>
+    new Promise((resolve, reject) => {
+      const id = ++nextId
+      pending.set(id, (result, error) => (error ? reject(new Error(error)) : resolve(result ?? {})))
+      child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    })
+  let text = ''
+  let stderr = ''
+  lines(child, (message) => {
+    const id = message['id']
+    if (typeof id === 'number' && !('method' in message)) {
+      const error = message['error'] as { message?: string } | undefined
+      pending.get(id)?.((message['result'] as Record<string, unknown>) ?? null, error ? (error.message ?? 'error') : null)
+      pending.delete(id)
+      return
+    }
+    const params = (message['params'] ?? {}) as Record<string, unknown>
+    if (message['method'] === 'item/agentMessage/delta' && typeof params['delta'] === 'string') {
+      text += params['delta']
+      emit({ runId: run.runId, kind: 'delta', text: params['delta'] })
+    }
+    if (message['method'] === 'error') end({ runId: run.runId, kind: 'error', message: JSON.stringify(params) })
+    if (message['method'] === 'turn/completed') end({ runId: run.runId, kind: 'done', text })
+  })
+  child.stderr!.on('data', (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString('utf8')).slice(-2000)
+  })
+  child.on('error', (error) => end({ runId: run.runId, kind: 'error', message: error.message }))
+  child.on('close', (code) => end({ runId: run.runId, kind: 'error', message: stderr.trim() || `codex app-server exited with ${code}` }))
+  void (async () => {
+    await request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
+    child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n')
+    const saved = loadSession(run.cwd, run.agentId, 'codex')
+    const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
+    const opened = saved ? await request('thread/resume', { threadId: saved, ...options }).catch(() => request('thread/start', options)) : await request('thread/start', options)
+    const threadId = (opened['thread'] as { id: string }).id
+    saveSession(run.cwd, run.agentId, 'codex', threadId)
+    await request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
+  })().catch((error: unknown) => end({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) }))
 }

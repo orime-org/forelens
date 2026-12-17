@@ -63,6 +63,8 @@ export type WorkspaceAction =
   | { type: 'sendNow'; queueId: string }
   // What a coding agent running for one of the project's agents said, and how its task ended.
   | { type: 'agentReply'; agentId: string; taskId: string; text: string }
+  // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
+  | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
   | { type: 'removeQueued'; queueId: string }
@@ -424,6 +426,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, tasks: ws.tasks.filter((t) => t.id !== action.taskId) }
     case 'agentReply':
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
+    case 'agentStream':
+      return ws.messages.some((m) => m.id === action.id)
+        ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? { ...m, text: action.text } : m)) }
+        : { ...ws, messages: [...ws.messages, { id: action.id, agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'taskStatus':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
     case 'applyBreakdown':

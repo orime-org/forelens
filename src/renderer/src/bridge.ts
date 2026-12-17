@@ -17,9 +17,9 @@ interface ForeLensBridge {
   getScene(): Promise<SceneBundle>
   // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
   agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
-  runAgent(runId: string, program: 'claude' | 'codex', projectId: string, root: string | null, prompt: string, dirs: string[]): Promise<void>
+  runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; dirs: string[] }): Promise<void>
   stopAgent(runId: string): Promise<void>
-  onAgentEvent(listener: (event: { runId: string; kind: 'text'; text: string } | { runId: string; kind: 'done' } | { runId: string; kind: 'error'; message: string }) => void): () => void
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }) => void): () => void
   // What in a scene breaks the rules of the project's world.
   checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>
   // Changes the user makes to the project folder at `root`, which has to be the open one.

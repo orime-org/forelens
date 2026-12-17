@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('forelens', {
   },
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   agentStatus: (program: string) => ipcRenderer.invoke('agent:status', program),
-  runAgent: (runId: string, program: string, projectId: string, root: string | null, prompt: string, dirs: string[]) => ipcRenderer.invoke('agent:run', runId, program, projectId, root, prompt, dirs),
+  runAgent: (run: unknown) => ipcRenderer.invoke('agent:run', run),
   stopAgent: (runId: string) => ipcRenderer.invoke('agent:stop', runId),
   onAgentEvent: (listener: (event: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown): void => listener(payload)
