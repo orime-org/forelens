@@ -585,12 +585,16 @@
   "agent.notLoggedIn.claude": "Claude Code にサインインしていません。ターミナルで claude を実行してサインインし、もう一度送ってください。",
   "agent.notLoggedIn.codex": "Codex にサインインしていません。ターミナルで codex login を実行して ChatGPT でサインインし、もう一度送ってください。",
   "menu.title": "メニュー",
-  "home.saveTo": "プロジェクトの保存先",
   "setup.state.ready": "このコンピュータにインストール済み、サインイン済み",
   "setup.state.checking": "確認中…",
   "setup.state.later": "まだ接続されていません。メンバーシップを選んでください",
   "setup.state.notInstalled.claude": "Claude Code がインストールされていません",
   "setup.state.notInstalled.chatgpt": "Codex がインストールされていません",
   "setup.state.notLoggedIn.claude": "未サインイン：ターミナルで claude を実行",
-  "setup.state.notLoggedIn.chatgpt": "未サインイン：ターミナルで codex login を実行"
+  "setup.state.notLoggedIn.chatgpt": "未サインイン：ターミナルで codex login を実行",
+  "newProject.title": "新規プロジェクト",
+  "newProject.create": "作成",
+  "newProject.noDir": "未選択",
+  "newProject.pickDir": "フォルダを選択",
+  "newProject.gatewayKey.hint": "画像や動画の生成に使います。"
 }

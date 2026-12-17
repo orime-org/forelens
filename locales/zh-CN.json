@@ -585,12 +585,16 @@
   "agent.notLoggedIn.claude": "Claude Code 还没登录。请在终端运行 claude 登录你的 Claude 账号，再发一次。",
   "agent.notLoggedIn.codex": "Codex 还没登录。请在终端运行 codex login 登录你的 ChatGPT 账号，再发一次。",
   "menu.title": "菜单",
-  "home.saveTo": "项目存到",
   "setup.state.ready": "本机已安装并登录，可以用",
   "setup.state.checking": "正在检查…",
   "setup.state.later": "还没接上，先选会员",
   "setup.state.notInstalled.claude": "本机没装 Claude Code",
   "setup.state.notInstalled.chatgpt": "本机没装 Codex",
   "setup.state.notLoggedIn.claude": "未登录：在终端运行 claude 登录",
-  "setup.state.notLoggedIn.chatgpt": "未登录：在终端运行 codex login 登录"
+  "setup.state.notLoggedIn.chatgpt": "未登录：在终端运行 codex login 登录",
+  "newProject.title": "新建项目",
+  "newProject.create": "创建",
+  "newProject.noDir": "还没选",
+  "newProject.pickDir": "选择文件夹",
+  "newProject.gatewayKey.hint": "生成图片和视频时要用。"
 }

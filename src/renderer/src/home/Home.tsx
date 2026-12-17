@@ -11,16 +11,13 @@ interface Props {
   projects: Workspace[]
   currentId: string | null
   onNew(idea: string, files: Attachment[]): void
-  // Where a started project's folder is made, and a way to choose another place.
-  projectsDir: string | null
-  onPickProjectsDir(): void
   onOpenSample(): void
   onOpen(project: Workspace): void
   onOpenFolder(): void
   onNewFolder(): void
 }
 
-export function Home({ t, projects, currentId, onNew, projectsDir, onPickProjectsDir, onOpenSample, onOpen, onOpenFolder, onNewFolder }: Props): JSX.Element {
+export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOpenFolder, onNewFolder }: Props): JSX.Element {
   const [idea, setIdea] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [composing, setComposing] = useState(false)
@@ -149,15 +146,6 @@ export function Home({ t, projects, currentId, onNew, projectsDir, onPickProject
             {t('home.create')}
           </button>
         </div>
-      </div>
-      <div className="home-save-to">
-        <span className="hint">{t('home.saveTo')}</span>
-        <code className="path" data-testid="home-projects-dir" title={projectsDir ?? ''}>
-          {projectsDir}
-        </code>
-        <button data-testid="home-projects-dir-change" onClick={onPickProjectsDir}>
-          {t('setup.projectsDir.change')}
-        </button>
       </div>
       <div className="home-grid">
         {projects.map((ws) => (

@@ -1881,17 +1881,3 @@ input[aria-invalid='true'] {
   border: none;
   text-align: left;
 }
-.home-save-to {
-  width: min(100%, var(--spacing-script-dialog-width));
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  min-width: 0;
-}
-.home-save-to .path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}

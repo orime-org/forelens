@@ -20,8 +20,8 @@ interface Props {
 
 const WORKERS = ['claude', 'chatgpt', 'apiKey'] as const
 
-export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGatewayKey, onChange, onClose, onFinish }: Props): JSX.Element {
-  const [worker, setWorker] = useState(settings.worker)
+// Who does the work, picked by the user; each card says whether that program is installed and signed in here.
+export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSettings['worker']; onPick(w: (typeof WORKERS)[number]): void }): JSX.Element {
   // Whether Claude Code and Codex are installed and signed in here, shown on their cards.
   const [ready, setReady] = useState<Partial<Record<'claude' | 'chatgpt', { installed: boolean; loggedIn: boolean }>>>({})
   useEffect(() => {
@@ -33,6 +33,21 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
     if (!s) return t('setup.state.checking')
     return t(!s.installed ? `setup.state.notInstalled.${w}` : !s.loggedIn ? `setup.state.notLoggedIn.${w}` : 'setup.state.ready')
   }
+  return (
+    <div className="choice-cards">
+      {WORKERS.map((w) => (
+        <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} onClick={() => onPick(w)}>
+          <b>{t(`setup.worker.${w}`)}</b>
+          <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
+          <span className="hint" data-testid={`worker-state-${w}`}>{stateOf(w)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGatewayKey, onChange, onClose, onFinish }: Props): JSX.Element {
+  const [worker, setWorker] = useState(settings.worker)
   const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
   // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
   const [key, setKey] = useState(gatewayKey)
@@ -70,15 +85,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
     <Dialog title={firstRun ? t('setup.title') : t('settings.title')} testId="settings-panel" className="settings-dialog" onClose={firstRun ? undefined : onClose} footer={footer}>
       <section className="field">
         <h3>{t('setup.worker')}</h3>
-        <div className="choice-cards">
-          {WORKERS.map((w) => (
-            <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} onClick={() => setWorker(w)}>
-              <b>{t(`setup.worker.${w}`)}</b>
-              <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
-              <span className="hint" data-testid={`worker-state-${w}`}>{stateOf(w)}</span>
-            </button>
-          ))}
-        </div>
+        <WorkerCards t={t} worker={worker} onPick={setWorker} />
       </section>
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>

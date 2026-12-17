@@ -585,12 +585,16 @@
   "agent.notLoggedIn.claude": "Claude Code 還沒登入。請在終端機執行 claude 登入你的 Claude 帳號，再傳一次。",
   "agent.notLoggedIn.codex": "Codex 還沒登入。請在終端機執行 codex login 登入你的 ChatGPT 帳號，再傳一次。",
   "menu.title": "選單",
-  "home.saveTo": "專案存到",
   "setup.state.ready": "本機已安裝並登入，可以用",
   "setup.state.checking": "正在檢查…",
   "setup.state.later": "還沒接上，先選會員",
   "setup.state.notInstalled.claude": "本機沒裝 Claude Code",
   "setup.state.notInstalled.chatgpt": "本機沒裝 Codex",
   "setup.state.notLoggedIn.claude": "未登入：在終端機執行 claude 登入",
-  "setup.state.notLoggedIn.chatgpt": "未登入：在終端機執行 codex login 登入"
+  "setup.state.notLoggedIn.chatgpt": "未登入：在終端機執行 codex login 登入",
+  "newProject.title": "新建專案",
+  "newProject.create": "建立",
+  "newProject.noDir": "還沒選",
+  "newProject.pickDir": "選擇資料夾",
+  "newProject.gatewayKey.hint": "生成圖片和影片時要用。"
 }
