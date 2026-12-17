@@ -29,6 +29,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
 - **on-air-fill / on-on-air**: the filled "on air" badge on a thumbnail and the text on it (4.5:1 or more), the same split as primary and primary-fill.
 - **on-viewport / viewport-scrim**: text and the translucent chip behind it for any label drawn over the viewport or a thumbnail.
+- **viewport-line**: the outline of a bar or button drawn over the viewport, the same in both themes because the viewport is.
 - **success / error**: the status line's finished work and failures (a project that could not be opened, an export that failed); error is its own role, apart from the on-air family.
 - **shadow**: the colour of the shadow under floating menus and panels.
 - **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
@@ -44,6 +45,7 @@ colors:
   viewport: "#000000"
   on-viewport: "#ffffff"
   viewport-scrim: "#000000a6"
+  viewport-line: "#ffffff40"
   on-air-viewport: "#ff6b6b"
   on-air-fill: "#c93a3a"
   on-on-air: "#ffffff"

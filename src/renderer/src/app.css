@@ -31,6 +31,15 @@ input[type='checkbox'] {
   margin: 0;
   accent-color: var(--color-primary);
 }
+::placeholder {
+  color: var(--color-on-surface-muted);
+  opacity: 1;
+}
+/* A field being typed into shows it with the primary border, as the agent composer does. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+}
 button,
 select {
   font: var(--font-label);
