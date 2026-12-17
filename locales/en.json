@@ -137,8 +137,6 @@
   "chat.inserted": "Added to the current turn",
   "chat.assignedBy": "From {name}",
   "chat.returnedByDirector": "Returned by the director",
-  "chat.working": "Working on: {task}",
-  "chat.workingStep": "Working on: {task} (step {step} of {steps})",
   "queue.title": "{count, plural, one {# message waits} other {# messages wait}}; they go out in order after this turn",
   "queue.sendNow": "Send now",
   "queue.withdraw": "Take back",
@@ -605,5 +603,14 @@
   "agent.buildScene": "Build the set of scene {n}, \"{title}\", from the script (scene file scenes/{id}/scene.json).",
   "ask.other": "Other, in your own words…",
   "ask.send": "Send",
-  "ask.answered": "Answered"
+  "ask.answered": "Answered",
+  "chat.thinking": "Thought for a while",
+  "chat.thinkingNow": "Thinking",
+  "chat.thinkingFor": "Thought for {m, plural, =0 {} other {#m }}{s, number}s",
+  "chat.tool.running": "Calling {tool}",
+  "chat.tool.command": "Running a command",
+  "chat.tool.writeFile": "Writing a file",
+  "chat.tool.readFile": "Reading files",
+  "chat.tool.web": "Looking on the web",
+  "chat.tool.plan": "Making a plan"
 }

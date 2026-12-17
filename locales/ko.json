@@ -137,8 +137,6 @@
   "chat.inserted": "현재 차례에 추가했습니다",
   "chat.assignedBy": "{name}의 요청",
   "chat.returnedByDirector": "감독이 반려함",
-  "chat.working": "작업 중: {task}",
-  "chat.workingStep": "작업 중: {task} ({steps}단계 중 {step}단계)",
   "queue.title": "대기 중 {count}개, 이번 차례가 끝나면 순서대로 보냅니다",
   "queue.sendNow": "지금 보내기",
   "queue.withdraw": "회수",
@@ -605,5 +603,14 @@
   "agent.buildScene": "대본에 따라 {n}장 「{title}」의 세트를 지어 주세요 (장면 파일 scenes/{id}/scene.json).",
   "ask.other": "기타 (직접 입력)…",
   "ask.send": "보내기",
-  "ask.answered": "답변함"
+  "ask.answered": "답변함",
+  "chat.thinking": "잠시 생각했습니다",
+  "chat.thinkingNow": "생각 중",
+  "chat.thinkingFor": "{m, plural, =0 {} other {#분 }}{s, number}초 동안 생각했습니다",
+  "chat.tool.running": "{tool} 호출 중",
+  "chat.tool.command": "명령 실행 중",
+  "chat.tool.writeFile": "파일 작성 중",
+  "chat.tool.readFile": "파일 읽는 중",
+  "chat.tool.web": "웹 검색 중",
+  "chat.tool.plan": "계획 세우는 중"
 }

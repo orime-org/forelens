@@ -76,6 +76,10 @@ export const ChatMessageSchema = z.object({
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
   ask: z.object({ callId: z.string().min(1), card: AskUserSchema, answers: AnswerSchema.optional() }).optional(),
+  // What the agent thought before it replied, and for how long once it stopped.
+  thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
+  // The tool the agent is using while its reply is being written.
+  tool: z.string().optional(),
   at: z.string(),
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>

@@ -1906,3 +1906,42 @@ input[aria-invalid='true'] {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
+
+/* The agent's thinking above its reply, and what it is doing while it writes. */
+.thinking-fold {
+  font-size: var(--text-xs);
+  color: var(--color-muted-foreground);
+}
+.thinking-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.thinking-toggle:not(:disabled):hover {
+  color: var(--color-foreground);
+}
+.thinking-text {
+  margin-top: var(--spacing-2xs);
+  white-space: pre-wrap;
+}
+.tool-run-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: var(--text-xs);
+  color: var(--color-muted-foreground);
+}
+.chat-waiting-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-muted-foreground);
+  animation: chat-waiting-dot 1.2s ease-in-out infinite;
+}
+@keyframes chat-waiting-dot {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}

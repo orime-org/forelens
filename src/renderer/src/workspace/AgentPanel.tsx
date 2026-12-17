@@ -4,6 +4,7 @@ import type { Translate } from '../i18n.js'
 import { avatarColor, byTemplate, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { AskCard } from './AskCard.js'
+import { ThinkingFold, ToolRunLine } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
@@ -80,17 +81,19 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [messages.length, agent.id])
-  const working = ws.tasks.find((k) => k.agentId === agent.id && k.status === 'in_progress')
   if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
   return (
     <>
       {messages.map((m) => {
         const task = m.taskId ? ws.tasks.find((k) => k.id === m.taskId) : undefined
+        const running = task?.status === 'in_progress' && m.from === agent.id && !m.ask && ws.messages.filter((x) => x.taskId === m.taskId && x.from === agent.id).at(-1)?.id === m.id
         return (
           <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
+            {m.from === agent.id && (m.thinking || (running && !m.text)) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={running} />}
             {m.text && <span className="message-text">{m.text}</span>}
+            {m.from === agent.id && running && m.tool !== 'ask' && <ToolRunLine t={t} {...(m.tool ? { tool: m.tool } : {})} />}
             {m.ask && (
               <AskCard
                 t={t}
@@ -119,11 +122,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
           </div>
         )
       })}
-      {working && (
-        <p className="none" data-testid="working">
-          {working.progress ? t('chat.workingStep', { task: working.content, step: working.progress.step, steps: working.progress.steps }) : t('chat.working', { task: working.content })}
-        </p>
-      )}
       <div ref={end} />
     </>
   )

@@ -137,8 +137,6 @@
   "chat.inserted": "現在のターンに追加しました",
   "chat.assignedBy": "{name} からの依頼",
   "chat.returnedByDirector": "監督が差し戻し",
-  "chat.working": "作業中：{task}",
-  "chat.workingStep": "作業中：{task}（{steps} ステップ中 {step}）",
   "queue.title": "{count} 件が待機中。このターンが終わると順に送信します",
   "queue.sendNow": "今すぐ送信",
   "queue.withdraw": "取り下げ",
@@ -605,5 +603,14 @@
   "agent.buildScene": "脚本に沿って第 {n} 場「{title}」のセットを組んでください（シーンファイル scenes/{id}/scene.json）。",
   "ask.other": "その他（自由記入）…",
   "ask.send": "送信",
-  "ask.answered": "回答済み"
+  "ask.answered": "回答済み",
+  "chat.thinking": "しばらく考えました",
+  "chat.thinkingNow": "考え中",
+  "chat.thinkingFor": "{m, plural, =0 {} other {# 分 }}{s, number} 秒考えました",
+  "chat.tool.running": "{tool} を呼び出しています",
+  "chat.tool.command": "コマンドを実行しています",
+  "chat.tool.writeFile": "ファイルを書いています",
+  "chat.tool.readFile": "ファイルを読んでいます",
+  "chat.tool.web": "ウェブを調べています",
+  "chat.tool.plan": "計画を立てています"
 }

@@ -67,7 +67,7 @@ export type WorkspaceAction =
   // What a coding agent running for one of the project's agents said, and how its task ended.
   | { type: 'agentReply'; agentId: string; taskId: string; text: string }
   // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
-  | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string }
+  | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string; thinking?: { text: string; ms?: number }; tool?: string | null }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
@@ -435,9 +435,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'agentReply':
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'agentStream':
+    {
+      const patch = (m: Workspace['messages'][number]): Workspace['messages'][number] => {
+        const { tool: _tool, ...rest } = m
+        return { ...rest, text: action.text, ...(action.thinking ? { thinking: action.thinking } : {}), ...(action.tool ? { tool: action.tool } : {}) }
+      }
       return ws.messages.some((m) => m.id === action.id)
-        ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? { ...m, text: action.text } : m)) }
-        : { ...ws, messages: [...ws.messages, { id: action.id, agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
+        ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? patch(m) : m)) }
+        : { ...ws, messages: [...ws.messages, patch({ id: action.id, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, at: now() })] }
+    }
     case 'taskStatus':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
     case 'agentAsk':

@@ -50,14 +50,34 @@ const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
-  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; raw: string }>())
+  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number }>())
 
   useEffect(
     () =>
       bridge.onAgentEvent((e) => {
         const run = running.current.get(e.runId)
         if (!run) return
-        const reply = (text: string): void => dispatchTo(run.projectId, { type: 'agentStream', id: e.runId, agentId: run.agentId, taskId: run.taskId, text })
+        // Thinking stops when the reply starts to be written, or when the run ends.
+        const thought = (): { text: string; ms?: number } | undefined => (run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined)
+        const reply = (text: string): void => {
+          const thinking = thought()
+          dispatchTo(run.projectId, { type: 'agentStream', id: e.runId, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
+        }
+        if (e.kind === 'thinking') {
+          run.thinking += e.text
+          reply(shownWhileWriting(run.raw))
+          return
+        }
+        if (e.kind === 'tool') {
+          run.tool = e.tool
+          reply(shownWhileWriting(run.raw))
+          return
+        }
+        if (e.kind === 'delta' && run.thoughtMs === undefined && run.thinking) run.thoughtMs = Date.now() - run.startedAt
+        if (e.kind === 'done' || e.kind === 'error') {
+          run.tool = null
+          if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
+        }
         if (e.kind === 'ask') {
           dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card })
           return
@@ -96,8 +116,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       return
     }
     const runId = `run-${task.id}`
-    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, raw: '' })
+    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, raw: '', thinking: '', tool: null, startedAt: Date.now() })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
+    dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
     const message = turnMessage(ws, task.id)
     const history = ws.messages
       .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)

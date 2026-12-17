@@ -13,7 +13,7 @@ export interface AgentStatus {
   loggedIn: boolean
 }
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
-export type AgentEvent = { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser }
+export type AgentEvent = { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: AgentTool | null }
 
 // GUI apps on macOS start with a short PATH; add the places these CLIs are installed so they can be found.
 const PATH = [process.env['PATH'] ?? '', join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':')
@@ -119,6 +119,11 @@ function finisher(runId: string, emit: (event: AgentEvent) => void): (event: Age
   }
 }
 
+// What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
+export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | string
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask' }
+const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
+
 function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => void): void {
   let buffer = ''
   child.stdout!.on('data', (chunk: Buffer) => {
@@ -149,7 +154,9 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   lines(child, (event) => {
     if (event['type'] === 'system' && event['subtype'] === 'init' && typeof event['session_id'] === 'string') saveSession(run.cwd, run.agentId, 'claude', event['session_id'])
     if (event['type'] === 'stream_event') {
-      const inner = event['event'] as { type?: string; delta?: { type?: string; text?: string }; content_block?: { type?: string } }
+      const inner = event['event'] as { type?: string; delta?: { type?: string; text?: string; thinking?: string }; content_block?: { type?: string; name?: string } }
+      if (inner.type === 'content_block_start') emit({ runId: run.runId, kind: 'tool', tool: inner.content_block?.type === 'tool_use' ? (CLAUDE_TOOLS[inner.content_block.name ?? ''] ?? inner.content_block.name ?? null) : null })
+      if (inner.type === 'content_block_delta' && inner.delta?.type === 'thinking_delta' && inner.delta.thinking) emit({ runId: run.runId, kind: 'thinking', text: inner.delta.thinking })
       // A new text block after earlier text starts a new paragraph.
       if (inner.type === 'content_block_start' && inner.content_block?.type === 'text' && text) {
         text += '\n\n'
@@ -198,6 +205,13 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
       text += params['delta']
       emit({ runId: run.runId, kind: 'delta', text: params['delta'] })
     }
+    if ((message['method'] === 'item/reasoning/summaryTextDelta' || message['method'] === 'item/reasoning/textDelta') && typeof params['delta'] === 'string') emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
+    const item = params['item'] as { type?: string; tool?: string; server?: string } | undefined
+    if (message['method'] === 'item/started' && item?.type) {
+      const tool = item.type === 'mcpToolCall' ? (item.server === 'forelens' && item.tool === 'ask_user' ? 'ask' : (item.tool ?? null)) : (CODEX_ITEMS[item.type] ?? null)
+      if (tool) emit({ runId: run.runId, kind: 'tool', tool })
+    }
+    if (message['method'] === 'item/completed' && item?.type && item.type !== 'reasoning' && item.type !== 'agentMessage') emit({ runId: run.runId, kind: 'tool', tool: null })
     if (message['method'] === 'error') end({ runId: run.runId, kind: 'error', message: JSON.stringify(params) })
     if (message['method'] === 'turn/completed') end({ runId: run.runId, kind: 'done', text })
   })

@@ -137,8 +137,6 @@
   "chat.inserted": "已插进当前这一轮",
   "chat.assignedBy": "{name}派活",
   "chat.returnedByDirector": "导演退回",
-  "chat.working": "正在做：{task}",
-  "chat.workingStep": "正在做：{task}（第 {step} 步/共 {steps} 步）",
   "queue.title": "排队 {count} 条，这一轮结束后依次发出",
   "queue.sendNow": "立即发送",
   "queue.withdraw": "撤回",
@@ -605,5 +603,14 @@
   "agent.buildScene": "请按剧本搭第 {n} 场「{title}」的场景（场景文件 scenes/{id}/scene.json）。",
   "ask.other": "其他，自己写…",
   "ask.send": "发送",
-  "ask.answered": "已回答"
+  "ask.answered": "已回答",
+  "chat.thinking": "思考了一会儿",
+  "chat.thinkingNow": "思考中",
+  "chat.thinkingFor": "思考了 {m, plural, =0 {} other {# 分 }}{s, number} 秒",
+  "chat.tool.running": "正在调用 {tool}",
+  "chat.tool.command": "正在运行命令",
+  "chat.tool.writeFile": "正在写文件",
+  "chat.tool.readFile": "正在读文件",
+  "chat.tool.web": "正在查网页",
+  "chat.tool.plan": "正在列计划"
 }

@@ -137,8 +137,6 @@
   "chat.inserted": "已插進目前這一輪",
   "chat.assignedBy": "{name}派活",
   "chat.returnedByDirector": "導演退回",
-  "chat.working": "正在做：{task}",
-  "chat.workingStep": "正在做：{task}（第 {step} 步/共 {steps} 步）",
   "queue.title": "排隊 {count} 則，這一輪結束後依序送出",
   "queue.sendNow": "立即傳送",
   "queue.withdraw": "撤回",
@@ -605,5 +603,14 @@
   "agent.buildScene": "請按劇本搭第 {n} 場「{title}」的場景（場景檔 scenes/{id}/scene.json）。",
   "ask.other": "其他，自己寫…",
   "ask.send": "傳送",
-  "ask.answered": "已回答"
+  "ask.answered": "已回答",
+  "chat.thinking": "思考了一會兒",
+  "chat.thinkingNow": "思考中",
+  "chat.thinkingFor": "思考了 {m, plural, =0 {} other {# 分 }}{s, number} 秒",
+  "chat.tool.running": "正在呼叫 {tool}",
+  "chat.tool.command": "正在執行命令",
+  "chat.tool.writeFile": "正在寫檔案",
+  "chat.tool.readFile": "正在讀檔案",
+  "chat.tool.web": "正在查網頁",
+  "chat.tool.plan": "正在列計畫"
 }
