@@ -31,13 +31,22 @@ const StoredOperationSchema = z.preprocess((o) => {
 }, IntentOperationSchema)
 
 // scenes/<id>/scene.json (design 6.1).
-// What else can be placed in the 3D space besides a room and the things in the scene: a ground and a sky. The space
-// itself is empty, with the ground grid under everything.
+// A piece of the set: one basic shape the agents place in the 3D space and name for what it stands for (a river, a
+// bench, the sky). What a scene needs and how it is shown is the agents' choice; the shapes are only building blocks.
+// size: box and plane width, height, depth (a plane ignores height); cylinder, cone, sphere and dome radius, height,
+// radius (a sphere and a dome use the first). rotation: degrees about x, y and z.
 const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
-export const GroundSchema = z.object({ size: z.number().positive(), color: HexColor })
-export type Ground = z.infer<typeof GroundSchema>
-export const SkySchema = z.object({ top: HexColor, bottom: HexColor })
-export type Sky = z.infer<typeof SkySchema>
+const Vec3 = z.tuple([z.number(), z.number(), z.number()])
+export const PieceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  shape: z.enum(['box', 'plane', 'cylinder', 'cone', 'sphere', 'dome']),
+  position: Vec3,
+  rotation: Vec3.default([0, 0, 0]),
+  size: Vec3,
+  color: HexColor,
+})
+export type Piece = z.infer<typeof PieceSchema>
 
 export const SceneFileSchema = z
   .object({
@@ -55,8 +64,7 @@ export const SceneFileSchema = z
     // Written by every ForeLens that stores rooms; a scene without one gets a room worked out from its positions.
     // null: open space with no room at all, as a new project starts.
     room: RoomSchema.nullable().optional(),
-    ground: GroundSchema.optional(),
-    sky: SkySchema.optional(),
+    pieces: z.array(PieceSchema).default([]),
     // Story reasons for what the physics check would report.
     waivers: z.array(WaiverSchema).default([]),
   })
@@ -107,8 +115,7 @@ export interface SceneBundle {
   names: Record<string, string>
   sounds: Sound[]
   room: RoomBounds | null
-  ground?: Ground
-  sky?: Sky
+  pieces: Piece[]
   world: World
   // A reason whose action is gone is `gone`: it keeps nothing and is listed as no longer needed.
   waivers: (Waiver & { gone?: true })[]
@@ -139,7 +146,7 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), ...(file.ground ? { ground: file.ground } : {}), ...(file.sky ? { sky: file.sky } : {}) })
+  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), pieces: file.pieces })
   // Every edit version, not only the one shown, keeps its cut points on the scene.
   for (const version of file.editVersions) if (version !== cut) resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
   return bundle
@@ -147,12 +154,12 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
 
 // Works out the frames of a written scene: its actions, cut points, sound starts and the frames of story reasons
 // that name an action. A scene without a stored room gets one worked out from its positions.
-export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room'> & { room?: RoomBounds | null }): SceneBundle {
+export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room' | 'pieces'> & { room?: RoomBounds | null; pieces?: Piece[] }): SceneBundle {
   const { written } = input
   const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps, input.world)
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }) }))
   const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
-  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room }
+  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room, pieces: input.pieces ?? [] }
 }
 
 // A scene file with an action written (one with the id of an action already there takes its place) or removed, as
@@ -191,8 +198,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       finalCutId: sample.written.cut.id,
       sounds: sample.written.sounds,
       room: sample.room,
-      ...(sample.ground ? { ground: sample.ground } : {}),
-      ...(sample.sky ? { sky: sample.sky } : {}),
+      pieces: sample.pieces,
       waivers: sample.written.waivers,
     },
     prefabs,
