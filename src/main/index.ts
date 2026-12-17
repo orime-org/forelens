@@ -1,5 +1,6 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, runAgent, stopAgent } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, runAgent, stopAgent } from './agent-runner.js'
+import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { fromSample } from '../shared/scene-file.js'
 import { emptySample } from '../shared/samples/empty.js'
@@ -77,7 +78,7 @@ void app.whenReady().then(() => {
     const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()) }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs }, (e) => {
+    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })
@@ -87,6 +88,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
+  ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,

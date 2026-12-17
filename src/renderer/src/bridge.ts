@@ -1,3 +1,4 @@
+import type { Answer, AskUser } from '../../shared/ask-user.js'
 import type { ChatMessage } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
@@ -27,6 +28,8 @@ interface ForeLensBridge {
   agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
   runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[] }): Promise<void>
   stopAgent(runId: string): Promise<void>
+  // The user's answers to a card of questions an agent asked.
+  answerAgent(callId: string, answers: Answer): Promise<void>
   // The chat with each agent, kept in the project folder as one JSONL file per agent.
   appendChat(root: string, message: ChatMessage): Promise<void>
   loadChat(root: string): Promise<ChatMessage[]>
@@ -36,7 +39,7 @@ interface ForeLensBridge {
   saveRecords(root: string, records: unknown): Promise<void>
   loadRecords(root: string): Promise<unknown>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
-  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }) => void): () => void
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser }) => void): () => void
   // What in a scene breaks the rules of the project's world.
   checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>
   // Changes the user makes to the project folder at `root`, which has to be the open one.

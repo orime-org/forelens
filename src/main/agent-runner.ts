@@ -1,4 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { forgetRun, toolsAddress, type Answer, type AskUser } from './agent-tools.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +13,7 @@ export interface AgentStatus {
   loggedIn: boolean
 }
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
-export type AgentEvent = { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }
+export type AgentEvent = { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser }
 
 // GUI apps on macOS start with a short PATH; add the places these CLIs are installed so they can be found.
 const PATH = [process.env['PATH'] ?? '', join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':')
@@ -71,12 +73,27 @@ export interface AgentRun {
   // The agent's earlier conversation in this project as the chat shows it, given to a program that has no session for
   // it yet (the project switched programs), so the new session starts from it.
   history: string
+  // Where the run's program reaches ForeLens's tools over MCP; set when the run starts.
+  tools?: string
   // Folders holding the user's files; Claude Code reads outside its working folder only where it is allowed to.
   dirs: string[]
 }
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
-export function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): void {
+// A card waiting for the user's answers, by its call id.
+const asking = new Map<string, (answers: Answer) => void>()
+export function answerAsk(callId: string, answers: Answer): void {
+  asking.get(callId)?.(answers)
+  asking.delete(callId)
+}
+
+export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  const tools = await toolsAddress(run.runId, (card) => {
+    const callId = randomUUID()
+    emit({ runId: run.runId, kind: 'ask', callId, card })
+    return new Promise<Answer>((resolve) => asking.set(callId, resolve))
+  })
+  run = { ...run, tools }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
   const models = (dir: string): string[] => (existsSync(join(run.cwd, dir)) ? readdirSync(join(run.cwd, dir)) : [])
   const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
@@ -97,6 +114,7 @@ function finisher(runId: string, emit: (event: AgentEvent) => void): (event: Age
     ended = true
     running.get(runId)?.kill()
     running.delete(runId)
+    forgetRun(runId)
     emit(event)
   }
 }
@@ -120,8 +138,10 @@ function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => 
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
-  const child = spawn('claude', args, { cwd: run.cwd, env: env(), stdio: ['ignore', 'pipe', 'pipe'] })
+  const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens__ask_user', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
+  // An answer can take as long as the user needs.
+  const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
   running.set(run.runId, child)
   const end = finisher(run.runId, emit)
   let text = ''
@@ -152,7 +172,7 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  const child = spawn('codex', ['app-server'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
   running.set(run.runId, child)
   const end = finisher(run.runId, emit)
   let nextId = 0

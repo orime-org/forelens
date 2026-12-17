@@ -3,6 +3,8 @@ import type { Agent, Attachment, OutputSection, Task } from '../../../shared/wor
 import type { Translate } from '../i18n.js'
 import { avatarColor, byTemplate, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
+import { AskCard } from './AskCard.js'
+import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
 
@@ -62,7 +64,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         ))}
       </div>
       <div className="agent-body" data-testid="agent-body">
-        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} />}
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
       </div>
@@ -71,7 +73,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   )
 }
 
-function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions }): JSX.Element {
+function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
   // A block body: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
@@ -88,7 +90,18 @@ function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: 
           <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
-            <span className="message-text">{m.text}</span>
+            {m.text && <span className="message-text">{m.text}</span>}
+            {m.ask && (
+              <AskCard
+                t={t}
+                card={m.ask.card}
+                {...(m.ask.answers ? { answers: m.ask.answers } : {})}
+                onAnswer={(answers) => {
+                  dispatch({ type: 'agentAnswered', callId: m.ask!.callId, answers })
+                  void bridge.answerAgent(m.ask!.callId, answers)
+                }}
+              />
+            )}
             {m.attachments.map((a) => (
               <FileChip key={a.id} file={a} />
             ))}

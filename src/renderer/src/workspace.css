@@ -1882,3 +1882,27 @@ input[aria-invalid='true'] {
 .hint.error {
   color: var(--color-error);
 }
+
+/* A card of questions from an agent. */
+.ask-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-md);
+}
+.ask-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+}
+.ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2xs);
+}
+.ask-options button.on {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}

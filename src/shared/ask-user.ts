@@ -1,0 +1,20 @@
+import { z } from 'zod'
+
+const line = (max: number): z.ZodString => z.string().trim().min(1).max(max)
+// The card of questions an agent puts to the user, after the ask_user tool in breatic.
+export const AskUserSchema = z.object({
+  questions: z
+    .array(
+      z.object({
+        header: line(12),
+        question: line(200),
+        multiSelect: z.boolean().default(false),
+        options: z.array(z.object({ label: line(60), description: line(120).optional() })).max(5).default([]),
+      }),
+    )
+    .min(1)
+    .max(4),
+})
+export type AskUser = z.infer<typeof AskUserSchema>
+export const AnswerSchema = z.array(z.object({ index: z.number().int().min(0).max(3), selected: z.array(z.string()).max(5), other: z.string().trim().min(1).max(500).optional() }))
+export type Answer = z.infer<typeof AnswerSchema>

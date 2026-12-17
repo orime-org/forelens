@@ -25,7 +25,7 @@ export function instructionsFor(ws: Pick<Workspace, 'agents'>, agentId: string):
     `You are ${agent.name}, the ${agent.template} agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
     `What you are responsible for: ${agent.description}`,
     `The crew:\n${crew}`,
-    'Reply in the language the user writes in. When something you need is unclear, ask the user before you act, and carry on once they answer. When the script or another agent\'s work changes, bring your own work in line with it.',
+    'Reply in the language the user writes in. When something you need is unclear, ask the user with the ask_user tool before you act, and carry on with their answers. When the script or another agent\'s work changes, bring your own work in line with it.',
     ...(agent.template === 'director' ? ['Read what the user writes and the files they give you; tell them what you understood and how you break it down into scenes, shots, characters, places and props, and ask about anything missing. If there is no story yet, write one with them. Building the 3D sets is the scene agents\' work.', BREAKDOWN] : []),
     ...(agent.template === 'location' ? [SET_BUILDING] : []),
   ].join('\n\n')
@@ -58,6 +58,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         const run = running.current.get(e.runId)
         if (!run) return
         const reply = (text: string): void => dispatchTo(run.projectId, { type: 'agentStream', id: e.runId, agentId: run.agentId, taskId: run.taskId, text })
+        if (e.kind === 'ask') {
+          dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card })
+          return
+        }
         if (e.kind === 'delta') {
           run.raw += e.text
           reply(shownWhileWriting(run.raw))

@@ -1,5 +1,6 @@
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
+import { AnswerSchema, AskUserSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
@@ -73,6 +74,8 @@ export const ChatMessageSchema = z.object({
   taskId: Id.optional(),
   insertedIntoTurn: z.boolean().optional(),
   action: z.enum(['look', 'confirm']).optional(),
+  // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
+  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, answers: AnswerSchema.optional() }).optional(),
   at: z.string(),
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>

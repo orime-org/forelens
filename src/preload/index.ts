@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('forelens', {
   agentStatus: (program: string) => ipcRenderer.invoke('agent:status', program),
   runAgent: (run: unknown) => ipcRenderer.invoke('agent:run', run),
   stopAgent: (runId: string) => ipcRenderer.invoke('agent:stop', runId),
+  answerAgent: (callId: string, answers: unknown) => ipcRenderer.invoke('agent:answer', callId, answers),
   appendChat: (root: string, message: unknown) => ipcRenderer.invoke('chat:append', root, message),
   loadChat: (root: string) => ipcRenderer.invoke('chat:load', root),
   getProjectWorker: (root: string) => ipcRenderer.invoke('project:getWorker', root),

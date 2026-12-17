@@ -602,5 +602,8 @@
   "projectSettings.worker.hint": "換了以後，之前的對話會交給新的 Agent，接著往下做。",
   "viewer.grid": "網格",
   "viewer.grid.hint": "顯示或隱藏地面網格；匯出的影片裡不會有網格",
-  "agent.buildScene": "請按劇本搭第 {n} 場「{title}」的場景（場景檔 scenes/{id}/scene.json）。"
+  "agent.buildScene": "請按劇本搭第 {n} 場「{title}」的場景（場景檔 scenes/{id}/scene.json）。",
+  "ask.other": "其他，自己寫…",
+  "ask.send": "傳送",
+  "ask.answered": "已回答"
 }

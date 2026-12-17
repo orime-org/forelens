@@ -59,6 +59,7 @@ export interface NewAgent {
 }
 
 import type { Breakdown } from './breakdown.js'
+import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
@@ -69,6 +70,8 @@ export type WorkspaceAction =
   | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
+  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
+  | { type: 'agentAnswered'; callId: string; answers: Answer }
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
   | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
@@ -437,6 +440,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         : { ...ws, messages: [...ws.messages, { id: action.id, agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'taskStatus':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+    case 'agentAsk':
+      return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card }, at: now() }] }
+    case 'agentAnswered':
+      return { ...ws, messages: ws.messages.map((m) => (m.ask?.callId === action.callId ? { ...m, ask: { ...m.ask, answers: action.answers } } : m)) }
     case 'loadSceneFiles':
       return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }
     case 'projectWorker':
