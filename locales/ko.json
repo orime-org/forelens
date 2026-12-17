@@ -546,6 +546,7 @@
   "action.swing": "회전",
   "action.speedField": "속도(m/초)",
   "action.turnSpeedField": "회전 속도(도/초)",
+  "refusal.inCut": "편집 {cut}: {reason}",
   "refusal.shot": "{n}번째 샷({camera})",
   "refusal.sound": "소리 {sound}",
   "refusal.startsOnMissing": "{action}이(가) 따르는 동작이 이 장면에 없습니다",

@@ -546,6 +546,7 @@
   "action.swing": "回る",
   "action.speedField": "速さ（m/秒）",
   "action.turnSpeedField": "回る速さ（度/秒）",
+  "refusal.inCut": "編集 {cut}：{reason}",
   "refusal.shot": "{n} 番目のショット（{camera}）",
   "refusal.sound": "音 {sound}",
   "refusal.startsOnMissing": "{action} の基準の動きがこのシーンにありません",

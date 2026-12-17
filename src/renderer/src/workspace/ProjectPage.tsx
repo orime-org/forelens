@@ -286,7 +286,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       setActionRefused(null)
       dispatch({ type: 'setSceneFile', sceneId, file })
     } catch (error) {
-      setActionRefused((bundle && refusalText(error, bundle, t)) ?? messageOf(error))
+      setActionRefused((bundle && refusalText(error, bundle, t, files.scene.editVersions)) ?? messageOf(error))
     }
   }
   async function removeReason(waiverId: string): Promise<void> {

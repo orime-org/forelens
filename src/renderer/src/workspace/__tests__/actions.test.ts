@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { IntentOperation } from '../../../../shared/operations.js'
 import { Refusal } from '../../../../shared/refusal.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
+import { visitorSample, VISITOR_SECOND_CUT } from '../../../../shared/samples/film.js'
+import { resolveCut } from '../../../../shared/edit-version.js'
 import { editTracks, fromSample } from '../../../../shared/scene-file.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { createTranslator } from '../../i18n.js'
@@ -60,3 +62,26 @@ describe('default speeds checked against the scenes', () => {
     expect(worldRefusal(format, scenes, { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, swingSpeed: 50 } }, zh)).toBeNull()
   })
 })
+
+describe('refusals about shots and sounds', () => {
+  it('names shots of another edit version by that version, its places and its cameras', () => {
+    let error: unknown
+    try {
+      resolveCut({ id: 'cut-2', shots: [{ shotId: 'x1', startFrame: 0, cameraId: 'cam-f' }, { shotId: 'x2', startFrame: 0, cameraId: 'cam-a' }] }, {}, 100)
+    } catch (e) {
+      error = e
+    }
+    expect(error).toBeInstanceOf(Refusal)
+    const v = visitorSample()
+    const versions = [{ id: 'cut-2', shots: [{ shotId: 'x1', startFrame: 0, cameraId: 'cam-f' }, { shotId: 'x2', startFrame: 0, cameraId: 'cam-a' }] }, VISITOR_SECOND_CUT]
+    expect(refusalText(error, v, zh, versions)).toBe('剪辑 cut-2：第 2 个镜头（cam-a）和第 1 个镜头（cam-f）会落在同一帧')
+    expect(refusalText(new Refusal('shotsTogether', { shot: 'v2', other: 'v1', version: v.written.cut.id }, 'x'), v, zh, versions)).not.toContain('剪辑')
+  })
+
+  it('says a sound or a shot whose start is missing without failing', () => {
+    expect(refusalText(new Refusal('startsOnMissing', { sound: 'door-creak', on: 'meiTurn' }, 'x'), b, zh)).toBe('声音 door-creak跟着的动作不在这场戏里')
+    const first = b.written.cut.shots[0]!
+    expect(refusalText(new Refusal('oneStart', { shot: first.shotId }, 'x'), b, zh)).toBe(`第 1 个镜头（${first.cameraId}）要有且只有一个开始时间`)
+  })
+})
+

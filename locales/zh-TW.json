@@ -546,6 +546,7 @@
   "action.swing": "轉動",
   "action.speedField": "速度（公尺每秒）",
   "action.turnSpeedField": "轉動速度（度每秒）",
+  "refusal.inCut": "剪輯 {cut}：{reason}",
   "refusal.shot": "第 {n} 個鏡頭（{camera}）",
   "refusal.sound": "聲音 {sound}",
   "refusal.startsOnMissing": "{action}跟著的動作不在這場戲裡",

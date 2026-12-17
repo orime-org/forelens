@@ -546,6 +546,7 @@
   "action.swing": "swings",
   "action.speedField": "Speed (m/s)",
   "action.turnSpeedField": "Turning speed (°/s)",
+  "refusal.inCut": "Cut {cut}: {reason}",
   "refusal.shot": "shot {n} ({camera})",
   "refusal.sound": "sound {sound}",
   "refusal.startsOnMissing": "{action} starts on an action that is not in the scene",

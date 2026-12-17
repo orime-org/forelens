@@ -2,6 +2,7 @@ import type { IntentOperation } from '../../../shared/operations.js'
 import { toBundle, type Prefab, type ProjectFormat, type SceneBundle, type SceneFile } from '../../../shared/scene-file.js'
 import type { World } from '../../../shared/world.js'
 import { Refusal } from '../../../shared/refusal.js'
+import type { WrittenEditVersion } from '../../../shared/edit-version.js'
 import { moverOf, PACES } from '../../../shared/timing.js'
 import type { Translate } from '../i18n.js'
 
@@ -75,26 +76,31 @@ export function actionName(o: IntentOperation, bundle: Pick<SceneBundle, 'scene'
 
 // Why a change was not saved, in the user's language: actions by who does them and what they do, shots by their
 // place in the cut and their camera. Null for anything that is not a refusal of the scene rules.
-export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written' | 'cut'>, t: Translate): string | null {
+export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written' | 'cut'>, t: Translate, versions: WrittenEditVersion[] = []): string | null {
   if (!(error instanceof Refusal)) return null
   const actions = writtenActions(bundle)
   const action = (id: string): string => {
     const o = actions.get(id)
     return o ? `${bundle.names[o.entityId] ?? o.entityId} · ${actionName(o, bundle, t)}` : id
   }
-  const shot = (id: string): string => {
-    const at = bundle.written.cut.shots.findIndex((s) => s.shotId === id)
-    return at < 0 ? id : t('refusal.shot', { n: at + 1, camera: bundle.written.cut.shots[at]!.cameraId })
-  }
   const p = error.params
+  const finalCut = bundle.written.cut
+  const cut = versions.find((v) => v.id === p.version) ?? finalCut
+  const shot = (id: string): string => {
+    const at = cut.shots.findIndex((s) => s.shotId === id)
+    return at < 0 ? id : t('refusal.shot', { n: at + 1, camera: cut.shots[at]!.cameraId })
+  }
   const values: Record<string, string | number> = { ...p }
   if (typeof p.action === 'string') values.action = action(p.action)
   if (typeof p.actions === 'string') values.actions = p.actions.split(',').map(action).join(', ')
   if (typeof p.shot === 'string') values.shot = shot(p.shot)
   if (typeof p.other === 'string') values.other = shot(p.other)
-  if (typeof p.sound === 'string') values.shot = t('refusal.sound', { sound: p.sound })
   if (typeof p.pace === 'string') values.pace = paceName(p.pace, t)
-  return t(`refusal.${error.code}`, values)
+  // A shot or a sound whose start is refused is what the sentence is about.
+  if (typeof p.sound === 'string') values.action = t('refusal.sound', { sound: p.sound })
+  else if (values.action === undefined && values.shot !== undefined) values.action = values.shot
+  const reason = t(`refusal.${error.code}`, values)
+  return typeof p.version === 'string' && p.version !== finalCut.id ? t('refusal.inCut', { cut: p.version, reason }) : reason
 }
 
 // Why a project's default speeds cannot be saved, in the user's language: the first scene whose actions they leave
@@ -105,7 +111,7 @@ export function worldRefusal(format: ProjectFormat, scenes: { title: string; fil
     try {
       toBundle({ ...format, world }, files.scene, files.prefabs)
     } catch (error) {
-      const reason = refusalText(error, toBundle(format, files.scene, files.prefabs), t) ?? (error instanceof Error ? error.message : String(error))
+      const reason = refusalText(error, toBundle(format, files.scene, files.prefabs), t, files.scene.editVersions) ?? (error instanceof Error ? error.message : String(error))
       return t('projectSettings.speedsDontFit', { scene: title, reason })
     }
   }

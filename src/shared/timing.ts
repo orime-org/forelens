@@ -186,7 +186,7 @@ function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape: Shape |
 }
 
 // The frame something written with a start of its own begins on: its frame, or the start or end of an action.
-export function frameOfStart(written: { startFrame?: number | undefined }, after: StartRef | undefined, alongside: StartRef | undefined, spans: Record<string, Span>, subject: { shot: string } | { sound: string }): number {
+export function frameOfStart(written: { startFrame?: number | undefined }, after: StartRef | undefined, alongside: StartRef | undefined, spans: Record<string, Span>, subject: { shot: string; version: string } | { sound: string }): number {
   const what = 'shot' in subject ? `shot ${subject.shot}` : `sound ${subject.sound}`
   const starts = [written.startFrame !== undefined, after !== undefined, alongside !== undefined].filter(Boolean).length
   if (starts !== 1) throw new Refusal('oneStart', subject, `${what} needs exactly one start: startFrame, after or with`)

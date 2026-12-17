@@ -17,7 +17,8 @@ export type RefusalCode =
 export class Refusal extends Error {
   constructor(
     readonly code: RefusalCode,
-    // Ids of actions are under `action` and `actions`, shots under `shot` and `other`, numbers as they are.
+    // Ids of actions are under `action` and `actions`, shots under `shot` and `other` with their edit version under
+    // `version`, sounds under `sound`, numbers as they are.
     readonly params: Record<string, string | number>,
     message: string,
   ) {
