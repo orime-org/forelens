@@ -68,14 +68,19 @@ export interface AgentRun {
   instructions: string
   // What the user just said, with the files they gave.
   message: string
+  // The agent's earlier conversation in this project as the chat shows it, given to a program that has no session for
+  // it yet (the project switched programs), so the new session starts from it.
+  history: string
   // Folders holding the user's files; Claude Code reads outside its working folder only where it is allowed to.
   dirs: string[]
 }
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
 export function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  if (run.program === 'claude') runClaude(run, emit)
-  else runCodex(run, emit)
+  const fresh = loadSession(run.cwd, run.agentId, run.program) === null
+  const message = fresh && run.history ? `Earlier conversation in this project, held with another program:\n\n${run.history}\n\nCarry on from there. The user now says:\n\n${run.message}` : run.message
+  if (run.program === 'claude') runClaude({ ...run, message }, emit)
+  else runCodex({ ...run, message }, emit)
 }
 
 export function stopAgent(runId: string): void {

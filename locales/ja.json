@@ -598,5 +598,6 @@
   "newProject.dir.alreadyProject": "このフォルダはすでにプロジェクトです。空のフォルダを選ぶか、新しく作ってください。",
   "newProject.gatewayKey.saved": "このコンピュータに暗号化して保存済み",
   "newProject.gatewayKey.change": "変更",
-  "setup.state.unavailable": "現在使用できません："
+  "setup.state.unavailable": "現在使用できません：",
+  "projectSettings.worker.hint": "切り替えると、それまでの会話が新しい Agent に渡され、続きから進めます。"
 }

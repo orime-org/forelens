@@ -598,5 +598,6 @@
   "newProject.dir.alreadyProject": "這個資料夾已經是一個專案了，請選一個空資料夾，或新建一個。",
   "newProject.gatewayKey.saved": "已加密儲存在本機",
   "newProject.gatewayKey.change": "更換",
-  "setup.state.unavailable": "目前無法使用："
+  "setup.state.unavailable": "目前無法使用：",
+  "projectSettings.worker.hint": "換了以後，之前的對話會交給新的 Agent，接著往下做。"
 }

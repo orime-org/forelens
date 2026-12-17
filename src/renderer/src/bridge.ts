@@ -18,11 +18,14 @@ interface ForeLensBridge {
   getScene(): Promise<SceneBundle>
   // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
   agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
-  runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; dirs: string[] }): Promise<void>
+  runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[] }): Promise<void>
   stopAgent(runId: string): Promise<void>
   // The chat with each agent, kept in the project folder as one JSONL file per agent.
   appendChat(root: string, message: ChatMessage): Promise<void>
   loadChat(root: string): Promise<ChatMessage[]>
+  // Who does the project's work, kept in the project folder.
+  getProjectWorker(root: string): Promise<AppSettings['worker']>
+  setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
   onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }) => void): () => void
   // What in a scene breaks the rules of the project's world.
   checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>

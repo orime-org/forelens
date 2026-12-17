@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChatMessageSchema, type ChatMessage } from '../shared/workspace/records.js'
 
@@ -42,6 +42,21 @@ export function appendChat(root: string, message: ChatMessage): void {
 }
 
 // Every agent's chat in the project, oldest first.
+// Who does the project's work, kept beside the chat in .forelens/project.json.
+const projectFile = (root: string): string => join(root, '.forelens', 'project.json')
+export function loadProjectWorker(root: string): string | null {
+  try {
+    const worker = (JSON.parse(readFileSync(projectFile(root), 'utf8')) as { worker?: unknown }).worker
+    return typeof worker === 'string' ? worker : null
+  } catch {
+    return null
+  }
+}
+export function saveProjectWorker(root: string, worker: string): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(projectFile(root), JSON.stringify({ worker }))
+}
+
 export function loadChat(root: string): ChatMessage[] {
   const folder = folderOf(root)
   if (!existsSync(folder)) return []

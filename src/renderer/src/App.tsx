@@ -173,6 +173,7 @@ export function App(): JSX.Element {
         setProjectError(result.problem)
         return
       }
+      await bridge.setProjectWorker(result.root, choice.worker)
       const fresh = await folderWorkspace(result.root, t, true)
       enterProject(withFirstMessage({ ...fresh, project: { ...fresh.project, worker: choice.worker } }, start.idea, start.files))
     } catch (error: unknown) {
@@ -276,12 +277,17 @@ export function App(): JSX.Element {
           t={t}
           settings={ws.project.settings}
           world={ws.project.format.world}
-          onSave={async (settings, world) => {
+          worker={ws.project.worker ?? settings?.worker ?? null}
+          onSave={async (settings, world, worker) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)
             if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
             dispatch({ type: 'projectSettings', settings })
             dispatch({ type: 'projectWorld', world })
+            if (worker && worker !== ws.project.worker) {
+              if (ws.project.root) await bridge.setProjectWorker(ws.project.root, worker)
+              dispatch({ type: 'projectWorker', worker })
+            }
           }}
           onClose={() => setProjectSettingsOpen(false)}
         />

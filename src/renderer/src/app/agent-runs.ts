@@ -79,9 +79,13 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, raw: '' })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     const message = turnMessage(ws, task.id)
+    const history = ws.messages
+      .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
+      .map((m) => `${m.from === 'user' ? 'User' : 'You'}: ${m.text}`)
+      .join('\n\n')
     const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
     void bridge.agentStatus(program).then((status) => {
-      if (status.installed && status.loggedIn) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: DIRECTOR_INSTRUCTIONS, message, dirs })
+      if (status.installed && status.loggedIn) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: DIRECTOR_INSTRUCTIONS, message, history, dirs })
       running.current.delete(runId)
       fail(t(status.installed ? `agent.notLoggedIn.${program}` : `agent.notInstalled.${program}`))
     })

@@ -67,6 +67,7 @@ export type WorkspaceAction =
   | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
+  | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
@@ -432,6 +433,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         : { ...ws, messages: [...ws.messages, { id: action.id, agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'taskStatus':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+    case 'projectWorker':
+      return { ...ws, project: { ...ws.project, worker: action.worker } }
     case 'applyBreakdown':
       return applyBreakdown(ws, action.breakdown)
     case 'undoTask':

@@ -598,5 +598,6 @@
   "newProject.dir.alreadyProject": "这个文件夹已经是一个项目了，请选一个空文件夹，或新建一个。",
   "newProject.gatewayKey.saved": "已加密保存在本机",
   "newProject.gatewayKey.change": "更换",
-  "setup.state.unavailable": "当前不可用："
+  "setup.state.unavailable": "当前不可用：",
+  "projectSettings.worker.hint": "换了以后，之前的对话会交给新的 Agent，接着往下做。"
 }

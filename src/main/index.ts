@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { agentStatus, agentWorkdir, runAgent, stopAgent } from './agent-runner.js'
 import { hasGatewayKey, saveGatewayKey } from './gateway-key.js'
-import { appendChat, loadChat } from './chat-log.js'
+import { appendChat, loadChat, loadProjectWorker, saveProjectWorker } from './chat-log.js'
 import { ChatMessageSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
 import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -70,15 +70,17 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => host.dispose())
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
   ipcMain.handle('agent:run', (event, raw: unknown) => {
-    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), dirs: z.array(z.string()) }).parse(raw)
+    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()) }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, dirs: r.dirs }, (e) => {
+    runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
   ipcMain.handle('chat:load', (_event, root: unknown) => loadChat(z.string().parse(root)))
+  ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
+  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))

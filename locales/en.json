@@ -598,5 +598,6 @@
   "newProject.dir.alreadyProject": "This folder is already a project. Choose an empty folder, or make a new one.",
   "newProject.gatewayKey.saved": "Saved encrypted on this computer",
   "newProject.gatewayKey.change": "Change",
-  "setup.state.unavailable": "Unavailable: "
+  "setup.state.unavailable": "Unavailable: ",
+  "projectSettings.worker.hint": "After a switch, the earlier conversation is handed to the new agent so it carries on from there."
 }
