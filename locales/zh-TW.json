@@ -596,5 +596,12 @@
   "newProject.create": "建立",
   "newProject.noDir": "還沒選",
   "newProject.pickDir": "選擇資料夾",
-  "newProject.gatewayKey.hint": "生成圖片和影片時要用。"
+  "newProject.gatewayKey.hint": "生成圖片和影片時要用。",
+  "newProject.folder": "專案資料夾",
+  "newProject.dir.hint": "每個專案一個資料夾，選一個空資料夾，或在選擇視窗裡新建一個。",
+  "newProject.dir.notEmpty": "這個資料夾裡已經有東西了，請選一個空資料夾，或新建一個。",
+  "newProject.dir.alreadyProject": "這個資料夾已經是一個專案了，請選一個空資料夾，或新建一個。",
+  "newProject.gatewayKey.saved": "已加密儲存在本機",
+  "newProject.gatewayKey.change": "更換",
+  "setup.state.unavailable": "目前無法使用："
 }

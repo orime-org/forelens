@@ -10,9 +10,6 @@ interface Props {
   settings: AppSettings
   // The first time the app opens: "Before you start", with a way to look at the sample first.
   firstRun: boolean
-  // Kept by the window until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
-  gatewayKey: string
-  onGatewayKey(key: string): void
   onChange(next: AppSettings): void
   onClose(): void
   onFinish(next: AppSettings, openSample: boolean): void
@@ -33,27 +30,39 @@ export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSe
     if (!s) return t('setup.state.checking')
     return t(!s.installed ? `setup.state.notInstalled.${w}` : !s.loggedIn ? `setup.state.notLoggedIn.${w}` : 'setup.state.ready')
   }
+  // Only a program that is installed and signed in here can be picked.
+  const usable = (w: (typeof WORKERS)[number]): boolean => w !== 'apiKey' && ready[w]?.installed === true && ready[w]?.loggedIn === true
+  const checking = (w: (typeof WORKERS)[number]): boolean => w !== 'apiKey' && !ready[w]
+  const label = (w: (typeof WORKERS)[number]): string => (usable(w) || checking(w) ? stateOf(w) : `${t('setup.state.unavailable')}${stateOf(w)}`)
   return (
     <div className="choice-cards">
       {WORKERS.map((w) => (
-        <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} onClick={() => onPick(w)}>
+        <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} disabled={!usable(w)} onClick={() => onPick(w)}>
           <b>{t(`setup.worker.${w}`)}</b>
           <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
-          <span className="hint" data-testid={`worker-state-${w}`}>{stateOf(w)}</span>
+          <span className="hint" data-testid={`worker-state-${w}`}>{label(w)}</span>
         </button>
       ))}
     </div>
   )
 }
 
-export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGatewayKey, onChange, onClose, onFinish }: Props): JSX.Element {
+export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClose, onFinish }: Props): JSX.Element {
   const [worker, setWorker] = useState(settings.worker)
   const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
   // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
-  const [key, setKey] = useState(gatewayKey)
+  // A new gateway key typed here; the saved one stays encrypted in the main process and is never shown.
+  const [key, setKey] = useState('')
+  const [keySaved, setKeySaved] = useState(false)
+  useEffect(() => {
+    void bridge.hasGatewayKey().then(setKeySaved)
+  }, [])
+  const saveKey = (): void => {
+    if (key.trim()) void bridge.setGatewayKey(key.trim())
+  }
   const next = { ...settings, worker, projectsDir }
   const finish = (sample: boolean): void => {
-    onGatewayKey(key)
+    saveKey()
     onFinish(next, sample)
   }
   const footer = firstRun ? (
@@ -72,7 +81,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
         className="primary"
         data-testid="settings-save"
         onClick={() => {
-          onGatewayKey(key)
+          saveKey()
           onChange(next)
           onClose()
         }}
@@ -89,7 +98,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
       </section>
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>
-        <input data-testid="gateway-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} />
+        <input data-testid="gateway-key" type="password" value={key} placeholder={keySaved ? t('newProject.gatewayKey.saved') : ''} onChange={(e) => setKey(e.target.value)} />
         <span className="hint">{t('setup.gatewayKey.hint')}</span>
       </label>
       <section className="field">

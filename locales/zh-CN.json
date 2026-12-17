@@ -596,5 +596,12 @@
   "newProject.create": "创建",
   "newProject.noDir": "还没选",
   "newProject.pickDir": "选择文件夹",
-  "newProject.gatewayKey.hint": "生成图片和视频时要用。"
+  "newProject.gatewayKey.hint": "生成图片和视频时要用。",
+  "newProject.folder": "项目文件夹",
+  "newProject.dir.hint": "每个项目一个文件夹，选一个空文件夹，或在选择窗口里新建一个。",
+  "newProject.dir.notEmpty": "这个文件夹里已经有东西了，请选一个空文件夹，或新建一个。",
+  "newProject.dir.alreadyProject": "这个文件夹已经是一个项目了，请选一个空文件夹，或新建一个。",
+  "newProject.gatewayKey.saved": "已加密保存在本机",
+  "newProject.gatewayKey.change": "更换",
+  "setup.state.unavailable": "当前不可用："
 }

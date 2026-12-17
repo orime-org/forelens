@@ -7,14 +7,6 @@ import type { Workspace, WorkspaceAction } from './workspace.js'
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
 
-// Whether the agent chosen in settings can work now: installed and signed in on this computer.
-export async function workerReady(worker: AppSettings['worker'] | undefined): Promise<boolean> {
-  const program = worker ? PROGRAM[worker] : null
-  if (!program) return false
-  const status = await bridge.agentStatus(program)
-  return status.installed && status.loggedIn
-}
-
 // What the director's coding agent is told for one turn: who it is, the conversation so far and the user's files.
 export function directorPrompt(ws: Pick<Workspace, 'messages' | 'agents'>, agentId: string): string {
   const talk = ws.messages.filter((m) => m.agentId === agentId)

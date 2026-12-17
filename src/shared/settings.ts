@@ -13,7 +13,5 @@ export const SettingsSchema = z.object({
   worker: z.enum(['claude', 'chatgpt', 'apiKey']).nullable().default(null),
   // Where new project folders go; the main process fills in ~/ForeLens until the user picks another place.
   projectsDir: z.string().min(1).nullable().default(null),
-  // The user has picked the projects folder in the new-project dialog at least once; until then it asks with no folder filled in.
-  projectsDirChosen: z.boolean().default(false),
 })
 export type Settings = z.infer<typeof SettingsSchema>

@@ -596,5 +596,12 @@
   "newProject.create": "만들기",
   "newProject.noDir": "선택하지 않음",
   "newProject.pickDir": "폴더 선택",
-  "newProject.gatewayKey.hint": "이미지와 영상을 생성할 때 씁니다."
+  "newProject.gatewayKey.hint": "이미지와 영상을 생성할 때 씁니다.",
+  "newProject.folder": "프로젝트 폴더",
+  "newProject.dir.hint": "프로젝트마다 폴더 하나를 씁니다. 빈 폴더를 고르거나 선택 창에서 새로 만드세요.",
+  "newProject.dir.notEmpty": "이 폴더에는 이미 파일이 있습니다. 빈 폴더를 고르거나 새로 만드세요.",
+  "newProject.dir.alreadyProject": "이 폴더는 이미 프로젝트입니다. 빈 폴더를 고르거나 새로 만드세요.",
+  "newProject.gatewayKey.saved": "이 컴퓨터에 암호화해 저장됨",
+  "newProject.gatewayKey.change": "변경",
+  "setup.state.unavailable": "현재 사용할 수 없음: "
 }

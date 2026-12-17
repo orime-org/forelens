@@ -596,5 +596,12 @@
   "newProject.create": "Create",
   "newProject.noDir": "Not chosen yet",
   "newProject.pickDir": "Choose folder",
-  "newProject.gatewayKey.hint": "Used to generate pictures and video."
+  "newProject.gatewayKey.hint": "Used to generate pictures and video.",
+  "newProject.folder": "Project folder",
+  "newProject.dir.hint": "Each project has a folder of its own: choose an empty one, or make one in the chooser.",
+  "newProject.dir.notEmpty": "This folder already holds files. Choose an empty folder, or make a new one.",
+  "newProject.dir.alreadyProject": "This folder is already a project. Choose an empty folder, or make a new one.",
+  "newProject.gatewayKey.saved": "Saved encrypted on this computer",
+  "newProject.gatewayKey.change": "Change",
+  "setup.state.unavailable": "Unavailable: "
 }

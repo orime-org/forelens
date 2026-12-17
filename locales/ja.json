@@ -596,5 +596,12 @@
   "newProject.create": "作成",
   "newProject.noDir": "未選択",
   "newProject.pickDir": "フォルダを選択",
-  "newProject.gatewayKey.hint": "画像や動画の生成に使います。"
+  "newProject.gatewayKey.hint": "画像や動画の生成に使います。",
+  "newProject.folder": "プロジェクトフォルダ",
+  "newProject.dir.hint": "プロジェクトごとにフォルダを1つ使います。空のフォルダを選ぶか、選択画面で新しく作ってください。",
+  "newProject.dir.notEmpty": "このフォルダにはすでにファイルがあります。空のフォルダを選ぶか、新しく作ってください。",
+  "newProject.dir.alreadyProject": "このフォルダはすでにプロジェクトです。空のフォルダを選ぶか、新しく作ってください。",
+  "newProject.gatewayKey.saved": "このコンピュータに暗号化して保存済み",
+  "newProject.gatewayKey.change": "変更",
+  "setup.state.unavailable": "現在使用できません："
 }

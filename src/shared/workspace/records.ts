@@ -215,6 +215,8 @@ export const WorkspaceSchema = z.object({
     title: z.string().min(1),
     source: z.enum(['sample', 'memory', 'folder']),
     root: z.string().nullable(),
+    // Who does this project's work, picked by the user when the project was started.
+    worker: z.enum(['claude', 'chatgpt', 'apiKey']).optional(),
     settings: ProjectSettingsSchema,
     style: z.string(),
     format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive(), world: WorldSchema }),

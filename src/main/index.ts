@@ -1,7 +1,8 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { agentStatus, agentWorkdir, runAgent, stopAgent } from './agent-runner.js'
+import { hasGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
@@ -100,13 +101,19 @@ void app.whenReady().then(() => {
     if (picked.canceled || !picked.filePath) return null
     return opened(host.open(picked.filePath, true))
   })
-  // A project started from the home input: a new folder in the projects folder, named after what the user wrote.
-  ipcMain.handle('project:create', (_event, name: unknown): ProjectOpenResult | null => {
-    const base = projectsBase(dir)
-    if (!base) return null
-    const clean = z.string().parse(name).replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').trim().slice(0, 40) || textFor(loadSettings(dir).language)('project.newDialog.untitled')
-    return opened(host.open(join(base, untitledIn(base, clean)), true))
+  // A project started from the home input lives in a folder of its own, which the user picks or makes here. A folder
+  // that holds anything already, or is another project, is reported so the dialog can ask for another.
+  ipcMain.handle('project:pickFolder', async (event): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null> => {
+    const path = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'], projectsBase(dir))
+    if (!path) return null
+    saveSettings(dir, { ...loadSettings(dir), projectsDir: dirname(path) })
+    if (existsSync(join(path, 'project.json'))) return { path, problem: 'alreadyProject' }
+    if (existsSync(path) && readdirSync(path).some((name) => !name.startsWith('.'))) return { path, problem: 'notEmpty' }
+    return { path, problem: null }
   })
+  ipcMain.handle('project:create', (_event, path: unknown): ProjectOpenResult => opened(host.open(z.string().parse(path), true)))
+  ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
+  ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
   ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
     const root = await pickFolder(event.sender, ['openDirectory'])
     if (!root) return null

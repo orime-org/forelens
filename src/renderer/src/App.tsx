@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns, workerReady } from './app/agent-runs.js'
+import { useAgentRuns } from './app/agent-runs.js'
 import { AppMenu } from './dialogs/AppMenu.js'
-import { NewProjectDialog } from './dialogs/NewProjectDialog.js'
+import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
@@ -35,7 +35,6 @@ export function App(): JSX.Element {
   const shownId = useRef(currentId)
   shownId.current = currentId
   // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
-  const [gatewayKey, setGatewayKey] = useState('')
   // Why the remembered project did not open: a known problem, or an unexpected error's message.
   const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [projectError, setProjectError] = useState<ProjectProblem | string | null>(null)
@@ -55,7 +54,7 @@ export function App(): JSX.Element {
   // Writes into one project whichever is shown, for agent replies that arrive after the user has moved on.
   const dispatchTo = useCallback((projectId: string, action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === projectId ? workspaceReducer(p, action) : p))), [])
   // What the user asked to start from the home page, while the new-project dialog is open.
-  const [newProject, setNewProject] = useState<{ idea: string; files: Attachment[]; askWorker: boolean } | null>(null)
+  const [newProject, setNewProject] = useState<{ idea: string; files: Attachment[] } | null>(null)
 
   // The sample film is written in the interface language, so it is made again when the language changes.
   const sampleLocale = useRef(locale)
@@ -161,29 +160,25 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
-  useAgentRuns(ws, dispatchTo, settings?.worker, t)
+  useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
   // Start on the home page opens the new-project dialog; creating makes the project folder where the user picked and
   // hands what they wrote and attached to its director.
-  async function startProject(idea: string, files: Attachment[]): Promise<void> {
-    setNewProject({ idea, files, askWorker: !(await workerReady(settings?.worker)) })
-  }
-  async function createProject(start: { idea: string; files: Attachment[] }, next: AppSettings, key: string): Promise<void> {
+  async function createProject(start: { idea: string; files: Attachment[] }, choice: NewProjectChoice): Promise<void> {
     setNewProject(null)
-    setGatewayKey(key)
     setProjectError(null)
     try {
-      setSettings(await bridge.setSettings(next))
-      const result = await bridge.createProject(start.idea || (start.files[0]?.name.replace(/\.[^.]+$/, '') ?? ''))
-      if (!result) return
+      const result = await bridge.createProject(choice.folder)
       if ('problem' in result) {
         setProjectError(result.problem)
         return
       }
-      enterProject(withFirstMessage(await folderWorkspace(result.root, t, true), start.idea, start.files))
+      const fresh = await folderWorkspace(result.root, t, true)
+      enterProject(withFirstMessage({ ...fresh, project: { ...fresh.project, worker: choice.worker } }, start.idea, start.files))
     } catch (error: unknown) {
       setProjectError(messageOf(error))
     }
   }
+
 
   if (!ready || !settings) return <div className="app-root" />
 
@@ -252,7 +247,7 @@ export function App(): JSX.Element {
           t={t}
           projects={projects.filter((p) => p.project.source !== 'sample')}
           currentId={currentId}
-          onNew={(idea, files) => void startProject(idea, files)}
+          onNew={(idea, files) => setNewProject({ idea, files })}
           onOpenSample={openSample}
           onOpen={openKept}
           onOpenFolder={() => folderAction(bridge.openProject)}
@@ -265,8 +260,6 @@ export function App(): JSX.Element {
           locale={locale}
           settings={settings}
           firstRun={firstRun}
-          gatewayKey={gatewayKey}
-          onGatewayKey={setGatewayKey}
           onChange={saveSettings}
           onClose={() => setSettingsOpen(false)}
           onFinish={(next, sample) => {
@@ -279,12 +272,8 @@ export function App(): JSX.Element {
       {newProject && (
         <NewProjectDialog
           t={t}
-          settings={settings}
-          gatewayKey={gatewayKey}
-          askWorker={newProject.askWorker}
-          askGatewayKey={gatewayKey === ''}
           onCancel={() => setNewProject(null)}
-          onCreate={(next, key) => void createProject(newProject, next, key)}
+          onCreate={(choice) => void createProject(newProject, choice)}
         />
       )}
       {projectSettingsOpen && ws && (

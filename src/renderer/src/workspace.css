@@ -1881,3 +1881,7 @@ input[aria-invalid='true'] {
   border: none;
   text-align: left;
 }
+
+.hint.error {
+  color: var(--color-error);
+}
