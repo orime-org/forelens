@@ -521,7 +521,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 onPick={pickOnStage}
                 onPin={openNote}
                 path={editPath}
-                onPath={(path) => pathOp?.op === 'go' && void editAction({ ...pathOp, path })}
+                onPath={(path) => (pathOp?.op === 'go' ? editAction({ ...pathOp, path }) : Promise.resolve())}
                 onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}
                 overlay={

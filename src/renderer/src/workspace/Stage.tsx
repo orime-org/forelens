@@ -86,7 +86,8 @@ interface Props {
   overlay: ReactNode
   // The path of the walk being adjusted, drawn and dragged on the free view (design 6.10.3).
   path: Vec3[] | null
-  onPath(path: Vec3[]): void
+  // Settles once the change is saved or refused.
+  onPath(path: Vec3[]): Promise<void>
   onPathDone(): void
 }
 
@@ -212,7 +213,7 @@ export function Stage(props: Props): JSX.Element {
         el.setPointerCapture(e.pointerId)
       } else if (e.altKey && hit.object.userData.segment !== undefined) {
         const after = (hit.object.userData.segment as number) + 1
-        latestPath.current.onPath([...path.slice(0, after), round(hit.point.setY(path[after - 1]![1])), ...path.slice(after)])
+        void latestPath.current.onPath([...path.slice(0, after), round(hit.point.setY(path[after - 1]![1])), ...path.slice(after)])
         setPicked(after)
       }
     }
@@ -229,7 +230,9 @@ export function Stage(props: Props): JSX.Element {
       if (!drag) return
       if (el.hasPointerCapture(drag.pointerId)) el.releasePointerCapture(drag.pointerId)
       if (controls.current) controls.current.enabled = true
-      if (drag.moved) latestPath.current.onPath(drag.points)
+      // Saved, the path comes back as the scene's; refused, the scene's path is the one kept. Either way the drag's
+      // own drawing goes, unless another drag has begun meanwhile.
+      if (drag.moved) void latestPath.current.onPath(drag.points).finally(() => drag || setDraft(null))
       drag = null
     }
     const key = (e: KeyboardEvent): void => {
@@ -237,7 +240,7 @@ export function Stage(props: Props): JSX.Element {
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || !path || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return
       const index = pickedNow.current
       if (index === null || index === 0 || path.length <= 2) return
-      latestPath.current.onPath(path.filter((_, i) => i !== index))
+      void latestPath.current.onPath(path.filter((_, i) => i !== index))
       setPicked(null)
     }
     el.addEventListener('pointerdown', down, true)

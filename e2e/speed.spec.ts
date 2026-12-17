@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import * as THREE from 'three'
@@ -275,6 +275,30 @@ test('a path point dragged while the scene plays stays where it is held', async 
   await win.getByTestId('play').click()
 })
 
+test('a path drag the scene cannot take is drawn back where the path is kept', async () => {
+  const root = seededProject()
+  const file = join(root, 'scenes/reading/scene.json')
+  writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, 'utf8')) as object), lengthFrames: readingSample().scene.lengthFrames }))
+  const { win } = await launch({ project: root })
+  await inspect(win, 'lin')
+  await win.getByTestId('action-path-linWalk').click()
+  await expect(win.getByTestId('path-bar')).toBeVisible()
+  const at = await screenOf(win)
+  const drawn = async (): Promise<number[][]> => JSON.parse((await win.getByTestId('viewer').getAttribute('data-path'))!) as number[][]
+  const kept = await drawn()
+  const end = at(kept.at(-1)!)
+  // Further from where Lin starts, so the walk would take longer than the scene has.
+  const further = at([2.5, 0, 0.75])
+  await win.mouse.move(end.x, end.y)
+  await win.mouse.down()
+  await win.mouse.move(further.x, further.y, { steps: 6 })
+  await win.mouse.up()
+  await expect(win.getByTestId('action-refused')).toBeVisible()
+  await expect.poll(drawn).toEqual(kept)
+  await win.getByTestId('action-refused').getByRole('button').click()
+  await win.getByTestId('path-bar').getByRole('button').click()
+})
+
 test('with a drawer open, the bar over the final look keeps its text and button inside it', async () => {
   const { win } = await launch({ scene: 'visitor' })
   await win.getByTestId('look-final').click()
@@ -284,6 +308,8 @@ test('with a drawer open, the bar over the final look keeps its text and button 
   const box = (await bar.boundingBox())!
   const button = (await bar.getByRole('button').boundingBox())!
   expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+  // The button's words stay on one line however narrow the bar gets.
+  expect(await bar.getByRole('button').evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size })).toBe(1)
   const drawer = (await win.getByTestId('inspector-drawer').boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(drawer.x)
   await win.getByTestId('look-preview').click()
