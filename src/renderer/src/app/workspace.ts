@@ -56,12 +56,15 @@ export interface NewAgent {
   boundEntityId?: string
 }
 
+import type { Breakdown } from './breakdown.js'
+
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
   | { type: 'sendNow'; queueId: string }
   // What a coding agent running for one of the project's agents said, and how its task ended.
   | { type: 'agentReply'; agentId: string; taskId: string; text: string }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
+  | { type: 'applyBreakdown'; breakdown: Breakdown }
   | { type: 'removeQueued'; queueId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
@@ -423,6 +426,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'taskStatus':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+    case 'applyBreakdown':
+      return applyBreakdown(ws, action.breakdown)
     case 'undoTask':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':
@@ -451,4 +456,31 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       }
     }
   }
+}
+
+// The director's breakdown becomes the project's scenes, script and the assets still to be made. A scene keeps its id
+// and staging when one of the same title is already there; the assets the last breakdown asked for are replaced.
+function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
+  if (b.scenes.length === 0) return ws
+  const scenes = b.scenes.map((s, i): Workspace['scenes'][number] => {
+    const same = ws.scenes.find((x) => x.title === s.title) ?? (i === 0 && ws.scenes.length === 1 ? ws.scenes[0] : undefined)
+    const shots = s.shots.map((shot, n) => `${n + 1}. ${shot.title}${shot.description ? `: ${shot.description}` : ''}`)
+    return {
+      id: same?.id ?? newId('scene'),
+      title: s.title,
+      summary: [s.summary, ...shots].filter(Boolean).join('\n'),
+      music: same?.music ?? '',
+      set: s.place ? { id: same?.set?.id ?? newId('set'), name: s.place } : (same?.set ?? null),
+      files: same?.files ?? null,
+      lightCues: same?.lightCues ?? [],
+    }
+  })
+  const script = {
+    sections: b.scenes.map((s, i) => ({ sceneId: scenes[i]!.id, blocks: s.script.length > 0 ? s.script : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])] })),
+  }
+  const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>
+    items.map((it) => ({ id: newId('asset'), kind, owner: null, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
+  const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
+  const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
+  return { ...ws, scenes, script, assets, ui: { ...ws.ui, sceneId } }
 }

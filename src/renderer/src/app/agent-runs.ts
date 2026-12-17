@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
+import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import type { Workspace, WorkspaceAction } from './workspace.js'
 
 type Program = 'claude' | 'codex'
@@ -22,7 +23,8 @@ export function directorPrompt(ws: Pick<Workspace, 'messages' | 'agents'>, agent
   return [
     'You are the director agent in ForeLens, a desktop app for film previsualization: scenes are blocked out with white models and camera moves before real video is generated with AI models.',
     'The user is starting a project with you. Read what they wrote and the files they gave you, then reply to them in the language they write in.',
-    'Tell them what you understood (the story, the people, what each file is) and how you would break it down into scenes, shots, characters, places and props, and ask about anything that is missing.',
+    'Tell them what you understood (the story, the people, what each file is) and how you break it down into scenes, shots, characters, places and props, and ask about anything that is missing. If there is no story yet, write one with them.',
+    `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library and does not show it in the chat. Write its names and text in the user's language. Shape: {"scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`,
     files.length > 0 ? `Files the user gave you:\n${files.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`).join('\n')}` : 'The user gave you no files.',
     `Conversation so far:\n${lines.join('\n')}`,
   ].join('\n\n')
@@ -41,7 +43,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         const run = running.current.get(e.runId)
         if (!run) return
         if (e.kind === 'text') {
-          dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: e.text })
+          const { text, breakdown } = splitReply(e.text)
+          if (text) dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text })
+          if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
           return
         }
         running.current.delete(e.runId)
