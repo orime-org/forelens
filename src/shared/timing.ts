@@ -2,7 +2,7 @@ import { findAttachmentCycle } from './evaluate.js'
 import { Refusal } from './refusal.js'
 import type { IntentOperation, Operation, SceneData, SceneIntent, StartRef, Vec3 } from './operations.js'
 import type { Shape, Shapes } from './prefab.js'
-import { DEFAULT_SPEEDS, type Speeds } from './world.js'
+import { DEFAULT_SPEEDS, REAL_WORLD, type Speeds, type World } from './world.js'
 
 // Working out the frames of a scene written as intent (design 6.10): actions that start after or with others,
 // durations left out, and `go` along a path at a pace become frame-based operations.
@@ -27,6 +27,15 @@ const turnSpeedOf = (mover: Mover, shape: Shape | undefined, speeds: Speeds): nu
 // Limits of movers that are not people, where a prefab sets none; people take the project's. Inferences: a greyhound
 // runs at about 19 m/s, the fastest birds in level flight at about 20 (Alerstam 2007), a car accelerates at about 3.
 export const MOVER_LIMITS: Partial<Record<Mover, { maxSpeed: number; maxAcceleration: number }>> = { quadruped: { maxSpeed: 20, maxAcceleration: 10 }, bird: { maxSpeed: 25, maxAcceleration: 10 }, vehicle: { maxSpeed: 40, maxAcceleration: 5 } }
+// How fast a mover speeds up from rest and slows to a stop, in m/s²: reaching its default pace in the project's start
+// time and stopping from it in the stop time (design 5.4), within 80% of its acceleration limit. The physics check
+// allows walks to start and stop at these rates.
+export function startStopRates(mover: Mover, shape: Shape | undefined, world: Pick<World, 'speeds' | 'maxAcceleration'>): { speedUp: number; slowDown: number } {
+  if (mover === 'vehicle') return { speedUp: VEHICLE_RATE, slowDown: VEHICLE_RATE }
+  const usual = paceSpeed(mover, shape, undefined, world.speeds)
+  const limit = 0.8 * (shape?.limits?.maxAcceleration ?? MOVER_LIMITS[mover]?.maxAcceleration ?? world.maxAcceleration)
+  return { speedUp: Math.min(usual / world.speeds.startSeconds, limit), slowDown: Math.min(usual / world.speeds.stopSeconds, limit) }
+}
 // No action is worked out to last longer than this.
 const MAX_SECONDS = 3600
 const REACH_SECONDS = 0.9
@@ -97,11 +106,13 @@ function turnSeconds(degrees: number, speed: number, mover: Mover): number {
   return mover === 'object' ? degrees / speed : (1.5 * degrees) / speed
 }
 
-function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape: Shape | undefined, defaults: Speeds): Walk {
+function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape: Shape | undefined, world: Pick<World, 'speeds' | 'maxAcceleration'>): Walk {
   const points: Vec3[] = []
   const caps: number[] = []
   // A point written twice in a row is one point.
   const path = written.filter((p, i) => i === 0 || Math.hypot(p[0] - written[i - 1]![0], p[1] - written[i - 1]![1], p[2] - written[i - 1]![2]) > 1e-6)
+  // A walk to where the mover already is: it stays there.
+  if (path.length < 2) return { seconds: 0, at: () => ({ position: path[0]!, heading: null }) }
   const curve = smooth(path)
   for (let i = 0; i < curve.length - 1; i++) {
     const a = curve[i]!
@@ -128,18 +139,16 @@ function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape: Shape |
   for (let i = 1; i < points.length - 1; i++) {
     const back = points[Math.max(0, i - reach)]!
     const ahead = points[Math.min(points.length - 1, i + reach)]!
-    const u = [points[i]![0] - back[0], points[i]![2] - back[2]]
-    const v = [ahead[0] - points[i]![0], ahead[2] - points[i]![2]]
-    const bend = Math.abs(Math.atan2(u[0]! * v[1]! - u[1]! * v[0]!, u[0]! * v[0]! + u[1]! * v[1]!))
-    const curvature = bend / Math.max(1e-9, (Math.hypot(u[0]!, u[1]!) + Math.hypot(v[0]!, v[1]!)) / 2)
+    // In three dimensions, as the check measures it: a bird coming down to land bends too.
+    const u = [0, 1, 2].map((k) => points[i]![k]! - back[k]!) as Vec3
+    const v = [0, 1, 2].map((k) => ahead[k]! - points[i]![k]!) as Vec3
+    const cross = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+    const bend = Math.atan2(cross, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])
+    const curvature = bend / Math.max(1e-9, (Math.hypot(...u) + Math.hypot(...v)) / 2)
     if (curvature > 1e-6) caps[i] = Math.min(caps[i]!, Math.sqrt(BEND_ACCELERATION / curvature))
   }
-  // A mover speeds up and slows down at one rate whatever its pace: reaching its default pace in the start time and
-  // stopping from it in the stop time (design 5.4), within its own limit.
-  const usual = paceSpeed(mover, shape, undefined, defaults)
-  const limit = 0.8 * (shape?.limits?.maxAcceleration ?? MOVER_LIMITS[mover]?.maxAcceleration ?? 6)
-  const speedUp = Math.min(mover === 'vehicle' ? VEHICLE_RATE : usual / defaults.startSeconds, limit)
-  const slowDown = Math.min(mover === 'vehicle' ? VEHICLE_RATE : usual / defaults.stopSeconds, limit)
+  // A mover speeds up and slows down at one rate whatever its pace.
+  const { speedUp, slowDown } = startStopRates(mover, shape, world)
   const speeds = caps.slice()
   speeds[0] = 0
   speeds[speeds.length - 1] = 0
@@ -161,8 +170,12 @@ function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape: Shape |
         if (times[mid]! <= t) lo = mid
         else hi = mid
       }
+      // Each piece is crossed at a steady change of speed, as the times were worked out.
       const span = times[hi]! - times[lo]!
-      const u = span > 0 ? Math.min(1, Math.max(0, (t - times[lo]!) / span)) : 1
+      const tau = Math.min(span, Math.max(0, t - times[lo]!))
+      const v0 = speeds[lo]!
+      const v1 = speeds[hi]!
+      const u = span > 0 ? Math.min(1, (v0 * tau + ((v1 - v0) / (2 * span)) * tau * tau) / gap(lo)) : 1
       const a = points[lo]!
       const b = points[hi]!
       const dx = b[0] - a[0]
@@ -187,43 +200,25 @@ export function frameOfStart(written: { startFrame?: number | undefined }, after
 const startRefOf = (o: IntentOperation): { id: string; delayFrames?: number | undefined; kind: 'after' | 'with' } | undefined =>
   o.op === 'move' ? undefined : o.after ? { ...o.after, kind: 'after' } : o.with ? { ...o.with, kind: 'with' } : undefined
 
-export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, speeds: Speeds = DEFAULT_SPEEDS): ResolvedScene {
+export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, world: Pick<World, 'speeds' | 'maxAcceleration'> = REAL_WORLD): ResolvedScene {
+  const speeds = world.speeds
   const ops = Object.values(intent.tracks).flat()
   const byId = new Map(ops.flatMap((o) => (o.id === undefined ? [] : [[o.id, o] as const])))
-  const byEntity = new Map<string, IntentOperation[]>()
-  for (const o of ops) byEntity.set(o.entityId, [...(byEntity.get(o.entityId) ?? []), o])
   const starts = new Map<IntentOperation, number>()
   const lengths = new Map<IntentOperation, number>()
   const compiled = new Map<IntentOperation, Operation[]>()
   const walks = new Map<IntentOperation, Walk>()
   const what = (o: IntentOperation): string => o.id ?? `${o.op} of ${o.entityId}`
-  // The actions `o` starts on, through the ones it follows.
-  const order = new Map(ops.map((o, i) => [o, i]))
-  const above = new Map<IntentOperation, Set<IntentOperation>>()
-  const ancestors = (o: IntentOperation, seen = new Set<IntentOperation>()): Set<IntentOperation> => {
-    const known = above.get(o)
-    if (known) return known
-    const ref = startRefOf(o)
-    const on = ref ? byId.get(ref.id) : undefined
-    const all = new Set<IntentOperation>()
-    if (on && !seen.has(on)) {
-      seen.add(o)
-      all.add(on)
-      for (const x of ancestors(on, seen)) all.add(x)
-    }
-    above.set(o, all)
-    return all
-  }
-  const follows = (o: IntentOperation, on: IntentOperation): boolean => ancestors(o).has(on)
-  // Where the mover is as `o` starts: where the last thing it did before left it. Only what started earlier, and does
-  // not follow `o`, counts, so each action is worked out once from what came before it.
+  // Where the mover is as `o` starts: where the last thing it did before left it. Actions are worked out in the order
+  // they start, so everything it did before is already worked out.
+  const done: IntentOperation[] = []
   const poseOf = (o: IntentOperation): { position: Vec3; yawDeg: number } => {
     const at = startOf(o)
     let pose = { ...intent.startState.transforms[o.entityId]! }
     let latest = -1
-    for (const x of byEntity.get(o.entityId) ?? []) {
-      if (x === o || follows(x, o) || startOf(x) > at || (startOf(x) === at && order.get(x)! > order.get(o)!)) continue
-      for (const op of compileOf(x)) {
+    for (const x of done) {
+      if (x === o || x.entityId !== o.entityId) continue
+      for (const op of compiled.get(x)!) {
         if (op.op !== 'move') continue
         const key = [...op.keys].reverse().find((k) => k.frame <= at)
         if (key && key.frame >= latest) {
@@ -267,7 +262,7 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, s
         const mover = moverOf(intent, shapes, o.entityId)
         if (o.frames !== undefined) frames = o.frames
         else if (o.path) {
-          const walk = walkAlong(pathOf(o), o.speed ?? paceSpeed(mover, shape, o.pace, speeds), mover, shape, speeds)
+          const walk = walkAlong(pathOf(o), o.speed ?? paceSpeed(mover, shape, o.pace, speeds), mover, shape, world)
           walks.set(o, walk)
           frames = framesFor(walk.seconds, fps)
         } else frames = framesFor(turnSeconds(Math.abs(wrap(o.yawDeg! - poseOf(o).yawDeg)), o.speed ?? turnSpeedOf(mover, shape, speeds), mover), fps)
@@ -278,24 +273,15 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, s
     lengths.set(o, frames)
     return frames
   }
-  const chain = new Set<IntentOperation>()
-  const startOf = (o: IntentOperation): number => {
-    const known = starts.get(o)
-    if (known !== undefined) return known
-    if (chain.has(o)) throw new Refusal('startLoop', { action: what(o) }, `actions start on each other in a loop at ${what(o)}`)
-    chain.add(o)
-    const ref = startRefOf(o)
-    let start: number
-    if (o.op === 'move') start = o.keys[0]?.frame ?? 0
-    else if (o.startFrame !== undefined) start = o.startFrame
-    else {
-      const on = byId.get(ref!.id)
-      if (!on) throw new Refusal('startsOnMissing', { action: what(o), on: ref!.id }, `${what(o)} starts on ${ref!.id}, which is not in the scene`)
-      start = startOf(on) + (ref!.kind === 'after' ? lengthOf(on) : 0) + (ref!.delayFrames ?? 0)
-    }
-    chain.delete(o)
-    starts.set(o, start)
-    return start
+  const startOf = (o: IntentOperation): number => starts.get(o)!
+  // When `o` starts, once what it starts on is worked out; undefined until then.
+  const knownStart = (o: IntentOperation): number | undefined => {
+    if (o.op === 'move') return o.keys[0]?.frame ?? 0
+    if (o.startFrame !== undefined) return o.startFrame
+    const ref = startRefOf(o)!
+    const on = byId.get(ref.id)!
+    if (!compiled.has(on)) return undefined
+    return startOf(on) + (ref.kind === 'after' ? lengthOf(on) : 0) + (ref.delayFrames ?? 0)
   }
   function compileOf(o: IntentOperation): Operation[] {
     const known = compiled.get(o)
@@ -321,7 +307,7 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, s
         break
       case 'go': {
         const path = o.path ? pathOf(o) : undefined
-        worked = goFrames(o, path, start, frames, walks.get(o), poseOf(o), shapes, intent, fps, speeds)
+        worked = goFrames(o, path, start, frames, walks.get(o), poseOf(o), shapes, intent, fps, world)
         break
       }
     }
@@ -329,10 +315,37 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, s
     compiled.set(o, tagged)
     return tagged
   }
+  // Every start is at or after the start of what it starts on, so taking the earliest known start each time works
+  // each action out once, after everything that came before it; what is left with no known start waits on itself.
+  for (const o of ops) {
+    const ref = startRefOf(o)
+    if (o.op !== 'move' && o.startFrame === undefined && ref && !byId.has(ref.id)) throw new Refusal('startsOnMissing', { action: what(o), on: ref.id }, `${what(o)} starts on ${ref.id}, which is not in the scene`)
+  }
+  const waiting = new Set(ops)
+  while (waiting.size > 0) {
+    let next: IntentOperation | undefined
+    let nextStart = Infinity
+    for (const o of ops) {
+      if (!waiting.has(o)) continue
+      const at = knownStart(o)
+      if (at !== undefined && at < nextStart) {
+        next = o
+        nextStart = at
+      }
+    }
+    if (!next) {
+      const stuck = ops.find((o) => waiting.has(o))!
+      throw new Refusal('startLoop', { action: what(stuck) }, `actions start on each other in a loop at ${what(stuck)}`)
+    }
+    starts.set(next, nextStart)
+    compileOf(next)
+    done.push(next)
+    waiting.delete(next)
+  }
   const tracks: Record<string, Operation[]> = {}
   const spans: Record<string, Span> = {}
   for (const o of ops) {
-    for (const op of compileOf(o)) (tracks[op.entityId] ??= []).push(op)
+    for (const op of compiled.get(o)!) (tracks[op.entityId] ??= []).push(op)
     if (o.id !== undefined) spans[o.id] = { startFrame: startOf(o), endFrame: startOf(o) + lengthOf(o) }
   }
   const end = Math.max(1, ...Object.values(tracks).flat().map(lastFrame))
@@ -359,12 +372,13 @@ function lastFrame(o: Operation): number {
 }
 
 // A `go` as a key on every frame; a walk also plays the clip whose speed range holds its cruise speed.
-function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | undefined, start: number, frames: number, walk: Walk | undefined, pose: { position: Vec3; yawDeg: number }, shapes: Shapes, scene: Pick<SceneData, 'entities'>, fps: number, speeds: Speeds): Operation[] {
+function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | undefined, start: number, frames: number, walk: Walk | undefined, pose: { position: Vec3; yawDeg: number }, shapes: Shapes, scene: Pick<SceneData, 'entities'>, fps: number, world: Pick<World, 'speeds' | 'maxAcceleration'>): Operation[] {
+  const speeds = world.speeds
   const shape = shapes[o.entityId]
   const mover = moverOf(scene, shapes, o.entityId)
   const keys: { frame: number; position: Vec3; yawDeg: number }[] = []
   if (written) {
-    const path = walk ?? walkAlong(written, o.speed ?? paceSpeed(mover, shape, o.pace, speeds), mover, shape, speeds)
+    const path = walk ?? walkAlong(written, o.speed ?? paceSpeed(mover, shape, o.pace, speeds), mover, shape, world)
     const maxTurn = turnSpeedOf(mover, shape, speeds) / fps
     let yaw = pose.yawDeg
     for (let k = 0; k <= frames; k++) {
@@ -377,7 +391,7 @@ function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | u
     const ops: Operation[] = [{ op: 'move', entityId: o.entityId, keys }]
     // A side step plays no clip. A walk plays, frame by frame, the clip whose speeds hold how fast it goes: a walk
     // while speeding up and slowing down, a run in between.
-    if (o.yawDeg !== undefined) return ops
+    if (o.yawDeg !== undefined || path.seconds === 0) return ops
     const clips = Object.entries(shape?.clipSpeeds ?? {}).filter(([name]) => scene.entities[o.entityId]?.clips.includes(name)).sort((a, b) => a[1][0] - b[1][0])
     const clipAt = (k: number): string | undefined => {
       const v = Math.hypot(...([0, 1, 2] as const).map((i) => keys[k + 1]!.position[i] - keys[k]!.position[i]) as [number, number, number]) * fps

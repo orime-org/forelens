@@ -136,7 +136,7 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
 // that name an action. A scene without a stored room gets one worked out from its positions.
 export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room'> & { room?: RoomBounds }): SceneBundle {
   const { written } = input
-  const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps, input.world.speeds)
+  const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps, input.world)
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }) }))
   const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
   return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room ?? roomBounds(scene) }

@@ -3,6 +3,7 @@ import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemD
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { ceilingSolid, floorSolid, passesInto, wallSolids, type Solid } from './physics-geometry.js'
 import { physicsScene, type PhysicsScene } from './physics-scene.js'
+import { moverOf, startStopRates } from '../shared/timing.js'
 
 // Time a walker takes to reach their pace (Helbing's social force model, tau = 0.5 s): speeds are compared between
 // half seconds, because straight lines between keys change speed within one frame.
@@ -104,10 +105,16 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
     for (const o of scene.tracks[id] ?? []) {
       const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
       if (o.op !== 'play_clip' || !pace) continue
-      // Starting off and coming to a stop are slower than any walk: over the project's start time at the beginning of
-      // the clip and its stop time at the end, the slowest pace asked rises from nothing and falls back to it.
+      // Starting off and coming to a stop are slower than any walk: at the beginning of the clip the slowest pace asked
+      // rises from nothing over the project's start time, or at the rate walks are worked out to start at if that is
+      // slower, and at the end it falls back to nothing the same way.
       const { startSeconds, stopSeconds } = world.speeds
-      const slowest = (f: number): number => pace[0] * Math.min(1, (f - o.startFrame) / (startSeconds * fps), (o.startFrame + o.frames - 1 - f) / (stopSeconds * fps))
+      const { speedUp, slowDown } = startStopRates(moverOf(scene, shapes, id), shapes[id], world)
+      const slowest = (f: number): number => {
+        const after = (f - o.startFrame) / fps
+        const before = (o.startFrame + o.frames - 1 - f) / fps
+        return Math.max(0, Math.min(pace[0] * Math.min(1, after / startSeconds, before / stopSeconds), speedUp * after, slowDown * before))
+      }
       const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < slowest(f) - 1e-6 || v > pace[1] + 1e-6) ? v : null))
       for (const r of runs(offPace)) report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
     }

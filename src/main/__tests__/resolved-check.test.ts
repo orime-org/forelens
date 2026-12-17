@@ -5,7 +5,7 @@ import { receivingSample } from '../../shared/samples/film.js'
 import { resolveBundle } from '../../shared/scene-file.js'
 import { resolveScene } from '../../shared/timing.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
-import { REAL_WORLD } from '../../shared/world.js'
+import { REAL_WORLD, type World } from '../../shared/world.js'
 import { checkPhysics } from '../physics-check.js'
 
 // Actions written with paces, worked out and then checked: what the app writes itself must keep to the rules.
@@ -13,17 +13,17 @@ const FPS = 24
 const PERSON: Shape = { size: [0.45, 1.7, 0.3], attachPoints: {}, clipSpeeds: { walk: [0.5, 2.1], run: [2.1, 12.5] } }
 const ROOM = { min: [-60, 0, -60] as Vec3, max: [60, 20, 60] as Vec3, openings: [] }
 
-function run(things: Record<string, { shape: Shape; at: Vec3; kind?: 'character' | 'prop' }>, ops: IntentOperation[]) {
+function run(things: Record<string, { shape: Shape; at: Vec3; kind?: 'character' | 'prop' }>, ops: IntentOperation[], world: World = REAL_WORLD) {
   const base: SceneIntent = {
     id: 's',
     lengthFrames: 0,
-    entities: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { kind: t.kind ?? 'character', clips: Object.keys(t.shape.clipSpeeds ?? {}), attachPoints: [], states: [] }])),
+    entities: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { kind: t.kind ?? 'character', clips: [...Object.keys(t.shape.clipSpeeds ?? {}), ...Object.keys(t.shape.clipSeconds ?? {})], attachPoints: [], states: [] }])),
     startState: { transforms: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { position: t.at, yawDeg: 0 }])), propStates: {}, attachments: {} },
     tracks: {},
   }
   const shapes: Shapes = Object.fromEntries(Object.entries(things).map(([id, t]) => [id, t.shape]))
-  const resolved = resolveScene(ops.reduce((s, o) => applyOperation(s, o), base), shapes, FPS)
-  const problems = checkPhysics({ fps: FPS, scene: resolved.scene, shapes, room: ROOM, world: REAL_WORLD, waivers: [] }).problems
+  const resolved = resolveScene(ops.reduce((s, o) => applyOperation(s, o), base), shapes, FPS, world)
+  const problems = checkPhysics({ fps: FPS, scene: resolved.scene, shapes, room: ROOM, world, waivers: [] }).problems
   return { resolved, details: problems.map((p) => `${p.entityId} ${p.detail}`) }
 }
 const ann = { ann: { shape: PERSON, at: [0, 0, 0] as Vec3 } }
@@ -84,6 +84,60 @@ describe('what is worked out keeps to the rules it is checked by', () => {
   })
 })
 
+describe('working out actions that wait on each other', () => {
+  it('lets two people each wait for the other to arrive without calling it a loop', () => {
+    const two = { ann: { shape: PERSON, at: [0, 0, 0] as Vec3 }, bob: { shape: { ...PERSON, clipSeconds: { sit: 1 } }, at: [0, 0, 5] as Vec3 } }
+    const { resolved, details } = run(two, [
+      { op: 'go', id: 'annWalk', entityId: 'ann', path: [[0, 0, 0], [3, 0, 0]], startFrame: 0 },
+      { op: 'go', id: 'bobWalk', entityId: 'bob', path: [[0, 0, 5], [5, 0, 5]], startFrame: 0 },
+      { op: 'go', id: 'annTurn', entityId: 'ann', yawDeg: 180, after: { id: 'bobWalk' } },
+      { op: 'play_clip', id: 'bobSit', entityId: 'bob', clip: 'sit', after: { id: 'annWalk' } },
+    ])
+    expect(details).toEqual([])
+    expect(resolved.spans.annTurn!.startFrame).toBe(resolved.spans.bobWalk!.endFrame)
+    expect(resolved.spans.bobSit!.startFrame).toBe(resolved.spans.annWalk!.endFrame)
+  })
+
+  it('still refuses actions that start on each other', () => {
+    const tracks = { ann: [{ op: 'go', id: 'a', entityId: 'ann', yawDeg: 90, after: { id: 'b' } }, { op: 'go', id: 'b', entityId: 'ann', yawDeg: 0, after: { id: 'a' } }] as IntentOperation[] }
+    const scene: SceneIntent = { id: 's', lengthFrames: 0, entities: { ann: { kind: 'character', clips: [], attachPoints: [], states: [] } }, startState: { transforms: { ann: { position: [0, 0, 0], yawDeg: 0 } }, propStates: {}, attachments: {} }, tracks }
+    expect(() => resolveScene(scene, { ann: PERSON }, FPS)).toThrow(/loop at a/)
+  })
+
+  it('treats a walk to where the mover already is as standing still for a frame', () => {
+    const { resolved, details } = run(ann, [
+      { op: 'go', id: 'w', entityId: 'ann', path: [[0, 0, 0], [3, 0, 0]], startFrame: 0 },
+      { op: 'go', id: 'w2', entityId: 'ann', path: [[0, 0, 0], [3, 0, 0]], after: { id: 'w' } },
+      { op: 'go', id: 'here', entityId: 'ann', path: [[3, 0, 0], [3, 0, 0]], after: { id: 'w2' } },
+    ])
+    expect(details).toEqual([])
+    for (const id of ['w2', 'here']) expect(resolved.spans[id]!.endFrame - resolved.spans[id]!.startFrame).toBe(1)
+    const keys = resolved.scene.tracks.ann!.filter((o) => o.op === 'move').flatMap((o) => (o as { keys: { frame: number; position: Vec3 }[] }).keys)
+    expect(keys.filter((k) => k.frame >= resolved.spans.w2!.startFrame).every((k) => k.position[0] === 3)).toBe(true)
+  })
+})
+
+describe('walks worked out from slow paces and low limits', () => {
+  it.each<[string, Shape, World]>([
+    ["a prefab's own slow pace", { ...PERSON, paces: { normal: 0.7 } }, REAL_WORLD],
+    ["a prefab's own very slow pace", { ...PERSON, paces: { normal: 0.6 } }, REAL_WORLD],
+    ['a low acceleration limit of its own', { ...PERSON, limits: { maxAcceleration: 1 } }, REAL_WORLD],
+    ['short start and stop times', PERSON, { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, startSeconds: 0.05, stopSeconds: 0.05 } }],
+    ["the project's low acceleration limit", PERSON, { ...REAL_WORLD, maxAcceleration: 2 }],
+  ])('keep to the clip and acceleration checks with %s', (_, shape, world) => {
+    expect(run({ ann: { shape, at: [0, 0, 0] } }, [walk([[0, 0, 0], [0, 0, 10]])], world).details).toEqual([])
+  })
+
+  it.each<Vec3[]>([
+    [[0, 3, -20], [0, 3, 0], [0, 0.8, 1.5]],
+    [[0, 3, -20], [0, 3, 0], [0, 1, 0.5]],
+    [[0, 6, -20], [0, 6, 0], [0, 1, 1], [0, 1, 20]],
+  ])('lets a bird come down along %j without a sudden change', (...path) => {
+    const bird: Shape = { size: [0.3, 0.2, 0.3], attachPoints: {}, mover: 'bird' }
+    expect(run({ bird: { shape: bird, at: path[0]!, kind: 'prop' } }, [{ op: 'go', id: 'g', entityId: 'bird', path, startFrame: 0 }]).details).toEqual([])
+  })
+})
+
 describe('working out many actions', () => {
   it('works out 240 actions that follow each other in well under a second', () => {
     const ops: IntentOperation[] = Array.from({ length: 240 }, (_, i): IntentOperation => {
@@ -104,7 +158,7 @@ describe('working out many actions', () => {
 
 describe("the project's default speeds", () => {
   const speeds = REAL_WORLD.speeds
-  const span = (things: Parameters<typeof run>[0], op: IntentOperation, world = speeds): number => {
+  const span = (things: Parameters<typeof run>[0], op: IntentOperation, own = speeds): number => {
     const base: SceneIntent = {
       id: 's',
       lengthFrames: 0,
@@ -113,7 +167,7 @@ describe("the project's default speeds", () => {
       tracks: {},
     }
     const shapes: Shapes = Object.fromEntries(Object.entries(things).map(([id, t]) => [id, t.shape]))
-    const s = resolveScene(applyOperation(base, op), shapes, FPS, world).spans.g!
+    const s = resolveScene(applyOperation(base, op), shapes, FPS, { ...REAL_WORLD, speeds: own }).spans.g!
     return s.endFrame - s.startFrame
   }
 
