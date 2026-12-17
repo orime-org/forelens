@@ -12,7 +12,7 @@
 | Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）和 Codex（`codex app-server`） | 两者都有流式输出、取消、逐次审批 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
 | 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
-| Agent 分工 | 新建项目只有导演 Agent；导演或用户按需添加主创（编剧、美术、剪辑、音效、音乐、灯光、技术导演、资产、AIGC）和戏里的 Agent（场景、演员、道具、相机），名字由用户起、角色说明从模板复制。每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板）；道具 Agent 没查到先例（第 9 节） |
+| Agent 分工 | 新建项目只有导演 Agent；导演按流程添加编剧、视觉、剪辑、声音、AIGC 各一个，每个有名字的角色一个演员，用户也可以手动添加；名字由用户起、角色说明从模板复制。每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板）；道具 Agent 没查到先例（第 9 节） |
 | 剧本编辑 | BlockNote 0.57（`@blocknote/core`、`@blocknote/react`，MPL-2.0），与 breatic Document Space 同一套；`xl-` 开头的包是 GPL-3.0 或商业授权，不用 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染 ID 缓冲（每个实体一种颜色），算出每个镜头出现了哪些人物和道具；出现的给它那一整张参考图 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
 | Prompt Compiler | 中间表示（带类型和优先级的参考槽位），按所选模型的上限裁剪、改写成它的引用写法；AIGC Agent 按能力为每次生成挑模型，视频默认 Seedance 2.5 | 用户不选模型，由 Agent 判断哪个模型合适 |
@@ -223,7 +223,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | 实体 | 关键字段 |
 |---|---|
 | Project | id、片名、fps、分辨率、`worldId`、当前场 id |
-| Agent | id、名字、头像（默认颜色、emoji 或图片）、角色（模板 key + 可改写的说明文字）、绑定的实体 id（场景、演员、道具、相机 Agent 才有）、由谁添加（用户或导演）、记忆文件路径、会话 id。每个项目有且只有一个导演 Agent，不能删除；其他主创模板各最多一个，场景、演员、道具、相机按绑定的实体各一个，通用不限 |
+| Agent | id、名字、头像（默认颜色、emoji 或图片）、角色（模板 key + 可改写的说明文字）、绑定的实体 id（演员 Agent 才有）、由谁添加（用户或导演）、记忆文件路径、会话 id。每个项目有且只有一个导演 Agent，不能删除；编剧、视觉、剪辑、声音、AIGC 各最多一个，演员按绑定的角色各一个，通用不限 |
 | Script | 剧本文档：BlockNote 文档 JSON，按场分段，每段关联 Scene id；用户和编剧（没有编剧时是导演）可写 |
 | World | 人物、场景、道具的基础定义；全片画风（文字说明和风格参考组 id） |
 | Character | id、白模形状、身份参考图 id（一张拼图：无头的正、侧、背三视图，右侧放大头像，需要时加表情）、声音身份 |
@@ -236,7 +236,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 | LightCue | 灯光轨上的一段：id、scene id、帧范围、用到的光源、主光方向、明暗、冷暖、照到的实体、描述 |
 | AudioEvent | id、帧范围、类型（对白、音效、环境、音乐、沉默）、关联主体或动作、音量、空间位置、描述、提示词、参考音频。音乐挂在 Project 上，起止各用「场 id + 帧」，可以跨场；其余类型挂在 Scene 上 |
 | StoryEvent | id、帧范围、文字描述、关联实体 |
-| Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、内容说明和归属（资产 Agent 看内容写的，可以为空）、派生自哪个 asset 和提示词 |
+| Asset | id、类型、来源（原始、派生、生成）、文件引用、内容哈希、内容说明和归属（AIGC Agent 看内容写的，可以为空）、派生自哪个 asset 和提示词 |
 | AssetRequirement | shot id、实体 id、出现的帧范围、用到的 asset id 和用法（直接用、当参考），这个实体还没有参考图的标「待生成」 |
 | ReferenceGroup | 所属对象、适用镜头与帧范围、用途类型、asset 列表 |
 | Annotation | 用户的批注：id、批在什么上（画面、图片、剧本或文档、时间轴的一段、页面）、位置、文字。位置按批在什么上各记各的：画面是 scene id、帧、看法（剪辑切换、某台相机、自由视角；批在成品上时是 GenerationTask id）、屏幕坐标，以及能求出时的实体 id；图片是 asset id 和图上坐标；剧本和文档是选中的文字和它在文档里的位置；时间轴是轨和那一段；页面是 Page id、点到的元素和它的文字。派给 Agent 的部分记在对应的 Task 里 |
@@ -284,28 +284,21 @@ ForeLens/                 首次设置里选的位置
 
 ### 9.1 剧组名单
 
-借动画片和影视剧组的分工。新建项目只有导演 Agent；导演通过 `add_agent` 工具按需添加，用户在头像栏手动添加、改名、删除。产品定义见 [../product/features.md](../product/features.md) 第 6 节。下表「只能写」一列是给该模板的默认权限；项目里还没有对应 Agent 时，这部分由导演写。
+借动画片和影视剧组的分工。新建项目只有导演 Agent；导演在流程走到需要的那一步时通过 `add_agent` 工具添加，活来了而那个职位还没有，导演先加这个 Agent 再派活；用户在头像栏手动添加、改名、删除。产品定义见 [../product/features.md](../product/features.md) 第 6 节。下表「只能写」一列是给该模板的默认权限。
 
-戏里的 Agent 绑定一个实体：场景中的每个角色、每个道具、每个地点、每台相机各一个；动物、车辆、会动的布景这类会表演的东西当角色处理。主创 Agent 不绑定实体，跨场存在。
+分 Agent 的原则：一块活别人能干、而且干了不跟他自己的职责冲突，就不单设 Agent。导演负责审核，不写要它审的数据。演员绑定一个有名字的角色（动物、车辆这类会表演的东西也算）；其他模板不绑定实体，跨场存在，每个项目各一个。地点、陈设、相机是项目里的实体，不是 Agent。
 
 | Agent | 负责 | 只能写 | 交出 |
 |---|---|---|---|
-| 导演（主 Agent） | 理解用户意图、安排剧组（添加或删除 Agent）和场次（加场、删场、调顺序）；给实体 Agent 派「从哪走到哪、什么时候、什么情绪」、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、Scene 的增删和顺序、StoryEvent；没有专人时也写下面各行的数据 | 每场戏的安排和裁决 |
-| 编剧 | 故事、结构、人物、对白；每场戏的内容 | Script、Scene 的文字部分 | 剧本 |
-| 美术 | 全片画风；人物、场景、道具的造型 | World 里的画风和外观定义、ReferenceGroup 里选用哪些图 | 画风说明、造型说明、要补的参考图 |
-| 剪辑 | 在各台相机的画面里取舍：每段时间用哪台相机、在哪里切；一场可以剪几个版本，用户选一个定稿 | Shot、上画相机 | 每个剪辑版本一条上画机位轨 |
-| 音效 | 音效、环境音及其同步 | 音效、环境音的 AudioEvent（提示词除外） | 音效轨、对音效的说明 |
-| 音乐 | 整部片的背景音乐 | 音乐的 AudioEvent（提示词除外） | 音乐轨、对音乐的说明 |
-| 灯光 | 每场戏的光怎么用：用场景里已有的光源，定主光方向、明暗、冷暖，以及在哪一刻变化；同一场各台相机的光一致 | LightCue、打光参考图的 AssetRequirement | 灯光轨、打光参考图的需求、对灯光的说明 |
-| 技术导演 | 把定下的内容写成代码并跑通：布景、模板做不了的动作和运镜、程序效果（雨、人群、车流）、模型导入；运行 `validate`、截图自查、渲染导出 | Set 的几何、`actions/*.ts` 等脚本、导出的 Render；其他 Agent 名下的轨只能经对应 Agent 或导演同意后改 | 场景代码、校验结果、白模视频和交付包 |
-| 资产 | 管公共资产库：看用户传来的文件，写内容说明；合并重复的；素材替换后用引用关系找出受影响的场 | Asset 的内容说明和归属、素材索引、ReferenceGroup 的归类 | 可以取用的素材和说明、受影响的场 |
-| AIGC | 负责交付：写所有图片、视频、声音的提示词，用户确认后调用模型生成交付用的素材和成品（其他 Agent 只能在试看额度内生成）：把镜头表、画风和各 Agent 的说明写成一段完整、前后一致的提示词，按目标模型的习惯写；收到编译检查的错误时改；生成结果和预演对不上时改写 | GenerationPlan 的 `text`、GenerationTask、AssetRequirement 的生图提示词、AudioEvent 的提示词、生成的 Asset | 提示词，生成的图片、视频、音乐 |
-| 场景 Agent | 一个地点一个 Agent：布局、固定物件、每场戏的光源、时间和天气、环境音，多场戏共用时保持一致；核对各相机会拍到地点的哪些部分 | 自己那个 Set 的布局、发生在这个地点的 Scene 的时间、天气、光源 | 布局和光源；地点的场景图；对地点的说明 |
-| 角色 Agent | 读自己的角色设定和过往表现，把导演指令变成走位、姿态、手部动作、表情和视线的描述、对白时机 | 自己的 Action 轨、自己的 AudioEvent（对白、呼吸） | 本段动作轨；本段出现时交给模型的那一整张参考图；对自己那部分的说明（外观、服装、表情、动作） |
-| 道具 Agent | 维护自己的状态（折着、打开）和参考图 | 自己的状态轨、挂点 | 状态变化时间点；出现时那一整张参考图；对自己那部分的说明（如信件背面没有文字）；发声事件（纸张摩擦声） |
-| 相机 Agent | 一台相机一个 Agent：自己决定跟拍谁、什么景别、焦距和运镜，整场一直在拍，用不用由剪辑定；导演有要求时照要求改；保证构图（主体在画内、视线方向对） | 自己那台 Camera 的位姿和镜头参数轨 | 本段机位轨；本段这台相机拍到的实体（交给 Asset Analyzer）；对运镜的说明（景别、运动方向、速度） |
+| 导演（主 Agent） | 理解用户意图，定全部标准，拆场次（每场的人物、地点、道具和剧情要点），安排剧组（添加或删除 Agent）和场次（加场、删场、调顺序）；给演员说戏、对镜头提要求；核实每条 Task 的结果，裁决冲突 | Agent 名单、Scene 的增删和顺序及每场要点、StoryEvent、每件道具归随身道具还是陈设 | 标准、每场戏的安排和裁决 |
+| 编剧 | 故事、结构、人物、对白和旁白的词；每场戏的内容；剧本改了告诉导演改了什么 | Script、Scene 的文字部分 | 剧本 |
+| 演员 | 一个角色：各状态（平常、受伤、疲惫）的外观和参考图需求；读自己的角色设定和过往表现，把导演的指令变成走位、手部动作、表情和视线、对白时机和语气；嗓音；随身道具的外观、状态和使用 | 自己的角色档案、Action 轨、对白 AudioEvent（提示词除外）、自己随身道具的状态轨和挂点 | 角色档案；本段动作轨；出现时交给模型的那一整张参考图；对自己那部分的说明 |
+| 视觉 | 按导演定的画风做每个地点的布景（一个地点一个 Set，几场共用）、陈设的外观和状态变化、灯光和场中的光线变化（同一场各台相机的光一致）、路人和群演；内置白模里没有的自己写代码做模型；运行 `validate`、截图自查 | Set 的布局和几何、陈设的状态轨、LightCue、群演的轨、`models/` 里它做的模型 | 布景、陈设、灯光；地点的场景图需求；对这部分的说明 |
+| 剪辑 | 每场放几台相机，定各自跟拍谁、景别、焦距和运镜，保证构图；镜头表；每段用哪台相机、在哪里切；一场可以剪几个版本，用户选一个定稿 | Camera 的位姿和镜头参数轨、Shot、上画相机 | 每个剪辑版本一条上画机位轨；每台相机拍到的实体（交给 Asset Analyzer）；对运镜的说明 |
+| 声音 | 旁白、音效（挂在对应的 Action 上）、环境音、整部片的背景音乐 | 旁白、音效、环境音、音乐的 AudioEvent（提示词除外） | 旁白、音效和音乐轨，对声音的说明 |
+| AIGC | 管公共资产库：看用户传来的文件，写内容说明；合并重复的；素材替换后用引用关系找出受影响的场。负责交付：写所有图片、视频、声音的提示词，用户确认后调用模型生成（其他 Agent 只能在试看额度内生成）；生成前用程序录白模视频和深度视频；收到编译检查的错误时改；生成结果和预演对不上时改写 | Asset 的内容说明和归属、素材索引、ReferenceGroup 的归类、GenerationPlan 的 `text`、GenerationTask、AssetRequirement 的生图提示词、AudioEvent 的提示词、生成的 Asset、导出的 Render | 素材和说明、受影响的场；提示词；生成的图片、视频、声音 |
 
-依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；作者列出的下一步要加美术指导、调色、灯光、音乐（[作者演讲稿](https://filmagent.github.io/static/SA24_FilmAgent.pdf)）；MovieAgent 由导演、编剧、剪辑、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、剪辑、演员，ForeLens 加音效、音乐、灯光、技术导演、资产、AIGC、场景、道具、相机）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。在白模里打光见 Blockout 的灯光预设和 shotblock 的主光位；灯光设独立 Agent 没查到先例，这是我们的推断：同一场由几台相机各拍各的，光要有一个 Agent 统一管，切镜头才不跳光。道具也设独立 Agent，没查到先例，这是我们的推断：道具的状态和外观细节正是「一次生成到位」最容易出错的地方（信件背面多出文字）。相机作为独立单元、由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。相机是场景里的一台相机，换一种拍法是另剪一版，相机在版本之间共用：Unreal Sequencer 的相机是场景里的对象，每个序列只有一条 Camera Cut 轨决定在哪里切（[文档](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-camera-cut-track-in-unreal-engine)），同一个镜头的不同拍法放在 Shot 的多个 Take 里（[Shot Track](https://docs.unrealengine.com/4.26/AnimatingObjects/Sequencer/HowTo/TracksShot)）；Premiere 把几个机位同步成一个多机位源序列，剪辑时在机位之间切，另剪一版就是另一个序列（[Adobe 帮助](https://helpx.adobe.com/lv/premiere-pro/using/create-multi-camera-source-sequence.html)）。「剪辑版本」由剪辑管、用户选一个定稿，是我们的推断。
+依据：FilmAgent 由导演、编剧、演员、摄影四类 Agent 协作，每个角色由一个演员 Agent 扮演，演员按角色设定对动作和对白提意见，导演汇总裁决，人工评测优于单 Agent（[arXiv 2501.12909](https://arxiv.org/html/2501.12909v1)）；作者列出的下一步要加美术指导、调色、灯光、音乐（[作者演讲稿](https://filmagent.github.io/static/SA24_FilmAgent.pdf)）；MovieAgent 由导演、编剧、剪辑、场景管理四类 Agent 分层规划（[arXiv 2503.07314](https://arxiv.org/abs/2503.07314)）；Agent 的名字、头像、可改写的角色模板照 breatic 项目页的 Agent 栏（`packages/shared/src/schemas/agent-profile.ts`，模板为通用、编剧、导演、美术、剪辑、演员；ForeLens 的模板为导演、编剧、演员、视觉、剪辑、声音、AIGC、通用）；Cutscene Agent 由导演 Agent 统筹动画、摄影、声音子 Agent（[arXiv 2604.25318](https://arxiv.org/abs/2604.25318)）；Mind-of-Director 有独立的人物走位模块（[arXiv 2603.14790](https://arxiv.org/abs/2603.14790)）。专门写提示词的 Agent 见 MAViS 的 T2I、I2V Prompt Generator（[arXiv 2508.08487](https://arxiv.org/html/2508.08487v5)）和 Mora 的提示词选择与生成 Agent（[arXiv 2403.13248](https://arxiv.org/html/2403.13248v1)）；专门管场景的 Agent 见 MovieAgent 的场景管理、Continuity Studio 的 Location Agent 和 invideo 的 production designer（[说明](https://invideo.io/blog/multi-agent-ai-filmmaking/)）。在白模里打光见 Blockout 的灯光预设和 shotblock 的主光位；灯光归视觉一个 Agent 统一管，同一场几台相机切镜头才不跳光。道具按电影道具组的做法分随身道具和陈设：演员拿着、用着的归演员，布景里的归视觉（[StudioBinder](https://www.studiobinder.com/blog/what-is-set-dressing-definition/)、[Local 44](https://local44.org/node/14)）。相机作为场景里的独立单元、由剪辑选出上画的那台；游戏引擎里由一个调度器按优先级选出上画的那台并处理切换或过渡，是游戏引擎的通行做法（Unity Cinemachine 的虚拟相机和 `CinemachineBrain`，[文档](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.CinemachineBrain.html)）。相机是场景里的一台相机，换一种拍法是另剪一版，相机在版本之间共用：Unreal Sequencer 的相机是场景里的对象，每个序列只有一条 Camera Cut 轨决定在哪里切（[文档](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-camera-cut-track-in-unreal-engine)），同一个镜头的不同拍法放在 Shot 的多个 Take 里（[Shot Track](https://docs.unrealengine.com/4.26/AnimatingObjects/Sequencer/HowTo/TracksShot)）；Premiere 把几个机位同步成一个多机位源序列，剪辑时在机位之间切，另剪一版就是另一个序列（[Adobe 帮助](https://helpx.adobe.com/lv/premiere-pro/using/create-multi-camera-source-sequence.html)）。「剪辑版本」由剪辑管、用户选一个定稿，是我们的推断。
 
 ### 9.2 协作方式
 
@@ -358,7 +351,7 @@ ForeLens/                 首次设置里选的位置
 | `continuity` | 是否延长上一场、上一场视频 |
 | `notes[]` | 每个实体 Agent 交来的说明（外观、服装、动作、表情、状态变化、地点、灯光）和它对应的槽位，是AIGC Agent 写 `text` 的材料 |
 
-分工：AIGC Agent 写文字，Prompt Compiler 是代码，负责检查和转换。AIGC Agent 读导演的镜头描述、剪辑的镜头表、美术的画风和 `notes[]`，写成 `text`；Prompt Compiler 检查占位符是否都有对应槽位、长度是否超过目标模型的上限，不合格就把错误返回给AIGC Agent 改。项目里没有AIGC Agent 时由导演写。
+分工：AIGC Agent 写文字，Prompt Compiler 是代码，负责检查和转换。AIGC Agent 读导演的标准和每场要点、剪辑的镜头表、演员和视觉的 `notes[]`，写成 `text`；Prompt Compiler 检查占位符是否都有对应槽位、长度是否超过目标模型的上限，不合格就把错误返回给 AIGC Agent 改。
 
 ### 11.2 Agent 按能力挑模型
 
@@ -438,7 +431,7 @@ Seedance 2.5 的官方接口 `omni_reference_task_type: extend` 可以向前或�
 | 环节 | 做法 |
 |---|---|
 | 世界运行 | 中间世界按时间轴持续推进，实体 Agent 提前若干秒排好自己的动作，世界状态始终领先生成一个缓冲区 |
-| 多机位 | 每个相机 Agent 持续给出自己的取景；主屏播放剪辑切换的画面，各相机的实时画面在左侧列出；主屏换成某台相机或自由视角时，剪辑切换的画面以小窗盖在主屏右上角继续播 |
+| 多机位 | 剪辑放的每台相机持续给出自己的取景；主屏播放剪辑切换的画面，各相机的实时画面在左侧列出；主屏换成某台相机或自由视角时，剪辑切换的画面以小窗盖在主屏右上角继续播 |
 | 上画调度 | 剪辑 Agent（没有时是导演）或用户实时选择上画相机；切换规则（硬切或过渡、最短停留时长）照 Cinemachine 的 Brain：按优先级选当前相机，相机之间按规则切换 |
 | 生成调度 | 生成任务按段排队：上画相机的下一段优先；预算允许时为候选相机预生成；每段带上一段的结尾和完整身份参考，跟离线的一场接一场同一套输入 |
 | 延迟 | 生成一段的耗时小于这段的播放时长，才能连续实时播放；不够快时自动退回离线延长（先预演、确认后生成） |
@@ -501,7 +494,7 @@ Electron 主进程（Node）
 | S10 | 在 TB 级素材目录旁监听项目里的脚本目录，不占满 CPU 或 inotify | `@parcel/watcher` 实测 | 只监听项目目录，素材按需建索引 |
 | S11 | 实体 Agent 分工后，动作冲突能靠 `validate` 加导演裁决在 2–3 轮内收敛；比单个导演 Agent 包办时动作和提示词更准 | 读信场景加一个双人对话场景，同一指令分别用「单 Agent」和「导演 + 实体 Agent」各跑一遍，比对结果和调用次数 | 只保留角色 Agent，道具改由导演直接维护 |
 | S12 | Blockout 的代码质量和数据结构能撑起实体 Agent、Asset Analyzer 和一场接一场 | 通读代码，按阶段 1、2 的内容逐项对照 | 已完成：不当底座，主程序从头写，搬用布景、道具、运镜和镜头光学（第 4.1 节） |
-| S13 | 3D 白模视频加 2D 画风参考图，视频模型能生成 2D 动画画面，走位和运镜跟住白模，画面不带白模的立体质感 | 读信场景的同一段白模视频，配 2D 画风参考图和提示词调 Seedance 2.5，最低档参数 | 由美术先把关键帧画成 2D 画面，当首尾帧参考 |
+| S13 | 3D 白模视频加 2D 画风参考图，视频模型能生成 2D 动画画面，走位和运镜跟住白模，画面不带白模的立体质感 | 读信场景的同一段白模视频，配 2D 画风参考图和提示词调 Seedance 2.5，最低档参数 | 由视觉先把关键帧画成 2D 画面，当首尾帧参考 |
 | S14 | 提示词写明不要音乐后，视频模型生成的视频里只有对白、音效和环境音 | 读信场景调 Seedance 2.5，最低档参数，听生成结果 | 关掉模型的声音输出，对白、音效单独生成后混入 |
 | S15 | 提示词加打光参考图能让视频模型按灯光轨打光，同一场切镜头不跳光；白模视频里带上打光时效果更好 | 读信场景的同一段，分别用「平光白模」和「打光白模」加同一份提示词、打光参考图调 Seedance 2.5，最低档参数 | 白模一律平光，打光只靠参考图和提示词 |
 | S16 | 两家都能让每个 Agent 的会话只看到装给它的 skill，skill 里的脚本运行前一定经过审批 | 装两个测试 skill 分给两个会话，各问一遍能用哪些 skill；skill 里放一个写文件的脚本 | 把 skill 正文写进该 Agent 的角色说明，脚本一律不运行 |
