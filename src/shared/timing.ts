@@ -31,9 +31,9 @@ export const MOVER_LIMITS: Partial<Record<Mover, { maxSpeed: number; maxAccelera
 // time and stopping from it in the stop time (design 5.4), within 80% of its acceleration limit. The physics check
 // allows walks to start and stop at these rates.
 export function startStopRates(mover: Mover, shape: Shape | undefined, world: Pick<World, 'speeds' | 'maxAcceleration'>): { speedUp: number; slowDown: number } {
-  if (mover === 'vehicle') return { speedUp: VEHICLE_RATE, slowDown: VEHICLE_RATE }
-  const usual = paceSpeed(mover, shape, undefined, world.speeds)
   const limit = 0.8 * (shape?.limits?.maxAcceleration ?? MOVER_LIMITS[mover]?.maxAcceleration ?? world.maxAcceleration)
+  if (mover === 'vehicle') return { speedUp: Math.min(VEHICLE_RATE, limit), slowDown: Math.min(VEHICLE_RATE, limit) }
+  const usual = paceSpeed(mover, shape, undefined, world.speeds)
   return { speedUp: Math.min(usual / world.speeds.startSeconds, limit), slowDown: Math.min(usual / world.speeds.stopSeconds, limit) }
 }
 // No action is worked out to last longer than this.

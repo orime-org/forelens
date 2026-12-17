@@ -128,6 +128,11 @@ describe('walks worked out from slow paces and low limits', () => {
     expect(run({ ann: { shape, at: [0, 0, 0] } }, [walk([[0, 0, 0], [0, 0, 10]])], world).details).toEqual([])
   })
 
+  it.each([3, 2])('lets a vehicle whose own acceleration limit is %d drive within it', (limit) => {
+    const truck: Shape = { size: [2.5, 3, 8], attachPoints: {}, mover: 'vehicle', limits: { maxAcceleration: limit } }
+    expect(run({ car: { shape: truck, at: [5, 0, -40], kind: 'prop' } }, [{ op: 'go', id: 'g', entityId: 'car', path: [[5, 0, -40], [5, 0, 40]], startFrame: 0 }]).details).toEqual([])
+  })
+
   it.each<Vec3[]>([
     [[0, 3, -20], [0, 3, 0], [0, 0.8, 1.5]],
     [[0, 3, -20], [0, 3, 0], [0, 1, 0.5]],
