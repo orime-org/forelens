@@ -103,7 +103,7 @@ export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 
   return typeof p.version === 'string' && p.version !== finalCut.id ? t('refusal.inCut', { cut: p.version, reason }) : reason
 }
 
-// Why a project's default speeds cannot be saved, in the user's language: the first scene whose actions they leave
+// Why a project's physics settings cannot be saved, in the user's language: the first scene whose actions they leave
 // unworkable, and the reason. Null when every scene can be worked out with them.
 export function worldRefusal(format: ProjectFormat, scenes: { title: string; files?: { scene: SceneFile; prefabs: Record<string, Prefab> } | null }[], world: World, t: Translate): string | null {
   for (const { title, files } of scenes) {
@@ -112,7 +112,7 @@ export function worldRefusal(format: ProjectFormat, scenes: { title: string; fil
       toBundle({ ...format, world }, files.scene, files.prefabs)
     } catch (error) {
       const reason = refusalText(error, toBundle(format, files.scene, files.prefabs), t, files.scene.editVersions) ?? (error instanceof Error ? error.message : String(error))
-      return t('projectSettings.speedsDontFit', { scene: title, reason })
+      return t('projectSettings.sceneDoesntFit', { scene: title, reason })
     }
   }
   return null

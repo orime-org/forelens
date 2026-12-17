@@ -2,10 +2,10 @@ import type { IntentOperation } from '../../../shared/operations.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { TimelineBlock } from '../../../shared/timeline.js'
 import type { Translate } from '../i18n.js'
-import { actionName, writtenActions } from './actions.js'
+import { actionName } from './actions.js'
 
 // What a block on a person's or a prop's row says: a move, turn or step written as a `go` by how its mover moves.
-export function blockText(b: TimelineBlock, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written'>, t: Translate, written: Map<string, IntentOperation> = writtenActions(bundle)): string {
+export function blockText(b: TimelineBlock, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written'>, t: Translate, written: Map<string, IntentOperation>): string {
   const names = bundle.names
   const action = b.opId !== undefined ? written.get(b.opId) : undefined
   if ((b.move || b.turn || b.step) && action?.op === 'go') return actionName(action, bundle, t)

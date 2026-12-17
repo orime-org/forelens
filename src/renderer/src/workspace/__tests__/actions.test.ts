@@ -4,10 +4,10 @@ import { Refusal } from '../../../../shared/refusal.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { visitorSample, VISITOR_SECOND_CUT } from '../../../../shared/samples/film.js'
 import { resolveCut } from '../../../../shared/edit-version.js'
-import { editTracks, fromSample } from '../../../../shared/scene-file.js'
+import { editTracks, fromSample, toBundle } from '../../../../shared/scene-file.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { createTranslator } from '../../i18n.js'
-import { actionName, paceName, paceText, refusalText, shownPath, worldRefusal } from '../actions.js'
+import { actionName, paceName, paceText, refusalText, shownPath, worldRefusal, writtenActions } from '../actions.js'
 import { blockText } from '../block-text.js'
 import { timelineRows } from '../../../../shared/timeline.js'
 
@@ -57,7 +57,13 @@ describe('default speeds checked against the scenes', () => {
 
   it('names the scene and says why in the user language when a scene cannot be worked out', () => {
     const slowDoor = { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, swingSpeed: 0.02 } }
-    expect(worldRefusal(format, scenes, slowDoor, zh)).toBe('第 1 场按这些速度算不出来：Door · 转动会超过一小时')
+    expect(worldRefusal(format, scenes, slowDoor, zh)).toBe('第 1 场按这些设置算不出来：Door · 转动会超过一小时')
+  })
+
+  it('blames the settings, not only the speeds, when a lower acceleration limit is what does not fit', () => {
+    const fixedLength = { ...built.file, lengthFrames: toBundle(format, built.file, built.prefabs).scene.lengthFrames }
+    const text = worldRefusal(format, [{ title: 'Scene 1', files: { scene: fixedLength, prefabs: built.prefabs } }], { ...REAL_WORLD, maxAcceleration: 1 }, en)
+    expect(text).toBe("Scene 1 can't be worked out with these settings: The actions would run past the end of the scene")
   })
 
   it('says nothing when every scene can be worked out', () => {
@@ -92,11 +98,11 @@ describe('what a block on a row says', () => {
     const rows = timelineRows(b.scene, b.cut)
     const blocks = (id: string) => rows.find((r) => 'entityId' in r && r.entityId === id)!.blocks
     const door = blocks('door').find((x) => 'opId' in x && x.opId === 'doorSwing')!
-    expect(blockText(door, b, zh)).toBe('转动')
+    expect(blockText(door, b, zh, writtenActions(b))).toBe('转动')
     const turn = blocks('lin').find((x) => 'opId' in x && x.opId === 'linTurn')!
-    expect(blockText(turn, b, zh)).toBe('转身')
+    expect(blockText(turn, b, zh, writtenActions(b))).toBe('转身')
     const walk = blocks('lin').filter((x) => 'opId' in x && x.opId === 'linWalk')
-    expect(walk.map((x) => blockText(x, b, zh)).every((x) => ['walk', 'run'].includes(x))).toBe(true)
+    expect(walk.map((x) => blockText(x, b, zh, writtenActions(b))).every((x) => ['walk', 'run'].includes(x))).toBe(true)
   })
 })
 
