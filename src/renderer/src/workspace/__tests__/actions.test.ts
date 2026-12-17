@@ -5,7 +5,7 @@ import { readingSample } from '../../../../shared/samples/reading.js'
 import { editTracks, fromSample } from '../../../../shared/scene-file.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { createTranslator } from '../../i18n.js'
-import { actionName, paceName, paceText, refusalText } from '../actions.js'
+import { actionName, paceName, paceText, refusalText, worldRefusal } from '../actions.js'
 
 const b = readingSample()
 const zh = createTranslator('zh-CN')
@@ -43,5 +43,20 @@ describe('words for actions and refusals', () => {
     expect(text).not.toMatch(/s3|s5|shot/)
     expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linSlide' }, 'x'), b, zh)).toBe('Lin · sit, Lin · 走过去跟着Lin · 走过去，不能删掉它')
     expect(refusalText(new Error('disk full'), b, zh)).toBeNull()
+  })
+})
+
+describe('default speeds checked against the scenes', () => {
+  const format = { fps: 24, width: 1920, height: 1080, world: REAL_WORLD }
+  const built = fromSample(b)
+  const scenes = [{ id: 'reading', title: '第 1 场', files: { scene: built.file, prefabs: built.prefabs } }]
+
+  it('names the scene and says why in the user language when a scene cannot be worked out', () => {
+    const slowDoor = { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, swingSpeed: 0.02 } }
+    expect(worldRefusal(format, scenes, slowDoor, zh)).toBe('第 1 场按这些速度算不出来：Door · 转动会超过一小时')
+  })
+
+  it('says nothing when every scene can be worked out', () => {
+    expect(worldRefusal(format, scenes, { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, swingSpeed: 50 } }, zh)).toBeNull()
   })
 })

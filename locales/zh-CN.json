@@ -494,6 +494,7 @@
   "projectSettings.reach": "伸手够得着（米）",
   "projectSettings.minStateChange": "状态变化最短（秒）",
   "projectSettings.tolerance": "允许误差（米）",
+  "projectSettings.speedsDontFit": "{scene}按这些速度算不出来：{reason}",
   "projectSettings.saveFailed": "设置没存上：{reason}",
   "physics.failed": "动作没检查成：{reason}",
   "physics.rule.takenFar": "离得太远就拿起或放下",

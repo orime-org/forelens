@@ -184,7 +184,18 @@ export function openSceneProject(root: string): SceneProject {
       const { problems, staleWaivers } = checked(bundleOf(readScene(sceneId)))
       return { problems, staleWaivers }
     },
-    saveWorld: (world) => store.saveProject({ ...store.project, world }),
+    // Default speeds change how long actions take: every scene is worked out with the new world first, and a world a
+    // scene cannot be worked out with is refused with the reason.
+    saveWorld: (world) => {
+      const project = { ...store.project, world }
+      const scenes = join(root, 'scenes')
+      for (const id of existsSync(scenes) ? readdirSync(scenes) : []) {
+        if (!existsSync(sceneFile(root, id))) continue
+        const file = readScene(id)
+        toBundle(project, file, prefabsOf(file))
+      }
+      store.saveProject(project)
+    },
     close: () => store.close(),
   }
 }

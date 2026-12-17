@@ -494,6 +494,7 @@
   "projectSettings.reach": "손이 닿는 거리(m)",
   "projectSettings.minStateChange": "상태 변화의 최소 시간(초)",
   "projectSettings.tolerance": "허용 오차(m)",
+  "projectSettings.speedsDontFit": "{scene}은(는) 이 속도로 계산할 수 없습니다: {reason}",
   "projectSettings.saveFailed": "설정을 저장하지 못했습니다: {reason}",
   "physics.failed": "동작을 점검하지 못했습니다: {reason}",
   "physics.rule.takenFar": "너무 멀리서 집거나 놓음",

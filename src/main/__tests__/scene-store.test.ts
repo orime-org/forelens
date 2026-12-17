@@ -253,6 +253,17 @@ describe('what an agent gets back from a change', () => {
     p.close()
   })
 
+  it('refuses default speeds a scene cannot be worked out with, and keeps the world it had', () => {
+    const dir = root()
+    const p = open(dir)
+    const slowDoor = { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, swingSpeed: 0.02 } }
+    expect(() => p.saveWorld(slowDoor)).toThrow(/more than an hour/)
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').world).toEqual(REAL_WORLD)
+    again.close()
+  })
+
   it('saves the world of the project and checks by it from then on', () => {
     const dir = root()
     const p = open(dir)

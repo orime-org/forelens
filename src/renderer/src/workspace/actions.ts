@@ -1,5 +1,6 @@
 import type { IntentOperation } from '../../../shared/operations.js'
-import type { SceneBundle } from '../../../shared/scene-file.js'
+import { toBundle, type Prefab, type ProjectFormat, type SceneBundle, type SceneFile } from '../../../shared/scene-file.js'
+import type { World } from '../../../shared/world.js'
 import { Refusal } from '../../../shared/refusal.js'
 import { moverOf, PACES } from '../../../shared/timing.js'
 import type { Translate } from '../i18n.js'
@@ -94,4 +95,19 @@ export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 
   if (typeof p.sound === 'string') values.shot = t('refusal.sound', { sound: p.sound })
   if (typeof p.pace === 'string') values.pace = paceName(p.pace, t)
   return t(`refusal.${error.code}`, values)
+}
+
+// Why a project's default speeds cannot be saved, in the user's language: the first scene whose actions they leave
+// unworkable, and the reason. Null when every scene can be worked out with them.
+export function worldRefusal(format: ProjectFormat, scenes: { title: string; files?: { scene: SceneFile; prefabs: Record<string, Prefab> } | null }[], world: World, t: Translate): string | null {
+  for (const { title, files } of scenes) {
+    if (!files) continue
+    try {
+      toBundle({ ...format, world }, files.scene, files.prefabs)
+    } catch (error) {
+      const reason = refusalText(error, toBundle(format, files.scene, files.prefabs), t) ?? (error instanceof Error ? error.message : String(error))
+      return t('projectSettings.speedsDontFit', { scene: title, reason })
+    }
+  }
+  return null
 }
