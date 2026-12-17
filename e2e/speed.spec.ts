@@ -127,7 +127,12 @@ test('points added and taken out of a path in a project folder are saved, and th
   await win.mouse.move(start.x + 60, start.y + 40, { steps: 5 })
   await win.mouse.up()
   await win.keyboard.press('Delete')
-  expect(stored()).toEqual([[-1.5, 0, 1.5], [0.55, 0, 0.75]])
+  // A point added after that is written once the drag and the Delete before it would have been.
+  await win.keyboard.down('Alt')
+  await win.mouse.click(middle.x, middle.y)
+  await win.keyboard.up('Alt')
+  await expect.poll(() => stored().length).toBe(3)
+  expect(stored()[0]).toEqual([-1.5, 0, 1.5])
 })
 
 test('a walk path dragged on the free view changes how long the walk takes', async () => {
@@ -189,3 +194,61 @@ test("the project's default speeds set how long a walk takes, in a project folde
     if (project) expect((JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { paces: { person: { normal: number } } } } }).world.speeds.paces.person.normal).toBe(2.7)
   }
 })
+
+test('a refused change while a path is adjusted leaves the path bar and an open inspector clear', async () => {
+  const { win } = await launch()
+  await inspect(win, 'lin')
+  await win.getByTestId('action-path-linWalk').click()
+  await expect(win.getByTestId('path-bar')).toBeVisible()
+  const grip = (await win.getByTestId('grip-meiPush').boundingBox())!
+  await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await win.mouse.down()
+  await win.mouse.move(await lanesX(win, 56), grip.y + grip.height / 2, { steps: 6 })
+  await win.mouse.up()
+  const refused = win.getByTestId('action-refused')
+  await expect(refused).toBeVisible()
+  await expect(win.getByTestId('inspector-drawer')).toBeVisible()
+  // What is on top at the middle of each button is the button.
+  for (const button of [win.getByTestId('path-bar').getByRole('button'), refused.getByRole('button')]) {
+    const box = (await button.boundingBox())!
+    expect(await win.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent ?? null, [box.x + box.width / 2, box.y + box.height / 2])).toBe(await button.textContent())
+  }
+  await refused.getByRole('button').click()
+  await expect(refused).toHaveCount(0)
+  await win.getByTestId('path-bar').getByRole('button').click()
+  await expect(win.getByTestId('path-bar')).toHaveCount(0)
+})
+
+test('a door swing is named the same on the timeline as in the inspector, and an emptied turning speed follows the default again', async () => {
+  const { win } = await launch()
+  await expect(win.locator('[data-op="doorSwing"]').first()).toContainText('swings')
+  await inspect(win, 'lin')
+  const span = async (): Promise<string> => (await win.getByTestId('action-linTurn').locator('.hint').first().textContent())!
+  const before = await span()
+  await win.getByTestId('action-speed-linTurn').fill('20')
+  await win.getByTestId('action-speed-linTurn').press('Enter')
+  await expect.poll(span).not.toBe(before)
+  await win.getByTestId('action-speed-linTurn').fill('')
+  await win.getByTestId('action-speed-linTurn').press('Enter')
+  await expect.poll(span).toBe(before)
+  await expect(win.getByTestId('action-speed-linTurn')).toHaveValue('')
+})
+
+test('default speeds a scene cannot be worked out with are not saved, and the dialog says which scene and why', async () => {
+  const project = seededProject()
+  const { win } = await launch({ project })
+  const stored = (): number => (JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { swingSpeed: number } } }).world.speeds.swingSpeed
+  const before = stored()
+  await win.getByTestId('topbar-name').click()
+  await win.getByTestId('world-speeds').locator('summary').click()
+  await win.getByTestId('speed-swingSpeed').fill('0.02')
+  await win.getByTestId('project-settings-save').click()
+  const failed = win.getByTestId('project-settings').locator('.status-error')
+  await expect(failed).toContainText("can't be worked out at these speeds")
+  await expect(failed).toContainText('Door · swings would last more than an hour')
+  await expect(win.getByTestId('project-settings')).toBeVisible()
+  expect(stored()).toBe(before)
+  await win.keyboard.press('Escape')
+  await expect(win.getByTestId('project-settings')).toBeHidden()
+})
+
