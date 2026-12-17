@@ -111,6 +111,7 @@ test('New asks for a project name in the projects folder and makes the project a
   await fromHome(app, win, 'project-new', join(projects, 'Rooftop'))
   await expect(win.getByTestId('topbar-name')).toContainText('Rooftop')
   await expect.poll(() => existsSync(join(projects, 'Rooftop', 'project.json'))).toBe(true)
+  await expect(win.locator('.scene-chip:not([data-testid="scene-film"])')).toHaveText([t('scene.numbered', { n: 1 })])
   const options = await newDialogOptions(app)
   expect(options.defaultPath).toBe(join(projects, '未命名项目 2'))
   expect(options.nameFieldLabel).toBe('项目名称：')

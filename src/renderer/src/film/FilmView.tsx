@@ -10,7 +10,7 @@ import { fitCanvas, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld, type World } from '../engine/world.js'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { sceneBundle } from '../app/media.js'
 import { versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { ScriptDocument } from '../script/ScriptDocument.js'
@@ -146,7 +146,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
               {scenes.map(({ scene, shots }, i) => (
                 <div className="kid" key={scene.id}>
                   <div className="mnode scene has" data-scene-node={scene.id} data-testid={`film-scene-${scene.id}`} onClick={() => setFocusScene({ sceneId: scene.id, token: (focusScene?.token ?? 0) + 1 })}>
-                    <div className="mnode-title">{t('scene.chip', { n: i + 1, title: scene.title })}</div>
+                    <div className="mnode-title">{sceneLabel(t, i, scene.title)}</div>
                     <div className="mnode-summary">{scene.summary}</div>
                     {scene.music && <div className="hint">♪ {scene.music}</div>}
                     <button

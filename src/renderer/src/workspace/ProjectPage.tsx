@@ -4,7 +4,7 @@ import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
 import type { IntentOperation } from '../../../shared/operations.js'
 import { editTracks } from '../../../shared/scene-file.js'
 import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
-import type { Locale, Translate } from '../i18n.js'
+import { sceneLabel, type Locale, type Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
@@ -423,7 +423,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                   dispatch({ type: 'openScene', sceneId: s.id })
                 }}
               >
-                {t('scene.chip', { n: i + 1, title: s.title })}
+                {sceneLabel(t, i, s.title)}
                 {(() => {
                   const checked = physicsOf(s.id)
                   const count = checked && 'report' in checked ? openProblems(checked.report).length : 0

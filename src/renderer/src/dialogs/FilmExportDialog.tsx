@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { versionInUse, type Workspace } from '../app/workspace.js'
 import { Dialog } from './Dialog.js'
 import { sceneBundle } from '../app/media.js'
@@ -18,7 +18,7 @@ export function FilmExportDialog({ ws, t, onClose }: { ws: Workspace; t: Transla
             const used = versionInUse(ws, s.id)
             return (
               <tr key={s.id}>
-                <td>{t('scene.chip', { n: i + 1, title: s.title })}</td>
+                <td>{sceneLabel(t, i, s.title)}</td>
                 <td className={!used || used.status === 'stale' ? 'warn' : ''}>
                   {!used ? t('filmExport.previewStandIn') : used.status === 'stale' ? t('filmExport.versionOld', { version: used.version }) : t('filmExport.version', { version: used.version })}
                 </td>

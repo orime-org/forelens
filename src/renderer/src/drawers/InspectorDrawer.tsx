@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { activeJob, byTemplate, missingReferences, nameOf, nextVersion, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
 import { problemText } from '../../../shared/physics-text.js'
@@ -54,7 +54,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
   return (
     <aside className="drawer" data-testid="inspector-drawer">
       <div className="drawer-head">
-        <h3>{t('inspector.heading', { scene: t('scene.chip', { n: index + 1, title: scene.title }) })}</h3>
+        <h3>{t('inspector.heading', { scene: sceneLabel(t, index, scene.title) })}</h3>
         <button data-testid="inspector-close" onClick={onClose}>{t('dialog.close')}</button>
       </div>
       <section data-testid="inspector-physics">

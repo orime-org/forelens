@@ -31,3 +31,10 @@ export type { Translate }
 export function createTranslator(locale: Locale): Translate {
   return translatorOf(CATALOGS[locale], locale)
 }
+
+/** A scene's name in lists and headings: its number, then its title unless the title only repeats the number. */
+export function sceneLabel(t: Translate, index: number, title: string): string {
+  const numbered = t('scene.numbered', { n: index + 1 })
+  const named = title.trim()
+  return named === '' || named === numbered ? numbered : t('scene.chip', { n: index + 1, title: named })
+}
