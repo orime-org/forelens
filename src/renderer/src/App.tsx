@@ -177,7 +177,7 @@ export function App(): JSX.Element {
         setProjectError(result.problem)
         return
       }
-      enterProject(withFirstMessage(kept(result.root) ?? (await folderWorkspace(result.root, t)), idea, files))
+      enterProject(withFirstMessage(await folderWorkspace(result.root, t, true), idea, files))
     } catch (error: unknown) {
       setProjectError(messageOf(error))
     }
