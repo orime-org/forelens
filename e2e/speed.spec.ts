@@ -172,3 +172,20 @@ test('a pace changed in a project folder is saved there and read back', async ()
   const again = await launch({ project: root })
   await expect(again.win.locator('[data-op="meiEnter"] .block-pace')).toHaveText('brisk')
 })
+
+test("the project's default speeds set how long a walk takes, in a project folder and the sample alike", async () => {
+  for (const project of [seededProject(), undefined]) {
+    const { win } = await launch(project ? { project } : {})
+    const before = Number.parseFloat(await total(win))
+    await win.getByTestId('topbar-name').click()
+    await win.getByTestId('world-speeds').locator('summary').click()
+    await expect(win.getByTestId('speed-paces.person.normal')).toHaveValue('1.35')
+    await win.getByTestId('speed-paces.person.normal').fill('0')
+    await expect(win.getByTestId('project-settings-save')).toBeDisabled()
+    await win.getByTestId('speed-paces.person.normal').fill('2.7')
+    await win.getByTestId('project-settings-save').click()
+    await expect(win.getByTestId('project-settings')).toBeHidden()
+    await expect.poll(async () => Number.parseFloat(await total(win))).toBeLessThan(before)
+    if (project) expect((JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { paces: { person: { normal: number } } } } }).world.speeds.paces.person.normal).toBe(2.7)
+  }
+})

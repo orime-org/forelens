@@ -558,5 +558,18 @@
   "refusal.shotPastEnd": "{shot} would start at or after the end of the scene",
   "refusal.shotsTogether": "{shot} and {other} would start on the same frame",
   "refusal.firstShot": "The first shot, {shot}, would no longer start at the beginning",
-  "refusal.noAction": "{action} is not in the scene"
+  "refusal.noAction": "{action} is not in the scene",
+  "projectSettings.speeds": "Default speeds",
+  "projectSettings.speeds.hint": "When only where someone goes and their pace are written, how long it takes is worked out at these speeds. A prefab that sets its own speeds keeps them.",
+  "projectSettings.paceSpeed": "{mover} · {pace} (m/s)",
+  "projectSettings.mover.person": "Person",
+  "projectSettings.mover.quadruped": "Four-legged animal",
+  "projectSettings.mover.bird": "Bird",
+  "projectSettings.mover.vehicle": "Vehicle",
+  "projectSettings.mover.object": "Object",
+  "projectSettings.objectPace": "push or pull",
+  "projectSettings.turnSpeed": "People and animals turning on the spot (°/s, fastest)",
+  "projectSettings.swingSpeed": "Doors swinging (°/s, average)",
+  "projectSettings.startSeconds": "Starting off (s)",
+  "projectSettings.stopSeconds": "Coming to a stop (s)"
 }

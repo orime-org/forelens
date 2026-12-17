@@ -558,5 +558,18 @@
   "refusal.shotPastEnd": "{shot}이(가) 장면 끝이나 그 뒤에 시작합니다",
   "refusal.shotsTogether": "{shot}과(와) {other}이(가) 같은 프레임에서 시작합니다",
   "refusal.firstShot": "첫 샷 {shot}이(가) 처음부터 시작하지 않게 됩니다",
-  "refusal.noAction": "{action}이(가) 이 장면에 없습니다"
+  "refusal.noAction": "{action}이(가) 이 장면에 없습니다",
+  "projectSettings.speeds": "기본 속도",
+  "projectSettings.speeds.hint": "「누가 어디로, 어떤 걸음으로」만 쓰면 여기의 속도로 길이를 계산합니다. 프리팹이 자기 속도를 정해 두었으면 그 속도를 따릅니다.",
+  "projectSettings.paceSpeed": "{mover} · {pace}(m/초)",
+  "projectSettings.mover.person": "사람",
+  "projectSettings.mover.quadruped": "네발 동물",
+  "projectSettings.mover.bird": "새",
+  "projectSettings.mover.vehicle": "차",
+  "projectSettings.mover.object": "물건",
+  "projectSettings.objectPace": "밀고 당기기",
+  "projectSettings.turnSpeed": "사람·동물 제자리 회전(도/초, 최고)",
+  "projectSettings.swingSpeed": "문 회전(도/초, 평균)",
+  "projectSettings.startSeconds": "출발(초)",
+  "projectSettings.stopSeconds": "정지(초)"
 }

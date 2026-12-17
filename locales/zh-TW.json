@@ -558,5 +558,18 @@
   "refusal.shotPastEnd": "{shot}會落在場景結尾或之後",
   "refusal.shotsTogether": "{shot}和{other}會落在同一幀",
   "refusal.firstShot": "第一個鏡頭{shot}不再從開頭開始",
-  "refusal.noAction": "{action}不在這場戲裡"
+  "refusal.noAction": "{action}不在這場戲裡",
+  "projectSettings.speeds": "預設速度",
+  "projectSettings.speeds.hint": "只寫「誰去哪、什麼步態」時，按這裡的速度算時長。某個預製件定了自己的速度，以預製件為準。",
+  "projectSettings.paceSpeed": "{mover} · {pace}（公尺每秒）",
+  "projectSettings.mover.person": "人",
+  "projectSettings.mover.quadruped": "四足動物",
+  "projectSettings.mover.bird": "鳥",
+  "projectSettings.mover.vehicle": "車",
+  "projectSettings.mover.object": "東西",
+  "projectSettings.objectPace": "推拉",
+  "projectSettings.turnSpeed": "人、動物原地轉身（度每秒，最快）",
+  "projectSettings.swingSpeed": "門轉動（度每秒，平均）",
+  "projectSettings.startSeconds": "起步（秒）",
+  "projectSettings.stopSeconds": "停下（秒）"
 }

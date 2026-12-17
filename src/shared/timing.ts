@@ -2,6 +2,7 @@ import { findAttachmentCycle } from './evaluate.js'
 import { Refusal } from './refusal.js'
 import type { IntentOperation, Operation, SceneData, SceneIntent, StartRef, Vec3 } from './operations.js'
 import type { Shape, Shapes } from './prefab.js'
+import { DEFAULT_SPEEDS, type Speeds } from './world.js'
 
 // Working out the frames of a scene written as intent (design 6.10): actions that start after or with others,
 // durations left out, and `go` along a path at a pace become frame-based operations.
@@ -17,19 +18,12 @@ export interface ResolvedScene {
   spans: Record<string, Span>
 }
 
-// Cruise speeds by pace in metres per second, the first being the default (design 5.4).
-export const PACES: Record<Mover, Record<string, number>> = {
-  person: { normal: 1.35, slow: 1.0, brisk: 1.8, jog: 2.5, run: 4.5, sprint: 7 },
-  quadruped: { walk: 1.3, trot: 2.0, gallop: 8 },
-  bird: { cruise: 12.5, hop: 2 },
-  vehicle: { normal: 8.3 },
-  object: { normal: 0.35 },
-}
-// Seconds from rest to cruise and from cruise to rest. A vehicle brakes at 3.4 m/s² (design 5.4); it is taken to
-// pull away at the same rate, which is an inference.
-const START_STOP: Record<Mover, [number, number]> = { person: [0.5, 1.1], quadruped: [0.5, 1.1], bird: [0.5, 1.1], vehicle: [8.3 / 3.4, 8.3 / 3.4], object: [0.5, 1.1] }
-// Degrees per second when turning on the spot: a person turns at 67 at most, a door swings at 36 on average (design 5.4).
-const TURN_SPEED: Record<Mover, number> = { person: 67, quadruped: 67, bird: 67, vehicle: 67, object: 36 }
+// The paces every mover has, by name, at their default speeds.
+export const PACES: Record<Mover, Record<string, number>> = DEFAULT_SPEEDS.paces
+// A vehicle brakes at 3.4 m/s² (design 5.4) and is taken to pull away at the same rate, an inference; the project's
+// start and stop times are for the movers that walk, run or fly.
+const VEHICLE_RATE = 3.4
+const turnSpeedOf = (mover: Mover, shape: Shape | undefined, speeds: Speeds): number => shape?.turnSpeed ?? (mover === 'object' ? speeds.swingSpeed : speeds.turnSpeed)
 // Limits of movers that are not people, where a prefab sets none; people take the project's. Inferences: a greyhound
 // runs at about 19 m/s, the fastest birds in level flight at about 20 (Alerstam 2007), a car accelerates at about 3.
 export const MOVER_LIMITS: Partial<Record<Mover, { maxSpeed: number; maxAcceleration: number }>> = { quadruped: { maxSpeed: 20, maxAcceleration: 10 }, bird: { maxSpeed: 25, maxAcceleration: 10 }, vehicle: { maxSpeed: 40, maxAcceleration: 5 } }
@@ -59,9 +53,9 @@ export function canWorkOut(o: IntentOperation, shapes: Shapes): boolean {
   return o.op === 'go' || o.op === 'reach'
 }
 
-export function paceSpeed(mover: Mover, shape: Shape | undefined, pace: string | undefined): number {
-  const paces = { ...PACES[mover], ...shape?.paces }
-  const name = pace ?? Object.keys(PACES[mover])[0]!
+export function paceSpeed(mover: Mover, shape: Shape | undefined, pace: string | undefined, speeds: Speeds = DEFAULT_SPEEDS): number {
+  const paces: Record<string, number> = { ...speeds.paces[mover], ...shape?.paces }
+  const name = pace ?? Object.keys(speeds.paces[mover])[0]!
   const speed = paces[name]
   if (speed === undefined) throw new Refusal('noPace', { pace: name }, `no pace ${name}; the paces are ${Object.keys(paces).join(', ')}`)
   return speed
@@ -103,7 +97,7 @@ function turnSeconds(degrees: number, speed: number, mover: Mover): number {
   return mover === 'object' ? degrees / speed : (1.5 * degrees) / speed
 }
 
-function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape?: Shape): Walk {
+function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape: Shape | undefined, defaults: Speeds): Walk {
   const points: Vec3[] = []
   const caps: number[] = []
   // A point written twice in a row is one point.
@@ -142,11 +136,10 @@ function walkAlong(written: Vec3[], cruise: number, mover: Mover, shape?: Shape)
   }
   // A mover speeds up and slows down at one rate whatever its pace: reaching its default pace in the start time and
   // stopping from it in the stop time (design 5.4), within its own limit.
-  const [startSeconds, stopSeconds] = START_STOP[mover]
-  const usual = Object.values(PACES[mover])[0]!
+  const usual = paceSpeed(mover, shape, undefined, defaults)
   const limit = 0.8 * (shape?.limits?.maxAcceleration ?? MOVER_LIMITS[mover]?.maxAcceleration ?? 6)
-  const speedUp = Math.min(usual / startSeconds, limit)
-  const slowDown = Math.min(usual / stopSeconds, limit)
+  const speedUp = Math.min(mover === 'vehicle' ? VEHICLE_RATE : usual / defaults.startSeconds, limit)
+  const slowDown = Math.min(mover === 'vehicle' ? VEHICLE_RATE : usual / defaults.stopSeconds, limit)
   const speeds = caps.slice()
   speeds[0] = 0
   speeds[speeds.length - 1] = 0
@@ -194,7 +187,7 @@ export function frameOfStart(written: { startFrame?: number | undefined }, after
 const startRefOf = (o: IntentOperation): { id: string; delayFrames?: number | undefined; kind: 'after' | 'with' } | undefined =>
   o.op === 'move' ? undefined : o.after ? { ...o.after, kind: 'after' } : o.with ? { ...o.with, kind: 'with' } : undefined
 
-export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number): ResolvedScene {
+export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, speeds: Speeds = DEFAULT_SPEEDS): ResolvedScene {
   const ops = Object.values(intent.tracks).flat()
   const byId = new Map(ops.flatMap((o) => (o.id === undefined ? [] : [[o.id, o] as const])))
   const byEntity = new Map<string, IntentOperation[]>()
@@ -274,10 +267,10 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number): 
         const mover = moverOf(intent, shapes, o.entityId)
         if (o.frames !== undefined) frames = o.frames
         else if (o.path) {
-          const walk = walkAlong(pathOf(o), o.speed ?? paceSpeed(mover, shape, o.pace), mover, shape)
+          const walk = walkAlong(pathOf(o), o.speed ?? paceSpeed(mover, shape, o.pace, speeds), mover, shape, speeds)
           walks.set(o, walk)
           frames = framesFor(walk.seconds, fps)
-        } else frames = framesFor(turnSeconds(Math.abs(wrap(o.yawDeg! - poseOf(o).yawDeg)), o.speed ?? shape?.turnSpeed ?? TURN_SPEED[mover], mover), fps)
+        } else frames = framesFor(turnSeconds(Math.abs(wrap(o.yawDeg! - poseOf(o).yawDeg)), o.speed ?? turnSpeedOf(mover, shape, speeds), mover), fps)
         break
       }
     }
@@ -328,7 +321,7 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number): 
         break
       case 'go': {
         const path = o.path ? pathOf(o) : undefined
-        worked = goFrames(o, path, start, frames, walks.get(o), poseOf(o), shapes, intent, fps)
+        worked = goFrames(o, path, start, frames, walks.get(o), poseOf(o), shapes, intent, fps, speeds)
         break
       }
     }
@@ -366,13 +359,13 @@ function lastFrame(o: Operation): number {
 }
 
 // A `go` as a key on every frame; a walk also plays the clip whose speed range holds its cruise speed.
-function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | undefined, start: number, frames: number, walk: Walk | undefined, pose: { position: Vec3; yawDeg: number }, shapes: Shapes, scene: Pick<SceneData, 'entities'>, fps: number): Operation[] {
+function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | undefined, start: number, frames: number, walk: Walk | undefined, pose: { position: Vec3; yawDeg: number }, shapes: Shapes, scene: Pick<SceneData, 'entities'>, fps: number, speeds: Speeds): Operation[] {
   const shape = shapes[o.entityId]
   const mover = moverOf(scene, shapes, o.entityId)
   const keys: { frame: number; position: Vec3; yawDeg: number }[] = []
   if (written) {
-    const path = walk ?? walkAlong(written, o.speed ?? paceSpeed(mover, shape, o.pace), mover, shape)
-    const maxTurn = (shape?.turnSpeed ?? TURN_SPEED[mover]) / fps
+    const path = walk ?? walkAlong(written, o.speed ?? paceSpeed(mover, shape, o.pace, speeds), mover, shape, speeds)
+    const maxTurn = turnSpeedOf(mover, shape, speeds) / fps
     let yaw = pose.yawDeg
     for (let k = 0; k <= frames; k++) {
       const { position, heading: travel } = path.at((k / frames) * path.seconds)

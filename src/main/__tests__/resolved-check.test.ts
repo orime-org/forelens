@@ -101,3 +101,49 @@ describe('working out many actions', () => {
     expect(() => run(ann, [{ op: 'play_clip', id: 'w', entityId: 'ann', clip: 'walk', startFrame: 0, frames: 24 * 3600 + 1 }])).toThrow()
   })
 })
+
+describe("the project's default speeds", () => {
+  const speeds = REAL_WORLD.speeds
+  const span = (things: Parameters<typeof run>[0], op: IntentOperation, world = speeds): number => {
+    const base: SceneIntent = {
+      id: 's',
+      lengthFrames: 0,
+      entities: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { kind: 'character' as const, clips: [], attachPoints: [], states: [] }])),
+      startState: { transforms: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { position: t.at, yawDeg: 0 }])), propStates: {}, attachments: {} },
+      tracks: {},
+    }
+    const shapes: Shapes = Object.fromEntries(Object.entries(things).map(([id, t]) => [id, t.shape]))
+    const s = resolveScene(applyOperation(base, op), shapes, FPS, world).spans.g!
+    return s.endFrame - s.startFrame
+  }
+
+  it('work out a walk at the pace the project sets', () => {
+    const normal = span(ann, walk([[0, 0, 0], [0, 0, 20]]))
+    const quicker = span(ann, walk([[0, 0, 0], [0, 0, 20]]), { ...speeds, paces: { ...speeds.paces, person: { ...speeds.paces.person, normal: 2.7 } } })
+    expect(quicker).toBeLessThan(normal * 0.6)
+  })
+
+  it('work out a turn and a door swing at the speeds the project sets', () => {
+    const turn = { op: 'go' as const, id: 'g', entityId: 'ann', yawDeg: 180, startFrame: 0 }
+    expect(span(ann, turn, { ...speeds, turnSpeed: 134 })).toBeCloseTo(span(ann, turn) / 2, -1)
+    const door = { door: { shape: { size: [0.9, 2, 0.05] as Vec3, attachPoints: {}, mover: 'object' as const }, at: [0, 0, 0] as Vec3 } }
+    const swing = { op: 'go' as const, id: 'g', entityId: 'door', yawDeg: 90, startFrame: 0 }
+    expect(span(door, swing)).toBe(60)
+    expect(span(door, swing, { ...speeds, swingSpeed: 90 })).toBe(24)
+  })
+
+  it('take longer to start and stop when the project sets longer times', () => {
+    expect(span(ann, walk([[0, 0, 0], [0, 0, 20]]), { ...speeds, startSeconds: 1.5, stopSeconds: 3 })).toBeGreaterThan(span(ann, walk([[0, 0, 0], [0, 0, 20]])))
+  })
+
+  it("leave a prefab's own pace as the prefab sets it", () => {
+    const own = { ann: { shape: { ...PERSON, paces: { normal: 1.35 } }, at: [0, 0, 0] as Vec3 } }
+    expect(span(own, walk([[0, 0, 0], [0, 0, 20]]), { ...speeds, paces: { ...speeds.paces, person: { ...speeds.paces.person, normal: 2.7 } } })).toBe(span(ann, walk([[0, 0, 0], [0, 0, 20]])))
+  })
+
+  it('reach the scene through the project world', () => {
+    const b = receivingSample()
+    const quick = resolveBundle({ ...b, world: { ...b.world, speeds: { ...speeds, paces: { ...speeds.paces, person: Object.fromEntries(Object.entries(speeds.paces.person).map(([k, v]) => [k, v * 2])) as typeof speeds.paces.person } } } })
+    expect(quick.scene.lengthFrames).toBeLessThan(b.scene.lengthFrames)
+  })
+})

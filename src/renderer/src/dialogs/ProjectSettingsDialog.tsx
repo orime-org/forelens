@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react'
-import { PRESET_GRAVITY, presetOf, WorldSchema, type World, type WorldPreset } from '../../../shared/world.js'
+import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import type { ProjectSettings } from '../../../shared/workspace/records.js'
 import { messageOf } from '../bridge.js'
 import type { Translate } from '../i18n.js'
@@ -22,16 +22,42 @@ const LIMITS = [
   ['minStateChangeSeconds', 'projectSettings.minStateChange', 0.1],
   ['tolerance', 'projectSettings.tolerance', 0.01],
 ] as const
+type Limit = (typeof LIMITS)[number][0] | 'gravity'
+
+// The default speeds, each by its place in the world's `speeds`: a pace as `paces.<mover>.<pace>`, the rest by name.
+const MOVERS = Object.keys(DEFAULT_SPEEDS.paces) as (keyof Speeds['paces'])[]
+const SPEED_KEYS = [...MOVERS.flatMap((m) => Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => `paces.${m}.${p}`)), 'turnSpeed', 'swingSpeed', 'startSeconds', 'stopSeconds']
+const speedOf = (speeds: Speeds, key: string): number => {
+  const [head, mover, pace] = key.split('.')
+  return head === 'paces' ? (speeds.paces[mover as keyof Speeds['paces']] as Record<string, number>)[pace!]! : speeds[key as Exclude<keyof Speeds, 'paces'>]
+}
+const speedsFrom = (typed: Record<string, string>): Speeds => {
+  const number = (key: string): number => (typed[key]!.trim() === '' ? NaN : Number(typed[key]))
+  return {
+    paces: Object.fromEntries(MOVERS.map((m) => [m, Object.fromEntries(Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => [p, number(`paces.${m}.${p}`)]))])) as Speeds['paces'],
+    turnSpeed: number('turnSpeed'),
+    swingSpeed: number('swingSpeed'),
+    startSeconds: number('startSeconds'),
+    stopSeconds: number('stopSeconds'),
+  }
+}
 
 export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: Props): JSX.Element {
   const [draft, setDraft] = useState(settings)
   // Kept as typed, so a number can be cleared and written again; saved only when every one is valid.
-  const [typed, setTyped] = useState(() => Object.fromEntries(Object.entries(world).map(([k, v]) => [k, String(v)])) as Record<keyof World, string>)
+  const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
+  const [typedSpeeds, setTypedSpeeds] = useState(() => Object.fromEntries(SPEED_KEYS.map((k) => [k, String(speedOf(world.speeds, k))])))
   const [custom, setCustom] = useState(presetOf(world.gravity) === 'custom')
   const [failed, setFailed] = useState<string | null>(null)
-  const values = Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as World
+  const values = { ...(Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as Record<Limit, number>), speeds: speedsFrom(typedSpeeds) }
   const parsed = WorldSchema.safeParse(values)
-  const invalid = (key: keyof World): boolean => !WorldSchema.shape[key].safeParse(values[key]).success
+  const invalid = (key: Limit): boolean => !WorldSchema.shape[key].safeParse(values[key]).success
+  const speedInvalid = (key: string): boolean => !(speedOf(values.speeds, key) > 0)
+  const speedLabel = (key: string): string => {
+    const [head, mover, pace] = key.split('.')
+    if (head !== 'paces') return t(`projectSettings.${key}`)
+    return t('projectSettings.paceSpeed', { mover: t(`projectSettings.mover.${mover}`), pace: mover === 'object' ? t('projectSettings.objectPace') : t(`pace.${pace}`) })
+  }
   const preset = custom ? 'custom' : presetOf(values.gravity)
   return (
     <Dialog
@@ -106,6 +132,18 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
             <label className="field" key={key}>
               <h3>{t(label)}</h3>
               <input data-testid={`world-${key}`} type="number" step={step} value={typed[key]} aria-invalid={invalid(key)} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} />
+            </label>
+          ))}
+        </div>
+      </details>
+      <details className="field" data-testid="world-speeds">
+        <summary>{t('projectSettings.speeds')}</summary>
+        <span className="hint">{t('projectSettings.speeds.hint')}</span>
+        <div className="field-grid">
+          {SPEED_KEYS.map((key) => (
+            <label className="field" key={key}>
+              <h3>{speedLabel(key)}</h3>
+              <input data-testid={`speed-${key}`} type="number" step={key.startsWith('paces.') ? 0.05 : key.endsWith('Seconds') ? 0.1 : 1} value={typedSpeeds[key]} aria-invalid={speedInvalid(key)} onChange={(e) => setTypedSpeeds({ ...typedSpeeds, [key]: e.target.value })} />
             </label>
           ))}
         </div>

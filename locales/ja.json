@@ -558,5 +558,18 @@
   "refusal.shotPastEnd": "{shot} がシーンの終わり以降に始まります",
   "refusal.shotsTogether": "{shot} と {other} が同じフレームで始まります",
   "refusal.firstShot": "最初のショット {shot} が冒頭から始まらなくなります",
-  "refusal.noAction": "{action} はこのシーンにありません"
+  "refusal.noAction": "{action} はこのシーンにありません",
+  "projectSettings.speeds": "既定の速さ",
+  "projectSettings.speeds.hint": "「誰がどこへ、どの歩き方で」だけを書いたとき、ここの速さで長さを計算します。プレハブが自分の速さを決めている場合はそちらが優先です。",
+  "projectSettings.paceSpeed": "{mover} · {pace}（m/秒）",
+  "projectSettings.mover.person": "人",
+  "projectSettings.mover.quadruped": "四足動物",
+  "projectSettings.mover.bird": "鳥",
+  "projectSettings.mover.vehicle": "車",
+  "projectSettings.mover.object": "物",
+  "projectSettings.objectPace": "押す・引く",
+  "projectSettings.turnSpeed": "人・動物のその場での向き替え（度/秒、最速）",
+  "projectSettings.swingSpeed": "ドアの回転（度/秒、平均）",
+  "projectSettings.startSeconds": "動き出し（秒）",
+  "projectSettings.stopSeconds": "止まるまで（秒）"
 }

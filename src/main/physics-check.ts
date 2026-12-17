@@ -93,10 +93,8 @@ function offFall(heights: number[], pull: number, fps: number): number {
 }
 
 // How fast people move, and how fast they change it.
-const START_SECONDS = 0.5
-const STOP_SECONDS = 1.1
 
-function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
+function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
   for (const id of s.ids.filter(s.movesItself)) {
     const { maxSpeed, maxAcceleration } = s.limitsOf(id)
     // In the air only the way along the ground is theirs; up and down is for `support`.
@@ -106,9 +104,10 @@ function checkPeople({ fps, scene, shapes }: PhysicsInput, s: PhysicsScene, airb
     for (const o of scene.tracks[id] ?? []) {
       const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
       if (o.op !== 'play_clip' || !pace) continue
-      // Starting off and coming to a stop are slower than any walk: over the first START_SECONDS and the last
-      // STOP_SECONDS of the clip the slowest pace asked rises from nothing and falls back to it (design 5.4).
-      const slowest = (f: number): number => pace[0] * Math.min(1, (f - o.startFrame) / (START_SECONDS * fps), (o.startFrame + o.frames - 1 - f) / (STOP_SECONDS * fps))
+      // Starting off and coming to a stop are slower than any walk: over the project's start time at the beginning of
+      // the clip and its stop time at the end, the slowest pace asked rises from nothing and falls back to it.
+      const { startSeconds, stopSeconds } = world.speeds
+      const slowest = (f: number): number => pace[0] * Math.min(1, (f - o.startFrame) / (startSeconds * fps), (o.startFrame + o.frames - 1 - f) / (stopSeconds * fps))
       const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < slowest(f) - 1e-6 || v > pace[1] + 1e-6) ? v : null))
       for (const r of runs(offPace)) report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
     }
