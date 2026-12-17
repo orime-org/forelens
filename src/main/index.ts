@@ -13,8 +13,7 @@ import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
-import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
-import { textFor } from './text.js'
+import { loadSettings, projectsBase, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -85,22 +84,6 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
   ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
   ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
-  ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
-    // Named and placed like a saved file (as Unity Hub, Android Studio and IntelliJ ask for a project name and a
-    // location); the project becomes a new folder of that name.
-    const t = textFor(loadSettings(dir).language)
-    const base = projectsBase(dir)
-    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
-      defaultPath: base ? join(base, untitledIn(base, t('project.newDialog.untitled'))) : t('project.newDialog.untitled'),
-      nameFieldLabel: t('project.newDialog.name'),
-      buttonLabel: t('project.newDialog.create'),
-      properties: ['createDirectory', 'showOverwriteConfirmation'],
-      // The project is a folder made after the dialog closes, so tags typed here would land on nothing.
-      showsTagField: false,
-    })
-    if (picked.canceled || !picked.filePath) return null
-    return opened(host.open(picked.filePath, true))
-  })
   // A project started from the home input lives in a folder of its own, which the user picks or makes here. A folder
   // that holds anything already, or is another project, is reported so the dialog can ask for another.
   ipcMain.handle('project:pickFolder', async (event): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null> => {

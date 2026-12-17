@@ -232,9 +232,6 @@ export function App(): JSX.Element {
             <button data-testid="back-home" onClick={() => setLoadError(null)}>
               {t('project.backHome')}
             </button>
-            <button data-testid="project-new" onClick={() => folderAction(bridge.newProject)}>
-              {t('project.new')}
-            </button>
             <button data-testid="project-open" onClick={() => folderAction(bridge.openProject)}>
               {t('project.open')}
             </button>
@@ -251,7 +248,6 @@ export function App(): JSX.Element {
           onOpenSample={openSample}
           onOpen={openKept}
           onOpenFolder={() => folderAction(bridge.openProject)}
-          onNewFolder={() => folderAction(bridge.newProject)}
         />
       )}
       {(settingsOpen || firstRun) && (

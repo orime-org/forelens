@@ -14,10 +14,9 @@ interface Props {
   onOpenSample(): void
   onOpen(project: Workspace): void
   onOpenFolder(): void
-  onNewFolder(): void
 }
 
-export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOpenFolder, onNewFolder }: Props): JSX.Element {
+export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOpenFolder }: Props): JSX.Element {
   const [idea, setIdea] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [composing, setComposing] = useState(false)
@@ -167,9 +166,6 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOp
       <div className="row-actions home-folder-actions">
         <button data-testid="project-open" onClick={onOpenFolder}>
           {t('project.open')}
-        </button>
-        <button data-testid="project-new" onClick={onNewFolder}>
-          {t('project.new')}
         </button>
       </div>
     </main>
