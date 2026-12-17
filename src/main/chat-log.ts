@@ -1,0 +1,52 @@
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ChatMessageSchema, type ChatMessage } from '../shared/workspace/records.js'
+
+// The chat with each agent of a project, kept in the project folder as one JSONL file per agent: one message per
+// line, appended as messages are finished, so the file only grows and a broken last line loses one message.
+const folderOf = (root: string): string => join(root, '.forelens', 'agents')
+const written = new Map<string, Set<string>>()
+
+function idsIn(file: string): Set<string> {
+  let ids = written.get(file)
+  if (!ids) {
+    ids = new Set(readLines(file).map((m) => m.id))
+    written.set(file, ids)
+  }
+  return ids
+}
+
+function readLines(file: string): ChatMessage[] {
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .flatMap((line) => {
+      if (!line.trim()) return []
+      try {
+        const parsed = ChatMessageSchema.safeParse(JSON.parse(line))
+        return parsed.success ? [parsed.data] : []
+      } catch {
+        return []
+      }
+    })
+}
+
+// Adds a finished message to its agent's file once; a message already there is left as it is.
+export function appendChat(root: string, message: ChatMessage): void {
+  const file = join(folderOf(root), `${message.agentId}.jsonl`)
+  const ids = idsIn(file)
+  if (ids.has(message.id)) return
+  mkdirSync(folderOf(root), { recursive: true })
+  appendFileSync(file, JSON.stringify(message) + '\n')
+  ids.add(message.id)
+}
+
+// Every agent's chat in the project, oldest first.
+export function loadChat(root: string): ChatMessage[] {
+  const folder = folderOf(root)
+  if (!existsSync(folder)) return []
+  return readdirSync(folder)
+    .filter((name) => name.endsWith('.jsonl'))
+    .flatMap((name) => readLines(join(folder, name)))
+    .sort((a, b) => a.at.localeCompare(b.at))
+}

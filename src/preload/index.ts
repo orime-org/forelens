@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('forelens', {
   agentStatus: (program: string) => ipcRenderer.invoke('agent:status', program),
   runAgent: (run: unknown) => ipcRenderer.invoke('agent:run', run),
   stopAgent: (runId: string) => ipcRenderer.invoke('agent:stop', runId),
+  appendChat: (root: string, message: unknown) => ipcRenderer.invoke('chat:append', root, message),
+  loadChat: (root: string) => ipcRenderer.invoke('chat:load', root),
   onAgentEvent: (listener: (event: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown): void => listener(payload)
     ipcRenderer.on('agent:event', handler)

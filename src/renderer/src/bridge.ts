@@ -1,3 +1,4 @@
+import type { ChatMessage } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
@@ -19,6 +20,9 @@ interface ForeLensBridge {
   agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
   runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; dirs: string[] }): Promise<void>
   stopAgent(runId: string): Promise<void>
+  // The chat with each agent, kept in the project folder as one JSONL file per agent.
+  appendChat(root: string, message: ChatMessage): Promise<void>
+  loadChat(root: string): Promise<ChatMessage[]>
   onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }) => void): () => void
   // What in a scene breaks the rules of the project's world.
   checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>

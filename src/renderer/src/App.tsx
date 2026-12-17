@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns } from './app/agent-runs.js'
+import { useAgentRuns, useChatLog } from './app/agent-runs.js'
 import { AppMenu } from './dialogs/AppMenu.js'
 import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
@@ -161,6 +161,7 @@ export function App(): JSX.Element {
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
   useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
+  useChatLog(ws)
   // Start on the home page opens the new-project dialog; creating makes the project folder where the user picked and
   // hands what they wrote and attached to its director.
   async function createProject(start: { idea: string; files: Attachment[] }, choice: NewProjectChoice): Promise<void> {

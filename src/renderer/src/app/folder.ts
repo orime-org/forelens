@@ -17,7 +17,7 @@ export async function folderWorkspace(root: string, text: Text, fresh = false): 
       scenes: fresh ? [] : [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
       agents: [newDirector(text)],
       tasks: [],
-      messages: [],
+      messages: fresh ? [] : await bridge.loadChat(root),
       queue: [],
       annotations: [],
       pages: [],

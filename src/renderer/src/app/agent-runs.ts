@@ -87,3 +87,21 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     })
   }, [ws, worker, dispatchTo, t])
 }
+
+// Writes each finished message of a project kept in a folder into that folder's chat log. A reply still being written
+// waits until its task is done or failed; a file's in-memory picture (a blob: URL) is left out, its path is kept.
+export function useChatLog(ws: Workspace | null): void {
+  const written = useRef(new Set<string>())
+  useEffect(() => {
+    const root = ws?.project.root
+    if (!ws || !root) return
+    for (const m of ws.messages) {
+      const key = `${root}\n${m.id}`
+      if (written.current.has(key)) continue
+      const task = m.taskId ? ws.tasks.find((x) => x.id === m.taskId) : undefined
+      if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
+      written.current.add(key)
+      void bridge.appendChat(root, { ...m, attachments: m.attachments.map((a) => (a.url.startsWith('blob:') ? { ...a, url: '' } : a)) })
+    }
+  }, [ws])
+}
