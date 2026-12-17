@@ -225,14 +225,10 @@ export function App(): JSX.Element {
   return (
     <div className="app-root">
       <header className="topbar">
-        {inProject ? (
+        {inProject && (
           <button className="topbar-name" data-testid="topbar-name" title={t('projectSettings.title')} onClick={() => setProjectSettingsOpen(true)}>
             {t('topbar.projectName', { project: ws.project.title })}
           </button>
-        ) : (
-          <span className="topbar-name" data-testid="topbar-name">
-            ForeLens
-          </span>
         )}
         <div className="segmented segmented-outline topbar-pages">
           <button data-testid="page-home" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
