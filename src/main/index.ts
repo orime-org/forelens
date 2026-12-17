@@ -1,12 +1,15 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
+import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
-import type { SceneBundle } from '../shared/scene-file.js'
+import type { PhysicsInput, SceneBundle } from '../shared/scene-file.js'
+import { serveAgentPages, staysPut, trackPages } from './agent-pages.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
+import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
 import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
 import { textFor } from './text.js'
@@ -25,7 +28,10 @@ function createWindow(): void {
   })
   // The window only ever shows the app: a dropped file or link never replaces it, and pages open no windows
   // (Electron security checklist, items 13 and 14).
-  win.webContents.on('will-navigate', (event) => event.preventDefault())
+  win.webContents.on('will-frame-navigate', (details) => {
+    if (staysPut(details, win.webContents.mainFrame)) details.preventDefault()
+  })
+  trackPages(win.webContents)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) void win.loadURL(devUrl)
@@ -50,6 +56,7 @@ void app.whenReady().then(() => {
     return saved
   })
 
+  serveAgentPages()
   const host = new ProjectHost(dir)
   host.start()
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {
@@ -61,6 +68,12 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:state', () => host.state())
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
+  // Every scene the window shows is checked here, where the agents' changes are checked too.
+  ipcMain.handle('physics:check', (_event, scene: PhysicsInput): PhysicsReport => checkPhysics(scene))
+  ipcMain.handle('project:addWaiver', (_event, root: unknown, sceneId: unknown, waiver: unknown) => host.addWaiver(root, z.string().parse(sceneId), waiver))
+  ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
+  ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
+  ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
   ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
     // Named and placed like a saved file (as Unity Hub, Android Studio and IntelliJ ask for a project name and a
     // location); the project becomes a new folder of that name.
@@ -113,5 +126,23 @@ void app.whenReady().then(() => {
     return true
   })
   createWindow()
+
+  // End-to-end runs keep one window open and start each case from here: the settings a first start reads, the project
+  // they remember, the system dialogs as they were, the window at its first size. The case then loads the window again.
+  if (process.env.FORELENS_E2E === '1') {
+    const dialogs = Object.fromEntries(Object.getOwnPropertyNames(dialog).map((name) => [name, (dialog as unknown as Record<string, unknown>)[name]]))
+    ;(globalThis as { forelensRestart?: (settings: string | null) => void }).forelensRestart = (settings) => {
+      const file = join(dir, 'settings.json')
+      if (settings === null) rmSync(file, { recursive: true, force: true })
+      else writeFileSync(file, settings)
+      Object.assign(dialog, dialogs)
+      shown.forEach((note) => note.close())
+      shown.clear()
+      nativeTheme.themeSource = loadSettings(dir).theme
+      setAppMenu(loadSettings(dir).language)
+      host.restart()
+      BrowserWindow.getAllWindows().forEach((win) => win.setSize(1440, 900))
+    }
+  }
 })
 app.on('window-all-closed', () => app.quit())

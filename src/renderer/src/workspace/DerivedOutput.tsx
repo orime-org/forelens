@@ -5,6 +5,8 @@ import type { Agent } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
+import { writtenActions } from './actions.js'
+import { blockText } from './block-text.js'
 
 // The parts of an agent's output read straight from the current scene, so they always match the stage and timeline.
 export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Agent; from: 'actionTrack' | 'stateTrack' | 'cut' | 'cameraShots' | 'lightCues' | 'sounds'; t: Translate }): JSX.Element {
@@ -17,7 +19,9 @@ export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Ag
       case 'actionTrack':
       case 'stateTrack': {
         const row = timelineRows(bundle.scene, bundle.cut).find((r) => r.entityId === agent.boundEntityId)
-        return row ? row.blocks.map((b) => `${sec(b.startFrame)}–${sec(b.endFrame)} ${b.label}`) : []
+        if (!row) return []
+        const written = writtenActions(bundle)
+        return row.blocks.map((b) => `${sec(b.startFrame)}–${sec(b.endFrame)} ${blockText(b, bundle, t, written)}`)
       }
       case 'cut':
       case 'cameraShots': {

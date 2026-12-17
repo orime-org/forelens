@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { launch, seededProject } from './launch.js'
+import { t } from './text.js'
 
 // The next folder the system's folder picker returns.
 const pickFolder = async (app: ElectronApplication, path: string): Promise<void> => {
@@ -35,7 +36,7 @@ const fromHome = async (app: ElectronApplication, win: Page, action: 'project-op
 const exportCamera = async (win: Page): Promise<string> => {
   await win.getByTestId('export').click()
   await win.getByTestId('export-cam-a').click()
-  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 120_000 })
+  await expect(win.getByTestId('export-result')).toContainText(t('export.done', { file: '' }).trim(), { timeout: 120_000 })
   return (await win.getByTestId('export-result').getAttribute('title'))!
 }
 
@@ -45,7 +46,7 @@ test('a damaged project database still opens the window and says the scene could
   const root = seededProject()
   writeFileSync(join(root, 'forelens.db'), 'not a database')
   const { app, win } = await launch({ project: root, ready: false })
-  await expect(win.getByTestId('load-error')).toContainText('This scene could not be opened.')
+  await expect(win.getByTestId('load-error')).toContainText(t('project.loadFailed'))
   await app.close()
 })
 
@@ -53,7 +54,7 @@ test('a missing sound file leaves the scene open and marks the clip on the timel
   const root = seededProject()
   rmSync(join(root, 'audio', 'letter-rustle.wav'))
   const { app, win } = await launch({ project: root })
-  await expect(win.locator('.timeline-block.missing')).toHaveText('letter-rustle (file missing)')
+  await expect(win.locator('.timeline-block.missing')).toHaveText(t('timeline.soundMissing', { sound: 'letter-rustle' }))
   await app.close()
 })
 
@@ -97,7 +98,7 @@ test('a remembered project folder that is gone is reported, not recreated', asyn
   await first.app.close()
   rmSync(film, { recursive: true })
   const again = await launch({ userData: first.userData, ready: false })
-  await expect(again.win.getByTestId('load-error')).toContainText(`${film} was moved or deleted.`)
+  await expect(again.win.getByTestId('load-error')).toContainText(t('project.problem.moved', { path: film }))
   await expect(again.win.getByTestId('load-error')).not.toContainText('Error invoking')
   expect(existsSync(film)).toBe(false)
   await again.app.close()
@@ -110,6 +111,7 @@ test('New asks for a project name in the projects folder and makes the project a
   await fromHome(app, win, 'project-new', join(projects, 'Rooftop'))
   await expect(win.getByTestId('topbar-name')).toContainText('Rooftop')
   await expect.poll(() => existsSync(join(projects, 'Rooftop', 'project.json'))).toBe(true)
+  await expect(win.locator('.scene-chip:not([data-testid="scene-film"])')).toHaveText([t('scene.numbered', { n: 1 })])
   const options = await newDialogOptions(app)
   expect(options.defaultPath).toBe(join(projects, '未命名项目 2'))
   expect(options.nameFieldLabel).toBe('项目名称：')
@@ -170,7 +172,7 @@ test('Open on a project that cannot be read keeps the open project and is not re
   const scene = join(broken, 'scenes', 'reading', 'scene.json')
   writeFileSync(scene, readFileSync(scene, 'utf8').replace('"cam-a"', '"Cam A"'))
   await fromHome(first.app, first.win, 'project-open', broken)
-  await expect(first.win.getByTestId('project-error')).toContainText('broken-film could not be read.')
+  await expect(first.win.getByTestId('project-error')).toContainText(t('project.problem.unreadable', { path: 'broken-film' }))
   await expect(first.win.getByTestId('project-error')).toContainText('cameras')
   await first.win.getByTestId('page-project').click()
   await expect(first.win.getByTestId('topbar-name')).toContainText('good-film')
@@ -188,7 +190,7 @@ test('a project saved by a newer ForeLens asks the user to update', async () => 
   db.prepare('update meta set value = value + 1 where key = ?').run('schema_version')
   db.close()
   const { app, win } = await launch({ userData: first.userData, ready: false })
-  await expect(win.getByTestId('load-error')).toContainText('was saved by a newer ForeLens. Update ForeLens to open it.')
+  await expect(win.getByTestId('load-error')).toContainText(t('project.problem.newerVersion', { path: '' }).trim())
   await app.close()
 })
 
@@ -212,7 +214,7 @@ test('New on a folder that cannot be written says the project could not be creat
   const folder = mkdtempSync(join(tmpdir(), 'forelens-locked-'))
   chmodSync(folder, 0o555)
   await fromHome(app, win, 'project-new', folder)
-  await expect(win.getByTestId('project-error')).toContainText(`A new project could not be created in ${basename(folder)}.`)
+  await expect(win.getByTestId('project-error')).toContainText(t('project.problem.notCreated', { path: basename(folder) }))
   await win.getByTestId('page-project').click()
   await expect(win.getByTestId('viewer')).toBeVisible()
   chmodSync(folder, 0o755)

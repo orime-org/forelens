@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateFrame } from '../../../../shared/evaluate.js'
 import { applyOperation, type Operation, type SceneData } from '../../../../shared/operations.js'
 import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtures.js'
+import { prototypeScene } from '../../../../shared/samples/prototype.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { WALLS, wallAt, type RoomBounds, type Wall } from '../../../../shared/room.js'
 import { applyFrame, buildSceneGraph, entityColors, type Shapes } from '../scene-graph.js'
@@ -26,6 +27,9 @@ function worldPosition(o: THREE.Object3D): number[] {
   return o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000 || 0)
 }
 
+// The world position of an attach point, read from the entity's shape.
+const pointOf = (g: ReturnType<typeof buildSceneGraph>, id: string, point: string): THREE.Vector3 => g.nodes[id]!.localToWorld(new THREE.Vector3(...g.shapes[id]!.attachPoints[point]!.position))
+
 describe('white-model scene graph', () => {
   it('makes one node per entity, a pillar and cone for people and a box for props', () => {
     const g = buildSceneGraph(readingScene(), readingShapes)
@@ -38,7 +42,7 @@ describe('white-model scene graph', () => {
   })
 
   it('gives every entity of the reading scene its own colour', () => {
-    const sample = readingSample()
+    const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     const colours = Object.values(g.nodes).map((n) => {
       let hex = -1
@@ -111,7 +115,7 @@ describe('white-model scene graph', () => {
   })
 
   it('shows only the mesh of the current prop state', () => {
-    const scene = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+    const scene = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 120, endFrame: 120 }])
     const g = buildSceneGraph(scene, readingShapes)
     applyFrame(g, evaluateFrame(scene, 119))
     expect(g.nodes.letter!.getObjectByName('state:folded')!.visible).toBe(true)
@@ -145,7 +149,7 @@ describe('shapes that change', () => {
 
   it('draws each prop state at its own size', () => {
     const shapes: Shapes = { ...readingShapes, letter: { ...readingShapes.letter!, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] } } }
-    const scene = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+    const scene = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 120, endFrame: 120 }])
     const g = buildSceneGraph(scene, shapes)
     applyFrame(g, evaluateFrame(scene, 119))
     expect(size(g.nodes.letter!)).toEqual([0.105, 0.01, 0.15])
@@ -227,9 +231,8 @@ describe('white-model room', () => {
     const frame = 96
     applyFrame(g, evaluateFrame(sample.scene, frame))
     g.root.updateMatrixWorld(true)
-    const seat = g.nodes.chair!.getObjectByName('point:seat')!
     const lin = worldPosition(g.nodes.lin!)
-    const seatAt = worldPosition(seat)
+    const seatAt = pointOf(g, 'chair', 'seat').toArray().map((v) => Math.round(v * 1000) / 1000 || 0)
     expect([lin[0], lin[2]]).toEqual([seatAt[0], seatAt[2]])
     const visibleTop = (o: THREE.Object3D): number => {
       const box = new THREE.Box3()
@@ -252,9 +255,10 @@ describe('white-model room', () => {
       g.root.updateMatrixWorld(true)
       return g.nodes.letter!.getWorldQuaternion(new THREE.Quaternion())
     }
-    // The letter's rotation from frame 84 to 96 is a 15 degree turn about the vertical axis.
-    const before = turnOf(84)
-    const relative = turnOf(96).multiply(before.invert())
+    // The letter's rotation over Lin's turn in her seat is a 15 degree turn about the vertical axis.
+    const turn = sample.spans.linTurn!
+    const before = turnOf(turn.startFrame)
+    const relative = turnOf(turn.endFrame).multiply(before.invert())
     const angle = (2 * Math.acos(Math.min(1, Math.abs(relative.w))) * 180) / Math.PI
     const axis = new THREE.Vector3(relative.x, relative.y, relative.z).normalize()
     expect(angle).toBeCloseTo(15, 3)
@@ -262,7 +266,7 @@ describe('white-model room', () => {
   })
 
   it('turns a node so that yaw 0 faces +Z and yaw 90 faces +X', () => {
-    const sample = readingSample()
+    const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     const facing = (yawDeg: number): THREE.Vector3 => {
       applyFrame(g, { ...evaluateFrame(sample.scene, 0), tao: { ...evaluateFrame(sample.scene, 0).tao!, yawDeg } })
@@ -274,7 +278,7 @@ describe('white-model room', () => {
   })
 
   it('puts every person\'s right hand on the right of the way they face', () => {
-    const sample = readingSample()
+    const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     applyFrame(g, evaluateFrame(sample.scene, 0))
     g.root.updateMatrixWorld(true)
@@ -282,7 +286,7 @@ describe('white-model room', () => {
       const node = g.nodes[id]!
       const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion()))
       const right = forward.clone().cross(new THREE.Vector3(0, 1, 0))
-      const hand = node.getObjectByName('point:hand_r')!.getWorldPosition(new THREE.Vector3()).sub(node.getWorldPosition(new THREE.Vector3()))
+      const hand = pointOf(g, id, 'hand_r').sub(node.getWorldPosition(new THREE.Vector3()))
       expect(hand.dot(right), id).toBeGreaterThan(0.2)
     }
   })
@@ -291,20 +295,56 @@ describe('white-model room', () => {
     const sample = readingSample()
     const g = buildSceneGraph(sample.scene, sample.shapes, sample.room)
     const opening = sample.room.openings.find((o) => o.wall === 'minZ')!
-    for (let frame = 54; frame <= 72; frame++) {
+    const swing = sample.spans.doorSwing!
+    for (let frame = swing.startFrame - 2; frame <= swing.endFrame + 2; frame++) {
       applyFrame(g, evaluateFrame(sample.scene, frame))
       g.root.updateMatrixWorld(true)
       const door = g.nodes.door!
-      const hinge = door.getObjectByName('point:hinge')!.getWorldPosition(new THREE.Vector3())
+      const hinge = pointOf(g, 'door', 'hinge')
       const freeEdge = door.localToWorld(new THREE.Vector3(0.45, 0, 0))
       expect(hinge.x, `hinge x at ${frame}`).toBeCloseTo(opening.from, 1)
       expect(Math.abs(hinge.z - sample.room.min[2]), `hinge z at ${frame}`).toBeLessThan(0.03)
       expect(freeEdge.z, `free edge at ${frame}`).toBeGreaterThanOrEqual(sample.room.min[2] - 1e-6)
     }
-    applyFrame(g, evaluateFrame(sample.scene, 72))
+    applyFrame(g, evaluateFrame(sample.scene, swing.endFrame + 12))
     g.root.updateMatrixWorld(true)
     // Fully open, the door lies along the side of the doorway, inside the room.
     expect(g.nodes.door!.localToWorld(new THREE.Vector3(0.45, 0, 0)).z).toBeCloseTo(sample.room.min[2] + 0.9, 2)
   })
 })
 
+
+describe('a change of state in the picture', () => {
+  it('unfolds the letter bit by bit, lying on the same height throughout', () => {
+    const shapes: Shapes = { ...readingShapes, letter: { ...readingShapes.letter!, stateSizes: { folded: [0.1, 0.01, 0.15], open: [0.2, 0.002, 0.15] } } }
+    const scene = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 100, endFrame: 120, actor: 'lin', hands: ['hand_l', 'hand_r'] }])
+    const g = buildSceneGraph(scene, shapes)
+    const shown = (frame: number): THREE.Box3 => {
+      applyFrame(g, evaluateFrame(scene, frame))
+      const mesh = g.nodes.letter!.children.find((c) => c instanceof THREE.Mesh && c.visible)!
+      return new THREE.Box3().setFromObject(mesh)
+    }
+    const width = (frame: number): number => shown(frame).getSize(new THREE.Vector3()).x
+    expect(width(99)).toBeCloseTo(0.1, 5)
+    expect(width(110)).toBeCloseTo(0.15, 5)
+    expect(width(120)).toBeCloseTo(0.2, 5)
+    // Going back to an earlier frame folds it again.
+    expect(width(105)).toBeCloseTo(0.125, 5)
+    expect(shown(110).min.y).toBeCloseTo(0.75, 5)
+  })
+})
+
+describe('gravity that points up', () => {
+  it('turns people and free props over, cone and all, and leaves what is fixed to the building', () => {
+    const shapes: Shapes = { ...readingShapes, chair: { ...readingShapes.chair!, fixed: true } }
+    const g = buildSceneGraph(readingScene(), shapes, undefined, -9.81)
+    applyFrame(g, evaluateFrame(readingScene(), 0))
+    const box = (id: string): THREE.Box3 => new THREE.Box3().setFromObject(g.nodes[id]!)
+    expect(box('lin').max.y).toBeCloseTo(0, 5)
+    expect(box('lin').min.y).toBeCloseTo(-1.65, 5)
+    const cone = worldPosition(g.nodes.lin!.getObjectByName('cone')!)
+    expect(cone[1]).toBeLessThan(0)
+    expect(cone[2]).toBeGreaterThan(0)
+    expect(box('chair').min.y).toBeCloseTo(0, 5)
+  })
+})

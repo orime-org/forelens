@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import { decodeWav } from '../../shared/sound.js'
+import type { IntentOperation, Operation } from '../../shared/operations.js'
+import type { Waiver } from '../../shared/physics.js'
+import { REAL_WORLD } from '../../shared/world.js'
 import { openSceneProject, seedProject } from '../scene-store.js'
 
 const root = (): string => join(mkdtempSync(join(tmpdir(), 'forelens-scene-')), 'reading')
@@ -28,10 +31,10 @@ describe('scene project on disk', () => {
     seedProject(dir, readingSample())
     const p = openSceneProject(dir)
     p.createTask({ id: 'task-1', source: 'user', assignedBy: 'user', agentId: 'lin', content: 'turn toward the window' })
-    p.applyOperation('reading', 'task-1', { op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    p.applyOperation('reading', 'task-1', { op: 'change_state', entityId: 'letter', state: 'folded', startFrame: 190, endFrame: 200, actor: 'lin', hands: ['hand_l'] })
     p.close()
     const again = openSceneProject(dir)
-    expect(again.bundle('reading').scene.tracks.letter?.at(-1)).toEqual({ op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    expect(again.bundle('reading').scene.tracks.letter?.at(-1)).toEqual({ op: 'change_state', entityId: 'letter', state: 'folded', startFrame: 190, endFrame: 200, actor: 'lin', hands: ['hand_l'] })
     const db = new DatabaseSync(join(dir, 'forelens.db'))
     const rows = db.prepare('select task_id, target, field_path, before_value, after_value from task_changes').all() as Record<string, string>[]
     db.close()
@@ -47,7 +50,7 @@ describe('scene project on disk', () => {
     const before = readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')
     const p = openSceneProject(dir)
     p.createTask({ id: 'task-1', source: 'user', assignedBy: 'user', agentId: 'letter', content: 'burn it' })
-    expect(() => p.applyOperation('reading', 'task-1', { op: 'set_state', entityId: 'letter', frame: 10, state: 'burnt' })).toThrow(/letter has no state burnt/)
+    expect(() => p.applyOperation('reading', 'task-1', { op: 'change_state', entityId: 'letter', state: 'burnt', startFrame: 10, endFrame: 10 })).toThrow(/letter has no state burnt/)
     p.close()
     expect(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')).toBe(before)
     const db = new DatabaseSync(join(dir, 'forelens.db'))
@@ -130,7 +133,7 @@ describe('scene project on disk', () => {
       expect(r.hash).toBe(createHash('sha256').update(bytes).digest('hex'))
       expect(r.source).toBe('sample')
     }
-    expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(10000)
+    expect(rows.find((r) => r.path === 'audio/room-tone.wav')!.duration_ms).toBe(12000)
   })
 
   it('reopens a scene after a prop is carried, put down and then held what carried it', () => {
@@ -156,7 +159,7 @@ describe('scene project on disk', () => {
     writeFileSync(path, JSON.stringify(before))
     const p = openSceneProject(dir)
     p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'letter', content: 'fold it' })
-    p.applyOperation('reading', 't', { op: 'set_state', entityId: 'letter', frame: 200, state: 'folded' })
+    p.applyOperation('reading', 't', { op: 'change_state', entityId: 'letter', state: 'folded', startFrame: 190, endFrame: 200, actor: 'lin', hands: ['hand_l'] })
     p.close()
     const after = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown> }
     for (const id of Object.keys(before.tracks)) if (id !== 'letter') expect(after.tracks[id], id).toEqual(before.tracks[id])
@@ -199,3 +202,251 @@ describe('scene project on disk', () => {
 
 })
 
+
+describe('what an agent gets back from a change', () => {
+  const open = (dir: string) => {
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'door', content: 'shut the door' })
+    return p
+  }
+  // The door swings shut by itself at the end of the scene.
+  const shut: Operation = { op: 'move', entityId: 'door', keys: [{ frame: 200, position: [-1.95, 0, -0.75], yawDeg: -90 }, { frame: 224, position: [-1.5, 0, -1.2], yawDeg: 0 }] }
+  const wind: Waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 200, endFrame: 224, reason: 'the wind blows the door shut' }
+
+  it('lists every problem in the scene with what was found and how to fix it', () => {
+    const p = open(root())
+    const { bundle, problems, staleWaivers } = p.applyOperation('reading', 't', shut)
+    expect(bundle.scene.tracks.door!.at(-1)).toEqual(shut)
+    expect(problems).toEqual([expect.objectContaining({ rule: 'untouched', entityId: 'door', startFrame: 200, endFrame: 224, message: expect.stringMatching(/^Door: Turns with nobody touching it\. /), fix: expect.stringMatching(/push or pull it/) })])
+    expect(staleWaivers).toEqual([])
+    expect(p.check('reading').problems).toEqual(problems)
+    p.close()
+  })
+
+  it('keeps a problem with a story reason, hands the reason on, and records both changes', () => {
+    const dir = root()
+    const p = open(dir)
+    p.applyOperation('reading', 't', shut)
+    const added = p.addWaiver('reading', 't', wind)
+    expect(added.problems).toEqual([expect.objectContaining({ entityId: 'door', waiver: wind })])
+    expect(added.bundle.waivers).toEqual([wind])
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').waivers).toEqual([wind])
+    expect(again.removeWaiver('reading', 't', 'w1').problems[0]!.waiver).toBeUndefined()
+    expect(again.bundle('reading').waivers).toEqual([])
+    again.close()
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const rows = db.prepare("select before_value, after_value from task_changes where field_path = 'waivers' order by id").all() as { before_value: string; after_value: string }[]
+    db.close()
+    expect(rows.map((r) => [JSON.parse(r.before_value), JSON.parse(r.after_value)])).toEqual([[[], [wind]], [[wind], []]])
+  })
+
+  it('refuses a reason with no words, for something not in the scene, or with an id already used, and one that is not there to remove', () => {
+    const p = open(root())
+    expect(() => p.addWaiver('reading', 't', { ...wind, reason: ' ' })).toThrow()
+    expect(() => p.addWaiver('reading', 't', { ...wind, entityId: 'ghost' })).toThrow(/ghost is not in this scene/)
+    p.addWaiver('reading', 't', wind)
+    expect(() => p.addWaiver('reading', 't', wind)).toThrow(/w1 is already used/)
+    expect(() => p.removeWaiver('reading', 't', 'w9')).toThrow(/no story reason w9/)
+    p.close()
+  })
+
+  it('refuses default speeds a scene cannot be worked out with, and keeps the world it had', () => {
+    const dir = root()
+    const p = open(dir)
+    const slowDoor = { ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, swingSpeed: 0.02 } }
+    expect(() => p.saveWorld(slowDoor)).toThrow(/more than an hour/)
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').world).toEqual(REAL_WORLD)
+    again.close()
+  })
+
+  it('saves the world of the project and checks by it from then on', () => {
+    const dir = root()
+    const p = open(dir)
+    p.saveWorld({ ...REAL_WORLD, maxSpeed: 0.8 })
+    expect(p.check('reading').problems.map((x) => x.detail)).toContain('tooFast')
+    p.close()
+    const again = openSceneProject(dir)
+    expect(again.bundle('reading').world.maxSpeed).toBe(0.8)
+    again.close()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('when a file of the project cannot be written', () => {
+  const opened = () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    return { dir, p: openSceneProject(dir) }
+  }
+  const locked = (folder: string, run: () => void): void => {
+    chmodSync(folder, 0o555)
+    try {
+      expect(run).toThrow(/EACCES/)
+    } finally {
+      chmodSync(folder, 0o755)
+    }
+  }
+
+  it('keeps the world the file has', () => {
+    const { dir, p } = opened()
+    locked(dir, () => p.saveWorld({ ...REAL_WORLD, gravity: 0 }))
+    expect(p.bundle('reading').world).toEqual(REAL_WORLD)
+    p.close()
+  })
+
+  it('records neither the change nor the task made for it, and takes the next change', () => {
+    const { dir, p } = opened()
+    const waiver: Waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 1, reason: 'the wind' }
+    const task = { id: 't1', source: 'user', assignedBy: 'user', agentId: 'user', content: 'the wind' }
+    locked(join(dir, 'scenes/reading'), () => p.addWaiver('reading', task, waiver))
+    p.addWaiver('reading', task, waiver)
+    p.close()
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect(db.prepare('select id, status from tasks').all().map((r) => ({ ...r }))).toEqual([{ id: 't1', status: 'done' }])
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(1)
+    db.close()
+  })
+})
+
+describe('a scene written with speeds and actions that follow others', () => {
+  const seeded = (): { dir: string; p: ReturnType<typeof openSceneProject> } => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const p = openSceneProject(dir)
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'tao', content: 'walk' })
+    return { dir, p }
+  }
+  const stored = (dir: string): { tracks: Record<string, { op: string; id?: string }[]> } => JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
+  const walk: Extract<IntentOperation, { op: 'go' }> = { op: 'go', id: 'linCross', entityId: 'lin', path: [[1, 0, 0.75], [2.5, 0, 0.75]], pace: 'slow', startFrame: 140 }
+
+  it('stores the walk as written and works its frames out on every read', () => {
+    const { dir, p } = seeded()
+    const { bundle } = p.applyOperation('reading', 't', walk)
+    expect(stored(dir).tracks.lin!.find((o) => o.id === 'linCross')).toMatchObject({ op: 'go', id: 'linCross' })
+    expect(bundle.spans.linCross!.startFrame).toBe(140)
+    expect(bundle.scene.tracks.lin!.some((o) => o.op === 'move' && o.keys[0]!.frame === 140)).toBe(true)
+    p.close()
+  })
+
+  it('replaces an action written again under its id and removes one by id, recording both', () => {
+    const { dir, p } = seeded()
+    p.applyOperation('reading', 't', walk)
+    const brisk = p.applyOperation('reading', 't', { ...walk, pace: 'brisk' })
+    expect(stored(dir).tracks.lin!.filter((o) => o.id === 'linCross')).toHaveLength(1)
+    expect(brisk.bundle.spans.linCross!.endFrame).toBeLessThan(p.applyOperation('reading', 't', walk).bundle.spans.linCross!.endFrame)
+    p.removeOperation('reading', 't', 'linCross')
+    expect(stored(dir).tracks.lin!.some((o) => o.id === 'linCross')).toBe(false)
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    expect((db.prepare('select count(*) as n from task_changes').get() as { n: number }).n).toBe(4)
+    db.close()
+    p.close()
+  })
+
+  it('moves a cut point, a sound and a story reason with the action they name', () => {
+    const { dir, p } = seeded()
+    p.close()
+    const file = JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
+    file.lengthFrames = undefined
+    file.tracks.lin.push({ ...walk, startFrame: undefined, after: { id: 'linRead' } })
+    const read = file.tracks.lin.find((o: { clip?: string }) => o.clip === 'read')
+    read.id = 'linRead'
+    file.editVersions[0].shots.push({ shotId: 'cross', cameraId: 'cam-a', with: { id: 'linCross' } })
+    file.sounds.push({ id: 'steps', track: 'sfx', file: 'letter-rustle.wav', after: { id: 'linCross', delayFrames: 2 } })
+    file.waivers.push({ id: 'w', rule: 'speed', entityId: 'lin', opId: 'linCross', startFrame: 0, endFrame: 1, reason: 'she hurries' })
+    writeFileSync(join(dir, 'scenes/reading/scene.json'), JSON.stringify(file))
+    const again = openSceneProject(dir)
+    const b = again.bundle('reading')
+    const span = b.spans.linCross!
+    expect(span.startFrame).toBe(b.spans.linRead!.endFrame)
+    expect(b.scene.lengthFrames).toBe(span.endFrame)
+    expect(b.cut.shots.at(-1)).toEqual({ shotId: 'cross', cameraId: 'cam-a', startFrame: span.startFrame })
+    expect(b.sounds.find((s) => s.id === 'steps')!.startFrame).toBe(span.endFrame + 2)
+    expect(b.waivers.find((w) => w.id === 'w')).toMatchObject({ startFrame: span.startFrame, endFrame: span.endFrame })
+    again.close()
+  })
+
+  it('refuses a change that puts a cut point on the frame of another', () => {
+    const { dir, p } = seeded()
+    p.close()
+    const file = JSON.parse(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8'))
+    file.tracks.lin.push({ ...walk, startFrame: 120 })
+    file.editVersions[0].shots.push({ shotId: 'cross', cameraId: 'cam-a', with: { id: 'linCross' } })
+    writeFileSync(join(dir, 'scenes/reading/scene.json'), JSON.stringify(file))
+    expect(() => openSceneProject(dir).bundle('reading')).toThrow(/shots (s3 and cross|cross and s3) start on the same frame/)
+  })
+})
+
+describe('fourth review: writing actions from the main process', () => {
+  const seeded = (sample = readingSample()): { dir: string; p: ReturnType<typeof openSceneProject> } => {
+    const dir = root()
+    seedProject(dir, sample)
+    return { dir, p: openSceneProject(dir) }
+  }
+  const records = (dir: string): number => {
+    const db = new DatabaseSync(join(dir, 'forelens.db'))
+    const n = (db.prepare('select count(*) as n from task_changes').get() as { n: number }).n
+    db.close()
+    return n
+  }
+  const byUser = (id: string) => ({ id, source: 'user', assignedBy: 'user', agentId: 'user', content: 'change' })
+
+  it('moves an action written again under its id to the one it is now for, as the window does', () => {
+    const { p } = seeded()
+    const { bundle } = p.applyOperation('reading', byUser('t1'), { op: 'go', id: 'meiTurn', entityId: 'lin', yawDeg: 200, after: { id: 'linRead' } })
+    expect(Object.keys(bundle.written.scene.tracks).filter((e) => bundle.written.scene.tracks[e]!.some((o) => o.id === 'meiTurn'))).toEqual(['lin'])
+    p.close()
+  })
+
+  it('writes and records nothing for a change that changes nothing', () => {
+    const { dir, p } = seeded()
+    const before = readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')
+    const walk = p.bundle('reading').written.scene.tracks.lin!.find((o) => o.id === 'linWalk')!
+    p.applyOperation('reading', byUser('t2'), walk)
+    expect(records(dir)).toBe(0)
+    expect(readFileSync(join(dir, 'scenes/reading/scene.json'), 'utf8')).toBe(before)
+    p.close()
+  })
+
+  it('lists a story reason for an action that is gone as no longer needed, and never lets it keep another problem', () => {
+    const { p } = seeded()
+    p.applyOperation('reading', byUser('t3'), { op: 'go', id: 'dash', entityId: 'mei', path: [[0.2, 0, -0.6], [0.2, 0, 2]], frames: 3, after: { id: 'meiEnter' } })
+    const problem = p.check('reading').problems.find((x) => x.entityId === 'mei')!
+    p.addWaiver('reading', byUser('t4'), { id: 'w', rule: problem.rule, entityId: 'mei', opId: 'dash', startFrame: problem.startFrame, endFrame: problem.endFrame, reason: 'she runs' })
+    p.removeOperation('reading', byUser('t5'), 'dash')
+    p.applyOperation('reading', byUser('t6'), { op: 'go', id: 'dash2', entityId: 'mei', path: [[0.2, 0, -0.6], [0.2, 0, 2]], frames: 3, after: { id: 'meiEnter' } })
+    const after = p.check('reading')
+    expect(after.problems.find((x) => x.entityId === 'mei' && x.rule === problem.rule)?.waiver).toBeUndefined()
+    expect(after.staleWaivers.map((w) => w.id)).toEqual(['w'])
+    p.close()
+  })
+
+  it('refuses to remove an action a shot of another edit version starts on, and says which shot', () => {
+    const sample = readingSample()
+    const { dir } = seeded(sample)
+    const path = join(dir, 'scenes/reading/scene.json')
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    file.editVersions.push({ id: 'cut-2', shots: [{ shotId: 'x1', startFrame: 0, cameraId: 'cam-a' }, { shotId: 'x2', cameraId: 'cam-b', after: { id: 'linTurn' } }] })
+    writeFileSync(path, JSON.stringify(file))
+    const p = openSceneProject(dir)
+    expect(() => p.removeOperation('reading', byUser('t7'), 'linTurn')).toThrow(/x2/)
+    p.close()
+  })
+
+  it('keeps the room a scene was opened with when it writes a file that had none', () => {
+    const { dir } = seeded()
+    const path = join(dir, 'scenes/reading/scene.json')
+    const file = JSON.parse(readFileSync(path, 'utf8'))
+    delete file.room
+    writeFileSync(path, JSON.stringify(file))
+    const p = openSceneProject(dir)
+    const room = p.bundle('reading').room
+    const walk = p.bundle('reading').written.scene.tracks.lin!.find((o) => o.id === 'linWalk')! as Extract<IntentOperation, { op: 'go' }>
+    p.applyOperation('reading', byUser('t8'), { ...walk, path: [walk.path![0]!, [4, 0, 3], walk.path!.at(-1)!] })
+    expect(JSON.parse(readFileSync(path, 'utf8')).room).toEqual(room)
+    p.close()
+  })
+})

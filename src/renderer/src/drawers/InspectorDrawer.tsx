@@ -1,8 +1,14 @@
 import type { JSX } from 'react'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { activeJob, byTemplate, missingReferences, nameOf, nextVersion, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
+import { problemText } from '../../../shared/physics-text.js'
+import type { Checked } from '../app/physics.js'
+import { physicsEntries, type PhysicsMark } from '../app/physics-marks.js'
+import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
+import type { IntentOperation } from '../../../shared/operations.js'
+import { ActionList } from './ActionList.js'
 
 interface Props {
   ws: Workspace
@@ -11,11 +17,17 @@ interface Props {
   t: Translate
   onClose(): void
   onAssets(): void
+  // The physics check of this scene, not there until the first answer comes; one person's or thing's when asked for.
+  physics: Checked | undefined
+  inspected: string | null
+  onInspect(entityId: string | null): void
+  onProblem(mark: PhysicsMark, at: Anchor): void
+  onEditAction(op: IntentOperation): void
 }
 
 // Before money is spent: what this scene needs, why, where each part comes from, the prompts, the model and the
 // estimate, with trial and delivery counted apart (product doc 1.8, F409).
-export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets }: Props): JSX.Element {
+export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, physics, inspected, onInspect, onProblem, onEditAction }: Props): JSX.Element {
   const index = ws.scenes.findIndex((s) => s.id === sceneId)
   const scene = ws.scenes[index]!
   const bundle = sceneBundle(ws, sceneId)
@@ -38,12 +50,51 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets }:
     onClose()
   }
   const ownerName = (id: string | null): string => (id ? nameOf(ws, id) : '')
+  const found = (physics && 'report' in physics ? physicsEntries(physics.report) : []).filter(({ mark }) => !inspected || mark.entityId === inspected)
   return (
     <aside className="drawer" data-testid="inspector-drawer">
       <div className="drawer-head">
-        <h3>{t('inspector.heading', { scene: t('scene.chip', { n: index + 1, title: scene.title }) })}</h3>
-        <button onClick={onClose}>{t('dialog.close')}</button>
+        <h3>{t('inspector.heading', { scene: sceneLabel(t, index, scene.title) })}</h3>
+        <button data-testid="inspector-close" onClick={onClose}>{t('dialog.close')}</button>
       </div>
+      <section data-testid="inspector-physics">
+        <h4>{inspected ? t('physics.headingOne', { name: nameOf(ws, inspected) }) : t('physics.heading')}</h4>
+        {physics && 'failed' in physics && <p className="status-error">{t('physics.failed', { reason: physics.failed })}</p>}
+        {physics && 'report' in physics && found.length === 0 && <p className="hint">{t('physics.none')}</p>}
+        <ul className="problem-list">
+          {found.map(({ mark, problem }) => (
+            <li key={problem ? `${problem.entityId}-${problem.detail}-${problem.otherId ?? ''}-${problem.startFrame}` : mark.stale!.id}>
+              <button data-testid="problem-item" onClick={(e) => onProblem(mark, anchorOf(e.currentTarget))}>
+                <span>
+                  <span className={`problem-dot${!problem || problem.waiver ? ' kept' : ''}`} />
+                  {inspected ? '' : `${nameOf(ws, mark.entityId)} · `}
+                  {problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')}
+                </span>
+                <span className="hint">
+                  {t('physics.frames', { from: mark.startFrame, to: mark.endFrame })}
+                  {problem && ` · ${problemText(problem, bundle!.names, t).found}`}
+                </span>
+                {(problem?.waiver ?? mark.stale) && (
+                  <span className="hint">
+                    {t('physics.label.reason')} · {(problem?.waiver ?? mark.stale)!.reason}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {inspected && (
+          <button data-testid="physics-all" onClick={() => onInspect(null)}>
+            {t('physics.showAll')}
+          </button>
+        )}
+      </section>
+      {inspected && bundle && (
+        <section data-testid="inspector-actions">
+          <h4>{t('action.heading', { name: nameOf(ws, inspected) })}</h4>
+          <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
+        </section>
+      )}
       <section data-testid="inspector-references">
         <h4>{t('inspector.stepReferences')}</h4>
         {missing.length === 0 ? (

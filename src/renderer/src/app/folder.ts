@@ -12,7 +12,7 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
   const { file, prefabs } = fromSample(bundle)
   return makeWorkspace(
     {
-      project: { id: root, title: fileName(root), source: 'folder', root, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height } },
+      project: { id: root, title: fileName(root), source: 'folder', root, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height, world: bundle.world } },
       scenes: [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
       agents: [newDirector(text)],
       tasks: [],

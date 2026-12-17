@@ -15,6 +15,23 @@ export const ShapeSchema = z.object({
   body: z.enum(['pillar', 'box']).optional(),
   // Characters: body height while a clip is the one last started, e.g. a seated clip lowers the pillar.
   clipHeights: z.record(z.string(), z.number().positive()).optional(),
+  // Characters: the slowest and fastest metres per second a clip looks right at, e.g. a walk.
+  clipSpeeds: z.record(z.string(), z.tuple([z.number().nonnegative(), z.number().positive()])).optional(),
+  // Characters: limits of their own in place of the project's, e.g. a creature faster than a person.
+  limits: z.object({ maxSpeed: z.number().positive(), maxAcceleration: z.number().positive(), reach: z.number().positive() }).partial().optional(),
+  // Props held up by the building, such as a door or a hanging lamp: nothing has to carry them.
+  fixed: z.boolean().optional(),
+  // How it moves when it goes along a path: a person, a four-legged animal, a bird, a vehicle or an object pushed or
+  // turned (a door). Left out, characters are people (a box-bodied one four-legged) and props objects.
+  mover: z.enum(['person', 'quadruped', 'bird', 'vehicle', 'object']).optional(),
+  // Its own speeds for paces, in metres per second, in place of or beside the mover's (timing.ts).
+  paces: z.record(z.string(), z.number().positive()).optional(),
+  // Degrees per second when it turns to a facing, e.g. a door swinging open.
+  turnSpeed: z.number().positive().optional(),
+  // Seconds a clip takes when none is written, e.g. sitting down.
+  clipSeconds: z.record(z.string(), z.number().positive()).optional(),
+  // Seconds a change of state takes when none is written.
+  stateSeconds: z.number().positive().optional(),
 })
 export type Shape = z.infer<typeof ShapeSchema>
 export type Shapes = Record<string, Shape>

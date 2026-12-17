@@ -27,30 +27,31 @@ describe('the reading sample', () => {
     expect(evaluateFrame(s.scene, 200).letter).toMatchObject({ state: 'open', attachedTo: { entityId: 'lin', point: 'hand_r' } })
   })
 
-  it('has the cast, props and cameras the engine prototype is measured on (design section 3)', () => {
+  it('has Lin and Mei, the props and cameras of the scene', () => {
     const s = readingSample()
     const kinds = Object.entries(s.scene.entities)
-    expect(kinds.filter(([, e]) => e.kind === 'character')).toHaveLength(3)
+    expect(kinds.filter(([, e]) => e.kind === 'character')).toHaveLength(2)
     expect(Object.keys(s.scene.entities)).toEqual(expect.arrayContaining(['letter', 'chair', 'table', 'door', 'lamp']))
     expect(s.cameras.length).toBeGreaterThanOrEqual(4)
     expect(s.cameras.length).toBeLessThanOrEqual(6)
-    expect(s.scene.entities.door!.states).toEqual(['closed', 'open'])
     for (const [id] of kinds) expect(s.names[id], id).toBeTruthy()
   })
 
-  it('moves all three people', () => {
+  it('moves everyone in it', () => {
     const s = readingSample()
     for (const id of Object.keys(s.scene.entities).filter((id) => s.scene.entities[id]!.kind === 'character')) {
       expect(s.scene.tracks[id]?.some((o) => o.op === 'move'), id).toBe(true)
     }
   })
 
-  it('turns Lin 15 degrees to the left at 3.5 s without moving her', () => {
+  it('turns Lin 15 degrees to the left in her seat once she has the letter, without moving her', () => {
     const at = (frame: number) => evaluateFrame(s.scene, frame).lin!
-    expect(at(84).yawDeg).toBe(180)
-    expect(at(96).yawDeg).toBe(195)
-    expect(at(120).yawDeg).toBe(195)
-    expect(at(96).position).toEqual(at(84).position)
+    const { startFrame, endFrame } = s.spans.linTurn!
+    expect(startFrame / s.fps).toBeCloseTo(5, 0)
+    expect(at(startFrame).yawDeg).toBeCloseTo(180, 3)
+    expect(at(endFrame).yawDeg).toBeCloseTo(195, 3)
+    expect(at(endFrame + 24).yawDeg).toBeCloseTo(195, 3)
+    expect(at(endFrame).position).toEqual(at(startFrame).position)
   })
 
   it('sets the door in the back wall, with Mei outside the room until she comes through the doorway', () => {

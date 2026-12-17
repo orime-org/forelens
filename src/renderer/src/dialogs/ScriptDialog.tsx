@@ -23,7 +23,7 @@ export function scriptMarks(ws: Workspace, dispatch: (a: WorkspaceAction) => voi
 
 export function ScriptDialog({ ws, dispatch, t, onClose, onAnnotate }: { ws: Workspace; dispatch(a: WorkspaceAction): void; t: Translate; onClose(): void; onAnnotate(quote: string, at: { x: number; y: number }): void }): JSX.Element {
   return (
-    <Dialog title={t('script.title', { project: ws.project.title })} testId="script-dialog" className="script-dialog" onClose={onClose} footer={<button onClick={onClose}>{t('dialog.close')}</button>}>
+    <Dialog title={t('script.title', { project: ws.project.title })} testId="script-dialog" className="script-dialog" onClose={onClose} footer={<button data-testid="script-close" onClick={onClose}>{t('dialog.close')}</button>}>
       <span className="chip">{t('script.maintainedBy')}</span>
       <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotate} marks={scriptMarks(ws, dispatch, onClose)} t={t} />
     </Dialog>

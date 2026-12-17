@@ -3,6 +3,7 @@ import { applyOperation, type Operation, type SceneData } from '../operations.js
 import { frameAtPointer, timelineRows } from '../timeline.js'
 import type { EditVersion } from '../edit-version.js'
 import { readingScene } from './fixtures.js'
+import { readingSample } from '../samples/reading.js'
 
 const cut: EditVersion = {
   id: 'cut-1',
@@ -45,20 +46,35 @@ describe('timelineRows', () => {
     })
   })
 
-  it('shows a prop with states as spans of each state from the start state on', () => {
-    const s = build(readingScene(), [{ op: 'set_state', entityId: 'letter', frame: 120, state: 'open' }])
+  it('shows the states of a prop as spans, with each change as a span of its own naming who makes it and with which hand', () => {
+    const s = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 96, endFrame: 120, actor: 'lin', hands: ['hand_l'] }])
     const letter = timelineRows(s, cut).find((r) => r.entityId === 'letter')
     expect(letter).toEqual({
-      kind: 'prop-state',
+      kind: 'prop',
       entityId: 'letter',
       blocks: [
-        { label: 'folded', startFrame: 0, endFrame: 120 },
+        { label: 'folded', startFrame: 0, endFrame: 96 },
+        { label: 'open', change: { actor: 'lin', hands: ['hand_l'] }, startFrame: 96, endFrame: 120 },
         { label: 'open', startFrame: 120, endFrame: 240 },
       ],
     })
   })
 
-  it('leaves out props without states', () => {
+  it('gives a stateless prop a row when it moves or has a problem', () => {
+    const moved = build(readingScene(), [{ op: 'move', entityId: 'chair', keys: [{ frame: 10, position: [1, 0, 0], yawDeg: 180 }, { frame: 34, position: [1.5, 0, 0], yawDeg: 180 }] }])
+    expect(timelineRows(moved, cut).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [{ label: '', move: true, startFrame: 10, endFrame: 34 }] })
+    expect(timelineRows(readingScene(), cut, new Set(['chair'])).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [] })
+  })
+
+  it('shows where a prop with states moves, after its states', () => {
+    const s = build(readingScene(), [{ op: 'move', entityId: 'letter', keys: [{ frame: 100, position: [1, 0.75, 0.2], yawDeg: 0 }, { frame: 130, position: [1.2, 0.75, 0.2], yawDeg: 0 }] }])
+    expect(timelineRows(s, cut).find((r) => r.entityId === 'letter')!.blocks).toEqual([
+      { label: 'folded', startFrame: 0, endFrame: 240 },
+      { label: '', move: true, startFrame: 100, endFrame: 130 },
+    ])
+  })
+
+  it('leaves out a stateless prop that stays put', () => {
     expect(timelineRows(readingScene(), cut).some((r) => r.entityId === 'chair')).toBe(false)
   })
 })
@@ -87,5 +103,17 @@ describe('intent on the character row', () => {
     const scene = applyOperation(readingScene(), { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 72, frames: 12 })
     const row = timelineRows(scene, { id: 'c', shots: [{ shotId: 's', startFrame: 0, cameraId: 'cam' }] }).find((r) => r.entityId === 'lin')!
     expect(row.blocks).toContainEqual({ label: 'letter', limb: 'hand_r', startFrame: 72, endFrame: 84 })
+  })
+})
+
+describe('blocks of actions written with speeds', () => {
+  it('names the action each block comes from, including a turn or a side step with no clip', () => {
+    const b = readingSample()
+    const rows = timelineRows(b.scene, b.cut)
+    const lin = rows.find((r) => r.entityId === 'lin')!.blocks
+    expect(lin.find((x) => x.opId === 'linWalk')).toMatchObject({ label: 'walk', startFrame: b.spans.linWalk!.startFrame, endFrame: b.spans.linWalk!.endFrame })
+    expect(lin.find((x) => x.opId === 'linTurn')).toMatchObject({ turn: true, startFrame: b.spans.linTurn!.startFrame, endFrame: b.spans.linTurn!.endFrame })
+    expect(lin.find((x) => x.opId === 'linSlide')).toMatchObject({ step: true })
+    expect(rows.find((r) => r.entityId === 'door')!.blocks.find((x) => x.opId === 'doorSwing')).toMatchObject({ move: true })
   })
 })

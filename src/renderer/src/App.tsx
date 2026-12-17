@@ -10,6 +10,7 @@ import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
 import { Home } from './home/Home.js'
 import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
 import { newFreeRig } from './workspace/Stage.js'
+import { worldRefusal } from './workspace/actions.js'
 import { useSceneExport } from './workspace/SceneExportMenu.js'
 
 type Page = 'home' | 'project'
@@ -245,7 +246,21 @@ export function App(): JSX.Element {
           }}
         />
       )}
-      {projectSettingsOpen && ws && <ProjectSettingsDialog t={t} settings={ws.project.settings} onSave={(s) => dispatch({ type: 'projectSettings', settings: s })} onClose={() => setProjectSettingsOpen(false)} />}
+      {projectSettingsOpen && ws && (
+        <ProjectSettingsDialog
+          t={t}
+          settings={ws.project.settings}
+          world={ws.project.format.world}
+          onSave={async (settings, world) => {
+            const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
+            if (refused) throw new Error(refused)
+            if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
+            dispatch({ type: 'projectSettings', settings })
+            dispatch({ type: 'projectWorld', world })
+          }}
+          onClose={() => setProjectSettingsOpen(false)}
+        />
+      )}
     </div>
   )
 }

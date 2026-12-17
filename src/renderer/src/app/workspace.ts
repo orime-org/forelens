@@ -1,3 +1,6 @@
+import type { Waiver } from '../../../shared/physics.js'
+import type { SceneFile } from '../../../shared/scene-file.js'
+import { REAL_WORLD, type World } from '../../../shared/world.js'
 import {
   CREW_TEMPLATES,
   type Agent,
@@ -34,6 +37,8 @@ export interface WorkspaceUi {
   finalBySceneId: Record<string, string>
   annotating: boolean
   pageId: string | null
+  // The walk whose path is drawn on the free view to be dragged.
+  pathOpId: string | null
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -65,6 +70,11 @@ export type WorkspaceAction =
   | { type: 'annotate'; on: AnnotationOn; text: string; attachments: Attachment[] }
   | { type: 'showCut'; sceneId: string; cutId: string }
   | { type: 'setFinalCut'; sceneId: string; cutId: string }
+  | { type: 'addWaiver'; sceneId: string; waiver: Waiver }
+  | { type: 'removeWaiver'; sceneId: string; waiverId: string }
+  // A scene file with an action changed, already accepted by the reader's rules (editTracks).
+  | { type: 'setSceneFile'; sceneId: string; file: SceneFile }
+  | { type: 'projectWorld'; world: World }
   | { type: 'deliverNotification'; notification: Notification }
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
@@ -96,6 +106,7 @@ export function initialUi(records: WorkspaceRecords): WorkspaceUi {
     finalBySceneId: {},
     annotating: false,
     pageId: null,
+    pathOpId: null,
   }
 }
 
@@ -130,7 +141,7 @@ export function newProjectWorkspace(idea: string, text: Text): Workspace {
   const at = now()
   return makeWorkspace(
     {
-      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080 } },
+      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
       agents: [director],
       tasks: [],
@@ -293,6 +304,11 @@ export function railOf(ws: Workspace): Agent[] {
   return [...crew, ...ws.agents.filter((a) => a.boundEntityId !== undefined && inScene.has(a.boundEntityId))]
 }
 
+const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile) => SceneFile): Workspace => ({
+  ...ws,
+  scenes: ws.scenes.map((s) => (s.id === sceneId && s.files ? { ...s, files: { ...s.files, scene: change(s.files.scene) } } : s)),
+})
+
 export function workspaceReducer(state: Workspace, action: WorkspaceAction): Workspace {
   const ws: Workspace = { ...state, problem: null }
   switch (action.type) {
@@ -338,10 +354,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'openScene': {
       // A camera view becomes the cut; the free view keeps no pose a note left unused.
       const preview: PreviewView = { kind: ws.ui.preview.kind === 'free' ? 'free' : 'cut' }
-      return { ...ws, ui: { ...ws.ui, sceneId: action.sceneId, film: false, preview } }
+      return { ...ws, ui: { ...ws.ui, sceneId: action.sceneId, film: false, preview, pathOpId: null } }
     }
     case 'openFilm':
-      return { ...ws, ui: { ...ws.ui, film: true } }
+      return { ...ws, ui: { ...ws.ui, film: true, pathOpId: null } }
     case 'annotate': {
       const agentId = annotationTarget(ws, action.on, action.text)
       const annotationId = newId('a')
@@ -360,10 +376,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'showCut':
       return { ...ws, ui: { ...ws.ui, cutBySceneId: { ...ws.ui.cutBySceneId, [action.sceneId]: action.cutId } } }
     case 'setFinalCut':
-      return {
-        ...ws,
-        scenes: ws.scenes.map((s) => (s.id === action.sceneId && s.files && s.files.scene.editVersions.some((v) => v.id === action.cutId) ? { ...s, files: { ...s.files, scene: { ...s.files.scene, finalCutId: action.cutId } } } : s)),
-      }
+      return withSceneFile(ws, action.sceneId, (scene) => (scene.editVersions.some((v) => v.id === action.cutId) ? { ...scene, finalCutId: action.cutId } : scene))
+    case 'addWaiver':
+      return withSceneFile(ws, action.sceneId, (scene) => ({ ...scene, waivers: [...scene.waivers, action.waiver] }))
+    case 'setSceneFile':
+      return withSceneFile(ws, action.sceneId, () => action.file)
+    case 'removeWaiver':
+      return withSceneFile(ws, action.sceneId, (scene) => ({ ...scene, waivers: scene.waivers.filter((w) => w.id !== action.waiverId) }))
+    case 'projectWorld':
+      return { ...ws, project: { ...ws.project, format: { ...ws.project.format, world: action.world } } }
     case 'deliverNotification':
       return { ...ws, notifications: [...ws.notifications, action.notification] }
     case 'dismissNotification':

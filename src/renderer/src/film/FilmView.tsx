@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type * as THREE from 'three'
 import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
+import { writtenActions } from '../workspace/actions.js'
+import { blockText } from '../workspace/block-text.js'
 import { timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { fitCanvas, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld, type World } from '../engine/world.js'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { sceneBundle } from '../app/media.js'
 import { versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { ScriptDocument } from '../script/ScriptDocument.js'
@@ -51,6 +53,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
         if (!bundle) return []
         const gen = versionInUse(ws, s.id)
         const rows = timelineRows(bundle.scene, bundle.cut).filter((r) => r.kind !== 'cut')
+        const written = writtenActions(bundle)
         const shots: Shot[] = resolveSegments(bundle.cut, bundle.scene.lengthFrames).map((segment) => ({
           key: `${s.id}/${segment.shotId}`,
           sceneId: s.id,
@@ -58,11 +61,11 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
           bundle,
           videoUrl: gen?.videoUrl ?? null,
           stale: gen?.status === 'stale',
-          actions: rows.flatMap((r) => r.blocks.filter((b) => b.startFrame < segment.endFrame && b.endFrame > segment.startFrame).map((b) => `${bundle.names[r.entityId ?? ''] ?? ''} ${b.label}`.trim())),
+          actions: rows.flatMap((r) => r.blocks.filter((b) => b.startFrame < segment.endFrame && b.endFrame > segment.startFrame).map((b) => `${bundle.names[r.entityId ?? ''] ?? ''} ${blockText(b, bundle, t, written)}`.trim())),
         }))
         return [{ scene: s, bundle, shots }]
       }),
-    [ws.scenes, ws.generations],
+    [ws.scenes, ws.generations, t],
   )
   const worlds = useMemo(() => Object.fromEntries(scenes.map(({ scene, bundle }) => [scene.id, buildWorld(bundle)])) as Record<string, World>, [scenes])
   const totalSeconds = scenes.reduce((n, s) => n + s.bundle.scene.lengthFrames / s.bundle.fps, 0)
@@ -143,7 +146,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
               {scenes.map(({ scene, shots }, i) => (
                 <div className="kid" key={scene.id}>
                   <div className="mnode scene has" data-scene-node={scene.id} data-testid={`film-scene-${scene.id}`} onClick={() => setFocusScene({ sceneId: scene.id, token: (focusScene?.token ?? 0) + 1 })}>
-                    <div className="mnode-title">{t('scene.chip', { n: i + 1, title: scene.title })}</div>
+                    <div className="mnode-title">{sceneLabel(t, i, scene.title)}</div>
                     <div className="mnode-summary">{scene.summary}</div>
                     {scene.music && <div className="hint">♪ {scene.music}</div>}
                     <button

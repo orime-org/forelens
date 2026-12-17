@@ -1,11 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared/export-plan.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
+import { IntentOperationSchema } from '../shared/operations.js'
+import { WaiverSchema } from '../shared/physics.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
+import { WorldSchema } from '../shared/world.js'
 import { NewerProjectError, writeFileAtomic } from './project-store.js'
-import { openSceneProject, seedProject, type SceneProject } from './scene-store.js'
+import { openSceneProject, seedProject, type SceneProject, type TaskInput } from './scene-store.js'
 import { loadSettings, saveSettings } from './settings.js'
 
 // The scene every project folder holds until projects can contain more than the starting scene.
@@ -17,6 +21,9 @@ interface Opened {
 }
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+// Every change record belongs to a task; what the user does by hand is a task of its own.
+const byUser = (content: string): TaskInput => ({ id: randomUUID(), source: 'user', assignedBy: 'user', agentId: 'user', content })
 
 // The real project folder the window shows, if any. The sample film and a project made on the home page live in the
 // renderer only, so the host can also have no project open; switching happens in place, without reloading the window.
@@ -43,6 +50,32 @@ export class ProjectHost {
   project(): SceneProject {
     if (!this.current) throw new Error('no project folder is open')
     return this.current.project
+  }
+
+  // What the user changes in the window goes into the folder it was shown from, and nowhere else.
+  private projectAt(root: unknown, sceneId?: string): SceneProject {
+    if (this.current?.root !== root) throw new Error(`${String(root)} is not the open project`)
+    if (sceneId !== undefined && sceneId !== SCENE_ID) throw new Error(`${sceneId} is not a scene of this project`)
+    return this.project()
+  }
+
+  addWaiver(root: unknown, sceneId: string, raw: unknown): void {
+    const waiver = WaiverSchema.parse(raw)
+    this.projectAt(root, sceneId).addWaiver(sceneId, byUser(waiver.reason), waiver)
+  }
+
+  removeWaiver(root: unknown, sceneId: string, waiverId: string): void {
+    this.projectAt(root, sceneId).removeWaiver(sceneId, byUser(`remove story reason ${waiverId}`), waiverId)
+  }
+
+  // An action the user changed in the window: a pace, a duration or a path.
+  applyOperation(root: unknown, sceneId: string, raw: unknown): void {
+    const op = IntentOperationSchema.parse(raw)
+    this.projectAt(root, sceneId).applyOperation(sceneId, byUser(`change ${op.id ?? op.op} of ${op.entityId}`), op)
+  }
+
+  saveWorld(root: unknown, world: unknown): void {
+    this.projectAt(root).saveWorld(WorldSchema.parse(world))
   }
 
   // Opens (seed: creates) the folder; the open project stays until the next one reads back and is remembered.
@@ -89,6 +122,15 @@ export class ProjectHost {
 
   dispose(): void {
     this.current?.project.close()
+  }
+
+  // As at start: nothing open from before, then the project the settings remember.
+  restart(): void {
+    this.dispose()
+    this.current = null
+    this.problem = null
+    this.opened.clear()
+    this.start()
   }
 
   // Opening succeeds only when the scene reads back. Seeds a new film only when asked: a remembered folder that lost

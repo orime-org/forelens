@@ -1,9 +1,36 @@
 import { z } from 'zod'
+import { timedStart } from './operations.js'
+import { Refusal } from './refusal.js'
+import { frameOfStart, type Span } from './timing.js'
 const ShotEntrySchema = z.object({ shotId: z.string().min(1), startFrame: z.number().int().nonnegative(), cameraId: z.string().min(1) })
 export type ShotEntry = z.infer<typeof ShotEntrySchema>
 
 export const EditVersionSchema = z.object({ id: z.string().min(1), shots: z.array(ShotEntrySchema) })
 export type EditVersion = z.infer<typeof EditVersionSchema>
+
+// A cut as it is written: a shot may start with or after an action, so its cut point follows the action.
+export const WrittenShotSchema = ShotEntrySchema.extend({ startFrame: ShotEntrySchema.shape.startFrame.optional(), ...timedStart })
+export const WrittenEditVersionSchema = z.object({ id: z.string().min(1), shots: z.array(WrittenShotSchema) })
+export type WrittenEditVersion = z.infer<typeof WrittenEditVersionSchema>
+
+// The cut with every cut point on its frame, in the order the frames come; one that lands on the scene end or on
+// another shot's frame is refused, as an action past the scene end is.
+export function resolveCut(version: WrittenEditVersion, spans: Record<string, Span>, sceneLength: number): EditVersion {
+  const shots = version.shots
+    .map(({ after, with: alongside, ...shot }) => ({ ...shot, startFrame: frameOfStart(shot, after, alongside, spans, { shot: shot.shotId, version: version.id }) }))
+    .sort((a, b) => a.startFrame - b.startFrame)
+  const first = shots[0]
+  if (first && first.startFrame !== 0) throw new Refusal('firstShot', { shot: first.shotId, version: version.id }, `edit version ${version.id}: the first shot, ${first.shotId}, starts at frame ${first.startFrame}, not 0`)
+  shots.forEach((shot, i) => {
+    const before = shots[i - 1]
+    if (before && before.startFrame === shot.startFrame) throw new Refusal('shotsTogether', { shot: shot.shotId, other: before.shotId, version: version.id }, `edit version ${version.id}: shots ${before.shotId} and ${shot.shotId} start on the same frame, ${shot.startFrame}`)
+    if (shot.startFrame >= sceneLength) throw new Refusal('shotPastEnd', { shot: shot.shotId, version: version.id }, `edit version ${version.id}: shot ${shot.shotId} starts at or after the scene end (${sceneLength})`)
+  })
+  const resolved = { id: version.id, shots }
+  const problems = validateEditVersion(resolved, sceneLength)
+  if (problems.length > 0) throw new Error(`edit version ${version.id}: ${problems.join('; ')}`)
+  return resolved
+}
 
 export interface Segment extends ShotEntry {
   endFrame: number

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { exportFileName, exportPlan } from '../export-plan.js'
 import { roomBounds } from '../room.js'
+import { prototypeScene } from '../samples/prototype.js'
 import { readingSample } from '../samples/reading.js'
 
 describe('exportPlan', () => {
@@ -8,13 +9,15 @@ describe('exportPlan', () => {
 
   it('follows the final cut frame by frame for the white-model video', () => {
     const plan = exportPlan(s, { kind: 'cut' })
-    expect(plan).toHaveLength(240)
+    expect(plan).toHaveLength(s.scene.lengthFrames)
+    const [, s2, s3, s4, s5] = s.cut.shots.map((shot) => shot.startFrame)
     expect(plan[0]).toBe('cam-a')
-    expect(plan[59]).toBe('cam-a')
-    expect(plan[60]).toBe('cam-d')
-    expect(plan[84]).toBe('cam-c')
-    expect(plan[120]).toBe('cam-b')
-    expect(plan[239]).toBe('cam-f')
+    expect(plan[s2! - 1]).toBe('cam-a')
+    expect(plan[s2!]).toBe('cam-d')
+    expect(plan[s3!]).toBe('cam-c')
+    expect(plan[s4!]).toBe('cam-b')
+    expect(plan[s5!]).toBe('cam-f')
+    expect(plan.at(-1)).toBe('cam-f')
   })
 
   it('stays on one camera for a per-camera export', () => {
@@ -41,7 +44,7 @@ describe('exportFileName', () => {
 
 describe('roomBounds', () => {
   it('encloses every entity with a two-metre margin and a 2.8 m ceiling', () => {
-    expect(roomBounds(readingSample().scene)).toEqual({ min: [-1.95 - 2, 0, -3.8], max: [5, 2.8, 4], openings: [] })
+    expect(roomBounds(prototypeScene().scene)).toEqual({ min: [-1.95 - 2, 0, -3.8], max: [5, 2.8, 4], openings: [] })
   })
 
   it('is a room around the origin for a scene with no entities', () => {

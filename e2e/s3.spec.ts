@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
 import { AUDIBLE, launch, report, seededProject } from './launch.js'
 import { requireTestBuild } from './measure-page.js'
+import { t } from './text.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone and the line also carry one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
@@ -21,7 +22,7 @@ type Recorder = {
 // draw, and a tap on everything the app sends to the speakers that reports each sync pulse on the audio clock.
 async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & { lanes: { x: number; y: number; width: number } }> {
   requireTestBuild('pulse-tap.js')
-  const opened = await launch({ project: seededProject() })
+  const opened = await launch({ project: seededProject(), fresh: true })
   await opened.win.addInitScript(() => {
     const w = window as unknown as Recorder & { __tap?: AudioWorkletNode }
     w.__starts = []
@@ -68,7 +69,7 @@ async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & {
 async function scrubTo(win: Awaited<ReturnType<typeof launch>>['win'], lanes: { x: number; y: number; width: number }, frame: number): Promise<void> {
   const length = readingSample().scene.lengthFrames
   await win.mouse.click(lanes.x + ((frame + 0.5) / length) * lanes.width, lanes.y + 8)
-  await expect(win.getByText(`Frame ${frame}`, { exact: true })).toBeVisible()
+  await expect(win.getByText(t('timeline.frame', { frame }), { exact: true })).toBeVisible()
   // The tap ignores pulses closer than 0.1 s, so the previous trial's last pulse never hides the next one.
   await win.waitForTimeout(200)
   await win.evaluate(() => {
@@ -84,7 +85,7 @@ test('S3: after a scrub and Play, clips that start and clips already playing sou
   const { app, win, lanes } = await openRecordedApp()
   const deviceBefore = await win.evaluate(defaultOutputLabel)
   const trials: { fromFrame: number; pulseFrame: number; clipStart: string | null; scheduleErrorMs: number }[] = []
-  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90, 125, 128, 150]) {
+  for (const fromFrame of [80, 70, 83, 60, 115, 100, 119, 90, 121, 150, 170]) {
     const pulseFrame = PULSE_FRAMES.find((f) => f >= fromFrame)!
     await scrubTo(win, lanes, fromFrame)
     await win.getByTestId('play').click()
@@ -117,8 +118,8 @@ test('S3: after a scrub and Play, clips that start and clips already playing sou
   report('s3-live.json', { trials, ...context })
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(trials.some((t) => t.clipStart === null)).toBe(true)
-  // From frame 150 the next pulse is the line's own marker at 154, inside a clip that started at 130.
-  expect(trials.find((t) => t.fromFrame === 150)).toMatchObject({ pulseFrame: 154, clipStart: null })
+  // From frame 170 the next pulse is the line's own marker at 186, inside a clip that started at 162.
+  expect(trials.find((t) => t.fromFrame === 170)).toMatchObject({ pulseFrame: 186, clipStart: null })
   expect(trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of trials) expect(Math.abs(trial.scheduleErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
   if (AUDIBLE) expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
@@ -210,7 +211,7 @@ test('S3: the exported file carries the mixed sound in step with the picture', a
   await win.getByTestId('export').click()
   await win.getByTestId('export-cut').click()
   const result = win.getByTestId('export-result')
-  await expect(result).toContainText('Saved', { timeout: 120_000 })
+  await expect(result).toContainText(t('export.done', { file: '' }).trim(), { timeout: 120_000 })
   const file = (await result.getAttribute('title'))!
   const info = streams(file)
   // Pulse times count from the audio stream's first sample; the file places that sample at audioStart and the

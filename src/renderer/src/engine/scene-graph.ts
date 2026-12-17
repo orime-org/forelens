@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
-import { wallAt, WALLS, wallSpan, type RoomBounds, type Wall } from '../../../shared/room.js'
+import { wallAt, WALLS, wallPieces, type RoomBounds, type Wall } from '../../../shared/room.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
+import { REAL_WORLD } from '../../../shared/world.js'
+import { poses, sizeAt } from '../../../shared/pose.js'
 import type { Shape, Shapes } from '../../../shared/prefab.js'
 
 export type { Shape, Shapes }
@@ -10,6 +12,8 @@ export interface SceneGraph {
   root: THREE.Group
   nodes: Record<string, THREE.Group>
   shapes: Shapes
+  // The project's gravity: it decides which way up everything stands.
+  gravity: number
 }
 
 // Fixed, well-separated colours so a prompt can name each entity by colour.
@@ -41,7 +45,7 @@ export function entityColors(count: number): number[] {
   return colors
 }
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds): SceneGraph {
+export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity): SceneGraph {
   const root = new THREE.Group()
   if (room) root.add(roomMeshes(room))
   const nodes: Record<string, THREE.Group> = {}
@@ -55,17 +59,10 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     if (entity.kind === 'character' && shape.body !== 'box') node.add(...personMeshes(shape.size, material))
     else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
     else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.stateSizes?.[state] ?? shape.size, material))
-    for (const [point, { position, rotationDeg }] of Object.entries(shape.attachPoints)) {
-      const marker = new THREE.Object3D()
-      marker.name = `point:${point}`
-      marker.position.set(...position)
-      marker.rotation.set(...(rotationDeg.map((d) => THREE.MathUtils.degToRad(d)) as Vec3))
-      node.add(marker)
-    }
     root.add(node)
     nodes[id] = node
   })
-  return { root, nodes, shapes }
+  return { root, nodes, shapes, gravity }
 }
 
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
@@ -73,7 +70,8 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
 const WALL_FACING: Record<Wall, number> = { minZ: 0, maxZ: Math.PI, minX: Math.PI / 2, maxX: -Math.PI / 2 }
 const ROOM_GREY = { floor: 0x3a3d42, wall: 0x2e3135, ceiling: 0x4a4e55 }
 
-function roomMeshes({ min, max, openings }: RoomBounds): THREE.Group {
+function roomMeshes(bounds: RoomBounds): THREE.Group {
+  const { min, max } = bounds
   const [w, d] = [max[0] - min[0], max[2] - min[2]]
   const [cx, cz] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2]
   const plane = (name: string, width: number, height: number, color: number): THREE.Mesh => {
@@ -89,26 +87,13 @@ function roomMeshes({ min, max, openings }: RoomBounds): THREE.Group {
   const ceiling = plane('ceiling', w, d, ROOM_GREY.ceiling)
   ceiling.rotation.x = Math.PI / 2
   ceiling.position.set(cx, max[1], cz)
-  // Each wall runs along one axis; openings cut it into full-height pieces beside them and a piece above each.
-  for (const wall of Object.keys(WALLS) as Wall[]) {
-    const gaps = openings.filter((o) => o.wall === wall).sort((p, q) => p.from - q.from)
-    const [wallFrom, wallTo] = wallSpan({ min, max }, wall)
-    const at = wallAt({ min, max }, wall)
-    const pieces: [number, number, number, number][] = []
-    let start = wallFrom
-    for (const gap of gaps) {
-      pieces.push([start, gap.from, min[1], max[1]], [gap.from, gap.to, min[1] + gap.height, max[1]])
-      start = gap.to
-    }
-    pieces.push([start, wallTo, min[1], max[1]])
-    for (const [s0, s1, y0, y1] of pieces) {
-      if (s1 <= s0 || y1 <= y0) continue
-      const piece = plane('wall', s1 - s0, y1 - y0, ROOM_GREY.wall)
-      const mid = (s0 + s1) / 2
-      piece.position.set(WALLS[wall].along === 0 ? mid : at, (y0 + y1) / 2, WALLS[wall].along === 0 ? at : mid)
-      piece.rotation.y = WALL_FACING[wall]
-      room.add(piece)
-    }
+  for (const { wall, span, rise } of wallPieces(bounds)) {
+    const piece = plane('wall', span[1] - span[0], rise[1] - rise[0], ROOM_GREY.wall)
+    const mid = (span[0] + span[1]) / 2
+    const at = wallAt(bounds, wall)
+    piece.position.set(WALLS[wall].along === 0 ? mid : at, (rise[0] + rise[1]) / 2, WALLS[wall].along === 0 ? at : mid)
+    piece.rotation.y = WALL_FACING[wall]
+    room.add(piece)
   }
   room.add(floor, ceiling)
   return room
@@ -119,7 +104,7 @@ const EYE_HEIGHT = 0.92
 
 function personMeshes([w, h, d]: Vec3, material: THREE.Material): THREE.Mesh[] {
   const radius = Math.min(w, d) / 2
-  // A unit-high pillar scaled to the current body height (setPillarHeight).
+  // A unit-high pillar scaled to the current body height (placePillar).
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material)
   pillar.name = 'pillar'
   // The cone points where the person faces (+Z).
@@ -137,13 +122,6 @@ function placePillar(pillar: THREE.Object3D, cone: THREE.Object3D, height: numbe
   cone.position.y = height * EYE_HEIGHT
 }
 
-// Standing height, or the height of the clip last started (a seated clip keeps the pillar low until another starts).
-function setPillarHeight(node: THREE.Object3D, shape: Shape, lastClip: string | null): void {
-  const pillar = node.getObjectByName('pillar')
-  const cone = node.getObjectByName('cone')
-  if (pillar && cone) placePillar(pillar, cone, (lastClip && shape.clipHeights?.[lastClip]) || shape.size[1])
-}
-
 function boxMesh(name: string, [w, h, d]: Vec3, material: THREE.Material): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
   mesh.name = name
@@ -152,28 +130,26 @@ function boxMesh(name: string, [w, h, d]: Vec3, material: THREE.Material): THREE
 }
 
 export function applyFrame(graph: SceneGraph, frame: Record<string, EntityFrame>): void {
-  const placed = new Set<string>()
-  const place = (id: string, chain: string[]): void => {
-    if (placed.has(id)) return
-    if (chain.includes(id)) throw new Error(`attachment cycle: ${[...chain, id].join(' -> ')}`)
+  for (const [id, pose] of Object.entries(poses(frame, graph.shapes, graph.gravity))) {
     const node = graph.nodes[id]
+    const shape = graph.shapes[id]
     const f = frame[id]
-    if (!node || !f) return
-    if (f.attachedTo) {
-      place(f.attachedTo.entityId, [...chain, id])
-      const point = graph.nodes[f.attachedTo.entityId]?.getObjectByName(`point:${f.attachedTo.point}`)
-      if (!point) throw new Error(`${f.attachedTo.entityId} has no attach point ${f.attachedTo.point}`)
-      point.getWorldPosition(node.position)
-      point.getWorldQuaternion(node.quaternion)
-    } else {
-      node.position.set(...f.position)
-      node.rotation.set(0, THREE.MathUtils.degToRad(f.yawDeg), 0)
+    if (!node || !shape || !f) continue
+    node.position.copy(pose.position)
+    node.quaternion.copy(pose.quaternion)
+    const size = sizeAt(shape, f)
+    const pillar = node.getObjectByName('pillar')
+    const cone = node.getObjectByName('cone')
+    if (pillar && cone) placePillar(pillar, cone, size[1])
+    for (const child of node.children) {
+      if (!child.name.startsWith('state:')) continue
+      child.visible = child.name === `state:${f.state}`
+      const own = shape.stateSizes?.[child.name.slice('state:'.length)] ?? shape.size
+      if (child.visible) {
+        child.scale.set(size[0] / own[0], size[1] / own[1], size[2] / own[2])
+        child.position.y = size[1] / 2
+      }
     }
     node.updateMatrixWorld(true)
-    const shape = graph.shapes[id]
-    if (shape) setPillarHeight(node, shape, f.lastClip)
-    for (const child of node.children) if (child.name.startsWith('state:')) child.visible = child.name === `state:${f.state}`
-    placed.add(id)
   }
-  for (const id of Object.keys(graph.nodes)) place(id, [])
 }

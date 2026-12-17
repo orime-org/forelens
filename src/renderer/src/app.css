@@ -31,6 +31,15 @@ input[type='checkbox'] {
   margin: 0;
   accent-color: var(--color-primary);
 }
+::placeholder {
+  color: var(--color-on-surface-muted);
+  opacity: 1;
+}
+/* A field being typed into shows it with the primary border, as the agent composer does. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+}
 button,
 select {
   font: var(--font-label);
@@ -43,7 +52,7 @@ select {
   transition: background var(--motion-state-change-duration) var(--motion-state-change-easing);
 }
 /* :where() keeps this at the specificity of button:hover, so a class rule (.thumb, .play-button) decides its own hover. */
-button:hover:where(:not(:disabled)) {
+button:hover:where(:not(:disabled, .timeline-block)) {
   background: var(--color-surface-control);
 }
 button.open {

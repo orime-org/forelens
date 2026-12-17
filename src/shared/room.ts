@@ -69,3 +69,25 @@ export function roomBounds(scene: SceneData): RoomBounds {
     openings: [],
   }
 }
+
+// A solid stretch of a wall: [from, to] along it and [bottom, top] up it.
+export interface WallPiece {
+  wall: Wall
+  span: [number, number]
+  rise: [number, number]
+}
+
+// The walls without their openings: full-height pieces beside each opening and a piece above it.
+export function wallPieces({ min, max, openings }: RoomBounds): WallPiece[] {
+  return (Object.keys(WALLS) as Wall[]).flatMap((wall) => {
+    const [wallFrom, wallTo] = wallSpan({ min, max }, wall)
+    const pieces: WallPiece[] = []
+    let start = wallFrom
+    for (const gap of openings.filter((o) => o.wall === wall).sort((p, q) => p.from - q.from)) {
+      pieces.push({ wall, span: [start, gap.from], rise: [min[1], max[1]] }, { wall, span: [gap.from, gap.to], rise: [min[1] + gap.height, max[1]] })
+      start = gap.to
+    }
+    pieces.push({ wall, span: [start, wallTo], rise: [min[1], max[1]] })
+    return pieces.filter(({ span, rise }) => span[1] > span[0] && rise[1] > rise[0])
+  })
+}

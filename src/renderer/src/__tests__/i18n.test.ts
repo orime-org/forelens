@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTranslator, pickLocale } from '../i18n.js'
+import { createTranslator, pickLocale, sceneLabel } from '../i18n.js'
 
 describe('pickLocale', () => {
   it.each([
@@ -27,5 +27,19 @@ describe('translator', () => {
 
   it('throws on a key that does not exist', () => {
     expect(() => createTranslator('en')('no.such.key')).toThrow(/no.such.key/)
+  })
+})
+
+describe('sceneLabel', () => {
+  const t = createTranslator('zh-CN')
+  it('names a scene by its number and title', () => {
+    expect(sceneLabel(t, 0, '读信')).toBe('第 1 场 · 读信')
+  })
+  it('names a scene by its number alone when the title is that number or empty', () => {
+    expect(sceneLabel(t, 0, '第 1 场')).toBe('第 1 场')
+    expect(sceneLabel(t, 1, '  ')).toBe('第 2 场')
+  })
+  it('keeps a title that names another number', () => {
+    expect(sceneLabel(t, 1, '第 1 场')).toBe('第 2 场 · 第 1 场')
   })
 })

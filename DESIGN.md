@@ -29,9 +29,11 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
 - **on-air-fill / on-on-air**: the filled "on air" badge on a thumbnail and the text on it (4.5:1 or more), the same split as primary and primary-fill.
 - **on-viewport / viewport-scrim**: text and the translucent chip behind it for any label drawn over the viewport or a thumbnail.
+- **viewport-line**: the outline of a bar or button drawn over the viewport, the same in both themes because the viewport is.
 - **success / error**: the status line's finished work and failures (a project that could not be opened, an export that failed); error is its own role, apart from the on-air family.
 - **shadow**: the colour of the shadow under floating menus and panels.
 - **track-***: one colour per timeline row kind; blocks always use `on-track` text so they read the same in both themes.
+- **track-chip**: the translucent white chip a pace sits on inside a timeline block, the same on every track colour in both themes.
 - **viewport**: the 3D viewport background, black in both themes.
 - **avatar-***: the seven colours an agent's avatar can take; the letter on it uses `on-track`, so it reads the same in both themes.
 - **paper / on-paper**: the script page, a light sheet in the light theme and a sheet one step above the panels in the dark theme, so it never glares in a dark room.
@@ -43,10 +45,12 @@ colors:
   viewport: "#000000"
   on-viewport: "#ffffff"
   viewport-scrim: "#000000a6"
+  viewport-line: "#ffffff40"
   on-air-viewport: "#ff6b6b"
   on-air-fill: "#c93a3a"
   on-on-air: "#ffffff"
   on-track: "#111111"
+  track-chip: "#ffffff8c"
   track-camera: "#7c6cf0"
   track-character: "#e0729b"
   track-prop: "#d6b64c"
@@ -263,6 +267,11 @@ components:
     textColor: "{colors.on-track}"
     rounded: "{rounded.sm}"
     typography: "{typography.caption}"
+  timeline-pace:
+    backgroundColor: "{colors.track-chip}"
+    textColor: "{colors.on-track}"
+    rounded: "{rounded.sm}"
+    typography: "{typography.caption}"
   timeline-block-prop:
     backgroundColor: "{colors.track-prop}"
     textColor: "{colors.on-track}"
@@ -313,6 +322,10 @@ components:
 ```
 
 The camera views form one segmented control: the views share borders and the selected one is filled with `primary-fill`; a button that opens a menu or panel only takes `surface-control` while it is open. A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. A status message sits on one line next to what it reports on, in `success` or `error`, cut with an ellipsis and complete on hover: a project that could not be opened in the top bar after the page switch, an export result in the view bar before Export. Menu items are borderless rows aligned left. Clip labels on the timeline start at the clip's left edge, end in an ellipsis and show in full on hover; any label cut with an ellipsis elsewhere shows in full on hover too. Every control the mouse aims at is hit over at least `spacing-target` square, however small the mark drawn inside it; annotation pins and timeline note marks are the exception, at `spacing-pin`. Page and view switches (Home and Project, Preview and Final) mark the selected one with a `primary` border, like the scene chips. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`. An annotation pin is filled with the avatar colour of the agent the note went to; avatar colours are the same in both themes, so pins over the viewport never change with the theme.
+
+Bars over the picture (the generation status, the path being adjusted, a refused change) stack up from the bottom left of the picture in one column: each is `viewport-scrim` with a `border` outline, `rounded.lg` and `typography.label`, its words and then one outlined button, which moves under the words when the bar is narrow and wraps its own words only when it is wider than the bar. With a drawer open they keep to the part of the picture left in sight. A refusal adds an `error` outline and the problem dot before its words.
+
+A physics problem on the timeline is an `error` outline over its frames with an `error` band along the bottom, at least `spacing-target` wide and centred on its frames, so the label of the block under it stays readable; an inner `on-track` ring parts it from any track colour. Problems of a row whose frames meet share one mark, turned through in one box that opens above the mark. A mark whose problems a story reason keeps is drawn in `on-surface-muted`, and one whose reason is no longer needed has a dashed outline.
 
 Component colours above name the dark-theme tokens; in the light theme each component uses the same role from the `light` group. Two borders carry state: the live camera thumbnail is framed in `on-air-viewport`, a selected thumbnail in `primary`; timeline rows are divided by `border-subtle`.
 

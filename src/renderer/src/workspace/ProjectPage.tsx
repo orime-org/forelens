@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import type { Agent, Annotation, AnnotationOn, Notification, Task } from '../../../shared/workspace/records.js'
-import type { Locale, Translate } from '../i18n.js'
+import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
+import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
+import type { IntentOperation } from '../../../shared/operations.js'
+import { editTracks } from '../../../shared/scene-file.js'
+import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
+import { sceneLabel, type Locale, type Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { usePhysics } from '../app/physics.js'
+import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
+import type { Anchor } from '../dialogs/pointed-dialog.js'
+import { bridge, messageOf } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
-import { droppedFiles } from '../app/files.js'
+import { attachmentsFrom, droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
+import { ProblemBox } from './ProblemBox.js'
 import { Rail } from './Rail.js'
 import { Stage, type FreeRig, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
@@ -43,6 +52,21 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
+  // The walk whose path is on the free view to be dragged.
+  const pathOp = bundle && ws.ui.pathOpId ? writtenActions(bundle).get(ws.ui.pathOpId) : undefined
+  // The same array while the scene and the walk stay the same, so a re-render keeps the point being dragged.
+  const editPath = useMemo(() => (pathOp && bundle ? shownPath(bundle, pathOp) : null), [bundle, pathOp])
+  const physicsOf = usePhysics(ws)
+  const physics = sceneId ? physicsOf(sceneId) : undefined
+  // The person or thing whose action check the inspector shows; none shows the whole scene's.
+  const [inspected, setInspected] = useState<string | null>(null)
+  // Why the last change to an action was not saved, shown in the inspector until the next change.
+  const [actionRefused, setActionRefused] = useState<string | null>(null)
+  useEffect(() => setActionRefused(null), [sceneId])
+  useEffect(() => {
+    if (drawer !== 'inspector') setInspected(null)
+  }, [drawer])
+  const [problemBox, setProblemBox] = useState<{ mark: PhysicsMark; anchor: Anchor } | null>(null)
   const [frame, setFrame] = useState(0)
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
   const [play, setPlay] = useState<{ from: number; token: number } | null>(null)
@@ -78,6 +102,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     pendingFrame.current = null
     setCompare(false)
     setFilmEnded(false)
+    setInspected(null)
+    setProblemBox(null)
   }, [sceneId])
 
   useEffect(() => {
@@ -235,6 +261,43 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     return () => window.removeEventListener('pointerdown', track, true)
   }, [])
 
+  // A problem is shown on its first frame, with the box beside what was clicked.
+  function openProblem(mark: PhysicsMark, anchor: Anchor): void {
+    if (sceneId) jumpTo({ sceneId, frame: mark.startFrame })
+    // It is the preview that has the problem; a finished video may be older.
+    dispatch({ type: 'setUi', ui: { look: 'preview' } })
+    setProblemBox({ mark, anchor })
+  }
+  // A project folder keeps the reason on disk first, so the window never shows one that was not saved.
+  async function keepWithReason(p: PhysicsProblem, reason: string): Promise<void> {
+    if (!sceneId) return
+    // The reason names the action the problem lies in, so it moves with that action when an earlier one changes.
+    const overlap = (id: string): number => Math.min(bundle!.spans[id]!.endFrame, p.endFrame + 1) - Math.max(bundle!.spans[id]!.startFrame, p.startFrame)
+    const opId = bundle ? [...writtenActions(bundle).values()].filter((o) => o.entityId === p.entityId && o.id !== undefined && bundle.spans[o.id] && overlap(o.id) > 0).sort((a, b) => overlap(b.id!) - overlap(a.id!))[0]?.id : undefined
+    const waiver: Waiver = { id: crypto.randomUUID(), rule: p.rule, entityId: p.entityId, ...(opId ? { opId } : {}), startFrame: p.startFrame, endFrame: p.endFrame, reason }
+    if (ws.project.root) await bridge.addWaiver(ws.project.root, sceneId, waiver)
+    dispatch({ type: 'addWaiver', sceneId, waiver })
+  }
+  // A changed action goes into the project folder first and is shown once it is there; one the reader would refuse
+  // is not saved, and the reason is shown.
+  async function editAction(op: IntentOperation): Promise<void> {
+    const files = ws.scenes.find((s) => s.id === sceneId)?.files
+    if (!sceneId || !files) return
+    try {
+      const file = editTracks(ws.project.format, files.scene, files.prefabs, { set: op })
+      if (ws.project.root) await bridge.applyOperation(ws.project.root, sceneId, op)
+      setActionRefused(null)
+      dispatch({ type: 'setSceneFile', sceneId, file })
+    } catch (error) {
+      setActionRefused((bundle && refusalText(error, bundle, t, files.scene.editVersions)) ?? messageOf(error))
+    }
+  }
+  async function removeReason(waiverId: string): Promise<void> {
+    if (!sceneId) return
+    if (ws.project.root) await bridge.removeWaiver(ws.project.root, sceneId, waiverId)
+    dispatch({ type: 'removeWaiver', sceneId, waiverId })
+  }
+
   // Dropped files go where the pointer is: the annotation box, the agent panel, or else the asset library.
   const zoneOf = (target: EventTarget | null): 'chat' | 'note' | 'assets' => {
     const el = (target as HTMLElement | null)?.closest('[data-drop]')
@@ -247,18 +310,19 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
   function receive(transfer: DataTransfer, zone: 'chat' | 'note' | 'assets'): void {
     setDropZone(null)
-    void droppedFiles(transfer).then((files) => {
-      const skills = files.filter((f) => f.kind === 'skill')
-      const rest = files.filter((f) => f.kind !== 'skill')
-      if (skills.length > 0) dispatch({ type: 'send', agentId: defaultDirector(ws).id, text: t('skill.install'), attachments: skills })
-      if (rest.length === 0) return
-      if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
-      else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
-      else {
-        dispatch({ type: 'addUploads', files: rest })
-        setDrawer('assets')
-      }
-    })
+    void droppedFiles(transfer).then((files) => take(files, zone))
+  }
+  function take(files: Attachment[], zone: 'chat' | 'note' | 'assets'): void {
+    const skills = files.filter((f) => f.kind === 'skill')
+    const rest = files.filter((f) => f.kind !== 'skill')
+    if (skills.length > 0) dispatch({ type: 'send', agentId: defaultDirector(ws).id, text: t('skill.install'), attachments: skills })
+    if (rest.length === 0) return
+    if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
+    else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
+    else {
+      dispatch({ type: 'addUploads', files: rest })
+      setDrawer('assets')
+    }
   }
 
   const sceneAnnotations = ws.annotations.filter((a) => (a.on.kind === 'picture' || a.on.kind === 'timeline') && a.on.sceneId === sceneId)
@@ -286,19 +350,35 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const page = ws.ui.pageId ? ws.pages.find((p) => p.id === ws.ui.pageId) : null
 
   const statusBar = (() => {
+    // A change to an action that was not saved says why on the picture, wherever it was made.
+    if (actionRefused)
+      return (
+        <div className="genbar refused" data-testid="action-refused">
+          <span>
+            <span className="problem-dot" />
+            {t('action.refused', { reason: actionRefused })}
+          </span>
+          <button onClick={() => setActionRefused(null)}>{t('dialog.close')}</button>
+        </div>
+      )
     if (ws.ui.look !== 'final' || !sceneId) return null
-    if (job) return <div className="genbar" data-testid="genbar">{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</div>
+    if (job)
+      return (
+        <div className="genbar" data-testid="genbar">
+          <span>{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
+        </div>
+      )
     if (versions.length === 0)
       return (
         <div className="genbar" data-testid="genbar">
-          {t('generation.notYet')}
+          <span>{t('generation.notYet')}</span>
           <button onClick={() => setDrawer('inspector')}>{t('generation.generateScene')}</button>
         </div>
       )
     if (stale && stale.staleReason)
       return (
         <div className="genbar" data-testid="genbar">
-          {t('generation.staleLine', { reason: t(`generation.stale.${stale.staleReason}`) })}
+          <span>{t('generation.staleLine', { reason: t(`generation.stale.${stale.staleReason}`) })}</span>
           <button onClick={() => setDrawer('inspector')}>{t('generation.regenerate')}</button>
         </div>
       )
@@ -343,7 +423,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                   dispatch({ type: 'openScene', sceneId: s.id })
                 }}
               >
-                {t('scene.chip', { n: i + 1, title: s.title })}
+                {sceneLabel(t, i, s.title)}
+                {(() => {
+                  const checked = physicsOf(s.id)
+                  const count = checked && 'report' in checked ? openProblems(checked.report).length : 0
+                  return count > 0 && <span className="problem-count" data-testid={`problems-${s.id}`} title={t('physics.count', { count })}>{count}</span>
+                })()}
               </button>
             </span>
           ))}
@@ -368,7 +453,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             jumpTo(target)
           }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
-          <PageView ws={ws} page={page} t={t} highlight={highlight} onDropFiles={(transfer) => receive(transfer, 'assets')} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(x, y, elementText, at) => annotateAt({ kind: 'page', pageId: page.id, x, y, elementText }, at)} onPin={openNote} />
+          <PageView ws={ws} page={page} t={t} highlight={highlight} onFiles={(files) => take(attachmentsFrom(files), 'assets')} filesDragged={dropZone !== null} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(note, at) => annotateAt({ kind: 'page', pageId: page.id, ...note }, at, note.elementText ? { quote: note.elementText } : {})} onPin={openNote} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
         ) : !bundle || !buffers ? (
@@ -444,6 +529,9 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 }}
                 onPick={pickOnStage}
                 onPin={openNote}
+                path={editPath}
+                onPath={(path) => (pathOp?.op === 'go' ? editAction({ ...pathOp, path }) : Promise.resolve())}
+                onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}
                 overlay={
                   filmEnded && (
@@ -477,6 +565,16 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               onSetFinal={(cutId) => dispatch({ type: 'setFinalCut', sceneId: scene.id, cutId })}
               onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame }, at, { quote: `${b.rowName} · ${b.label}` })}
               onMark={openNote}
+              physics={physics && 'report' in physics ? physicsMarks(physics.report) : []}
+              onProblem={openProblem}
+              onInspect={(entityId) => {
+                setInspected(entityId)
+                setDrawer('inspector')
+              }}
+              onDuration={(opId, frames) => {
+                const action = writtenActions(bundle).get(opId)
+                if (action) void editAction(withDuration(action, frames))
+              }}
               t={t}
               formatSeconds={(s) => seconds.format(s)}
             />
@@ -484,7 +582,26 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         )}
       </main>
       {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={setImageId} />}
-      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} />}
+      {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} />}
+      {problemBox && bundle && sceneId && (
+        <ProblemBox
+          key={`${problemBox.mark.entityId}-${problemBox.mark.startFrame}-${problemBox.mark.problems[0]?.detail ?? problemBox.mark.stale?.id}`}
+          mark={problemBox.mark}
+          anchor={problemBox.anchor}
+          names={bundle.names}
+          t={t}
+          onReason={keepWithReason}
+          onRemoveReason={removeReason}
+          onAnnotate={(problem) => {
+            const { mark, anchor } = problemBox
+            const { startFrame, endFrame } = problem ?? mark
+            setProblemBox(null)
+            annotateAt({ kind: 'timeline', sceneId, row: mark.entityId, startFrame, endFrame }, { x: anchor.left, y: anchor.bottom }, { quote: [bundle.names[mark.entityId], problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')].join(' · ') })
+          }}
+          onShow={(problem) => setFrame(problem.startFrame)}
+          onClose={() => setProblemBox(null)}
+        />
+      )}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
       {scriptOpen && <ScriptDialog ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />}
       {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}

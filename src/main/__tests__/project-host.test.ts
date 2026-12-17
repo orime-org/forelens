@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import { seedProject } from '../scene-store.js'
 import { loadSettings, saveSettings } from '../settings.js'
-import { ProjectHost } from '../project-host.js'
+import { REAL_WORLD } from '../../shared/world.js'
+import { ProjectHost, SCENE_ID } from '../project-host.js'
 
 const userData = (): string => mkdtempSync(join(tmpdir(), 'forelens-host-'))
 const film = (): string => {
@@ -15,6 +16,48 @@ const film = (): string => {
 }
 const target = { kind: 'cut' } as const
 const bytes = new Uint8Array([1, 2, 3])
+
+describe('what the user changes in the window', () => {
+  const waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 10, reason: 'the wind' } as const
+
+  it('keeps a story reason and the world in the project folder', () => {
+    const root = film()
+    const host = new ProjectHost(userData())
+    expect(host.open(root)).toBeNull()
+    host.addWaiver(root, SCENE_ID, waiver)
+    host.saveWorld(root, { ...REAL_WORLD, gravity: -9.81 })
+    host.close()
+    const again = new ProjectHost(userData())
+    again.open(root)
+    expect(again.project().bundle(SCENE_ID)).toMatchObject({ waivers: [waiver], world: { gravity: -9.81 } })
+    again.removeWaiver(root, SCENE_ID, 'w1')
+    expect(again.project().bundle(SCENE_ID).waivers).toEqual([])
+    again.close()
+  })
+
+  it('refuses a change meant for a project that is not open any more, and one that is not valid', () => {
+    const root = film()
+    const host = new ProjectHost(userData())
+    host.open(root)
+    const refused = /elsewhere is not the open project/
+    expect(() => host.addWaiver('/elsewhere', SCENE_ID, waiver)).toThrow(refused)
+    expect(() => host.removeWaiver('/elsewhere', SCENE_ID, 'w1')).toThrow(refused)
+    expect(() => host.saveWorld('/elsewhere', REAL_WORLD)).toThrow(refused)
+    expect(() => host.saveWorld(root, { ...REAL_WORLD, tolerance: 0 })).toThrow()
+    host.close()
+  })
+
+  it("refuses a scene that is not one of the project folder's own", () => {
+    const root = film()
+    const host = new ProjectHost(userData())
+    host.open(root)
+    for (const sceneId of ['../../other/scenes/reading', 'reading/..', '']) {
+      expect(() => host.addWaiver(root, sceneId, waiver), sceneId).toThrow(/not a scene of this project/)
+      expect(() => host.applyOperation(root, sceneId, { op: 'go', id: 'x', entityId: 'lin', yawDeg: 10, startFrame: 0 }), sceneId).toThrow(/not a scene of this project/)
+    }
+    host.close()
+  })
+})
 
 describe('the project host', () => {
   it('starts with no project open when none is remembered, and writes no project of its own', () => {

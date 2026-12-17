@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES, type Agent } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
+import type { PhysicsProblem } from '../../../../shared/physics.js'
+import { REAL_WORLD } from '../../../../shared/world.js'
+import { openProblems, physicsEntries, physicsMarks } from '../physics-marks.js'
 import { ASSET_STEPS } from '../../../../shared/workspace/records.js'
 import {
   newProjectWorkspace,
@@ -416,5 +419,64 @@ describe('cutting text by what the user sees as characters', () => {
   it('never splits an emoji', () => {
     expect(firstGraphemes('👍🏽👨‍👩‍👧🇸🇬abc', 3)).toBe('👍🏽👨‍👩‍👧🇸🇬')
     expect(newProjectWorkspace('一二三四五六七八九👍🏽十一', text).project.title).toBe('一二三四五六七八九👍🏽…')
+  })
+})
+
+describe('story reasons and the world', () => {
+  const waiver = { id: 'w1', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 10, reason: 'the wind' } as const
+  const kept = (ws: Workspace) => ws.scenes.find((s) => s.id === 'reading')!.files!.scene.waivers
+
+  it('adds a reason to its scene and takes it away again', () => {
+    const added = workspaceReducer(sample(), { type: 'addWaiver', sceneId: 'reading', waiver })
+    expect(kept(added)).toEqual([waiver])
+    expect(added.scenes.find((s) => s.id === 'visitor')!.files!.scene.waivers).toEqual([])
+    expect(kept(workspaceReducer(added, { type: 'removeWaiver', sceneId: 'reading', waiverId: 'w1' }))).toEqual([])
+  })
+
+  it('changes the world every scene of the project plays in', () => {
+    const ws = workspaceReducer(sample(), { type: 'projectWorld', world: { ...REAL_WORLD, gravity: 0 } })
+    expect(ws.project.format.world.gravity).toBe(0)
+  })
+})
+
+describe('marks of the physics check on the timeline', () => {
+  const problem = (over: Partial<PhysicsProblem>): PhysicsProblem => ({ rule: 'untouched', detail: 'speedsUp', entityId: 'door', startFrame: 10, endFrame: 20, ...over })
+  const stale = { id: 'w2', rule: 'speed', entityId: 'lin', startFrame: 5, endFrame: 6, reason: 'late' } as const
+
+  it('makes one mark for the problems of a row whose frames meet, over all their frames', () => {
+    const marks = physicsMarks({ problems: [problem({}), problem({ detail: 'spinsUp' }), problem({ startFrame: 18, endFrame: 30 }), problem({ startFrame: 40, endFrame: 41 }), problem({ entityId: 'lin' })], staleWaivers: [stale] })
+    expect(marks.map((m) => [m.entityId, m.startFrame, m.endFrame, m.problems.length, m.stale?.id])).toEqual([
+      ['door', 10, 30, 3, undefined],
+      ['door', 40, 41, 1, undefined],
+      ['lin', 10, 20, 1, undefined],
+      ['lin', 5, 6, 0, 'w2'],
+    ])
+    // In the order they start, a problem still to be dealt with before one a story reason keeps.
+    const kept = physicsMarks({ problems: [problem({ waiver: { ...stale } }), problem({ startFrame: 18, endFrame: 30 })], staleWaivers: [] })
+    expect(kept[0]!.problems.map((p) => [p.startFrame, !!p.waiver])).toEqual([
+      [18, false],
+      [10, true],
+    ])
+  })
+
+  it('lists every problem once in the action check, opening its mark on it, at its own frames', () => {
+    const entries = physicsEntries({ problems: [problem({}), problem({ startFrame: 18, endFrame: 30 })], staleWaivers: [stale] })
+    expect(entries.map(({ mark, problem: p }) => [mark.startFrame, mark.endFrame, p?.startFrame ?? null, mark.problems[0]?.startFrame ?? null, mark.problems.length])).toEqual([
+      [10, 20, 10, 10, 2],
+      [18, 30, 18, 18, 2],
+      [5, 6, null, null, 0],
+    ])
+  })
+
+  it('counts only problems without a story reason', () => {
+    expect(openProblems({ problems: [problem({}), problem({ waiver: { ...stale } })], staleWaivers: [] })).toHaveLength(1)
+  })
+})
+
+describe('adjusting a walk path', () => {
+  it('stops when another scene or the whole film is opened, since action ids are a scene of their own', () => {
+    const editing = workspaceReducer(sample(), { type: 'setUi', ui: { pathOpId: 'meiEnter', preview: { kind: 'free' } } })
+    expect(workspaceReducer(editing, { type: 'openScene', sceneId: 'visitor' }).ui.pathOpId).toBeNull()
+    expect(workspaceReducer(editing, { type: 'openFilm' }).ui.pathOpId).toBeNull()
   })
 })

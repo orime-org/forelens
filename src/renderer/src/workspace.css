@@ -235,7 +235,9 @@ button.danger {
 .field input,
 .field textarea,
 .field select,
-input.picture-say {
+input.picture-say,
+.action-list input,
+.action-list select {
   padding: var(--spacing-xs) var(--spacing-sm);
   border: 1px solid var(--color-border);
   border-radius: var(--rounded-md);
@@ -1030,24 +1032,43 @@ button.annotating-on {
   height: 100%;
   object-fit: cover;
 }
-.genbar {
+.picture-bars {
   position: absolute;
   z-index: 4;
-  left: 50%;
+  left: var(--spacing-xl);
   bottom: var(--spacing-xl);
-  transform: translateX(-50%);
   display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  max-width: calc(100% - var(--spacing-xl) * 2);
+  pointer-events: none;
+}
+.picture-bars > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
+/* A drawer lies over the right of the picture: the bars keep to the part of it left in sight. */
+:root:has(.drawer) .picture-bars {
+  max-width: calc(100% - var(--spacing-xl) * 2 - var(--spacing-drawer-width));
+}
+/* Every bar over the picture: its words, then one button, which moves under the words when the bar is narrow and
+   wraps its own words only when it is wider than the bar. */
+.genbar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-lg);
+  gap: var(--spacing-sm) var(--spacing-lg);
   padding: var(--spacing-md) var(--spacing-lg);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-viewport-line);
   border-radius: var(--rounded-lg);
   background: var(--color-viewport-scrim);
   color: var(--color-on-viewport);
-  white-space: nowrap;
+  font: var(--font-label);
 }
-.genbar button {
-  color: var(--color-on-viewport);
+.genbar > span {
+  flex: 1 1 var(--spacing-select-width);
+  word-break: keep-all;
 }
 .overlay {
   position: absolute;
@@ -1075,8 +1096,13 @@ button.annotating-on {
   font: var(--font-caption);
 }
 .timeline-block {
+  container: block / inline-size;
   border: none;
   cursor: pointer;
+}
+/* Under the pointer a block keeps its track colour, so its label stays readable while the user aims at its edge. */
+.timeline-block:hover {
+  box-shadow: inset 0 0 0 1px var(--color-on-track);
 }
 .track-light {
   background: var(--color-track-light);
@@ -1345,6 +1371,10 @@ button.annotating-on {
   display: block;
   background: var(--color-paper);
 }
+.page-drop {
+  position: absolute;
+  inset: 0;
+}
 .page-veil {
   position: absolute;
   inset: 0;
@@ -1439,7 +1469,8 @@ button.annotating-on {
   inset: auto;
   margin: 0;
   max-width: none;
-  max-height: none;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   color: inherit;
   width: var(--spacing-annotation-box-width);
   display: flex;
@@ -1491,6 +1522,11 @@ button.annotating-on {
 .annotation-who button.on {
   border-color: var(--color-primary);
 }
+.annotation-actions button,
+.problem-next {
+  flex: none;
+  white-space: nowrap;
+}
 .annotation-actions {
   display: flex;
   gap: var(--spacing-sm);
@@ -1521,4 +1557,265 @@ button.annotating-on {
 }
 .vbar button {
   white-space: nowrap;
+}
+
+/* Where a prop with states moves: a band along the bottom of its row, so the states above it can be read. */
+.timeline-block.under {
+  top: auto;
+  height: var(--spacing-xs);
+  padding: 0;
+  background: var(--color-on-track);
+  color: transparent;
+}
+/* What the physics check found, on the timeline, in its box and in the inspector */
+/* An outline round the frames with a band along the bottom, so the label of the block under it stays readable; at
+   least a target wide, centred on its frames. The inner ring parts it from any track colour. */
+/* The mark keeps a full-row target and draws, inside the block's own top and bottom, a line along the top and a band
+   along the bottom, so nothing crosses the block's name. */
+.physics-mark {
+  --mark: var(--color-error);
+  --inset: var(--spacing-2xs);
+  position: absolute;
+  top: 0;
+  height: var(--spacing-timeline-row);
+  min-width: var(--spacing-target);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background:
+    linear-gradient(to bottom, transparent 0 var(--inset), var(--mark) var(--inset) calc(var(--inset) + 2px), transparent calc(var(--inset) + 2px)),
+    linear-gradient(to top, transparent 0 var(--inset), var(--mark) var(--inset) calc(var(--inset) + var(--spacing-xs)), transparent calc(var(--inset) + var(--spacing-xs)));
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+.physics-mark:hover:where(:not(:disabled)) {
+  background:
+    linear-gradient(to bottom, transparent 0 var(--inset), var(--mark) var(--inset) calc(var(--inset) + 2px), transparent calc(var(--inset) + 2px)),
+    linear-gradient(to top, transparent 0 var(--inset), var(--mark) var(--inset) calc(var(--inset) + var(--spacing-sm)), transparent calc(var(--inset) + var(--spacing-sm)));
+}
+.physics-mark.kept {
+  --mark: var(--color-on-surface-muted);
+}
+.physics-mark.stale {
+  --mark: var(--color-on-surface-muted);
+  background: linear-gradient(to bottom, transparent 0 var(--inset), var(--mark) var(--inset) calc(var(--inset) + 1px), transparent calc(var(--inset) + 1px));
+}
+/* The whole name cell opens the row's actions. */
+.row-name {
+  align-self: flex-start;
+  height: var(--spacing-timeline-row);
+  width: calc(100% + var(--spacing-xl));
+  margin-left: calc(var(--spacing-xl) * -1);
+  padding: 0 0 0 var(--spacing-xl);
+  border: none;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row-name:hover {
+  background: var(--color-surface-control);
+  color: var(--color-on-surface);
+}
+.problem-count {
+  display: inline-block;
+  min-width: var(--spacing-lg);
+  margin-left: var(--spacing-xs);
+  padding: 0 var(--spacing-xs);
+  border-radius: var(--rounded-full);
+  background: var(--color-count);
+  color: var(--color-on-count);
+  font: var(--font-caption);
+  text-align: center;
+}
+.problem-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  font: var(--font-body-strong);
+}
+.problem-next {
+  margin-left: auto;
+  font: var(--font-caption);
+}
+.problem-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--spacing-sm);
+  height: var(--spacing-sm);
+  margin-right: var(--spacing-xs);
+  border-radius: var(--rounded-full);
+  background: var(--color-error);
+}
+.problem-dot.kept {
+  background: var(--color-on-surface-muted);
+}
+.problem-facts {
+  display: grid;
+  gap: var(--spacing-xs);
+  margin: 0;
+  font: var(--font-label);
+}
+.problem-facts > div {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spacing-sm);
+}
+.problem-facts dt {
+  min-width: calc(var(--spacing-xl) * 3);
+  color: var(--color-on-surface-muted);
+}
+.problem-facts dd {
+  margin: 0;
+}
+.problem-reason {
+  display: grid;
+  gap: var(--spacing-xs);
+}
+.problem-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.problem-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2xs);
+  width: 100%;
+  height: auto;
+  padding: var(--spacing-sm);
+  text-align: left;
+  white-space: normal;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-md);
+}
+details.field summary {
+  cursor: pointer;
+  font: var(--font-body-strong);
+}
+input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+/* actions worked out from speeds (design 6.10.3) */
+/* The same on every track colour in both themes, quieter than the name before it; whole or not at all where the
+   block ends in an ellipsis. */
+.block-pace {
+  display: inline-block;
+  margin-left: var(--spacing-sm);
+  padding: 0 var(--spacing-2xs);
+  font: var(--font-caption);
+  line-height: calc(var(--spacing-timeline-row) - var(--spacing-2xs) * 4);
+  vertical-align: middle;
+  border-radius: var(--rounded-sm);
+  background: var(--color-track-chip);
+  color: var(--color-on-track);
+}
+.block-follows {
+  margin-right: var(--spacing-2xs);
+  font-style: normal;
+}
+/* 56px leaves about two characters of name beside the mark; container queries cannot read custom properties. */
+@container block (max-width: 56px) {
+  .block-follows {
+    display: none;
+  }
+}
+.block-grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--spacing-md) + var(--spacing-xs));
+  height: 100%;
+  cursor: ew-resize;
+}
+.block-grip:hover {
+  background: var(--color-primary);
+}
+/* One grid for the whole list, so each control sits in the same column on every row: way, pace, number, path. */
+.action-list {
+  display: grid;
+  grid-template-columns: repeat(3, max-content) minmax(0, max-content);
+  column-gap: var(--spacing-sm);
+  row-gap: var(--spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.action-list li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--spacing-xs);
+  align-items: center;
+}
+.action-list li > * {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.action-list li + li {
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border);
+}
+.action-list .row-actions {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.action-list .row-actions > * {
+  grid-column: auto;
+}
+.action-list input[type='number'] {
+  width: calc(var(--spacing-select-width) / 2);
+}
+.unit-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+.genbar button {
+  flex-shrink: 0;
+  max-width: 100%;
+  border-color: var(--color-viewport-line);
+  color: var(--color-on-viewport);
+}
+.genbar.refused {
+  border-color: var(--color-error);
+}
+
+/* Default speeds by who moves, slowest first, the unit said once in the group's heading. */
+.speed-group {
+  display: grid;
+  grid-template-columns: var(--spacing-select-width) 1fr;
+  align-items: end;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+}
+.speed-group > h3 {
+  margin: 0;
+  align-self: center;
+  font: var(--font-body);
+  color: var(--color-on-surface-muted);
+}
+.speed-group .field-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+.speed-group .field input {
+  width: calc(var(--spacing-select-width) * 0.4);
+}
+.speed-group .field > span {
+  font: var(--font-label);
+  color: var(--color-on-surface-muted);
 }

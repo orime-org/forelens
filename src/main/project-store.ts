@@ -26,7 +26,7 @@ export interface ProjectStore {
   close(): void
 }
 
-export function createProject(root: string, init: Omit<Project, 'id'>): ProjectStore {
+export function createProject(root: string, init: Omit<z.input<typeof ProjectSchema>, 'id'>): ProjectStore {
   mkdirSync(root, { recursive: true })
   const project = ProjectSchema.parse({ id: randomUUID(), ...init })
   writeJsonAtomic(join(root, 'project.json'), project)
@@ -106,8 +106,9 @@ function storeFor(root: string, initial: Project, db: DatabaseSync): ProjectStor
     },
     db,
     saveProject(next) {
-      project = ProjectSchema.parse(next)
-      writeJsonAtomic(join(root, 'project.json'), project)
+      const valid = ProjectSchema.parse(next)
+      writeJsonAtomic(join(root, 'project.json'), valid)
+      project = valid
     },
     close() {
       db.close()

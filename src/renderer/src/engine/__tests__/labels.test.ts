@@ -50,8 +50,9 @@ describe('labelPositions', () => {
   })
 
   it('follows a held prop', () => {
-    const before = setup(60, 'cam-a').find((l) => l.id === 'letter')!
-    const held = setup(100, 'cam-a').find((l) => l.id === 'letter')!
+    const taken = s.spans.linTake!.startFrame
+    const before = setup(taken - 10, 'cam-a').find((l) => l.id === 'letter')!
+    const held = setup(taken + 12, 'cam-a').find((l) => l.id === 'letter')!
     expect([held.x, held.y]).not.toEqual([before.x, before.y])
   })
 })

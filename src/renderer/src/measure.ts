@@ -5,6 +5,7 @@ import { cameraAt } from '../../shared/edit-version.js'
 import { evaluateFrame } from '../../shared/evaluate.js'
 import { exportPlan } from '../../shared/export-plan.js'
 import { shotCast } from '../../shared/id-analysis.js'
+import { prototypeScene } from '../../shared/samples/prototype.js'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import { paintView } from './engine/paint.js'
@@ -108,7 +109,7 @@ export interface S5Result extends S5Sample {
 
 // Spike S5: which entities each camera shows, read from the ID pass at export size.
 async function s5(samples: S5Sample[]): Promise<S5Result[]> {
-  const pass = createIdPass(readingScene())
+  const pass = createIdPass(prototypeScene())
   const results = samples.map(({ frame, camera }) => {
     const pixels = pass.pixelsAt(frame, camera)
     const visible = Object.fromEntries(Object.entries(pixels).map(([id, n]) => [id, n > 0]))
@@ -120,7 +121,7 @@ async function s5(samples: S5Sample[]): Promise<S5Result[]> {
 
 // Spike S5: which entities each shot of the final cut shows, every frame looked at.
 async function s5Shots(): Promise<Record<string, string[]>> {
-  const bundle = readingScene()
+  const bundle = prototypeScene()
   const pass = createIdPass(bundle)
   const cast = shotCast(bundle.cut, bundle.scene.lengthFrames, pass.pixelsAt)
   pass.dispose()
@@ -129,7 +130,7 @@ async function s5Shots(): Promise<Record<string, string[]>> {
 
 // Pictures for the person labelling S5 by eye: the normal render of each sample.
 async function s5Pictures(samples: S5Sample[], width: number, height: number): Promise<string[]> {
-  const bundle = readingScene()
+  const bundle = prototypeScene()
   const world = buildWorld(bundle)
   const canvas = document.createElement('canvas')
   const r = createExportRenderer(canvas, width, height)

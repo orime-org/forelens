@@ -1,10 +1,14 @@
-import { useRef, type JSX, type PointerEvent } from 'react'
+import { useRef, useState, type JSX, type PointerEvent } from 'react'
 import { soundRows } from '../../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
+import type { PhysicsMark } from '../app/physics-marks.js'
+import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
+import { blockText } from './block-text.js'
+import { durationOf, paceText, writtenActions } from './actions.js'
 
 export type PlayState = 'start' | 'playing' | 'paused'
 
@@ -21,7 +25,7 @@ interface Props {
   soundDurations: Record<string, number>
   frame: number
   playState: PlayState
-  editVersions: EditVersion[]
+  editVersions: Pick<EditVersion, 'id'>[]
   finalCutId: string
   lightCues: LightCue[]
   marks: { annotation: Annotation; color: string; letter: string }[]
@@ -33,11 +37,17 @@ interface Props {
   onSetFinal(cutId: string): void
   onBlock(block: TimelineBlock, at: { x: number; y: number }): void
   onMark(annotation: Annotation): void
+  physics: PhysicsMark[]
+  onProblem(mark: PhysicsMark, at: Anchor): void
+  // Opens the action check of the person or thing a row belongs to.
+  onInspect(entityId: string): void
+  // The right edge of an action dragged: it lasts this many frames from now on, as written.
+  onDuration(opId: string, frames: number): void
   t: Translate
   formatSeconds(seconds: number): string
 }
 
-const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', 'prop-state': 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
+const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
 
 export function Timeline(props: Props): JSX.Element {
   const { bundle, soundDurations, frame, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props
@@ -49,8 +59,15 @@ export function Timeline(props: Props): JSX.Element {
     props.onFrame(frameAtPointer(e.clientX - box.left, box.width, length))
   }
   const seconds = Math.floor(length / bundle.fps)
+  const written = writtenActions(bundle)
+  // While a block's right edge is dragged: the action and the frame the edge is on.
+  const [stretch, setStretch] = useState<{ opId: string; end: number; fromX: number } | null>(null)
+  const frameAt = (clientX: number): number => {
+    const box = lanes.current!.getBoundingClientRect()
+    return Math.round(((clientX - box.left) / box.width) * length)
+  }
   const rows = [
-    ...timelineRows(bundle.scene, bundle.cut).map((r) => ({ key: r.entityId ?? 'cut', name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
+    ...timelineRows(bundle.scene, bundle.cut, new Set(props.physics.map((m) => m.entityId))).map((r) => ({ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
     { key: 'light', name: t('timeline.light'), kind: 'light' as const, blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })) },
     ...soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
   ]
@@ -90,6 +107,10 @@ export function Timeline(props: Props): JSX.Element {
                     </button>
                   )}
                 </span>
+              ) : 'entityId' in row && row.entityId ? (
+                <button className="row-name" data-testid={`row-${row.entityId}`} title={t('physics.inspect', { name: row.name })} onClick={() => props.onInspect(row.entityId!)}>
+                  {row.name}
+                </button>
               ) : (
                 row.name
               )}
@@ -102,7 +123,7 @@ export function Timeline(props: Props): JSX.Element {
           ref={lanes}
           data-testid="timeline-lanes"
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest('.timeline-block, .mark')) return
+            if ((e.target as HTMLElement).closest('.timeline-block, .physics-mark, .mark')) return
             e.currentTarget.setPointerCapture(e.pointerId)
             seek(e)
           }}
@@ -118,28 +139,72 @@ export function Timeline(props: Props): JSX.Element {
           {rows.map((row) => (
             <div className="row" key={row.key}>
               {row.blocks.map((b) => {
+                const opId = 'opId' in b ? b.opId : undefined
+                const action = opId !== undefined ? written.get(opId) : undefined
                 const text =
                   'missing' in b && b.missing
                     ? t('timeline.soundMissing', { sound: b.label })
-                    : 'limb' in b && b.limb
-                      ? t('timeline.reach', { limb: t(`timeline.limb.${b.limb as string}`), target: b.label })
+                    : 'entityId' in row
+                      ? blockText(b, bundle, t, written)
                       : b.label
+                // The first block of an action carries its marks; a walk's clip and its move share the action.
+                const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
+                const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
+                const pace = first && action ? paceText(action, bundle, t) : null
+                const follows = first && action && action.op !== 'move' ? (action.after ? '↳' : action.with ? '⇉' : null) : null
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
                   <button
-                    key={`${b.label}-${b.startFrame}`}
-                    className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}`}
-                    style={{ left: pct(b.startFrame), width: `calc(${pct(b.endFrame - b.startFrame)} - var(--spacing-2xs))` }}
-                    title={`${text} · ${t('timeline.clickToAnnotate')}`}
+                    key={`${b.label}-${b.startFrame}-${opId ?? ''}`}
+                    className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}${'move' in b && !('move' in row.blocks[0]!) ? ' under' : ''}`}
+                    data-op={first ? opId : undefined}
+                    style={{ left: pct(b.startFrame), width: `calc(${pct(end - b.startFrame)} - var(--spacing-2xs))` }}
+                    title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
                     onClick={(e) => {
+                      if ((e.target as HTMLElement).closest('.block-grip')) return
                       if (row.kind === 'cut') props.onFrame(b.startFrame)
                       props.onBlock({ row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, label: text }, { x: e.clientX, y: e.clientY })
                     }}
                   >
+                    {follows && <i className="block-follows" title={t(action!.op !== 'move' && action!.after ? 'action.afterHint' : 'action.withHint')}>{follows}</i>}
                     {text}
+                    {pace && <span className="block-pace">{pace}</span>}
+                    {first && action && durationOf(action) !== null && (
+                      <i
+                        className="block-grip"
+                        data-testid={`grip-${opId}`}
+                        title={t('action.dragToFix')}
+                        onPointerDown={(e) => {
+                          e.stopPropagation()
+                          e.currentTarget.setPointerCapture(e.pointerId)
+                          setStretch({ opId: opId!, end: b.endFrame, fromX: e.clientX })
+                        }}
+                        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && stretch && setStretch({ ...stretch, end: frameAt(e.clientX) })}
+                        onPointerUp={(e) => {
+                          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                          // A press on the edge that does not drag leaves the length as it is.
+                          const dragged = stretch !== null && Math.abs(e.clientX - stretch.fromX) >= 3
+                          setStretch(null)
+                          if (dragged) props.onDuration(opId!, Math.max(1, frameAt(e.clientX) - b.startFrame))
+                        }}
+                      />
+                    )}
                   </button>
                 )
               })}
+              {'entityId' in row &&
+                props.physics
+                  .filter((m) => m.entityId === row.entityId)
+                  .map((m) => (
+                    <button
+                      key={`${m.startFrame}-${m.endFrame}-${m.stale?.id ?? ''}`}
+                      className={`physics-mark${m.stale ? ' stale' : m.problems[0]!.waiver ? ' kept' : ''}`}
+                      data-testid={`physics-${m.entityId}`}
+                      style={{ left: `calc(${pct(m.startFrame)} + ${pct(Math.min(m.endFrame + 1, length) - m.startFrame)} / 2)`, width: pct(Math.min(m.endFrame + 1, length) - m.startFrame) }}
+                      title={m.stale ? t('physics.reason.stale') : t(`physics.rule.${m.problems[0]!.detail}`)}
+                      onClick={(e) => props.onProblem(m, anchorOf(e.currentTarget))}
+                    />
+                  ))}
             </div>
           ))}
           <div className="row marks">

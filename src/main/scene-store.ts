@@ -1,9 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Operation } from '../shared/operations.js'
+import type { IntentOperation } from '../shared/operations.js'
+import type { PhysicsProblem, Waiver } from '../shared/physics.js'
+import { problemText } from '../shared/physics-text.js'
+import type { World } from '../shared/world.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
-import { fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
+import { editTracks, fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
+import { agentText } from './agent-text.js'
+import { checkPhysics } from './physics-check.js'
 import { createProject, openProject, readValid, writeJsonAtomic, type ProjectStore } from './project-store.js'
 
 export interface TaskInput {
@@ -14,10 +19,29 @@ export interface TaskInput {
   content: string
 }
 
+// A problem as an agent reads it: what is wrong and how to put it right, in words.
+export type ExplainedProblem = PhysicsProblem & { message: string; fix: string }
+
+// The scene after a change, with everything in it that breaks the rules of the project's world.
+export interface CheckedScene {
+  bundle: SceneBundle
+  problems: ExplainedProblem[]
+  staleWaivers: Waiver[]
+}
+
 export interface SceneProject {
   bundle(sceneId: string): SceneBundle
   createTask(task: TaskInput): void
-  applyOperation(sceneId: string, taskId: string, op: Operation): SceneBundle
+  // An action with the id of one already in the scene takes its place.
+  applyOperation(sceneId: string, task: string | TaskInput, op: IntentOperation): CheckedScene
+  // Refused while other actions, shots or sounds start on it.
+  removeOperation(sceneId: string, task: string | TaskInput, opId: string): CheckedScene
+  // A story reason keeps what the physics check would report.
+  // `task` is the task it is done for, or a new one that is done with this change and is recorded only if it is.
+  addWaiver(sceneId: string, task: string | TaskInput, waiver: Waiver): CheckedScene
+  removeWaiver(sceneId: string, task: string | TaskInput, waiverId: string): CheckedScene
+  check(sceneId: string): Omit<CheckedScene, 'bundle'>
+  saveWorld(world: World): void
   // Bytes of a file in the project's audio/ folder.
   audio(name: string): Uint8Array
   close(): void
@@ -31,7 +55,7 @@ const safeAudioName = (name: string): string => {
 const sceneFile = (root: string, sceneId: string): string => join(root, 'scenes', sceneId, 'scene.json')
 
 export function seedProject(root: string, sample: SceneBundle & { audioFiles?: Record<string, Uint8Array> }): void {
-  const init = { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height }
+  const init = { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height, world: sample.world }
   const built = fromSample(sample)
   // The new film meets every rule the reader applies before anything is written.
   const file = SceneFileSchema.parse(built.file)
@@ -75,42 +99,100 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
 export function openSceneProject(root: string): SceneProject {
   const store = openProject(root)
   const readScene = (sceneId: string): SceneFile => readValid(sceneFile(root, sceneId), SceneFileSchema, `scenes/${sceneId}/scene.json`)
-  const bundleOf = (file: SceneFile): SceneBundle => {
+  const prefabsOf = (file: SceneFile): Record<string, Prefab> => {
     const prefabs: Record<string, Prefab> = {}
     for (const { prefab } of Object.values(file.entities)) {
       prefabs[prefab] ??= readValid(join(root, 'world', 'prefabs', `${prefab}.json`), PrefabSchema, `world/prefabs/${prefab}.json`)
     }
-    return toBundle(store.project, file, prefabs)
+    return prefabs
+  }
+  const bundleOf = (file: SceneFile): SceneBundle => toBundle(store.project, file, prefabsOf(file))
+  const checked = (bundle: SceneBundle): CheckedScene => {
+    const { problems, staleWaivers } = checkPhysics(bundle)
+    const explain = (p: PhysicsProblem): ExplainedProblem => {
+      const { rule, found, limit, fix } = problemText(p, bundle.names, agentText)
+      return { ...p, message: `${bundle.names[p.entityId] ?? p.entityId}: ${rule}. ${found}. ${limit}.`, fix }
+    }
+    return { bundle, problems: problems.map(explain), staleWaivers }
+  }
+  const insertTask = (task: TaskInput, status: 'running' | 'done'): void => {
+    const now = new Date().toISOString()
+    store.db
+      .prepare('insert into tasks (id, source, assigned_by, agent_id, content, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(task.id, task.source, task.assignedBy, task.agentId, task.content, status, now, now)
+  }
+  // Writes a changed scene file and its change record together: the record is rolled back if the file cannot be
+  // written. `bundle` is the changed scene as the reader's rules accept it, so a file they would refuse is never written.
+  const write = (sceneId: string, task: string | TaskInput, updated: SceneFile, bundle: SceneBundle, change: { path: string; before: unknown; after: unknown }): CheckedScene => {
+    store.db.exec('begin')
+    try {
+      if (typeof task !== 'string') insertTask(task, 'done')
+      store.db
+        .prepare('insert into task_changes (task_id, target, field_path, before_value, after_value) values (?, ?, ?, ?, ?)')
+        .run(typeof task === 'string' ? task : task.id, `scenes/${sceneId}/scene.json`, change.path, JSON.stringify(change.before), JSON.stringify(change.after))
+      writeJsonAtomic(sceneFile(root, sceneId), updated)
+      store.db.exec('commit')
+    } catch (error) {
+      store.db.exec('rollback')
+      throw error
+    }
+    return checked(bundle)
+  }
+  const writeWaivers = (sceneId: string, task: string | TaskInput, change: (file: SceneFile) => Waiver[]): CheckedScene => {
+    const file = readScene(sceneId)
+    const updated = SceneFileSchema.parse({ ...file, waivers: change(file) })
+    return write(sceneId, task, updated, bundleOf(updated), { path: 'waivers', before: file.waivers, after: updated.waivers })
+  }
+  // Changes an action the way the window does (editTracks), so both are refused and agree alike.
+  const editAction = (sceneId: string, task: string | TaskInput, edit: Parameters<typeof editTracks>[3]): CheckedScene => {
+    const file = readScene(sceneId)
+    return writeTracks(sceneId, task, file, editTracks(store.project, file, prefabsOf(file), edit))
+  }
+  // Writes the tracks as written; the record names the one track that changed, or all of them when an action moved
+  // from one track to another. A change that changes nothing is neither written nor recorded.
+  const writeTracks = (sceneId: string, task: string | TaskInput, file: SceneFile, edited: SceneFile): CheckedScene => {
+    const bundle = bundleOf(edited)
+    // A track holding the same actions as before is kept as stored, in its own order.
+    const same = (x: unknown[] = [], y: unknown[] = []): boolean => JSON.stringify(x.map((o) => JSON.stringify(o)).sort()) === JSON.stringify(y.map((o) => JSON.stringify(o)).sort())
+    const written = bundle.written.scene.tracks
+    const tracks = Object.fromEntries(Object.entries(written).flatMap(([id, track]) => (track.length === 0 ? [] : [[id, same(file.tracks[id], track) ? file.tracks[id]! : track]])))
+    const changed = [...new Set([...Object.keys(file.tracks), ...Object.keys(tracks)])].filter((id) => !same(file.tracks[id], tracks[id]))
+    if (changed.length === 0) return checked(bundleOf(file))
+    const change = changed.length === 1 ? { path: `tracks.${changed[0]}`, before: file.tracks[changed[0]!] ?? [], after: tracks[changed[0]!] ?? [] } : { path: 'tracks', before: file.tracks, after: tracks }
+    return write(sceneId, task, { ...edited, tracks }, bundle, change)
   }
   return {
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
-    createTask(task) {
-      const now = new Date().toISOString()
-      store.db
-        .prepare('insert into tasks (id, source, assigned_by, agent_id, content, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(task.id, task.source, task.assignedBy, task.agentId, task.content, 'running', now, now)
+    createTask: (task) => insertTask(task, 'running'),
+    applyOperation: (sceneId, task, op) => editAction(sceneId, task, { set: op }),
+    removeOperation: (sceneId, task, opId) => editAction(sceneId, task, { remove: opId }),
+    addWaiver: (sceneId, task, waiver) =>
+      writeWaivers(sceneId, task, (file) => {
+        if (!(waiver.entityId in file.entities)) throw new Error(`${waiver.entityId} is not in this scene`)
+        if (file.waivers.some((w) => w.id === waiver.id)) throw new Error(`the story reason id ${waiver.id} is already used`)
+        return [...file.waivers, waiver]
+      }),
+    removeWaiver: (sceneId, task, waiverId) =>
+      writeWaivers(sceneId, task, (file) => {
+        if (!file.waivers.some((w) => w.id === waiverId)) throw new Error(`there is no story reason ${waiverId}`)
+        return file.waivers.filter((w) => w.id !== waiverId)
+      }),
+    check(sceneId) {
+      const { problems, staleWaivers } = checked(bundleOf(readScene(sceneId)))
+      return { problems, staleWaivers }
     },
-    applyOperation(sceneId, taskId, op) {
-      const file = readScene(sceneId)
-      const entityId = op.entityId
-      // The reader's rules decide the change: a file they would refuse is never written.
-      const bundle = bundleOf({ ...file, tracks: { ...file.tracks, [entityId]: [...(file.tracks[entityId] ?? []), op] } })
-      const track = bundle.scene.tracks[entityId]!
-      const updated: SceneFile = { ...file, tracks: { ...file.tracks, [entityId]: track } }
-      // The change record and the file move together: the record is rolled back if the file cannot be written.
-      store.db.exec('begin')
-      try {
-        store.db
-          .prepare('insert into task_changes (task_id, target, field_path, before_value, after_value) values (?, ?, ?, ?, ?)')
-          .run(taskId, `scenes/${sceneId}/scene.json`, `tracks.${entityId}`, JSON.stringify(file.tracks[entityId] ?? []), JSON.stringify(track))
-        writeJsonAtomic(sceneFile(root, sceneId), updated)
-        store.db.exec('commit')
-      } catch (error) {
-        store.db.exec('rollback')
-        throw error
+    // Default speeds change how long actions take: every scene is worked out with the new world first, and a world a
+    // scene cannot be worked out with is refused with the reason.
+    saveWorld: (world) => {
+      const project = { ...store.project, world }
+      const scenes = join(root, 'scenes')
+      for (const id of existsSync(scenes) ? readdirSync(scenes) : []) {
+        if (!existsSync(sceneFile(root, id))) continue
+        const file = readScene(id)
+        toBundle(project, file, prefabsOf(file))
       }
-      return bundle
+      store.saveProject(project)
     },
     close: () => store.close(),
   }

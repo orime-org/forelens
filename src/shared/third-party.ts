@@ -4,6 +4,7 @@ export const THIRD_PARTY = [
   { name: '@blocknote/core', license: 'MPL-2.0', source: 'https://github.com/TypeCellOS/BlockNote' },
   { name: '@blocknote/mantine', license: 'MPL-2.0', source: 'https://github.com/TypeCellOS/BlockNote' },
   { name: '@blocknote/react', license: 'MPL-2.0', source: 'https://github.com/TypeCellOS/BlockNote' },
+  { name: '@dimforge/rapier3d-compat', license: 'Apache-2.0', source: 'https://github.com/dimforge/rapier.js' },
   { name: '@mantine/core', license: 'MIT', source: 'https://github.com/mantinedev/mantine' },
   { name: '@mantine/hooks', license: 'MIT', source: 'https://github.com/mantinedev/mantine' },
   { name: 'electron', license: 'MIT', source: 'https://github.com/electron/electron' },
