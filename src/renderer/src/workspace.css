@@ -107,6 +107,44 @@ button.danger {
   border-radius: var(--rounded-lg);
   background: var(--color-surface-panel);
 }
+.home-new {
+  position: relative;
+}
+.home-new.dropping {
+  border-style: dashed;
+  border-color: var(--color-primary);
+}
+.home-new-start {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+/* The files that can be named after "@", under the line being typed. */
+.mention-list {
+  position: absolute;
+  z-index: 3;
+  left: var(--spacing-md);
+  top: calc(100% - var(--spacing-xl));
+  max-height: calc(var(--spacing-avatar) * 5);
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--spacing-xs);
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-panel);
+  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
+}
+.mention-list button {
+  display: flex;
+  width: 100%;
+  padding: var(--spacing-2xs) var(--spacing-xs);
+  border: none;
+}
+.mention-list button.on {
+  background: var(--color-surface-control);
+}
 .home-new:focus-within {
   border-color: var(--color-primary);
 }

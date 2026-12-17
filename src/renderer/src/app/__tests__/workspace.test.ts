@@ -64,6 +64,20 @@ describe('a new project', () => {
     expect(ws.messages[0]).toMatchObject({ agentId: ws.agents[0]!.id, from: 'user', text: 'A girl reads a letter that changes everything' })
     expect(ws.project.title).toBe('A girl rea…')
   })
+
+  it('hands the attached files to the director and puts them in the asset library', () => {
+    const script = { id: 'f1', name: 'letter-script.docx', kind: 'file' as const, url: '' }
+    const lead = { id: 'f2', name: 'lin.png', kind: 'image' as const, url: 'blob:lin' }
+    const ws = newProjectWorkspace('@letter-script.docx is the script, @lin.png plays the lead', text, [script, lead])
+    expect(ws.messages[0]!.attachments.map((a) => a.name)).toEqual(['letter-script.docx', 'lin.png'])
+    expect(ws.assets.map((a) => a.label)).toEqual(['letter-script.docx', 'lin.png'])
+  })
+
+  it('takes its title from the first file when nothing is written', () => {
+    const ws = newProjectWorkspace('', text, [{ id: 'f1', name: 'rooftop.pdf', kind: 'file', url: '' }])
+    expect(ws.project.title).toBe('rooftop')
+    expect(ws.messages[0]!.attachments).toHaveLength(1)
+  })
 })
 
 describe('sending a message', () => {

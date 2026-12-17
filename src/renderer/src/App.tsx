@@ -222,7 +222,7 @@ export function App(): JSX.Element {
           t={t}
           projects={projects.filter((p) => p.project.source !== 'sample')}
           currentId={currentId}
-          onNew={(idea) => openInMemory(() => newProjectWorkspace(idea, t))}
+          onNew={(idea, files) => openInMemory(() => newProjectWorkspace(idea, t, files))}
           onOpenSample={openSample}
           onOpen={openKept}
           onOpenFolder={() => folderAction(bridge.openProject)}

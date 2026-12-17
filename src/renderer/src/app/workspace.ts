@@ -133,31 +133,35 @@ export function newDirector(text: Text): Agent {
 export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
 export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!
 
-// A project made from one sentence on the home page: the director alone, no scenes, the sentence as its first message.
-export function newProjectWorkspace(idea: string, text: Text): Workspace {
+// A project made from the home input: the director alone, no scenes, and what the user wrote and attached as the
+// first message to the director; attached files also go into the project's asset library.
+export function newProjectWorkspace(idea: string, text: Text, files: Attachment[] = []): Workspace {
   const director = newDirector(text)
-  const short = firstGraphemes(idea, 10)
-  const title = short === idea ? idea : `${short}…`
+  const named = idea || (files[0]?.name.replace(/\.[^.]+$/, '') ?? '')
+  const short = firstGraphemes(named, 10)
+  const title = short === named ? named : `${short}…`
   const at = now()
-  return makeWorkspace(
+  const made = makeWorkspace(
     {
       project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
       agents: [director],
       tasks: [],
-      messages: [{ id: newId('m'), agentId: director.id, from: 'user', text: idea, attachments: [], at }],
+      messages: [{ id: newId('m'), agentId: director.id, from: 'user', text: idea || text('chat.filesOnly', { count: files.length }), attachments: files, at }],
       queue: [],
       annotations: [],
       pages: [],
       assets: [],
       generations: [],
       outputs: {},
-      script: { sections: [{ sceneId: null, blocks: [{ type: 'action', text: idea }] }] },
+      script: { sections: [{ sceneId: null, blocks: idea ? [{ type: 'action', text: idea }] : [] }] },
       notifications: [],
       spentUsd: { trial: 0, delivery: 0 },
     },
     text,
   )
+  const uploads = files.filter((f) => f.kind !== 'skill')
+  return uploads.length > 0 ? workspaceReducer(made, { type: 'addUploads', files: uploads }) : made
 }
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
