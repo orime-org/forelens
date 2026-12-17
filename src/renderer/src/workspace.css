@@ -1060,9 +1060,6 @@ button.annotating-on {
   background: var(--color-viewport-scrim);
   color: var(--color-on-viewport);
 }
-.genbar button {
-  color: var(--color-on-viewport);
-}
 .overlay {
   position: absolute;
   z-index: 5;
@@ -1731,6 +1728,7 @@ input[aria-invalid='true'] {
   color: var(--color-on-viewport);
   font: var(--font-caption);
 }
+.genbar button,
 .path-bar button {
   flex-shrink: 0;
   color: var(--color-on-viewport);
