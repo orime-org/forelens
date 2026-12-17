@@ -97,10 +97,10 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:create', (_event, path: unknown): ProjectOpenResult => opened(host.open(z.string().parse(path), true)))
   ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
-  ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
-    const root = await pickFolder(event.sender, ['openDirectory'])
-    if (!root) return null
-    if (!existsSync(join(root, 'project.json'))) return { problem: { code: 'notProject', path: root } }
+  // A project from the home page's cards: a folder created or opened before, which may have moved since.
+  ipcMain.handle('project:openAt', (_event, raw: unknown): ProjectOpenResult => {
+    const root = z.string().parse(raw)
+    if (!existsSync(join(root, 'project.json'))) return { problem: { code: 'moved', path: root } }
     return opened(host.open(root))
   })
   ipcMain.handle('project:reopen', (_event, root: unknown): ProjectOpenResult => opened(host.reopen(z.string().parse(root))))

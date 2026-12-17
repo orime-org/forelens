@@ -25,7 +25,6 @@
   "timeline.sfx": "효과음",
   "timeline.music": "음악",
   "timeline.soundMissing": "{sound} (파일 없음)",
-  "project.open": "프로젝트 폴더 열기…",
   "about.thirdParty": "타사 소프트웨어",
   "project.failed": "프로젝트를 열 수 없습니다: {reason}",
   "project.problem.moved": "{path}이(가) 이동되었거나 삭제되었습니다.",

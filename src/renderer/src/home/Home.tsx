@@ -4,6 +4,7 @@ import type { Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
 import type { Attachment } from '../../../shared/workspace/records.js'
 import { sampleMediaUrl } from '../sample/media.js'
+import { fileName } from '../app/folder.js'
 
 interface Props {
   t: Translate
@@ -13,10 +14,12 @@ interface Props {
   onNew(idea: string, files: Attachment[]): void
   onOpenSample(): void
   onOpen(project: Workspace): void
-  onOpenFolder(): void
+  // Project folders created or opened before that are not among `projects`, newest first.
+  recent: string[]
+  onOpenRecent(root: string): void
 }
 
-export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOpenFolder }: Props): JSX.Element {
+export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, recent, onOpenRecent }: Props): JSX.Element {
   const [idea, setIdea] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [composing, setComposing] = useState(false)
@@ -154,6 +157,13 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOp
             <span className="hint">{t('home.meta', { scenes: ws.scenes.length, agents: ws.agents.length })}</span>
           </button>
         ))}
+        {recent.map((root) => (
+          <button key={root} className="project-card" data-testid="project-card-recent" title={root} onClick={() => onOpenRecent(root)}>
+            <span className="project-cover" />
+            <b>{fileName(root)}</b>
+            <span className="hint path">{root}</span>
+          </button>
+        ))}
         <button className="project-card" data-testid="project-card-sample" onClick={onOpenSample}>
           <span className="project-cover project-cover-sample">
             <img src={sampleMediaUrl('room-1.png') ?? undefined} alt="" />
@@ -161,11 +171,6 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, onOp
           </span>
           <b>{t('sample.title')}</b>
           <span className="hint">{t('home.sampleMeta')}</span>
-        </button>
-      </div>
-      <div className="row-actions home-folder-actions">
-        <button data-testid="project-open" onClick={onOpenFolder}>
-          {t('project.open')}
         </button>
       </div>
     </main>

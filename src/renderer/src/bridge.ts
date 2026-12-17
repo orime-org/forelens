@@ -41,8 +41,8 @@ interface ForeLensBridge {
   // The gateway key, kept encrypted by the main process; the window only learns whether one is saved.
   hasGatewayKey(): Promise<boolean>
   setGatewayKey(key: string): Promise<void>
-  // Ask for an existing project folder and open it, in place; null when the user cancelled.
-  openProject(): Promise<ProjectOpenResult | null>
+  // A project folder created or opened before, from the home page's cards.
+  openProjectAt(root: string): Promise<ProjectOpenResult>
   // The window moved to the sample or a project that lives in memory: the folder project closes and is forgotten.
   closeProject(): Promise<void>
   // Goes back to a project folder opened earlier in this run.

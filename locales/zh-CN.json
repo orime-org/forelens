@@ -25,7 +25,6 @@
   "timeline.sfx": "音效",
   "timeline.music": "音乐",
   "timeline.soundMissing": "{sound}（文件缺失）",
-  "project.open": "打开项目文件夹…",
   "about.thirdParty": "第三方软件",
   "project.failed": "打不开这个项目：{reason}",
   "project.problem.moved": "{path} 已被移走或删除。",

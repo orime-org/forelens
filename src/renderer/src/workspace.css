@@ -160,9 +160,6 @@ button.danger {
 .home-new textarea:focus {
   outline: none;
 }
-.home-folder-actions {
-  width: min(100%, var(--spacing-script-dialog-width));
-}
 .home-new-row {
   display: flex;
   align-items: center;

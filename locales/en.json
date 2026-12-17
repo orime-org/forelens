@@ -25,7 +25,6 @@
   "timeline.sfx": "Sound effects",
   "timeline.music": "Music",
   "timeline.soundMissing": "{sound} (file missing)",
-  "project.open": "Open project folder…",
   "about.thirdParty": "Third-party software",
   "project.failed": "Could not open the project: {reason}",
   "project.problem.moved": "{path} was moved or deleted.",

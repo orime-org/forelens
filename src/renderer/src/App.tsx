@@ -232,9 +232,6 @@ export function App(): JSX.Element {
             <button data-testid="back-home" onClick={() => setLoadError(null)}>
               {t('project.backHome')}
             </button>
-            <button data-testid="project-open" onClick={() => folderAction(bridge.openProject)}>
-              {t('project.open')}
-            </button>
           </div>
         </div>
       ) : inProject ? (
@@ -247,7 +244,8 @@ export function App(): JSX.Element {
           onNew={(idea, files) => setNewProject({ idea, files })}
           onOpenSample={openSample}
           onOpen={openKept}
-          onOpenFolder={() => folderAction(bridge.openProject)}
+          recent={settings.recentProjects.filter((root) => !projects.some((p) => p.project.root === root))}
+          onOpenRecent={(root) => folderAction(() => bridge.openProjectAt(root))}
         />
       )}
       {(settingsOpen || firstRun) && (

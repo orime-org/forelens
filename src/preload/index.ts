@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('forelens', {
   createProject: (path: string) => ipcRenderer.invoke('project:create', path),
   hasGatewayKey: () => ipcRenderer.invoke('gateway:has'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
-  openProject: () => ipcRenderer.invoke('project:open'),
+  openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),
   pickProjectsDir: () => ipcRenderer.invoke('settings:pickProjectsDir'),

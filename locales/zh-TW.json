@@ -25,7 +25,6 @@
   "timeline.sfx": "音效",
   "timeline.music": "音樂",
   "timeline.soundMissing": "{sound}（檔案遺失）",
-  "project.open": "開啟專案資料夾…",
   "about.thirdParty": "第三方軟體",
   "project.failed": "無法開啟這個專案：{reason}",
   "project.problem.moved": "{path} 已被移走或刪除。",

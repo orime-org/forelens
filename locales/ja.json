@@ -25,7 +25,6 @@
   "timeline.sfx": "効果音",
   "timeline.music": "音楽",
   "timeline.soundMissing": "{sound}（ファイルなし）",
-  "project.open": "プロジェクトフォルダを開く…",
   "about.thirdParty": "サードパーティ ソフトウェア",
   "project.failed": "プロジェクトを開けません：{reason}",
   "project.problem.moved": "{path} は移動または削除されています。",
