@@ -1059,7 +1059,6 @@ button.annotating-on {
   border-radius: var(--rounded-lg);
   background: var(--color-viewport-scrim);
   color: var(--color-on-viewport);
-  white-space: nowrap;
 }
 .genbar button {
   color: var(--color-on-viewport);
@@ -1738,5 +1737,4 @@ input[aria-invalid='true'] {
 }
 .genbar.refused {
   border-color: var(--color-error);
-  white-space: normal;
 }

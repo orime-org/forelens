@@ -429,6 +429,7 @@ export function Stage(props: Props): JSX.Element {
           ref={viewer}
           data-testid="viewer"
           data-camera={drawn === 'preview' ? (free ? 'free' : viewerCamera) : 'final'}
+          data-path={shownPath ? JSON.stringify(shownPath) : undefined}
           onClick={pick}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest(OVER_PICTURE)) return

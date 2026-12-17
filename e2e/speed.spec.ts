@@ -252,3 +252,40 @@ test('default speeds a scene cannot be worked out with are not saved, and the di
   await expect(win.getByTestId('project-settings')).toBeHidden()
 })
 
+test('a path point dragged while the scene plays stays where it is held', async () => {
+  const { win } = await launch()
+  await inspect(win, 'lin')
+  await win.getByTestId('action-path-linWalk').click()
+  await expect(win.getByTestId('path-bar')).toBeVisible()
+  const at = await screenOf(win)
+  const drawn = async (): Promise<number[][]> => JSON.parse((await win.getByTestId('viewer').getAttribute('data-path'))!) as number[][]
+  const stored = await drawn()
+  await win.getByTestId('play').click()
+  const end = at(stored.at(-1) as [number, number, number])
+  await win.mouse.move(end.x, end.y)
+  await win.mouse.down()
+  await win.mouse.move(end.x - 40, end.y - 30, { steps: 5 })
+  // Held still while frames go by: the point drawn stays where it was dragged.
+  await win.waitForTimeout(400)
+  const held = (await drawn()).at(-1)!
+  expect(held).not.toEqual(stored.at(-1))
+  await win.waitForTimeout(400)
+  expect((await drawn()).at(-1)).toEqual(held)
+  await win.mouse.up()
+  await win.getByTestId('play').click()
+})
+
+test('with a drawer open, the bar over the final look keeps its text and button inside it', async () => {
+  const { win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('look-final').click()
+  const bar = win.getByTestId('genbar')
+  await bar.getByRole('button').click()
+  await expect(win.getByTestId('inspector-drawer')).toBeVisible()
+  const box = (await bar.boundingBox())!
+  const button = (await bar.getByRole('button').boundingBox())!
+  expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+  const drawer = (await win.getByTestId('inspector-drawer').boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(drawer.x)
+  await win.getByTestId('look-preview').click()
+})
+

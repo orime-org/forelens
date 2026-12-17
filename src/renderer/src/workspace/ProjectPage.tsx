@@ -53,6 +53,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
   // The walk whose path is on the free view to be dragged.
   const pathOp = bundle && ws.ui.pathOpId ? writtenActions(bundle).get(ws.ui.pathOpId) : undefined
+  // The same array while the scene and the walk stay the same, so a re-render keeps the point being dragged.
+  const editPath = useMemo(() => (pathOp && bundle ? shownPath(bundle, pathOp) : null), [bundle, pathOp])
   const physicsOf = usePhysics(ws)
   const physics = sceneId ? physicsOf(sceneId) : undefined
   // The person or thing whose action check the inspector shows; none shows the whole scene's.
@@ -518,7 +520,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 }}
                 onPick={pickOnStage}
                 onPin={openNote}
-                path={pathOp && bundle ? shownPath(bundle, pathOp) : null}
+                path={editPath}
                 onPath={(path) => pathOp?.op === 'go' && void editAction({ ...pathOp, path })}
                 onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}
