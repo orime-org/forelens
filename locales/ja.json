@@ -583,5 +583,14 @@
   "agent.notInstalled.claude": "このコンピュータに Claude Code が見つかりません。インストールしてから設定で選んでください。",
   "agent.notInstalled.codex": "このコンピュータに Codex が見つかりません。インストールしてから設定で選んでください。",
   "agent.notLoggedIn.claude": "Claude Code にサインインしていません。ターミナルで claude を実行してサインインし、もう一度送ってください。",
-  "agent.notLoggedIn.codex": "Codex にサインインしていません。ターミナルで codex login を実行して ChatGPT でサインインし、もう一度送ってください。"
+  "agent.notLoggedIn.codex": "Codex にサインインしていません。ターミナルで codex login を実行して ChatGPT でサインインし、もう一度送ってください。",
+  "menu.title": "メニュー",
+  "home.saveTo": "プロジェクトの保存先",
+  "setup.state.ready": "このコンピュータにインストール済み、サインイン済み",
+  "setup.state.checking": "確認中…",
+  "setup.state.later": "まだ接続されていません。メンバーシップを選んでください",
+  "setup.state.notInstalled.claude": "Claude Code がインストールされていません",
+  "setup.state.notInstalled.chatgpt": "Codex がインストールされていません",
+  "setup.state.notLoggedIn.claude": "未サインイン：ターミナルで claude を実行",
+  "setup.state.notLoggedIn.chatgpt": "未サインイン：ターミナルで codex login を実行"
 }

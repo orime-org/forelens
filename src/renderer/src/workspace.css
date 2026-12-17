@@ -1857,3 +1857,41 @@ input[aria-invalid='true'] {
   font: var(--font-label);
   color: var(--color-on-surface-muted);
 }
+
+/* The top-right menu: settings, about and third-party software. */
+.app-menu {
+  position: relative;
+}
+.app-menu-list {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + var(--spacing-2xs));
+  min-width: calc(var(--spacing-avatar) * 4);
+  margin: 0;
+  padding: var(--spacing-xs);
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-panel);
+  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
+}
+.app-menu-list button {
+  width: 100%;
+  border: none;
+  text-align: left;
+}
+.home-save-to {
+  width: min(100%, var(--spacing-script-dialog-width));
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+.home-save-to .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

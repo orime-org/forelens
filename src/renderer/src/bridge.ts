@@ -17,7 +17,7 @@ interface ForeLensBridge {
   getScene(): Promise<SceneBundle>
   // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
   agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
-  runAgent(runId: string, program: 'claude' | 'codex', projectId: string, prompt: string, dirs: string[]): Promise<void>
+  runAgent(runId: string, program: 'claude' | 'codex', projectId: string, root: string | null, prompt: string, dirs: string[]): Promise<void>
   stopAgent(runId: string): Promise<void>
   onAgentEvent(listener: (event: { runId: string; kind: 'text'; text: string } | { runId: string; kind: 'done' } | { runId: string; kind: 'error'; message: string }) => void): () => void
   // What in a scene breaks the rules of the project's world.
@@ -36,6 +36,8 @@ interface ForeLensBridge {
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
   // user cancelled.
   newProject(): Promise<ProjectOpenResult | null>
+  // A new project folder in the projects folder, named after `name`, opened at once.
+  createProject(name: string): Promise<ProjectOpenResult | null>
   // Ask for an existing project folder and open it, in place; null when the user cancelled.
   openProject(): Promise<ProjectOpenResult | null>
   // The window moved to the sample or a project that lives in memory: the folder project closes and is forgotten.

@@ -67,8 +67,9 @@ void app.whenReady().then(() => {
   const opened = (problem: ProjectProblem | null): ProjectOpenResult => (problem ? { problem } : { root: host.state().root! })
   app.on('will-quit', () => host.dispose())
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
-  ipcMain.handle('agent:run', (event, runId: unknown, program: unknown, projectId: unknown, prompt: unknown, dirs: unknown) => {
-    const cwd = agentWorkdir(loadSettings(dir).projectsDir!, z.string().parse(projectId))
+  ipcMain.handle('agent:run', (event, runId: unknown, program: unknown, projectId: unknown, root: unknown, prompt: unknown, dirs: unknown) => {
+    // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
+    const cwd = typeof root === 'string' ? root : agentWorkdir(loadSettings(dir).projectsDir!, z.string().parse(projectId))
     runAgent(z.string().parse(runId), z.enum(['claude', 'codex']).parse(program), cwd, z.string().parse(prompt), z.array(z.string()).parse(dirs), (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
@@ -98,6 +99,13 @@ void app.whenReady().then(() => {
     })
     if (picked.canceled || !picked.filePath) return null
     return opened(host.open(picked.filePath, true))
+  })
+  // A project started from the home input: a new folder in the projects folder, named after what the user wrote.
+  ipcMain.handle('project:create', (_event, name: unknown): ProjectOpenResult | null => {
+    const base = projectsBase(dir)
+    if (!base) return null
+    const clean = z.string().parse(name).replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').trim().slice(0, 40) || textFor(loadSettings(dir).language)('project.newDialog.untitled')
+    return opened(host.open(join(base, untitledIn(base, clean)), true))
   })
   ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
     const root = await pickFolder(event.sender, ['openDirectory'])

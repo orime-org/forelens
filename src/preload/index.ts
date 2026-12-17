@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('forelens', {
   showPage: (key: string, html: string) => ipcRenderer.invoke('page:show', key, html),
   saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
   newProject: () => ipcRenderer.invoke('project:new'),
+  createProject: (name: string) => ipcRenderer.invoke('project:create', name),
   openProject: () => ipcRenderer.invoke('project:open'),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),
@@ -27,7 +28,7 @@ contextBridge.exposeInMainWorld('forelens', {
   },
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   agentStatus: (program: string) => ipcRenderer.invoke('agent:status', program),
-  runAgent: (runId: string, program: string, projectId: string, prompt: string, dirs: string[]) => ipcRenderer.invoke('agent:run', runId, program, projectId, prompt, dirs),
+  runAgent: (runId: string, program: string, projectId: string, root: string | null, prompt: string, dirs: string[]) => ipcRenderer.invoke('agent:run', runId, program, projectId, root, prompt, dirs),
   stopAgent: (runId: string) => ipcRenderer.invoke('agent:stop', runId),
   onAgentEvent: (listener: (event: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown): void => listener(payload)

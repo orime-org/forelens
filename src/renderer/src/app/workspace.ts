@@ -162,8 +162,14 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
     },
     text,
   )
+  return withFirstMessage(made, idea, files)
+}
+
+// What the user wrote and attached on the home page, as the first message to the director; the files also go into the
+// project's asset library.
+export function withFirstMessage(ws: Workspace, idea: string, files: Attachment[]): Workspace {
   const uploads = files.filter((f) => f.kind !== 'skill')
-  const sent = deliver(made, director.id, idea, files)
+  const sent = deliver(ws, defaultDirector(ws).id, idea, files)
   return uploads.length > 0 ? workspaceReducer(sent, { type: 'addUploads', files: uploads }) : sent
 }
 

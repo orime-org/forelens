@@ -6,6 +6,14 @@ import type { Workspace, WorkspaceAction } from './workspace.js'
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
 
+// Whether the agent chosen in settings can work now: installed and signed in on this computer.
+export async function workerReady(worker: AppSettings['worker'] | undefined): Promise<boolean> {
+  const program = worker ? PROGRAM[worker] : null
+  if (!program) return false
+  const status = await bridge.agentStatus(program)
+  return status.installed && status.loggedIn
+}
+
 // What the director's coding agent is told for one turn: who it is, the conversation so far and the user's files.
 export function directorPrompt(ws: Pick<Workspace, 'messages' | 'agents'>, agentId: string): string {
   const talk = ws.messages.filter((m) => m.agentId === agentId)
@@ -23,10 +31,9 @@ export function directorPrompt(ws: Pick<Workspace, 'messages' | 'agents'>, agent
 const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/'
 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a time,
-// and writes what it says back into that project. No agent chosen in settings opens settings.
-export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate, onNeedSetup: () => void): void {
+// and writes what it says back into that project.
+export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
   const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string }>())
-  const askedSetup = useRef(new Set<string>())
 
   useEffect(
     () =>
@@ -54,14 +61,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       dispatchTo(projectId, { type: 'agentReply', agentId: task.agentId, taskId: task.id, text })
       dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'failed' })
     }
-    if (!worker) {
-      if (!askedSetup.current.has(task.id)) {
-        askedSetup.current.add(task.id)
-        onNeedSetup()
-      }
-      return
-    }
-    const program = PROGRAM[worker]
+    const program = worker ? PROGRAM[worker] : null
     if (!program) {
       fail(t('agent.apiKeyLater'))
       return
@@ -72,10 +72,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     const prompt = directorPrompt(ws, task.agentId)
     const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
     void bridge.agentStatus(program).then((status) => {
-      if (status.installed && status.loggedIn) return bridge.runAgent(runId, program, projectId, prompt, dirs)
+      if (status.installed && status.loggedIn) return bridge.runAgent(runId, program, projectId, ws.project.root, prompt, dirs)
       running.current.delete(runId)
       fail(t(status.installed ? `agent.notLoggedIn.${program}` : `agent.notInstalled.${program}`))
-      onNeedSetup()
     })
-  }, [ws, worker, dispatchTo, t, onNeedSetup])
+  }, [ws, worker, dispatchTo, t])
 }

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns } from './app/agent-runs.js'
+import { useAgentRuns, workerReady } from './app/agent-runs.js'
+import { AppMenu } from './dialogs/AppMenu.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
-import { newProjectWorkspace, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
+import { withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
+import type { Attachment } from '../../shared/workspace/records.js'
 import { sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
 import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
@@ -51,7 +53,8 @@ export function App(): JSX.Element {
   const sceneExport = useSceneExport(t)
   // Writes into one project whichever is shown, for agent replies that arrive after the user has moved on.
   const dispatchTo = useCallback((projectId: string, action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === projectId ? workspaceReducer(p, action) : p))), [])
-  const openSetup = useCallback(() => setSettingsOpen(true), [])
+  // What the user asked to start while no agent could work yet; settings open, and saving them starts it.
+  const [pendingStart, setPendingStart] = useState<{ idea: string; files: Attachment[] } | null>(null)
 
   // The sample film is written in the interface language, so it is made again when the language changes.
   const sampleLocale = useRef(locale)
@@ -157,7 +160,28 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
-  useAgentRuns(ws, dispatchTo, settings?.worker, t, openSetup)
+  useAgentRuns(ws, dispatchTo, settings?.worker, t)
+  // Start on the home page: the agent has to be ready first, then the project becomes a folder in the projects folder
+  // and what the user wrote and attached goes to its director.
+  async function startProject(idea: string, files: Attachment[], worker: AppSettings['worker']): Promise<void> {
+    if (!(await workerReady(worker))) {
+      setPendingStart({ idea, files })
+      setSettingsOpen(true)
+      return
+    }
+    setProjectError(null)
+    try {
+      const result = await bridge.createProject(idea || (files[0]?.name.replace(/\.[^.]+$/, '') ?? ''))
+      if (!result) return
+      if ('problem' in result) {
+        setProjectError(result.problem)
+        return
+      }
+      enterProject(withFirstMessage(kept(result.root) ?? (await folderWorkspace(result.root, t)), idea, files))
+    } catch (error: unknown) {
+      setProjectError(messageOf(error))
+    }
+  }
   if (!ready || !settings) return <div className="app-root" />
 
   const inProject = page === 'project' && ws !== null && loadError === null
@@ -199,9 +223,7 @@ export function App(): JSX.Element {
             </button>
           </>
         )}
-        <button data-testid="settings" onClick={() => setSettingsOpen(true)}>
-          {t('settings.title')}
-        </button>
+        <AppMenu t={t} onSettings={() => setSettingsOpen(true)} />
       </header>
       {loadError ? (
         <div className="load-error" data-testid="load-error">
@@ -227,7 +249,9 @@ export function App(): JSX.Element {
           t={t}
           projects={projects.filter((p) => p.project.source !== 'sample')}
           currentId={currentId}
-          onNew={(idea, files) => openInMemory(() => newProjectWorkspace(idea, t, files))}
+          onNew={(idea, files) => void startProject(idea, files, settings.worker)}
+          projectsDir={settings.projectsDir}
+          onPickProjectsDir={() => void bridge.pickProjectsDir().then((dir) => dir && saveSettings({ ...settings, projectsDir: dir }))}
           onOpenSample={openSample}
           onOpen={openKept}
           onOpenFolder={() => folderAction(bridge.openProject)}
@@ -242,8 +266,14 @@ export function App(): JSX.Element {
           firstRun={firstRun}
           gatewayKey={gatewayKey}
           onGatewayKey={setGatewayKey}
-          onChange={saveSettings}
-          onClose={() => setSettingsOpen(false)}
+          onChange={(next) => {
+            saveSettings(next)
+            if (pendingStart) void startProject(pendingStart.idea, pendingStart.files, next.worker)
+          }}
+          onClose={() => {
+            setSettingsOpen(false)
+            setPendingStart(null)
+          }}
           onFinish={(next, sample) => {
             saveSettings({ ...next, setupDone: true })
             setSettingsOpen(false)

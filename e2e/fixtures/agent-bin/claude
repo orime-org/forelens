@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands in for Claude Code during end-to-end runs: signed in, and every turn answers with one fixed line.
+case "$1" in
+  auth) echo '{"loggedIn": true, "authMethod": "claude.ai"}' ;;
+  --version) echo "0.0.0 (e2e)" ;;
+  -p)
+    echo '{"type":"assistant","message":{"content":[{"type":"text","text":"E2E_DIRECTOR_REPLY"}]}}'
+    echo '{"type":"result","subtype":"success","is_error":false,"result":"E2E_DIRECTOR_REPLY"}'
+    ;;
+esac

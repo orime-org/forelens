@@ -583,5 +583,14 @@
   "agent.notInstalled.claude": "Claude Code was not found on this computer. Install it, then choose it in settings.",
   "agent.notInstalled.codex": "Codex was not found on this computer. Install it, then choose it in settings.",
   "agent.notLoggedIn.claude": "Claude Code is not signed in. Run claude in a terminal to sign in to your Claude account, then send again.",
-  "agent.notLoggedIn.codex": "Codex is not signed in. Run codex login in a terminal to sign in with ChatGPT, then send again."
+  "agent.notLoggedIn.codex": "Codex is not signed in. Run codex login in a terminal to sign in with ChatGPT, then send again.",
+  "menu.title": "Menu",
+  "home.saveTo": "Projects are saved in",
+  "setup.state.ready": "Installed and signed in here",
+  "setup.state.checking": "Checking…",
+  "setup.state.later": "Not connected yet; choose a membership",
+  "setup.state.notInstalled.claude": "Claude Code is not installed here",
+  "setup.state.notInstalled.chatgpt": "Codex is not installed here",
+  "setup.state.notLoggedIn.claude": "Not signed in: run claude in a terminal",
+  "setup.state.notLoggedIn.chatgpt": "Not signed in: run codex login in a terminal"
 }
