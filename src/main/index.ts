@@ -9,7 +9,7 @@ import { writeJsonAtomic } from './project-store.js'
 import { appendChat, loadChat, loadProjectWorker, loadRecords, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
@@ -117,28 +117,37 @@ void app.whenReady().then(() => {
     if (!file.startsWith(root + sep)) throw new Error(`not in the project folder: ${String(rawFile)}`)
     return new Uint8Array(readFileSync(file))
   })
-  // Tells the window when an agent changes the project's scenes or models, so the 3D view shows the change. Only
-  // scenes/ and models/ are watched: the rest of the folder can hold anything an agent installs to do its work.
-  let watchers: FSWatcher[] = []
+  // Tells the window when an agent changes the project's scenes or models, so the 3D view shows the change. The
+  // folders are checked once a second by file times: fs.watch fails with EMFILE on a machine whose file-watch
+  // resources other programs have used up, and these folders hold only a few files.
+  let polling: NodeJS.Timeout | null = null
   ipcMain.handle('project:watch', (event, rawRoot: unknown) => {
-    for (const w of watchers) w.close()
-    watchers = []
+    if (polling) clearInterval(polling)
+    polling = null
     if (typeof rawRoot !== 'string') return
-    let timer: NodeJS.Timeout | null = null
-    const changed = (): void => {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => !event.sender.isDestroyed() && event.sender.send('project:changed'), 300)
+    const stamp = (dir: string): string => {
+      if (!existsSync(dir)) return ''
+      return readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => {
+          const file = join(e.parentPath, e.name)
+          return `${file}:${statSync(file).mtimeMs}`
+        })
+        .sort()
+        .join('|')
     }
-    for (const dir of ['scenes', 'models']) {
-      const path = join(rawRoot, dir)
-      mkdirSync(path, { recursive: true })
-      const w = watch(path, { recursive: true }, changed)
-      w.on('error', (err) => {
-        console.error(`stopped watching ${path}:`, err)
-        w.close()
-      })
-      watchers.push(w)
-    }
+    const now = (): string => stamp(join(rawRoot, 'scenes')) + '#' + stamp(join(rawRoot, 'models'))
+    let last = now()
+    polling = setInterval(() => {
+      if (event.sender.isDestroyed()) return void (polling && clearInterval(polling))
+      try {
+        const next = now()
+        if (next !== last) event.sender.send('project:changed')
+        last = next
+      } catch (err) {
+        console.error(`could not check ${rawRoot} for changes:`, err)
+      }
+    }, 1000)
   })
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
