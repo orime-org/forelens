@@ -25,10 +25,12 @@ export function ActionList({ bundle, entityId, t, onEdit, onPath }: Props): JSX.
     const o = all.get(id)
     return o ? `${bundle.names[o.entityId] ?? o.entityId} · ${actionName(o, bundle, t)}` : id
   }
-  const field = (key: string, shown: string, commit: (value: number) => void, name: string): JSX.Element => {
+  // `clear` is what emptying the field does, when it does anything.
+  const field = (key: string, shown: string, commit: (value: number) => void, name: string, clear?: () => void): JSX.Element => {
     const done = (): void => {
       const value = Number(typed[key])
-      if (typed[key] !== undefined && Number.isFinite(value) && value > 0) commit(value)
+      if (typed[key]?.trim() === '' && shown !== '') clear?.()
+      else if (typed[key] !== undefined && Number.isFinite(value) && value > 0) commit(value)
       setTyped(({ [key]: _, ...rest }) => rest)
     }
     return <input type="number" min="0.1" step="0.1" data-testid={key} aria-label={name} value={typed[key] ?? shown} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && done()} />
@@ -71,7 +73,7 @@ export function ActionList({ bundle, entityId, t, onEdit, onPath }: Props): JSX.
                   )}
                   {fixed === undefined && o.op === 'go' && (
                     <label className="hint">
-                      {o.path ? t('action.speedField') : t('action.turnSpeedField')} {field(`action-speed-${id}`, o.speed === undefined ? '' : String(o.speed), (speed) => onEdit({ ...o, speed, pace: undefined }), o.path ? t('action.speedField') : t('action.turnSpeedField'))}
+                      {o.path ? t('action.speedField') : t('action.turnSpeedField')} {field(`action-speed-${id}`, o.speed === undefined ? '' : String(o.speed), (speed) => onEdit({ ...o, speed, pace: undefined }), o.path ? t('action.speedField') : t('action.turnSpeedField'), () => onEdit({ ...o, speed: undefined }))}
                     </label>
                   )}
                   {fixed !== undefined && field(`action-seconds-${id}`, seconds(fixed), (value) => onEdit(withDuration(o, Math.max(1, Math.round(value * bundle.fps)))), t('action.fixed'))}
