@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { readingPulseFrames, readingSample } from '../src/shared/samples/reading.js'
 import { AUDIBLE, launch, report, seededProject } from './launch.js'
 import { requireTestBuild } from './measure-page.js'
+import { t } from './text.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone and the line also carry one every second.
 const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
@@ -68,7 +69,7 @@ async function openRecordedApp(): Promise<Awaited<ReturnType<typeof launch>> & {
 async function scrubTo(win: Awaited<ReturnType<typeof launch>>['win'], lanes: { x: number; y: number; width: number }, frame: number): Promise<void> {
   const length = readingSample().scene.lengthFrames
   await win.mouse.click(lanes.x + ((frame + 0.5) / length) * lanes.width, lanes.y + 8)
-  await expect(win.getByText(`Frame ${frame}`, { exact: true })).toBeVisible()
+  await expect(win.getByText(t('timeline.frame', { frame }), { exact: true })).toBeVisible()
   // The tap ignores pulses closer than 0.1 s, so the previous trial's last pulse never hides the next one.
   await win.waitForTimeout(200)
   await win.evaluate(() => {
@@ -210,7 +211,7 @@ test('S3: the exported file carries the mixed sound in step with the picture', a
   await win.getByTestId('export').click()
   await win.getByTestId('export-cut').click()
   const result = win.getByTestId('export-result')
-  await expect(result).toContainText('Saved', { timeout: 120_000 })
+  await expect(result).toContainText(t('export.done', { file: '' }).trim(), { timeout: 120_000 })
   const file = (await result.getAttribute('title'))!
   const info = streams(file)
   // Pulse times count from the audio stream's first sample; the file places that sample at audioStart and the

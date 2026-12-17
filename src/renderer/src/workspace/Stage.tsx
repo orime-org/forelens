@@ -488,7 +488,7 @@ export function Stage(props: Props): JSX.Element {
             {editing && (
               <div className="genbar path-bar" data-testid="path-bar">
                 <span>{t('action.pathHint')}</span>
-                <button onClick={props.onPathDone}>{t('action.pathDone')}</button>
+                <button data-testid="path-done" onClick={props.onPathDone}>{t('action.pathDone')}</button>
               </div>
             )}
             {props.status}

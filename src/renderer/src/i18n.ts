@@ -1,4 +1,4 @@
-import { IntlMessageFormat, type PrimitiveType } from 'intl-messageformat'
+import { translatorOf, type Translate } from './translate.js'
 import en from '../../../locales/en.json'
 import ja from '../../../locales/ja.json'
 import ko from '../../../locales/ko.json'
@@ -26,13 +26,8 @@ const CATALOGS: Record<Locale, Record<string, string>> = {
   ko: { ...ko, ...sampleKo },
 }
 
-export type Translate = (key: string, values?: Record<string, PrimitiveType>) => string
+export type { Translate }
 
 export function createTranslator(locale: Locale): Translate {
-  const catalog = CATALOGS[locale]
-  return (key, values) => {
-    const message = catalog[key]
-    if (message === undefined) throw new Error(`missing message ${key} in ${locale}`)
-    return new IntlMessageFormat(message, locale).format(values) as string
-  }
+  return translatorOf(CATALOGS[locale], locale)
 }

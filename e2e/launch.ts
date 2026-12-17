@@ -5,6 +5,7 @@ import { seedProject } from '../src/main/scene-store.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { LANG } from './text.js'
 
 export const REPORT_DIR = 'test-results/spikes'
 export const AUDIBLE = process.env.FORELENS_AUDIBLE === '1'
@@ -74,10 +75,10 @@ export async function launch(options: Options = {}): Promise<Launched> {
       const before = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as object) : { language: null, theme: 'system' }
       writeFileSync(file, JSON.stringify({ ...before, lastProject: options.project, setupDone: true }))
     }
-    launched = await start(userData, options.lang ?? 'en-US', false)
+    launched = await start(userData, options.lang ?? LANG, false)
   } else {
     if (!shared) {
-      const started = await start(mkdtempSync(join(tmpdir(), 'forelens-')), 'en-US', true)
+      const started = await start(mkdtempSync(join(tmpdir(), 'forelens-')), LANG, true)
       await started.win.waitForLoadState()
       shared = { ...started, home: started.win.url() }
     }

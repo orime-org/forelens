@@ -3,6 +3,7 @@ import { arch, cpus, platform } from 'node:os'
 import { expect, test } from '@playwright/test'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { launch, report, seededProject } from './launch.js'
+import { t } from './text.js'
 
 function probe(file: string): { width: number; height: number; frameRate: string; frames: number; seconds: number } {
   const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate,nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' })
@@ -45,7 +46,7 @@ test('S4: exports the cut and one file per camera and records how long each take
     await win.getByTestId(`export-${target}`).click()
     const result = win.getByTestId('export-result')
     const outcome = await timing
-    expect(outcome.text, target).toContain('Saved')
+    expect(outcome.text, target).toContain(t('export.done', { file: '' }).trim())
     const took = outcome.ms / 1000
     const file = (await result.getAttribute('title'))!
     const video = probe(file)

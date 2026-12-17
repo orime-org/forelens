@@ -42,7 +42,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
     </>
   ) : (
     <>
-      <button onClick={onClose}>{t('dialog.cancel')}</button>
+      <button data-testid="settings-cancel" onClick={onClose}>{t('dialog.cancel')}</button>
       <button
         className="primary"
         data-testid="settings-save"

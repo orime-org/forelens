@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { launch, seededProject } from './launch.js'
+import { t } from './text.js'
 
 test('the first launch asks who does the work, then opens Home, and later launches go straight to Home', async () => {
   const first = await launch({ ready: false })
@@ -26,7 +27,7 @@ test('the first launch asks who does the work, then opens Home, and later launch
 test('Look at the sample first opens the sample film from the first-run dialog', async () => {
   const { app, win } = await launch({ ready: false })
   await win.getByTestId('setup-sample').click()
-  await expect(win.getByTestId('topbar-name')).toContainText('The Letter')
+  await expect(win.getByTestId('topbar-name')).toContainText(t('sample.title'))
   await expect(win.getByTestId('viewer')).toBeVisible()
   await app.close()
 })

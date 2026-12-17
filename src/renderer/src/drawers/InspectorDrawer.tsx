@@ -55,7 +55,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
     <aside className="drawer" data-testid="inspector-drawer">
       <div className="drawer-head">
         <h3>{t('inspector.heading', { scene: t('scene.chip', { n: index + 1, title: scene.title }) })}</h3>
-        <button onClick={onClose}>{t('dialog.close')}</button>
+        <button data-testid="inspector-close" onClick={onClose}>{t('dialog.close')}</button>
       </div>
       <section data-testid="inspector-physics">
         <h4>{inspected ? t('physics.headingOne', { name: nameOf(ws, inspected) }) : t('physics.heading')}</h4>

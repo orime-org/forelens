@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { launch, seededProject } from './launch.js'
 import { expect, test } from '@playwright/test'
+import { t } from './text.js'
 
 
 test('opens the main screen with the viewer, the camera thumbnails and the cut on air', async () => {
@@ -11,8 +12,8 @@ test('opens the main screen with the viewer, the camera thumbnails and the cut o
   await expect(win).toHaveTitle('ForeLens')
   for (const id of ['cam-a', 'cam-b', 'cam-c']) await expect(win.getByTestId(`thumb-${id}`)).toBeVisible()
   await expect(win.getByTestId('thumb-cam-a')).toHaveClass(/live/)
-  await expect(win.getByTestId('time')).toHaveText('0.0 / 11.5 s')
-  await expect(win.getByTestId('viewer').locator('.entity-label', { hasText: 'Lin' })).toBeVisible()
+  await expect(win.getByTestId('time')).toHaveText(t('timeline.time', { current: '0.0', total: '11.5' }))
+  await expect(win.getByTestId('viewer').locator('.entity-label', { hasText: t('sample.entity.lin') })).toBeVisible()
   expect(await win.evaluate(() => (window as unknown as { forelens: { version: number } }).forelens.version)).toBe(1)
   expect(errors).toEqual([])
   await app.close()
@@ -25,8 +26,8 @@ test('scrubbing the timeline moves the picture, the time and the camera on air',
   const box = (await lanes.boundingBox())!
   await win.mouse.click(box.x + box.width * 0.5 + 1, box.y + 8)
   // Halfway through the 276 frames: frame 138, inside the shot of the letter on cam-c (120–156).
-  await expect(win.getByTestId('time')).toHaveText('5.8 / 11.5 s')
-  await expect(win.getByText('Frame 138')).toBeVisible()
+  await expect(win.getByTestId('time')).toHaveText(t('timeline.time', { current: '5.8', total: '11.5' }))
+  await expect(win.getByText(t('timeline.frame', { frame: 138 }))).toBeVisible()
   await expect(win.getByTestId('thumb-cam-c')).toHaveClass(/live/)
   const after = await win.getByTestId('viewer').screenshot()
   expect(after.equals(before)).toBe(false)
@@ -36,8 +37,8 @@ test('scrubbing the timeline moves the picture, the time and the camera on air',
 test('play advances the frame and pause stops it', async () => {
   const { app, win } = await launch()
   await win.getByTestId('play').click()
-  await expect(win.getByTestId('play')).toHaveText(/Pause/)
-  await expect(win.getByTestId('time')).not.toHaveText('0.0 / 10.0 s', { timeout: 3000 })
+  await expect(win.getByTestId('play')).toHaveText(new RegExp(t('timeline.pause')))
+  await expect(win.getByTestId('time')).not.toHaveText(t('timeline.time', { current: '0.0', total: '10.0' }), { timeout: 3000 })
   await win.getByTestId('play').click()
   const stopped = await win.getByTestId('time').textContent()
   await win.waitForTimeout(400)
@@ -123,7 +124,7 @@ test('a damaged scene file shows what is wrong', async () => {
   scene.lengthFrames = -1
   writeFileSync(file, JSON.stringify(scene))
   const { app, win } = await launch({ userData: first.userData, ready: false })
-  await expect(win.getByTestId('load-error')).toContainText('This scene could not be opened.')
+  await expect(win.getByTestId('load-error')).toContainText(t('project.loadFailed'))
   await expect(win.getByTestId('load-error')).toContainText('lengthFrames')
   await app.close()
 })
@@ -142,7 +143,7 @@ for (const [label, button] of [['white-model video', 'export-cut'], ['one camera
     await win.getByTestId('export').click()
     await win.getByTestId(button).click()
     const result = win.getByTestId('export-result')
-    await expect(result).toContainText('Saved', { timeout: 120_000 })
+    await expect(result).toContainText(t('export.done', { file: '' }).trim(), { timeout: 120_000 })
     const file = (await result.getAttribute('title'))!
     expect(realpathSync(file).startsWith(join(realpathSync(root), 'exports'))).toBe(true)
     expect(probe(file)).toEqual({ codec: 'h264', width: 1920, height: 1080, frames: 276, duration: 11.5 })
@@ -165,7 +166,7 @@ test('the white-model video cuts where the final edit version cuts', async () =>
   await win.getByTestId('export').click()
   await win.getByTestId('export-cut').click()
   const result = win.getByTestId('export-result')
-  await expect(result).toContainText('Saved', { timeout: 120_000 })
+  await expect(result).toContainText(t('export.done', { file: '' }).trim(), { timeout: 120_000 })
   const file = (await result.getAttribute('title'))!
   // ffmpeg's scene-change score for every frame; the cuts are the frames with the highest scores.
   const log = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-vf', 'scdet=threshold=0,metadata=print', '-f', 'null', '-'], { encoding: 'utf8' }).stderr

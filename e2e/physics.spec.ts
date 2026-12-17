@@ -7,6 +7,10 @@ import { prototypeScene } from '../src/shared/samples/prototype.js'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { entityColors } from '../src/renderer/src/engine/scene-graph.js'
 import { launch, seededProject } from './launch.js'
+import { t } from './text.js'
+
+// A project folder keeps the names its scene was written with, whatever the interface language.
+const names = prototypeScene().names
 
 // The reading scene as it was first built: its door opens by itself and its letter opens at once.
 const withProblems = (): string => seededProject('reading', prototypeScene())
@@ -21,7 +25,7 @@ const openCount = async (win: Page): Promise<number> => Number(await win.getByTe
 test('the sample film shows no problems', async () => {
   const { app, win, errors } = await launch()
   await win.getByTestId('open-inspector').click()
-  await expect(win.getByTestId('inspector-physics')).toContainText('No problems')
+  await expect(win.getByTestId('inspector-physics')).toContainText(t('physics.none'))
   for (const id of ['receiving', 'reading', 'visitor']) await expect(win.getByTestId(`problems-${id}`)).toHaveCount(0)
   expect(errors).toEqual([])
   await app.close()
@@ -35,11 +39,11 @@ test('a problem is marked on its row, says what is wrong and how to fix it, and 
   const mark = win.getByTestId('physics-door').first()
   await mark.click()
   const box = win.getByTestId('problem-box')
-  await expect(box).toContainText('Door · Turns with nobody touching it')
-  await expect(box).toContainText('Frames 54–60')
-  await expect(box).toContainText('360 degrees a second')
-  await expect(box).toContainText('push or pull it')
-  await expect(win.getByText('Frame 54', { exact: true })).toBeVisible()
+  await expect(box).toContainText(`${names.door} · ${t('physics.rule.spinsUp')}`)
+  await expect(box).toContainText(t('physics.frames', { from: 54, to: 60 }))
+  await expect(box).toContainText(t('physics.found.spinsUp', { measured: 360 }))
+  await expect(box).toContainText(t('physics.fix.spinsUp'))
+  await expect(win.getByText(t('timeline.frame', { frame: 54 }), { exact: true })).toBeVisible()
   await expect(win.getByTestId('problem-keep')).toBeDisabled()
   await win.getByTestId('problem-reason').fill('The wind blows the door open')
   await win.getByTestId('problem-keep').click()
@@ -71,7 +75,7 @@ test('problems on the same frames are turned through in one box, and the place c
   expect(await box.locator('.problem-title').textContent()).not.toBe(first)
   await win.getByTestId('problem-annotate').click()
   await expect(box).toBeHidden()
-  await expect(win.getByTestId('annotation-box')).toContainText('Letter')
+  await expect(win.getByTestId('annotation-box')).toContainText(names.letter!)
   await app.close()
 })
 
@@ -79,13 +83,13 @@ test('the inspector lists the problems of the person or thing whose row was open
   const { app, win } = await launch({ project: withProblems() })
   await win.getByTestId('row-door').click()
   const section = win.getByTestId('inspector-physics')
-  await expect(section).toContainText('Action check · Door')
+  await expect(section).toContainText(t('physics.headingOne', { name: names.door! }))
   const ofDoor = await win.getByTestId('problem-item').count()
   expect(ofDoor).toBeGreaterThan(0)
   await win.getByTestId('physics-all').click()
   expect(await win.getByTestId('problem-item').count()).toBe(await openCount(win))
   await win.getByTestId('problem-item').filter({ hasText: 'Tao' }).first().click()
-  await expect(win.getByTestId('problem-box')).toContainText('Tao · Pace does not fit the action')
+  await expect(win.getByTestId('problem-box')).toContainText(`${names.tao} · ${t('physics.rule.clipPace')}`)
   await app.close()
 })
 
@@ -121,7 +125,7 @@ test('the exported white model shows the letter being opened', async () => {
   await win.getByTestId('export').click()
   await win.getByTestId('export-cam-c').click()
   const result = win.getByTestId('export-result')
-  await expect(result).toContainText('Saved', { timeout: 120_000 })
+  await expect(result).toContainText(t('export.done', { file: '' }).trim(), { timeout: 120_000 })
   const file = (await result.getAttribute('title'))!
   await app.close()
   // How much of the letter's colour each frame shows, from before it is opened to after.
@@ -168,22 +172,22 @@ test('a mark stays red while one of its problems is open, and everything about t
   const mark = win.getByTestId('physics-letter').first()
   await mark.click()
   await win.getByTestId('problem-next').click()
-  await expect(win.getByTestId('problem-box')).toContainText('Changes in an instant')
+  await expect(win.getByTestId('problem-box')).toContainText(t('physics.rule.tooQuick'))
   await win.getByTestId('problem-annotate').click()
-  await expect(win.getByTestId('annotation-box')).toContainText('Changes in an instant')
+  await expect(win.getByTestId('annotation-box')).toContainText(t('physics.rule.tooQuick'))
   await win.keyboard.press('Escape')
   await mark.click()
   await win.getByTestId('problem-reason').fill('magic')
   await win.getByTestId('problem-keep').click()
   await expect.poll(() => openCount(win)).toBe(6)
   await expect(mark).not.toHaveClass(/kept/)
-  await expect(mark).toHaveAttribute('title', 'Changes in an instant')
+  await expect(mark).toHaveAttribute('title', t('physics.rule.tooQuick'))
   // The door's problems are on different frames: the stage goes along.
   await win.getByTestId('physics-door').first().click()
-  await expect(win.getByText('Frame 54', { exact: true })).toBeVisible()
+  await expect(win.getByText(t('timeline.frame', { frame: 54 }), { exact: true })).toBeVisible()
   await win.getByTestId('problem-next').click()
-  await expect(win.getByTestId('problem-box')).toContainText('Frames 60–60')
-  await expect(win.getByText('Frame 60', { exact: true })).toBeVisible()
+  await expect(win.getByTestId('problem-box')).toContainText(t('physics.frames', { from: 60, to: 60 }))
+  await expect(win.getByText(t('timeline.frame', { frame: 60 }), { exact: true })).toBeVisible()
   await app.close()
 })
 
@@ -218,8 +222,8 @@ test('opening a problem shows the preview that has it, not the finished video', 
 test('the inspector opened from the top bar lists the whole scene again', async () => {
   const { app, win } = await launch({ project: withProblems() })
   await win.getByTestId('row-letter').click()
-  await expect(win.getByTestId('inspector-physics')).toContainText('Action check · Letter')
-  await win.getByTestId('inspector-drawer').getByRole('button', { name: 'Close' }).click()
+  await expect(win.getByTestId('inspector-physics')).toContainText(t('physics.headingOne', { name: names.letter! }))
+  await win.getByTestId('inspector-close').click()
   await win.getByTestId('open-inspector').click()
   await expect(win.getByTestId('problem-item')).toHaveCount(7)
   await app.close()

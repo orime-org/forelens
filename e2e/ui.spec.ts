@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { launch, seededProject } from './launch.js'
+import { t } from './text.js'
 
 // The user paths of the UI demo, walked on the sample film.
 
@@ -80,7 +81,7 @@ test('the writer opens the whole script, which can be edited', async () => {
   const { app, win } = await launch()
   await win.getByTestId('rail-writer').click()
   await expect(win.getByTestId('script-document')).toBeVisible()
-  await expect(win.getByTestId('script-document')).toContainText('So that is how it was.')
+  await expect(win.getByTestId('script-document')).toContainText(t('sample.script.reading.line'))
   await app.close()
 })
 
@@ -124,7 +125,7 @@ test('in annotation mode the buttons over the picture still do their own job and
   await expect(win.getByTestId('film-ended')).toBeVisible({ timeout: 30_000 })
   await win.getByTestId('annotate').click()
   await win.getByTestId('film-ended').getByRole('button').click()
-  await expect(win.getByTestId('play')).toContainText('Pause')
+  await expect(win.getByTestId('play')).toContainText(t('timeline.pause'))
   await expect(win.getByTestId('annotation-box')).toHaveCount(0)
   await app.close()
 })
@@ -356,7 +357,7 @@ test('Take a look opens the agent page on the stage, and closing it returns to t
   await win.getByTestId('notice-look').click()
   await expect(win.getByTestId('page-view')).toBeVisible()
   // The notice is about the looks page, so that page opens, not another page by the same agent.
-  await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
+  await expect(win.getByTestId('page-view')).toContainText(t('sample.page.looks.title'))
   await expect(win.getByTestId('page-frame')).toBeVisible()
   await win.getByTestId('page-close').click()
   await expect(win.getByTestId('page-view')).toBeHidden()
@@ -396,7 +397,7 @@ test("the director's All tasks groups the crew's work, and Undo marks a finished
   await win.getByTestId('rail-art').click()
   await win.getByTestId('tab-tasks').click()
   await win.getByTestId('undo-k8').click()
-  await expect(win.getByTestId('task-k8')).toContainText('Undone')
+  await expect(win.getByTestId('task-k8')).toContainText(t('task.status.undone'))
   await app.close()
 })
 
@@ -407,8 +408,8 @@ test('the whole film shows the script and every shot, and a shot jumps to its mo
   await expect(win.locator('[data-testid^="shot-"]').first()).toBeVisible()
   // Scene 1 plays its ready version 1; its newer version 2 is the stale one.
   const firstShot = win.locator('[data-testid^="shot-receiving/"]').first()
-  await expect(firstShot).toContainText('Final')
-  await expect(firstShot).not.toContainText('Final · old')
+  await expect(firstShot).toContainText(t('film.final'))
+  await expect(firstShot).not.toContainText(t('film.finalOld'))
   await win.getByTestId('film-export').click()
   await expect(win.getByTestId('film-export-mp4')).toBeDisabled()
   await expect(win.getByTestId('film-export-edit')).toBeDisabled()
@@ -426,7 +427,7 @@ test('the final look plays a version, switches versions, and a stale version say
   await win.getByTestId('look-final').click()
   await expect(win.getByTestId('final-video')).toBeVisible()
   await win.getByTestId('version-2').click()
-  await expect(win.getByTestId('genbar')).toContainText('The preview changed')
+  await expect(win.getByTestId('genbar')).toContainText(t('generation.stale.previewChanged'))
   await win.getByTestId('look-preview').click()
   await expect(win.getByTestId('viewer')).toBeVisible()
   await app.close()
@@ -437,10 +438,10 @@ test('the inspector asks before generating reference sheets and the scene, with 
   await win.getByTestId('open-inspector').click()
   await expect(win.getByTestId('inspector-drawer')).toBeVisible()
   // Mei's sheet waits for the user; the music is being checked, so it cannot be ordered again.
-  await expect(win.getByTestId('confirm-references')).toContainText('Generate 1 sheet')
+  await expect(win.getByTestId('confirm-references')).toContainText(t('inspector.confirmReferences', { count: 1 }))
   await expect(win.getByTestId('confirm-music')).toBeDisabled()
   await win.getByTestId('confirm-references').click()
-  await expect(win.getByTestId('inspector-references')).toContainText('Generating')
+  await expect(win.getByTestId('inspector-references')).toContainText(t('inspector.generating'))
   await expect(win.getByTestId('inspector-spent')).toBeVisible()
   await app.close()
 })
@@ -468,7 +469,7 @@ test('playback runs on into the next scene and ends with the whole film, which c
 test('an agent bound to a set shows the place by name', async () => {
   const { app, win } = await launch()
   await win.getByTestId('rail-room').click()
-  await expect(win.getByTestId('agent-panel')).toContainText('Location · Living room')
+  await expect(win.getByTestId('agent-panel')).toContainText(`${t('template.location')} · ${t('sample.set.livingRoom')}`)
   await expect(win.getByTestId('agent-panel')).not.toContainText('living-room')
   await app.close()
 })
@@ -476,9 +477,9 @@ test('an agent bound to a set shows the place by name', async () => {
 test('a scene without its references missing can be generated as a trial or for delivery', async () => {
   const { app, win } = await launch({ scene: 'receiving' })
   await win.getByTestId('open-inspector').click()
-  await expect(win.getByTestId('inspector-references')).toContainText('All here')
+  await expect(win.getByTestId('inspector-references')).toContainText(t('inspector.allReferences'))
   await expect(win.getByTestId('confirm-trial')).toBeEnabled()
-  await expect(win.getByTestId('confirm-delivery')).toContainText('version 3')
+  await expect(win.getByTestId('confirm-delivery')).toContainText(t('inspector.confirmScene', { scene: '|', version: 3 }).split('|')[1]!)
   await app.close()
 })
 
@@ -486,8 +487,8 @@ test('a scene with no finished video shows and plays its preview in the final lo
   const { app, win } = await launch({ scene: 'visitor' })
   await win.getByTestId('look-final').click()
   await expect(win.getByTestId('final-video')).toHaveCount(0)
-  await expect(win.getByTestId('genbar')).toContainText('the preview is playing')
-  await expect(win.getByTestId('viewer')).toContainText('No finished video yet')
+  await expect(win.getByTestId('genbar')).toContainText(t('generation.notYet'))
+  await expect(win.getByTestId('viewer')).toContainText(t('viewer.noFinal'))
   await win.getByTestId('play').click()
   await expect.poll(() => seconds(win)).toBeGreaterThan(0.5)
   await app.close()
@@ -537,9 +538,9 @@ test('the version picked for a scene stays picked after visiting another scene',
 test('a trial version is labelled and is not the version the scene uses', async () => {
   const { app, win } = await launch()
   await win.getByTestId('look-final').click()
-  await expect(win.getByTestId('version-1')).toContainText('Trial')
-  await expect(win.getByTestId('version-2')).toContainText('In use')
-  await expect(win.getByTestId('version-1')).not.toContainText('In use')
+  await expect(win.getByTestId('version-1')).toContainText(t('asset.trial'))
+  await expect(win.getByTestId('version-2')).toContainText(t('viewer.inUse'))
+  await expect(win.getByTestId('version-1')).not.toContainText(t('viewer.inUse'))
   await app.close()
 })
 
@@ -570,7 +571,7 @@ test('a white-model export keeps its progress and result when the user moves to 
   await win.getByTestId('export-cut').click()
   await win.getByTestId('scene-film').click()
   await win.getByTestId('scene-reading').click()
-  await expect(win.getByTestId('export-result')).toContainText('Saved', { timeout: 90_000 })
+  await expect(win.getByTestId('export-result')).toContainText(t('export.done', { file: '' }).trim(), { timeout: 90_000 })
   await app.close()
 })
 
@@ -628,7 +629,7 @@ test('the script edited in its dialog shows in the whole film, and a scene node 
   await dialog.locator('.bn-editor').click()
   await win.keyboard.press('ControlOrMeta+End')
   await win.keyboard.type(' Rain falls.')
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  await dialog.getByTestId('script-close').click()
   const film = win.getByTestId('film').getByTestId('script-document')
   await expect(film).toContainText('Rain falls.')
   await win.getByTestId('film-scene-visitor').click()
@@ -732,9 +733,9 @@ test('the window never leaves the app for a dropped file or link', async () => {
 test('the asset library says who an upload is for and how it is used, and names owners by name', async () => {
   const { app, win } = await launch()
   await win.getByTestId('open-assets').click()
-  await expect(win.getByTestId('asset-upload-coat')).toContainText('Lin · as a reference')
+  await expect(win.getByTestId('asset-upload-coat')).toContainText(`${t('sample.entity.lin')} · ${t('asset.usage.reference')}`)
   await win.getByTestId('asset-sfx-steps').click()
-  await expect(win.getByTestId('image-dialog')).toContainText('Sound · Footsteps')
+  await expect(win.getByTestId('image-dialog')).toContainText(`${t('template.sound')} · ${t('sample.asset.sfx-steps')}`)
   await app.close()
 })
 
@@ -855,7 +856,7 @@ test('settings Cancel drops a typed gateway key', async () => {
   await win.getByTestId('settings-save').click()
   await win.getByTestId('settings').click()
   await win.getByTestId('gateway-key').fill('wrong-key')
-  await win.getByTestId('settings-panel').getByRole('button', { name: 'Cancel' }).click()
+  await win.getByTestId('settings-cancel').click()
   await win.getByTestId('settings').click()
   await expect(win.getByTestId('gateway-key')).toHaveValue('kept-key')
   await app.close()
@@ -866,12 +867,12 @@ test("the sample's later note comes once, not again on every return to the sampl
   await win.clock.install()
   await win.getByTestId('setup-sample').click()
   await win.clock.runFor(21_000)
-  await expect(win.getByTestId('notice')).toContainText('(1 more)')
+  await expect(win.getByTestId('notice')).toContainText(t('notification.more', { count: 1 }))
   await win.getByTestId('notice-dismiss').click()
   await win.getByTestId('page-home').click()
   await win.getByTestId('project-card-sample').click()
   await win.clock.runFor(21_000)
-  await expect(win.getByTestId('notice')).not.toContainText('(1 more)')
+  await expect(win.getByTestId('notice')).not.toContainText(t('notification.more', { count: 1 }))
   await app.close()
 })
 
@@ -906,7 +907,7 @@ test('a system notification opens its own project and the place it points at', a
   await win.getByTestId('home-create').click()
   await expect(win.getByTestId('topbar-name')).toContainText('Another fi')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('notification:open', JSON.stringify(['sample-letter', 'n1'])))
-  await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
+  await expect(win.getByTestId('page-view')).toContainText(t('sample.page.looks.title'))
   await app.close()
 })
 
@@ -925,7 +926,7 @@ test('a system notification still opens its note after an earlier attempt to ope
   await win.getByTestId('home').getByTestId('project-open').click()
   await expect(win.getByTestId('project-error')).toBeVisible()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('notification:open', JSON.stringify(['sample-letter', 'n1'])))
-  await expect(win.getByTestId('page-view')).toContainText("Lin's look · pick one")
+  await expect(win.getByTestId('page-view')).toContainText(t('sample.page.looks.title'))
   await app.close()
 })
 

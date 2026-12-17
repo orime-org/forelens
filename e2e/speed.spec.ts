@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { fitAspect } from '../src/shared/camera.js'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { launch, seededProject } from './launch.js'
+import { t } from './text.js'
 
 // Item 12: actions written as who goes where at what pace; their lengths, what follows them and the scene's length
 // are worked out (design 6.10).
@@ -18,13 +19,13 @@ const inspect = async (win: Page, id: string): Promise<void> => {
 
 test('changing a pace moves the actions and cut points that follow, and the scene gets longer', async () => {
   const { win, errors } = await launch()
-  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText('normal')
+  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText(t('pace.normal'))
   await expect(win.locator('[data-op="linSit"] .block-follows')).toHaveText('↳')
   const sitBefore = await left(win.locator('[data-op="linSit"]'))
   const lengthBefore = await total(win)
   await inspect(win, 'lin')
   await win.getByTestId('action-pace-linWalk').selectOption('slow')
-  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText('slow')
+  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText(t('pace.slow'))
   await expect.poll(() => left(win.locator('[data-op="linSit"]'))).toBeGreaterThan(sitBefore + 5)
   await expect.poll(() => total(win)).not.toBe(lengthBefore)
   expect(Number.parseFloat(await total(win))).toBeGreaterThan(Number.parseFloat(lengthBefore))
@@ -49,7 +50,7 @@ test('a length written by dragging a block is kept as written, and a walk made t
   await expect(win.getByTestId('physics-lin').first()).toBeVisible()
   // Back to its pace: the length is worked out again and the problem goes.
   await win.getByTestId('action-mode-linWalk').selectOption('worked')
-  await expect(walk.locator('.block-pace')).toHaveText('normal')
+  await expect(walk.locator('.block-pace')).toHaveText(t('pace.normal'))
   await expect(win.getByTestId('physics-lin')).toHaveCount(0)
 })
 
@@ -77,7 +78,7 @@ test('a press on a block edge that does not drag keeps its pace', async () => {
   const { win } = await launch()
   const grip = (await win.getByTestId('grip-linWalk').boundingBox())!
   await win.mouse.click(grip.x + grip.width / 2, grip.y + grip.height / 2)
-  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText('normal')
+  await expect(win.locator('[data-op="linWalk"] .block-pace')).toHaveText(t('pace.normal'))
 })
 
 test('a length typed in seconds is kept as written', async () => {
@@ -86,7 +87,7 @@ test('a length typed in seconds is kept as written', async () => {
   await win.getByTestId('action-mode-linSit').selectOption('fixed')
   await win.getByTestId('action-seconds-linSit').fill('3')
   await win.getByTestId('action-seconds-linSit').press('Enter')
-  await expect(win.getByTestId('action-linSit')).toContainText('(3.0 s)')
+  await expect(win.getByTestId('action-linSit')).toContainText(t('action.span', { from: '', to: '', length: '3.0' }).split('–')[1]!.trim())
   await expect(win.getByTestId('action-mode-linSit')).toHaveValue('fixed')
 })
 
@@ -98,8 +99,8 @@ test('a change that would put two cut points on one frame is refused, and says w
   await win.mouse.move(await lanesX(win, 56), grip.y + grip.height / 2, { steps: 6 })
   await win.mouse.up()
   const refused = win.getByTestId('action-refused')
-  await expect(refused).toContainText('shot 3 (cam-c)')
-  await expect(refused).toContainText('shot 5 (cam-f)')
+  await expect(refused).toContainText(t('refusal.shot', { n: 3, camera: 'cam-c' }))
+  await expect(refused).toContainText(t('refusal.shot', { n: 5, camera: 'cam-f' }))
   await refused.getByRole('button').click()
   await expect(refused).toHaveCount(0)
 })
@@ -162,7 +163,7 @@ test('a walk path dragged on the free view changes how long the walk takes', asy
   await win.mouse.move(further.x, further.y, { steps: 6 })
   await win.mouse.up()
   await expect.poll(span).not.toBe(before)
-  await win.getByRole('button', { name: 'Done' }).click()
+  await win.getByTestId('path-done').click()
   await expect(win.getByTestId('path-bar')).toHaveCount(0)
 })
 
@@ -171,11 +172,11 @@ test('a pace changed in a project folder is saved there and read back', async ()
   const { win } = await launch({ project: root })
   await inspect(win, 'mei')
   await win.getByTestId('action-pace-meiEnter').selectOption('brisk')
-  await expect(win.locator('[data-op="meiEnter"] .block-pace')).toHaveText('brisk')
+  await expect(win.locator('[data-op="meiEnter"] .block-pace')).toHaveText(t('pace.brisk'))
   const file = JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { tracks: Record<string, { id?: string; pace?: string }[]> }
   expect(file.tracks.mei!.find((o) => o.id === 'meiEnter')!.pace).toBe('brisk')
   const again = await launch({ project: root })
-  await expect(again.win.locator('[data-op="meiEnter"] .block-pace')).toHaveText('brisk')
+  await expect(again.win.locator('[data-op="meiEnter"] .block-pace')).toHaveText(t('pace.brisk'))
 })
 
 test("the project's default speeds set how long a walk takes, in a project folder and the sample alike", async () => {
@@ -221,7 +222,7 @@ test('a refused change while a path is adjusted leaves the path bar and an open 
 
 test('a door swing is named the same on the timeline as in the inspector, and an emptied turning speed follows the default again', async () => {
   const { win } = await launch()
-  await expect(win.locator('[data-op="doorSwing"]').first()).toContainText('swings')
+  await expect(win.locator('[data-op="doorSwing"]').first()).toContainText(t('action.swing'))
   await inspect(win, 'lin')
   const span = async (): Promise<string> => (await win.getByTestId('action-linTurn').locator('.hint').first().textContent())!
   const before = await span()
@@ -244,8 +245,8 @@ test('default speeds a scene cannot be worked out with are not saved, and the di
   await win.getByTestId('speed-swingSpeed').fill('0.02')
   await win.getByTestId('project-settings-save').click()
   const failed = win.getByTestId('project-settings').locator('.status-error')
-  await expect(failed).toContainText("can't be worked out with these settings")
-  await expect(failed).toContainText('Door · swings would last more than an hour')
+  await expect(failed).toContainText(t('projectSettings.sceneDoesntFit', { scene: '', reason: '' }).trim())
+  await expect(failed).toContainText(t('refusal.tooLong', { action: `${readingSample().names.door} · ${t('action.swing')}` }))
   await expect(win.getByTestId('project-settings')).toBeVisible()
   expect(stored()).toBe(before)
   await win.keyboard.press('Escape')

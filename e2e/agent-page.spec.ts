@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Frame, type Page } from '@playwright/test'
 import { launch } from './launch.js'
+import { t } from './text.js'
 
 // Shows `html` where the agent's page is, through the same door the window shows every page by.
 async function showPage(win: Page, html: string, key = 'test'): Promise<Frame> {
@@ -131,9 +132,13 @@ test("a page's own names, its slow pictures and its smooth scrolling leave the w
     'smooth scrolling': '<style>html { scroll-behavior: smooth }</style>',
     'a scroller of its own': '<style>html, body { height: 100%; overflow: hidden } main { height: 100%; overflow: auto }</style>',
   }
+  let rest: number | undefined
   for (const [name, extra] of Object.entries(pages)) {
     const page = await showPage(win, `<!doctype html><body style="margin:0"><main><div data-choice="red dress" style="height:400px">card</div><div style="height:3000px"></div></main>${extra}</body>`, name)
-    const before = await pinY(win)
+    // The pin stays where the page before had scrolled it until the new page says it is at its top.
+    if (rest === undefined) rest = await pinY(win)
+    else await expect.poll(() => pinY(win), { message: name }).toBe(rest)
+    const before = rest
     await win.getByTestId('page-annotate').click()
     const veil = (await win.getByTestId('page-veil').boundingBox())!
     await win.mouse.move(veil.x + 30, veil.y + 100)
@@ -231,7 +236,7 @@ const shownText = (app: ElectronApplication): Promise<string> =>
 test('a page made again after it froze shows the new version, also after closing it', async () => {
   const { app, win } = await launch({ fresh: true })
   await win.getByTestId('notice-look').click()
-  await expect.poll(() => shownText(app)).toContain('pick one')
+  await expect.poll(() => shownText(app)).toContain(t('sample.page.looks.title'))
   // Run by the window itself: ending the old page's process makes Playwright give the window up for crashed.
   const inWindow = (script: string): Promise<unknown> => app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(code), script)
   const show = (html: string): Promise<unknown> =>
@@ -313,21 +318,21 @@ test('what a note on a page quotes: a word in a drawing, nothing for empty space
 test('going back from one page to the one before does not leave an empty frame', async () => {
   const { app, win } = await launch()
   await win.getByTestId('notice-look').click()
-  await expect.poll(() => shownText(app)).toContain('pick one')
+  await expect.poll(() => shownText(app)).toContain(t('sample.page.looks.title'))
   await win.getByTestId('rail-art').click()
   await win.getByTestId('tab-output').click()
   await win.getByTestId('page-button-bio').click()
-  await expect(win.getByTestId('page-view')).toContainText('character notes')
-  await expect.poll(() => shownText(app)).toContain('character notes')
+  await expect(win.getByTestId('page-view')).toContainText(t('sample.page.bio.title'))
+  await expect.poll(() => shownText(app)).toContain(t('sample.page.bio.title'))
   // The mouse's back button, then a page that goes back by itself.
   const box = (await win.getByTestId('page-frame').boundingBox())!
   const cdp = await win.context().newCDPSession(win)
   for (const type of ['mousePressed', 'mouseReleased'] as const) await cdp.send('Input.dispatchMouseEvent', { type, x: box.x + 50, y: box.y + 50, button: 'back', clickCount: 1 })
   await win.waitForTimeout(800)
-  expect(await shownText(app)).toContain('character notes')
+  expect(await shownText(app)).toContain(t('sample.page.bio.title'))
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => f.url.startsWith('forelens-page:'))!.executeJavaScript('history.back()'))
   await win.waitForTimeout(800)
-  expect(await shownText(app)).toContain('character notes')
+  expect(await shownText(app)).toContain(t('sample.page.bio.title'))
   await app.close()
 })
 
