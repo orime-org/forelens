@@ -10,6 +10,12 @@ import { launch, seededProject } from './launch.js'
 
 // The reading scene as it was first built: its door opens by itself and its letter opens at once.
 const withProblems = (): string => seededProject('reading', prototypeScene())
+// Turns the open problem box to the page that says `text`; problems still open come before ones a reason keeps.
+const pageTo = async (win: Page, text: string): Promise<void> => {
+  const box = win.getByTestId('problem-box')
+  for (let page = 0; page < 5 && !(await box.textContent())!.includes(text); page++) await win.getByTestId('problem-next').click()
+  await expect(box).toContainText(text)
+}
 const openCount = async (win: Page): Promise<number> => Number(await win.getByTestId('problems-reading').textContent())
 
 test('the sample film shows no problems', async () => {
@@ -39,7 +45,8 @@ test('a problem is marked on its row, says what is wrong and how to fix it, and 
   await win.getByTestId('problem-keep').click()
   await expect(box).toBeHidden()
   await expect.poll(() => openCount(win)).toBe(before - 1)
-  await expect(mark).toHaveClass(/kept/)
+  // The door also changes at frame 60 with nobody doing it, in the same place: its mark stays red for that.
+  await expect(mark).not.toHaveClass(/kept/)
   await app.close()
   expect(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')).toContain('The wind blows the door open')
 
@@ -47,7 +54,7 @@ test('a problem is marked on its row, says what is wrong and how to fix it, and 
   const again = await launch({ userData, resume: true })
   await expect.poll(() => openCount(again.win)).toBe(before - 1)
   await again.win.getByTestId('physics-door').first().click()
-  await expect(again.win.getByTestId('problem-box')).toContainText('The wind blows the door open')
+  await pageTo(again.win, 'The wind blows the door open')
   await again.win.getByTestId('problem-remove-reason').click()
   await expect.poll(() => openCount(again.win)).toBe(before)
   await again.app.close()
@@ -243,6 +250,7 @@ test('a box taller than the window scrolls to its buttons', async () => {
   const { app, win } = await launch({ project: seededProject('reading', scene) })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 600))
   await win.getByTestId('physics-door').first().click()
+  await pageTo(win, 'the wind blows hard')
   await win.getByTestId('problem-remove-reason').scrollIntoViewIfNeeded()
   const button = (await win.getByTestId('problem-remove-reason').boundingBox())!
   expect(button.y + button.height).toBeLessThanOrEqual(600)

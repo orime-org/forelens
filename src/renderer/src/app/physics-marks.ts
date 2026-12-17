@@ -10,18 +10,23 @@ export interface PhysicsMark {
   stale?: Waiver
 }
 
-// A mark stands for a problem still to be dealt with as long as it has one.
-const openFirst = (a: PhysicsProblem, b: PhysicsProblem): number => Number(!!a.waiver) - Number(!!b.waiver)
+// A problem still to be dealt with before one a story reason keeps, each in the order they start.
+const openFirst = (a: PhysicsProblem, b: PhysicsProblem): number => Number(!!a.waiver) - Number(!!b.waiver) || a.startFrame - b.startFrame
 
+// One mark for the problems of a row whose frames meet, over all their frames, turned through in one box; marks of their
+// own would lie over each other once each is wide enough to hit.
 export function physicsMarks({ problems, staleWaivers }: PhysicsReport): PhysicsMark[] {
   const marks: PhysicsMark[] = []
-  for (const p of problems) {
-    const { entityId, startFrame, endFrame } = p
-    const same = (q: PhysicsProblem): boolean => q.startFrame === startFrame && q.endFrame === endFrame
-    if (marks.some((m) => m.entityId === entityId && m.startFrame === startFrame && m.endFrame === endFrame)) continue
-    const met = problems.filter((q) => q.entityId === entityId && q.startFrame <= endFrame && startFrame <= q.endFrame)
-    marks.push({ entityId, startFrame, endFrame, problems: [...met.filter(same).sort(openFirst), ...met.filter((q) => !same(q)).sort(openFirst)] })
+  for (const p of [...problems].sort((a, b) => a.startFrame - b.startFrame)) {
+    const mark = marks.find((m) => m.entityId === p.entityId && p.startFrame <= m.endFrame && m.startFrame <= p.endFrame)
+    if (mark) {
+      mark.endFrame = Math.max(mark.endFrame, p.endFrame)
+      mark.problems.push(p)
+    } else marks.push({ entityId: p.entityId, startFrame: p.startFrame, endFrame: p.endFrame, problems: [p] })
   }
+  for (const m of marks) m.problems.sort(openFirst)
+  const order = new Map(problems.map((p, i) => [p.entityId, i]))
+  marks.sort((a, b) => order.get(a.entityId)! - order.get(b.entityId)! || a.startFrame - b.startFrame)
   return [...marks, ...staleWaivers.map((stale) => ({ entityId: stale.entityId, startFrame: stale.startFrame, endFrame: stale.endFrame, problems: [], stale }))]
 }
 
@@ -33,6 +38,6 @@ export function physicsEntries(report: PhysicsReport): { mark: PhysicsMark; prob
   return physicsMarks(report).flatMap((mark): { mark: PhysicsMark; problem: PhysicsProblem | null }[] =>
     mark.stale
       ? [{ mark, problem: null }]
-      : mark.problems.filter((p) => p.startFrame === mark.startFrame && p.endFrame === mark.endFrame).map((problem) => ({ mark: { ...mark, problems: [problem, ...mark.problems.filter((q) => q !== problem)] }, problem })),
+      : mark.problems.map((problem) => ({ mark: { ...mark, startFrame: problem.startFrame, endFrame: problem.endFrame, problems: [problem, ...mark.problems.filter((q) => q !== problem)] }, problem })),
   )
 }
