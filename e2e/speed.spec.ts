@@ -244,7 +244,7 @@ test('default speeds a scene cannot be worked out with are not saved, and the di
   await win.getByTestId('speed-swingSpeed').fill('0.02')
   await win.getByTestId('project-settings-save').click()
   const failed = win.getByTestId('project-settings').locator('.status-error')
-  await expect(failed).toContainText("can't be worked out at these speeds")
+  await expect(failed).toContainText("can't be worked out with these settings")
   await expect(failed).toContainText('Door · swings would last more than an hour')
   await expect(win.getByTestId('project-settings')).toBeVisible()
   expect(stored()).toBe(before)
