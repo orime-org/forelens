@@ -7,7 +7,7 @@ import { resolveCut } from '../../../../shared/edit-version.js'
 import { editTracks, fromSample } from '../../../../shared/scene-file.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { createTranslator } from '../../i18n.js'
-import { actionName, paceName, paceText, refusalText, worldRefusal } from '../actions.js'
+import { actionName, paceName, paceText, refusalText, shownPath, worldRefusal } from '../actions.js'
 import { blockText } from '../block-text.js'
 import { timelineRows } from '../../../../shared/timeline.js'
 
@@ -97,6 +97,15 @@ describe('what a block on a row says', () => {
     expect(blockText(turn, b, zh)).toBe('转身')
     const walk = blocks('lin').filter((x) => 'opId' in x && x.opId === 'linWalk')
     expect(walk.map((x) => blockText(x, b, zh)).every((x) => ['walk', 'run'].includes(x))).toBe(true)
+  })
+})
+
+describe('the path drawn for dragging', () => {
+  it('starts where the walk starts, whatever its first written point says', () => {
+    const walk = b.written.scene.tracks.lin!.find((o) => o.id === 'linWalk')! as Extract<IntentOperation, { op: 'go' }>
+    const start = (b.scene.tracks.lin!.find((o) => o.op === 'move' && o.id === 'linWalk') as { keys: { position: number[] }[] }).keys[0]!.position
+    expect(shownPath(b, { ...walk, path: [[9, 0, 9], ...walk.path!.slice(1)] })).toEqual([start, ...walk.path!.slice(1)])
+    expect(shownPath(b, b.written.scene.tracks.lin!.find((o) => o.id === 'linTurn')!)).toBeNull()
   })
 })
 

@@ -3,7 +3,7 @@ import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } 
 import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
 import type { IntentOperation } from '../../../shared/operations.js'
 import { editTracks } from '../../../shared/scene-file.js'
-import { refusalText, withDuration, writtenActions } from './actions.js'
+import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
 import type { Locale, Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { usePhysics } from '../app/physics.js'
@@ -518,7 +518,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 }}
                 onPick={pickOnStage}
                 onPin={openNote}
-                path={pathOp?.op === 'go' && pathOp.path ? pathOp.path : null}
+                path={pathOp && bundle ? shownPath(bundle, pathOp) : null}
                 onPath={(path) => pathOp?.op === 'go' && void editAction({ ...pathOp, path })}
                 onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}

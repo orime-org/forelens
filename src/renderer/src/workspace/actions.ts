@@ -1,4 +1,4 @@
-import type { IntentOperation } from '../../../shared/operations.js'
+import type { IntentOperation, Vec3 } from '../../../shared/operations.js'
 import { toBundle, type Prefab, type ProjectFormat, type SceneBundle, type SceneFile } from '../../../shared/scene-file.js'
 import type { World } from '../../../shared/world.js'
 import { Refusal } from '../../../shared/refusal.js'
@@ -117,3 +117,13 @@ export function worldRefusal(format: ProjectFormat, scenes: { title: string; fil
   }
   return null
 }
+
+// The path of a walk as it is drawn for dragging: from where the walk starts, which its first written point only
+// stands for. Null for an action without a path.
+export function shownPath(bundle: Pick<SceneBundle, 'scene'>, o: IntentOperation): Vec3[] | null {
+  if (o.op !== 'go' || !o.path) return null
+  const move = (bundle.scene.tracks[o.entityId] ?? []).find((x) => x.op === 'move' && x.id === o.id)
+  const start = move?.op === 'move' ? move.keys[0]?.position : undefined
+  return start ? [start, ...o.path.slice(1)] : o.path
+}
+
