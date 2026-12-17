@@ -47,7 +47,7 @@ export function entityColors(count: number): number[] {
 
 export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity): SceneGraph {
   const root = new THREE.Group()
-  if (room) root.add(roomMeshes(room))
+  root.add(room ? roomMeshes(room) : groundGrid())
   const nodes: Record<string, THREE.Group> = {}
   const colors = entityColors(Object.keys(scene.entities).length)
   Object.entries(scene.entities).forEach(([id, entity], i) => {
@@ -63,6 +63,13 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     nodes[id] = node
   })
   return { root, nodes, shapes, gravity }
+}
+
+// Open space: a ground grid one metre to a square, which shows depth by growing finer into the distance.
+function groundGrid(): THREE.Object3D {
+  const grid = new THREE.GridHelper(200, 200, 0x6b7079, 0x3a3d42)
+  grid.name = 'ground-grid'
+  return grid
 }
 
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.

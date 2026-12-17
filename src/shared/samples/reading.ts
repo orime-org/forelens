@@ -12,9 +12,9 @@ import { REAL_WORLD } from '../world.js'
 export type Sample = SceneBundle & { audioFiles: Record<string, Uint8Array> }
 
 // A sample written as a scene file would hold it, with its frames worked out.
-export function sampleOf(parts: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'cameras' | 'shapes' | 'names' | 'world'> & { scene: SceneIntent; cut: WrittenEditVersion; sounds: WrittenSound[]; waivers?: Waiver[]; room?: RoomBounds; audioFiles: Record<string, Uint8Array> }): Sample {
+export function sampleOf(parts: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'cameras' | 'shapes' | 'names' | 'world'> & { scene: SceneIntent; cut: WrittenEditVersion; sounds: WrittenSound[]; waivers?: Waiver[]; room?: RoomBounds | null; audioFiles: Record<string, Uint8Array> }): Sample {
   const { scene, cut, sounds, waivers = [], audioFiles, fps, width, height, cameras, shapes, names, world, room } = parts
-  return { ...resolveBundle({ fps, width, height, cameras, shapes, names, world, ...(room ? { room } : {}), written: { scene, cut, sounds, waivers } }), audioFiles }
+  return { ...resolveBundle({ fps, width, height, cameras, shapes, names, world, ...(room !== undefined ? { room } : {}), written: { scene, cut, sounds, waivers } }), audioFiles }
 }
 
 const SAMPLE_RATE = 48000

@@ -1,8 +1,8 @@
 import { REAL_WORLD } from '../world.js'
 import { sampleOf, type Sample } from './reading.js'
 
-// The starting scene of a new project: an empty room with one camera, no people, props, actions or sound. The
-// director's breakdown and the staging agents fill the project from here.
+// The starting scene of a new project: open 3D space on a ground grid with one camera, and no room, people, props,
+// actions or sound. The director's breakdown and the staging agents fill the project from here.
 export function emptySample(): Sample {
   return sampleOf({
     fps: 24,
@@ -18,5 +18,6 @@ export function emptySample(): Sample {
     waivers: [],
     names: {},
     shapes: {},
+    room: null,
   })
 }

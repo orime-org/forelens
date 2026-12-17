@@ -55,7 +55,7 @@ describe('the reading sample', () => {
   })
 
   it('sets the door in the back wall, with Mei outside the room until she comes through the doorway', () => {
-    const { room } = s
+    const room = s.room!
     const door = s.scene.startState.transforms.door!.position
     expect(door[2]).toBe(room.min[2])
     const opening = room.openings.find((o) => o.wall === 'minZ')!
