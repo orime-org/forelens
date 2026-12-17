@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
+import { useAgentRuns } from './app/agent-runs.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
@@ -48,6 +49,9 @@ export function App(): JSX.Element {
 
   const dispatch = useCallback((action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === shownId.current ? workspaceReducer(p, action) : p))), [])
   const sceneExport = useSceneExport(t)
+  // Writes into one project whichever is shown, for agent replies that arrive after the user has moved on.
+  const dispatchTo = useCallback((projectId: string, action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === projectId ? workspaceReducer(p, action) : p))), [])
+  const openSetup = useCallback(() => setSettingsOpen(true), [])
 
   // The sample film is written in the interface language, so it is made again when the language changes.
   const sampleLocale = useRef(locale)
@@ -153,6 +157,7 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
+  useAgentRuns(ws, dispatchTo, settings?.worker, t, openSetup)
   if (!ready || !settings) return <div className="app-root" />
 
   const inProject = page === 'project' && ws !== null && loadError === null

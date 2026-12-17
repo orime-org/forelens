@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { agentStatus, agentWorkdir, runAgent, stopAgent } from './agent-runner.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -65,6 +66,14 @@ void app.whenReady().then(() => {
   }
   const opened = (problem: ProjectProblem | null): ProjectOpenResult => (problem ? { problem } : { root: host.state().root! })
   app.on('will-quit', () => host.dispose())
+  ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
+  ipcMain.handle('agent:run', (event, runId: unknown, program: unknown, projectId: unknown, prompt: unknown, dirs: unknown) => {
+    const cwd = agentWorkdir(loadSettings(dir).projectsDir!, z.string().parse(projectId))
+    runAgent(z.string().parse(runId), z.enum(['claude', 'codex']).parse(program), cwd, z.string().parse(prompt), z.array(z.string()).parse(dirs), (e) => {
+      if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
+    })
+  })
+  ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))

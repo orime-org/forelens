@@ -59,6 +59,9 @@ export interface NewAgent {
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
   | { type: 'sendNow'; queueId: string }
+  // What a coding agent running for one of the project's agents said, and how its task ended.
+  | { type: 'agentReply'; agentId: string; taskId: string; text: string }
+  | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'removeQueued'; queueId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
@@ -140,14 +143,13 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
   const named = idea || (files[0]?.name.replace(/\.[^.]+$/, '') ?? '')
   const short = firstGraphemes(named, 10)
   const title = short === named ? named : `${short}…`
-  const at = now()
   const made = makeWorkspace(
     {
       project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
       agents: [director],
       tasks: [],
-      messages: [{ id: newId('m'), agentId: director.id, from: 'user', text: idea || text('chat.filesOnly', { count: files.length }), attachments: files, at }],
+      messages: [],
       queue: [],
       annotations: [],
       pages: [],
@@ -161,7 +163,8 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
     text,
   )
   const uploads = files.filter((f) => f.kind !== 'skill')
-  return uploads.length > 0 ? workspaceReducer(made, { type: 'addUploads', files: uploads }) : made
+  const sent = deliver(made, director.id, idea, files)
+  return uploads.length > 0 ? workspaceReducer(sent, { type: 'addUploads', files: uploads }) : sent
 }
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
@@ -410,6 +413,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
     case 'deleteTask':
       return { ...ws, tasks: ws.tasks.filter((t) => t.id !== action.taskId) }
+    case 'agentReply':
+      return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
+    case 'taskStatus':
+      return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
     case 'undoTask':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':

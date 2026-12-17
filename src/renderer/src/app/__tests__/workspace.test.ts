@@ -78,6 +78,16 @@ describe('a new project', () => {
     expect(ws.project.title).toBe('rooftop')
     expect(ws.messages[0]!.attachments).toHaveLength(1)
   })
+
+  it('queues the first message as a task for the director, which a reply and a status then finish', () => {
+    let ws = newProjectWorkspace('A letter arrives', text)
+    const task = ws.tasks[0]!
+    expect(task).toMatchObject({ agentId: 'director', status: 'queued', content: 'A letter arrives' })
+    ws = workspaceReducer(ws, { type: 'agentReply', agentId: 'director', taskId: task.id, text: 'Got it, reading now.' })
+    ws = workspaceReducer(ws, { type: 'taskStatus', taskId: task.id, status: 'done' })
+    expect(ws.messages.at(-1)).toMatchObject({ from: 'director', text: 'Got it, reading now.', taskId: task.id })
+    expect(ws.tasks[0]!.status).toBe('done')
+  })
 })
 
 describe('sending a message', () => {

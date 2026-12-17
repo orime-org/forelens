@@ -577,5 +577,11 @@
   "projectSettings.turnSpeed": "사람·동물 제자리 회전(도/초, 최고)",
   "projectSettings.swingSpeed": "문 회전(도/초, 평균)",
   "projectSettings.startSeconds": "출발(초)",
-  "projectSettings.stopSeconds": "정지(초)"
+  "projectSettings.stopSeconds": "정지(초)",
+  "agent.failed": "완료하지 못했습니다: {message}",
+  "agent.apiKeyLater": "API 키로 작업하는 기능은 아직 연결되지 않았습니다. 설정에서 Claude 또는 ChatGPT 멤버십을 선택하세요.",
+  "agent.notInstalled.claude": "이 컴퓨터에서 Claude Code를 찾지 못했습니다. 설치한 뒤 설정에서 선택하세요.",
+  "agent.notInstalled.codex": "이 컴퓨터에서 Codex를 찾지 못했습니다. 설치한 뒤 설정에서 선택하세요.",
+  "agent.notLoggedIn.claude": "Claude Code에 로그인하지 않았습니다. 터미널에서 claude를 실행해 로그인한 뒤 다시 보내세요.",
+  "agent.notLoggedIn.codex": "Codex에 로그인하지 않았습니다. 터미널에서 codex login을 실행해 ChatGPT로 로그인한 뒤 다시 보내세요."
 }

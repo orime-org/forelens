@@ -577,5 +577,11 @@
   "projectSettings.turnSpeed": "人・動物のその場での向き替え（度/秒、最速）",
   "projectSettings.swingSpeed": "ドアの回転（度/秒、平均）",
   "projectSettings.startSeconds": "動き出し（秒）",
-  "projectSettings.stopSeconds": "止まるまで（秒）"
+  "projectSettings.stopSeconds": "止まるまで（秒）",
+  "agent.failed": "完了できませんでした：{message}",
+  "agent.apiKeyLater": "API キーでの作業はまだ接続されていません。設定で Claude または ChatGPT のメンバーシップを選んでください。",
+  "agent.notInstalled.claude": "このコンピュータに Claude Code が見つかりません。インストールしてから設定で選んでください。",
+  "agent.notInstalled.codex": "このコンピュータに Codex が見つかりません。インストールしてから設定で選んでください。",
+  "agent.notLoggedIn.claude": "Claude Code にサインインしていません。ターミナルで claude を実行してサインインし、もう一度送ってください。",
+  "agent.notLoggedIn.codex": "Codex にサインインしていません。ターミナルで codex login を実行して ChatGPT でサインインし、もう一度送ってください。"
 }

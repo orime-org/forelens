@@ -577,5 +577,11 @@
   "projectSettings.turnSpeed": "人、动物原地转身（度每秒，最快）",
   "projectSettings.swingSpeed": "门转动（度每秒，平均）",
   "projectSettings.startSeconds": "起步（秒）",
-  "projectSettings.stopSeconds": "停下（秒）"
+  "projectSettings.stopSeconds": "停下（秒）",
+  "agent.failed": "没能完成：{message}",
+  "agent.apiKeyLater": "用 API key 干活还没接上。请在设置里选 Claude 会员或 ChatGPT 会员。",
+  "agent.notInstalled.claude": "这台电脑上没找到 Claude Code。请先安装 Claude Code，再在设置里选它。",
+  "agent.notInstalled.codex": "这台电脑上没找到 Codex。请先安装 Codex，再在设置里选它。",
+  "agent.notLoggedIn.claude": "Claude Code 还没登录。请在终端运行 claude 登录你的 Claude 账号，再发一次。",
+  "agent.notLoggedIn.codex": "Codex 还没登录。请在终端运行 codex login 登录你的 ChatGPT 账号，再发一次。"
 }

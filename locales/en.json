@@ -577,5 +577,11 @@
   "projectSettings.turnSpeed": "People and animals turning on the spot (°/s, fastest)",
   "projectSettings.swingSpeed": "Doors swinging (°/s, average)",
   "projectSettings.startSeconds": "Starting off (s)",
-  "projectSettings.stopSeconds": "Coming to a stop (s)"
+  "projectSettings.stopSeconds": "Coming to a stop (s)",
+  "agent.failed": "Could not finish: {message}",
+  "agent.apiKeyLater": "Working with an API key is not connected yet. Choose Claude or ChatGPT membership in settings.",
+  "agent.notInstalled.claude": "Claude Code was not found on this computer. Install it, then choose it in settings.",
+  "agent.notInstalled.codex": "Codex was not found on this computer. Install it, then choose it in settings.",
+  "agent.notLoggedIn.claude": "Claude Code is not signed in. Run claude in a terminal to sign in to your Claude account, then send again.",
+  "agent.notLoggedIn.codex": "Codex is not signed in. Run codex login in a terminal to sign in with ChatGPT, then send again."
 }
