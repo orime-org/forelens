@@ -12,7 +12,7 @@ import { fitCanvas, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
-import { drawPath } from '../engine/path-marks.js'
+import { drawPath, sizePathMarks } from '../engine/path-marks.js'
 import type { Vec3 } from '../../../shared/operations.js'
 import type { Translate } from '../i18n.js'
 import type { Look, pinOf, PreviewView } from '../app/workspace.js'
@@ -164,6 +164,7 @@ export function Stage(props: Props): JSX.Element {
   // stretch adds a point there; Delete takes out the picked point. The first point is where the walk starts, the
   // mover's place, and is neither dragged nor taken out.
   const editing = free && !annotating && drawn === 'preview' ? props.path : null
+  const adjusting = editing !== null
   const [draft, setDraft] = useState<Vec3[] | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
   const pickedNow = useRef<number | null>(null)
@@ -189,7 +190,8 @@ export function Stage(props: Props): JSX.Element {
       const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
       const r = new THREE.Raycaster()
       r.layers.enable(1)
-      r.params.Line.threshold = 0.06
+      // A line is picked a few pixels either side of its drawn width.
+      ;(r.params as { Line2?: { threshold: number } }).Line2 = { threshold: 8 }
       r.setFromCamera(new THREE.Vector2(((e.clientX - b.left - fit.x) / fit.width) * 2 - 1, -((e.clientY - b.top - fit.y) / fit.height) * 2 + 1), freeCamera)
       return r
     }
@@ -198,7 +200,9 @@ export function Stage(props: Props): JSX.Element {
     const down = (e: PointerEvent): void => {
       const path = latestPath.current.path
       if (e.button !== 0 || !path || (e.target as HTMLElement).closest(OVER_PICTURE)) return
-      const hit = rayAt(e).intersectObjects(pathGroup.children, false)[0]
+      // A point is picked before the line it sits on.
+      const hits = rayAt(e).intersectObjects(pathGroup.children, false)
+      const hit = hits.find((h) => h.object.userData.point !== undefined) ?? hits[0]
       if (!hit) return setPicked(null)
       e.stopPropagation()
       if (hit.object.userData.point === 0) return setPicked(null)
@@ -278,6 +282,10 @@ export function Stage(props: Props): JSX.Element {
     for (const { id, helper } of frustums) {
       helper.update()
       helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
+      // While a path is adjusted the frustums step back, so the path is the line that stands out.
+      const lines = helper.material as THREE.LineBasicMaterial
+      lines.transparent = adjusting
+      lines.opacity = adjusting ? 0.25 : 1
     }
     r.setScissorTest(false)
     r.setClearColor(0x000000, 0)
@@ -290,6 +298,10 @@ export function Stage(props: Props): JSX.Element {
     if (look === 'preview') {
       for (const c of bundle.cameras) paint(thumbs.current[c.id], world.cameras[c.id])
       if (compare && second.current) paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
+    }
+    if (drawn === 'preview' && free && viewer.current) {
+      const b = viewer.current.getBoundingClientRect()
+      sizePathMarks(pathGroup, freeCamera, fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect))
     }
     if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
     if (pip?.kind === 'cut') paint(pipBox.current, world.cameras[liveCamera])
@@ -304,7 +316,7 @@ export function Stage(props: Props): JSX.Element {
       // Names are drawn over the canvas as page elements, so they never reach an exported video.
       setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     } else setLabels([])
-  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind])
+  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting])
 
   useEffect(() => {
     const r = createPreviewRenderer(canvas.current!)
@@ -474,7 +486,7 @@ export function Stage(props: Props): JSX.Element {
           {/* Bars over the picture stack up from its bottom left, each in sight of the others and of an open drawer. */}
           <div className="picture-bars">
             {editing && (
-              <div className="path-bar" data-testid="path-bar">
+              <div className="genbar path-bar" data-testid="path-bar">
                 <span>{t('action.pathHint')}</span>
                 <button onClick={props.onPathDone}>{t('action.pathDone')}</button>
               </div>
