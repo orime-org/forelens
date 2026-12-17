@@ -118,6 +118,11 @@ export function Stage(props: Props): JSX.Element {
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle, { grid: props.grid }), [bundle, props.grid])
+  // Model files are read after the world is built; the preview is painted again once they are in.
+  const [modelsIn, setModelsIn] = useState(0)
+  useEffect(() => {
+    void world.graph.ready.then(() => setModelsIn((n) => n + 1))
+  }, [world])
 
   const { camera: freeCamera, target: freeTarget } = props.freeRig
   useEffect(() => {
@@ -318,7 +323,7 @@ export function Stage(props: Props): JSX.Element {
       // Names are drawn over the canvas as page elements, so they never reach an exported video.
       setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     } else setLabels([])
-  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting])
+  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
 
   useEffect(() => {
     const r = createPreviewRenderer(canvas.current!)

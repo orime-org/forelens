@@ -601,5 +601,6 @@
   "setup.state.unavailable": "현재 사용할 수 없음: ",
   "projectSettings.worker.hint": "바꾸면 이전 대화가 새 Agent에게 넘어가 이어서 진행합니다.",
   "viewer.grid": "그리드",
-  "viewer.grid.hint": "바닥 그리드를 표시하거나 숨깁니다. 내보낸 영상에는 들어가지 않습니다"
+  "viewer.grid.hint": "바닥 그리드를 표시하거나 숨깁니다. 내보낸 영상에는 들어가지 않습니다",
+  "agent.buildScene": "대본에 따라 {n}장 「{title}」의 세트를 지어 주세요 (장면 파일 scenes/{id}/scene.json)."
 }

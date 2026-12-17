@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns, useChatLog } from './app/agent-runs.js'
+import { useAgentRuns, useChatLog, useRecordsLog } from './app/agent-runs.js'
+import { setModelReader } from './engine/models.js'
+import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
 import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
@@ -162,6 +164,40 @@ export function App(): JSX.Element {
 
   useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
   useChatLog(ws)
+  useRecordsLog(ws)
+  // The shown project's folder: its model files are read from it, and a change an agent makes to its scenes or models
+  // is read back into the scene.
+  const root = ws?.project.root ?? null
+  useEffect(() => {
+    setModelReader(root ? (file) => bridge.readProjectFile(root, file) : null)
+    void bridge.watchProject(root)
+    if (!root) return
+    return bridge.onProjectChanged(() => {
+      for (const scene of scenesRef.current) void loadScene(root, scene.id)
+    })
+  }, [root, dispatchTo])
+  // A scene the director broke out gets its own file in the project folder; it is read back after an agent changes it.
+  const scenesRef = useRef<Workspace['scenes']>([])
+  scenesRef.current = ws?.project.root ? ws.scenes : []
+  const loadScene = useCallback(
+    (projectRoot: string, sceneId: string) =>
+      bridge.sceneBundle(sceneId).then(
+        (bundle) => dispatchTo(projectRoot, { type: 'loadSceneFiles', sceneId, files: (({ file, prefabs }) => ({ scene: file, prefabs }))(fromSample(bundle)) }),
+        () => undefined,
+      ),
+    [dispatchTo],
+  )
+  const made = useRef(new Set<string>())
+  useEffect(() => {
+    if (!ws?.project.root) return
+    const projectRoot = ws.project.root
+    for (const scene of ws.scenes) {
+      const key = `${projectRoot}\n${scene.id}`
+      if (scene.files || made.current.has(key)) continue
+      made.current.add(key)
+      void bridge.addScene(projectRoot, scene.id).then(() => loadScene(projectRoot, scene.id))
+    }
+  }, [ws, loadScene])
   // Start on the home page opens the new-project dialog; creating makes the project folder where the user picked and
   // hands what they wrote and attached to its director.
   async function createProject(start: { idea: string; files: Attachment[] }, choice: NewProjectChoice): Promise<void> {

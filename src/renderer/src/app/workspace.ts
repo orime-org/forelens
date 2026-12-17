@@ -69,6 +69,7 @@ export type WorkspaceAction =
   | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
+  | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
   | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
   | { type: 'addAgent'; agent: NewAgent }
@@ -436,6 +437,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         : { ...ws, messages: [...ws.messages, { id: action.id, agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'taskStatus':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+    case 'loadSceneFiles':
+      return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }
     case 'projectWorker':
       return { ...ws, project: { ...ws.project, worker: action.worker } }
     case 'applyBreakdown':
@@ -494,5 +497,23 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     items.map((it) => ({ id: newId('asset'), kind, owner: null, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
   const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
   const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
-  return { ...ws, scenes, script, assets, ui: { ...ws.ui, sceneId } }
+  // Each place gets a scene agent of its own, and each scene new in this breakdown goes to its place's agent to build.
+  const agents = [...ws.agents]
+  const tasks = [...ws.tasks]
+  const messages = [...ws.messages]
+  const director = defaultDirector(ws)
+  b.scenes.forEach((s, i) => {
+    const scene = scenes[i]!
+    const place = s.place || s.title
+    const found = agents.find((a) => a.template === 'location' && a.name === place)
+    const agent: Agent = found ?? { id: newId('agent'), name: place, avatar: { kind: 'color', value: 'green' }, template: 'location', description: ws.text('templateDescription.location'), addedBy: 'director', skills: [] }
+    if (!found) agents.push(agent)
+    if (ws.scenes.some((x) => x.id === scene.id)) return
+    const at = now()
+    const taskId = newId('t')
+    const content = ws.text('agent.buildScene', { n: i + 1, title: scene.title, id: scene.id })
+    tasks.push({ id: taskId, source: 'delegation', assignedBy: director.id, agentId: agent.id, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at })
+    messages.push({ id: newId('m'), agentId: agent.id, from: director.id, text: content, attachments: [], taskId, at })
+  })
+  return { ...ws, scenes, script, assets, agents, tasks, messages, ui: { ...ws.ui, sceneId } }
 }

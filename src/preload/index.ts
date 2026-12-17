@@ -6,6 +6,15 @@ contextBridge.exposeInMainWorld('forelens', {
   setSettings: (settings: unknown) => ipcRenderer.invoke('settings:set', settings),
   getProjectState: () => ipcRenderer.invoke('project:state'),
   getScene: () => ipcRenderer.invoke('project:scene'),
+  readProjectFile: (root: string, file: string) => ipcRenderer.invoke('project:readFile', root, file),
+  addScene: (root: string, id: string) => ipcRenderer.invoke('project:addScene', root, id),
+  sceneBundle: (id: string) => ipcRenderer.invoke('project:sceneBundle', id),
+  watchProject: (root: string | null) => ipcRenderer.invoke('project:watch', root),
+  onProjectChanged: (listener: () => void) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('project:changed', handler)
+    return () => ipcRenderer.removeListener('project:changed', handler)
+  },
   checkPhysics: (scene: unknown) => ipcRenderer.invoke('physics:check', scene),
   addWaiver: (root: string, sceneId: string, waiver: unknown) => ipcRenderer.invoke('project:addWaiver', root, sceneId, waiver),
   removeWaiver: (root: string, sceneId: string, waiverId: string) => ipcRenderer.invoke('project:removeWaiver', root, sceneId, waiverId),
@@ -35,6 +44,8 @@ contextBridge.exposeInMainWorld('forelens', {
   appendChat: (root: string, message: unknown) => ipcRenderer.invoke('chat:append', root, message),
   loadChat: (root: string) => ipcRenderer.invoke('chat:load', root),
   getProjectWorker: (root: string) => ipcRenderer.invoke('project:getWorker', root),
+  saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
+  loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
   onAgentEvent: (listener: (event: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown): void => listener(payload)

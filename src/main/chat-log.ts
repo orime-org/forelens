@@ -57,6 +57,20 @@ export function saveProjectWorker(root: string, worker: string): void {
   writeFileSync(projectFile(root), JSON.stringify({ worker }))
 }
 
+// The project's records the window keeps (scenes, script, asset list, crew, tasks), as one JSON file it rewrites whole.
+const recordsFile = (root: string): string => join(root, '.forelens', 'records.json')
+export function saveRecords(root: string, records: unknown): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(recordsFile(root), JSON.stringify(records))
+}
+export function loadRecords(root: string): unknown {
+  try {
+    return JSON.parse(readFileSync(recordsFile(root), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
 export function loadChat(root: string): ChatMessage[] {
   const folder = folderOf(root)
   if (!existsSync(folder)) return []

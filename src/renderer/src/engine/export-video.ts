@@ -31,6 +31,7 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
   if (!audioCodec) throw new ExportProblem('noAudioEncoder')
   const plan = exportPlan(bundle, target)
   const world = buildWorld(bundle, { grid: false })
+  await world.graph.ready
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

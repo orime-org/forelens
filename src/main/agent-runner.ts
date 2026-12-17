@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -78,7 +78,9 @@ export interface AgentRun {
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
 export function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
-  const message = fresh && run.history ? `Earlier conversation in this project, held with another program:\n\n${run.history}\n\nCarry on from there. The user now says:\n\n${run.message}` : run.message
+  const models = (dir: string): string[] => (existsSync(join(run.cwd, dir)) ? readdirSync(join(run.cwd, dir)) : [])
+  const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
+  const message = fresh && run.history ? `Earlier conversation in this project, held with another program:\n\n${run.history}\n\nCarry on from there. Now:\n\n${run.message}\n\n${inProject}` : `${run.message}\n\n${inProject}`
   if (run.program === 'claude') runClaude({ ...run, message }, emit)
   else runCodex({ ...run, message }, emit)
 }

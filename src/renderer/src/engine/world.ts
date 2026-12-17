@@ -18,7 +18,7 @@ const AMBIENT = 0.5
 // `grid`: the ground grid is an editing aid, shown or hidden by the user in the preview and never drawn into an export.
 export function buildWorld(bundle: SceneBundle, { grid = true }: { grid?: boolean } = {}): World {
   const scene = new THREE.Scene()
-  const graph = buildSceneGraph(bundle.scene, bundle.shapes, bundle.room ?? undefined, bundle.world.gravity, bundle.pieces)
+  const graph = buildSceneGraph(bundle.scene, bundle.shapes, bundle.room ?? undefined, bundle.world.gravity, bundle.models)
   graph.root.getObjectByName('ground-grid')!.visible = grid
   const sun = new THREE.DirectionalLight(KEY_LIGHT, 2)
   sun.position.set(3, 6, 4)

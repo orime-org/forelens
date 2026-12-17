@@ -601,5 +601,6 @@
   "setup.state.unavailable": "現在使用できません：",
   "projectSettings.worker.hint": "切り替えると、それまでの会話が新しい Agent に渡され、続きから進めます。",
   "viewer.grid": "グリッド",
-  "viewer.grid.hint": "地面のグリッドを表示・非表示。書き出した動画には入りません"
+  "viewer.grid.hint": "地面のグリッドを表示・非表示。書き出した動画には入りません",
+  "agent.buildScene": "脚本に沿って第 {n} 場「{title}」のセットを組んでください（シーンファイル scenes/{id}/scene.json）。"
 }

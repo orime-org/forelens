@@ -601,5 +601,6 @@
   "setup.state.unavailable": "当前不可用：",
   "projectSettings.worker.hint": "换了以后，之前的对话会交给新的 Agent，接着往下做。",
   "viewer.grid": "网格",
-  "viewer.grid.hint": "显示或隐藏地面网格；导出的视频里不会有网格"
+  "viewer.grid.hint": "显示或隐藏地面网格；导出的视频里不会有网格",
+  "agent.buildScene": "请按剧本搭第 {n} 场「{title}」的场景（场景文件 scenes/{id}/scene.json）。"
 }

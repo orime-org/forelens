@@ -1,10 +1,14 @@
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, runAgent, stopAgent } from './agent-runner.js'
 import { hasGatewayKey, saveGatewayKey } from './gateway-key.js'
-import { appendChat, loadChat, loadProjectWorker, saveProjectWorker } from './chat-log.js'
+import { fromSample } from '../shared/scene-file.js'
+import { emptySample } from '../shared/samples/empty.js'
+import { readingSample } from '../shared/samples/reading.js'
+import { writeJsonAtomic } from './project-store.js'
+import { appendChat, loadChat, loadProjectWorker, loadRecords, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
@@ -79,10 +83,51 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
   ipcMain.handle('chat:load', (_event, root: unknown) => loadChat(z.string().parse(root)))
+  ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
+  ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
+  // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,
+  // with the built-in models (people and furniture) in world/prefabs for the agents to place.
+  ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown) => {
+    const root = z.string().parse(rawRoot)
+    const id = z.string().regex(/^[A-Za-z0-9_-]+$/).parse(rawId)
+    const builtIn = fromSample(readingSample()).prefabs
+    for (const [name, prefab] of Object.entries(builtIn)) {
+      const file = join(root, 'world', 'prefabs', `${name}.json`)
+      if (!existsSync(file)) {
+        mkdirSync(dirname(file), { recursive: true })
+        writeJsonAtomic(file, prefab)
+      }
+    }
+    const file = join(root, 'scenes', id, 'scene.json')
+    if (existsSync(file)) return
+    mkdirSync(dirname(file), { recursive: true })
+    writeJsonAtomic(file, { ...fromSample(emptySample()).file, id })
+  })
+  ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
+  // A file of the open project folder, such as a model an agent made; nothing outside the folder is read.
+  ipcMain.handle('project:readFile', (_event, rawRoot: unknown, rawFile: unknown): Uint8Array => {
+    const root = resolve(z.string().parse(rawRoot))
+    const file = resolve(root, z.string().parse(rawFile))
+    if (!file.startsWith(root + sep)) throw new Error(`not in the project folder: ${String(rawFile)}`)
+    return new Uint8Array(readFileSync(file))
+  })
+  // Tells the window when an agent changes the project's scenes or models, so the 3D view shows the change.
+  let watcher: FSWatcher | null = null
+  ipcMain.handle('project:watch', (event, rawRoot: unknown) => {
+    watcher?.close()
+    watcher = null
+    if (typeof rawRoot !== 'string') return
+    let timer: NodeJS.Timeout | null = null
+    watcher = watch(rawRoot, { recursive: true }, (_kind, name) => {
+      if (!name || !/^(scenes|models)[\\/]/.test(name)) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => !event.sender.isDestroyed() && event.sender.send('project:changed'), 300)
+    })
+  })
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   // Every scene the window shows is checked here, where the agents' changes are checked too.

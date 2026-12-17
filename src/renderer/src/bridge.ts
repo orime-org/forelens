@@ -16,6 +16,13 @@ interface ForeLensBridge {
   // The project folder open in the main process, or why the remembered one could not be opened.
   getProjectState(): Promise<{ root: string | null; problem: ProjectProblem | null }>
   getScene(): Promise<SceneBundle>
+  // A file of the open project folder, a change to its scenes or models, and the folder watched for them.
+  readProjectFile(root: string, file: string): Promise<Uint8Array>
+  // A scene's own file in the project folder, made empty when missing, and read back.
+  addScene(root: string, id: string): Promise<void>
+  sceneBundle(id: string): Promise<SceneBundle>
+  watchProject(root: string | null): Promise<void>
+  onProjectChanged(listener: () => void): () => void
   // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
   agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
   runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[] }): Promise<void>
@@ -25,6 +32,9 @@ interface ForeLensBridge {
   loadChat(root: string): Promise<ChatMessage[]>
   // Who does the project's work, kept in the project folder.
   getProjectWorker(root: string): Promise<AppSettings['worker']>
+  // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
+  saveRecords(root: string, records: unknown): Promise<void>
+  loadRecords(root: string): Promise<unknown>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
   onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string }) => void): () => void
   // What in a scene breaks the rules of the project's world.

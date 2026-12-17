@@ -601,5 +601,6 @@
   "setup.state.unavailable": "Unavailable: ",
   "projectSettings.worker.hint": "After a switch, the earlier conversation is handed to the new agent so it carries on from there.",
   "viewer.grid": "Grid",
-  "viewer.grid.hint": "Show or hide the ground grid; exported video never has it"
+  "viewer.grid.hint": "Show or hide the ground grid; exported video never has it",
+  "agent.buildScene": "Build the set of scene {n}, \"{title}\", from the script (scene file scenes/{id}/scene.json)."
 }

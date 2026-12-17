@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
 import { wallAt, WALLS, wallPieces, type RoomBounds, type Wall } from '../../../shared/room.js'
-import type { Piece } from '../../../shared/scene-file.js'
+import type { SceneModel } from '../../../shared/scene-file.js'
+import { loadModel } from './models.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
 import { REAL_WORLD } from '../../../shared/world.js'
 import { poses, sizeAt } from '../../../shared/pose.js'
@@ -15,6 +16,8 @@ export interface SceneGraph {
   shapes: Shapes
   // The project's gravity: it decides which way up everything stands.
   gravity: number
+  // Settles when every model file of the scene has been read and placed.
+  ready: Promise<void>
 }
 
 // Fixed, well-separated colours so a prompt can name each entity by colour.
@@ -46,10 +49,14 @@ export function entityColors(count: number): number[] {
   return colors
 }
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, pieces: Piece[] = []): SceneGraph {
+export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = []): SceneGraph {
   const root = new THREE.Group()
   root.add(groundGrid())
-  for (const piece of pieces) root.add(pieceMesh(piece))
+  const loading = models.map((model) => {
+    const holder = modelHolder(model)
+    root.add(holder)
+    return loadModel(model.file).then((loaded) => void (loaded && holder.add(loaded)))
+  })
   if (room) root.add(roomMeshes(room))
   const nodes: Record<string, THREE.Group> = {}
   const colors = entityColors(Object.keys(scene.entities).length)
@@ -65,7 +72,7 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     root.add(node)
     nodes[id] = node
   })
-  return { root, nodes, shapes, gravity }
+  return { root, nodes, shapes, gravity, ready: Promise.all(loading).then(() => undefined) }
 }
 
 // The whole 3D space: a ground grid one metre to a square, which shows depth by growing finer into the distance. A room
@@ -77,22 +84,14 @@ function groundGrid(): THREE.Object3D {
   return grid
 }
 
-// A set piece as its basic shape, in its colour; a dome is the inside of a half sphere, as a sky is seen from below.
-function pieceMesh(piece: Piece): THREE.Object3D {
-  const [a, b, c] = piece.size
-  const geometry =
-    piece.shape === 'box' ? new THREE.BoxGeometry(a, b, c)
-    : piece.shape === 'plane' ? new THREE.PlaneGeometry(a, c).rotateX(-Math.PI / 2)
-    : piece.shape === 'cylinder' ? new THREE.CylinderGeometry(a, a, b, 24)
-    : piece.shape === 'cone' ? new THREE.ConeGeometry(a, b, 24)
-    : piece.shape === 'sphere' ? new THREE.SphereGeometry(a, 24, 16)
-    : new THREE.SphereGeometry(a, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)
-  const material = new THREE.MeshStandardMaterial({ color: piece.color, side: piece.shape === 'dome' ? THREE.BackSide : piece.shape === 'plane' ? THREE.DoubleSide : THREE.FrontSide })
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.name = `piece:${piece.id}`
-  mesh.position.set(...piece.position)
-  mesh.rotation.set(...(piece.rotation.map((d) => THREE.MathUtils.degToRad(d)) as [number, number, number]))
-  return mesh
+// Where a model stands in the scene; its file's contents are added once read.
+function modelHolder(model: SceneModel): THREE.Group {
+  const holder = new THREE.Group()
+  holder.name = `model:${model.id}`
+  holder.position.set(...model.position)
+  holder.rotation.set(...(model.rotation.map((d) => THREE.MathUtils.degToRad(d)) as [number, number, number]))
+  holder.scale.set(...model.scale)
+  return holder
 }
 
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
