@@ -31,6 +31,14 @@ const StoredOperationSchema = z.preprocess((o) => {
 }, IntentOperationSchema)
 
 // scenes/<id>/scene.json (design 6.1).
+// What else can be placed in the 3D space besides a room and the things in the scene: a ground and a sky. The space
+// itself is empty, with the ground grid under everything.
+const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+export const GroundSchema = z.object({ size: z.number().positive(), color: HexColor })
+export type Ground = z.infer<typeof GroundSchema>
+export const SkySchema = z.object({ top: HexColor, bottom: HexColor })
+export type Sky = z.infer<typeof SkySchema>
+
 export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
@@ -47,6 +55,8 @@ export const SceneFileSchema = z
     // Written by every ForeLens that stores rooms; a scene without one gets a room worked out from its positions.
     // null: open space with no room at all, as a new project starts.
     room: RoomSchema.nullable().optional(),
+    ground: GroundSchema.optional(),
+    sky: SkySchema.optional(),
     // Story reasons for what the physics check would report.
     waivers: z.array(WaiverSchema).default([]),
   })
@@ -97,6 +107,8 @@ export interface SceneBundle {
   names: Record<string, string>
   sounds: Sound[]
   room: RoomBounds | null
+  ground?: Ground
+  sky?: Sky
   world: World
   // A reason whose action is gone is `gone`: it keeps nothing and is listed as no longer needed.
   waivers: (Waiver & { gone?: true })[]
@@ -127,7 +139,7 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}) })
+  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), ...(file.ground ? { ground: file.ground } : {}), ...(file.sky ? { sky: file.sky } : {}) })
   // Every edit version, not only the one shown, keeps its cut points on the scene.
   for (const version of file.editVersions) if (version !== cut) resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
   return bundle
@@ -179,6 +191,8 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       finalCutId: sample.written.cut.id,
       sounds: sample.written.sounds,
       room: sample.room,
+      ...(sample.ground ? { ground: sample.ground } : {}),
+      ...(sample.sky ? { sky: sample.sky } : {}),
       waivers: sample.written.waivers,
     },
     prefabs,

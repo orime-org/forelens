@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { EntityFrame } from '../../../shared/evaluate.js'
 import { wallAt, WALLS, wallPieces, type RoomBounds, type Wall } from '../../../shared/room.js'
+import type { Ground, Sky } from '../../../shared/scene-file.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
 import { REAL_WORLD } from '../../../shared/world.js'
 import { poses, sizeAt } from '../../../shared/pose.js'
@@ -45,9 +46,11 @@ export function entityColors(count: number): number[] {
   return colors
 }
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity): SceneGraph {
+export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, placed: { ground?: Ground | undefined; sky?: Sky | undefined } = {}): SceneGraph {
   const root = new THREE.Group()
   root.add(groundGrid())
+  if (placed.sky) root.add(skyDome(placed.sky))
+  if (placed.ground) root.add(groundPlane(placed.ground))
   if (room) root.add(roomMeshes(room))
   const nodes: Record<string, THREE.Group> = {}
   const colors = entityColors(Object.keys(scene.entities).length)
@@ -73,6 +76,30 @@ function groundGrid(): THREE.Object3D {
   grid.name = 'ground-grid'
   grid.position.y = -0.001
   return grid
+}
+
+// A ground placed in the space: a square at height 0 that covers the grid under it.
+function groundPlane(ground: Ground): THREE.Object3D {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(ground.size, ground.size), new THREE.MeshStandardMaterial({ color: ground.color }))
+  mesh.name = 'ground'
+  mesh.rotation.x = -Math.PI / 2
+  return mesh
+}
+
+// A sky placed around the space: a dome, seen from inside, shading from the bottom colour at the horizon to the top.
+// 150 m across keeps it inside the cameras' 200 m far plane and around the 200 m grid.
+function skyDome(sky: Sky): THREE.Object3D {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: { top: { value: new THREE.Color(sky.top) }, bottom: { value: new THREE.Color(sky.bottom) } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vDir; void main() { gl_FragColor = vec4(mix(bottom, top, clamp(vDir.y, 0.0, 1.0)), 1.0); }',
+  })
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), material)
+  mesh.name = 'sky'
+  mesh.renderOrder = -1
+  return mesh
 }
 
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.

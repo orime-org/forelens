@@ -17,7 +17,7 @@ const AMBIENT = 0.5
 // Preview and export both build their world here, so the two always show the same picture.
 export function buildWorld(bundle: SceneBundle): World {
   const scene = new THREE.Scene()
-  const graph = buildSceneGraph(bundle.scene, bundle.shapes, bundle.room ?? undefined, bundle.world.gravity)
+  const graph = buildSceneGraph(bundle.scene, bundle.shapes, bundle.room ?? undefined, bundle.world.gravity, { ground: bundle.ground, sky: bundle.sky })
   const sun = new THREE.DirectionalLight(KEY_LIGHT, 2)
   sun.position.set(3, 6, 4)
   // The hemisphere light gives the downward-facing ceiling only its dark ground bounce; the ambient light lifts it so
