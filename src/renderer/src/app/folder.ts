@@ -7,9 +7,7 @@ export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? p
 
 // A project folder opened in the main process, shown with the director only: its records (agents, chat, tasks) are not
 // stored in the folder yet and live in this window until #9 writes them (design 6.3, temporary until then).
-// `fresh`: a project just started from the home page, which has no scenes until the director breaks the story down.
-// ponytail: the folder still holds the starter scene file on disk; it is replaced when scenes are staged into files of
-// their own (the staging step of inner#31), and a fresh project reopened after a restart shows that file until then.
+// `fresh`: a project just started from the home page, which lists no scenes until the director breaks the story down.
 export async function folderWorkspace(root: string, text: Text, fresh = false): Promise<Workspace> {
   const bundle = await bridge.getScene()
   const { file, prefabs } = fromSample(bundle)

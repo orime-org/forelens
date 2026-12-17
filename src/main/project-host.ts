@@ -5,7 +5,7 @@ import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared
 import type { ProjectProblem } from '../shared/project-problem.js'
 import { IntentOperationSchema } from '../shared/operations.js'
 import { WaiverSchema } from '../shared/physics.js'
-import { readingSample } from '../shared/samples/reading.js'
+import { emptySample } from '../shared/samples/empty.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
 import { WorldSchema } from '../shared/world.js'
 import { NewerProjectError, writeFileAtomic } from './project-store.js'
@@ -145,7 +145,7 @@ export class ProjectHost {
       try {
         // A new project goes only where nothing of the user's is; a name taken by a file fails here (ENOTDIR).
         if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
-        seedProject(root, readingSample())
+        seedProject(root, emptySample())
       } catch (error) {
         return { problem: { code: 'notCreated', path: root, detail: reason(error) } }
       }
