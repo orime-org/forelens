@@ -61,7 +61,7 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
 
   const exportCanvas = document.createElement('canvas')
   const exporter = createExportRenderer(exportCanvas, width, height)
-  const exportWorld = buildWorld(bundle)
+  const exportWorld = buildWorld(bundle, { grid: false })
   const exported = new Map<number, Uint8Array>()
   const wanted = new Set(targets)
   const plan = exportPlan(bundle, { kind: 'cut' })

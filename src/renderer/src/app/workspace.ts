@@ -29,6 +29,8 @@ export interface WorkspaceUi {
   sceneId: string | null
   // The whole-film view shown in place of a scene.
   film: boolean
+  // Whether the ground grid shows in the scene preview.
+  grid: boolean
   selectedAgentId: string
   agentTab: AgentTab
   look: Look
@@ -107,6 +109,7 @@ export function initialUi(records: WorkspaceRecords): WorkspaceUi {
   return {
     sceneId: records.scenes[0]?.id ?? null,
     film: false,
+    grid: true,
     selectedAgentId: director.id,
     agentTab: 'chat',
     look: 'preview',

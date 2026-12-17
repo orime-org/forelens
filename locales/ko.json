@@ -599,5 +599,7 @@
   "newProject.gatewayKey.saved": "이 컴퓨터에 암호화해 저장됨",
   "newProject.gatewayKey.change": "변경",
   "setup.state.unavailable": "현재 사용할 수 없음: ",
-  "projectSettings.worker.hint": "바꾸면 이전 대화가 새 Agent에게 넘어가 이어서 진행합니다."
+  "projectSettings.worker.hint": "바꾸면 이전 대화가 새 Agent에게 넘어가 이어서 진행합니다.",
+  "viewer.grid": "그리드",
+  "viewer.grid.hint": "바닥 그리드를 표시하거나 숨깁니다. 내보낸 영상에는 들어가지 않습니다"
 }

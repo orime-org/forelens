@@ -30,7 +30,7 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
   const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
   if (!audioCodec) throw new ExportProblem('noAudioEncoder')
   const plan = exportPlan(bundle, target)
-  const world = buildWorld(bundle)
+  const world = buildWorld(bundle, { grid: false })
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

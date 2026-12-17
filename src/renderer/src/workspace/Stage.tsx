@@ -70,6 +70,8 @@ interface Props {
   // The second edit version drawn beside the first while comparing.
   compare: SceneBundle | null
   annotating: boolean
+  // Whether the ground grid shows in the preview.
+  grid: boolean
   pins: ReturnType<typeof pinOf>[]
   // Ids lit for a few seconds after Take a look: entities and annotations.
   highlight: ReadonlySet<string>
@@ -115,7 +117,7 @@ export function Stage(props: Props): JSX.Element {
   const aspect = bundle.width / bundle.height
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
-  const world = useMemo(() => buildWorld(bundle), [bundle])
+  const world = useMemo(() => buildWorld(bundle, { grid: props.grid }), [bundle, props.grid])
 
   const { camera: freeCamera, target: freeTarget } = props.freeRig
   useEffect(() => {

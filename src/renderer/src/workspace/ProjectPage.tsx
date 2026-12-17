@@ -492,6 +492,9 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                     {t('viewer.compare')}
                   </button>
                 )}
+                <button data-testid="toggle-grid" className={ws.ui.grid ? 'open' : ''} title={t('viewer.grid.hint')} onClick={() => dispatch({ type: 'setUi', ui: { grid: !ws.ui.grid } })}>
+                  {t('viewer.grid')}
+                </button>
                 <button data-testid="annotate" className={ws.ui.annotating ? 'annotating-on' : ''} onClick={() => dispatch({ type: 'setUi', ui: { annotating: !ws.ui.annotating } })}>
                   {t('annotation.toggle')}
                 </button>
@@ -501,6 +504,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} job={sceneExport} t={t} />
               </div>
               <Stage
+                grid={ws.ui.grid}
                 bundle={bundle}
                 freeRig={freeRig}
                 frame={frame}

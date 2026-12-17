@@ -599,5 +599,7 @@
   "newProject.gatewayKey.saved": "このコンピュータに暗号化して保存済み",
   "newProject.gatewayKey.change": "変更",
   "setup.state.unavailable": "現在使用できません：",
-  "projectSettings.worker.hint": "切り替えると、それまでの会話が新しい Agent に渡され、続きから進めます。"
+  "projectSettings.worker.hint": "切り替えると、それまでの会話が新しい Agent に渡され、続きから進めます。",
+  "viewer.grid": "グリッド",
+  "viewer.grid.hint": "地面のグリッドを表示・非表示。書き出した動画には入りません"
 }
