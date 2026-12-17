@@ -315,3 +315,111 @@ test('with a drawer open, the bar over the final look keeps its text and button 
   await win.getByTestId('look-preview').click()
 })
 
+
+// What the visual review of #26 settled: every bar over the picture stays clear of an open drawer, marks and names on
+// the timeline are big enough to hit, blocks keep their colour under the pointer, and the inspector says what a pace
+// moves at.
+test('in a narrow window with a drawer open, the bar over the picture and its button stay left of the drawer', async () => {
+  const { app, win } = await launch({ scene: 'visitor' })
+  await win.getByTestId('look-final').click()
+  const bar = win.getByTestId('genbar')
+  await bar.getByRole('button').click()
+  await expect(win.getByTestId('inspector-drawer')).toBeVisible()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1130, 900))
+  try {
+    await expect.poll(async () => (await win.getByTestId('inspector-drawer').boundingBox())!.x).toBeLessThan(800)
+    const drawer = (await win.getByTestId('inspector-drawer').boundingBox())!
+    const box = (await bar.boundingBox())!
+    const button = (await bar.getByRole('button').boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(drawer.x)
+    expect(button.x + button.width).toBeLessThanOrEqual(drawer.x)
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900))
+    await win.getByTestId('look-preview').click()
+  }
+})
+
+test('a block keeps its colour under the pointer, and a row name is hit across its whole cell', async () => {
+  const { win } = await launch()
+  const block = win.locator('[data-op="linWalk"]')
+  const colour = (): Promise<string> => block.evaluate((b) => getComputedStyle(b).backgroundColor)
+  await win.mouse.move(0, 0)
+  const resting = await colour()
+  await block.hover()
+  // Past the background's transition.
+  await win.waitForTimeout(400)
+  expect(await colour()).toBe(resting)
+  const name = (await win.getByTestId('row-lin').boundingBox())!
+  expect(name.height).toBeGreaterThanOrEqual(24)
+  expect(name.width).toBeGreaterThanOrEqual(100)
+})
+
+test('a block shows its name before its pace', async () => {
+  const { win } = await launch()
+  const order = await win.locator('[data-op="linSlide"]').evaluate((b) => [...b.childNodes].map((n) => (n.nodeType === 3 ? 'name' : (n as Element).className)).filter((c) => c === 'name' || c === 'block-pace'))
+  expect(order).toEqual(['name', 'block-pace'])
+})
+
+test('a problem mark and a length grip are big enough to hit, and the problem box leaves its mark in sight', async () => {
+  const { win } = await launch()
+  const walk = win.locator('[data-op="linWalk"]')
+  const box = (await walk.boundingBox())!
+  const grip = (await win.getByTestId('grip-linWalk').boundingBox())!
+  expect(grip.width).toBeGreaterThanOrEqual(12)
+  await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await win.mouse.down()
+  await win.mouse.move(box.x + box.width * 0.4, grip.y + grip.height / 2, { steps: 5 })
+  await win.mouse.up()
+  const mark = win.getByTestId('physics-lin').first()
+  await expect(mark).toBeVisible()
+  const m = (await mark.boundingBox())!
+  expect(m.width).toBeGreaterThanOrEqual(24)
+  expect(m.height).toBeGreaterThanOrEqual(24)
+  await mark.click()
+  const problem = (await win.getByTestId('problem-box').boundingBox())!
+  const overlaps = problem.x < m.x + m.width && m.x < problem.x + problem.width && problem.y < m.y + m.height && m.y < problem.y + problem.height
+  expect(overlaps).toBe(false)
+  await win.keyboard.press('Escape')
+  await inspect(win, 'lin')
+  await win.getByTestId('action-mode-linWalk').selectOption('worked')
+  await expect(win.getByTestId('physics-lin')).toHaveCount(0)
+})
+
+test('the inspector shows the speed a pace or a turn moves at, in fields as tall as the selects beside them', async () => {
+  const { win } = await launch()
+  await inspect(win, 'lin')
+  await expect(win.getByTestId('action-speed-linTurn')).toHaveAttribute('placeholder', '67')
+  await expect(win.getByTestId('action-speed-linSlide')).toHaveAttribute('placeholder', '1')
+  await expect(win.getByTestId('action-speed-linWalk')).toHaveAttribute('placeholder', '1.35')
+  const field = (await win.getByTestId('action-speed-linTurn').boundingBox())!
+  const select = (await win.getByTestId('action-mode-linTurn').boundingBox())!
+  expect(field.height).toBeGreaterThanOrEqual(24)
+  expect(Math.abs(field.y + field.height / 2 - (select.y + select.height / 2))).toBeLessThanOrEqual(2)
+})
+
+test("a path point is picked from a few pixels off its centre", async () => {
+  const { win } = await launch()
+  await inspect(win, 'lin')
+  await win.getByTestId('action-path-linWalk').click()
+  await expect(win.getByTestId('path-bar')).toBeVisible()
+  const at = await screenOf(win)
+  const drawn = async (): Promise<number[][]> => JSON.parse((await win.getByTestId('viewer').getAttribute('data-path'))!) as number[][]
+  const before = await drawn()
+  const end = at(before.at(-1)!)
+  await win.mouse.move(end.x + 9, end.y)
+  await win.mouse.down()
+  await win.mouse.move(end.x + 9 - 40, end.y - 30, { steps: 5 })
+  await win.mouse.up()
+  await expect.poll(async () => (await drawn()).at(-1)).not.toEqual(before.at(-1))
+  await win.getByTestId('path-bar').getByRole('button').click()
+})
+
+test('default speeds are listed slowest first', async () => {
+  const { win } = await launch()
+  await win.getByTestId('topbar-name').click()
+  await win.getByTestId('world-speeds').locator('summary').click()
+  const ids = await win.getByTestId('world-speeds').locator('input').evaluateAll((inputs) => inputs.map((i) => i.getAttribute('data-testid')))
+  expect(ids.indexOf('speed-paces.person.slow')).toBeLessThan(ids.indexOf('speed-paces.person.normal'))
+  expect(ids.indexOf('speed-paces.bird.hop')).toBeLessThan(ids.indexOf('speed-paces.bird.cruise'))
+  await win.keyboard.press('Escape')
+})

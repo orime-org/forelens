@@ -8,6 +8,7 @@ import type { Locale, Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
+import type { Anchor } from '../dialogs/pointed-dialog.js'
 import { bridge, messageOf } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
@@ -65,7 +66,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   useEffect(() => {
     if (drawer !== 'inspector') setInspected(null)
   }, [drawer])
-  const [problemBox, setProblemBox] = useState<{ mark: PhysicsMark; screen: { x: number; y: number } } | null>(null)
+  const [problemBox, setProblemBox] = useState<{ mark: PhysicsMark; anchor: Anchor } | null>(null)
   const [frame, setFrame] = useState(0)
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
   const [play, setPlay] = useState<{ from: number; token: number } | null>(null)
@@ -260,12 +261,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     return () => window.removeEventListener('pointerdown', track, true)
   }, [])
 
-  // A problem is shown on its first frame, with the box next to where it was clicked.
-  function openProblem(mark: PhysicsMark, screen: { x: number; y: number }): void {
+  // A problem is shown on its first frame, with the box beside what was clicked.
+  function openProblem(mark: PhysicsMark, anchor: Anchor): void {
     if (sceneId) jumpTo({ sceneId, frame: mark.startFrame })
     // It is the preview that has the problem; a finished video may be older.
     dispatch({ type: 'setUi', ui: { look: 'preview' } })
-    setProblemBox({ mark, screen })
+    setProblemBox({ mark, anchor })
   }
   // A project folder keeps the reason on disk first, so the window never shows one that was not saved.
   async function keepWithReason(p: PhysicsProblem, reason: string): Promise<void> {
@@ -353,23 +354,31 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     if (actionRefused)
       return (
         <div className="genbar refused" data-testid="action-refused">
-          <span>{t('action.refused', { reason: actionRefused })}</span>
+          <span>
+            <span className="problem-dot" />
+            {t('action.refused', { reason: actionRefused })}
+          </span>
           <button onClick={() => setActionRefused(null)}>{t('dialog.close')}</button>
         </div>
       )
     if (ws.ui.look !== 'final' || !sceneId) return null
-    if (job) return <div className="genbar" data-testid="genbar">{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</div>
+    if (job)
+      return (
+        <div className="genbar" data-testid="genbar">
+          <span>{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
+        </div>
+      )
     if (versions.length === 0)
       return (
         <div className="genbar" data-testid="genbar">
-          {t('generation.notYet')}
+          <span>{t('generation.notYet')}</span>
           <button onClick={() => setDrawer('inspector')}>{t('generation.generateScene')}</button>
         </div>
       )
     if (stale && stale.staleReason)
       return (
         <div className="genbar" data-testid="genbar">
-          {t('generation.staleLine', { reason: t(`generation.stale.${stale.staleReason}`) })}
+          <span>{t('generation.staleLine', { reason: t(`generation.stale.${stale.staleReason}`) })}</span>
           <button onClick={() => setDrawer('inspector')}>{t('generation.regenerate')}</button>
         </div>
       )
@@ -578,16 +587,16 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         <ProblemBox
           key={`${problemBox.mark.entityId}-${problemBox.mark.startFrame}-${problemBox.mark.problems[0]?.detail ?? problemBox.mark.stale?.id}`}
           mark={problemBox.mark}
-          screen={problemBox.screen}
+          anchor={problemBox.anchor}
           names={bundle.names}
           t={t}
           onReason={keepWithReason}
           onRemoveReason={removeReason}
           onAnnotate={(problem) => {
-            const { mark, screen } = problemBox
+            const { mark, anchor } = problemBox
             const { startFrame, endFrame } = problem ?? mark
             setProblemBox(null)
-            annotateAt({ kind: 'timeline', sceneId, row: mark.entityId, startFrame, endFrame }, screen, { quote: [bundle.names[mark.entityId], problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')].join(' · ') })
+            annotateAt({ kind: 'timeline', sceneId, row: mark.entityId, startFrame, endFrame }, { x: anchor.left, y: anchor.bottom }, { quote: [bundle.names[mark.entityId], problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')].join(' · ') })
           }}
           onShow={(problem) => setFrame(problem.startFrame)}
           onClose={() => setProblemBox(null)}

@@ -43,7 +43,7 @@ select {
   transition: background var(--motion-state-change-duration) var(--motion-state-change-easing);
 }
 /* :where() keeps this at the specificity of button:hover, so a class rule (.thumb, .play-button) decides its own hover. */
-button:hover:where(:not(:disabled)) {
+button:hover:where(:not(:disabled, .timeline-block)) {
   background: var(--color-surface-control);
 }
 button.open {

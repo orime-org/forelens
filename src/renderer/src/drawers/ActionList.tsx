@@ -3,7 +3,7 @@ import type { IntentOperation } from '../../../shared/operations.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { canWorkOut } from '../../../shared/timing.js'
 import type { Translate } from '../i18n.js'
-import { actionName, durationOf, paceName, pacesOf, withDuration, writtenActions } from '../workspace/actions.js'
+import { actionName, durationOf, paceName, pacesOf, speedInUse, withDuration, writtenActions } from '../workspace/actions.js'
 
 interface Props {
   bundle: SceneBundle
@@ -25,15 +25,20 @@ export function ActionList({ bundle, entityId, t, onEdit, onPath }: Props): JSX.
     const o = all.get(id)
     return o ? `${bundle.names[o.entityId] ?? o.entityId} · ${actionName(o, bundle, t)}` : id
   }
-  // `clear` is what emptying the field does, when it does anything.
-  const field = (key: string, shown: string, commit: (value: number) => void, name: string, clear?: () => void): JSX.Element => {
+  // `clear` is what emptying the field does, when it does anything; `unit` follows the field on the same line.
+  const field = (key: string, shown: string, commit: (value: number) => void, name: string, unit: string, clear?: () => void, placeholder?: string): JSX.Element => {
     const done = (): void => {
       const value = Number(typed[key])
       if (typed[key]?.trim() === '' && shown !== '') clear?.()
       else if (typed[key] !== undefined && Number.isFinite(value) && value > 0) commit(value)
       setTyped(({ [key]: _, ...rest }) => rest)
     }
-    return <input type="number" min="0.1" step="0.1" data-testid={key} aria-label={name} value={typed[key] ?? shown} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && done()} />
+    return (
+      <label className="unit-field">
+        <input type="number" min="0.1" step="0.1" data-testid={key} aria-label={name} placeholder={placeholder} value={typed[key] ?? shown} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && done()} />
+        <span className="hint">{unit}</span>
+      </label>
+    )
   }
   if (actions.length === 0) return <p className="hint">{t('action.none')}</p>
   return (
@@ -71,18 +76,17 @@ export function ActionList({ bundle, entityId, t, onEdit, onPath }: Props): JSX.
                       ))}
                     </select>
                   )}
-                  {fixed === undefined && o.op === 'go' && (
-                    <label className="hint">
-                      {o.path ? t('action.speedField') : t('action.turnSpeedField')} {field(`action-speed-${id}`, o.speed === undefined ? '' : String(o.speed), (speed) => onEdit({ ...o, speed, pace: undefined }), o.path ? t('action.speedField') : t('action.turnSpeedField'), () => onEdit({ ...o, speed: undefined }))}
-                    </label>
+                  {/* Empty, the field shows in grey the speed the pace or the turn moves at. */}
+                  {fixed === undefined &&
+                    o.op === 'go' &&
+                    field(`action-speed-${id}`, o.speed === undefined ? '' : String(o.speed), (speed) => onEdit({ ...o, speed, pace: undefined }), o.path ? t('action.speedField') : t('action.turnSpeedField'), o.path ? t('action.unit.speed') : t('action.unit.turnSpeed'), () => onEdit({ ...o, speed: undefined }), String(speedInUse({ ...o, speed: undefined }, bundle)))}
+                  {fixed !== undefined && field(`action-seconds-${id}`, seconds(fixed), (value) => onEdit(withDuration(o, Math.max(1, Math.round(value * bundle.fps)))), t('action.fixed'), t('action.unit.seconds'))}
+                  {o.op === 'go' && o.path && (
+                    <button data-testid={`action-path-${id}`} onClick={() => onPath(id)}>
+                      {t('action.editPath')}
+                    </button>
                   )}
-                  {fixed !== undefined && field(`action-seconds-${id}`, seconds(fixed), (value) => onEdit(withDuration(o, Math.max(1, Math.round(value * bundle.fps)))), t('action.fixed'))}
                 </span>
-              )}
-              {o.op === 'go' && o.path && (
-                <button data-testid={`action-path-${id}`} onClick={() => onPath(id)}>
-                  {t('action.editPath')}
-                </button>
               )}
             </li>
           )

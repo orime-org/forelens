@@ -23,7 +23,7 @@ export const PACES: Record<Mover, Record<string, number>> = DEFAULT_SPEEDS.paces
 // A vehicle brakes at 3.4 m/s² (design 5.4) and is taken to pull away at the same rate, an inference; the project's
 // start and stop times are for the movers that walk, run or fly.
 const VEHICLE_RATE = 3.4
-const turnSpeedOf = (mover: Mover, shape: Shape | undefined, speeds: Speeds): number => shape?.turnSpeed ?? (mover === 'object' ? speeds.swingSpeed : speeds.turnSpeed)
+export const turnSpeedOf = (mover: Mover, shape: Shape | undefined, speeds: Speeds): number => shape?.turnSpeed ?? (mover === 'object' ? speeds.swingSpeed : speeds.turnSpeed)
 // Limits of movers that are not people, where a prefab sets none; people take the project's. Inferences: a greyhound
 // runs at about 19 m/s, the fastest birds in level flight at about 20 (Alerstam 2007), a car accelerates at about 3.
 export const MOVER_LIMITS: Partial<Record<Mover, { maxSpeed: number; maxAcceleration: number }>> = { quadruped: { maxSpeed: 20, maxAcceleration: 10 }, bird: { maxSpeed: 25, maxAcceleration: 10 }, vehicle: { maxSpeed: 40, maxAcceleration: 5 } }

@@ -235,7 +235,8 @@ button.danger {
 .field input,
 .field textarea,
 .field select,
-input.picture-say {
+input.picture-say,
+.action-list input {
   padding: var(--spacing-xs) var(--spacing-sm);
   border: 1px solid var(--color-border);
   border-radius: var(--rounded-md);
@@ -1046,19 +1047,26 @@ button.annotating-on {
   pointer-events: auto;
   max-width: 100%;
 }
-/* A drawer lies over the right of the picture. */
+/* A drawer lies over the right of the picture: the bars keep to the part of it left in sight. */
 :root:has(.drawer) .picture-bars {
-  max-width: max(16rem, calc(100% - var(--spacing-xl) * 2 - var(--spacing-drawer-width)));
+  max-width: calc(100% - var(--spacing-xl) * 2 - var(--spacing-drawer-width));
 }
+/* Every bar over the picture: its words, then one button, which moves under the words when the bar is narrow and
+   wraps its own words only when it is wider than the bar. */
 .genbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-lg);
+  gap: var(--spacing-sm) var(--spacing-lg);
   padding: var(--spacing-md) var(--spacing-lg);
   border: 1px solid var(--color-border);
   border-radius: var(--rounded-lg);
   background: var(--color-viewport-scrim);
   color: var(--color-on-viewport);
+  font: var(--font-label);
+}
+.genbar > span {
+  flex: 1 1 var(--spacing-select-width);
 }
 .overlay {
   position: absolute;
@@ -1088,6 +1096,10 @@ button.annotating-on {
 .timeline-block {
   border: none;
   cursor: pointer;
+}
+/* Under the pointer a block keeps its track colour, so its label stays readable while the user aims at its edge. */
+.timeline-block:hover {
+  box-shadow: inset 0 0 0 1px var(--color-on-track);
 }
 .track-light {
   background: var(--color-track-light);
@@ -1553,38 +1565,51 @@ button.annotating-on {
   color: transparent;
 }
 /* What the physics check found, on the timeline, in its box and in the inspector */
+/* An outline round the frames with a band along the bottom, so the label of the block under it stays readable; at
+   least a target wide, centred on its frames. The inner ring parts it from any track colour. */
 .physics-mark {
   position: absolute;
   top: 0;
-  bottom: 0;
-  min-width: var(--spacing-sm);
+  height: var(--spacing-timeline-row);
+  min-width: var(--spacing-target);
   padding: 0;
-  border: 1px solid var(--color-error);
+  border: 2px solid var(--color-error);
   border-radius: var(--rounded-sm);
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-error) 40%, transparent) 0 4px, color-mix(in srgb, var(--color-error) 12%, transparent) 4px 8px);
+  box-shadow: inset 0 0 0 1px var(--color-on-track);
+  background: linear-gradient(to top, var(--color-error) 0 var(--spacing-xs), transparent var(--spacing-xs));
+  transform: translateX(-50%);
   cursor: pointer;
 }
-.physics-mark:hover {
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-error) 55%, transparent) 0 4px, color-mix(in srgb, var(--color-error) 20%, transparent) 4px 8px);
+.physics-mark:hover:where(:not(:disabled)) {
+  background: linear-gradient(to top, var(--color-error) 0 var(--spacing-sm), transparent var(--spacing-sm));
 }
 .physics-mark.kept {
   border-color: var(--color-on-surface-muted);
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-on-surface-muted) 35%, transparent) 0 4px, transparent 4px 8px);
+  background: linear-gradient(to top, var(--color-on-surface-muted) 0 var(--spacing-xs), transparent var(--spacing-xs));
 }
 .physics-mark.stale {
-  border: 1px dashed var(--color-on-surface-muted);
+  border-style: dashed;
+  border-color: var(--color-on-surface-muted);
+  box-shadow: none;
   background: transparent;
 }
+/* The whole name cell opens the row's actions. */
 .row-name {
-  padding: 0;
+  align-self: flex-start;
+  height: var(--spacing-timeline-row);
+  width: calc(100% + var(--spacing-xl));
+  margin-left: calc(var(--spacing-xl) * -1);
+  padding: 0 0 0 var(--spacing-xl);
   border: none;
+  border-radius: 0;
   background: none;
   font: inherit;
   color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 .row-name:hover {
-  background: none;
+  background: var(--color-surface-control);
   color: var(--color-on-surface);
 }
 .problem-count {
@@ -1677,12 +1702,15 @@ input[aria-invalid='true'] {
 }
 
 /* actions worked out from speeds (design 6.10.3) */
+/* The same on every track colour in both themes, quieter than the name before it; whole or not at all where the
+   block ends in an ellipsis. */
 .block-pace {
-  margin-right: var(--spacing-xs);
+  display: inline-block;
+  margin-left: var(--spacing-xs);
   padding: 0 var(--spacing-2xs);
   border-radius: var(--rounded-sm);
-  background: var(--color-surface-panel);
-  color: var(--color-on-surface);
+  background: var(--color-track-chip);
+  color: var(--color-on-track);
 }
 .block-follows {
   margin-right: var(--spacing-2xs);
@@ -1692,7 +1720,7 @@ input[aria-invalid='true'] {
   position: absolute;
   top: 0;
   right: 0;
-  width: var(--spacing-sm);
+  width: calc(var(--spacing-md) + var(--spacing-xs));
   height: 100%;
   cursor: ew-resize;
 }
@@ -1713,26 +1741,35 @@ input[aria-invalid='true'] {
   align-items: flex-start;
   gap: var(--spacing-xs);
 }
+.action-list li + li {
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border);
+}
+.action-list .row-actions {
+  flex-wrap: wrap;
+}
 .action-list input[type='number'] {
-  width: var(--spacing-select-width);
+  width: calc(var(--spacing-select-width) / 2);
 }
-/* Bottom left of the picture: the inspector, open beside it while a path is adjusted, covers its right side. */
-.path-bar {
-  display: flex;
+.unit-field {
+  display: inline-flex;
   align-items: center;
-  gap: var(--spacing-lg);
-  padding: var(--spacing-md) var(--spacing-lg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--rounded-lg);
-  background: var(--color-viewport-scrim);
-  color: var(--color-on-viewport);
-  font: var(--font-caption);
+  gap: var(--spacing-xs);
 }
-.genbar button,
-.path-bar button {
+.genbar button {
   flex-shrink: 0;
+  max-width: 100%;
   color: var(--color-on-viewport);
 }
 .genbar.refused {
   border-color: var(--color-error);
+}
+
+/* Default speeds by who moves, slowest first, the unit said once in the group's heading. */
+.speed-group > h3 {
+  margin: var(--spacing-md) 0 var(--spacing-xs);
+}
+.speed-group .field > span {
+  font: var(--font-label);
+  color: var(--color-on-surface-muted);
 }

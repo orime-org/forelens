@@ -3,7 +3,7 @@ import { toBundle, type Prefab, type ProjectFormat, type SceneBundle, type Scene
 import type { World } from '../../../shared/world.js'
 import { Refusal } from '../../../shared/refusal.js'
 import type { WrittenEditVersion } from '../../../shared/edit-version.js'
-import { moverOf, PACES } from '../../../shared/timing.js'
+import { moverOf, PACES, paceSpeed, turnSpeedOf } from '../../../shared/timing.js'
 import type { Translate } from '../i18n.js'
 
 // The written actions of a scene by id: what the timeline and the inspector edit.
@@ -36,6 +36,15 @@ export function withDuration(o: IntentOperation, frames: number | undefined): In
 // The paces a mover can take, its own included.
 export function pacesOf(bundle: Pick<SceneBundle, 'scene' | 'shapes'>, entityId: string): string[] {
   return Object.keys({ ...PACES[moverOf(bundle.scene, bundle.shapes, entityId)], ...bundle.shapes[entityId]?.paces })
+}
+
+// The speed a go moves at when none is written: its pace's in the project's settings or the prefab's own, and for a
+// turn or a swing the turning or swinging speed, as the scene is worked out with.
+export function speedInUse(o: IntentOperation, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'world'>): number | null {
+  if (o.op !== 'go') return null
+  const mover = moverOf(bundle.scene, bundle.shapes, o.entityId)
+  const shape = bundle.shapes[o.entityId]
+  return o.path ? paceSpeed(mover, shape, o.pace, bundle.world.speeds) : turnSpeedOf(mover, shape, bundle.world.speeds)
 }
 
 // A pace's name: the ones every mover has in the user's language, a prefab's own as written.

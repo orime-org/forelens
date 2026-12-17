@@ -7,7 +7,7 @@ import { resolveCut } from '../../../../shared/edit-version.js'
 import { editTracks, fromSample, toBundle } from '../../../../shared/scene-file.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { createTranslator } from '../../i18n.js'
-import { actionName, paceName, paceText, refusalText, shownPath, worldRefusal, writtenActions } from '../actions.js'
+import { actionName, paceName, paceText, refusalText, shownPath, speedInUse, worldRefusal, writtenActions } from '../actions.js'
 import { blockText } from '../block-text.js'
 import { timelineRows } from '../../../../shared/timeline.js'
 
@@ -47,6 +47,26 @@ describe('words for actions and refusals', () => {
     expect(text).not.toMatch(/s3|s5|shot/)
     expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linSlide' }, 'x'), b, zh)).toBe('Lin · sit, Lin · 走过去跟着Lin · 走过去，不能删掉它')
     expect(refusalText(new Error('disk full'), b, zh)).toBeNull()
+  })
+})
+
+describe('the speed an action moves at when none is written', () => {
+  const op = (entity: string, id: string): IntentOperation => b.written.scene.tracks[entity]!.find((o) => o.id === id)!
+  it("is its pace's speed in the project's settings, or the turning or swinging speed", () => {
+    expect(speedInUse(op('lin', 'linWalk'), b)).toBe(1.35)
+    expect(speedInUse(op('lin', 'linSlide'), b)).toBe(1)
+    expect(speedInUse(op('lin', 'linTurn'), b)).toBe(67)
+    expect(speedInUse(op('door', 'doorSwing'), b)).toBe(36)
+    const slower = { ...b, world: { ...b.world, speeds: { ...b.world.speeds, turnSpeed: 40, paces: { ...b.world.speeds.paces, person: { ...b.world.speeds.paces.person, slow: 0.8 } } } } }
+    expect(speedInUse(op('lin', 'linSlide'), slower)).toBe(0.8)
+    expect(speedInUse(op('lin', 'linTurn'), slower)).toBe(40)
+  })
+
+  it("is a prefab's own speed where it sets one, and nothing for an action that is not a go", () => {
+    const own = { ...b, shapes: { ...b.shapes, lin: { ...b.shapes.lin!, paces: { normal: 1.6 }, turnSpeed: 90 } } }
+    expect(speedInUse(op('lin', 'linWalk'), own)).toBe(1.6)
+    expect(speedInUse(op('lin', 'linTurn'), own)).toBe(90)
+    expect(speedInUse(op('lin', 'linSit'), b)).toBeNull()
   })
 })
 

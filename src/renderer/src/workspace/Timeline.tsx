@@ -6,6 +6,7 @@ import type { EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import type { PhysicsMark } from '../app/physics-marks.js'
+import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { blockText } from './block-text.js'
 import { durationOf, paceText, writtenActions } from './actions.js'
 
@@ -37,7 +38,7 @@ interface Props {
   onBlock(block: TimelineBlock, at: { x: number; y: number }): void
   onMark(annotation: Annotation): void
   physics: PhysicsMark[]
-  onProblem(mark: PhysicsMark, at: { x: number; y: number }): void
+  onProblem(mark: PhysicsMark, at: Anchor): void
   // Opens the action check of the person or thing a row belongs to.
   onInspect(entityId: string): void
   // The right edge of an action dragged: it lasts this many frames from now on, as written.
@@ -166,8 +167,8 @@ export function Timeline(props: Props): JSX.Element {
                     }}
                   >
                     {follows && <i className="block-follows" title={t(action!.op !== 'move' && action!.after ? 'action.afterHint' : 'action.withHint')}>{follows}</i>}
-                    {pace && <span className="block-pace">{pace}</span>}
                     {text}
+                    {pace && <span className="block-pace">{pace}</span>}
                     {first && action && durationOf(action) !== null && (
                       <i
                         className="block-grip"
@@ -192,18 +193,16 @@ export function Timeline(props: Props): JSX.Element {
                 )
               })}
               {'entityId' in row &&
-                // Longer marks first, so a short one inside a long one stays on top and can be clicked.
                 props.physics
                   .filter((m) => m.entityId === row.entityId)
-                  .sort((a, b) => b.endFrame - b.startFrame - (a.endFrame - a.startFrame))
                   .map((m) => (
                     <button
                       key={`${m.startFrame}-${m.endFrame}-${m.stale?.id ?? ''}`}
                       className={`physics-mark${m.stale ? ' stale' : m.problems[0]!.waiver ? ' kept' : ''}`}
                       data-testid={`physics-${m.entityId}`}
-                      style={{ left: pct(m.startFrame), width: pct(Math.min(m.endFrame + 1, length) - m.startFrame) }}
+                      style={{ left: `calc(${pct(m.startFrame)} + ${pct(Math.min(m.endFrame + 1, length) - m.startFrame)} / 2)`, width: pct(Math.min(m.endFrame + 1, length) - m.startFrame) }}
                       title={m.stale ? t('physics.reason.stale') : t(`physics.rule.${m.problems[0]!.detail}`)}
-                      onClick={(e) => props.onProblem(m, { x: e.clientX, y: e.clientY })}
+                      onClick={(e) => props.onProblem(m, anchorOf(e.currentTarget))}
                     />
                   ))}
             </div>

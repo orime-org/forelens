@@ -3,12 +3,13 @@ import { problemText } from '../../../shared/physics-text.js'
 import type { PhysicsProblem } from '../../../shared/physics.js'
 import type { PhysicsMark } from '../app/physics-marks.js'
 import { messageOf } from '../bridge.js'
-import { usePointedDialog } from '../dialogs/pointed-dialog.js'
+import { usePointedDialog, type Anchor } from '../dialogs/pointed-dialog.js'
 import type { Translate } from '../i18n.js'
 
 interface Props {
   mark: PhysicsMark
-  screen: { x: number; y: number }
+  // What was clicked to open it; the box opens beside it and leaves it in sight.
+  anchor: Anchor
   names: Record<string, string>
   t: Translate
   onReason(problem: PhysicsProblem, reason: string): Promise<void>
@@ -21,8 +22,8 @@ interface Props {
 
 // What the physics check says about a place on the timeline: what was found, how to put it right, and the story reason
 // that keeps it. Problems that meet on the same frames are turned through one by one.
-export function ProblemBox({ mark, screen, names, t, onReason, onRemoveReason, onAnnotate, onShow, onClose }: Props): JSX.Element {
-  const { box, style } = usePointedDialog(screen)
+export function ProblemBox({ mark, anchor, names, t, onReason, onRemoveReason, onAnnotate, onShow, onClose }: Props): JSX.Element {
+  const { box, style } = usePointedDialog(anchor)
   const [at, setAt] = useState(0)
   // What is written for each problem on its page, kept while the user turns through them.
   const [reasons, setReasons] = useState<Record<number, string>>({})

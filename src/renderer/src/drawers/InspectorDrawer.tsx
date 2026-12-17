@@ -5,6 +5,7 @@ import { sceneBundle } from '../app/media.js'
 import { problemText } from '../../../shared/physics-text.js'
 import type { Checked } from '../app/physics.js'
 import { physicsEntries, type PhysicsMark } from '../app/physics-marks.js'
+import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { SAMPLE_ESTIMATES } from '../sample/project.js'
 import type { IntentOperation } from '../../../shared/operations.js'
 import { ActionList } from './ActionList.js'
@@ -20,7 +21,7 @@ interface Props {
   physics: Checked | undefined
   inspected: string | null
   onInspect(entityId: string | null): void
-  onProblem(mark: PhysicsMark, at: { x: number; y: number }): void
+  onProblem(mark: PhysicsMark, at: Anchor): void
   onEditAction(op: IntentOperation): void
 }
 
@@ -63,7 +64,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
         <ul className="problem-list">
           {found.map(({ mark, problem }) => (
             <li key={problem ? `${problem.entityId}-${problem.detail}-${problem.otherId ?? ''}-${problem.startFrame}` : mark.stale!.id}>
-              <button data-testid="problem-item" onClick={(e) => onProblem(mark, { x: e.clientX, y: e.clientY })}>
+              <button data-testid="problem-item" onClick={(e) => onProblem(mark, anchorOf(e.currentTarget))}>
                 <span>
                   <span className={`problem-dot${!problem || problem.waiver ? ' kept' : ''}`} />
                   {inspected ? '' : `${nameOf(ws, mark.entityId)} · `}

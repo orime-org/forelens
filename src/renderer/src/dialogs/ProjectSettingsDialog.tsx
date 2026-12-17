@@ -27,6 +27,11 @@ type Limit = (typeof LIMITS)[number][0] | 'gravity'
 // The default speeds, each by its place in the world's `speeds`: a pace as `paces.<mover>.<pace>`, the rest by name.
 const MOVERS = Object.keys(DEFAULT_SPEEDS.paces) as (keyof Speeds['paces'])[]
 const SPEED_KEYS = [...MOVERS.flatMap((m) => Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => `paces.${m}.${p}`)), 'turnSpeed', 'swingSpeed', 'startSeconds', 'stopSeconds']
+// Shown by who moves, slowest first, then the turning, starting and stopping settings.
+const SPEED_GROUPS: { mover: keyof Speeds['paces'] | null; keys: string[] }[] = [
+  ...MOVERS.map((m) => ({ mover: m, keys: Object.entries(DEFAULT_SPEEDS.paces[m]).sort(([, a], [, b]) => a - b).map(([p]) => `paces.${m}.${p}`) })),
+  { mover: null, keys: ['turnSpeed', 'swingSpeed', 'startSeconds', 'stopSeconds'] },
+]
 const speedOf = (speeds: Speeds, key: string): number => {
   const [head, mover, pace] = key.split('.')
   return head === 'paces' ? (speeds.paces[mover as keyof Speeds['paces']] as Record<string, number>)[pace!]! : speeds[key as Exclude<keyof Speeds, 'paces'>]
@@ -53,10 +58,11 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
   const parsed = WorldSchema.safeParse(values)
   const invalid = (key: Limit): boolean => !WorldSchema.shape[key].safeParse(values[key]).success
   const speedInvalid = (key: string): boolean => !(speedOf(values.speeds, key) > 0)
+  // A pace by its name alone, under its mover's heading; the other settings by what they set.
   const speedLabel = (key: string): string => {
     const [head, mover, pace] = key.split('.')
     if (head !== 'paces') return t(`projectSettings.${key}`)
-    return t('projectSettings.paceSpeed', { mover: t(`projectSettings.mover.${mover}`), pace: mover === 'object' ? t('projectSettings.objectPace') : t(`pace.${pace}`) })
+    return mover === 'object' ? t('projectSettings.objectPace') : t(`pace.${pace}`)
   }
   const preset = custom ? 'custom' : presetOf(values.gravity)
   return (
@@ -139,14 +145,19 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
       <details className="field" data-testid="world-speeds">
         <summary>{t('projectSettings.speeds')}</summary>
         <span className="hint">{t('projectSettings.speeds.hint')}</span>
-        <div className="field-grid">
-          {SPEED_KEYS.map((key) => (
-            <label className="field" key={key}>
-              <h3>{speedLabel(key)}</h3>
-              <input data-testid={`speed-${key}`} type="number" step={key.startsWith('paces.') ? 0.05 : key.endsWith('Seconds') ? 0.1 : 1} value={typedSpeeds[key]} aria-invalid={speedInvalid(key)} onChange={(e) => setTypedSpeeds({ ...typedSpeeds, [key]: e.target.value })} />
-            </label>
-          ))}
-        </div>
+        {SPEED_GROUPS.map(({ mover, keys }) => (
+          <div className="speed-group" key={mover ?? 'other'}>
+            <h3>{mover ? t('projectSettings.moverSpeeds', { mover: t(`projectSettings.mover.${mover}`) }) : t('projectSettings.otherSpeeds')}</h3>
+            <div className="field-grid">
+              {keys.map((key) => (
+                <label className="field" key={key}>
+                  <span>{speedLabel(key)}</span>
+                  <input data-testid={`speed-${key}`} type="number" step={key.startsWith('paces.') ? 0.05 : key.endsWith('Seconds') ? 0.1 : 1} value={typedSpeeds[key]} aria-invalid={speedInvalid(key)} onChange={(e) => setTypedSpeeds({ ...typedSpeeds, [key]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
       </details>
       {failed && <p className="status-error">{t('projectSettings.saveFailed', { reason: failed })}</p>}
     </Dialog>
