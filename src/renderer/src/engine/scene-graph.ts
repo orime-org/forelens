@@ -47,7 +47,8 @@ export function entityColors(count: number): number[] {
 
 export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity): SceneGraph {
   const root = new THREE.Group()
-  root.add(room ? roomMeshes(room) : groundGrid())
+  root.add(groundGrid())
+  if (room) root.add(roomMeshes(room))
   const nodes: Record<string, THREE.Group> = {}
   const colors = entityColors(Object.keys(scene.entities).length)
   Object.entries(scene.entities).forEach(([id, entity], i) => {
@@ -65,10 +66,12 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
   return { root, nodes, shapes, gravity }
 }
 
-// Open space: a ground grid one metre to a square, which shows depth by growing finer into the distance.
+// The whole 3D space: a ground grid one metre to a square, which shows depth by growing finer into the distance. A room
+// stands on it; the grid sits a millimetre under the room's floor so the floor covers it inside and it shows outside.
 function groundGrid(): THREE.Object3D {
   const grid = new THREE.GridHelper(200, 200, 0x6b7079, 0x3a3d42)
   grid.name = 'ground-grid'
+  grid.position.y = -0.001
   return grid
 }
 
