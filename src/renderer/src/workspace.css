@@ -1030,12 +1030,27 @@ button.annotating-on {
   height: 100%;
   object-fit: cover;
 }
-.genbar {
+.picture-bars {
   position: absolute;
   z-index: 4;
-  left: 50%;
+  left: var(--spacing-xl);
   bottom: var(--spacing-xl);
-  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  max-width: calc(100% - var(--spacing-xl) * 2);
+  pointer-events: none;
+}
+.picture-bars > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
+/* A drawer lies over the right of the picture. */
+:root:has(.drawer) .picture-bars {
+  max-width: max(16rem, calc(100% - var(--spacing-xl) * 2 - var(--spacing-drawer-width)));
+}
+.genbar {
   display: flex;
   align-items: center;
   gap: var(--spacing-lg);
@@ -1707,14 +1722,9 @@ input[aria-invalid='true'] {
 }
 /* Bottom left of the picture: the inspector, open beside it while a path is adjusted, covers its right side. */
 .path-bar {
-  position: absolute;
-  z-index: 4;
-  left: var(--spacing-xl);
-  bottom: var(--spacing-xl);
   display: flex;
   align-items: center;
   gap: var(--spacing-lg);
-  max-width: 50%;
   padding: var(--spacing-md) var(--spacing-lg);
   border: 1px solid var(--color-border);
   border-radius: var(--rounded-lg);
@@ -1729,5 +1739,4 @@ input[aria-invalid='true'] {
 .genbar.refused {
   border-color: var(--color-error);
   white-space: normal;
-  max-width: calc(100% - var(--spacing-xl) * 2);
 }

@@ -467,13 +467,16 @@ export function Stage(props: Props): JSX.Element {
               <span className="viewport-label">{pip.kind === 'final' ? t('viewer.final', { version: pip.generation.version }) : t('viewer.cut')}</span>
             </button>
           )}
-          {editing && (
-            <div className="path-bar" data-testid="path-bar">
-              <span>{t('action.pathHint')}</span>
-              <button onClick={props.onPathDone}>{t('action.pathDone')}</button>
-            </div>
-          )}
-          {props.status}
+          {/* Bars over the picture stack up from its bottom left, each in sight of the others and of an open drawer. */}
+          <div className="picture-bars">
+            {editing && (
+              <div className="path-bar" data-testid="path-bar">
+                <span>{t('action.pathHint')}</span>
+                <button onClick={props.onPathDone}>{t('action.pathDone')}</button>
+              </div>
+            )}
+            {props.status}
+          </div>
           {props.overlay}
         </div>
         {compare && (
