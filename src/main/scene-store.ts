@@ -143,12 +143,10 @@ export function openSceneProject(root: string): SceneProject {
     const updated = SceneFileSchema.parse({ ...file, waivers: change(file) })
     return write(sceneId, task, updated, bundleOf(updated), { path: 'waivers', before: file.waivers, after: updated.waivers })
   }
-  // Changes an action the way the window does (editTracks), so both are refused and agree alike. A scene file written
-  // before rooms were stored keeps the room it was opened with.
+  // Changes an action the way the window does (editTracks), so both are refused and agree alike.
   const editAction = (sceneId: string, task: string | TaskInput, edit: Parameters<typeof editTracks>[3]): CheckedScene => {
     const file = readScene(sceneId)
-    const updated = editTracks(store.project, file, prefabsOf(file), edit)
-    return writeTracks(sceneId, task, file, { ...updated, room: file.room ?? bundleOf(file).room })
+    return writeTracks(sceneId, task, file, editTracks(store.project, file, prefabsOf(file), edit))
   }
   // Writes the tracks as written; the record names the one track that changed, or all of them when an action moved
   // from one track to another. A change that changes nothing is neither written nor recorded.

@@ -178,3 +178,16 @@ describe('refusals say what they are about', () => {
     expect(caught(() => editTracks(fmt, f, prefabs, { set: { ...push, after: { id: 'nothing' } } as IntentOperation })).code).toBe('startsOnMissing')
   })
 })
+
+describe('changing an action in a scene file without a stored room', () => {
+  it('keeps the room the scene had before the change, as the main process does', () => {
+    const { file: f, prefabs } = file((f) => {
+      delete f.room
+    })
+    const before = toBundle(project, f, prefabs).room
+    const walk = f.tracks.lin!.find((o) => o.id === 'linWalk')! as Extract<IntentOperation, { op: 'go' }>
+    const edited = editTracks(project, f, prefabs, { set: { ...walk, path: [walk.path![0]!, [6, 0, 0.75]] } })
+    expect(edited.room).toEqual(before)
+  })
+})
+

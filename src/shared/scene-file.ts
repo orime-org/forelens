@@ -145,9 +145,11 @@ export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut'
 // A scene file with an action written (one with the id of an action already there takes its place) or removed, as
 // the reader would accept it: a change that leaves the scene unreadable is refused with the reason.
 export function editTracks(project: ProjectFormat, file: SceneFile, prefabs: Record<string, Prefab>, edit: { set: IntentOperation } | { remove: string }): SceneFile {
-  const written = toBundle(project, file, prefabs).written.scene
+  const before = toBundle(project, file, prefabs)
+  const written = before.written.scene
   const next = 'set' in edit ? applyOperation(written, edit.set) : removeOperation(written, edit.remove)
-  const updated = { ...file, tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)) }
+  // A scene file written before rooms were stored keeps the room it was opened with.
+  const updated = { ...file, room: file.room ?? before.room, tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)) }
   toBundle(project, updated, prefabs)
   return updated
 }
