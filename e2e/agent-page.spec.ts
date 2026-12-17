@@ -343,8 +343,17 @@ test('files over a page are taken, after a card was dragged on it, and over a fr
     document.getElementById('b')!.innerHTML = '<p>redrawn</p>'
   })
   const frame = (await win.getByTestId('page-frame').boundingBox())!
-  await win.mouse.move(frame.x + 100, frame.y + 100)
-  await win.mouse.move(frame.x + 140, frame.y + 140)
+  // The page learns the card's drag is over from the pointer moving on it, and the files come only once it has. A page
+  // just shown may not take input yet, so the pointer keeps moving until the page has seen it.
+  await page.evaluate(() => addEventListener('pointermove', () => void ((globalThis as { moved?: boolean }).moved = true), { capture: true }))
+  let step = 0
+  await expect
+    .poll(async () => {
+      step += 1
+      await win.mouse.move(frame.x + 100 + (step % 2) * 40, frame.y + 100 + (step % 2) * 40)
+      return page.evaluate(() => (globalThis as { moved?: boolean }).moved === true)
+    })
+    .toBe(true)
   const inPage = await win.context().newCDPSession(page)
   for (const type of ['dragEnter', 'dragOver'] as const) await inPage.send('Input.dispatchDragEvent', { type, x: 50, y: 50, data })
   await expect(win.getByTestId('page-drop')).toBeVisible()
