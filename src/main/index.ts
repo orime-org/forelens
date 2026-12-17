@@ -117,18 +117,28 @@ void app.whenReady().then(() => {
     if (!file.startsWith(root + sep)) throw new Error(`not in the project folder: ${String(rawFile)}`)
     return new Uint8Array(readFileSync(file))
   })
-  // Tells the window when an agent changes the project's scenes or models, so the 3D view shows the change.
-  let watcher: FSWatcher | null = null
+  // Tells the window when an agent changes the project's scenes or models, so the 3D view shows the change. Only
+  // scenes/ and models/ are watched: the rest of the folder can hold anything an agent installs to do its work.
+  let watchers: FSWatcher[] = []
   ipcMain.handle('project:watch', (event, rawRoot: unknown) => {
-    watcher?.close()
-    watcher = null
+    for (const w of watchers) w.close()
+    watchers = []
     if (typeof rawRoot !== 'string') return
     let timer: NodeJS.Timeout | null = null
-    watcher = watch(rawRoot, { recursive: true }, (_kind, name) => {
-      if (!name || !/^(scenes|models)[\\/]/.test(name)) return
+    const changed = (): void => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => !event.sender.isDestroyed() && event.sender.send('project:changed'), 300)
-    })
+    }
+    for (const dir of ['scenes', 'models']) {
+      const path = join(rawRoot, dir)
+      mkdirSync(path, { recursive: true })
+      const w = watch(path, { recursive: true }, changed)
+      w.on('error', (err) => {
+        console.error(`stopped watching ${path}:`, err)
+        w.close()
+      })
+      watchers.push(w)
+    }
   })
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
