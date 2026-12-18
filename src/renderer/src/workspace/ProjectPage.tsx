@@ -498,7 +498,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 <button data-testid="annotate" className={ws.ui.annotating ? 'annotating-on' : ''} onClick={() => dispatch({ type: 'setUi', ui: { annotating: !ws.ui.annotating } })}>
                   {t('annotation.toggle')}
                 </button>
-                <button data-testid="fullscreen" title={t('viewer.fullscreenTip')} onClick={() => void document.querySelector('.viewer-wrap')?.requestFullscreen()}>
+                <button data-testid="fullscreen" title={t('viewer.fullscreenTip')} onClick={() => void document.querySelector('.vbody')?.requestFullscreen()}>
                   {t('viewer.fullscreen')}
                 </button>
                 <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} job={sceneExport} t={t} />

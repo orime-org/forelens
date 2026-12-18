@@ -1009,7 +1009,7 @@ button.annotating-on {
 .viewer-wrap > .viewer {
   flex: 1;
 }
-.viewer-wrap:fullscreen .viewer {
+.vbody:fullscreen .viewer {
   border: none;
   border-radius: 0;
 }

@@ -138,6 +138,13 @@ button:disabled {
   grid-template-columns: var(--spacing-thumbs-column) 1fr;
   gap: var(--spacing-md);
 }
+/* Full screen shows the main picture alone; the camera thumbnails come back on leaving it. */
+.vbody:fullscreen {
+  grid-template-columns: 1fr;
+}
+.vbody:fullscreen > .thumbs {
+  display: none;
+}
 .stage-canvas {
   position: absolute;
   inset: 0;

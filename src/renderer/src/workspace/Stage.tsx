@@ -455,9 +455,9 @@ export function Stage(props: Props): JSX.Element {
           onClick={pick}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest(OVER_PICTURE)) return
-            const wrap = e.currentTarget.parentElement!
+            // The stage's one canvas sits on the stage body, so that is what goes full screen.
             if (document.fullscreenElement) void document.exitFullscreen()
-            else void wrap.requestFullscreen()
+            else void host.current?.requestFullscreen()
           }}
         >
           <div className="viewer-surface" ref={surface} />
