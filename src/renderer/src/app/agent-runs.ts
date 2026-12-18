@@ -12,7 +12,7 @@ const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply w
 
 const SET_BUILDING = [
   'The project folder is your working folder. Each scene has its own 3D set in scenes/<scene id>/scene.json; read it before you change it. The 3D space is empty, in metres, with y up and the ground at y = 0.',
-  'Built-in models are in world/prefabs (people and furniture): place one by adding it to the scene\'s "entities" ({"<id>": {"prefab": "<built-in name>", "name": "<what it is>"}}) and "startState.transforms" ({"<id>": {"position": [x, y, z], "yawDeg": 0}}).',
+  'Built-in models are in world/prefabs (people and furniture): place one by adding it to the scene\'s "entities" ({"<id>": {"prefab": "<built-in name>", "name": "<what it is>"}}) and "startState.transforms" ({"<id>": {"position": [x, y, z], "yawDeg": 0}}). A character\'s entity is named exactly as the character is in the script, which is how ForeLens finds its actor.',
   'For anything the built-in models do not cover, use a model already in models/ or make one: a glTF binary (.glb) under models/, written with code or brought in, listed in the scene\'s "models" ({"id", "name", "file": "models/<file>.glb", "position", "rotation" in degrees, "scale"}).',
   'ForeLens shows the set as soon as the file is saved. Build what the script needs for the scene and say in your reply what you built.',
   'Learn the whole scene file format once with the scene_format tool (people and props, actions on tracks, cameras, edit versions); after every change to a scene file run check_scene and fix what it reports.',

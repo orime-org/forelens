@@ -308,7 +308,8 @@ export function railOf(ws: Workspace): Agent[] {
   const current = ws.scenes.find((s) => s.id === ws.ui.sceneId)
   const scene = current?.files?.scene
   if (!current || !scene) return crew
-  const inScene = new Set<string>([...Object.keys(scene.entities), ...scene.cameras.map((c) => c.id), ...(current.set ? [current.set.id] : [])])
+  // An actor is bound to its character by name; the character's entity in the scene carries that name.
+  const inScene = new Set<string>([...Object.keys(scene.entities), ...Object.values(scene.entities).map((e) => e.name), ...scene.cameras.map((c) => c.id), ...(current.set ? [current.set.id] : [])])
   return [...crew, ...ws.agents.filter((a) => a.boundEntityId !== undefined && inScene.has(a.boundEntityId))]
 }
 

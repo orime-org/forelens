@@ -3,6 +3,8 @@ import type { Agent, Attachment, OutputSection, Task } from '../../../shared/wor
 import type { Translate } from '../i18n.js'
 import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { AskCard } from './AskCard.js'
 import { ThinkingFold, ToolRunLine } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
@@ -92,7 +94,13 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || (running && !m.text)) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={running} />}
-            {m.text && <span className="message-text">{m.text}</span>}
+            {m.text && (m.from === agent.id ? (
+              <div className="message-text markdown">
+                <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown>
+              </div>
+            ) : (
+              <span className="message-text">{m.text}</span>
+            ))}
             {m.from === agent.id && running && m.tool !== 'ask' && <ToolRunLine t={t} {...(m.tool ? { tool: m.tool } : {})} />}
             {m.ask && (
               <AskCard
