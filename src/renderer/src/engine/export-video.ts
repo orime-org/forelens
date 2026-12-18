@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { MeshDepthMaterial } from 'three'
+import { Box3, MeshDepthMaterial, Vector3 } from 'three'
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeVideo, getFirstEncodableAudioCodec, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { exportPlan, type ExportProblemCode, type ExportTarget } from '../../../shared/export-plan.js'
@@ -57,20 +57,20 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
   return new Uint8Array(output.target.buffer!)
 }
 
-// Linear depth over this many metres: near is white, this far or farther is black, the way depth-to-video models read it.
-const DEPTH_RANGE_M = 30
-
-function depthMaterial(): THREE.MeshDepthMaterial {
+// Linear depth from the camera to the far side of the set: nearest is white, the farthest corner of the set's bounds
+// is black, the way depth-to-video models read a depth map.
+function depthMaterial(): { material: THREE.MeshDepthMaterial; setRange(metres: number): void } {
   const material = new MeshDepthMaterial()
+  const range = { value: 10 }
   material.onBeforeCompile = (shader) => {
     shader.uniforms['uNear'] = { value: 0.1 }
-    shader.uniforms['uRange'] = { value: DEPTH_RANGE_M }
+    shader.uniforms['uRange'] = range
     shader.fragmentShader = `uniform float uNear;\nuniform float uRange;\n${shader.fragmentShader}`.replace(
       'vec3( 1.0 - fragCoordZ )',
       'vec3( 1.0 - clamp( ( -perspectiveDepthToViewZ( fragCoordZ, uNear, 1000.0 ) - uNear ) / uRange, 0.0, 1.0 ) )',
     )
   }
-  return material
+  return { material, setRange: (metres) => void (range.value = Math.max(1, metres)) }
 }
 
 // The white-model or depth video of a scene with no sound, for a model to generate the real video from.
@@ -80,8 +80,10 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   const plan = exportPlan(bundle, target)
   const world = buildWorld(bundle, { grid: false })
   await world.graph.ready
-  if (depth) {
-    world.scene.overrideMaterial = depthMaterial()
+  const depthPass = depth ? depthMaterial() : null
+  const bounds = new Box3()
+  if (depthPass) {
+    world.scene.overrideMaterial = depthPass.material
     for (const camera of Object.values(world.cameras)) {
       camera.near = 0.1
       camera.far = 1000
@@ -98,6 +100,13 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   await output.start()
   try {
     for (let t = 0; t < plan.length; t++) {
+      if (depthPass) {
+        applyFrame(world.graph, evaluateFrame(bundle.scene, t))
+        bounds.setFromObject(world.scene)
+        const eye = world.cameras[plan[t]!]!.position
+        const corners = [bounds.min.x, bounds.max.x].flatMap((x) => [bounds.min.y, bounds.max.y].flatMap((y) => [bounds.min.z, bounds.max.z].map((z) => eye.distanceTo(new Vector3(x, y, z)))))
+        depthPass.setRange(Math.max(...corners))
+      }
       renderExportFrame(world, renderer, bundle, plan, t)
       await source.add(t / fps, 1 / fps)
     }
