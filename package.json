@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "package": "node scripts/package.ts",
     "start": "electron-vite preview",
     "build:test": "electron-vite build --mode test",
     "e2e": "electron-vite build --mode test && playwright test",
@@ -38,6 +39,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.1",
     "@google/design.md": "0.5.0",
     "@playwright/test": "1.66.0",
     "@types/node": "^24.19.5",
