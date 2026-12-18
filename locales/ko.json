@@ -583,5 +583,11 @@
   "agent.backgroundDone": "백그라운드 작업 완료: {title}",
   "agent.backgroundFailed": "백그라운드 작업 실패: {title}",
   "chat.tool.assign": "일을 맡기는 중",
-  "chat.tool.background": "백그라운드로 넘기는 중"
+  "chat.tool.background": "백그라운드로 넘기는 중",
+  "agent.scriptChanged": "대본을 바꿨습니다. 영향을 받는 장면, 배역, 숏을 찾아 다시 할 일을 담당 Agent에게 맡겨 주세요.\n\n변경 전:\n{before}\n\n변경 후:\n{after}",
+  "gen.noKey": "gateway key가 아직 없어 생성할 수 없습니다. 설정에서 입력한 뒤 다시 시도하세요.",
+  "gen.confirm.header": "생성 확인",
+  "gen.confirm.question": "{model}(으)로 「{title}」을(를) 생성할까요? 가격: {price}",
+  "gen.confirm.yes": "생성",
+  "gen.confirm.no": "나중에"
 }

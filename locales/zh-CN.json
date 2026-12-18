@@ -583,5 +583,11 @@
   "agent.backgroundDone": "后台做完了：{title}",
   "agent.backgroundFailed": "后台没做成：{title}",
   "chat.tool.assign": "正在派活",
-  "chat.tool.background": "正在交给后台"
+  "chat.tool.background": "正在交给后台",
+  "agent.scriptChanged": "我改了剧本。请看哪些场次、角色和镜头受影响，把返工派给负责的 Agent。\n\n改之前：\n{before}\n\n改之后：\n{after}",
+  "gen.noKey": "还没有填 gateway key，没法生成。请在设置里填上再试。",
+  "gen.confirm.header": "确认生成",
+  "gen.confirm.question": "用 {model} 生成「{title}」？价格：{price}",
+  "gen.confirm.yes": "生成",
+  "gen.confirm.no": "先不生成"
 }

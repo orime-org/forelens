@@ -39,7 +39,10 @@ interface ForeLensBridge {
   saveRecords(root: string, records: unknown): Promise<void>
   loadRecords(root: string): Promise<unknown>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
-  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; task: string } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string }) => void): () => void
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; task: string } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string }) => void): () => void
+  // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
+  onWindowRequest(listener: (id: string, request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }) => void): () => void
+  replyWindow(id: string, bytes: Uint8Array | null, error: string | null): Promise<void>
   // What in a scene breaks the rules of the project's world.
   checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>
   // Changes the user makes to the project folder at `root`, which has to be the open one.

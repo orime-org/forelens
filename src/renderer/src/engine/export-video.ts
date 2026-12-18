@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import { MeshDepthMaterial } from 'three'
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeVideo, getFirstEncodableAudioCodec, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
 import { evaluateFrame } from '../../../shared/evaluate.js'
 import { exportPlan, type ExportProblemCode, type ExportTarget } from '../../../shared/export-plan.js'
@@ -48,6 +49,57 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
       renderExportFrame(world, renderer, bundle, plan, t)
       await source.add(t / fps, 1 / fps)
       onProgress((t + 1) / plan.length)
+    }
+    await output.finalize()
+  } finally {
+    renderer.dispose()
+  }
+  return new Uint8Array(output.target.buffer!)
+}
+
+// Linear depth over this many metres: near is white, this far or farther is black, the way depth-to-video models read it.
+const DEPTH_RANGE_M = 30
+
+function depthMaterial(): THREE.MeshDepthMaterial {
+  const material = new MeshDepthMaterial()
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms['uNear'] = { value: 0.1 }
+    shader.uniforms['uRange'] = { value: DEPTH_RANGE_M }
+    shader.fragmentShader = `uniform float uNear;\nuniform float uRange;\n${shader.fragmentShader}`.replace(
+      'vec3( 1.0 - fragCoordZ )',
+      'vec3( 1.0 - clamp( ( -perspectiveDepthToViewZ( fragCoordZ, uNear, 1000.0 ) - uNear ) / uRange, 0.0, 1.0 ) )',
+    )
+  }
+  return material
+}
+
+// The white-model or depth video of a scene with no sound, for a model to generate the real video from.
+export async function recordVideo(bundle: SceneBundle, target: ExportTarget, depth: boolean): Promise<Uint8Array> {
+  const { width, height, fps } = bundle
+  if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
+  const plan = exportPlan(bundle, target)
+  const world = buildWorld(bundle, { grid: false })
+  await world.graph.ready
+  if (depth) {
+    world.scene.overrideMaterial = depthMaterial()
+    for (const camera of Object.values(world.cameras)) {
+      camera.near = 0.1
+      camera.far = 1000
+      camera.updateProjectionMatrix()
+    }
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const renderer = createExportRenderer(canvas, width, height)
+  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
+  const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
+  output.addVideoTrack(source, { frameRate: fps })
+  await output.start()
+  try {
+    for (let t = 0; t < plan.length; t++) {
+      renderExportFrame(world, renderer, bundle, plan, t)
+      await source.add(t / fps, 1 / fps)
     }
     await output.finalize()
   } finally {

@@ -13,6 +13,7 @@ import {
   type Generation,
   type Page,
   type ProjectSettings,
+  type Script,
   type Task,
   type WorkspaceRecords,
 } from '../../../shared/workspace/records.js'
@@ -41,6 +42,8 @@ export interface WorkspaceUi {
   pageId: string | null
   // The walk whose path is drawn on the free view to be dragged.
   pathOpId: string | null
+  // The script as it was before the user's edits that the director has not been told about yet.
+  scriptBefore?: Script
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -75,6 +78,10 @@ export type WorkspaceAction =
   // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
   | { type: 'backgroundDone'; agentId: string; title: string; report: string; failed: boolean }
   | { type: 'backgroundStarted'; agentId: string; title: string }
+  // The user stopped editing the script: the director hears what changed and brings the work in line.
+  | { type: 'scriptChanged' }
+  // A scene's real video an agent put together: the scene's newest finished version.
+  | { type: 'addRealVideo'; sceneId: string; url: string }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
   | { type: 'agentAnswered'; callId: string; answers: Answer }
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
@@ -435,6 +442,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const agent = ws.agents.find((a) => a.name === action.agentName)
       return agent ? handOver(ws, agent.id, action.from, action.content) : ws
     }
+    case 'addRealVideo': {
+      const target = { kind: 'scene' as const, sceneId: action.sceneId }
+      return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), status: 'ready', mode: 'delivery', costUsd: 0, videoUrl: action.url }] }
+    }
     case 'backgroundStarted':
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), at: now() }] }
     case 'backgroundDone':
@@ -444,7 +455,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'setUi':
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
     case 'editScript':
-      return { ...ws, script: action.script }
+      return { ...ws, script: action.script, ui: { ...ws.ui, scriptBefore: ws.ui.scriptBefore ?? ws.script } }
+    case 'scriptChanged': {
+      const before = ws.ui.scriptBefore
+      const { scriptBefore: _told, ...ui } = ws.ui
+      if (!before) return ws
+      const told = { ...ws, ui }
+      if (scriptText(before) === scriptText(ws.script)) return told
+      return handOver(told, defaultDirector(ws).id, 'user', ws.text('agent.scriptChanged', { before: scriptText(before), after: scriptText(ws.script) }))
+    }
     case 'confirmReferences':
       return {
         ...ws,
@@ -499,6 +518,9 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     .map((c, i): Agent => ({ id: newId('agent'), name: c.name, avatar: { kind: 'color', value: AVATAR_COLORS[(i + 3) % AVATAR_COLORS.length]! }, template: 'actor', description: ws.text('templateDescription.actor'), boundEntityId: c.name, addedBy: 'director', skills: [] }))
   return { ...ws, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
 }
+
+// The script as plain text, one block a line, scenes apart.
+const scriptText = (script: Script): string => script.sections.map((sec) => sec.blocks.map((b) => (b.type === 'dialogue' ? `  ${b.text}` : b.text)).join('\n')).join('\n\n')
 
 // A piece of work for an agent, said to it in its chat: queued as its task so it runs like a message from the user.
 function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string): Workspace {

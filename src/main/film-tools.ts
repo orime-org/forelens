@@ -1,0 +1,107 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { z } from 'zod'
+import type { AskUser, Answer } from '../shared/ask-user.js'
+import type { SceneBundle } from '../shared/scene-file.js'
+import { listModels, priceText, submitTask, waitForTask } from './gateway.js'
+import type { Tool } from './agent-tools.js'
+
+// What the film tools need from the app: the open project's scenes, the window (it renders and encodes video), the
+// gateway key and the interface text.
+export interface Studio {
+  // The scene as the 3D view shows it; throws with what is wrong in its file.
+  bundle(root: string, sceneId: string): SceneBundle
+  // A complete scene file to learn the format from.
+  sceneExample(): string
+  window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
+  gatewayKey(): string | null
+  text(key: string, values?: Record<string, string>): string
+  // A real video of a scene is ready: the window shows it as the scene's newest finished version.
+  realVideo(sceneId: string, file: string): void
+}
+
+const tool = <T extends z.ZodType>(name: string, description: string, args: T, run: (a: z.infer<T>) => Promise<string> | string): Tool => ({
+  name,
+  description,
+  inputSchema: z.toJSONSchema(args),
+  run: async (raw) => {
+    const parsed = args.safeParse(raw)
+    if (!parsed.success) return { text: z.prettifyError(parsed.error), error: true }
+    return { text: await run(parsed.data) }
+  },
+})
+
+const write = (root: string, file: string, bytes: Uint8Array): string => {
+  mkdirSync(dirname(join(root, file)), { recursive: true })
+  writeFileSync(join(root, file), bytes)
+  return file
+}
+
+// The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
+// so cannot start paid generation.
+export function filmTools(root: string, studio: Studio, background: (title: string, work: () => Promise<string>) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
+  const tools: Tool[] = [
+    tool('scene_format', 'A complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => studio.sceneExample()),
+    tool(
+      'check_scene',
+      'Reads a scene file as the 3D view does and says what is wrong with it, or sums it up: length, cameras, the shots of the final cut with their frames. Run it after every change to a scene file.',
+      z.object({ scene: z.string().describe('The scene id') }),
+      ({ scene }) => {
+        const b = studio.bundle(root, scene)
+        const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => c.id).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}`
+      },
+    ),
+    tool(
+      'record_video',
+      'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, into renders/<scene>/. These videos are what the real video is generated from.',
+      z.object({ scene: z.string(), camera: z.string().optional().describe('A camera id; left out, the final cut'), kind: z.enum(['white', 'depth']) }),
+      async ({ scene, camera, kind }) => {
+        const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth' })
+        return `Recorded ${write(root, `renders/${scene}/${camera ?? 'cut'}-${kind}.mp4`, bytes)}`
+      },
+    ),
+    tool(
+      'list_models',
+      'The image, video and audio models available through the gateway, with their prices. Pick the model that fits the job; a model\'s parameters are checked when the task is submitted, and a refusal names what was wrong.',
+      z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional() }),
+      async ({ modality }) =>
+        (await listModels())
+          .filter((m) => m.modality !== 'chat' && (!modality || m.modality === modality))
+          .map((m) => `${m.id} (${m.modality}): ${priceText(m)}`)
+          .join('\n'),
+    ),
+    tool(
+      'place_real_video',
+      'Joins the generated clips of a scene, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
+      z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
+      async ({ scene, clips }) => {
+        const bytes = await studio.window({ kind: 'joinVideos', root, clips })
+        const file = write(root, `renders/${scene}/real-${Date.now()}.mp4`, bytes)
+        studio.realVideo(scene, file)
+        return `Placed ${file} as the real video of scene ${scene}.`
+      },
+    ),
+  ]
+  if (!ask) return tools
+  return [
+    ...tools,
+    tool(
+      'generate',
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its price first. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
+        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a message.',
+      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos') }),
+      async ({ title, model, input }) => {
+        const key = studio.gatewayKey()
+        if (!key) return studio.text('gen.noKey')
+        const price = priceText((await listModels()).find((m) => m.id === model))
+        const yes = studio.text('gen.confirm.yes')
+        const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
+        if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
+        const id = await submitTask(root, key, model, input)
+        background(title, () => waitForTask(root, key, id, title))
+        return `Submitted as task ${id}; the files come back to you when it is done. Tell the user what is being generated.`
+      },
+    ),
+  ]
+}

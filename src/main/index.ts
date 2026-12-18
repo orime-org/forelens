@@ -1,7 +1,10 @@
 import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, runAgent, stopAgent } from './agent-runner.js'
 import { AnswerSchema } from './agent-tools.js'
-import { hasGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
+import type { Studio } from './film-tools.js'
+import { textFor } from './text.js'
 import { fromSample } from '../shared/scene-file.js'
 import { emptySample } from '../shared/samples/empty.js'
 import { readingSample } from '../shared/samples/reading.js'
@@ -67,6 +70,19 @@ void app.whenReady().then(() => {
   serveAgentPages()
   const host = new ProjectHost(dir)
   host.start()
+  serveProjectMedia(() => host.state().root)
+  let windowContents: Electron.WebContents | null = null
+  const studio: Studio = {
+    bundle: (root, sceneId) => {
+      if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
+      return host.project().bundle(sceneId)
+    },
+    sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
+    window: (request) => askWindow(() => windowContents, request),
+    gatewayKey: () => loadGatewayKey(dir),
+    text: (key, values = {}) => Object.entries(values).reduce((text, [k, v]) => text.replaceAll(`{${k}}`, v), textFor(loadSettings(dir).language)(key)),
+    realVideo: (sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root: host.state().root, sceneId, url: `${MEDIA_SCHEME}://project/${file}` }),
+  }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {
     const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties, ...(defaultPath ? { defaultPath } : {}) })
     return picked.canceled ? null : (picked.filePaths[0] ?? null)
@@ -75,10 +91,11 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => host.dispose())
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
   ipcMain.handle('agent:run', (event, raw: unknown) => {
+    windowContents = event.sender
     const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director }, (e) => {
+    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })

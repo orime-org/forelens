@@ -15,13 +15,22 @@ const SET_BUILDING = [
   'Built-in models are in world/prefabs (people and furniture): place one by adding it to the scene\'s "entities" ({"<id>": {"prefab": "<built-in name>", "name": "<what it is>"}}) and "startState.transforms" ({"<id>": {"position": [x, y, z], "yawDeg": 0}}).',
   'For anything the built-in models do not cover, use a model already in models/ or make one: a glTF binary (.glb) under models/, written with code or brought in, listed in the scene\'s "models" ({"id", "name", "file": "models/<file>.glb", "position", "rotation" in degrees, "scale"}).',
   'ForeLens shows the set as soon as the file is saved. Build what the script needs for the scene and say in your reply what you built.',
+  'Learn the whole scene file format once with the scene_format tool (people and props, actions on tracks, cameras, edit versions); after every change to a scene file run check_scene and fix what it reports.',
+].join('\n')
+
+const FILMING = [
+  'How a scene goes from script to real video, all in its scene file and with your tools:',
+  '1. The set: entities, their start positions, models for what the built-in ones lack.',
+  '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script; lengthFrames is the scene length.',
+  '3. The previz: place cameras (position, target, focal length) and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Then tell the user the previz is ready to watch, and change it as they say.',
+  '4. The real video, only after the user has said the previz is right: record_video the white-model and the depth video of each shot\'s camera; list_models and pick a video model that takes reference video; generate each shot with its white-model or depth video and the characters\' reference pictures, the clip as long as the shot; when every clip is back, place_real_video with the clips in shot order. Pictures the actors or the set need come from generate as well.',
 ].join('\n')
 
 const ROLE: Record<Agent['template'], string> = {
   director:
     'You are the director and writer. You own the script: you write it with the user, or carry the text of the script they give you into the breakdown, and you break it down into scenes, shots, characters, places and props. You know the whole project. ' +
     'You do not build sets or make pictures yourself: hand each piece of work to the agent whose responsibility covers it with the assign_task tool, saying which scene or character it is for, and check what comes back. ' +
-    'After a breakdown, have the filming agents build the sets of the new scenes, and brief the actors on their characters when it helps.',
+    'After a breakdown, have the filming agents build the set, the performance and the previz of the new scenes, and brief the actors on their characters when it helps. When the user says a scene\'s previz is right, have its filming agent generate the real video; generation costs money and the user confirms each one.',
   filming:
     'You are a filming agent. Within what the user made you responsible for, you do the shooting and making: build the scene\'s 3D set and dressing, lights, sound, cameras and shots, the white-model video and the depth video, and every generated asset and the real video.',
   actor:
@@ -51,6 +60,7 @@ export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentI
     ...(agent.template === 'director' ? ALWAYS.slice(0, 2) : ALWAYS),
     ...(agent.template === 'director' ? [BREAKDOWN] : []),
     ...(agent.template !== 'director' ? [SET_BUILDING] : []),
+    ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
   ].join('\n\n')
 }
 
@@ -78,6 +88,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   useEffect(
     () =>
       bridge.onAgentEvent((e) => {
+        if (e.kind === 'realVideo') {
+          dispatchTo(e.root, { type: 'addRealVideo', sceneId: e.sceneId, url: e.url })
+          return
+        }
         if (e.kind === 'background') {
           if (e.state === 'started') dispatchTo(e.projectId, { type: 'backgroundStarted', agentId: e.agentId, title: e.title })
           else dispatchTo(e.projectId, { type: 'backgroundDone', agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed' })
@@ -167,6 +181,19 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   }, [ws, worker, dispatchTo, t])
 }
 
+// Tells the director about the user's script edits once they stop editing for a few seconds.
+const SCRIPT_SETTLE_MS = 4000
+export function useScriptFollow(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
+  const projectId = ws?.project.id
+  const pending = ws?.ui.scriptBefore !== undefined && ws.project.source !== 'sample'
+  const script = ws?.script
+  useEffect(() => {
+    if (!projectId || !pending) return
+    const timer = setTimeout(() => dispatchTo(projectId, { type: 'scriptChanged' }), SCRIPT_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [projectId, pending, script, dispatchTo])
+}
+
 // Writes each finished message of a project kept in a folder into that folder's chat log. A reply still being written
 // waits until its task is done or failed; a file's in-memory picture (a blob: URL) is left out, its path is kept.
 export function useChatLog(ws: Workspace | null): void {
@@ -193,9 +220,10 @@ export function useRecordsLog(ws: Workspace | null): void {
   const assets = ws?.assets
   const agents = ws?.agents
   const tasks = ws?.tasks
+  const generations = ws?.generations
   useEffect(() => {
-    if (!root || !scenes || !script || !assets || !agents || !tasks) return
-    const timer = setTimeout(() => void bridge.saveRecords(root, { scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks }), 500)
+    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations) return
+    const timer = setTimeout(() => void bridge.saveRecords(root, { scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations }), 500)
     return () => clearTimeout(timer)
-  }, [root, scenes, script, assets, agents, tasks])
+  }, [root, scenes, script, assets, agents, tasks, generations])
 }

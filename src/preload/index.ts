@@ -48,6 +48,12 @@ contextBridge.exposeInMainWorld('forelens', {
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
+  onWindowRequest: (listener: (id: string, request: unknown) => void) => {
+    const handler = (_event: unknown, id: string, request: unknown): void => listener(id, request)
+    ipcRenderer.on('window:request', handler)
+    return () => ipcRenderer.removeListener('window:request', handler)
+  },
+  replyWindow: (id: string, bytes: Uint8Array | null, error: string | null) => ipcRenderer.invoke('window:reply', id, bytes, error),
   onAgentEvent: (listener: (event: unknown) => void) => {
     const handler = (_event: unknown, payload: unknown): void => listener(payload)
     ipcRenderer.on('agent:event', handler)

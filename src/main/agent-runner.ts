@@ -1,6 +1,9 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { forgetRun, toolsAddress, type Answer, type AskUser } from './agent-tools.js'
+import { z } from 'zod'
+import { AskUserSchema } from '../shared/ask-user.js'
+import { ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { filmTools, type Studio } from './film-tools.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -91,8 +94,10 @@ export interface AgentRun {
   // The names of the project's agents; a director can hand work to them.
   crew: string[]
   director: boolean
-  // A job started with run_in_background: it has no tools of its own and nobody to ask.
+  // A job started with run_in_background: it has nobody to ask and hands out no work.
   background?: boolean
+  // The open project's scenes, the window and the gateway, for the agents that shoot and make.
+  studio?: Studio
 }
 
 const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
@@ -106,29 +111,51 @@ export function answerAsk(callId: string, answers: Answer): void {
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
-  const tools = await toolsAddress(
-    run.runId,
-    run.background
-      ? {}
-      : {
-          ask: (card) => {
-            const callId = randomUUID()
-            emit({ runId: run.runId, kind: 'ask', callId, card })
-            return new Promise<Answer>((resolve) => asking.set(callId, resolve))
+  const ask = (card: AskUser): Promise<Answer> => {
+    const callId = randomUUID()
+    emit({ runId: run.runId, kind: 'ask', callId, card })
+    return new Promise<Answer>((resolve) => asking.set(callId, resolve))
+  }
+  const background = (title: string, work: () => Promise<string>): void => inBackground(run, title, work, emit)
+  const tools: Tool[] = [
+    ...(run.background
+      ? []
+      : [
+          {
+            ...ASK_USER_TOOL,
+            run: async (raw: unknown) => {
+              const card = AskUserSchema.safeParse(raw)
+              if (!card.success) return { text: z.prettifyError(card.error), error: true }
+              return { text: JSON.stringify({ answers: await ask(card.data) }) }
+            },
           },
-          ...(run.director
-            ? {
-                assign: (agent: string, task: string): string | null => {
-                  if (!run.crew.includes(agent)) return `There is no agent named ${agent}. The crew: ${run.crew.join(', ')}.`
-                  emit({ runId: run.runId, kind: 'assign', agent, task })
-                  return null
-                },
-              }
-            : {}),
-          background: (title: string, brief: string) => startBackground(run, title, brief, emit),
-        },
-  )
-  run = { ...run, tools }
+          {
+            ...BACKGROUND_TOOL,
+            run: async (raw: unknown) => {
+              const args = z.object({ title: z.string().min(1), brief: z.string().min(1) }).safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              startBackground(run, args.data.title, args.data.brief, emit)
+              return { text: 'Started in the background. Its report will come to you as a message when it is done; tell the user what you started and carry on.' }
+            },
+          },
+        ]),
+    ...(run.director && !run.background
+      ? [
+          {
+            ...ASSIGN_TOOL,
+            run: async (raw: unknown) => {
+              const args = z.object({ agent: z.string().min(1), task: z.string().min(1) }).safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              if (!run.crew.includes(args.data.agent)) return { text: `There is no agent named ${args.data.agent}. The crew: ${run.crew.join(', ')}.`, error: true }
+              emit({ runId: run.runId, kind: 'assign', agent: args.data.agent, task: args.data.task })
+              return { text: `Handed to ${args.data.agent}; it starts once your reply is finished.` }
+            },
+          },
+        ]
+      : []),
+    ...(run.studio && !run.director ? filmTools(run.cwd, run.studio, background, run.background ? undefined : ask) : []),
+  ]
+  run = { ...run, tools: await toolsAddress(run.runId, tools) }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
   const models = (dir: string): string[] => (existsSync(join(run.cwd, dir)) ? readdirSync(join(run.cwd, dir)) : [])
   const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
@@ -137,15 +164,27 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
   else runCodex({ ...run, message }, emit)
 }
 
-// A job runs as a session of its own with the agent's role, and its report goes back to the agent that started it.
-function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
+// Work that goes on after the run that started it: its report goes back to the agent as a message.
+function inBackground(parent: AgentRun, title: string, work: () => Promise<string>, emit: (event: AgentEvent) => void): void {
   const jobId = randomUUID()
   const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text })
   report('started', '')
-  void runAgent({ ...parent, runId: jobId, agentId: `${parent.agentId}.job-${jobId}`, instructions: `${parent.instructions}\n\n${BACKGROUND_NOTE}`, message: brief, history: '', background: true }, (e) => {
-    if (e.kind === 'done') report('done', e.text)
-    if (e.kind === 'error') report('failed', e.message)
-  })
+  work().then(
+    (text) => report('done', text),
+    (error: unknown) => report('failed', error instanceof Error ? error.message : String(error)),
+  )
+}
+
+// A job runs as a session of its own with the agent's role.
+function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
+  const jobId = randomUUID()
+  inBackground(parent, title, () =>
+    new Promise<string>((resolve, reject) => {
+      void runAgent({ ...parent, runId: jobId, agentId: `${parent.agentId}.job-${jobId}`, instructions: `${parent.instructions}\n\n${BACKGROUND_NOTE}`, message: brief, history: '', background: true }, (e) => {
+        if (e.kind === 'done') resolve(e.text)
+        if (e.kind === 'error') reject(new Error(e.message))
+      })
+    }), emit)
 }
 
 export function stopAgent(runId: string): void {
@@ -190,7 +229,7 @@ function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens__ask_user,mcp__forelens__assign_task,mcp__forelens__run_in_background', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
   // An answer can take as long as the user needs.
   const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
   running.set(run.runId, child)

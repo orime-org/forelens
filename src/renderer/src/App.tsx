@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns, useChatLog, useRecordsLog } from './app/agent-runs.js'
+import { useAgentRuns, useChatLog, useRecordsLog, useScriptFollow } from './app/agent-runs.js'
 import { setModelReader } from './engine/models.js'
+import { recordVideo } from './engine/export-video.js'
+import { joinVideos } from './engine/join-videos.js'
 import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
 import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
@@ -165,6 +167,22 @@ export function App(): JSX.Element {
   useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
   useChatLog(ws)
   useRecordsLog(ws)
+  useScriptFollow(ws, dispatchTo)
+  // Recording and joining video for the agents: only the window renders and encodes.
+  useEffect(
+    () =>
+      bridge.onWindowRequest((id, request) => {
+        const work =
+          request.kind === 'recordVideo'
+            ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth))
+            : Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
+        work.then(
+          (bytes) => void bridge.replyWindow(id, bytes, null),
+          (error: unknown) => void bridge.replyWindow(id, null, messageOf(error)),
+        )
+      }),
+    [],
+  )
   // The shown project's folder: its model files are read from it, and a change an agent makes to its scenes or models
   // is read back into the scene.
   const root = ws?.project.root ?? null
