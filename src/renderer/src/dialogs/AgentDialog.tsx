@@ -1,7 +1,7 @@
 import { useMemo, useState, type JSX } from 'react'
 import { TEMPLATES, type Agent } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, defaultDirector, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { AvatarPicker } from './AvatarPicker.js'
 import { Dialog } from './Dialog.js'
 
@@ -19,8 +19,8 @@ interface Props {
 }
 
 export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Element {
-  // The director the project started with stays: it cannot be removed or turned into another kind.
-  const editingDirector = agent !== null && agent.id === defaultDirector(ws).id
+  // The director and filming agent the project started with stay: they cannot be removed or turned into another kind.
+  const builtIn = agent !== null && agent.addedBy === 'default'
   const [draft, setDraft] = useState<NewAgent>(() => ({ name: agent?.name ?? '', template: agent?.template ?? 'general', description: agent?.description ?? t('templateDescription.general'), avatar: agent?.avatar ?? { kind: 'color', value: 'green' }, ...(agent?.boundEntityId ? { boundEntityId: agent.boundEntityId } : {}) }))
   // The characters of the script an actor can play, by name.
   const options = useMemo(() => {
@@ -36,7 +36,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
     dispatch(agent ? { type: 'editAgent', agentId: agent.id, agent: draft } : { type: 'addAgent', agent: draft })
     onClose()
   }
-  const templates = editingDirector ? (['director'] as const) : TEMPLATES
+  const templates = builtIn ? [agent.template] : TEMPLATES
   return (
     <Dialog
       title={agent ? t('agent.editTitle') : t('agent.addTitle')}
@@ -44,7 +44,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
       onClose={onClose}
       footer={
         <>
-          {agent && !editingDirector && (
+          {agent && !builtIn && (
             <button
               className="danger"
               data-testid="agent-delete"

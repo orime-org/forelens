@@ -341,7 +341,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'removeAgent': {
       const agent = ws.agents.find((a) => a.id === action.agentId)
-      if (!agent || agent.template === 'director') return ws
+      if (!agent || agent.addedBy === 'default') return ws
       const selected = ws.ui.selectedAgentId === agent.id ? defaultDirector(ws).id : ws.ui.selectedAgentId
       return { ...ws, agents: ws.agents.filter((a) => a.id !== agent.id), ui: { ...ws.ui, selectedAgentId: selected } }
     }
