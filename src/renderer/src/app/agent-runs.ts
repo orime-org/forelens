@@ -3,11 +3,12 @@ import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import type { Workspace, WorkspaceAction } from './workspace.js'
+import type { Agent } from '../../../shared/workspace/records.js'
 
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
 
-const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, gives each place a scene agent that builds its scenes' sets, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
+const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
 
 const SET_BUILDING = [
   'The project folder is your working folder. Each scene has its own 3D set in scenes/<scene id>/scene.json; read it before you change it. The 3D space is empty, in metres, with y up and the ground at y = 0.',
@@ -16,18 +17,40 @@ const SET_BUILDING = [
   'ForeLens shows the set as soon as the file is saved. Build what the script needs for the scene and say in your reply what you built.',
 ].join('\n')
 
-// What an agent is told with every turn of its one session: who it is in the crew, what it is responsible for, and
-// what its role needs to work in the project.
-export function instructionsFor(ws: Pick<Workspace, 'agents'>, agentId: string): string {
+const ROLE: Record<Agent['template'], string> = {
+  director:
+    'You are the director and writer. You own the script: you write it with the user, or carry the text of the script they give you into the breakdown, and you break it down into scenes, shots, characters, places and props. You know the whole project. ' +
+    'You do not build sets or make pictures yourself: hand each piece of work to the agent whose responsibility covers it with the assign_task tool, saying which scene or character it is for, and check what comes back. ' +
+    'After a breakdown, have the filming agents build the sets of the new scenes, and brief the actors on their characters when it helps.',
+  filming:
+    'You are a filming agent. Within what the user made you responsible for, you do the shooting and making: build the scene\'s 3D set and dressing, lights, sound, cameras and shots, the white-model video and the depth video, and every generated asset and the real video.',
+  actor:
+    'You are an actor and play one character of the script. You know how the character looks, moves and speaks, its states (hurt, tired) and the things it carries; the director gives you notes. Make or adjust your character\'s model when it needs one, and say what its pictures should look like.',
+  general: 'You do the work the user describes in your responsibility.',
+}
+
+const ALWAYS = [
+  'Reply in the language the user writes in. When something you need is unclear, ask the user with the ask_user tool before you act, and carry on with their answers. When the script or another agent\'s work changes, bring your own work in line with it.',
+  'Stay available to the user: work that takes more than a minute (building a set, making a model, generating) goes to run_in_background, and you reply at once with what you started. When a background report comes back, check the result and tell the user.',
+  'You do not hand work to other agents; when you need something another agent is responsible for, say so in your reply.',
+]
+
+// What an agent is told with every turn of its one session: who it is in the crew, what it is responsible for, the
+// crew and the scenes, and what its role needs to work in the project.
+export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentId: string): string {
   const agent = ws.agents.find((a) => a.id === agentId)!
-  const crew = ws.agents.map((a) => `- ${a.name} (${a.template})${a.id === agentId ? ' — you' : ''}`).join('\n')
+  const crew = ws.agents.map((a) => `- ${a.name} (${a.template}${a.boundEntityId ? `, plays ${a.boundEntityId}` : ''})${a.id === agentId ? ' — you' : ''}: ${a.description}`).join('\n')
+  const scenes = ws.scenes.map((s, i) => `- Scene ${i + 1} "${s.title}" (id ${s.id})${s.set ? ` at ${s.set.name}` : ''}`).join('\n')
   return [
-    `You are ${agent.name}, the ${agent.template} agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
-    `What you are responsible for: ${agent.description}`,
+    `You are ${agent.name}, an agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
+    ROLE[agent.template],
+    ...(agent.template === 'actor' && agent.boundEntityId ? [`The character you play: ${agent.boundEntityId}.`] : []),
+    `What the user made you responsible for: ${agent.description}`,
     `The crew:\n${crew}`,
-    'Reply in the language the user writes in. When something you need is unclear, ask the user with the ask_user tool before you act, and carry on with their answers. When the script or another agent\'s work changes, bring your own work in line with it.',
-    ...(agent.template === 'director' ? ['Read what the user writes and the files they give you; tell them what you understood and how you break it down into scenes, shots, characters, places and props, and ask about anything missing. If there is no story yet, write one with them. Building the 3D sets is the scene agents\' work.', BREAKDOWN] : []),
-    ...(agent.template === 'location' ? [SET_BUILDING] : []),
+    ...(scenes ? [`The scenes:\n${scenes}`] : []),
+    ...(agent.template === 'director' ? ALWAYS.slice(0, 2) : ALWAYS),
+    ...(agent.template === 'director' ? [BREAKDOWN] : []),
+    ...(agent.template !== 'director' ? [SET_BUILDING] : []),
   ].join('\n\n')
 }
 
@@ -50,13 +73,22 @@ const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
-  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number }>())
+  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; task: string }[] }>())
 
   useEffect(
     () =>
       bridge.onAgentEvent((e) => {
+        if (e.kind === 'background') {
+          if (e.state === 'started') dispatchTo(e.projectId, { type: 'backgroundStarted', agentId: e.agentId, title: e.title })
+          else dispatchTo(e.projectId, { type: 'backgroundDone', agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed' })
+          return
+        }
         const run = running.current.get(e.runId)
         if (!run) return
+        if (e.kind === 'assign') {
+          run.assigned.push({ agent: e.agent, task: e.task })
+          return
+        }
         // Thinking stops when the reply starts to be written, or when the run ends.
         const thought = (): { text: string; ms?: number } | undefined => (run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined)
         const reply = (text: string): void => {
@@ -92,6 +124,8 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           const { text, breakdown } = splitReply(e.text)
           reply(text)
           if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
+          // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
+          for (const a of run.assigned) dispatchTo(run.projectId, { type: 'assign', from: run.agentId, agentName: a.agent, content: a.task })
         } else {
           dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: t('agent.failed', { message: e.message }) })
         }
@@ -103,7 +137,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
     const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
-    const task = ws.tasks.find((x) => x.status === 'queued' && (x.source === 'message' || x.source === 'delegation') && !busy.has(x.agentId))
+    const task = ws.tasks.find((x) => x.status === 'queued' && (x.source === 'message' || x.source === 'delegation') && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId))
     if (!task) return
     const projectId = ws.project.id
     const fail = (text: string): void => {
@@ -116,17 +150,17 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       return
     }
     const runId = `run-${task.id}`
-    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, raw: '', thinking: '', tool: null, startedAt: Date.now() })
+    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
     const message = turnMessage(ws, task.id)
     const history = ws.messages
       .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
-      .map((m) => `${m.from === 'user' ? 'User' : 'You'}: ${m.text}`)
+      .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${m.text}`)
       .join('\n\n')
     const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
     void bridge.agentStatus(program).then((status) => {
-      if (status.installed && status.loggedIn) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs })
+      if (status.installed && status.loggedIn) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
       running.current.delete(runId)
       fail(t(status.installed ? `agent.notLoggedIn.${program}` : `agent.notInstalled.${program}`))
     })

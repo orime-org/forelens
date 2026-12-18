@@ -1,14 +1,13 @@
 import { useMemo, useState, type JSX } from 'react'
-import { TEMPLATES, type Agent, type Template } from '../../../shared/workspace/records.js'
+import { TEMPLATES, type Agent } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem, defaultDirector, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { AvatarPicker } from './AvatarPicker.js'
 import { Dialog } from './Dialog.js'
 
 // The draft with its binding set, or without one; a binding never stays undefined on the draft.
 const withBinding = ({ boundEntityId: _old, ...rest }: NewAgent, id: string | undefined): NewAgent => (id ? { ...rest, boundEntityId: id } : rest)
 
-const ENTITY_OF: Partial<Record<Template, 'location' | 'character' | 'prop' | 'camera'>> = { location: 'location', actor: 'character', prop: 'prop', camera: 'camera' }
 
 interface Props {
   ws: Workspace
@@ -20,21 +19,16 @@ interface Props {
 }
 
 export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Element {
-  const editingDirector = agent?.template === 'director'
+  // The director the project started with stays: it cannot be removed or turned into another kind.
+  const editingDirector = agent !== null && agent.id === defaultDirector(ws).id
   const [draft, setDraft] = useState<NewAgent>(() => ({ name: agent?.name ?? '', template: agent?.template ?? 'general', description: agent?.description ?? t('templateDescription.general'), avatar: agent?.avatar ?? { kind: 'color', value: 'green' }, ...(agent?.boundEntityId ? { boundEntityId: agent.boundEntityId } : {}) }))
-  // Things an entity agent can be bound to, from every scene: locations, people, props and cameras.
+  // The characters of the script an actor can play, by name.
   const options = useMemo(() => {
-    const kind = ENTITY_OF[draft.template]
-    if (!kind) return []
-    const seen = new Map<string, string>()
-    for (const s of ws.scenes) {
-      if (kind === 'location' && s.set) seen.set(s.set.id, s.set.name)
-      if (!s.files) continue
-      if (kind === 'camera') for (const c of s.files.scene.cameras) seen.set(c.id, c.id)
-      for (const [id, e] of Object.entries(s.files.scene.entities)) if (s.files.prefabs[e.prefab]?.kind === kind) seen.set(id, e.name)
-    }
-    return [...seen]
-  }, [draft.template, ws.scenes, ws.agents])
+    if (draft.template !== 'actor') return []
+    const names = new Set(ws.script.sections.flatMap((sec) => sec.blocks.filter((b) => b.type === 'character').map((b) => b.text.trim())).filter(Boolean))
+    for (const a of ws.agents) if (a.template === 'actor' && a.boundEntityId) names.add(a.boundEntityId)
+    return [...names].map((n): [string, string] => [n, n])
+  }, [draft.template, ws.script, ws.agents])
   const problem = agentProblem(ws, draft, agent?.id ?? null)
   const takenBy = (id: string): Agent | undefined => (agentProblem(ws, { ...draft, boundEntityId: id }, agent?.id ?? null) === 'agent.entityTaken' ? ws.agents.find((a) => a.boundEntityId === id) : undefined)
   const save = (): void => {
@@ -42,7 +36,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
     dispatch(agent ? { type: 'editAgent', agentId: agent.id, agent: draft } : { type: 'addAgent', agent: draft })
     onClose()
   }
-  const templates = editingDirector ? (['director'] as const) : TEMPLATES.filter((k) => k !== 'director')
+  const templates = editingDirector ? (['director'] as const) : TEMPLATES
   return (
     <Dialog
       title={agent ? t('agent.editTitle') : t('agent.addTitle')}
@@ -101,7 +95,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
                 className={`choice-card${draft.template === k ? ' on' : ''}`}
                 disabled={taken}
                 title={taken ? t('agent.templateTaken') : undefined}
-                onClick={() => setDraft(withBinding({ ...draft, template: k, description: t(`templateDescription.${k}`) }, ENTITY_OF[k] ? draft.boundEntityId : undefined))}
+                onClick={() => setDraft(withBinding({ ...draft, template: k, description: t(`templateDescription.${k}`) }, k === 'actor' ? draft.boundEntityId : undefined))}
               >
                 <b>{t(`template.${k}`)}</b>
                 <span className="hint">{taken ? t('agent.taken') : t(`templateSummary.${k}`)}</span>
@@ -110,7 +104,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
           })}
         </div>
       </section>
-      {ENTITY_OF[draft.template] && (
+      {draft.template === 'actor' && (
         <label className="field">
           <h3>{t('agent.bind')}</h3>
           <select data-testid="agent-bind" value={draft.boundEntityId ?? ''} onChange={(e) => setDraft(withBinding(draft, e.target.value || undefined))}>

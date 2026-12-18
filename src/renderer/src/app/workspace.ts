@@ -2,7 +2,7 @@ import type { Waiver } from '../../../shared/physics.js'
 import type { SceneFile } from '../../../shared/scene-file.js'
 import { REAL_WORLD, type World } from '../../../shared/world.js'
 import {
-  CREW_TEMPLATES,
+  AVATAR_COLORS,
   type Agent,
   type Annotation,
   type AnnotationOn,
@@ -70,6 +70,11 @@ export type WorkspaceAction =
   | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string; thinking?: { text: string; ms?: number }; tool?: string | null }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
+  // Work the director handed to an agent of the crew, by that agent's name.
+  | { type: 'assign'; from: string; agentName: string; content: string }
+  // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
+  | { type: 'backgroundDone'; agentId: string; title: string; report: string; failed: boolean }
+  | { type: 'backgroundStarted'; agentId: string; title: string }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
   | { type: 'agentAnswered'; callId: string; answers: Answer }
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
@@ -146,13 +151,18 @@ export function newDirector(text: Text): Agent {
   return { id: 'director', name: text('template.director'), avatar: { kind: 'color', value: 'blue' }, template: 'director', description: text('templateDescription.director'), addedBy: 'default', skills: [] }
 }
 
+// The crew every project starts with: a director and a filming agent; actors come with the script's characters.
+export const startingCrew = (text: Text): Agent[] => [
+  newDirector(text),
+  { id: 'filming', name: text('template.filming'), avatar: { kind: 'color', value: 'orange' }, template: 'filming', description: text('templateDescription.filming'), addedBy: 'default', skills: [] },
+]
+
 export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
 export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!
 
 // A project made from the home input: the director alone, no scenes, and what the user wrote and attached as the
 // first message to the director; attached files also go into the project's asset library.
 export function newProjectWorkspace(idea: string, text: Text, files: Attachment[] = []): Workspace {
-  const director = newDirector(text)
   const named = idea || (files[0]?.name.replace(/\.[^.]+$/, '') ?? '')
   const short = firstGraphemes(named, 10)
   const title = short === named ? named : `${short}…`
@@ -160,7 +170,7 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
     {
       project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
-      agents: [director],
+      agents: startingCrew(text),
       tasks: [],
       messages: [],
       queue: [],
@@ -203,7 +213,6 @@ function deliver(ws: Workspace, agentId: string, text: string, attachments: Atta
 // Why an agent cannot be added or saved as it stands, as a message key; null when it can.
 export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | null): string | null {
   const others = ws.agents.filter((a) => a.id !== editing)
-  if ((CREW_TEMPLATES as readonly string[]).includes(agent.template) && others.some((a) => a.template === agent.template)) return 'agent.templateTaken'
   if (agent.boundEntityId && others.some((a) => a.boundEntityId === agent.boundEntityId)) return 'agent.entityTaken'
   return null
 }
@@ -224,44 +233,10 @@ export function mentionedAgent(ws: Workspace, text: string): Agent | undefined {
   return [...ws.agents].sort((a, b) => b.name.length - a.name.length).find((a) => text.includes(`@${a.name}`))
 }
 
-// Who owns an asset's picture: lighting references the lighting agent, location pictures the location agent of that
-// set, people and props art, anything else the AIGC agent (demo L1251-1255).
-function assetAgent(ws: Workspace, asset: Asset): Agent | undefined {
-  if (asset.kind === 'lighting') return byTemplate(ws, 'lighting')
-  if (asset.kind === 'location') return ws.agents.find((a) => a.boundEntityId === asset.owner)
-  if (asset.kind === 'reference') return byTemplate(ws, 'art')
-  return byTemplate(ws, 'aigc')
-}
-
-// Who an annotation goes to: the agent named with @ in the text; else whoever keeps what was pointed at, and the
-// director when nobody does.
-export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
-  const named = mentionedAgent(ws, text)
-  if (named) return named.id
-  const keeper = ((): Agent | undefined => {
-    switch (on.kind) {
-      case 'picture':
-        if (on.look === 'final') return undefined
-        return (on.entityId ? ws.agents.find((a) => a.boundEntityId === on.entityId) : undefined) ?? byTemplate(ws, 'location')
-      case 'timeline':
-        if (on.row === 'cut') return byTemplate(ws, 'editor')
-        if (on.row === 'light') return byTemplate(ws, 'lighting')
-        if (on.row === 'sound-music') return byTemplate(ws, 'music')
-        if (on.row?.startsWith('sound-')) return byTemplate(ws, 'sound')
-        return ws.agents.find((a) => a.boundEntityId === on.row)
-      case 'script':
-        return byTemplate(ws, 'writer')
-      case 'page': {
-        const maker = ws.pages.find((p) => p.id === on.pageId)?.agentId
-        return ws.agents.find((a) => a.id === maker)
-      }
-      case 'image': {
-        const asset = ws.assets.find((a) => a.id === on.assetId)
-        return asset ? assetAgent(ws, asset) : undefined
-      }
-    }
-  })()
-  return (keeper ?? defaultDirector(ws)).id
+// Who an annotation goes to: the agent named with @ in the text, else the director, who knows what each agent is
+// responsible for and hands it on.
+export function annotationTarget(ws: Workspace, _on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
+  return (mentionedAgent(ws, text) ?? defaultDirector(ws)).id
 }
 
 // How a pin looks: the colour and letter of the agent the note went to, and whether that task is done.
@@ -456,6 +431,14 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, project: { ...ws.project, worker: action.worker } }
     case 'applyBreakdown':
       return applyBreakdown(ws, action.breakdown)
+    case 'assign': {
+      const agent = ws.agents.find((a) => a.name === action.agentName)
+      return agent ? handOver(ws, agent.id, action.from, action.content) : ws
+    }
+    case 'backgroundStarted':
+      return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), at: now() }] }
+    case 'backgroundDone':
+      return handOver(ws, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }))
     case 'undoTask':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':
@@ -472,7 +455,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const { target } = action
       const version = nextVersion(ws, target)
       const at = now()
-      const aigc = byTemplate(ws, 'aigc') ?? defaultDirector(ws)
+      const aigc = byTemplate(ws, 'filming') ?? defaultDirector(ws)
       const scene = target.kind === 'scene' ? ws.scenes.find((s) => s.id === target.sceneId)?.title : null
       const task: Task = { id: newId('t'), source: 'delegation', assignedBy: 'user', agentId: aigc.id, content: scene ? ws.text('generation.taskScene', { scene, version }) : ws.text('generation.taskMusic', { version }), status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
       return {
@@ -510,23 +493,17 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     items.map((it) => ({ id: newId('asset'), kind, owner: null, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
   const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
   const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
-  // Each place gets a scene agent of its own, and each scene new in this breakdown goes to its place's agent to build.
-  const agents = [...ws.agents]
-  const tasks = [...ws.tasks]
-  const messages = [...ws.messages]
-  const director = defaultDirector(ws)
-  b.scenes.forEach((s, i) => {
-    const scene = scenes[i]!
-    const place = s.place || s.title
-    const found = agents.find((a) => a.template === 'location' && a.name === place)
-    const agent: Agent = found ?? { id: newId('agent'), name: place, avatar: { kind: 'color', value: 'green' }, template: 'location', description: ws.text('templateDescription.location'), addedBy: 'director', skills: [] }
-    if (!found) agents.push(agent)
-    if (ws.scenes.some((x) => x.id === scene.id)) return
-    const at = now()
-    const taskId = newId('t')
-    const content = ws.text('agent.buildScene', { n: i + 1, title: scene.title, id: scene.id })
-    tasks.push({ id: taskId, source: 'delegation', assignedBy: director.id, agentId: agent.id, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at })
-    messages.push({ id: newId('m'), agentId: agent.id, from: director.id, text: content, attachments: [], taskId, at })
-  })
-  return { ...ws, scenes, script, assets, agents, tasks, messages, ui: { ...ws.ui, sceneId } }
+  // Every character of the script gets an actor named after it, unless one already plays it.
+  const actors = b.characters
+    .filter((c) => !ws.agents.some((a) => a.template === 'actor' && a.boundEntityId === c.name))
+    .map((c, i): Agent => ({ id: newId('agent'), name: c.name, avatar: { kind: 'color', value: AVATAR_COLORS[(i + 3) % AVATAR_COLORS.length]! }, template: 'actor', description: ws.text('templateDescription.actor'), boundEntityId: c.name, addedBy: 'director', skills: [] }))
+  return { ...ws, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
+}
+
+// A piece of work for an agent, said to it in its chat: queued as its task so it runs like a message from the user.
+function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string): Workspace {
+  const at = now()
+  const taskId = newId('t')
+  const task: Task = { id: taskId, source: 'delegation', assignedBy: from, agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+  return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id: newId('m'), agentId, from, text: content, attachments: [], taskId, at, ...(note ? { note } : {}) }] }
 }

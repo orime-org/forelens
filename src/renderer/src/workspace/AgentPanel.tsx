@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { avatarColor, byTemplate, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
 import { AskCard } from './AskCard.js'
 import { ThinkingFold, ToolRunLine } from './ThinkingFold.js'
@@ -251,8 +251,8 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
 function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Translate; actions: PanelActions }): JSX.Element {
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
-  // With no writer the director keeps the script.
-  const keepsScript = agent.template === 'director' && !byTemplate(ws, 'writer') && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
+  // The director keeps the script.
+  const keepsScript = agent.template === 'director' && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
   if (sections.length === 0 && pages.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
   return (
     <>

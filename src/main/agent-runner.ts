@@ -13,7 +13,17 @@ export interface AgentStatus {
   loggedIn: boolean
 }
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
-export type AgentEvent = { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: AgentTool | null }
+export type AgentEvent =
+  | { runId: string; kind: 'delta'; text: string }
+  | { runId: string; kind: 'done'; text: string }
+  | { runId: string; kind: 'error'; message: string }
+  | { runId: string; kind: 'ask'; callId: string; card: AskUser }
+  | { runId: string; kind: 'thinking'; text: string }
+  | { runId: string; kind: 'tool'; tool: AgentTool | null }
+  // The director handed work to an agent of the crew.
+  | { runId: string; kind: 'assign'; agent: string; task: string }
+  // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
+  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string }
 
 // GUI apps on macOS start with a short PATH; add the places these CLIs are installed so they can be found.
 const PATH = [process.env['PATH'] ?? '', join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':')
@@ -77,7 +87,15 @@ export interface AgentRun {
   tools?: string
   // Folders holding the user's files; Claude Code reads outside its working folder only where it is allowed to.
   dirs: string[]
+  projectId: string
+  // The names of the project's agents; a director can hand work to them.
+  crew: string[]
+  director: boolean
+  // A job started with run_in_background: it has no tools of its own and nobody to ask.
+  background?: boolean
 }
+
+const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
 // A card waiting for the user's answers, by its call id.
@@ -88,18 +106,46 @@ export function answerAsk(callId: string, answers: Answer): void {
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
-  const tools = await toolsAddress(run.runId, (card) => {
-    const callId = randomUUID()
-    emit({ runId: run.runId, kind: 'ask', callId, card })
-    return new Promise<Answer>((resolve) => asking.set(callId, resolve))
-  })
+  const tools = await toolsAddress(
+    run.runId,
+    run.background
+      ? {}
+      : {
+          ask: (card) => {
+            const callId = randomUUID()
+            emit({ runId: run.runId, kind: 'ask', callId, card })
+            return new Promise<Answer>((resolve) => asking.set(callId, resolve))
+          },
+          ...(run.director
+            ? {
+                assign: (agent: string, task: string): string | null => {
+                  if (!run.crew.includes(agent)) return `There is no agent named ${agent}. The crew: ${run.crew.join(', ')}.`
+                  emit({ runId: run.runId, kind: 'assign', agent, task })
+                  return null
+                },
+              }
+            : {}),
+          background: (title: string, brief: string) => startBackground(run, title, brief, emit),
+        },
+  )
   run = { ...run, tools }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
   const models = (dir: string): string[] => (existsSync(join(run.cwd, dir)) ? readdirSync(join(run.cwd, dir)) : [])
-  const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
+  const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
   const message = fresh && run.history ? `Earlier conversation in this project, held with another program:\n\n${run.history}\n\nCarry on from there. Now:\n\n${run.message}\n\n${inProject}` : `${run.message}\n\n${inProject}`
   if (run.program === 'claude') runClaude({ ...run, message }, emit)
   else runCodex({ ...run, message }, emit)
+}
+
+// A job runs as a session of its own with the agent's role, and its report goes back to the agent that started it.
+function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
+  const jobId = randomUUID()
+  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text })
+  report('started', '')
+  void runAgent({ ...parent, runId: jobId, agentId: `${parent.agentId}.job-${jobId}`, instructions: `${parent.instructions}\n\n${BACKGROUND_NOTE}`, message: brief, history: '', background: true }, (e) => {
+    if (e.kind === 'done') report('done', e.text)
+    if (e.kind === 'error') report('failed', e.message)
+  })
 }
 
 export function stopAgent(runId: string): void {
@@ -120,8 +166,8 @@ function finisher(runId: string, emit: (event: AgentEvent) => void): (event: Age
 }
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
-export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask' }
+export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'background' | string
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background' }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => void): void {
@@ -144,7 +190,7 @@ function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens__ask_user', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens__ask_user,mcp__forelens__assign_task,mcp__forelens__run_in_background', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
   // An answer can take as long as the user needs.
   const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
   running.set(run.runId, child)
@@ -208,7 +254,7 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     if ((message['method'] === 'item/reasoning/summaryTextDelta' || message['method'] === 'item/reasoning/textDelta') && typeof params['delta'] === 'string') emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
     const item = params['item'] as { type?: string; tool?: string; server?: string } | undefined
     if (message['method'] === 'item/started' && item?.type) {
-      const tool = item.type === 'mcpToolCall' ? (item.server === 'forelens' && item.tool === 'ask_user' ? 'ask' : (item.tool ?? null)) : (CODEX_ITEMS[item.type] ?? null)
+      const tool = item.type === 'mcpToolCall' ? (item.server === 'forelens' ? (CLAUDE_TOOLS[`mcp__forelens__${item.tool ?? ''}`] ?? item.tool ?? null) : (item.tool ?? null)) : (CODEX_ITEMS[item.type] ?? null)
       if (tool) emit({ runId: run.runId, kind: 'tool', tool })
     }
     if (message['method'] === 'item/completed' && item?.type && item.type !== 'reasoning' && item.type !== 'agentMessage') emit({ runId: run.runId, kind: 'tool', tool: null })

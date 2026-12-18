@@ -75,10 +75,10 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => host.dispose())
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
   ipcMain.handle('agent:run', (event, raw: unknown) => {
-    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()) }).parse(raw)
+    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs }, (e) => {
+    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })

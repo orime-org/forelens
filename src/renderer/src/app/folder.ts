@@ -4,14 +4,15 @@ import { bridge } from '../bridge.js'
 import { AgentSchema, AssetSchema, ScriptSchema, TaskSchema, WorkspaceSchema } from '../../../shared/workspace/records.js'
 
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
-const KeptRecordsSchema = z.object({ scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: z.array(AgentSchema).min(1), tasks: z.array(TaskSchema) })
-import { makeWorkspace, newDirector, type Text, type Workspace } from './workspace.js'
+// Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
+const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
+const KeptRecordsSchema = z.object({ scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema) })
+import { makeWorkspace, startingCrew, type Text, type Workspace } from './workspace.js'
 
 // The last part of a path, which names the file or folder.
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
 
-// A project folder opened in the main process, shown with the director only: its records (agents, chat, tasks) are not
-// stored in the folder yet and live in this window until #9 writes them (design 6.3, temporary until then).
+// A project folder opened in the main process, with its kept records (agents, tasks, script) when it has them.
 // `fresh`: a project just started from the home page, which lists no scenes until the director breaks the story down.
 export async function folderWorkspace(root: string, text: Text, fresh = false): Promise<Workspace> {
   const bundle = await bridge.getScene()
@@ -23,7 +24,7 @@ export async function folderWorkspace(root: string, text: Text, fresh = false): 
     {
       project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height, world: bundle.world } },
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : fresh ? [] : [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
-      agents: records ? records.agents : [newDirector(text)],
+      agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       tasks: records ? records.tasks : [],
       messages: fresh ? [] : await bridge.loadChat(root),
       queue: [],

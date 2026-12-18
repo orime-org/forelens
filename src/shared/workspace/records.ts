@@ -16,10 +16,10 @@ export const AvatarSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('image'), url: z.string().min(1) }),
 ])
 
-// Crew templates exist at most once per project; entity templates once per bound entity; general without limit.
-export const CREW_TEMPLATES = ['director', 'writer', 'art', 'editor', 'sound', 'music', 'lighting', 'aigc', 'assets', 'techDirector'] as const
-export const ENTITY_TEMPLATES = ['location', 'actor', 'prop', 'camera'] as const
-export const TEMPLATES = [...CREW_TEMPLATES, ...ENTITY_TEMPLATES, 'general'] as const
+// The roles an agent can have; a project can hold any number of each. The director writes the script, knows the whole
+// project and hands out the work; filming builds the sets and makes the pictures, sound and generated assets; an actor
+// plays one character of the script (boundEntityId holds the character's name).
+export const TEMPLATES = ['director', 'filming', 'actor', 'general'] as const
 export type Template = (typeof TEMPLATES)[number]
 
 export const SkillSchema = z.object({ name: z.string().min(1), scope: z.enum(['project', 'everyProject']) })

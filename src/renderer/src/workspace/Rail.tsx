@@ -3,7 +3,7 @@ import type { Translate } from '../i18n.js'
 import { isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Avatar } from './Avatar.js'
 
-const GROUP = { location: 'rail.group.locations', actor: 'rail.group.actors', prop: 'rail.group.props', camera: 'rail.group.cameras' } as const
+const GROUP = { actor: 'rail.group.actors' } as const
 
 interface Props {
   ws: Workspace
@@ -42,7 +42,6 @@ export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): 
                 title={`${a.name} · ${t(`template.${a.template}`)} · ${t(`agent.addedBy.${a.addedBy}`)}`}
                 onClick={() => {
                   dispatch({ type: 'selectAgent', agentId: a.id })
-                  if (a.template === 'writer') onOpenScript()
                 }}
               >
                 <Avatar agent={a} />
