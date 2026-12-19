@@ -229,7 +229,9 @@ function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
+  // The user's own Claude Code setup (hooks, plugins, skills, MCP servers in their user settings) is for their coding
+  // work; a ForeLens agent runs with the project's settings and the forelens tools only.
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', 'project,local', '--disable-slash-commands', '--strict-mcp-config', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
   // An answer can take as long as the user needs.
   const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
   running.set(run.runId, child)
@@ -264,7 +266,8 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
+  // The user's own Codex hooks and plugins are for their coding work and stay out of a ForeLens agent's turns.
+  const child = spawn('codex', ['app-server', '--disable', 'hooks', '--disable', 'plugins', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
   running.set(run.runId, child)
   const end = finisher(run.runId, emit)
   let nextId = 0
