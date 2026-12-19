@@ -150,6 +150,7 @@
   "task.status.done": "완료",
   "task.status.failed": "실패",
   "task.status.undone": "취소됨",
+  "task.interrupted": "ForeLens가 닫혀서 이 차례를 끝내지 못했습니다. 필요하면 다시 보내 주세요",
   "task.step": "{step}/{steps}",
   "task.delegatedTo": "{name}이(가) 작업 중",
   "task.verified": "작가 겸 감독 확인 완료",

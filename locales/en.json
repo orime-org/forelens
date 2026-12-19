@@ -150,6 +150,7 @@
   "task.status.done": "Done",
   "task.status.failed": "Did not work",
   "task.status.undone": "Undone",
+  "task.interrupted": "ForeLens closed before this turn finished; send it again if you still need it",
   "task.step": "{step}/{steps}",
   "task.delegatedTo": "{name} is on it",
   "task.verified": "checked by the director",

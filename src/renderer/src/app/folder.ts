@@ -25,7 +25,9 @@ export async function folderWorkspace(root: string, text: Text, fresh = false): 
       project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height, world: bundle.world } },
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : fresh ? [] : [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
-      tasks: records ? records.tasks : [],
+      // A run lives only as long as the window that started it, so a task kept as still running was cut off when
+      // ForeLens closed; it ends as failed, and its agent takes new messages again.
+      tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'failed' as const, result: text('task.interrupted') } : k)) : [],
       messages: fresh ? [] : await bridge.loadChat(root),
       queue: [],
       annotations: [],

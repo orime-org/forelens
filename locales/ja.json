@@ -150,6 +150,7 @@
   "task.status.done": "完了",
   "task.status.failed": "うまくいかなかった",
   "task.status.undone": "取り消し済み",
+  "task.interrupted": "ForeLens が閉じられたため、このターンは終わっていません。必要ならもう一度送ってください",
   "task.step": "{step}/{steps}",
   "task.delegatedTo": "{name} が作業中",
   "task.verified": "脚本・監督が確認済み",

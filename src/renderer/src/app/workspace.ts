@@ -427,8 +427,13 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? patch(m) : m)) }
         : { ...ws, messages: [...ws.messages, patch({ id: action.id, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, at: now() })] }
     }
-    case 'taskStatus':
-      return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+    case 'taskStatus': {
+      const next = { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+      // The turn is over: the first message the user queued for this agent goes out now, the rest after its turn.
+      const agentId = next.tasks.find((t) => t.id === action.taskId)?.agentId
+      const queued = agentId && !isBusy(next, agentId) ? next.queue.find((q) => q.agentId === agentId) : undefined
+      return queued ? deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments) : next
+    }
     case 'agentAsk':
       return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card }, at: now() }] }
     case 'agentAnswered':

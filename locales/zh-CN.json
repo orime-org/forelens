@@ -150,6 +150,7 @@
   "task.status.done": "已完成",
   "task.status.failed": "没做成",
   "task.status.undone": "已撤销",
+  "task.interrupted": "ForeLens 关闭时这一轮还没做完，需要的话再发一次",
   "task.step": "{step}/{steps}",
   "task.delegatedTo": "{name}在做",
   "task.verified": "编导已核实",
