@@ -157,6 +157,7 @@
   "task.source.message": "{who} · message",
   "task.source.annotation": "{who} · note",
   "task.source.delegation": "{who} · assigned",
+  "task.source.report": "{who} · Report",
   "task.source.upload": "{who} · upload",
   "task.delete": "Delete",
   "task.stopAndDelete": "Stop and delete",

@@ -157,6 +157,7 @@
   "task.source.message": "{who} · 메시지",
   "task.source.annotation": "{who} · 메모",
   "task.source.delegation": "{who} · 요청",
+  "task.source.report": "{who} · 보고",
   "task.source.upload": "{who} · 업로드",
   "task.delete": "삭제",
   "task.stopAndDelete": "중지하고 삭제",

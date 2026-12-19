@@ -76,7 +76,9 @@ export type WorkspaceAction =
   // Work the director handed to an agent of the crew, by that agent's name.
   | { type: 'assign'; from: string; agentName: string; content: string }
   // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
-  | { type: 'backgroundDone'; agentId: string; title: string; report: string; failed: boolean }
+  | { type: 'backgroundDone'; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
+  // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
+  | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
   | { type: 'backgroundStarted'; agentId: string; title: string }
   // The user stopped editing the script: the director hears what changed and brings the work in line.
   | { type: 'scriptChanged' }
@@ -446,7 +448,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return applyBreakdown(ws, action.breakdown)
     case 'assign': {
       const agent = ws.agents.find((a) => a.name === action.agentName)
-      return agent ? handOver(ws, agent.id, action.from, action.content) : ws
+      return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content }) : ws
     }
     case 'addRealVideo': {
       const target = { kind: 'scene' as const, sceneId: action.sceneId }
@@ -455,7 +457,14 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'backgroundStarted':
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), at: now() }] }
     case 'backgroundDone':
-      return handOver(ws, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }))
+      return handOver(ws, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+    case 'reportBack': {
+      if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws
+      const at = now()
+      const taskId = newId('t')
+      const task: Task = { id: taskId, source: 'report', assignedBy: action.from, agentId: action.to.agentId, content: action.to.brief, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+      return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id: newId('m'), agentId: action.to.agentId, from: action.from, text: action.text, attachments: [], taskId, at }] }
+    }
     case 'undoTask':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':
@@ -529,9 +538,9 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
 const scriptText = (script: Script): string => script.sections.map((sec) => sec.blocks.map((b) => (b.type === 'dialogue' ? `  ${b.text}` : b.text)).join('\n')).join('\n\n')
 
 // A piece of work for an agent, said to it in its chat: queued as its task so it runs like a message from the user.
-function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string): Workspace {
+function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string, reportTo?: Task['reportTo']): Workspace {
   const at = now()
   const taskId = newId('t')
-  const task: Task = { id: taskId, source: 'delegation', assignedBy: from, agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+  const task: Task = { id: taskId, source: 'delegation', assignedBy: from, agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at, ...(reportTo ? { reportTo } : {}) }
   return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id: newId('m'), agentId, from, text: content, attachments: [], taskId, at, ...(note ? { note } : {}) }] }
 }

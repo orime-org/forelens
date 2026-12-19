@@ -45,7 +45,8 @@ export type Attachment = z.infer<typeof AttachmentSchema>
 export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone'] as const
 export const TaskSchema = z.object({
   id: Id,
-  source: z.enum(['message', 'annotation', 'delegation', 'upload']),
+  // `report`: what an agent did with work another agent handed it, back in the chat of the one who handed it out.
+  source: z.enum(['message', 'annotation', 'delegation', 'upload', 'report']),
   assignedBy: z.union([z.literal('user'), Id]),
   agentId: Id,
   content: z.string(),
@@ -59,6 +60,8 @@ export const TaskSchema = z.object({
   annotationId: Id.optional(),
   parentTaskId: Id.optional(),
   delegatedTo: Id.optional(),
+  // Work another agent handed out: who gets the report when it is done, and what they asked for.
+  reportTo: z.object({ agentId: Id, brief: z.string() }).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

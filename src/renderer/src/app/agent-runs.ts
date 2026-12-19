@@ -3,7 +3,7 @@ import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import type { Workspace, WorkspaceAction } from './workspace.js'
-import type { Agent } from '../../../shared/workspace/records.js'
+import type { Agent, Task } from '../../../shared/workspace/records.js'
 
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
@@ -29,7 +29,7 @@ const FILMING = [
 const ROLE: Record<Agent['template'], string> = {
   director:
     'You are the director and writer. You own the script: you write it with the user, or carry the text of the script they give you into the breakdown, and you break it down into scenes, shots, characters, places and props. You know the whole project. ' +
-    'You do not build sets or make pictures yourself: hand each piece of work to the agent whose responsibility covers it with the assign_task tool, saying which scene or character it is for, and check what comes back. ' +
+    'You do not build sets or make pictures yourself: hand each piece of work to the agent whose responsibility covers it with the assign_task tool, saying which scene or character it is for, and check what comes back: each agent\'s report arrives as a message from it; check it against what you asked, tell the user where the work stands and hand out what comes next. ' +
     'After a breakdown, have the filming agents build the set, the performance and the previz of the new scenes, and brief the actors on their characters when it helps. When the user says a scene\'s previz is right, have its filming agent generate the real video; generation costs money and the user confirms each one.',
   filming:
     'You are a filming agent. Within what the user made you responsible for, you do the shooting and making: build the scene\'s 3D set and dressing, lights, sound, cameras and shots, the white-model video and the depth video, and every generated asset and the real video.',
@@ -43,6 +43,7 @@ const ALWAYS = [
   'Reply in the language the user writes in. When something you need is unclear, ask the user with the ask_user tool before you act, and carry on with their answers. When the script or another agent\'s work changes, bring your own work in line with it.',
   'Stay available to the user: work that takes more than a minute (building a set, making a model, generating) goes to run_in_background, and you reply at once with what you started. When a background report comes back, check the result and tell the user.',
   'You do not hand work to other agents; when you need something another agent is responsible for, say so in your reply.',
+  'Work another agent handed you goes back to that agent when it is done: your reply is your report, so say what you made or changed, where it is, and what is left open.',
 ]
 
 // What an agent is told with every turn of its one session: who it is in the crew, what it is responsible for, the
@@ -66,11 +67,13 @@ export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentI
 }
 
 // What the user just said to the agent, with the local paths of the files they gave with it.
-export function turnMessage(ws: Pick<Workspace, 'messages'>, taskId: string): string {
+export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents'>, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   if (!said) return ''
+  const task = ws.tasks.find((k) => k.id === taskId)
+  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : said.text
   const files = said.attachments.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`)
-  return files.length > 0 ? `${said.text}\n\nFiles:\n${files.join('\n')}` : said.text
+  return files.length > 0 ? `${text}\n\nFiles:\n${files.join('\n')}` : text
 }
 
 // The part of a reply still being written that the user reads: the breakdown block is cut off as soon as it starts.
@@ -84,7 +87,9 @@ const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
-  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; task: string }[] }>())
+  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; task: string }[] }>())
+  // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
+  const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
 
   useEffect(
     () =>
@@ -94,8 +99,16 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           return
         }
         if (e.kind === 'background') {
-          if (e.state === 'started') dispatchTo(e.projectId, { type: 'backgroundStarted', agentId: e.agentId, title: e.title })
-          else dispatchTo(e.projectId, { type: 'backgroundDone', agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed' })
+          if (e.state === 'started') {
+            const parent = [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId)
+            if (parent) parent.jobs += 1
+            if (parent?.reportTo) jobReports.current.set(e.runId, parent.reportTo)
+            dispatchTo(e.projectId, { type: 'backgroundStarted', agentId: e.agentId, title: e.title })
+          } else {
+            const reportTo = jobReports.current.get(e.runId)
+            jobReports.current.delete(e.runId)
+            dispatchTo(e.projectId, { type: 'backgroundDone', agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed', ...(reportTo ? { reportTo } : {}) })
+          }
           return
         }
         const run = running.current.get(e.runId)
@@ -135,15 +148,21 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           return
         }
         running.current.delete(e.runId)
+        let said: string
         if (e.kind === 'done') {
           const { text, breakdown } = splitReply(e.text)
+          said = text
           reply(text)
           if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
           // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
           for (const a of run.assigned) dispatchTo(run.projectId, { type: 'assign', from: run.agentId, agentName: a.agent, content: a.task })
         } else {
-          dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: t('agent.failed', { message: e.message }) })
+          said = t('agent.failed', { message: e.message })
+          dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
         }
+        // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
+        // after the agent has checked what the background job made.
+        if (run.reportTo && run.jobs === 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
         dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: e.kind === 'done' ? 'done' : 'failed' })
       }),
     [dispatchTo, t],
@@ -152,7 +171,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
     const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
-    const task = ws.tasks.find((x) => x.status === 'queued' && (x.source === 'message' || x.source === 'delegation') && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId))
+    const task = ws.tasks.find((x) => x.status === 'queued' && (x.source === 'message' || x.source === 'delegation' || x.source === 'report') && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId))
     if (!task) return
     const projectId = ws.project.id
     const fail = (text: string): void => {
@@ -165,7 +184,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       return
     }
     const runId = `run-${task.id}`
-    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
+    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
     const message = turnMessage(ws, task.id)

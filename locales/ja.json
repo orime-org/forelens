@@ -157,6 +157,7 @@
   "task.source.message": "{who} · メッセージ",
   "task.source.annotation": "{who} · メモ",
   "task.source.delegation": "{who} · 依頼",
+  "task.source.report": "{who} · 報告",
   "task.source.upload": "{who} · アップロード",
   "task.delete": "削除",
   "task.stopAndDelete": "停止して削除",

@@ -157,6 +157,7 @@
   "task.source.message": "{who} · 消息",
   "task.source.annotation": "{who} · 批注",
   "task.source.delegation": "{who} · 派活",
+  "task.source.report": "{who} · 交回",
   "task.source.upload": "{who} · 上传",
   "task.delete": "删除",
   "task.stopAndDelete": "停止并删除",
