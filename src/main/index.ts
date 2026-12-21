@@ -5,8 +5,9 @@ import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
-import { fromSample } from '../shared/scene-file.js'
+import { fromSample, PrefabSchema } from '../shared/scene-file.js'
 import { emptySample } from '../shared/samples/empty.js'
+import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
 import { appendChat, loadChat, loadProjectWorker, loadRecords, saveProjectWorker, saveRecords } from './chat-log.js'
@@ -123,16 +124,15 @@ void app.whenReady().then(() => {
     else shell.showItemInFolder(path)
   })
   // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,
-  // with the built-in models (people and furniture) in world/prefabs for the agents to place.
+  // with the built-in white models (people, furniture, buildings and everyday things) in world/prefabs for the agents to place.
   ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown) => {
     const root = z.string().parse(rawRoot)
     const id = z.string().regex(/^[A-Za-z0-9_-]+$/).parse(rawId)
-    const builtIn = fromSample(readingSample()).prefabs
-    for (const [name, prefab] of Object.entries(builtIn)) {
+    for (const [name, prefab] of Object.entries(BUILT_IN_PREFABS)) {
       const file = join(root, 'world', 'prefabs', `${name}.json`)
       if (!existsSync(file)) {
         mkdirSync(dirname(file), { recursive: true })
-        writeJsonAtomic(file, prefab)
+        writeJsonAtomic(file, PrefabSchema.parse(prefab))
       }
     }
     const file = join(root, 'scenes', id, 'scene.json')

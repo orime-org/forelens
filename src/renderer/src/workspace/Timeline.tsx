@@ -67,7 +67,7 @@ export function Timeline(props: Props): JSX.Element {
     return Math.round(((clientX - box.left) / box.width) * length)
   }
   const rows = [
-    ...timelineRows(bundle.scene, bundle.cut, new Set(props.physics.map((m) => m.entityId))).map((r) => ({ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
+    ...timelineRows(bundle.scene, bundle.cut).map((r) => ({ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
     { key: 'light', name: t('timeline.light'), kind: 'light' as const, blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })) },
     ...soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
   ]
