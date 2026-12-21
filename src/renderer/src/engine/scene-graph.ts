@@ -49,7 +49,11 @@ export function entityColors(count: number): number[] {
   return colors
 }
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = []): SceneGraph {
+// How a person is drawn: a figure the user recognises in the preview, or the pillar of the white-model video a video
+// model is given, since a figure with limbs gets its stiff motion copied.
+export type PeopleAs = 'figure' | 'pillar'
+
+export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = [], people: PeopleAs = 'figure'): SceneGraph {
   const root = new THREE.Group()
   root.add(groundGrid())
   const loading = models.map((model) => {
@@ -66,7 +70,7 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     const material = new THREE.MeshStandardMaterial({ color: colors[i]! })
     const node = new THREE.Group()
     node.name = id
-    if (entity.kind === 'character' && shape.body !== 'box') node.add(...personMeshes(shape.size, material))
+    if (entity.kind === 'character' && shape.body !== 'box') node.add(...personMeshes(shape.size, material, people))
     else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
     else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.stateSizes?.[state] ?? shape.size, material))
     root.add(node)
@@ -131,18 +135,41 @@ function roomMeshes(bounds: RoomBounds): THREE.Group {
 // The cone sits at eye height, this fraction of the body height.
 const EYE_HEIGHT = 0.92
 
-function personMeshes([w, h, d]: Vec3, material: THREE.Material): THREE.Mesh[] {
+function personMeshes([w, h, d]: Vec3, material: THREE.Material, people: PeopleAs): THREE.Object3D[] {
   const radius = Math.min(w, d) / 2
-  // A unit-high pillar scaled to the current body height (placePillar).
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material)
-  pillar.name = 'pillar'
-  // The cone points where the person faces (+Z).
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.5, radius * 1.2, 12), material)
+  // Both bodies are one unit high, scaled to the current body height (placePillar): x and z in metres, y in body heights.
+  const body = people === 'pillar' ? new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material) : figure(w, d, material)
+  body.name = 'pillar'
+  // The cone points where the person faces (+Z); on the pillar it is a long beak, so the facing reads at any distance.
+  const length = people === 'pillar' ? radius * 3 : radius * 1.2
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.45, length, 12), material)
   cone.name = 'cone'
   cone.rotation.x = Math.PI / 2
-  cone.position.z = radius + radius * 0.6
-  placePillar(pillar, cone, h)
-  return [pillar, cone]
+  cone.position.z = radius + length / 2
+  placePillar(body, cone, h)
+  return [body, cone]
+}
+
+// A plain standing figure, head, body, arms and legs, so the user tells the actors apart in the preview.
+function figure(w: number, d: number, material: THREE.Material): THREE.Group {
+  const part = (size: Vec3, at: Vec3): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material)
+    mesh.position.set(...at)
+    return mesh
+  }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material)
+  head.scale.set(w * 0.24, 0.065, d * 0.4)
+  head.position.y = 0.435
+  const group = new THREE.Group()
+  group.add(
+    head,
+    part([w * 0.78, 0.3, d * 0.8], [0, 0.17, 0]),
+    part([w * 0.18, 0.32, d * 0.45], [w * 0.5, 0.15, 0]),
+    part([w * 0.18, 0.32, d * 0.45], [-w * 0.5, 0.15, 0]),
+    part([w * 0.3, 0.48, d * 0.6], [w * 0.2, -0.26, 0]),
+    part([w * 0.3, 0.48, d * 0.6], [-w * 0.2, -0.26, 0]),
+  )
+  return group
 }
 
 function placePillar(pillar: THREE.Object3D, cone: THREE.Object3D, height: number): void {

@@ -31,7 +31,7 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
   const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
   if (!audioCodec) throw new ExportProblem('noAudioEncoder')
   const plan = exportPlan(bundle, target)
-  const world = buildWorld(bundle, { grid: false })
+  const world = buildWorld(bundle, { grid: false, people: 'pillar' })
   await world.graph.ready
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -78,7 +78,7 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   const { width, height, fps } = bundle
   if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
   const plan = exportPlan(bundle, target)
-  const world = buildWorld(bundle, { grid: false })
+  const world = buildWorld(bundle, { grid: false, people: 'pillar' })
   await world.graph.ready
   const depthPass = depth ? depthMaterial() : null
   const bounds = new Box3()
