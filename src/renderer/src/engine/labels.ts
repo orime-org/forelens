@@ -35,9 +35,10 @@ export function labelPositions(graph: SceneGraph, names: Record<string, string>,
 
 // Labels for a viewer element whose picture is letterboxed to the project aspect.
 // `keepOut` holds the boxes of what is drawn over the picture (its caption, the on-air badge, the picture-in-picture).
-export function viewerLabels(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, viewer: { width: number; height: number }, aspect: number, keepOut: Rect[] = []): Label[] {
+// `named` picks the objects that get a name.
+export function viewerLabels(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, viewer: { width: number; height: number }, aspect: number, keepOut: Rect[] = [], named: (id: string) => boolean = () => true): Label[] {
   const picture = fitAspect({ x: 0, y: 0, width: viewer.width, height: viewer.height }, aspect)
-  return declutter(labelPositions(graph, names, camera, picture), { picture, keepOut })
+  return declutter(labelPositions(graph, names, camera, picture).filter((l) => named(l.id)), { picture, keepOut })
 }
 
 // Approximate size of a name box drawn with the caption font, in CSS pixels.

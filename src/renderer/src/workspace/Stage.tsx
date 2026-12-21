@@ -320,8 +320,10 @@ export function Stage(props: Props): JSX.Element {
         const r = el.getBoundingClientRect()
         return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height }
       })
-      // Names are drawn over the canvas as page elements, so they never reach an exported video.
-      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+      // Names are drawn over the canvas as page elements, so they never reach an exported video. Only the characters are
+      // named: a set has dozens of props, and their names would cover the picture.
+      const named = (id: string): boolean => bundle.scene.entities[id]?.kind === 'character'
+      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut, named).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
     } else setLabels([])
   }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
 
