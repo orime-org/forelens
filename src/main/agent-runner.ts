@@ -311,6 +311,11 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     }
     if ((message['method'] === 'item/reasoning/summaryTextDelta' || message['method'] === 'item/reasoning/textDelta') && typeof params['delta'] === 'string') emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
     const item = params['item'] as { type?: string; tool?: string; server?: string } | undefined
+    // Each agent message of a turn is its own paragraph, as the text blocks of a Claude reply are.
+    if (message['method'] === 'item/started' && item?.type === 'agentMessage' && text !== '' && !text.endsWith('\n\n')) {
+      text += '\n\n'
+      emit({ runId: run.runId, kind: 'delta', text: '\n\n' })
+    }
     if (message['method'] === 'item/started' && item?.type) {
       const tool = item.type === 'mcpToolCall' ? (item.server === 'forelens' ? (CLAUDE_TOOLS[`mcp__forelens__${item.tool ?? ''}`] ?? item.tool ?? null) : (item.tool ?? null)) : (CODEX_ITEMS[item.type] ?? null)
       if (tool) emit({ runId: run.runId, kind: 'tool', tool })
