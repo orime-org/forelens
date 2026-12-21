@@ -37,11 +37,20 @@ const write = (root: string, file: string, bytes: Uint8Array): string => {
   return file
 }
 
+// What the white-model player shows, so an agent plans a scene for it without reading ForeLens's own program.
+const HOW_SCENES_ARE_DRAWN = [
+  'How ForeLens draws a scene (the white model):',
+  '- A character is a pillar as tall as its prefab, with a cone pointing where it faces. Its clips (walk, sit, read, stand…) move it and change its height; it has no arms or legs. The white model shows who stands where, faces where and moves when: place and move the character, and do not build a body out of props.',
+  '- A prop is a box of its prefab\'s size; its states and attachments (held in a hand, put on a table) are drawn.',
+  '- A model listed in "models" (.glb) is drawn as its geometry, fixed where it is placed: its own animations do not play and tracks cannot move it. Something that has to move is an entity.',
+  '- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens\'s own program files are not part of the project.',
+].join('\n')
+
 // The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
 // so cannot start paid generation.
 export function filmTools(root: string, studio: Studio, background: (title: string, work: () => Promise<string>) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
   const tools: Tool[] = [
-    tool('scene_format', 'A complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => studio.sceneExample()),
+    tool('scene_format', 'How ForeLens draws a scene, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
       'check_scene',
       'Reads a scene file as the 3D view does and says what is wrong with it, or sums it up: length, cameras, the shots of the final cut with their frames. Run it after every change to a scene file.',
