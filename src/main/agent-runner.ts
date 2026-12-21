@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
 import { ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { filmTools, type Studio } from './film-tools.js'
+import { writeProjectRules } from './project-rules.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -132,6 +133,7 @@ export function answerAsk(callId: string, answers: Answer): void {
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  writeProjectRules(run.cwd)
   const ask = (card: AskUser): Promise<Answer> => {
     const callId = randomUUID()
     emit({ runId: run.runId, kind: 'ask', callId, card })
