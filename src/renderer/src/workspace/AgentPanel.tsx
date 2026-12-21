@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -76,6 +76,21 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   )
 }
 
+// Links in a reply point at the user's files or the web; they open outside the app window.
+function ChatLink({ href, children }: { href?: string | undefined; children?: ReactNode | undefined }): JSX.Element {
+  return (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault()
+        if (href) void bridge.openLink(href)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
@@ -94,9 +109,11 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || (running && !m.text)) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={running} />}
-            {m.text && (m.from === agent.id ? (
+            {m.text && (m.from !== 'user' ? (
               <div className="message-text markdown">
-                <Markdown remarkPlugins={[remarkGfm]}>{m.text}</Markdown>
+                <Markdown remarkPlugins={[remarkGfm]} components={{ a: ChatLink }}>
+                  {m.text}
+                </Markdown>
               </div>
             ) : (
               <span className="message-text">{m.text}</span>

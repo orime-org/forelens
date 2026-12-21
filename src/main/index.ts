@@ -11,7 +11,7 @@ import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
 import { appendChat, loadChat, loadProjectWorker, loadRecords, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema } from '../shared/workspace/records.js'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
@@ -108,6 +108,20 @@ void app.whenReady().then(() => {
   ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
+  // A link in the chat: web pages open in the user's browser; a file of the open project opens in the program the
+  // system picks when it is a picture, video, sound or document, and is shown in Finder otherwise. Nothing outside
+  // the project folder is opened.
+  ipcMain.handle('link:open', async (_event, raw: unknown) => {
+    const href = z.string().parse(raw)
+    if (/^https?:\/\//i.test(href)) return void (await shell.openExternal(href))
+    const root = host.state().root
+    if (!root) return
+    const path = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, '')))
+    if (path !== root && !path.startsWith(root + sep)) return
+    if (!existsSync(path)) return
+    if (/\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|pdf|md|txt|json)$/i.test(path)) void (await shell.openPath(path))
+    else shell.showItemInFolder(path)
+  })
   // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,
   // with the built-in models (people and furniture) in world/prefabs for the agents to place.
   ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown) => {

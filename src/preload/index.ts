@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('forelens', {
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
+  openLink: (href: string) => ipcRenderer.invoke('link:open', href),
   onWindowRequest: (listener: (id: string, request: unknown) => void) => {
     const handler = (_event: unknown, id: string, request: unknown): void => listener(id, request)
     ipcRenderer.on('window:request', handler)
