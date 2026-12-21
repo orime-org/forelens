@@ -76,10 +76,12 @@ export type WorkspaceAction =
   // Work the director handed to an agent of the crew, by that agent's name.
   | { type: 'assign'; from: string; agentName: string; content: string }
   // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
-  | { type: 'backgroundDone'; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
+  | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
-  | { type: 'backgroundStarted'; agentId: string; title: string }
+  | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string }
+  // What a background job is doing now, shown on the line that says it started.
+  | { type: 'backgroundProgress'; jobId: string; doing: string }
   // The user stopped editing the script: the director hears what changed and brings the work in line.
   | { type: 'scriptChanged' }
   // A scene's real video an agent put together: the scene's newest finished version.
@@ -455,9 +457,11 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), status: 'ready', mode: 'delivery', costUsd: 0, videoUrl: action.url }] }
     }
     case 'backgroundStarted':
-      return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), at: now() }] }
+      return { ...ws, messages: [...ws.messages, { id: `job-${action.jobId}`, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), at: now() }] }
+    case 'backgroundProgress':
+      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, text: action.doing } : m)) }
     case 'backgroundDone':
-      return handOver(ws, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+      return handOver({ ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, text: '' } : m)) }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
     case 'reportBack': {
       if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws
       const at = now()

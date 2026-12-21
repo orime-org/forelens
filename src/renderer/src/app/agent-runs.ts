@@ -98,16 +98,21 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           dispatchTo(e.root, { type: 'addRealVideo', sceneId: e.sceneId, url: e.url })
           return
         }
+        if (e.kind === 'backgroundProgress') {
+          const doing = [e.tool ? t(`chat.tool.${e.tool}`) : '', e.said].filter(Boolean).join(' · ')
+          dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, doing })
+          return
+        }
         if (e.kind === 'background') {
           if (e.state === 'started') {
             const parent = [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId)
             if (parent) parent.jobs += 1
             if (parent?.reportTo) jobReports.current.set(e.runId, parent.reportTo)
-            dispatchTo(e.projectId, { type: 'backgroundStarted', agentId: e.agentId, title: e.title })
+            dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
           } else {
             const reportTo = jobReports.current.get(e.runId)
             jobReports.current.delete(e.runId)
-            dispatchTo(e.projectId, { type: 'backgroundDone', agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed', ...(reportTo ? { reportTo } : {}) })
+            dispatchTo(e.projectId, { type: 'backgroundDone', jobId: e.runId, agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed', ...(reportTo ? { reportTo } : {}) })
           }
           return
         }

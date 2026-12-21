@@ -27,6 +27,8 @@ export type AgentEvent =
   | { runId: string; kind: 'assign'; agent: string; task: string }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string }
+  // What a background job is doing now: the last thing its worker said, and the tool it is using.
+  | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
 // GUI apps on macOS start without the user's shell environment: PATH is short, so `python3` in the user's own hooks
 // is the system one instead of theirs. The agents run with the environment of the user's login shell, read once at
@@ -184,11 +186,11 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
 }
 
 // Work that goes on after the run that started it: its report goes back to the agent as a message.
-function inBackground(parent: AgentRun, title: string, work: () => Promise<string>, emit: (event: AgentEvent) => void): void {
+function inBackground(parent: AgentRun, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void): void {
   const jobId = randomUUID()
   const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text })
   report('started', '')
-  work().then(
+  work(jobId).then(
     (text) => report('done', text),
     (error: unknown) => report('failed', error instanceof Error ? error.message : String(error)),
   )
@@ -196,10 +198,23 @@ function inBackground(parent: AgentRun, title: string, work: () => Promise<strin
 
 // A job runs as a session of its own with the agent's role.
 function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
-  const jobId = randomUUID()
-  inBackground(parent, title, () =>
+  inBackground(parent, title, (jobId) =>
     new Promise<string>((resolve, reject) => {
+      let said = ''
+      let tool: AgentTool | null = null
+      const progress = (): void => {
+        const last = said.trim().split(/\n+/).pop() ?? ''
+        emit({ runId: jobId, kind: 'backgroundProgress', projectId: parent.projectId, said: last.length > 200 ? `${last.slice(0, 200)}…` : last, tool })
+      }
       void runAgent({ ...parent, runId: jobId, agentId: `${parent.agentId}.job-${jobId}`, instructions: `${parent.instructions}\n\n${BACKGROUND_NOTE}`, message: brief, history: '', background: true }, (e) => {
+        if (e.kind === 'delta') {
+          said += e.text
+          if (e.text.includes('\n') || /[。.!?！？]$/.test(e.text)) progress()
+        }
+        if (e.kind === 'tool') {
+          tool = e.tool
+          progress()
+        }
         if (e.kind === 'done') resolve(e.text)
         if (e.kind === 'error') reject(new Error(e.message))
       })
