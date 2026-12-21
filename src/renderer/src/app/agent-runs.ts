@@ -87,9 +87,13 @@ const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
-  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; task: string }[] }>())
+  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; task: string }[] }>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
   const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
+  // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
+  // once, when the last of them is checked.
+  const unchecked = useRef(new Map<string, number>())
+  const workKey = (projectId: string, to: NonNullable<Task['reportTo']>): string => `${projectId}\n${to.agentId}\n${to.brief}`
 
   useEffect(
     () =>
@@ -107,7 +111,11 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (e.state === 'started') {
             const parent = [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId)
             if (parent) parent.jobs += 1
-            if (parent?.reportTo) jobReports.current.set(e.runId, parent.reportTo)
+            if (parent?.reportTo) {
+              jobReports.current.set(e.runId, parent.reportTo)
+              const key = workKey(e.projectId, parent.reportTo)
+              unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
+            }
             dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
           } else {
             const reportTo = jobReports.current.get(e.runId)
@@ -167,7 +175,13 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         }
         // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
         // after the agent has checked what the background job made.
-        if (run.reportTo && run.jobs === 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
+        if (run.reportTo) {
+          const key = workKey(run.projectId, run.reportTo)
+          const left = (unchecked.current.get(key) ?? 0) - (run.fromJob ? 1 : 0)
+          if (left > 0) unchecked.current.set(key, left)
+          else unchecked.current.delete(key)
+          if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
+        }
         dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: e.kind === 'done' ? 'done' : 'failed' })
       }),
     [dispatchTo, t],
@@ -189,7 +203,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       return
     }
     const runId = `run-${task.id}`
-    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
+    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
     const message = turnMessage(ws, task.id)
