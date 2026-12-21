@@ -591,5 +591,6 @@
   "gen.confirm.header": "确认生成",
   "gen.confirm.question": "用 {model} 生成「{title}」？价格：{price}",
   "gen.confirm.yes": "生成",
-  "gen.confirm.no": "先不生成"
+  "gen.confirm.no": "先不生成",
+  "gen.price.estimate": "约 ${total}（每秒 ${perSecond} × {seconds} 秒）"
 }

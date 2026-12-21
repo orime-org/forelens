@@ -72,7 +72,7 @@ export function filmTools(root: string, studio: Studio, background: (title: stri
     ),
     tool(
       'list_models',
-      'The image, video and audio models available through the gateway, with their prices. Pick the model that fits the job; a model\'s parameters are checked when the task is submitted, and a refusal names what was wrong.',
+      'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Pick the model that fits the job; a model\'s parameters are checked when the task is submitted, and a refusal names what was wrong.',
       z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional() }),
       async ({ modality }) =>
         (await listModels())
@@ -97,13 +97,19 @@ export function filmTools(root: string, studio: Studio, background: (title: stri
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its price first. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (per-second prices are multiplied by the duration in the input); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
         'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a message.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos') }),
       async ({ title, model, input }) => {
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
-        const price = priceText((await listModels()).find((m) => m.id === model))
+        const listed = (await listModels()).find((m) => m.id === model)
+        const seconds = Number(input['duration'])
+        // The gateway's price is an estimate; per second, the card shows it times the clip's length.
+        const price =
+          listed?.pricing?.unit === 'per_second' && listed.pricing.price !== undefined && seconds > 0
+            ? studio.text('gen.price.estimate', { total: (listed.pricing.price * seconds).toFixed(2), perSecond: listed.pricing.price.toFixed(3), seconds: String(seconds) })
+            : priceText(listed)
         const yes = studio.text('gen.confirm.yes')
         const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
         if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`

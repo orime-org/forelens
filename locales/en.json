@@ -591,5 +591,6 @@
   "gen.confirm.header": "Generate?",
   "gen.confirm.question": "Generate \"{title}\" with {model}? Price: {price}",
   "gen.confirm.yes": "Generate",
-  "gen.confirm.no": "Not now"
+  "gen.confirm.no": "Not now",
+  "gen.price.estimate": "about ${total} (${perSecond}/s × {seconds} s)"
 }

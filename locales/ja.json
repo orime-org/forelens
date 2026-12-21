@@ -591,5 +591,6 @@
   "gen.confirm.header": "生成の確認",
   "gen.confirm.question": "{model} で「{title}」を生成しますか？価格：{price}",
   "gen.confirm.yes": "生成する",
-  "gen.confirm.no": "今はしない"
+  "gen.confirm.no": "今はしない",
+  "gen.price.estimate": "約 ${total}（毎秒 ${perSecond} × {seconds} 秒）"
 }

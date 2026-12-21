@@ -591,5 +591,6 @@
   "gen.confirm.header": "생성 확인",
   "gen.confirm.question": "{model}(으)로 「{title}」을(를) 생성할까요? 가격: {price}",
   "gen.confirm.yes": "생성",
-  "gen.confirm.no": "나중에"
+  "gen.confirm.no": "나중에",
+  "gen.price.estimate": "약 ${total} (초당 ${perSecond} × {seconds}초)"
 }
