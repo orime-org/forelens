@@ -94,17 +94,29 @@ function ChatLink({ href, children }: { href?: string | undefined; children?: Re
 function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
-  // A block body: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, agent.id])
-  // A message that grows (a reply being written, what a background job is doing) stays in view, unless the user has
-  // scrolled up to read.
-  const lastText = messages.at(-1)?.text
+  // The chat follows its newest line until the user scrolls up to read, and again once they are back at the end.
+  const following = useRef(true)
   useEffect(() => {
     const box = end.current?.parentElement
-    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 200) end.current?.scrollIntoView({ block: 'end' })
-  }, [lastText])
+    if (!box) return
+    let top = box.scrollTop
+    const onScroll = (): void => {
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < 40) following.current = true
+      else if (box.scrollTop < top) following.current = false
+      top = box.scrollTop
+    }
+    box.addEventListener('scroll', onScroll)
+    return () => box.removeEventListener('scroll', onScroll)
+  }, [messages.length === 0])
+  // Block bodies: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
+  useEffect(() => {
+    following.current = true
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [messages.length, agent.id])
+  // Any message may grow: a job's card can follow a reply that is still being written.
+  useEffect(() => {
+    if (following.current) end.current?.scrollIntoView({ block: 'end' })
+  }, [ws.messages])
   if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
   return (
     <>
