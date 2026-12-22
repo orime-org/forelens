@@ -4,8 +4,8 @@ import { scheduleSounds, type Sound } from '../../../shared/sound.js'
 export type SoundBuffers = Record<string, AudioBuffer>
 
 // A clip that cannot be read or decoded is left out; the scene still opens without it, and the timeline marks it.
-export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], read: (file: string) => Promise<Uint8Array>): Promise<SoundBuffers> {
-  const results = await Promise.allSettled(sounds.map(async (s) => ctx.decodeAudioData((await read(s.file)).slice().buffer)))
+export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], read: (sound: Sound) => Promise<Uint8Array>): Promise<SoundBuffers> {
+  const results = await Promise.allSettled(sounds.map(async (s) => ctx.decodeAudioData((await read(s)).slice().buffer)))
   const buffers: SoundBuffers = {}
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') buffers[sounds[i]!.id] = r.value
@@ -67,7 +67,7 @@ export function startPlayback(
   }
 }
 
-// All three tracks mixed into one stereo buffer as long as the scene, for export.
+// All tracks mixed into one stereo buffer as long as the scene, for export.
 export async function mixSounds(sounds: Sound[], buffers: SoundBuffers, fps: number, lengthFrames: number, sampleRate: number): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.round((lengthFrames / fps) * sampleRate), sampleRate)
   startSounds(ctx, ctx.destination, sounds, buffers, fps, 0, 0)

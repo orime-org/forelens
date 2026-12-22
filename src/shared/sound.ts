@@ -1,14 +1,20 @@
 import { z } from 'zod'
 import { timedStart } from './operations.js'
 
-export const SOUND_TRACKS = ['dialogue', 'sfx', 'music'] as const
+export const SOUND_TRACKS = ['dialogue', 'narration', 'sfx', 'music'] as const
 export type SoundTrack = (typeof SOUND_TRACKS)[number]
 
-// A clip placed on one of the three sound tracks; the file lives in the project's audio/ folder.
+// A clip placed on one of the sound tracks; the file lives in the project's audio/ folder. A line of dialogue or
+// narration has its words, and is read out by the computer's voice until it has a file.
 export const SoundSchema = z.object({
   id: z.string().min(1),
   track: z.enum(SOUND_TRACKS),
-  file: z.string().regex(/^[A-Za-z0-9_-]+\.wav$/, 'must be a plain .wav file name'),
+  file: z.string().regex(/^[A-Za-z0-9_-]+\.(wav|mp3|m4a|flac|ogg)$/, 'must be a plain .wav, .mp3, .m4a, .flac or .ogg file name').optional(),
+  text: z.string().min(1).optional(),
+  // Who says it, named as in the script.
+  speaker: z.string().min(1).optional(),
+  // Which of the computer's voices reads it.
+  voice: z.enum(['female', 'male']).optional(),
   startFrame: z.number().int().nonnegative(),
 })
 export type Sound = z.infer<typeof SoundSchema>
@@ -34,23 +40,34 @@ export function scheduleSounds(sounds: Sound[], durationsSec: Record<string, num
   })
 }
 
+// About how long saying a line takes: some four characters a second in Chinese, Japanese and Korean, fifteen letters in others.
+const spokenSeconds = (text: string): number => Math.max(0.5, [...text].reduce((n, c) => n + (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(c) ? 1 / 4 : 1 / 15), 0))
+
 export interface SoundRow {
   track: SoundTrack
-  // A clip whose file could not be read is drawn one second wide and marked missing.
+  // Who says the lines of a dialogue or narration row; null when nobody is named, and for sounds.
+  speaker: string | null
+  // A clip whose file could not be read is drawn one second wide and marked missing; a line that has no voice yet, as
+  // long as saying it takes.
   blocks: { label: string; startFrame: number; endFrame: number; missing?: true }[]
 }
 
+// A row for every speaker's dialogue, one for their narration, and one for each kind of sound.
 export function soundRows(sounds: Sound[], durationsSec: Record<string, number>, fps: number, lengthFrames: number): SoundRow[] {
-  return SOUND_TRACKS.map((track) => ({
+  const speakerOf = (s: Sound): string | null => (s.track === 'dialogue' || s.track === 'narration' ? s.speaker ?? null : null)
+  return SOUND_TRACKS.flatMap((track) => [...new Set(sounds.filter((s) => s.track === track).map(speakerOf))].map((speaker) => ({
     track,
+    speaker,
     blocks: sounds
-      .filter((s) => s.track === track)
+      .filter((s) => s.track === track && speakerOf(s) === speaker)
       .map((s) => {
         const duration = durationsSec[s.id]
+        const label = s.text ?? s.id
         const end = (seconds: number): number => Math.min(lengthFrames, s.startFrame + Math.round(seconds * fps))
-        return duration === undefined ? { label: s.id, startFrame: s.startFrame, endFrame: end(1), missing: true as const } : { label: s.id, startFrame: s.startFrame, endFrame: end(duration) }
+        if (duration !== undefined) return { label, startFrame: s.startFrame, endFrame: end(duration) }
+        return s.text && !s.file ? { label, startFrame: s.startFrame, endFrame: end(spokenSeconds(s.text)) } : { label, startFrame: s.startFrame, endFrame: end(1), missing: true as const }
       }),
-  }))
+  })))
 }
 
 // 16-bit PCM mono WAV.

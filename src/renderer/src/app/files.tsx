@@ -1,4 +1,5 @@
-import type { JSX } from 'react'
+import { useState, type JSX } from 'react'
+import { Box, FileText, Film, Image, Music, Sparkles, X, type LucideIcon } from 'lucide-react'
 import type { Attachment } from '../../../shared/workspace/records.js'
 import { SYSTEM_FILES } from '../../../shared/system-files.js'
 import { bridge } from '../bridge.js'
@@ -29,6 +30,17 @@ export function attachmentsFrom(files: File[]): Attachment[] {
     const kind = kindOf(f)
     return { id: nextId(), name: f.name, kind, url: kind === 'image' || kind === 'video' || kind === 'audio' ? URL.createObjectURL(f) : '', ...pathOf(f) }
   })
+}
+
+// The files with more after them; a name already taken gets a number, so naming a file means one file.
+export function joinFiles(files: Attachment[], more: Attachment[]): Attachment[] {
+  const all = [...files]
+  for (const f of more) {
+    let name = f.name
+    for (let n = 2; all.some((x) => x.name === name); n++) name = f.name.replace(/(\.[^.]+)?$/, (extension) => ` ${n}${extension}`)
+    all.push({ ...f, name })
+  }
+  return all
 }
 
 // What a folder holds; a folder that cannot be listed holds nothing for the drop.
@@ -63,16 +75,21 @@ export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]
   return out
 }
 
-const SYMBOL: Partial<Record<Attachment['kind'], string>> = { audio: '♪', model: '◈', skill: '⚙', file: '▤' }
+// The mark of a file that has no picture to show.
+export const FILE_ICON: Record<Attachment['kind'], LucideIcon> = { image: Image, video: Film, audio: Music, model: Box, skill: Sparkles, file: FileText }
 
-export function FileChip({ file, onRemove }: { file: Attachment; onRemove?: () => void }): JSX.Element {
+export function FileChip({ file, onRemove, onOpen }: { file: Attachment; onRemove?: () => void; onOpen?: () => void }): JSX.Element {
+  const [broken, setBroken] = useState<string | null>(null)
+  const shown = file.url !== '' && file.url !== broken
+  const lost = (): void => setBroken(file.url)
+  const Icon = FILE_ICON[file.kind]
   return (
-    <span className="file-chip" title={file.name}>
-      <span className="file-thumb">{file.kind === 'image' ? <img src={file.url} alt="" /> : file.kind === 'video' ? <video src={file.url} muted /> : SYMBOL[file.kind]}</span>
+    <span className={onOpen ? 'file-chip can-open' : 'file-chip'} title={file.name} onClick={onOpen}>
+      <span className="file-thumb">{shown && file.kind === 'image' ? <img src={file.url} alt="" onError={lost} /> : shown && file.kind === 'video' ? <video src={file.url} muted onError={lost} /> : <Icon />}</span>
       <span className="file-name">{file.name}</span>
       {onRemove && (
-        <button onClick={onRemove} aria-label="remove">
-          ×
+        <button className="icon-button" onClick={onRemove}>
+          <X />
         </button>
       )}
     </span>

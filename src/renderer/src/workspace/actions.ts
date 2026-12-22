@@ -61,6 +61,13 @@ export function paceText(o: IntentOperation, bundle: Pick<SceneBundle, 'scene' |
   return paceName(o.pace ?? pacesOf(bundle, o.entityId)[0]!, t)
 }
 
+// The clips and states the built-in people and props have, in the user's language; one a project made itself keeps its
+// own name.
+const CLIPS = new Set(['walk', 'sit', 'stand', 'read'])
+const STATES = new Set(['open', 'closed', 'folded'])
+export const clipName = (clip: string, t: Translate): string => (CLIPS.has(clip) ? t(`clip.${clip}`) : clip)
+export const stateName = (state: string, t: Translate): string => (STATES.has(state) ? t(`state.${state}`) : state)
+
 // What an action is, named by how its mover moves: a door swings, a bird flies, a car drives.
 export function actionName(o: IntentOperation, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names'>, t: Translate): string {
   const names = bundle.names
@@ -71,11 +78,11 @@ export function actionName(o: IntentOperation, bundle: Pick<SceneBundle, 'scene'
       return { person: t('action.go'), quadruped: t('action.go'), bird: t('action.fly'), vehicle: t('action.drive'), object: t('timeline.move') }[mover]
     }
     case 'play_clip':
-      return o.clip
+      return clipName(o.clip, t)
     case 'reach':
       return t('timeline.reach', { limb: t(`timeline.limb.${o.limb}`), target: 'entityId' in o.target ? (names[o.target.entityId] ?? o.target.entityId) : o.target.position.join(', ') })
     case 'change_state':
-      return o.state
+      return stateName(o.state, t)
     case 'attach':
       return t('action.attach', { to: names[o.to.entityId] ?? o.to.entityId })
     case 'move':

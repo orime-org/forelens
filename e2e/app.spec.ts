@@ -48,7 +48,8 @@ test('play advances the frame and pause stops it', async () => {
 
 test('the chosen language applies at once and survives a restart', async () => {
   const first = await launch()
-  await first.win.getByTestId('settings').click()
+  await first.win.getByTestId('app-menu').click()
+  await first.win.getByTestId('menu-settings').click()
   await first.win.getByTestId('language-select').selectOption('zh-CN')
   await expect(first.win.getByTestId('play')).toHaveText('▶ 播放')
   await first.app.close()
@@ -80,7 +81,8 @@ test('the theme setting switches the interface colours and leaves the viewport b
     return last
   }
   const pick = async (theme: string, bg: string): Promise<Buffer> => {
-    await win.getByTestId('settings').click()
+    await win.getByTestId('app-menu').click()
+    await win.getByTestId('menu-settings').click()
     await win.getByTestId('theme-select').selectOption(theme)
     await expect.poll(background).toBe(bg)
     await win.keyboard.press('Escape')
@@ -256,7 +258,8 @@ test('the menu bar speaks the language of the interface and names the app ForeLe
     expect(menu![1]!.items.filter(Boolean)).toContain('拷贝')
     expect(JSON.stringify(menu)).not.toMatch(/forelens|Reload|Developer/)
     // Choosing another language in Settings rebuilds the menu in that language.
-    await win.getByTestId('settings').click()
+    await win.getByTestId('app-menu').click()
+    await win.getByTestId('menu-settings').click()
     await win.getByTestId('language-select').selectOption('ja')
     await expect.poll(async () => (await readMenu())!.map((m) => m.label)).toEqual(['ForeLens', '編集', 'ウインドウ'])
   } else {

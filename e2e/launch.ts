@@ -3,11 +3,12 @@ import { readingSample } from '../src/shared/samples/reading.js'
 import type { SceneBundle } from '../src/shared/scene-file.js'
 import { seedProject } from '../src/main/scene-store.js'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { LANG } from './text.js'
 
 export const REPORT_DIR = 'test-results/spikes'
+const AGENT_BIN = join(import.meta.dirname, 'fixtures', 'agent-bin')
 export const AUDIBLE = process.env.FORELENS_AUDIBLE === '1'
 
 // A real project folder named `name` with the reading scene (or another), as the app's New Project writes it, in a fresh temporary
@@ -36,7 +37,8 @@ async function start(userData: string, lang: string, e2e: boolean): Promise<Laun
   // real home. os.homedir() reads HOME on macOS and Linux and USERPROFILE on Windows.
   const home = join(userData, 'home')
   mkdirSync(home, { recursive: true })
-  const env = { ...process.env, HOME: home, USERPROFILE: home, ...(e2e ? { FORELENS_E2E: '1' } : {}) }
+  // A stand-in `claude` comes first on PATH, so the director answers without the user's own account.
+  const env = { ...process.env, PATH: [AGENT_BIN, process.env['PATH']].join(delimiter), HOME: home, USERPROFILE: home, ...(e2e ? { FORELENS_E2E: '1' } : {}) }
   const app = await electron.launch({ args: ['.', `--lang=${lang}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   // Automated runs stay silent, as Playwright's own Chromium launch does with --mute-audio. FORELENS_AUDIBLE=1 is the
@@ -83,13 +85,14 @@ export async function launch(options: Options = {}): Promise<Launched> {
       shared = { ...started, home: started.win.url() }
     }
     const { app, win, userData } = shared
-    // The default projects folder is emptied, as a new user data folder would have it.
-    rmSync(join(userData, 'home'), { recursive: true, force: true })
-    mkdirSync(join(userData, 'home'), { recursive: true })
     await app.evaluate((_electron, settings) => (globalThis as unknown as { forelensRestart: (s: string | null) => void }).forelensRestart(settings), remembered)
     shared.errors.length = 0
     // Back to the app's own page: a case may have taken the window to another (the measuring page).
     await win.goto(shared.home)
+    // The default projects folder is emptied, as a new user data folder would have it, once the app has closed the
+    // project in it: Windows does not delete a folder in use.
+    rmSync(join(userData, 'home'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    mkdirSync(join(userData, 'home'), { recursive: true })
     launched = { app: keptOpen(app), win, userData, errors: shared.errors }
   }
   const { win } = launched

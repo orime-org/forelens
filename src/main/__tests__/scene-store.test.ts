@@ -97,7 +97,7 @@ describe('scene project on disk', () => {
     seedProject(dir, readingSample())
     const p = openSceneProject(dir)
     for (const s of p.bundle('reading').sounds) {
-      expect(decodeWav(p.audio(s.file)).channel.length).toBeGreaterThan(0)
+      expect(decodeWav(p.audio(s.file!)).channel.length).toBeGreaterThan(0)
     }
     expect(() => p.audio('../project.json')).toThrow(/unsafe/)
     p.close()

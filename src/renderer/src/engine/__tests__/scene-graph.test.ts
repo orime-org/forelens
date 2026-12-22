@@ -293,8 +293,8 @@ describe('white-model room', () => {
 
   it('swings the reading scene\'s door into the room about a hinge that stays at the door frame', () => {
     const sample = readingSample()
-    const g = buildSceneGraph(sample.scene, sample.shapes, sample.room)
-    const opening = sample.room.openings.find((o) => o.wall === 'minZ')!
+    const g = buildSceneGraph(sample.scene, sample.shapes, sample.room!)
+    const opening = sample.room!.openings.find((o) => o.wall === 'minZ')!
     const swing = sample.spans.doorSwing!
     for (let frame = swing.startFrame - 2; frame <= swing.endFrame + 2; frame++) {
       applyFrame(g, evaluateFrame(sample.scene, frame))
@@ -303,13 +303,13 @@ describe('white-model room', () => {
       const hinge = pointOf(g, 'door', 'hinge')
       const freeEdge = door.localToWorld(new THREE.Vector3(0.45, 0, 0))
       expect(hinge.x, `hinge x at ${frame}`).toBeCloseTo(opening.from, 1)
-      expect(Math.abs(hinge.z - sample.room.min[2]), `hinge z at ${frame}`).toBeLessThan(0.03)
-      expect(freeEdge.z, `free edge at ${frame}`).toBeGreaterThanOrEqual(sample.room.min[2] - 1e-6)
+      expect(Math.abs(hinge.z - sample.room!.min[2]), `hinge z at ${frame}`).toBeLessThan(0.03)
+      expect(freeEdge.z, `free edge at ${frame}`).toBeGreaterThanOrEqual(sample.room!.min[2] - 1e-6)
     }
     applyFrame(g, evaluateFrame(sample.scene, swing.endFrame + 12))
     g.root.updateMatrixWorld(true)
     // Fully open, the door lies along the side of the doorway, inside the room.
-    expect(g.nodes.door!.localToWorld(new THREE.Vector3(0.45, 0, 0)).z).toBeCloseTo(sample.room.min[2] + 0.9, 2)
+    expect(g.nodes.door!.localToWorld(new THREE.Vector3(0.45, 0, 0)).z).toBeCloseTo(sample.room!.min[2] + 0.9, 2)
   })
 })
 

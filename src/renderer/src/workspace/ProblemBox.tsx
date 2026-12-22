@@ -23,7 +23,9 @@ interface Props {
 // What the physics check says about a place on the timeline: what was found, how to put it right, and the story reason
 // that keeps it. Problems that meet on the same frames are turned through one by one.
 export function ProblemBox({ mark, anchor, names, t, onReason, onRemoveReason, onAnnotate, onShow, onClose }: Props): JSX.Element {
-  const { box, style } = usePointedDialog(anchor)
+  const { box, style, onPointerDown } = usePointedDialog(anchor, () => {
+    if (!Object.values(reasons).some((r) => r.trim())) onClose()
+  })
   const [at, setAt] = useState(0)
   // What is written for each problem on its page, kept while the user turns through them.
   const [reasons, setReasons] = useState<Record<number, string>>({})
@@ -66,12 +68,7 @@ export function ProblemBox({ mark, anchor, names, t, onReason, onRemoveReason, o
         e.preventDefault()
         onClose()
       }}
-      onPointerDown={(e) => {
-        // A click beside the box closes it, unless a reason is being written.
-        const b = box.current!.getBoundingClientRect()
-        const beside = e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom
-        if (beside && !Object.values(reasons).some((r) => r.trim())) onClose()
-      }}
+      onPointerDown={onPointerDown}
     >
       <h3 className="problem-title">
         <span className={`problem-dot${waiver ? ' kept' : ''}`} />

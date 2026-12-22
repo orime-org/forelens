@@ -1,5 +1,6 @@
 {
   "sample.title": "读信",
+  "sample.saved": "示例已存成你自己的项目：{path}",
   "sample.style": "真人写实",
   "sample.scene.receiving.title": "收信",
   "sample.scene.receiving.summary": "陶从门口进来，把信交给林。",

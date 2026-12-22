@@ -1,8 +1,11 @@
+import type { Answer, AskUser } from '../../shared/ask-user.js'
+import type { ChatMessage } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
-import type { PhysicsInput, SceneBundle } from '../../shared/scene-file.js'
+import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
+import type { Sound } from '../../shared/sound.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
 
@@ -15,6 +18,40 @@ interface ForeLensBridge {
   // The project folder open in the main process, or why the remembered one could not be opened.
   getProjectState(): Promise<{ root: string | null; problem: ProjectProblem | null }>
   getScene(): Promise<SceneBundle>
+  // A file of the open project folder, a change to its scenes or models, and the folder watched for them.
+  readProjectFile(root: string, file: string): Promise<Uint8Array>
+  // A scene's own file in the project folder, made empty when missing, and read back.
+  addScene(root: string, id: string): Promise<void>
+  sceneBundle(id: string): Promise<SceneBundle>
+  watchProject(root: string | null): Promise<void>
+  onProjectChanged(listener: () => void): () => void
+  // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
+  agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
+  runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
+  stopAgent(runId: string): Promise<void>
+  // The user's answers to a card of questions an agent asked.
+  answerAgent(callId: string, answers: Answer): Promise<void>
+  // The chat with each agent, kept in the project folder as one JSONL file per agent.
+  // Goes on waiting for the generations the project was closed in the middle of; their reports come as agent events.
+  resumeGenerating(root: string, projectId: string): Promise<void>
+  appendChat(root: string, message: ChatMessage): Promise<void>
+  loadChat(root: string): Promise<ChatMessage[]>
+  // Who does the project's work, kept in the project folder.
+  getProjectWorker(root: string): Promise<AppSettings['worker']>
+  // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
+  saveRecords(root: string, records: unknown): Promise<void>
+  loadRecords(root: string): Promise<unknown>
+  // The picture on the project's home page card.
+  saveCover(root: string, bytes: Uint8Array): Promise<void>
+  loadCover(root: string): Promise<Uint8Array | null>
+  setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
+  // Opens a link from the chat outside the app window.
+  takeFile(root: string, name: string, from: string | Uint8Array): Promise<{ path: string; url: string }>
+  openLink(href: string): Promise<string | null>
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
+  // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
+  onWindowRequest(listener: (id: string, request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }) => void): () => void
+  replyWindow(id: string, bytes: Uint8Array | null, error: string | null): Promise<void>
   // What in a scene breaks the rules of the project's world.
   checkPhysics(scene: PhysicsInput): Promise<PhysicsReport>
   // Changes the user makes to the project folder at `root`, which has to be the open one.
@@ -23,16 +60,25 @@ interface ForeLensBridge {
   applyOperation(root: string, sceneId: string, op: IntentOperation): Promise<void>
   saveWorld(root: string, world: World): Promise<void>
   getAudio(file: string): Promise<Uint8Array>
+  // A line read out by the computer's own voice.
+  getVoice(line: Pick<Sound, 'text' | 'speaker' | 'voice'>): Promise<Uint8Array>
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same
   // key share what they store.
   showPage(key: string, html: string): Promise<string>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
   saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
-  // user cancelled.
-  newProject(): Promise<ProjectOpenResult | null>
-  // Ask for an existing project folder and open it, in place; null when the user cancelled.
-  openProject(): Promise<ProjectOpenResult | null>
+  // The folder a new project goes in, picked or made by the user, and whether it can take a project.
+  pickProjectFolder(): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>
+  // A new project in that folder, opened at once.
+  createProject(path: string): Promise<ProjectOpenResult>
+  // The sample's scenes as a new project folder of the user's own, opened at once.
+  createFromSample(title: string, scenes: { scene: SceneFile; prefabs: Record<string, Prefab> }[]): Promise<ProjectOpenResult>
+  // The gateway key, kept encrypted by the main process; the window only learns whether one is saved.
+  hasGatewayKey(): Promise<boolean>
+  setGatewayKey(key: string): Promise<void>
+  // A project folder created or opened before, from the home page's cards.
+  openProjectAt(root: string): Promise<ProjectOpenResult>
   // The window moved to the sample or a project that lives in memory: the folder project closes and is forgotten.
   closeProject(): Promise<void>
   // Goes back to a project folder opened earlier in this run.
@@ -45,7 +91,8 @@ interface ForeLensBridge {
   pathForFile(file: File): string
 }
 
-export const bridge = (window as unknown as { forelens: ForeLensBridge }).forelens
+// globalThis: code that is only computed, as in the unit tests, loads this without a window.
+export const bridge = (globalThis as unknown as { forelens: ForeLensBridge }).forelens
 
 // An error from the main process without the wrapper Electron adds around it.
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')

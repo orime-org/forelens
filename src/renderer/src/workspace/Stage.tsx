@@ -2,15 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type React
 import * as THREE from 'three'
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { cameraAt } from '../../../shared/edit-version.js'
-import { evaluateFrame } from '../../../shared/evaluate.js'
 import { fitAspect } from '../../../shared/camera.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Annotation, FreePose, Generation, PictureView } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
-import { fitCanvas, paintView } from '../engine/paint.js'
+import { fitCanvas, innerBox, paintCard, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
-import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
 import { drawPath, sizePathMarks } from '../engine/path-marks.js'
 import type { Vec3 } from '../../../shared/operations.js'
@@ -70,6 +68,8 @@ interface Props {
   // The second edit version drawn beside the first while comparing.
   compare: SceneBundle | null
   annotating: boolean
+  // Whether the ground grid shows in the preview.
+  grid: boolean
   pins: ReturnType<typeof pinOf>[]
   // Ids lit for a few seconds after Take a look: entities and annotations.
   highlight: ReadonlySet<string>
@@ -107,7 +107,7 @@ export function Stage(props: Props): JSX.Element {
   const surface = useRef<HTMLDivElement>(null)
   const second = useRef<HTMLDivElement>(null)
   const pipBox = useRef<HTMLButtonElement>(null)
-  const thumbs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
   const video = useRef<HTMLVideoElement>(null)
   const pipVideo = useRef<HTMLVideoElement>(null)
@@ -115,7 +115,12 @@ export function Stage(props: Props): JSX.Element {
   const aspect = bundle.width / bundle.height
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
-  const world = useMemo(() => buildWorld(bundle), [bundle])
+  const world = useMemo(() => buildWorld(bundle, { grid: props.grid }), [bundle, props.grid])
+  // Model files are read after the world is built; the preview is painted again once they are in.
+  const [modelsIn, setModelsIn] = useState(0)
+  useEffect(() => {
+    void world.graph.ready.then(() => setModelsIn((n) => n + 1))
+  }, [world])
 
   const { camera: freeCamera, target: freeTarget } = props.freeRig
   useEffect(() => {
@@ -186,7 +191,7 @@ export function Stage(props: Props): JSX.Element {
     const el = viewer.current
     if (!el || !editing) return
     const rayAt = (e: PointerEvent): THREE.Raycaster => {
-      const b = el.getBoundingClientRect()
+      const b = innerBox(el)
       const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
       const r = new THREE.Raycaster()
       r.layers.enable(1)
@@ -278,7 +283,7 @@ export function Stage(props: Props): JSX.Element {
     if (!r || !box) return
     performance.mark('forelens-draw', { detail: frame })
     const height = fitCanvas(r, box)
-    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    world.show(frame)
     for (const { id, helper } of frustums) {
       helper.update()
       helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
@@ -287,20 +292,27 @@ export function Stage(props: Props): JSX.Element {
       lines.transparent = adjusting
       lines.opacity = adjusting ? 0.25 : 1
     }
+    if (look === 'preview') {
+      // The thumbnails in sight and a screen beyond, so scrolling to them finds them painted.
+      for (const c of bundle.cameras) {
+        const card = thumbs.current[c.id]
+        const b = card?.getBoundingClientRect()
+        if (card && b && b.bottom > box.top - box.height && b.top < box.bottom + box.height) paintCard(r, world.scene, world.cameras[c.id]!, card, height, aspect)
+      }
+    }
     r.setScissorTest(false)
     r.setClearColor(0x000000, 0)
     r.clear()
     const paint = (el: Element | null | undefined, camera: THREE.Camera | undefined): void => {
       if (!el || !camera) return
-      const b = el.getBoundingClientRect()
+      const b = innerBox(el)
       paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, aspect)
     }
-    if (look === 'preview') {
-      for (const c of bundle.cameras) paint(thumbs.current[c.id], world.cameras[c.id])
-      if (compare && second.current) paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
+    if (look === 'preview' && compare && second.current) {
+      paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
     }
     if (drawn === 'preview' && free && viewer.current) {
-      const b = viewer.current.getBoundingClientRect()
+      const b = innerBox(viewer.current)
       sizePathMarks(pathGroup, freeCamera, fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect))
     }
     if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
@@ -308,15 +320,17 @@ export function Stage(props: Props): JSX.Element {
     const v = viewer.current
     const camera = world.cameras[viewerCamera]
     if (v && camera && drawn === 'preview' && !free) {
-      const b = v.getBoundingClientRect()
+      const b = innerBox(v)
       const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
         const r = el.getBoundingClientRect()
         return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height }
       })
-      // Names are drawn over the canvas as page elements, so they never reach an exported video.
-      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+      // Names are drawn over the canvas as page elements, so they never reach an exported video. Only the characters are
+      // named: a set has dozens of props, and their names would cover the picture.
+      const named = (id: string): boolean => bundle.scene.entities[id]?.kind === 'character'
+      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut, named))
     } else setLabels([])
-  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting])
+  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
 
   useEffect(() => {
     const r = createPreviewRenderer(canvas.current!)
@@ -366,7 +380,7 @@ export function Stage(props: Props): JSX.Element {
   )
   const pick = (e: React.MouseEvent<HTMLDivElement>): void => {
     if (!annotating || !viewer.current || (e.target as HTMLElement).closest(OVER_PICTURE)) return
-    const b = viewer.current.getBoundingClientRect()
+    const b = innerBox(viewer.current)
     const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
     const x = (e.clientX - b.left - fit.x) / fit.width
     const y = (e.clientY - b.top - fit.y) / fit.height
@@ -408,20 +422,23 @@ export function Stage(props: Props): JSX.Element {
   )
 
   return (
-    <div className="vbody" ref={host}>
+    <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
       <canvas ref={canvas} className="stage-canvas" />
       <div className="thumbs" onScroll={() => latestDraw.current()}>
         {look === 'preview'
           ? bundle.cameras.map((c) => (
               <button
                 key={c.id}
-                ref={(el) => {
-                  thumbs.current[c.id] = el
-                }}
                 data-testid={`thumb-${c.id}`}
                 className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
                 onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
               >
+                <canvas
+                  className="card-canvas"
+                  ref={(el) => {
+                    thumbs.current[c.id] = el
+                  }}
+                />
                 <span className="viewport-label">
                   {c.id} · {focal(c.id)}
                 </span>
@@ -448,9 +465,9 @@ export function Stage(props: Props): JSX.Element {
           onClick={pick}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest(OVER_PICTURE)) return
-            const wrap = e.currentTarget.parentElement!
+            // The stage's one canvas sits on the stage body, so that is what goes full screen.
             if (document.fullscreenElement) void document.exitFullscreen()
-            else void wrap.requestFullscreen()
+            else void host.current?.requestFullscreen()
           }}
         >
           <div className="viewer-surface" ref={surface} />
@@ -463,8 +480,7 @@ export function Stage(props: Props): JSX.Element {
                 {l.name}
               </span>
             ))}
-          {look === 'preview' && shown.kind === 'cut' && !final?.videoUrl && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
-          {shown.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
+          {shown.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">{t('viewer.onAir')}</span>}
           {visiblePins.map((p) => (
             <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={props.onPin} />
           ))}

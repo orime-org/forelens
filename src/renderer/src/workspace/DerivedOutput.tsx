@@ -33,7 +33,7 @@ export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Ag
       case 'lightCues':
         return scene.lightCues.map((c) => `${sec(c.startFrame)}–${sec(c.endFrame)} ${c.description}`)
       case 'sounds':
-        return bundle.sounds.map((s) => `${sec(s.startFrame)} ${t(`timeline.${s.track}`)} · ${s.file}`)
+        return bundle.sounds.map((s) => `${sec(s.startFrame)} ${t(`timeline.${s.track}`)} · ${s.text ?? s.file}`)
     }
   })()
   if (lines.length === 0) return <p className="none">{t('output.noneInScene')}</p>

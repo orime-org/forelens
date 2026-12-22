@@ -1,9 +1,7 @@
 import * as THREE from 'three'
-import { evaluateFrame } from '../../../shared/evaluate.js'
 import { countColors } from '../../../shared/id-analysis.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { createIdRenderer } from './renderers.js'
-import { applyFrame } from './scene-graph.js'
 import { buildWorld, type World } from './world.js'
 
 const flat = (hex: number): THREE.MeshBasicMaterial =>
@@ -41,7 +39,7 @@ export interface IdPass {
 
 // An ID pass over its own world and canvas, so the preview and export are never repainted.
 export function createIdPass(bundle: SceneBundle): IdPass {
-  const { width, height, scene } = bundle
+  const { width, height } = bundle
   const world = buildWorld(bundle)
   const colors = paintIds(world)
   const r = createIdRenderer(document.createElement('canvas'), width, height)
@@ -51,7 +49,7 @@ export function createIdPass(bundle: SceneBundle): IdPass {
   const render = (frame: number, cameraOrId: string | THREE.Camera): void => {
     const camera = typeof cameraOrId === 'string' ? world.cameras[cameraOrId] : cameraOrId
     if (!camera) throw new Error(`${String(cameraOrId)} is not a camera in this scene`)
-    applyFrame(world.graph, evaluateFrame(scene, frame))
+    world.show(frame)
     r.render(world.scene, camera)
   }
   return {

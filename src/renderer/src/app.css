@@ -40,23 +40,147 @@ input[type='checkbox'] {
   outline: none;
   border-color: var(--color-primary);
 }
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+/* Every button, field and select is one control high, so the controls of a row share a top and a bottom line. */
 button,
 select {
+  height: var(--spacing-control);
   font: var(--font-label);
   color: var(--color-on-surface);
   background: transparent;
   border: 1px solid var(--color-border);
   border-radius: var(--rounded-md);
-  padding: var(--spacing-xs) var(--spacing-lg);
+  padding: 0 var(--spacing-lg);
   cursor: pointer;
   transition: background var(--motion-state-change-duration) var(--motion-state-change-easing);
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  white-space: nowrap;
+}
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea) {
+  height: var(--spacing-control);
+  padding: 0 var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-control);
+  color: var(--color-on-surface);
+  font: var(--font-label);
+}
+:where(textarea) {
+  height: auto;
+  padding: var(--spacing-sm) var(--spacing-md);
+  font: var(--font-body);
+}
+/* The list of a select is drawn by the page, with the look of a menu. */
+select,
+select::picker(select) {
+  appearance: base-select;
+}
+select {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--spacing-md);
+  background: var(--color-surface-control);
+}
+select::picker-icon {
+  content: '';
+  flex-shrink: 0;
+  width: var(--spacing-sm);
+  height: var(--spacing-sm);
+  margin-left: auto;
+  border: solid var(--color-on-surface-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+select::picker(select) {
+  margin: var(--spacing-xs) 0;
+  padding: var(--spacing-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-panel);
+  color: var(--color-on-surface);
+  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
+}
+option {
+  display: flex;
+  align-items: center;
+  height: var(--spacing-control);
+  padding: 0 var(--spacing-md);
+  border-radius: var(--rounded-sm);
+}
+option:hover:not(:disabled) {
+  background: var(--color-surface-control);
+}
+option:checked {
+  background: var(--color-surface-selected);
+}
+option::checkmark {
+  display: none;
+}
+.icon-button {
+  flex-shrink: 0;
+  width: var(--spacing-control);
+  padding: 0;
+  border-color: transparent;
+  color: var(--color-on-surface-muted);
 }
 /* :where() keeps this at the specificity of button:hover, so a class rule (.thumb, .play-button) decides its own hover. */
 button:hover:where(:not(:disabled, .timeline-block)) {
   background: var(--color-surface-control);
 }
-button.open {
-  background: var(--color-surface-control);
+button:active:where(:not(:disabled, .timeline-block)) {
+  background: var(--color-surface-selected);
+}
+/* Every area that scrolls has the same thin thumb, seen while the pointer is over the area. The colour comes from
+   the area itself: a `:hover` written on the scrollbar's own rule does not repaint it. */
+* {
+  --thumb: transparent;
+}
+:hover {
+  --thumb: color-mix(in srgb, var(--color-on-surface) 25%, transparent);
+}
+::-webkit-scrollbar {
+  width: var(--spacing-scrollbar);
+  height: var(--spacing-scrollbar);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--rounded-full);
+  background: var(--thumb) content-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--color-on-surface) 45%, transparent);
+}
+/* An icon beside a word is a little smaller than one in a button of its own. */
+.lucide {
+  flex-shrink: 0;
+  width: var(--spacing-icon-small);
+  height: var(--spacing-icon-small);
+}
+.icon-button .lucide,
+.avatar-add .lucide,
+.tile-picture .lucide {
+  width: var(--spacing-icon);
+  height: var(--spacing-icon);
+}
+button.open,
+button.open:hover {
+  background: var(--color-surface-selected);
 }
 button:disabled {
   cursor: default;
@@ -65,29 +189,25 @@ button:disabled {
 }
 .segmented {
   display: flex;
+  height: var(--spacing-control);
+  padding: var(--spacing-2xs);
+  gap: var(--spacing-2xs);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-control);
 }
 .segmented button {
-  border-radius: 0;
+  flex-shrink: 0;
+  height: 100%;
+  border: none;
+  border-radius: var(--rounded-sm);
+  color: var(--color-on-surface-muted);
 }
-.segmented button + button {
-  border-left-width: 0;
-}
-.segmented button:first-child {
-  border-radius: var(--rounded-md) 0 0 var(--rounded-md);
-}
-.segmented button:last-child {
-  border-radius: 0 var(--rounded-md) var(--rounded-md) 0;
+.segmented button:hover:not(:disabled) {
+  color: var(--color-on-surface);
 }
 .segmented button.on {
-  color: var(--color-on-primary);
-  background: var(--color-primary-fill);
-  border-color: var(--color-primary-fill);
-}
-.segmented.segmented-outline button.on {
-  color: var(--color-primary);
-  background: transparent;
-  border-color: var(--color-border);
-  box-shadow: inset 0 0 0 1px var(--color-primary);
+  color: var(--color-on-surface);
+  background: var(--color-surface-selected);
 }
 .anchor {
   position: relative;
@@ -116,13 +236,23 @@ button:disabled {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-md) var(--spacing-lg) var(--spacing-lg);
+  padding: 0 var(--spacing-xl) var(--spacing-lg);
 }
 .vbar {
   display: flex;
   gap: var(--spacing-sm);
   align-items: center;
+  height: var(--spacing-toolbar-row);
+}
+.vbar > * {
+  flex-shrink: 0;
+}
+/* The cameras scroll sideways when they do not all fit, so the bar stays one row. */
+.vbar > .segmented:nth-child(2) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .vbar .sp {
   flex: 1;
@@ -138,6 +268,13 @@ button:disabled {
   grid-template-columns: var(--spacing-thumbs-column) 1fr;
   gap: var(--spacing-md);
 }
+/* Full screen shows the main picture alone; the camera thumbnails come back on leaving it. */
+.vbody:fullscreen {
+  grid-template-columns: 1fr;
+}
+.vbody:fullscreen > .thumbs {
+  display: none;
+}
 .stage-canvas {
   position: absolute;
   inset: 0;
@@ -145,12 +282,17 @@ button:disabled {
   height: 100%;
   pointer-events: none;
 }
+/* A finished video lies over the canvas, and the cut in the corner is painted on it, so the canvas goes on top. */
+.vbody.final .stage-canvas {
+  z-index: 1;
+}
 .thumbs {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 .thumb {
   position: relative;
@@ -160,6 +302,8 @@ button:disabled {
   background: transparent;
   border: 2px solid var(--color-border);
   border-radius: var(--rounded-sm);
+  display: block;
+  height: auto;
 }
 .thumb:hover {
   background: transparent;
@@ -227,7 +371,9 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: var(--spacing-lg);
-  padding: var(--spacing-sm) var(--spacing-xl);
+  height: var(--spacing-toolbar-row);
+  flex-shrink: 0;
+  padding: 0 var(--spacing-xl);
   border-bottom: 1px solid var(--color-border);
 }
 .controls > * {
@@ -239,16 +385,6 @@ button:disabled {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.play-button {
-  font: var(--font-body-strong);
-  color: var(--color-on-primary);
-  background: var(--color-primary-fill);
-  border-color: var(--color-primary-fill);
-  padding: var(--spacing-xs) var(--spacing-xl);
-}
-.play-button:hover {
-  background: var(--color-primary-fill);
 }
 .timecode {
   font: var(--font-timecode);
@@ -265,7 +401,8 @@ button:disabled {
   overflow-y: auto;
   display: grid;
   grid-template-columns: var(--spacing-track-name-column) 1fr;
-  padding-right: var(--spacing-xl);
+  scrollbar-gutter: stable;
+  padding-right: calc(var(--spacing-xl) - var(--spacing-scrollbar));
 }
 .lanes {
   position: relative;
@@ -273,8 +410,9 @@ button:disabled {
   touch-action: none;
 }
 .row {
+  --lanes: 1;
   position: relative;
-  height: var(--spacing-timeline-row);
+  height: calc(var(--spacing-timeline-row) * var(--lanes));
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .row.name {
@@ -284,6 +422,13 @@ button:disabled {
   font: var(--font-label);
   color: var(--color-on-surface-muted);
   white-space: nowrap;
+}
+.row.name.spoken {
+  padding-left: calc(var(--spacing-xl) * 2);
+}
+.row-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .row.ruler {
   position: sticky;
@@ -303,38 +448,54 @@ button:disabled {
   transform: translateX(-100%);
 }
 .timeline-block {
+  --track: var(--color-border);
+  --lane: 0;
+  --fill: 30%;
   position: absolute;
-  top: var(--spacing-2xs);
-  bottom: var(--spacing-2xs);
-  padding: 0 var(--spacing-sm);
+  display: block;
+  top: calc(var(--spacing-timeline-row) * var(--lane) + var(--spacing-2xs));
+  height: calc(var(--spacing-timeline-row) - var(--spacing-2xs) * 2);
+  padding: 0 var(--spacing-sm) 0 var(--spacing-md);
   border-radius: var(--rounded-sm);
   font: var(--font-caption);
   line-height: calc(var(--spacing-timeline-row) - var(--spacing-2xs) * 2);
   text-align: left;
-  color: var(--color-on-track);
+  color: var(--color-on-surface);
+  background: color-mix(in oklab, var(--track) var(--fill), var(--color-surface-panel));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.timeline-block::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--track);
+}
 .track-camera {
-  background: var(--color-track-camera);
+  --track: var(--color-track-camera);
+  --fill: 55%;
 }
 .track-character {
-  background: var(--color-track-character);
+  --track: var(--color-track-character);
 }
 .track-prop {
-  background: var(--color-track-prop);
+  --track: var(--color-track-prop);
 }
 .track-dialogue {
-  background: var(--color-track-dialogue);
+  --track: var(--color-track-dialogue);
 }
 .track-sound {
-  background: var(--color-track-sound);
+  --track: var(--color-track-sound);
 }
 .timeline-block.missing {
   background: transparent;
   border: 1px dashed var(--color-on-surface-muted);
   color: var(--color-on-surface-muted);
+}
+.timeline-block.missing::before {
+  display: none;
 }
 .third-party {
   margin: 0;
@@ -343,7 +504,7 @@ button:disabled {
   color: var(--color-on-surface-muted);
 }
 .track-music {
-  background: var(--color-track-music);
+  --track: var(--color-track-music);
 }
 .playhead {
   position: absolute;
@@ -389,8 +550,8 @@ button:disabled {
 }
 .menu > button {
   border: 0;
-  text-align: left;
-  padding: var(--spacing-xs) var(--spacing-md);
+  justify-content: flex-start;
+  padding: 0 var(--spacing-md);
 }
 .menu-caption {
   font: var(--font-caption);

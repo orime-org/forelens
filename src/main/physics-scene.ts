@@ -94,7 +94,8 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
   const touched = (id: string, f: number): boolean =>
     reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f)) || people.some((person) => clipAt(person, f)?.on?.entityId === id && restingOn(person, f) === id)
 
-  const ground = up * (up > 0 ? room.min[1] : room.max[1])
+  // Open space stands on the ground at height 0.
+  const ground = room ? up * (up > 0 ? room.min[1] : room.max[1]) : 0
   // Heights are measured against gravity, from the ground people stand on.
   const heightOf = (id: string, f: number): number => at(id, f).y * up - ground
   // The top of a thing that stands upright; nothing steps onto what is carried.

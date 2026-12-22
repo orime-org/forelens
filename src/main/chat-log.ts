@@ -1,0 +1,109 @@
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ChatMessageSchema, type Attachment, type ChatMessage } from '../shared/workspace/records.js'
+
+// The chat with each agent of a project, kept in the project folder as one JSONL file per agent: one message per
+// line, appended as messages are finished, so the file only grows and a broken last line loses one message.
+const folderOf = (root: string): string => join(root, '.forelens', 'agents')
+const written = new Map<string, Set<string>>()
+
+function idsIn(file: string): Set<string> {
+  let ids = written.get(file)
+  if (!ids) {
+    ids = new Set(readLines(file).map((m) => m.id))
+    written.set(file, ids)
+  }
+  return ids
+}
+
+function readLines(file: string): ChatMessage[] {
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .flatMap((line) => {
+      if (!line.trim()) return []
+      try {
+        const parsed = ChatMessageSchema.safeParse(JSON.parse(line))
+        return parsed.success ? [parsed.data] : []
+      } catch {
+        return []
+      }
+    })
+}
+
+// Adds a finished message to its agent's file once; a message already there is left as it is.
+export function appendChat(root: string, message: ChatMessage): void {
+  const file = join(folderOf(root), `${message.agentId}.jsonl`)
+  const ids = idsIn(file)
+  if (ids.has(message.id)) return
+  mkdirSync(folderOf(root), { recursive: true })
+  appendFileSync(file, JSON.stringify(message) + '\n')
+  ids.add(message.id)
+}
+
+// Puts changed files, by id, into the messages that carry them; every other line stays as it is.
+export function rewriteAttachments(root: string, changed: ReadonlyMap<string, Attachment>): void {
+  for (const name of readdirSync(folderOf(root)).filter((n) => n.endsWith('.jsonl'))) {
+    const file = join(folderOf(root), name)
+    const lines = readFileSync(file, 'utf8').split('\n')
+    const next = lines.map((line) => {
+      try {
+        const m = ChatMessageSchema.parse(JSON.parse(line))
+        return m.attachments.some((a) => changed.has(a.id)) ? JSON.stringify({ ...m, attachments: m.attachments.map((a) => changed.get(a.id) ?? a) }) : line
+      } catch {
+        return line
+      }
+    })
+    writeFileSync(`${file}.part`, next.join('\n'))
+    renameSync(`${file}.part`, file)
+  }
+}
+
+// Every agent's chat in the project, oldest first.
+// Who does the project's work, kept beside the chat in .forelens/project.json.
+const projectFile = (root: string): string => join(root, '.forelens', 'project.json')
+export function loadProjectWorker(root: string): string | null {
+  try {
+    const worker = (JSON.parse(readFileSync(projectFile(root), 'utf8')) as { worker?: unknown }).worker
+    return typeof worker === 'string' ? worker : null
+  } catch {
+    return null
+  }
+}
+export function saveProjectWorker(root: string, worker: string): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(projectFile(root), JSON.stringify({ worker }))
+}
+
+// The project's records the window keeps (scenes, script, asset list, crew, tasks), as one JSON file it rewrites whole.
+const recordsFile = (root: string): string => join(root, '.forelens', 'records.json')
+export function saveRecords(root: string, records: unknown): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(recordsFile(root), JSON.stringify(records))
+}
+export function loadRecords(root: string): unknown {
+  try {
+    return JSON.parse(readFileSync(recordsFile(root), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+export function loadChat(root: string): ChatMessage[] {
+  const folder = folderOf(root)
+  if (!existsSync(folder)) return []
+  return readdirSync(folder)
+    .filter((name) => name.endsWith('.jsonl'))
+    .flatMap((name) => readLines(join(folder, name)))
+    // What a background job was doing is not kept; older versions wrote it as the job's text.
+    .map((m) => (m.id.startsWith('job-') ? { ...m, text: '' } : m))
+    .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+// The picture of the project's first shot on its home page card, drawn by the window; null before one was drawn.
+const coverFile = (root: string): string => join(root, '.forelens', 'cover.jpg')
+export function saveCover(root: string, bytes: Uint8Array): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(coverFile(root), bytes)
+}
+export const loadCover = (root: string): Uint8Array | null => (existsSync(coverFile(root)) ? new Uint8Array(readFileSync(coverFile(root))) : null)

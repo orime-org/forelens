@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES, type Agent } from '../../../../shared/workspace/records.js'
+import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import type { PhysicsProblem } from '../../../../shared/physics.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
@@ -9,6 +9,7 @@ import {
   newProjectWorkspace,
   workspaceReducer,
   annotationTarget,
+  isAway,
   railOf,
   resultPage,
   nameOf,
@@ -56,13 +57,37 @@ describe('the sample project', () => {
 })
 
 describe('a new project', () => {
-  it('starts with only the director, no scenes, and the idea as the first message to the director', () => {
+  it('starts with the director and one filming agent, no scenes, and the idea as the first message to the director', () => {
     const ws = newProjectWorkspace('A girl reads a letter that changes everything', text)
     expect(ws.scenes).toEqual([])
-    expect(ws.agents.map((a) => a.template)).toEqual(['director'])
+    expect(ws.agents.map((a) => a.template)).toEqual(['director', 'filming'])
     expect(ws.messages).toHaveLength(1)
     expect(ws.messages[0]).toMatchObject({ agentId: ws.agents[0]!.id, from: 'user', text: 'A girl reads a letter that changes everything' })
     expect(ws.project.title).toBe('A girl rea…')
+  })
+
+  it('hands the attached files to the director and puts them in the asset library', () => {
+    const script = { id: 'f1', name: 'letter-script.docx', kind: 'file' as const, url: '' }
+    const lead = { id: 'f2', name: 'lin.png', kind: 'image' as const, url: 'blob:lin' }
+    const ws = newProjectWorkspace('@letter-script.docx is the script, @lin.png plays the lead', text, [script, lead])
+    expect(ws.messages[0]!.attachments.map((a) => a.name)).toEqual(['letter-script.docx', 'lin.png'])
+    expect(ws.assets.map((a) => a.label)).toEqual(['letter-script.docx', 'lin.png'])
+  })
+
+  it('takes its title from the first file when nothing is written', () => {
+    const ws = newProjectWorkspace('', text, [{ id: 'f1', name: 'rooftop.pdf', kind: 'file', url: '' }])
+    expect(ws.project.title).toBe('rooftop')
+    expect(ws.messages[0]!.attachments).toHaveLength(1)
+  })
+
+  it('queues the first message as a task for the director, which a reply and a status then finish', () => {
+    let ws = newProjectWorkspace('A letter arrives', text)
+    const task = ws.tasks[0]!
+    expect(task).toMatchObject({ agentId: 'director', status: 'queued', content: 'A letter arrives' })
+    ws = workspaceReducer(ws, { type: 'agentReply', agentId: 'director', taskId: task.id, text: 'Got it, reading now.' })
+    ws = workspaceReducer(ws, { type: 'taskStatus', taskId: task.id, status: 'done' })
+    expect(ws.messages.at(-1)).toMatchObject({ from: 'director', text: 'Got it, reading now.', taskId: task.id })
+    expect(ws.tasks[0]!.status).toBe('done')
   })
 })
 
@@ -98,12 +123,11 @@ describe('sending a message', () => {
 })
 
 describe('agents', () => {
-  it('adds a crew template only once per project', () => {
+  it('adds any kind of agent more than once', () => {
     let ws = sample()
     const before = ws.agents.length
-    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: '', template: 'writer', description: 'x', avatar: { kind: 'color', value: 'blue' } } })
-    expect(ws.agents).toHaveLength(before)
-    expect(ws.problem).toBe('agent.templateTaken')
+    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: 'Tony', template: 'director', description: 'x', avatar: { kind: 'color', value: 'blue' } } })
+    expect(ws.agents).toHaveLength(before + 1)
   })
 
   it('binds one entity to one agent only', () => {
@@ -129,30 +153,25 @@ describe('agents', () => {
     expect(ws.ui.preview).toEqual({ kind: 'free' })
   })
 
-  it('lists the crew first and then only the entities of the current scene', () => {
-    const ws = sample()
-    const rail = (sceneId: string): string[] => railOf(workspaceReducer(ws, { type: 'openScene', sceneId })).map((a) => a.id)
-    const reading = rail('reading')
-    const receiving = rail('receiving')
-    // The receiving scene is shot on cam-a, cam-d and cam-e only.
-    expect(reading).toContain('cam-b')
-    expect(receiving).not.toContain('cam-b')
-    expect(receiving).not.toContain('cam-f')
-    const crew = ws.agents.filter((a) => a.boundEntityId === undefined).map((a) => a.id)
-    expect(reading.slice(0, crew.length)).toEqual(crew)
+  it('lists the crew first and then every actor, and tells who is not in the open scene', () => {
+    const base = sample()
+    const actors = ['lin', 'someone'].map((name) => ({ ...base.agents[0]!, id: `actor-${name}`, template: 'actor' as const, boundEntityId: name }))
+    const ws = workspaceReducer({ ...base, agents: [...actors, ...base.agents.filter((a) => a.boundEntityId === undefined)] }, { type: 'openScene', sceneId: 'reading' })
+    expect(railOf(ws).slice(-2)).toEqual(actors)
+    expect(actors.map((a) => isAway(ws, a))).toEqual([false, true])
+    expect(isAway(ws, railOf(ws)[0]!)).toBe(false)
   })
 })
 
 describe('annotations', () => {
-  it('goes to the first agent named with @, else to the agent bound to the picked entity, else to the location agent', () => {
+  it('goes to the first agent named with @, else to the director', () => {
     const ws = sample()
-    const lin = ws.agents.find((a) => a.boundEntityId === 'lin')!
-    const location = byTemplate(ws, 'location')!
     const director = byTemplate(ws, 'director')!
-    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, 'too fast')).toBe(lin.id)
-    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, 'too dark')).toBe(location.id)
-    expect(annotationTarget(ws, { kind: 'picture', look: 'final', entityId: 'lin' }, 'odd')).toBe(director.id)
-    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, `@${director.name} look`)).toBe(director.id)
+    const filming = byTemplate(ws, 'filming')!
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, 'too fast')).toBe(director.id)
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, `@${filming.name} too dark`)).toBe(filming.id)
+    const picture = { id: 'f1', name: `${filming.name}.png`, kind: 'image' as const, url: '' }
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, `@${picture.name} too dark`, [picture])).toBe(director.id)
   })
 
   it('creates the annotation, its task and a message to the chosen agent', () => {
@@ -207,14 +226,14 @@ describe('project settings', () => {
 })
 
 describe('confirming a generation', () => {
-  it('adds the next version as generating, gives the AIGC agent the task and counts trial and delivery apart', () => {
+  it('adds the next version as generating, gives the filming agent the task and counts trial and delivery apart', () => {
     let ws = sample()
     const before = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving').length
     ws = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'trial', costUsd: 0.3 })
     const mine = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving')
     expect(mine).toHaveLength(before + 1)
     expect(mine.at(-1)).toMatchObject({ status: 'generating', mode: 'trial', version: before + 1, videoUrl: null })
-    expect(ws.tasks.at(-1)).toMatchObject({ agentId: 'aigc', source: 'delegation', status: 'queued' })
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: ws.agents.find((a) => a.template === 'filming')!.id, source: 'delegation', status: 'queued' })
     expect(ws.spentUsd.trial).toBeCloseTo(0.6)
     expect(ws.ui.look).toBe('final')
   })
@@ -249,18 +268,10 @@ describe('what Take a look opens and what a binding is called', () => {
     const ws = sample()
     expect(nameOf(ws, 'lin')).toBe('sample.entity.lin')
     expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
-    expect(nameOf(ws, 'sound')).toBe('template.sound')
+    expect(nameOf(ws, 'filming')).toBe('template.filming')
     expect(nameOf(ws, 'nobody')).toBe('nobody')
   })
 
-  it('keeps the set name when its location agent is renamed or removed', () => {
-    let ws = sample()
-    const room = byTemplate(ws, 'location')!
-    ws = workspaceReducer(ws, { type: 'editAgent', agentId: room.id, agent: { name: 'Scout', template: 'location', description: '', avatar: room.avatar, boundEntityId: room.boundEntityId! } })
-    expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
-    ws = workspaceReducer(ws, { type: 'removeAgent', agentId: room.id })
-    expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
-  })
 })
 
 describe('which finished version a scene uses', () => {
@@ -349,16 +360,13 @@ describe('who an annotation goes to', () => {
     expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, '@Art Lead softer')).toBe(lead.id)
   })
 
-  it('sends a timeline block to the owner of its row, the script to the writer, a page to its maker and an image to its owner', () => {
+  it('sends a timeline block, the script, a page and an image to the director when nobody is named', () => {
     const ws = sample()
-    const by = (template: Agent['template']): string => byTemplate(ws, template)!.id
-    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 24 }, 'x')).toBe(by('editor'))
-    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'light', startFrame: 0, endFrame: 24 }, 'x')).toBe(by('lighting'))
-    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'lin', startFrame: 0, endFrame: 24 }, 'x')).toBe(ws.agents.find((a) => a.boundEntityId === 'lin')!.id)
-    expect(annotationTarget(ws, { kind: 'script', quote: 'q' }, 'x')).toBe(by('writer'))
-    expect(annotationTarget(ws, { kind: 'page', pageId: 'board', x: 0, y: 0, elementText: '' }, 'x')).toBe('editor')
-    expect(annotationTarget(ws, { kind: 'image', assetId: 'ref-lin', x: 0, y: 0 }, 'x')).toBe(by('art'))
-    expect(annotationTarget(ws, { kind: 'image', assetId: 'room-1', x: 0, y: 0 }, 'x')).toBe(byTemplate(ws, 'location')!.id)
+    const director = byTemplate(ws, 'director')!.id
+    expect(annotationTarget(ws, { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 24 }, 'x')).toBe(director)
+    expect(annotationTarget(ws, { kind: 'script', quote: 'q' }, 'x')).toBe(director)
+    expect(annotationTarget(ws, { kind: 'page', pageId: 'board', x: 0, y: 0, elementText: '' }, 'x')).toBe(director)
+    expect(annotationTarget(ws, { kind: 'image', assetId: 'ref-lin', x: 0, y: 0 }, 'x')).toBe(director)
   })
 })
 

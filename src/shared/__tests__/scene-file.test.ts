@@ -84,7 +84,7 @@ describe('reading a scene file', () => {
     const older = file((f) => {
       delete (f as { room?: unknown }).room
     })
-    const room = toBundle(project, older.file, older.prefabs).room
+    const room = toBundle(project, older.file, older.prefabs).room!
     expect(room.openings).toEqual([])
     expect(room.max[1]).toBe(2.8)
   })

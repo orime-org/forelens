@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 
 // What was clicked, by its edges on screen.
 export interface Anchor {
@@ -17,7 +17,11 @@ const GAP = 8
 
 // A modal box that opens next to the point the user pointed at, or above what they clicked with its left edges lined
 // up (below it when there is no room above), and stays inside the window, also when what it holds makes it larger.
-export function usePointedDialog(screen: { x: number; y: number } | Anchor): { box: RefObject<HTMLDialogElement | null>; style: { left: number; top: number } } {
+// A click beside it calls `onBeside`: the box closes there unless the user has written something in it.
+export function usePointedDialog(
+  screen: { x: number; y: number } | Anchor,
+  onBeside: () => void,
+): { box: RefObject<HTMLDialogElement | null>; style: { left: number; top: number }; onPointerDown(e: PointerEvent): void } {
   const box = useRef<HTMLDialogElement>(null)
   const [pos, setPos] = useState('left' in screen ? { x: screen.left, y: screen.top } : screen)
   useEffect(() => {
@@ -38,5 +42,9 @@ export function usePointedDialog(screen: { x: number; y: number } | Anchor): { b
     sized.observe(document.documentElement)
     return () => sized.disconnect()
   }, [screen])
-  return { box, style: { left: pos.x, top: pos.y } }
+  const onPointerDown = (e: PointerEvent): void => {
+    const b = box.current!.getBoundingClientRect()
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) onBeside()
+  }
+  return { box, style: { left: pos.x, top: pos.y }, onPointerDown }
 }

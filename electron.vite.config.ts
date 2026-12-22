@@ -7,7 +7,8 @@ import { defineConfig } from 'electron-vite'
 export default defineConfig(({ mode }) => {
   const forTests = mode === 'test'
   return {
-    main: {},
+    // The packaged app carries no node_modules, so the main process bundles the packages it imports.
+    main: { build: { externalizeDeps: false } },
     // Sandboxed renderers only run CommonJS preload scripts.
     preload: { build: { rolldownOptions: { output: { format: 'cjs' } } } },
     renderer: {

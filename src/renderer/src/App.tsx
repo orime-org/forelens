@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { Settings2 } from 'lucide-react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
+import { useAgentRuns, useChatLog, useRecordsLog, useScriptFollow, useTakenFiles } from './app/agent-runs.js'
+import { setModelReader } from './engine/models.js'
+import { recordVideo } from './engine/export-video.js'
+import { joinVideos } from './engine/join-videos.js'
+import { drawCover } from './engine/cover.js'
+import { sceneBundle } from './app/media.js'
+import { fromSample } from '../../shared/scene-file.js'
+import { AppMenu } from './dialogs/AppMenu.js'
+import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
-import { newProjectWorkspace, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
-import { sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID } from './sample/project.js'
+import { withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
+import type { Attachment } from '../../shared/workspace/records.js'
+import { ownProject, sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID, wantsAnswer } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
 import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
 import { Home } from './home/Home.js'
@@ -14,6 +25,8 @@ import { worldRefusal } from './workspace/actions.js'
 import { useSceneExport } from './workspace/SceneExportMenu.js'
 
 type Page = 'home' | 'project'
+
+const COVER_DELAY_MS = 2000
 
 export function App(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -31,7 +44,6 @@ export function App(): JSX.Element {
   const shownId = useRef(currentId)
   shownId.current = currentId
   // Kept in this window only until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
-  const [gatewayKey, setGatewayKey] = useState('')
   // Why the remembered project did not open: a known problem, or an unexpected error's message.
   const [loadError, setLoadError] = useState<ProjectProblem | string | null>(null)
   const [projectError, setProjectError] = useState<ProjectProblem | string | null>(null)
@@ -48,6 +60,10 @@ export function App(): JSX.Element {
 
   const dispatch = useCallback((action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === shownId.current ? workspaceReducer(p, action) : p))), [])
   const sceneExport = useSceneExport(t)
+  // Writes into one project whichever is shown, for agent replies that arrive after the user has moved on.
+  const dispatchTo = useCallback((projectId: string, action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === projectId ? workspaceReducer(p, action) : p))), [])
+  // What the user asked to start from the home page, while the new-project dialog is open.
+  const [newProject, setNewProject] = useState<{ idea: string; files: Attachment[] } | null>(null)
 
   // The sample film is written in the interface language, so it is made again when the language changes.
   const sampleLocale = useRef(locale)
@@ -80,6 +96,23 @@ export function App(): JSX.Element {
       .catch((e: unknown) => setLoadError(messageOf(e)))
       .finally(() => setReady(true))
   }, [])
+
+  // Agents work in a project folder, so the sample becomes a project of the user's own once they say something in it.
+  const answering = useRef(false)
+  useEffect(() => {
+    if (!ws || !wantsAnswer(ws) || answering.current) return
+    answering.current = true
+    setProjectError(null)
+    bridge
+      .createFromSample(ws.project.title, ws.scenes.flatMap((s) => (s.files ? [s.files] : [])))
+      .then((result) => {
+        if ('problem' in result) return setProjectError(result.problem)
+        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(p, result.root) : p)))
+        setCurrentId(result.root)
+      })
+      .catch((error: unknown) => setProjectError(messageOf(error)))
+      .finally(() => (answering.current = false))
+  }, [ws])
 
   // The sample delivers a director's note a little after it opens; the system shows it while the window is not in front.
   const sampleOpen = ws?.project.source === 'sample'
@@ -153,6 +186,89 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
+  useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
+  useTakenFiles(ws, dispatchTo)
+  useChatLog(ws)
+  useRecordsLog(ws)
+  useScriptFollow(ws, dispatchTo)
+  // Recording and joining video for the agents: only the window renders and encodes.
+  useEffect(
+    () =>
+      bridge.onWindowRequest((id, request) => {
+        const work =
+          request.kind === 'recordVideo'
+            ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth))
+            : Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
+        work.then(
+          (bytes) => void bridge.replyWindow(id, bytes, null),
+          (error: unknown) => void bridge.replyWindow(id, null, messageOf(error)),
+        )
+      }),
+    [],
+  )
+  // The shown project's folder: its model files are read from it, and a change an agent makes to its scenes or models
+  // is read back into the scene.
+  const root = ws?.project.root ?? null
+  useEffect(() => {
+    setModelReader(root ? (file) => bridge.readProjectFile(root, file) : null)
+    void bridge.watchProject(root)
+    if (!root) return
+    return bridge.onProjectChanged(() => {
+      for (const scene of scenesRef.current) void loadScene(root, scene.id)
+    })
+  }, [root, dispatchTo])
+  // The picture on the project's card on the home page: its first scene, drawn again a little after it last changed.
+  const first = ws?.project.root ? ws.scenes.find((s) => s.files) : undefined
+  useEffect(() => {
+    if (!ws || !root || !first) return
+    const timer = setTimeout(() => {
+      const bundle = sceneBundle(ws, first.id)
+      if (bundle) void drawCover(bundle).then((bytes) => (bytes ? bridge.saveCover(root, bytes) : undefined), () => undefined)
+    }, COVER_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [root, first?.files])
+  // A scene the director broke out gets its own file in the project folder; it is read back after an agent changes it.
+  const scenesRef = useRef<Workspace['scenes']>([])
+  scenesRef.current = ws?.project.root ? ws.scenes : []
+  const loadScene = useCallback(
+    (projectRoot: string, sceneId: string) =>
+      bridge.sceneBundle(sceneId).then(
+        (bundle) => dispatchTo(projectRoot, { type: 'loadSceneFiles', sceneId, files: (({ file, prefabs }) => ({ scene: file, prefabs }))(fromSample(bundle)) }),
+        () => undefined,
+      ),
+    [dispatchTo],
+  )
+  const made = useRef(new Set<string>())
+  useEffect(() => {
+    if (!ws?.project.root) return
+    const projectRoot = ws.project.root
+    for (const scene of ws.scenes) {
+      const key = `${projectRoot}\n${scene.id}`
+      if (scene.files || made.current.has(key)) continue
+      made.current.add(key)
+      void bridge.addScene(projectRoot, scene.id).then(() => loadScene(projectRoot, scene.id))
+    }
+  }, [ws, loadScene])
+  // Start on the home page opens the new-project dialog; creating makes the project folder where the user picked and
+  // hands what they wrote and attached to its director.
+  async function createProject(start: { idea: string; files: Attachment[] }, choice: NewProjectChoice): Promise<void> {
+    setNewProject(null)
+    setProjectError(null)
+    try {
+      const result = await bridge.createProject(choice.folder)
+      if ('problem' in result) {
+        setProjectError(result.problem)
+        return
+      }
+      await bridge.setProjectWorker(result.root, choice.worker)
+      const fresh = await folderWorkspace(result.root, t, true)
+      enterProject(withFirstMessage({ ...fresh, project: { ...fresh.project, worker: choice.worker } }, start.idea, start.files))
+    } catch (error: unknown) {
+      setProjectError(messageOf(error))
+    }
+  }
+
+
   if (!ready || !settings) return <div className="app-root" />
 
   const inProject = page === 'project' && ws !== null && loadError === null
@@ -160,23 +276,15 @@ export function App(): JSX.Element {
   return (
     <div className="app-root">
       <header className="topbar">
-        {inProject ? (
-          <button className="topbar-name" data-testid="topbar-name" title={t('projectSettings.title')} onClick={() => setProjectSettingsOpen(true)}>
-            {t('topbar.projectName', { project: ws.project.title })}
+        <button data-testid="page-home" className={page === 'home' ? 'open' : ''} onClick={() => setPage('home')}>
+          {t('topbar.home')}
+        </button>
+        {inProject && (
+          <button className="topbar-name" data-testid="topbar-name" title={`${ws.project.title} · ${t('projectSettings.title')}`} onClick={() => setProjectSettingsOpen(true)}>
+            <span>{ws.project.title}</span>
+            <Settings2 />
           </button>
-        ) : (
-          <span className="topbar-name" data-testid="topbar-name">
-            ForeLens
-          </span>
         )}
-        <div className="segmented segmented-outline topbar-pages">
-          <button data-testid="page-home" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
-            {t('topbar.home')}
-          </button>
-          <button data-testid="page-project" className={page === 'project' ? 'on' : ''} disabled={!ws} onClick={() => setPage('project')}>
-            {t('topbar.project')}
-          </button>
-        </div>
         <div className="sp">
           {projectError && (
             <span className="status status-error" data-testid="project-error" title={problemText(projectError, (f) => f)}>
@@ -194,9 +302,7 @@ export function App(): JSX.Element {
             </button>
           </>
         )}
-        <button data-testid="settings" onClick={() => setSettingsOpen(true)}>
-          {t('settings.title')}
-        </button>
+        <AppMenu t={t} onSettings={() => setSettingsOpen(true)} />
       </header>
       {loadError ? (
         <div className="load-error" data-testid="load-error">
@@ -207,12 +313,6 @@ export function App(): JSX.Element {
             <button data-testid="back-home" onClick={() => setLoadError(null)}>
               {t('project.backHome')}
             </button>
-            <button data-testid="project-new" onClick={() => folderAction(bridge.newProject)}>
-              {t('project.new')}
-            </button>
-            <button data-testid="project-open" onClick={() => folderAction(bridge.openProject)}>
-              {t('project.open')}
-            </button>
           </div>
         </div>
       ) : inProject ? (
@@ -222,11 +322,11 @@ export function App(): JSX.Element {
           t={t}
           projects={projects.filter((p) => p.project.source !== 'sample')}
           currentId={currentId}
-          onNew={(idea) => openInMemory(() => newProjectWorkspace(idea, t))}
+          onNew={(idea, files) => setNewProject({ idea, files })}
           onOpenSample={openSample}
           onOpen={openKept}
-          onOpenFolder={() => folderAction(bridge.openProject)}
-          onNewFolder={() => folderAction(bridge.newProject)}
+          recent={settings.recentProjects.filter((root) => !projects.some((p) => p.project.root === root))}
+          onOpenRecent={(root) => folderAction(() => bridge.openProjectAt(root))}
         />
       )}
       {(settingsOpen || firstRun) && (
@@ -235,8 +335,6 @@ export function App(): JSX.Element {
           locale={locale}
           settings={settings}
           firstRun={firstRun}
-          gatewayKey={gatewayKey}
-          onGatewayKey={setGatewayKey}
           onChange={saveSettings}
           onClose={() => setSettingsOpen(false)}
           onFinish={(next, sample) => {
@@ -246,17 +344,29 @@ export function App(): JSX.Element {
           }}
         />
       )}
+      {newProject && (
+        <NewProjectDialog
+          t={t}
+          onCancel={() => setNewProject(null)}
+          onCreate={(choice) => void createProject(newProject, choice)}
+        />
+      )}
       {projectSettingsOpen && ws && (
         <ProjectSettingsDialog
           t={t}
           settings={ws.project.settings}
           world={ws.project.format.world}
-          onSave={async (settings, world) => {
+          worker={ws.project.worker ?? settings?.worker ?? null}
+          onSave={async (settings, world, worker) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)
             if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
             dispatch({ type: 'projectSettings', settings })
             dispatch({ type: 'projectWorld', world })
+            if (worker && worker !== ws.project.worker) {
+              if (ws.project.root) await bridge.setProjectWorker(ws.project.root, worker)
+              dispatch({ type: 'projectWorker', worker })
+            }
           }}
           onClose={() => setProjectSettingsOpen(false)}
         />

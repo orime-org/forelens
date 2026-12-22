@@ -31,6 +31,21 @@ const StoredOperationSchema = z.preprocess((o) => {
 }, IntentOperationSchema)
 
 // scenes/<id>/scene.json (design 6.1).
+// A 3D model the agents put in the scene: a glTF binary (.glb) in the project folder, made by an agent or brought in,
+// placed by position, rotation (degrees about x, y and z) and scale. What a scene needs and how it looks is the agents'
+// choice.
+const Vec3 = z.tuple([z.number(), z.number(), z.number()])
+export const SceneModelSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  // Relative to the project folder.
+  file: z.string().min(1),
+  position: Vec3,
+  rotation: Vec3.default([0, 0, 0]),
+  scale: Vec3.default([1, 1, 1]),
+})
+export type SceneModel = z.infer<typeof SceneModelSchema>
+
 export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
@@ -45,7 +60,9 @@ export const SceneFileSchema = z
     finalCutId: z.string().min(1),
     sounds: z.array(WrittenSoundSchema),
     // Written by every ForeLens that stores rooms; a scene without one gets a room worked out from its positions.
-    room: RoomSchema.optional(),
+    // null: open space with no room at all, as a new project starts.
+    room: RoomSchema.nullable().optional(),
+    models: z.array(SceneModelSchema).default([]),
     // Story reasons for what the physics check would report.
     waivers: z.array(WaiverSchema).default([]),
   })
@@ -57,6 +74,7 @@ export const SceneFileSchema = z
     s.sounds.forEach((sound, i) => {
       if (soundIds.has(sound.id)) ctx.addIssue({ code: 'custom', path: ['sounds', i, 'id'], message: `duplicate sound id ${sound.id}` })
       soundIds.add(sound.id)
+      if (!sound.file && !(sound.text && (sound.track === 'dialogue' || sound.track === 'narration'))) ctx.addIssue({ code: 'custom', path: ['sounds', i], message: `sound ${sound.id} needs a file, or for dialogue and narration its text` })
     })
     const cameraIds = new Set<string>()
     s.cameras.forEach((camera, i) => {
@@ -95,7 +113,8 @@ export interface SceneBundle {
   // Shown above each object in the preview so the user can tell who is who; never drawn into an export.
   names: Record<string, string>
   sounds: Sound[]
-  room: RoomBounds
+  room: RoomBounds | null
+  models: SceneModel[]
   world: World
   // A reason whose action is gone is `gone`: it keeps nothing and is listed as no longer needed.
   waivers: (Waiver & { gone?: true })[]
@@ -126,7 +145,7 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room ? { room: file.room } : {}) })
+  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), models: file.models })
   // Every edit version, not only the one shown, keeps its cut points on the scene.
   for (const version of file.editVersions) if (version !== cut) resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
   return bundle
@@ -134,12 +153,12 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
 
 // Works out the frames of a written scene: its actions, cut points, sound starts and the frames of story reasons
 // that name an action. A scene without a stored room gets one worked out from its positions.
-export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room'> & { room?: RoomBounds }): SceneBundle {
+export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room' | 'models'> & { room?: RoomBounds | null; models?: SceneModel[] }): SceneBundle {
   const { written } = input
   const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps, input.world)
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }) }))
   const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
-  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room ?? roomBounds(scene) }
+  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room, models: input.models ?? [] }
 }
 
 // A scene file with an action written (one with the id of an action already there takes its place) or removed, as
@@ -149,7 +168,7 @@ export function editTracks(project: ProjectFormat, file: SceneFile, prefabs: Rec
   const written = before.written.scene
   const next = 'set' in edit ? applyOperation(written, edit.set) : removeOperation(written, edit.remove)
   // A scene file written before rooms were stored keeps the room it was opened with.
-  const updated = { ...file, room: file.room ?? before.room, tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)) }
+  const updated = { ...file, room: file.room !== undefined ? file.room : before.room, tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)) }
   toBundle(project, updated, prefabs)
   return updated
 }
@@ -178,6 +197,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       finalCutId: sample.written.cut.id,
       sounds: sample.written.sounds,
       room: sample.room,
+      models: sample.models,
       waivers: sample.written.waivers,
     },
     prefabs,

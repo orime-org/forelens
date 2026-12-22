@@ -1,4 +1,5 @@
 import { useEffect, useRef, type JSX, type ReactNode } from 'react'
+import { X } from 'lucide-react'
 
 interface Props {
   title: string
@@ -31,7 +32,14 @@ export function Dialog({ title, className, testId, onClose, footer, children }: 
         if (e.target === ref.current) onClose?.()
       }}
     >
-      <h2 className="dialog-title">{title}</h2>
+      <h2 className="dialog-title">
+        {title}
+        {onClose && (
+          <button className="icon-button" data-testid="dialog-x" tabIndex={-1} onClick={onClose}>
+            <X />
+          </button>
+        )}
+      </h2>
       <div className="dialog-body">{children}</div>
       {footer && <div className="dialog-footer">{footer}</div>}
     </dialog>

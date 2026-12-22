@@ -1,5 +1,6 @@
 {
   "sample.title": "The Letter",
+  "sample.saved": "The sample is now a project of your own: {path}",
   "sample.style": "Live-action realism",
   "sample.scene.receiving.title": "Receiving",
   "sample.scene.receiving.summary": "Tao comes in through the door and hands Lin the letter.",

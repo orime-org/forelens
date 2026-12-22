@@ -13,5 +13,7 @@ export const SettingsSchema = z.object({
   worker: z.enum(['claude', 'chatgpt', 'apiKey']).nullable().default(null),
   // Where new project folders go; the main process fills in ~/ForeLens until the user picks another place.
   projectsDir: z.string().min(1).nullable().default(null),
+  // Every project folder created or opened, newest first, shown as cards on the home page.
+  recentProjects: z.array(z.string().min(1)).default([]),
 })
 export type Settings = z.infer<typeof SettingsSchema>

@@ -3,7 +3,8 @@ import { fromSample } from '../../../shared/scene-file.js'
 import { FILM_NAMES, readingSample } from '../../../shared/samples/reading.js'
 import { receivingSample, visitorSample, VISITOR_SECOND_CUT } from '../../../shared/samples/film.js'
 import { AVATAR_COLORS, type Agent, type Asset, type ChatMessage, type Generation, type Notification, type OutputSection, type Page, type Task, type WorkspaceRecords } from '../../../shared/workspace/records.js'
-import { makeWorkspace, type Text, type Workspace } from '../app/workspace.js'
+import { fileName } from '../app/folder.js'
+import { isOpen, makeWorkspace, workspaceReducer, type Text, type Workspace } from '../app/workspace.js'
 import { samplePageHtml } from './pages.js'
 import { sampleMediaUrl } from './media.js'
 
@@ -22,37 +23,22 @@ type AgentSeed = [id: string, template: Agent['template'], color: (typeof AVATAR
 
 const AGENTS: AgentSeed[] = [
   ['director', 'director', 'blue', 'default'],
-  ['writer', 'writer', 'green', 'user'],
-  ['art', 'art', 'orange', 'user'],
-  ['editor', 'editor', 'purple', 'director'],
-  ['sound', 'sound', 'teal', 'director'],
-  ['music', 'music', 'green', 'director'],
-  ['lighting', 'lighting', 'yellow', 'director'],
-  ['tech', 'techDirector', 'blue', 'director'],
-  ['assets', 'assets', 'teal', 'director'],
-  ['aigc', 'aigc', 'purple', 'director'],
-  ['room', 'location', 'green', 'director', SET_ID],
+  ['filming', 'filming', 'orange', 'default'],
   ['lin', 'actor', 'pink', 'director', 'lin'],
   ['mei', 'actor', 'pink', 'director', 'mei'],
   ['tao', 'actor', 'pink', 'director', 'tao'],
-  ['letter', 'prop', 'yellow', 'director', 'letter'],
-  ['cam-a', 'camera', 'purple', 'director', 'cam-a'],
-  ['cam-b', 'camera', 'purple', 'director', 'cam-b'],
-  ['cam-d', 'camera', 'purple', 'director', 'cam-d'],
-  ['cam-f', 'camera', 'purple', 'director', 'cam-f'],
 ]
 
 function agents(text: Text, names: Record<string, string>): Agent[] {
   return AGENTS.map(([id, template, color, addedBy, bound]) => ({
     id,
-    // A camera agent is named after its camera, as the stage labels it.
-    name: template === 'camera' ? id : bound ? names[bound]! : text(`template.${template}`),
+    name: bound ? names[bound]! : text(`template.${template}`),
     avatar: { kind: 'color', value: color },
     template,
     description: text(`templateDescription.${template}`),
     ...(bound ? { boundEntityId: bound } : {}),
     addedBy,
-    skills: id === 'aigc' ? [{ name: text('sample.skill.seedancePrompts'), scope: 'everyProject' }] : [],
+    skills: id === 'filming' ? [{ name: text('sample.skill.seedancePrompts'), scope: 'everyProject' }] : [],
   }))
 }
 
@@ -71,22 +57,22 @@ function tasks(text: Text): Task[] {
     ...fields,
   })
   return [
-    task('k3', 'editor', { status: 'in_progress', source: 'annotation', annotationId: 'p3', progress: { step: 1, steps: 3 } }),
-    task('k4', 'aigc', { status: 'in_progress', source: 'delegation', assignedBy: 'director', progress: { step: 2, steps: 4 }, result: text('sample.task.k4.rejected') }),
-    task('k2', 'art', { status: 'queued', source: 'annotation', annotationId: 'p2' }),
-    task('k9', 'lighting', { status: 'awaiting_user', source: 'message', result: text('sample.task.k9.suggestion') }),
-    task('k7', 'tech', { status: 'verifying', source: 'delegation', assignedBy: 'director', result: text('sample.task.k7.result') }),
+    task('k3', 'filming', { status: 'in_progress', source: 'annotation', annotationId: 'p3', progress: { step: 1, steps: 3 } }),
+    task('k4', 'filming', { status: 'in_progress', source: 'delegation', assignedBy: 'director', progress: { step: 2, steps: 4 }, result: text('sample.task.k4.rejected') }),
+    task('k2', 'filming', { status: 'queued', source: 'annotation', annotationId: 'p2' }),
+    task('k9', 'filming', { status: 'awaiting_user', source: 'message', result: text('sample.task.k9.suggestion') }),
+    task('k7', 'filming', { status: 'verifying', source: 'delegation', assignedBy: 'director', result: text('sample.task.k7.result') }),
     task('k10', 'director', { status: 'delegated', source: 'message', delegatedTo: 'lin' }),
     task('k11', 'lin', { status: 'queued', source: 'delegation', assignedBy: 'director', parentTaskId: 'k10' }),
-    task('k8', 'art', { status: 'done', source: 'message', result: text('sample.task.k8.result'), seen: false, undoable: true }),
-    task('k6', 'cam-a', { status: 'done', source: 'delegation', assignedBy: 'editor', result: text('sample.task.k6.result'), undoable: true }),
+    task('k8', 'filming', { status: 'done', source: 'message', result: text('sample.task.k8.result'), seen: false, undoable: true }),
+    task('k6', 'filming', { status: 'done', source: 'delegation', assignedBy: 'filming', result: text('sample.task.k6.result'), undoable: true }),
     task('k1', 'lin', { status: 'done', source: 'annotation', annotationId: 'p1', result: text('sample.task.k1.result'), undoable: true }),
-    task('k12', 'writer', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
-    task('k13', 'aigc', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
-    task('k14', 'music', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
-    task('k15', 'room', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
-    task('k16', 'room', { status: 'queued', source: 'annotation', annotationId: 'p5' }),
-    task('k17', 'art', { status: 'done', source: 'annotation', annotationId: 'p6', result: text('sample.task.k17.result') }),
+    task('k12', 'director', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
+    task('k13', 'filming', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
+    task('k14', 'filming', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
+    task('k15', 'filming', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
+    task('k16', 'filming', { status: 'queued', source: 'annotation', annotationId: 'p5' }),
+    task('k17', 'filming', { status: 'done', source: 'annotation', annotationId: 'p6', result: text('sample.task.k17.result') }),
   ]
 }
 
@@ -97,10 +83,10 @@ function messages(text: Text): ChatMessage[] {
     m('d2', 'director', 'director'),
     m('d3', 'director', 'director', { action: 'look', taskId: 'k8' }),
     m('d4', 'director', 'director', { action: 'confirm', taskId: 'k13' }),
-    m('a1', 'art', 'user', { taskId: 'k8' }),
-    m('a2', 'art', 'art', { taskId: 'k8', action: 'look' }),
-    m('g1', 'aigc', 'director', { note: text('chat.assignedBy', { name: text('template.director') }), taskId: 'k4' }),
-    m('g2', 'aigc', 'director', { note: text('chat.returnedByDirector'), taskId: 'k4' }),
+    m('a1', 'filming', 'user', { taskId: 'k8' }),
+    m('a2', 'filming', 'filming', { taskId: 'k8', action: 'look' }),
+    m('g1', 'filming', 'director', { note: text('chat.assignedBy', { name: text('template.director') }), taskId: 'k4' }),
+    m('g2', 'filming', 'director', { note: text('chat.returnedByDirector'), taskId: 'k4' }),
     m('l1', 'lin', 'user', { taskId: 'k1' }),
     m('l2', 'lin', 'lin', { taskId: 'k1' }),
   ]
@@ -130,7 +116,7 @@ function assets(text: Text): Asset[] {
     a('light-lamp', 'lighting', SET_ID, { source: 'user', usage: 'reference' }),
     a('light-window', 'lighting', SET_ID, { url: null, source: 'needed', step: 'generating' }),
     a('sfx-steps', 'sound', 'sound', { url: sampleMediaUrl('steps.wav'), media: 'audio', source: 'user', usage: 'direct' }),
-    a('upload-coat', 'upload', 'lin', { source: 'user', usage: 'reference', forAgentId: 'art' }),
+    a('upload-coat', 'upload', 'lin', { source: 'user', usage: 'reference', forAgentId: 'filming' }),
   ]
 }
 
@@ -159,7 +145,7 @@ function pages(text: Text): Page[] {
   return (['looks', 'bio', 'board'] as const).map((id) => ({
     id,
     title: text(`sample.page.${id}.title`),
-    agentId: id === 'board' ? 'editor' : 'art',
+    agentId: 'filming',
     ...(id === 'looks' ? { taskId: 'k8' } : {}),
     html: samplePageHtml(id, text),
   }))
@@ -170,32 +156,25 @@ function outputs(text: Text): Record<string, OutputSection[]> {
   const say = (key: string): OutputSection['parts'][number] => ({ kind: 'text', text: text(`sample.output.${key}`) })
   return {
     director: [s('sceneNote', say('director.note')), s('crew', { kind: 'derived', from: 'cut' }), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
-    writer: [s('logline', say('writer.logline')), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
-    art: [
+    filming: [
       s('missingReferences', { kind: 'references', assetIds: ['ref-mei'] }),
       s('style', say('art.style')),
       s('looks', say('art.looks'), { kind: 'button', action: 'openPage', label: text('sample.page.looks.title'), pageId: 'looks' }),
-    ],
-    aigc: [
       s('videoPrompt', say('aigc.videoPrompt'), { kind: 'tags', tags: [{ text: text('output.check.references', { count: 3, max: 9 }), tone: 'ok' }, { text: text('output.check.mentions'), tone: 'ok' }, { text: text('output.check.length'), tone: 'ok' }] }),
       s('imagePrompts', { kind: 'list', items: [text('sample.output.aigc.imageMei')] }),
       s('soundPrompt', say('aigc.soundPrompt')),
       s('musicPrompt', say('aigc.musicPrompt')),
-    ],
-    assets: [s('library', { kind: 'button', action: 'openAssets', label: text('output.openAssets') })],
-    lighting: [s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp', 'light-window'] }), s('forAigc', say('lighting.forAigc'))],
-    room: [s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2', 'room-3'] }), s('forAigc', say('room.forAigc'))],
-    editor: [s('cut', { kind: 'derived', from: 'cut' })],
-    tech: [
+      s('library', { kind: 'button', action: 'openAssets', label: text('output.openAssets') }),
+      s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp', 'light-window'] }), s('forAigc', say('lighting.forAigc')),
+      s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2', 'room-3'] }), s('forAigc', say('room.forAigc')),
+      s('cut', { kind: 'derived', from: 'cut' }),
       s('code', { kind: 'code', file: 'actions/cam-a-pull-back.ts', code: "export const pullBack = { camera: 'cam-a', from: 192, to: 288, distance: [2.5, 4] }" }),
       s('checks', { kind: 'tags', tags: [{ text: text('output.check.inFrame'), tone: 'ok' }, { text: text('output.check.locks'), tone: 'ok' }] }),
       s('exports', say('tech.exports')),
+      s('sounds', { kind: 'derived', from: 'sounds' }), s('forAigc', say('sound.forAigc')),
+      s('music', say('music.score')), s('forAigc', say('music.forAigc')),
     ],
-    sound: [s('sounds', { kind: 'derived', from: 'sounds' }), s('forAigc', say('sound.forAigc'))],
-    music: [s('music', say('music.score')), s('forAigc', say('music.forAigc'))],
     lin: [s('actionTrack', { kind: 'derived', from: 'actionTrack' }), s('references', { kind: 'references', assetIds: ['ref-lin'] }), s('forAigc', say('lin.forAigc'))],
-    letter: [s('stateTrack', { kind: 'derived', from: 'stateTrack' }), s('references', { kind: 'references', assetIds: ['ref-letter'] })],
-    'cam-a': [s('howIShoot', say('camA.how')), s('cameraShots', { kind: 'derived', from: 'cameraShots' })],
   }
 }
 
@@ -208,6 +187,38 @@ function script(text: Text): WorkspaceRecords['script'] {
       scene('visitor', [{ type: 'action', text: text('sample.script.visitor.action') }]),
     ],
   }
+}
+
+// What the user said in the sample, in the chat or as a note, that an agent has not taken up.
+const said = (ws: Workspace): Set<string> => new Set(ws.messages.flatMap((m) => (m.from === 'user' && m.at !== AT && m.taskId && ws.tasks.some((k) => k.id === m.taskId && isOpen(k)) ? [m.taskId] : [])))
+export const wantsAnswer = (ws: Workspace): boolean => ws.project.source === 'sample' && (ws.queue.length > 0 || said(ws).size > 0)
+
+// The sample as the user's own project in the folder `root`: its scenes, script and crew, with what the user said and
+// brought in, and the pages they noted something on. The made-up tasks, talk, pictures and videos stay in the sample, so
+// the crew works from what is there.
+export function ownProject(ws: Workspace, root: string): Workspace {
+  const mine = said(ws)
+  const made = new Set(assets(ws.text).map((a) => a.id))
+  const annotations = ws.annotations.filter((a) => mine.has(a.taskId))
+  const pages = ws.pages.filter((p) => annotations.some((a) => a.on.kind === 'page' && a.on.pageId === p.id))
+  const own: Workspace = {
+    ...ws,
+    project: { ...ws.project, id: root, root, source: 'folder', title: fileName(root), settings: { directGeneration: false, trialAllowanceUsd: 0 } },
+    agents: ws.agents.map((a) => ({ ...a, skills: [] })),
+    tasks: ws.tasks.filter((k) => mine.has(k.id)),
+    messages: ws.messages.filter((m) => m.taskId && mine.has(m.taskId)),
+    annotations,
+    assets: ws.assets.filter((a) => !made.has(a.id)),
+    queue: [],
+    pages,
+    generations: [],
+    outputs: {},
+    notifications: [],
+    spentUsd: { trial: 0, delivery: 0 },
+    ui: { ...ws.ui, look: 'preview', pageId: pages.some((p) => p.id === ws.ui.pageId) ? ws.ui.pageId : null, finalBySceneId: {} },
+  }
+  const sent = ws.queue.reduce((w, q) => workspaceReducer(w, { type: 'send', agentId: q.agentId, text: q.text, attachments: q.attachments }), own)
+  return { ...sent, messages: sent.messages.map((m, i) => (i === 0 ? { ...m, note: ws.text('sample.saved', { path: root }) } : m)) }
 }
 
 // Delivered a little while after the sample opens, so the notification bar and the system notification have a source.

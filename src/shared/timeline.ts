@@ -52,8 +52,9 @@ export function timelineRows(scene: SceneData, cut: EditVersion, alsoShow: Reado
       continue
     }
     const moves = track.flatMap((o): TimelineBlock[] => (o.op === 'move' && o.keys.length > 1 ? [{ label: '', move: true, ...(o.id === undefined ? {} : { opId: o.id }), startFrame: o.keys[0]!.frame, endFrame: Math.min(o.keys.at(-1)!.frame, length) }] : []))
-    if (entity.states.length > 0) {
-      const changes = track.filter((o) => o.op === 'change_state')
+    const changes = track.filter((o) => o.op === 'change_state')
+    // A prop gets a row only when the story moves it or changes its state; the still set stays off the timeline.
+    if (changes.length > 0) {
       const steady = [{ from: 0, state: evaluateFrame(scene, 0)[id]!.state! }, ...changes.map((c) => ({ from: c.endFrame, state: c.state }))]
       const blocks = steady.flatMap(({ from, state }, i): TimelineBlock[] => {
         const next = changes[i]

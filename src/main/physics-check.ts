@@ -274,10 +274,11 @@ function checkChangesOfState({ fps, scene, world }: PhysicsInput, s: PhysicsScen
 
 // Bodies in each other and in the room, on a frame or on the way from one frame to the next.
 function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsInput, s: PhysicsScene, report: Report): void {
-  const walls = wallSolids(room)
+  // Open space has no walls or ceiling; the ground is left to `support`.
+  const walls = room ? wallSolids(room) : []
   // The surface things rest on is left to `support`.
-  if (gravity >= 0) walls.push(ceilingSolid(room))
-  if (gravity <= 0) walls.push(floorSolid(room))
+  if (room && gravity >= 0) walls.push(ceilingSolid(room))
+  if (room && gravity <= 0) walls.push(floorSolid(room))
   const last = s.everyFrame.length - 1
   const carried = (id: string, f: number): boolean => !s.isPerson(id) && s.heldBy(id, f) !== null
   const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)

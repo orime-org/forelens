@@ -2,7 +2,7 @@ import type { Waiver } from '../../../shared/physics.js'
 import type { SceneFile } from '../../../shared/scene-file.js'
 import { REAL_WORLD, type World } from '../../../shared/world.js'
 import {
-  CREW_TEMPLATES,
+  AVATAR_COLORS,
   type Agent,
   type Annotation,
   type AnnotationOn,
@@ -13,6 +13,7 @@ import {
   type Generation,
   type Page,
   type ProjectSettings,
+  type Script,
   type Task,
   type WorkspaceRecords,
 } from '../../../shared/workspace/records.js'
@@ -29,7 +30,11 @@ export interface WorkspaceUi {
   sceneId: string | null
   // The whole-film view shown in place of a scene.
   film: boolean
+  // Whether the ground grid shows in the scene preview.
+  grid: boolean
   selectedAgentId: string
+  // How the last work of an agent ended, until the user opens that agent.
+  finished: Record<string, 'done' | 'failed'>
   agentTab: AgentTab
   look: Look
   preview: PreviewView
@@ -39,6 +44,8 @@ export interface WorkspaceUi {
   pageId: string | null
   // The walk whose path is drawn on the free view to be dragged.
   pathOpId: string | null
+  // The script as it was before the user's edits that the director has not been told about yet.
+  scriptBefore?: Script
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -56,9 +63,35 @@ export interface NewAgent {
   boundEntityId?: string
 }
 
+import type { Breakdown } from './breakdown.js'
+import type { Answer, AskUser } from '../../../shared/ask-user.js'
+
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
   | { type: 'sendNow'; queueId: string }
+  // What a coding agent running for one of the project's agents said, and how its task ended.
+  | { type: 'agentReply'; agentId: string; taskId: string; text: string }
+  // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
+  | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string; thinking?: { text: string; ms?: number }; tool?: string | null }
+  | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
+  | { type: 'applyBreakdown'; breakdown: Breakdown }
+  // Work the director handed to an agent of the crew, by that agent's name.
+  | { type: 'assign'; from: string; agentName: string; title: string; content: string }
+  // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
+  | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
+  // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
+  | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
+  | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string }
+  // What a background job last said and is doing now, shown above the message box.
+  | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
+  // The user stopped editing the script: the director hears what changed and brings the work in line.
+  | { type: 'scriptChanged' }
+  // A scene's real video an agent put together: the scene's newest finished version.
+  | { type: 'addRealVideo'; sceneId: string; url: string | null }
+  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
+  | { type: 'agentAnswered'; callId: string; answers: Answer }
+  | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
+  | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
@@ -79,6 +112,7 @@ export type WorkspaceAction =
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
+  | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'projectSettings'; settings: ProjectSettings }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
@@ -98,7 +132,9 @@ export function initialUi(records: WorkspaceRecords): WorkspaceUi {
   return {
     sceneId: records.scenes[0]?.id ?? null,
     film: false,
+    grid: true,
     selectedAgentId: director.id,
+    finished: {},
     agentTab: 'chat',
     look: 'preview',
     preview: { kind: 'cut' },
@@ -130,39 +166,82 @@ export function newDirector(text: Text): Agent {
   return { id: 'director', name: text('template.director'), avatar: { kind: 'color', value: 'blue' }, template: 'director', description: text('templateDescription.director'), addedBy: 'default', skills: [] }
 }
 
+// The crew every project starts with: a director and a filming agent; actors come with the script's characters.
+export const startingCrew = (text: Text): Agent[] => [
+  newDirector(text),
+  { id: 'filming', name: text('template.filming'), avatar: { kind: 'color', value: 'orange' }, template: 'filming', description: text('templateDescription.filming'), addedBy: 'default', skills: [] },
+]
+
 export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
 export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!
 
-// A project made from one sentence on the home page: the director alone, no scenes, the sentence as its first message.
-export function newProjectWorkspace(idea: string, text: Text): Workspace {
-  const director = newDirector(text)
-  const short = firstGraphemes(idea, 10)
-  const title = short === idea ? idea : `${short}…`
-  const at = now()
-  return makeWorkspace(
+// A project made from the home input: the director alone, no scenes, and what the user wrote and attached as the
+// first message to the director; attached files also go into the project's asset library.
+export function newProjectWorkspace(idea: string, text: Text, files: Attachment[] = []): Workspace {
+  const named = idea || (files[0]?.name.replace(/\.[^.]+$/, '') ?? '')
+  const short = firstGraphemes(named, 10)
+  const title = short === named ? named : `${short}…`
+  const made = makeWorkspace(
     {
       project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
-      agents: [director],
+      agents: startingCrew(text),
       tasks: [],
-      messages: [{ id: newId('m'), agentId: director.id, from: 'user', text: idea, attachments: [], at }],
+      messages: [],
       queue: [],
       annotations: [],
       pages: [],
       assets: [],
       generations: [],
       outputs: {},
-      script: { sections: [{ sceneId: null, blocks: [{ type: 'action', text: idea }] }] },
+      script: { sections: [{ sceneId: null, blocks: idea ? [{ type: 'action', text: idea }] : [] }] },
       notifications: [],
       spentUsd: { trial: 0, delivery: 0 },
     },
     text,
   )
+  return withFirstMessage(made, idea, files)
+}
+
+// What the user wrote and attached on the home page, as the first message to the director; the files also go into the
+// project's asset library.
+export function withFirstMessage(ws: Workspace, idea: string, files: Attachment[]): Workspace {
+  const uploads = files.filter((f) => f.kind !== 'skill')
+  const sent = deliver(ws, defaultDirector(ws).id, idea, files)
+  return uploads.length > 0 ? workspaceReducer(sent, { type: 'addUploads', files: uploads }) : sent
 }
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
 // A task the agent still has to finish.
+// Whether the agent has a question on a card and waits for the user's answer.
+export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers && ws.tasks.some((k) => k.id === m.taskId && k.status === 'in_progress'))
+// The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
+export interface HandedOut {
+  agentId: string
+  title: string
+  asking: boolean
+  doing: string
+  tool: string | null
+}
+export function handedOut(ws: Workspace, from: string): HandedOut[] {
+  const out = new Map<string, HandedOut>()
+  for (const k of ws.tasks) {
+    const { agentId } = k
+    const key = `${agentId}\n${k.reportTo?.brief}`
+    if (k.reportTo?.agentId !== from || out.has(key)) continue
+    const same = ws.tasks.filter((x) => x.agentId === agentId && x.reportTo?.agentId === from && x.reportTo.brief === k.reportTo!.brief)
+    const back = ws.tasks.some((x) => x.source === 'report' && x.agentId === from && x.assignedBy === agentId && x.content === k.reportTo!.brief)
+    const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job ? [m.job] : []))
+    // Work sent to the background goes on after the task that started it is done.
+    if (!same.some(isOpen) && (back || jobs.length === 0)) continue
+    const job = jobs.at(-1)
+    const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
+    out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking: isAsking(ws, agentId), doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
+  }
+  return [...out.values()]
+}
+
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
 
 function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[], insertedIntoTurn = false): Workspace {
@@ -177,7 +256,6 @@ function deliver(ws: Workspace, agentId: string, text: string, attachments: Atta
 // Why an agent cannot be added or saved as it stands, as a message key; null when it can.
 export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | null): string | null {
   const others = ws.agents.filter((a) => a.id !== editing)
-  if ((CREW_TEMPLATES as readonly string[]).includes(agent.template) && others.some((a) => a.template === agent.template)) return 'agent.templateTaken'
   if (agent.boundEntityId && others.some((a) => a.boundEntityId === agent.boundEntityId)) return 'agent.entityTaken'
   return null
 }
@@ -194,48 +272,30 @@ const toAgent = (ws: Workspace, agent: NewAgent, id: string, addedBy: Agent['add
 })
 
 // The agent named after @ in the text: the longest agent name that follows an @, so names with spaces match whole.
-export function mentionedAgent(ws: Workspace, text: string): Agent | undefined {
-  return [...ws.agents].sort((a, b) => b.name.length - a.name.length).find((a) => text.includes(`@${a.name}`))
+export function mentionedAgent(ws: Workspace, text: string, files: Attachment[] = []): Agent | undefined {
+  const words = withoutFileNames(text, files)
+  return [...ws.agents].sort((a, b) => b.name.length - a.name.length).find((a) => words.includes(`@${a.name}`))
 }
 
-// Who owns an asset's picture: lighting references the lighting agent, location pictures the location agent of that
-// set, people and props art, anything else the AIGC agent (demo L1251-1255).
-function assetAgent(ws: Workspace, asset: Asset): Agent | undefined {
-  if (asset.kind === 'lighting') return byTemplate(ws, 'lighting')
-  if (asset.kind === 'location') return ws.agents.find((a) => a.boundEntityId === asset.owner)
-  if (asset.kind === 'reference') return byTemplate(ws, 'art')
-  return byTemplate(ws, 'aigc')
+// The text with the files named in it blanked out, every other character in its place: "@Lin.png" names a picture,
+// not the actor Lin.
+export const withoutFileNames = (text: string, files: Attachment[]): string => files.reduce((words, f) => words.replaceAll(`@${f.name}`, (m) => ' '.repeat(m.length)), text)
+
+// Every file the user has given in this project, the newest first, each once.
+export function givenFiles(ws: Workspace): Attachment[] {
+  const said = ws.messages.filter((m) => m.from === 'user').flatMap((m) => m.attachments)
+  const added = ws.assets.filter((a) => a.kind === 'upload' && a.source === 'user').map((a): Attachment => ({ id: a.id, name: a.label, kind: a.url ? a.media : 'file', url: a.url ?? '', ...(a.path ? { path: a.path } : {}), ...(a.original ? { original: a.original } : {}) }))
+  const seen = new Set<string>()
+  return [...said.reverse(), ...added.reverse()].filter((f) => {
+    const key = f.url || (f.path ?? f.id)
+    return !seen.has(key) && seen.add(key)
+  })
 }
 
-// Who an annotation goes to: the agent named with @ in the text; else whoever keeps what was pointed at, and the
-// director when nobody does.
-export function annotationTarget(ws: Workspace, on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
-  const named = mentionedAgent(ws, text)
-  if (named) return named.id
-  const keeper = ((): Agent | undefined => {
-    switch (on.kind) {
-      case 'picture':
-        if (on.look === 'final') return undefined
-        return (on.entityId ? ws.agents.find((a) => a.boundEntityId === on.entityId) : undefined) ?? byTemplate(ws, 'location')
-      case 'timeline':
-        if (on.row === 'cut') return byTemplate(ws, 'editor')
-        if (on.row === 'light') return byTemplate(ws, 'lighting')
-        if (on.row === 'sound-music') return byTemplate(ws, 'music')
-        if (on.row?.startsWith('sound-')) return byTemplate(ws, 'sound')
-        return ws.agents.find((a) => a.boundEntityId === on.row)
-      case 'script':
-        return byTemplate(ws, 'writer')
-      case 'page': {
-        const maker = ws.pages.find((p) => p.id === on.pageId)?.agentId
-        return ws.agents.find((a) => a.id === maker)
-      }
-      case 'image': {
-        const asset = ws.assets.find((a) => a.id === on.assetId)
-        return asset ? assetAgent(ws, asset) : undefined
-      }
-    }
-  })()
-  return (keeper ?? defaultDirector(ws)).id
+// Who an annotation goes to: the agent named with @ in the text, else the director, who knows what each agent is
+// responsible for and hands it on.
+export function annotationTarget(ws: Workspace, _on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string, files: Attachment[] = []): string {
+  return (mentionedAgent(ws, text, files) ?? defaultDirector(ws)).id
 }
 
 // How a pin looks: the colour and letter of the agent the note went to, and whether that task is done.
@@ -295,13 +355,14 @@ export function nameOf(ws: Workspace, id: string): string {
   return ws.agents.find((a) => a.id === id)?.name ?? id
 }
 
-export function railOf(ws: Workspace): Agent[] {
-  const crew = ws.agents.filter((a) => a.boundEntityId === undefined)
-  const current = ws.scenes.find((s) => s.id === ws.ui.sceneId)
-  const scene = current?.files?.scene
-  if (!current || !scene) return crew
-  const inScene = new Set<string>([...Object.keys(scene.entities), ...scene.cameras.map((c) => c.id), ...(current.set ? [current.set.id] : [])])
-  return [...crew, ...ws.agents.filter((a) => a.boundEntityId !== undefined && inScene.has(a.boundEntityId))]
+// The crew first, then every actor: actors belong to the film, so they keep their place whichever scene is open.
+export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.boundEntityId === undefined), ...ws.agents.filter((a) => a.boundEntityId !== undefined)]
+
+// Whether an actor's character is not in the open scene; false while the scene has no set to tell from.
+export function isAway(ws: Workspace, agent: Agent): boolean {
+  const entities = ws.scenes.find((s) => s.id === ws.ui.sceneId)?.files?.scene.entities
+  // An actor is bound to its character by name; the character's entity in the scene carries that name.
+  return agent.boundEntityId !== undefined && entities !== undefined && !Object.entries(entities).some(([id, e]) => id === agent.boundEntityId || e.name === agent.boundEntityId)
 }
 
 const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile) => SceneFile): Workspace => ({
@@ -340,7 +401,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'removeAgent': {
       const agent = ws.agents.find((a) => a.id === action.agentId)
-      if (!agent || agent.template === 'director') return ws
+      if (!agent || agent.addedBy === 'default') return ws
       const selected = ws.ui.selectedAgentId === agent.id ? defaultDirector(ws).id : ws.ui.selectedAgentId
       return { ...ws, agents: ws.agents.filter((a) => a.id !== agent.id), ui: { ...ws.ui, selectedAgentId: selected } }
     }
@@ -348,8 +409,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, agents: ws.agents.map((a) => (a.id === action.agentId ? { ...a, skills: a.skills.filter((k) => k.name !== action.name) } : a)) }
     case 'selectAgent': {
       const tab = action.tab ?? ws.ui.agentTab
+      // The agent the user leaves was seen as well.
+      const { [action.agentId]: _opened, [ws.ui.selectedAgentId]: _left, ...finished } = ws.ui.finished
       const openedDirectorChat = action.agentId === defaultDirector(ws).id && tab === 'chat'
-      return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab } }
+      return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab, finished } }
     }
     case 'openScene': {
       // A camera view becomes the cut; the free view keeps no pose a note left unused.
@@ -359,7 +422,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'openFilm':
       return { ...ws, ui: { ...ws.ui, film: true, pathOpId: null } }
     case 'annotate': {
-      const agentId = annotationTarget(ws, action.on, action.text)
+      const agentId = annotationTarget(ws, action.on, action.text, action.attachments)
       const annotationId = newId('a')
       const taskId = newId('t')
       const at = now()
@@ -397,8 +460,21 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       }
     case 'addUploads': {
       const media = (kind: Attachment['kind']): Asset['media'] => (kind === 'video' || kind === 'audio' || kind === 'model' ? kind : 'image')
-      const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false }))
+      const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false, ...(f.path ? { path: f.path } : {}), ...(f.original ? { original: f.original } : {}) }))
       return { ...ws, assets: [...ws.assets, ...added] }
+    }
+    // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
+    // points at the kept one. `url`: empty when it could not be kept.
+    case 'fileTaken': {
+      const { from, url, path, original } = action
+      const moved = <T extends { url: string | null; path?: string | undefined }>(a: T): T => (a.url === from || a.path === from ? { ...a, ...(a.url?.startsWith('blob:') ? { url } : {}), ...(path ? { path } : {}), ...(original ? { original } : {}) } : a)
+      return {
+        ...ws,
+        messages: ws.messages.map((m) => ({ ...m, attachments: m.attachments.map(moved) })),
+        queue: ws.queue.map((q) => ({ ...q, attachments: q.attachments.map(moved) })),
+        assets: ws.assets.map((a) => moved(a)).map((a) => (a.url === '' ? { ...a, url: null } : a)),
+        agents: ws.agents.map((a) => (a.avatar.kind === 'image' && a.avatar.url === from ? { ...a, avatar: { ...a.avatar, url } } : a)),
+      }
     }
     case 'projectSettings':
       return { ...ws, project: { ...ws.project, settings: action.settings } }
@@ -406,12 +482,91 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
     case 'deleteTask':
       return { ...ws, tasks: ws.tasks.filter((t) => t.id !== action.taskId) }
+    case 'agentReply':
+      return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
+    case 'agentStream':
+    {
+      const patch = (m: Workspace['messages'][number]): Workspace['messages'][number] => {
+        const { tool: _tool, ...rest } = m
+        return { ...rest, text: action.text, ...(action.thinking ? { thinking: action.thinking } : {}), ...(action.tool ? { tool: action.tool } : {}) }
+      }
+      return ws.messages.some((m) => m.id === action.id)
+        ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? patch(m) : m)) }
+        : { ...ws, messages: [...ws.messages, patch({ id: action.id, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, at: now() })] }
+    }
+    case 'taskStatus': {
+      const agentId = ws.tasks.find((t) => t.id === action.taskId)?.agentId
+      const ended = action.status === 'done' || action.status === 'failed' ? action.status : null
+      const next = {
+        ...ws,
+        tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)),
+        ...(agentId && ended ? { ui: { ...ws.ui, finished: { ...ws.ui.finished, [agentId]: ended } } } : {}),
+      }
+      // The turn is over: the first message the user queued for this agent goes out now, the rest after its turn.
+      const queued = agentId && !isBusy(next, agentId) ? next.queue.find((q) => q.agentId === agentId) : undefined
+      return queued ? deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments) : next
+    }
+    case 'agentAsk':
+      return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card }, at: now() }] }
+    case 'agentAnswered':
+      return { ...ws, messages: ws.messages.map((m) => (m.ask?.callId === action.callId ? { ...m, ask: { ...m.ask, answers: action.answers } } : m)) }
+    case 'loadSceneFiles':
+      return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }
+    case 'projectWorker':
+      return { ...ws, project: { ...ws.project, worker: action.worker } }
+    case 'applyBreakdown':
+      return applyBreakdown(ws, action.breakdown)
+    case 'assign': {
+      const agent = ws.agents.find((a) => a.name === action.agentName)
+      return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content, title: action.title }) : ws
+    }
+    case 'addRealVideo': {
+      const target = { kind: 'scene' as const, sceneId: action.sceneId }
+      // The version the user asked for in the window is waiting for this video.
+      const waiting = activeJob(ws, target)
+      if (action.url === null) return { ...ws, generations: ws.generations.filter((g) => g !== waiting) }
+      const ready = { status: 'ready' as const, videoUrl: action.url }
+      if (waiting) return { ...ws, generations: ws.generations.map((g) => (g === waiting ? { ...g, ...ready } : g)) }
+      return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), mode: 'delivery', costUsd: 0, ...ready }] }
+    }
+    // A generation waited for again after a reopen already has its message.
+    case 'backgroundStarted': {
+      const id = `job-${action.jobId}`
+      const job = { title: action.title, said: '', doing: '' }
+      if (ws.messages.some((m) => m.id === id)) return { ...ws, messages: ws.messages.map((m) => (m.id === id ? { ...m, job } : m)) }
+      return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), job, at: now() }] }
+    }
+    case 'backgroundProgress':
+      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` && m.job ? { ...m, job: { ...m.job, said: action.said, doing: action.doing } } : m)) }
+    case 'backgroundDone': {
+      const messages = ws.messages.map((m) => {
+        if (m.id !== `job-${action.jobId}`) return m
+        const { job: _over, ...rest } = m
+        return rest
+      })
+      return handOver({ ...ws, messages }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+    }
+    case 'reportBack': {
+      if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws
+      const at = now()
+      const taskId = newId('t')
+      const task: Task = { id: taskId, source: 'report', assignedBy: action.from, agentId: action.to.agentId, content: action.to.brief, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+      return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id: newId('m'), agentId: action.to.agentId, from: action.from, text: action.text, attachments: [], taskId, at }] }
+    }
     case 'undoTask':
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
     case 'editScript':
-      return { ...ws, script: action.script }
+      return { ...ws, script: action.script, ui: { ...ws.ui, scriptBefore: ws.ui.scriptBefore ?? ws.script } }
+    case 'scriptChanged': {
+      const before = ws.ui.scriptBefore
+      const { scriptBefore: _told, ...ui } = ws.ui
+      if (!before) return ws
+      const told = { ...ws, ui }
+      if (scriptText(before) === scriptText(ws.script)) return told
+      return handOver(told, defaultDirector(ws).id, 'user', ws.text('agent.scriptChanged', { before: scriptText(before), after: scriptText(ws.script) }))
+    }
     case 'confirmReferences':
       return {
         ...ws,
@@ -422,7 +577,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const { target } = action
       const version = nextVersion(ws, target)
       const at = now()
-      const aigc = byTemplate(ws, 'aigc') ?? defaultDirector(ws)
+      const aigc = byTemplate(ws, 'filming') ?? defaultDirector(ws)
       const scene = target.kind === 'scene' ? ws.scenes.find((s) => s.id === target.sceneId)?.title : null
       const task: Task = { id: newId('t'), source: 'delegation', assignedBy: 'user', agentId: aigc.id, content: scene ? ws.text('generation.taskScene', { scene, version }) : ws.text('generation.taskMusic', { version }), status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
       return {
@@ -434,4 +589,46 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       }
     }
   }
+}
+
+// The director's breakdown becomes the project's scenes, script and the assets still to be made. A scene keeps its id
+// and staging when one of the same title is already there; the assets the last breakdown asked for are replaced.
+function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
+  if (b.scenes.length === 0) return ws
+  const scenes = b.scenes.map((s, i): Workspace['scenes'][number] => {
+    const same = ws.scenes.find((x) => x.title === s.title) ?? (i === 0 && ws.scenes.length === 1 ? ws.scenes[0] : undefined)
+    const shots = s.shots.map((shot, n) => `${n + 1}. ${shot.title}${shot.description ? `: ${shot.description}` : ''}`)
+    return {
+      id: same?.id ?? newId('scene'),
+      title: s.title,
+      summary: [s.summary, ...shots].filter(Boolean).join('\n'),
+      music: same?.music ?? '',
+      set: s.place ? { id: same?.set?.id ?? newId('set'), name: s.place } : (same?.set ?? null),
+      files: same?.files ?? null,
+      lightCues: same?.lightCues ?? [],
+    }
+  })
+  const script = {
+    sections: b.scenes.map((s, i) => ({ sceneId: scenes[i]!.id, blocks: s.script.length > 0 ? s.script : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])] })),
+  }
+  const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>
+    items.map((it) => ({ id: newId('asset'), kind, owner: null, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
+  const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
+  const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
+  // Every character of the script gets an actor named after it, unless one already plays it.
+  const actors = b.characters
+    .filter((c) => !ws.agents.some((a) => a.template === 'actor' && a.boundEntityId === c.name))
+    .map((c, i): Agent => ({ id: newId('agent'), name: c.name, avatar: { kind: 'color', value: AVATAR_COLORS[(i + 3) % AVATAR_COLORS.length]! }, template: 'actor', description: ws.text('templateDescription.actor'), boundEntityId: c.name, addedBy: 'director', skills: [] }))
+  return { ...ws, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
+}
+
+// The script as plain text, one block a line, scenes apart.
+const scriptText = (script: Script): string => script.sections.map((sec) => sec.blocks.map((b) => (b.type === 'dialogue' ? `  ${b.text}` : b.text)).join('\n')).join('\n\n')
+
+// A piece of work for an agent, said to it in its chat: queued as its task so it runs like a message from the user.
+function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string, reportTo?: Task['reportTo']): Workspace {
+  const at = now()
+  const taskId = newId('t')
+  const task: Task = { id: taskId, source: 'delegation', assignedBy: from, agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at, ...(reportTo ? { reportTo } : {}) }
+  return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id: newId('m'), agentId, from, text: content, attachments: [], taskId, at, ...(note ? { note } : {}) }] }
 }

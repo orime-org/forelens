@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { Maximize, MessageSquarePlus, X } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
 import type { IntentOperation } from '../../../shared/operations.js'
@@ -26,7 +27,7 @@ import { InspectorDrawer } from '../drawers/InspectorDrawer.js'
 import { AgentDialog } from '../dialogs/AgentDialog.js'
 import { AnnotationBox, type NoteDraft } from '../dialogs/AnnotationBox.js'
 import { ImageDialog } from '../dialogs/ImageDialog.js'
-import { ScriptDialog } from '../dialogs/ScriptDialog.js'
+import { ScriptView } from '../script/ScriptView.js'
 import { FilmExportDialog } from '../dialogs/FilmExportDialog.js'
 
 export type Drawer = 'assets' | 'inspector' | null
@@ -76,7 +77,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const [filmEnded, setFilmEnded] = useState(false)
   const [compare, setCompare] = useState(false)
   const [agentDialog, setAgentDialog] = useState<{ agent: Agent | null } | null>(null)
+  // The script takes the main area until something else is opened there.
   const [scriptOpen, setScriptOpen] = useState(false)
+  const openScript = (): void => {
+    stopPlay()
+    setScriptOpen(true)
+  }
   const [imageId, setImageId] = useState<string | null>(null)
   const [filmExport, setFilmExport] = useState(false)
   const [note, setNote] = useState<NoteDraft | null>(null)
@@ -148,6 +154,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // Goes to a moment of a scene and shows the stage, leaving the whole film or an agent page.
   const jumpTo = (target: { sceneId: string; frame: number }): void => {
     stopPlay()
+    setScriptOpen(false)
     dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
     if (target.sceneId === sceneId) setFrame(target.frame)
     else {
@@ -157,7 +164,10 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
   const flash = (...ids: (string | null | undefined)[]): void => setHighlight(new Set(ids.filter((id): id is string => !!id)))
 
-  const openPage = (pageId: string): void => dispatch({ type: 'setUi', ui: { pageId, film: false } })
+  const openPage = (pageId: string): void => {
+    setScriptOpen(false)
+    dispatch({ type: 'setUi', ui: { pageId, film: false } })
+  }
   const lookAtTask = (task: Task): void => {
     dispatch({ type: 'lookedAt', taskId: task.id })
     const page = resultPage(ws, task)
@@ -182,7 +192,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
-    else setScriptOpen(true)
+    else openScript()
     const task = ws.tasks.find((k) => k.id === a.taskId)
     if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
     flash(a.id, a.taskId, on.kind === 'picture' ? on.entityId : null)
@@ -204,7 +214,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       case 'asset':
         return setImageId(target.assetId)
       case 'script':
-        return setScriptOpen(true)
+        return openScript()
       case 'assets':
         return setDrawer('assets')
       case 'inspector':
@@ -236,7 +246,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     look: lookAtTask,
     confirm: () => setDrawer('inspector'),
     openTaskSource,
-    openScript: () => setScriptOpen(true),
+    openScript,
     openAssets: () => setDrawer('assets'),
     openPage,
     openAsset: setImageId,
@@ -365,7 +375,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     if (job)
       return (
         <div className="genbar" data-testid="genbar">
-          <span>{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
+          <span className="shimmer">{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
         </div>
       )
     if (versions.length === 0)
@@ -399,55 +409,59 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       }}
       onDrop={onDrop}
     >
-      <Rail ws={ws} dispatch={dispatch} t={t} playing={playing} onAdd={() => setAgentDialog({ agent: null })} onOpenScript={() => setScriptOpen(true)} />
+      <Rail ws={ws} dispatch={dispatch} t={t} playing={playing} onAdd={() => setAgentDialog({ agent: null })} />
       <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} highlight={highlight} />
       <main className="main">
-        <div className="scene-strip" data-testid="scene-strip">
-          <button data-testid="scene-film" className={`scene-chip${ws.ui.film ? ' on' : ''}`} onClick={() => {
-            stopPlay()
-            dispatch({ type: 'openFilm' })
-          }}>
-            {t('film.title')}
-          </button>
-          <span className="strip-sep">|</span>
-          {ws.scenes.length === 0 && <span className="none">{t('scene.none')}</span>}
-          {ws.scenes.map((s, i) => (
-            <span key={s.id} className="strip-item">
-              {i > 0 && <span className="strip-arrow">→</span>}
-              <button
-                data-testid={`scene-${s.id}`}
-                className={`scene-chip${!ws.ui.film && !page && s.id === sceneId ? ' on' : ''}`}
-                onClick={() => {
-                  stopPlay()
-                  dispatch({ type: 'setUi', ui: { pageId: null } })
-                  dispatch({ type: 'openScene', sceneId: s.id })
-                }}
-              >
-                {sceneLabel(t, i, s.title)}
-                {(() => {
-                  const checked = physicsOf(s.id)
-                  const count = checked && 'report' in checked ? openProblems(checked.report).length : 0
-                  return count > 0 && <span className="problem-count" data-testid={`problems-${s.id}`} title={t('physics.count', { count })}>{count}</span>
-                })()}
-              </button>
-            </span>
-          ))}
-        </div>
-        {latestNote && (
-          <div className="notice" data-testid="notice">
-            <span className="notice-text">
-              <b>{t('notification.speaker', { name: t('notification.director') })}</b> {latestNote.text}
-              {ws.notifications.length > 1 && ` ${t('notification.more', { count: ws.notifications.length - 1 })}`}
-            </span>
-            <button className="look" data-testid="notice-look" onClick={() => openNotification(latestNote)}>
-              {t('notification.look')}
+        <div className="scene-row">
+          <div className="scene-strip" data-testid="scene-strip">
+            <button data-testid="scene-film" className={`scene-chip${ws.ui.film && !scriptOpen ? ' on' : ''}`} onClick={() => {
+              stopPlay()
+              setScriptOpen(false)
+              dispatch({ type: 'openFilm' })
+            }}>
+              {t('film.title')}
             </button>
-            <button className="notice-x" data-testid="notice-dismiss" onClick={() => dispatch({ type: 'dismissNotification' })}>
-              ×
-            </button>
+            <span className="strip-sep" />
+            {ws.scenes.length === 0 && <span className="none">{t('scene.none')}</span>}
+            {ws.scenes.map((s, i) => (
+                <button
+                  key={s.id}
+                  data-testid={`scene-${s.id}`}
+                  className={`scene-chip${!scriptOpen && !ws.ui.film && !page && s.id === sceneId ? ' on' : ''}`}
+                  onClick={() => {
+                    stopPlay()
+                    setScriptOpen(false)
+                    dispatch({ type: 'setUi', ui: { pageId: null } })
+                    dispatch({ type: 'openScene', sceneId: s.id })
+                  }}
+                >
+                  {sceneLabel(t, i, s.title)}
+                  {(() => {
+                    const checked = physicsOf(s.id)
+                    const count = checked && 'report' in checked ? openProblems(checked.report).length : 0
+                    return count > 0 && <span className="problem-count" data-testid={`problems-${s.id}`} title={t('physics.count', { count })}>{count}</span>
+                  })()}
+                </button>
+            ))}
           </div>
-        )}
-        {ws.ui.film ? (
+          {latestNote && (
+            <div className="notice" data-testid="notice">
+              <span className="notice-text" title={latestNote.text}>
+                <b>{t('notification.speaker', { name: t('notification.director') })}</b> {latestNote.text}
+                {ws.notifications.length > 1 && ` ${t('notification.more', { count: ws.notifications.length - 1 })}`}
+              </span>
+              <button className="look" data-testid="notice-look" onClick={() => openNotification(latestNote)}>
+                {t('notification.look')}
+              </button>
+              <button className="icon-button" data-testid="notice-dismiss" onClick={() => dispatch({ type: 'dismissNotification' })}>
+                <X />
+              </button>
+            </div>
+          )}
+        </div>
+        {scriptOpen ? (
+          <ScriptView ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
+        ) : ws.ui.film ? (
           <FilmView ws={ws} dispatch={dispatch} t={t} onJump={(target) => {
             dispatch({ type: 'setUi', ui: { look: target.final ? 'final' : 'preview' } })
             jumpTo(target)
@@ -462,7 +476,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           <div className="stage">
             <div className="vwrap">
               <div className="vbar">
-                <div className="segmented segmented-outline">
+                <div className="segmented">
                   <button data-testid="look-preview" className={ws.ui.look === 'preview' ? 'on' : ''} onClick={() => dispatch({ type: 'setUi', ui: { look: 'preview' } })}>
                     {t('viewer.lookPreview')}
                   </button>
@@ -492,15 +506,20 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                     {t('viewer.compare')}
                   </button>
                 )}
+                <button data-testid="toggle-grid" className={ws.ui.grid ? 'open' : ''} title={t('viewer.grid.hint')} onClick={() => dispatch({ type: 'setUi', ui: { grid: !ws.ui.grid } })}>
+                  {t('viewer.grid')}
+                </button>
                 <button data-testid="annotate" className={ws.ui.annotating ? 'annotating-on' : ''} onClick={() => dispatch({ type: 'setUi', ui: { annotating: !ws.ui.annotating } })}>
+                  <MessageSquarePlus />
                   {t('annotation.toggle')}
                 </button>
-                <button data-testid="fullscreen" title={t('viewer.fullscreenTip')} onClick={() => void document.querySelector('.viewer-wrap')?.requestFullscreen()}>
-                  {t('viewer.fullscreen')}
+                <button data-testid="fullscreen" className="icon-button" title={`${t('viewer.fullscreen')} · ${t('viewer.fullscreenTip')}`} onClick={() => void document.querySelector('.vbody')?.requestFullscreen()}>
+                  <Maximize />
                 </button>
                 <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} job={sceneExport} t={t} />
               </div>
               <Stage
+                grid={ws.ui.grid}
                 bundle={bundle}
                 freeRig={freeRig}
                 frame={frame}
@@ -563,7 +582,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               onRestart={restart}
               onCut={(cutId) => dispatch({ type: 'showCut', sceneId: scene.id, cutId })}
               onSetFinal={(cutId) => dispatch({ type: 'setFinalCut', sceneId: scene.id, cutId })}
-              onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame }, at, { quote: `${b.rowName} · ${b.label}` })}
+              onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame, label: b.label }, at, { quote: `${b.rowName} · ${b.label}` })}
               onMark={openNote}
               physics={physics && 'report' in physics ? physicsMarks(physics.report) : []}
               onProblem={openProblem}
@@ -603,7 +622,6 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         />
       )}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
-      {scriptOpen && <ScriptDialog ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />}
       {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (

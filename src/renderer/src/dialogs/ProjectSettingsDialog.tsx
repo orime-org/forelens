@@ -1,7 +1,8 @@
 import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import type { ProjectSettings } from '../../../shared/workspace/records.js'
-import { messageOf } from '../bridge.js'
+import { messageOf, type AppSettings } from '../bridge.js'
+import { WorkerCards } from './SettingsDialog.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
 
@@ -9,7 +10,9 @@ interface Props {
   t: Translate
   settings: ProjectSettings
   world: World
-  onSave(settings: ProjectSettings, world: World): Promise<void>
+  // Who does the project's work; switching keeps the conversation, which the new program is given to start from.
+  worker: AppSettings['worker']
+  onSave(settings: ProjectSettings, world: World, worker: AppSettings['worker']): Promise<void>
   onClose(): void
 }
 
@@ -47,8 +50,9 @@ const speedsFrom = (typed: Record<string, string>): Speeds => {
   }
 }
 
-export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: Props): JSX.Element {
+export function ProjectSettingsDialog({ t, settings, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
   const [draft, setDraft] = useState(settings)
+  const [worker, setWorker] = useState(initialWorker)
   // Kept as typed, so a number can be cleared and written again; saved only when every one is valid.
   const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
   const [typedSpeeds, setTypedSpeeds] = useState(() => Object.fromEntries(SPEED_KEYS.map((k) => [k, String(speedOf(world.speeds, k))])))
@@ -78,13 +82,18 @@ export function ProjectSettingsDialog({ t, settings, world, onSave, onClose }: P
             data-testid="project-settings-save"
             disabled={!parsed.success}
             // The dialog stays open when saving fails, so nothing typed is lost.
-            onClick={() => parsed.success && void onSave(draft, parsed.data).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
+            onClick={() => parsed.success && void onSave(draft, parsed.data, worker).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
           >
             {t('dialog.save')}
           </button>
         </>
       }
     >
+      <section className="field">
+        <h3>{t('setup.worker')}</h3>
+        <WorkerCards t={t} worker={worker} onPick={setWorker} />
+        <span className="hint">{t('projectSettings.worker.hint')}</span>
+      </section>
       <label className="field field-row">
         <input data-testid="direct-generation" type="checkbox" checked={draft.directGeneration} onChange={(e) => setDraft({ ...draft, directGeneration: e.target.checked })} />
         <span>

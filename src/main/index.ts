@@ -1,6 +1,22 @@
-import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification } from 'electron'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
+import { agentStatus, agentWorkdir, answerAsk, followTask, runAgent, stopAgent } from './agent-runner.js'
+import { waitingTasks } from './gateway.js'
+import { AnswerSchema } from './agent-tools.js'
+import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { chatWithFiles, takeFile } from './given-files.js'
+import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
+import type { Studio } from './film-tools.js'
+import { textFor } from './text.js'
+import { fromSample, PrefabSchema, SceneFileSchema } from '../shared/scene-file.js'
+import { emptySample } from '../shared/samples/empty.js'
+import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
+import { readingSample } from '../shared/samples/reading.js'
+import { writeJsonAtomic } from './project-store.js'
+import { appendChat, loadChat, loadCover, loadProjectWorker, loadRecords, saveCover, saveProjectWorker, saveRecords } from './chat-log.js'
+import { ChatMessageSchema } from '../shared/workspace/records.js'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
@@ -11,8 +27,18 @@ import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
-import { loadSettings, projectsBase, saveSettings, SettingsSchema, untitledIn, type Settings } from './settings.js'
-import { textFor } from './text.js'
+import { speak, SpokenLineSchema } from './voice.js'
+import { loadSettings, projectsBase, saveSettings, SettingsSchema, type Settings } from './settings.js'
+
+// The built-in white models in the project's world/prefabs; a model the project already has keeps its own file.
+function placeBuiltIns(root: string): void {
+  for (const [name, prefab] of Object.entries(BUILT_IN_PREFABS)) {
+    const file = join(root, 'world', 'prefabs', `${name}.json`)
+    if (existsSync(file)) continue
+    mkdirSync(dirname(file), { recursive: true })
+    writeJsonAtomic(file, PrefabSchema.parse(prefab))
+  }
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -59,14 +85,133 @@ void app.whenReady().then(() => {
   serveAgentPages()
   const host = new ProjectHost(dir)
   host.start()
+  serveProjectMedia(() => host.state().root)
+  let windowContents: Electron.WebContents | null = null
+  const studio: Studio = {
+    bundle: (root, sceneId) => {
+      if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
+      return host.project().bundle(sceneId)
+    },
+    sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
+    window: (request) => askWindow(() => windowContents, request),
+    gatewayKey: () => loadGatewayKey(dir),
+    speak: (root, line) => speak(join(dir, 'voices'), root, line),
+    text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
+    realVideo: (root, sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
+  }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {
     const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties, ...(defaultPath ? { defaultPath } : {}) })
     return picked.canceled ? null : (picked.filePaths[0] ?? null)
   }
   const opened = (problem: ProjectProblem | null): ProjectOpenResult => (problem ? { problem } : { root: host.state().root! })
   app.on('will-quit', () => host.dispose())
+  ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
+  ipcMain.handle('agent:run', (event, raw: unknown) => {
+    windowContents = event.sender
+    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
+    // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
+    const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
+    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
+      if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
+    })
+  })
+  // Goes on waiting for the generations a project was closed in the middle of.
+  ipcMain.handle('gen:resume', (event, rawRoot: unknown, projectId: unknown) => {
+    const root = z.string().parse(rawRoot)
+    const waiting = waitingTasks(root)
+    const key = waiting.length > 0 ? loadGatewayKey(dir) : null
+    if (!key) return
+    windowContents = event.sender
+    for (const task of waiting) {
+      followTask({ cwd: root, projectId: z.string().parse(projectId) }, key, task, studio, (e) => {
+        if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
+      })
+    }
+  })
+  ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
+  ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)))
+  ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
+  ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
+  ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
+  ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
+  ipcMain.handle('project:cover', (_event, root: unknown) => loadCover(z.string().parse(root)))
+  ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
+  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
+  ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
+  ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
+  // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program
+  // the system picks, and any other file is shown in Finder. Only what is in the project folder and what the user gave
+  // the crew in the chat is opened. Resolves to why nothing opened, as an interface message key, or null.
+  ipcMain.handle('link:open', async (_event, raw: unknown): Promise<string | null> => {
+    const href = z.string().parse(raw)
+    if (/^https?:\/\//i.test(href)) return shell.openExternal(href).then(() => null)
+    const root = host.state().root
+    if (!root) return 'link.outside'
+    // The same name can be written with composed or decomposed characters.
+    const asked = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, ''))).normalize()
+    // A link to where a given file was opens the one kept in the project.
+    const given = loadChat(root).flatMap((m) => m.attachments)
+    const path = given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
+    if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
+    if (!existsSync(path)) return 'link.missing'
+    if (/\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
+    shell.showItemInFolder(path)
+    return null
+  })
+  // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,
+  // with the built-in white models (people, furniture, buildings and everyday things) in world/prefabs for the agents to place.
+  ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown) => {
+    const root = z.string().parse(rawRoot)
+    const id = z.string().regex(/^[A-Za-z0-9_-]+$/).parse(rawId)
+    placeBuiltIns(root)
+    const file = join(root, 'scenes', id, 'scene.json')
+    if (existsSync(file)) return
+    mkdirSync(dirname(file), { recursive: true })
+    writeJsonAtomic(file, { ...fromSample(emptySample()).file, id })
+  })
+  ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
+  // A file of the open project folder, such as a model an agent made; nothing outside the folder is read.
+  ipcMain.handle('project:readFile', (_event, rawRoot: unknown, rawFile: unknown): Uint8Array => {
+    const root = resolve(z.string().parse(rawRoot))
+    const file = resolve(root, z.string().parse(rawFile))
+    if (!file.startsWith(root + sep)) throw new Error(`not in the project folder: ${String(rawFile)}`)
+    return new Uint8Array(readFileSync(file))
+  })
+  // Tells the window when an agent changes the project's scenes or models, so the 3D view shows the change. The
+  // folders are checked once a second by file times: fs.watch fails with EMFILE on a machine whose file-watch
+  // resources other programs have used up, and these folders hold only a few files.
+  let polling: NodeJS.Timeout | null = null
+  ipcMain.handle('project:watch', (event, rawRoot: unknown) => {
+    if (polling) clearInterval(polling)
+    polling = null
+    if (typeof rawRoot !== 'string') return
+    const stamp = (dir: string): string => {
+      if (!existsSync(dir)) return ''
+      return readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => {
+          const file = join(e.parentPath, e.name)
+          return `${file}:${statSync(file).mtimeMs}`
+        })
+        .sort()
+        .join('|')
+    }
+    const now = (): string => stamp(join(rawRoot, 'scenes')) + '#' + stamp(join(rawRoot, 'models'))
+    let last = now()
+    polling = setInterval(() => {
+      if (event.sender.isDestroyed()) return void (polling && clearInterval(polling))
+      try {
+        const next = now()
+        if (next !== last) event.sender.send('project:changed')
+        last = next
+      } catch (err) {
+        console.error(`could not check ${rawRoot} for changes:`, err)
+      }
+    }, 1000)
+  })
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
+  ipcMain.handle('project:voice', async (_event, line: unknown): Promise<Uint8Array> => new Uint8Array(await readFile(await speak(join(dir, 'voices'), host.state().root, SpokenLineSchema.parse(line)))))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   // Every scene the window shows is checked here, where the agents' changes are checked too.
   ipcMain.handle('physics:check', (_event, scene: PhysicsInput): PhysicsReport => checkPhysics(scene))
@@ -74,26 +219,49 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
   ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
   ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
-  ipcMain.handle('project:new', async (event): Promise<ProjectOpenResult | null> => {
-    // Named and placed like a saved file (as Unity Hub, Android Studio and IntelliJ ask for a project name and a
-    // location); the project becomes a new folder of that name.
-    const t = textFor(loadSettings(dir).language)
-    const base = projectsBase(dir)
-    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
-      defaultPath: base ? join(base, untitledIn(base, t('project.newDialog.untitled'))) : t('project.newDialog.untitled'),
-      nameFieldLabel: t('project.newDialog.name'),
-      buttonLabel: t('project.newDialog.create'),
-      properties: ['createDirectory', 'showOverwriteConfirmation'],
-      // The project is a folder made after the dialog closes, so tags typed here would land on nothing.
-      showsTagField: false,
-    })
-    if (picked.canceled || !picked.filePath) return null
-    return opened(host.open(picked.filePath, true))
+  // A project started from the home input lives in a folder of its own, which the user picks or makes here. A folder
+  // that holds anything already, or is another project, is reported so the dialog can ask for another.
+  ipcMain.handle('project:pickFolder', async (event): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null> => {
+    const path = await pickFolder(event.sender, ['openDirectory', 'createDirectory', 'promptToCreate'], projectsBase(dir))
+    if (!path) return null
+    saveSettings(dir, { ...loadSettings(dir), projectsDir: dirname(path) })
+    if (existsSync(join(path, 'project.json'))) return { path, problem: 'alreadyProject' }
+    if (existsSync(path) && readdirSync(path).some((name) => !name.startsWith('.'))) return { path, problem: 'notEmpty' }
+    return { path, problem: null }
   })
-  ipcMain.handle('project:open', async (event): Promise<ProjectOpenResult | null> => {
-    const root = await pickFolder(event.sender, ['openDirectory'])
-    if (!root) return null
-    if (!existsSync(join(root, 'project.json'))) return { problem: { code: 'notProject', path: root } }
+  ipcMain.handle('project:create', (_event, raw: unknown): ProjectOpenResult => {
+    const path = z.string().parse(raw)
+    const result = opened(host.open(path, true))
+    // The director looks for the built-in models before the first scene exists.
+    if (!('problem' in result)) placeBuiltIns(path)
+    return result
+  })
+  // The sample as a project of the user's own, in a new folder beside their other projects. Its models are named after
+  // their scene, so the same thing can look different from scene to scene and no built-in model is replaced.
+  ipcMain.handle('project:createFromSample', (_event, rawTitle: unknown, rawScenes: unknown): ProjectOpenResult => {
+    const title = z.string().min(1).parse(rawTitle).replace(/[\\/:]/g, ' ')
+    const scenes = z.array(z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })).parse(rawScenes)
+    const base = loadSettings(dir).projectsDir!
+    let root = join(base, title)
+    for (let n = 2; existsSync(root); n++) root = join(base, `${title} ${n}`)
+    const result = opened(host.open(root, true))
+    if ('problem' in result) return result
+    placeBuiltIns(root)
+    for (const { scene, prefabs } of scenes) {
+      for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${scene.id}-${id}.json`), prefab)
+      const entities = Object.fromEntries(Object.entries(scene.entities).map(([id, e]) => [id, { ...e, prefab: `${scene.id}-${e.prefab}` }]))
+      mkdirSync(join(root, 'scenes', scene.id), { recursive: true })
+      writeJsonAtomic(join(root, 'scenes', scene.id, 'scene.json'), { ...scene, entities })
+    }
+    for (const [name, bytes] of Object.entries(readingSample().audioFiles)) writeFileSync(join(root, 'audio', name), bytes)
+    return result
+  })
+  ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
+  ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
+  // A project from the home page's cards: a folder created or opened before, which may have moved since.
+  ipcMain.handle('project:openAt', (_event, raw: unknown): ProjectOpenResult => {
+    const root = z.string().parse(raw)
+    if (!existsSync(join(root, 'project.json'))) return { problem: { code: 'moved', path: root } }
     return opened(host.open(root))
   })
   ipcMain.handle('project:reopen', (_event, root: unknown): ProjectOpenResult => opened(host.reopen(z.string().parse(root))))

@@ -4,7 +4,7 @@ import { audioClockFrame, loadSoundBuffers } from '../sound.js'
 describe('loadSoundBuffers', () => {
   it('keeps the clips that load and leaves out the ones that do not', async () => {
     const ctx = { decodeAudioData: async (b: ArrayBuffer) => ({ duration: b.byteLength }) as unknown as AudioBuffer } as BaseAudioContext
-    const read = async (file: string): Promise<Uint8Array> => {
+    const read = async ({ file }: { file?: string | undefined }): Promise<Uint8Array> => {
       if (file === 'gone.wav') throw new Error('ENOENT: gone.wav')
       return new Uint8Array(4)
     }

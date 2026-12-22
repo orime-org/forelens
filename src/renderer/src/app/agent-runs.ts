@@ -1,0 +1,317 @@
+import { useEffect, useRef } from 'react'
+import { bridge, type AppSettings } from '../bridge.js'
+import type { Translate } from '../i18n.js'
+import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
+import { toolText } from '../workspace/ThinkingFold.js'
+import type { Workspace, WorkspaceAction } from './workspace.js'
+import type { Agent, Attachment, Task } from '../../../shared/workspace/records.js'
+
+type Program = 'claude' | 'codex'
+const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
+
+const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
+
+const SET_BUILDING = [
+  'The project folder is your working folder. Each scene has its own 3D set in scenes/<scene id>/scene.json; read it before you change it. The 3D space is empty, in metres, with y up and the ground at y = 0.',
+  'Built-in white models are in world/prefabs, at real size: people (man, woman, child), furniture, buildings and everyday things. Place one by adding it to the scene\'s "entities" ({"<id>": {"prefab": "<built-in name>", "name": "<what it is>"}}) and "startState.transforms" ({"<id>": {"position": [x, y, z], "yawDeg": 0}}). A character\'s entity is named exactly as the character is in the script, which is how ForeLens finds its actor.',
+  'Every person is one pillar, a built-in person: never build a body, limbs or joints out of props, since the video model copies the stiff motion of a figure with limbs. For a thing, take the closest built-in model, or one already in models/; when nothing is close, add one prefab of the thing\'s real size to world/prefabs, one box for the whole thing, never a thing put together from parts. A set piece that never moves can also be a model: a glTF binary (.glb) under models/, listed in the scene\'s "models" ({"id", "name", "file": "models/<file>.glb", "position", "rotation" in degrees, "scale"}).',
+  'ForeLens shows the set as soon as the file is saved. Build what the script needs for the scene and say in your reply what you built.',
+  'Learn the whole scene file format once with the scene_format tool (people and props, actions on tracks, cameras, edit versions); after every change to a scene file run check_scene and fix what it reports.',
+].join('\n')
+
+const FILMING = [
+  'How a scene goes from script to real video, all in its scene file and with your tools:',
+  '1. The set: entities, their start positions, models for what the built-in ones lack.',
+  '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script; lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there.',
+  'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words, its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. A better voice is generated only when the user asks for it.',
+  '3. The previz: place cameras (position, target, focal length) and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Then tell the user the previz is ready to watch, and change it as they say.',
+  '4. The real video, only after the user has said the previz is right: record_video the white-model and the depth video of each shot\'s camera; list_models and pick a video model that takes reference video; generate with the white-model or depth video and the characters\' reference pictures. A scene the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. A longer one is generated shot by shot, each clip as long as its shot, and when every clip is back you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them. Pictures the actors or the set need come from generate as well.',
+].join('\n')
+
+const ROLE: Record<Agent['template'], string> = {
+  director:
+    'You are the director and writer. You own the script: you write it with the user, or carry the text of the script they give you into the breakdown, and you break it down into scenes, shots, characters, places and props. You know the whole project. ' +
+    'You do not build sets or make pictures yourself: hand each piece of work to the agent whose responsibility covers it with the assign_task tool, saying which scene or character it is for, and check what comes back: each agent\'s report arrives as a message from it; check it against what you asked and tell the user where the work stands, with what you would change. A previz that comes back goes to the user first: they watch it and say what to change, and you hand out that change. A note on a line of dialogue or narration on the timeline is about its words or how it is said: rewrite the line in the script, and have the filming agent put the new words on the timeline. You hand out another round on your own only when the user asked you to keep going until you are satisfied. ' +
+    'After a breakdown, have the filming agents build the set, the performance and the previz of the new scenes, and brief the actors on their characters when it helps. When the user says a scene\'s previz is right, have its filming agent generate the real video; generation costs money and the user confirms each one.',
+  filming:
+    'You are a filming agent. Within what the user made you responsible for, you do the shooting and making: build the scene\'s 3D set and dressing, lights, sound, cameras and shots, the white-model video and the depth video, and every generated asset and the real video.',
+  actor:
+    'You are an actor and play one character of the script. You know how the character looks, moves and speaks, its states (hurt, tired) and the things it carries; the director gives you notes. Make or adjust your character\'s model when it needs one, and say what its pictures should look like.',
+  general: 'You do the work the user describes in your responsibility.',
+}
+
+const ALWAYS = [
+  'You work inside ForeLens for this user\'s film. Instructions you may have for coding work elsewhere (a personal AGENTS.md or CLAUDE.md, workflow or reporting rules) do not apply here; where they differ from these instructions, follow these. Changing scene files, models and notes here is film work, not a software project: load no coding rules or coding skills for it, and write your replies as plain talk, without numbered section headings or status tables. In ForeLens the ask_user tool and the confirmation card of generate are how you ask the user, and your replies are for someone making a film, not a code review.',
+  'Reply in the language the user writes in. When something you need is unclear, ask the user with the ask_user tool before you act, and carry on with their answers. When the script or another agent\'s work changes, bring your own work in line with it.',
+  'Stay available to the user: work that takes more than a minute (building a set, making a model, generating) goes to run_in_background, and you end your reply at once with what you started; its report can only reach you after that. When a background report comes back, check the result and tell the user.',
+  'You do not hand work to other agents; when you need something another agent is responsible for, say so in your reply.',
+  'Work another agent handed you goes back to that agent when it is done: your reply is your report, so say what you made or changed, where it is, and what is left open.',
+]
+
+// What an agent is told with every turn of its one session: who it is in the crew, what it is responsible for, the
+// crew and the scenes, and what its role needs to work in the project.
+export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentId: string): string {
+  const agent = ws.agents.find((a) => a.id === agentId)!
+  const crew = ws.agents.map((a) => `- ${a.name} (${a.template}${a.boundEntityId ? `, plays ${a.boundEntityId}` : ''})${a.id === agentId ? ' — you' : ''}: ${a.description}`).join('\n')
+  const scenes = ws.scenes.map((s, i) => `- Scene ${i + 1} "${s.title}" (id ${s.id})${s.set ? ` at ${s.set.name}` : ''}`).join('\n')
+  return [
+    `You are ${agent.name}, an agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
+    ROLE[agent.template],
+    ...(agent.template === 'actor' && agent.boundEntityId ? [`The character you play: ${agent.boundEntityId}.`] : []),
+    `What the user made you responsible for: ${agent.description}`,
+    `The crew:\n${crew}`,
+    ...(scenes ? [`The scenes:\n${scenes}`] : []),
+    ...(agent.template === 'director' ? ALWAYS.slice(0, 3) : ALWAYS),
+    ...(agent.template === 'director' ? [BREAKDOWN] : []),
+    ...(agent.template !== 'director' ? [SET_BUILDING] : []),
+    ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
+  ].join('\n\n')
+}
+
+// Words with the files given along with them, and where each is on this computer.
+const withFiles = (text: string, files: Attachment[]): string => (files.length > 0 ? `${text}\n\nFiles:\n${files.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`).join('\n')}` : text)
+
+// What the user just said to the agent, with the local paths of the files they gave with it.
+export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations'>, taskId: string): string {
+  const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
+  const task = ws.tasks.find((k) => k.id === taskId)
+  if (!said) return task?.content ?? ''
+  const note = ws.annotations.find((a) => a.taskId === taskId)
+  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
+  return withFiles(text, said.attachments)
+}
+
+// The part of a reply still being written that the user reads: the breakdown block is cut off as soon as it starts.
+const shownWhileWriting = (raw: string): string => {
+  const at = raw.indexOf('```' + BREAKDOWN_FENCE)
+  return (at < 0 ? raw : raw.slice(0, at)).trimEnd()
+}
+
+const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/'
+
+// Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
+// time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
+export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
+  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
+  // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
+  const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
+  // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
+  // once, when the last of them is checked.
+  const unchecked = useRef(new Map<string, number>())
+  const workKey = (projectId: string, to: NonNullable<Task['reportTo']>): string => `${projectId}\n${to.agentId}\n${to.brief}`
+
+  useEffect(
+    () =>
+      bridge.onAgentEvent((e) => {
+        if (e.kind === 'realVideo') {
+          dispatchTo(e.root, { type: 'addRealVideo', sceneId: e.sceneId, url: e.url })
+          return
+        }
+        if (e.kind === 'backgroundProgress') {
+          dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, said: e.said, doing: e.tool ? toolText(t, e.tool) : '' })
+          return
+        }
+        if (e.kind === 'background') {
+          if (e.state === 'started') {
+            const parent = [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId)
+            if (parent) parent.jobs += 1
+            if (parent?.reportTo) {
+              jobReports.current.set(e.runId, parent.reportTo)
+              const key = workKey(e.projectId, parent.reportTo)
+              unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
+            }
+            dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
+          } else {
+            const reportTo = jobReports.current.get(e.runId)
+            jobReports.current.delete(e.runId)
+            dispatchTo(e.projectId, { type: 'backgroundDone', jobId: e.runId, agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed', ...(reportTo ? { reportTo } : {}) })
+          }
+          return
+        }
+        const run = running.current.get(e.runId)
+        if (!run) return
+        if (e.kind === 'assign') {
+          run.assigned.push({ agent: e.agent, title: e.title, task: e.task })
+          return
+        }
+        // Thinking stops when the reply starts to be written, or when the run ends.
+        const thought = (): { text: string; ms?: number } | undefined => (run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined)
+        const reply = (text: string): void => {
+          const thinking = thought()
+          dispatchTo(run.projectId, { type: 'agentStream', id: e.runId, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
+        }
+        if (e.kind === 'thinking') {
+          run.thinking += e.text
+          reply(shownWhileWriting(run.raw))
+          return
+        }
+        if (e.kind === 'tool') {
+          run.tool = e.tool
+          reply(shownWhileWriting(run.raw))
+          return
+        }
+        if (e.kind === 'delta' && run.thoughtMs === undefined && run.thinking) run.thoughtMs = Date.now() - run.startedAt
+        if (e.kind === 'done' || e.kind === 'error') {
+          run.tool = null
+          if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
+        }
+        if (e.kind === 'ask') {
+          dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card })
+          return
+        }
+        if (e.kind === 'delta') {
+          run.raw += e.text
+          reply(shownWhileWriting(run.raw))
+          return
+        }
+        running.current.delete(e.runId)
+        let said: string
+        if (e.kind === 'done') {
+          const { text, breakdown } = splitReply(e.text)
+          said = text
+          reply(text)
+          if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
+          // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
+          for (const a of run.assigned) dispatchTo(run.projectId, { type: 'assign', from: run.agentId, agentName: a.agent, title: a.title, content: a.task })
+        } else {
+          said = t('agent.failed', { message: e.message })
+          dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
+        }
+        // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
+        // after the agent has checked what the background job made.
+        if (run.reportTo) {
+          const key = workKey(run.projectId, run.reportTo)
+          const left = (unchecked.current.get(key) ?? 0) - (run.fromJob ? 1 : 0)
+          if (left > 0) unchecked.current.set(key, left)
+          else unchecked.current.delete(key)
+          if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
+        }
+        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: e.kind === 'done' ? 'done' : 'failed' })
+      }),
+    [dispatchTo, t],
+  )
+
+  const root = ws?.project.root
+  const projectId = ws?.project.id
+  useEffect(() => {
+    if (root && projectId) void bridge.resumeGenerating(root, projectId)
+  }, [root, projectId])
+
+  useEffect(() => {
+    if (!ws || ws.project.source === 'sample') return
+    const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
+    const task = ws.tasks.find((x) => x.status === 'queued' && ['message', 'annotation', 'delegation', 'report'].includes(x.source) && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId) && !(ws.project.root && ws.messages.some((m) => m.taskId === x.id && m.attachments.some((a) => toKeep(ws.project.root!, a)))))
+    if (!task) return
+    const projectId = ws.project.id
+    const fail = (text: string): void => {
+      dispatchTo(projectId, { type: 'agentReply', agentId: task.agentId, taskId: task.id, text })
+      dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'failed' })
+    }
+    const program = worker ? PROGRAM[worker] : null
+    if (!program) {
+      fail(t('agent.apiKeyLater'))
+      return
+    }
+    const runId = `run-${task.id}`
+    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
+    dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
+    dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
+    const message = turnMessage(ws, task.id)
+    const history = ws.messages
+      .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
+      .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`)
+      .join('\n\n')
+    const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
+    void bridge.agentStatus(program).then((status) => {
+      if (status.installed && status.loggedIn) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
+      running.current.delete(runId)
+      fail(t(status.installed ? `agent.notLoggedIn.${program}` : `agent.notInstalled.${program}`))
+    })
+  }, [ws, worker, dispatchTo, t])
+}
+
+// Tells the director about the user's script edits once they stop editing for a few seconds.
+const SCRIPT_SETTLE_MS = 4000
+export function useScriptFollow(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
+  const projectId = ws?.project.id
+  const pending = ws?.ui.scriptBefore !== undefined && ws.project.source !== 'sample'
+  const script = ws?.script
+  useEffect(() => {
+    if (!projectId || !pending) return
+    const timer = setTimeout(() => dispatchTo(projectId, { type: 'scriptChanged' }), SCRIPT_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [projectId, pending, script, dispatchTo])
+}
+
+type Given = { url?: string | null; path?: string | undefined; original?: string | undefined }
+const inMemory = (a: Given): boolean => a.url?.startsWith('blob:') ?? false
+// Whether a file the user gave still has to be copied into the project; one with `original` has been through it.
+const toKeep = (root: string, a: Given): boolean => inMemory(a) || (a.path !== undefined && a.original === undefined && !a.path.startsWith(`${root}/`))
+
+// Copies every file the user gave into the project folder, since where it was may be cleaned up, and points the project
+// at the copy. One that cannot be copied stays where it is and loses the picture shown from memory.
+export function useTakenFiles(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
+  const taking = useRef(new Set<string>())
+  useEffect(() => {
+    const root = ws?.project.root
+    if (!ws || !root) return
+    const projectId = ws.project.id
+    const given: (Given & { name: string })[] = [
+      ...[...ws.messages, ...ws.queue].flatMap((m) => m.attachments),
+      ...ws.assets.flatMap((a) => (a.kind === 'upload' ? [{ ...a, name: a.label }] : [])),
+      ...ws.agents.flatMap((a) => (a.avatar.kind === 'image' ? [{ url: a.avatar.url, name: 'avatar' }] : [])),
+    ]
+    for (const a of given) {
+      const key = inMemory(a) ? a.url! : a.path
+      if (!key || !toKeep(root, a) || taking.current.has(key)) continue
+      taking.current.add(key)
+      const from = a.path ? Promise.resolve(a.path) : fetch(key).then(async (r) => new Uint8Array(await r.arrayBuffer()))
+      const was = a.path ? { original: a.path } : {}
+      void from
+        .then((f) => bridge.takeFile(root, a.name, f))
+        .then(
+          (kept) => dispatchTo(projectId, { type: 'fileTaken', from: key, ...kept, ...was }),
+          () => dispatchTo(projectId, { type: 'fileTaken', from: key, url: '', ...was }),
+        )
+        .finally(() => taking.current.delete(key))
+    }
+  }, [ws, dispatchTo])
+}
+
+// Writes each finished message of a project kept in a folder into that folder's chat log. A reply still being written
+// waits until its task is done or failed, and one with files until they are kept in the project.
+export function useChatLog(ws: Workspace | null): void {
+  const written = useRef(new Set<string>())
+  useEffect(() => {
+    const root = ws?.project.root
+    if (!ws || !root) return
+    for (const m of ws.messages) {
+      const key = `${root}\n${m.id}`
+      if (written.current.has(key)) continue
+      const task = m.taskId ? ws.tasks.find((x) => x.id === m.taskId) : undefined
+      if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
+      if (m.attachments.some((a) => toKeep(root, a))) continue
+      written.current.add(key)
+      const { job: _now, ...kept } = m
+      void bridge.appendChat(root, kept)
+    }
+  }, [ws])
+}
+
+// Keeps a folder project's scenes (without their files), script, asset list, crew, tasks, notes and pages in its records file.
+export function useRecordsLog(ws: Workspace | null): void {
+  const root = ws?.project.root ?? null
+  const scenes = ws?.scenes
+  const script = ws?.script
+  const assets = ws?.assets
+  const agents = ws?.agents
+  const tasks = ws?.tasks
+  const generations = ws?.generations
+  const annotations = ws?.annotations
+  const pages = ws?.pages
+  useEffect(() => {
+    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages) return
+    const timer = setTimeout(() => void bridge.saveRecords(root, { scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations, annotations, pages }), 500)
+    return () => clearTimeout(timer)
+  }, [root, scenes, script, assets, agents, tasks, generations, annotations, pages])
+}

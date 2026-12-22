@@ -1,6 +1,5 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import { bridge } from '../bridge.js'
-import { THIRD_PARTY } from '../../../shared/third-party.js'
 import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js'
 import type { AppSettings } from '../bridge.js'
 import { Dialog } from './Dialog.js'
@@ -11,9 +10,6 @@ interface Props {
   settings: AppSettings
   // The first time the app opens: "Before you start", with a way to look at the sample first.
   firstRun: boolean
-  // Kept by the window until the gateway is wired up (design 6.4, temporary until #15 stores it encrypted).
-  gatewayKey: string
-  onGatewayKey(key: string): void
   onChange(next: AppSettings): void
   onClose(): void
   onFinish(next: AppSettings, openSample: boolean): void
@@ -21,14 +17,52 @@ interface Props {
 
 const WORKERS = ['claude', 'chatgpt', 'apiKey'] as const
 
-export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGatewayKey, onChange, onClose, onFinish }: Props): JSX.Element {
+// Who does the work, picked by the user; each card says whether that program is installed and signed in here.
+export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSettings['worker']; onPick(w: (typeof WORKERS)[number]): void }): JSX.Element {
+  // Whether Claude Code and Codex are installed and signed in here, shown on their cards.
+  const [ready, setReady] = useState<Partial<Record<'claude' | 'chatgpt', { installed: boolean; loggedIn: boolean }>>>({})
+  useEffect(() => {
+    void Promise.all([bridge.agentStatus('claude'), bridge.agentStatus('codex')]).then(([claude, chatgpt]) => setReady({ claude, chatgpt }))
+  }, [])
+  const stateOf = (w: (typeof WORKERS)[number]): string => {
+    if (w === 'apiKey') return t('setup.state.later')
+    const s = ready[w]
+    if (!s) return t('setup.state.checking')
+    return t(!s.installed ? `setup.state.notInstalled.${w}` : !s.loggedIn ? `setup.state.notLoggedIn.${w}` : 'setup.state.ready')
+  }
+  // Only a program that is installed and signed in here can be picked.
+  const usable = (w: (typeof WORKERS)[number]): boolean => w !== 'apiKey' && ready[w]?.installed === true && ready[w]?.loggedIn === true
+  const checking = (w: (typeof WORKERS)[number]): boolean => w !== 'apiKey' && !ready[w]
+  const label = (w: (typeof WORKERS)[number]): string => (usable(w) || checking(w) ? stateOf(w) : `${t('setup.state.unavailable')}${stateOf(w)}`)
+  return (
+    <div className="choice-cards">
+      {WORKERS.map((w) => (
+        <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} disabled={!usable(w)} onClick={() => onPick(w)}>
+          <b>{t(`setup.worker.${w}`)}</b>
+          <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
+          <span className="hint" data-testid={`worker-state-${w}`}>{label(w)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClose, onFinish }: Props): JSX.Element {
   const [worker, setWorker] = useState(settings.worker)
   const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
   // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
-  const [key, setKey] = useState(gatewayKey)
+  // A new gateway key typed here; the saved one stays encrypted in the main process and is never shown.
+  const [key, setKey] = useState('')
+  const [keySaved, setKeySaved] = useState(false)
+  useEffect(() => {
+    void bridge.hasGatewayKey().then(setKeySaved)
+  }, [])
+  const saveKey = (): void => {
+    if (key.trim()) void bridge.setGatewayKey(key.trim())
+  }
   const next = { ...settings, worker, projectsDir }
   const finish = (sample: boolean): void => {
-    onGatewayKey(key)
+    saveKey()
     onFinish(next, sample)
   }
   const footer = firstRun ? (
@@ -47,7 +81,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
         className="primary"
         data-testid="settings-save"
         onClick={() => {
-          onGatewayKey(key)
+          saveKey()
           onChange(next)
           onClose()
         }}
@@ -60,18 +94,11 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
     <Dialog title={firstRun ? t('setup.title') : t('settings.title')} testId="settings-panel" className="settings-dialog" onClose={firstRun ? undefined : onClose} footer={footer}>
       <section className="field">
         <h3>{t('setup.worker')}</h3>
-        <div className="choice-cards">
-          {WORKERS.map((w) => (
-            <button key={w} data-testid={`worker-${w}`} className={`choice-card${worker === w ? ' on' : ''}`} onClick={() => setWorker(w)}>
-              <b>{t(`setup.worker.${w}`)}</b>
-              <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
-            </button>
-          ))}
-        </div>
+        <WorkerCards t={t} worker={worker} onPick={setWorker} />
       </section>
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>
-        <input data-testid="gateway-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} />
+        <input data-testid="gateway-key" type="password" value={key} placeholder={keySaved ? t('newProject.gatewayKey.saved') : ''} onChange={(e) => setKey(e.target.value)} />
         <span className="hint">{t('setup.gatewayKey.hint')}</span>
       </label>
       <section className="field">
@@ -103,20 +130,6 @@ export function SettingsDialog({ t, locale, settings, firstRun, gatewayKey, onGa
           <option value="dark">{t('theme.dark')}</option>
         </select>
       </label>
-      {!firstRun && (
-      <section className="about">
-        <h3>{t('settings.about')}</h3>
-        <p>{t('about.credits', { author: 'Sam Wasserman', site: 'wassermanproductions.com' })}</p>
-        <h4>{t('about.thirdParty')}</h4>
-        <ul className="third-party" data-testid="third-party">
-          {THIRD_PARTY.map((p) => (
-            <li key={p.name}>
-              {p.name} · {p.license}
-            </li>
-          ))}
-        </ul>
-      </section>
-      )}
     </Dialog>
   )
 }

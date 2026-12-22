@@ -1,5 +1,6 @@
 {
   "sample.title": "手紙",
+  "sample.saved": "サンプルを自分のプロジェクトとして保存しました：{path}",
   "sample.style": "実写リアル",
   "sample.scene.receiving.title": "受け取る",
   "sample.scene.receiving.summary": "タオがドアから入ってきて、リンに手紙を渡す。",

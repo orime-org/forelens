@@ -66,10 +66,9 @@ describe('timelineRows', () => {
     expect(timelineRows(readingScene(), cut, new Set(['chair'])).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [] })
   })
 
-  it('shows where a prop with states moves, after its states', () => {
+  it('shows only where a prop with states moves when its state never changes', () => {
     const s = build(readingScene(), [{ op: 'move', entityId: 'letter', keys: [{ frame: 100, position: [1, 0.75, 0.2], yawDeg: 0 }, { frame: 130, position: [1.2, 0.75, 0.2], yawDeg: 0 }] }])
     expect(timelineRows(s, cut).find((r) => r.entityId === 'letter')!.blocks).toEqual([
-      { label: 'folded', startFrame: 0, endFrame: 240 },
       { label: '', move: true, startFrame: 100, endFrame: 130 },
     ])
   })
@@ -91,7 +90,7 @@ describe('frameAtPointer', () => {
 
 describe('timeline and evaluation agree', () => {
   it('shows the state the frame evaluates to when the scene names no start state', () => {
-    const scene = readingScene()
+    const scene = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 60, endFrame: 90 }])
     scene.startState.propStates = {}
     const row = timelineRows(scene, { id: 'c', shots: [{ shotId: 's', startFrame: 0, cameraId: 'cam' }] }).find((r) => r.entityId === 'letter')!
     expect(row.blocks[0]!.label).toBe(scene.entities.letter!.states[0])

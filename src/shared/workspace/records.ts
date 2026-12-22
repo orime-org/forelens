@@ -1,5 +1,6 @@
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
+import { AnswerSchema, AskUserSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
@@ -15,10 +16,10 @@ export const AvatarSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('image'), url: z.string().min(1) }),
 ])
 
-// Crew templates exist at most once per project; entity templates once per bound entity; general without limit.
-export const CREW_TEMPLATES = ['director', 'writer', 'art', 'editor', 'sound', 'music', 'lighting', 'aigc', 'assets', 'techDirector'] as const
-export const ENTITY_TEMPLATES = ['location', 'actor', 'prop', 'camera'] as const
-export const TEMPLATES = [...CREW_TEMPLATES, ...ENTITY_TEMPLATES, 'general'] as const
+// The roles an agent can have; a project can hold any number of each. The director writes the script, knows the whole
+// project and hands out the work; filming builds the sets and makes the pictures, sound and generated assets; an actor
+// plays one character of the script (boundEntityId holds the character's name).
+export const TEMPLATES = ['director', 'filming', 'actor', 'general'] as const
 export type Template = (typeof TEMPLATES)[number]
 
 export const SkillSchema = z.object({ name: z.string().min(1), scope: z.enum(['project', 'everyProject']) })
@@ -36,7 +37,8 @@ export const AgentSchema = z.object({
 export type Agent = z.infer<typeof AgentSchema>
 
 // path: where the file is on this computer, when it came from one (a drop or the picker).
-export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string(), path: z.string().optional() })
+// `path`: the file on this computer, kept in the project folder; `original`: where it was when the user gave it.
+export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string(), path: z.string().optional(), original: z.string().optional() })
 export type Attachment = z.infer<typeof AttachmentSchema>
 
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content, status, created_at and
@@ -44,7 +46,8 @@ export type Attachment = z.infer<typeof AttachmentSchema>
 export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone'] as const
 export const TaskSchema = z.object({
   id: Id,
-  source: z.enum(['message', 'annotation', 'delegation', 'upload']),
+  // `report`: what an agent did with work another agent handed it, back in the chat of the one who handed it out.
+  source: z.enum(['message', 'annotation', 'delegation', 'upload', 'report']),
   assignedBy: z.union([z.literal('user'), Id]),
   agentId: Id,
   content: z.string(),
@@ -58,6 +61,8 @@ export const TaskSchema = z.object({
   annotationId: Id.optional(),
   parentTaskId: Id.optional(),
   delegatedTo: Id.optional(),
+  // Work another agent handed out: who gets the report when it is done, what they asked for and its short name.
+  reportTo: z.object({ agentId: Id, brief: z.string(), title: z.string().optional() }).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -73,6 +78,14 @@ export const ChatMessageSchema = z.object({
   taskId: Id.optional(),
   insertedIntoTurn: z.boolean().optional(),
   action: z.enum(['look', 'confirm']).optional(),
+  // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
+  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, answers: AnswerSchema.optional() }).optional(),
+  // What the agent thought before it replied, and for how long once it stopped.
+  thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
+  // The tool the agent is using while its reply is being written.
+  tool: z.string().optional(),
+  // On a background job's message while it runs: what the job is, last said and is doing now. Not kept in the log.
+  job: z.object({ title: z.string(), said: z.string(), doing: z.string() }).optional(),
   at: z.string(),
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>
@@ -95,7 +108,7 @@ export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
   z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
-  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame }),
+  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({
     kind: z.literal('page'),
@@ -133,6 +146,9 @@ export const AssetSchema = z.object({
   trial: z.boolean(),
   usage: z.enum(['direct', 'reference']).optional(),
   forAgentId: Id.optional(),
+  // As in a chat file: where a file the user dropped in is kept, and where it was.
+  path: z.string().optional(),
+  original: z.string().optional(),
   // The prompt a generated or still-needed asset is made from.
   prompt: z.string().optional(),
 })
@@ -215,6 +231,8 @@ export const WorkspaceSchema = z.object({
     title: z.string().min(1),
     source: z.enum(['sample', 'memory', 'folder']),
     root: z.string().nullable(),
+    // Who does this project's work, picked by the user when the project was started.
+    worker: z.enum(['claude', 'chatgpt', 'apiKey']).optional(),
     settings: ProjectSettingsSchema,
     style: z.string(),
     format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive(), world: WorldSchema }),

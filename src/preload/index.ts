@@ -6,16 +6,30 @@ contextBridge.exposeInMainWorld('forelens', {
   setSettings: (settings: unknown) => ipcRenderer.invoke('settings:set', settings),
   getProjectState: () => ipcRenderer.invoke('project:state'),
   getScene: () => ipcRenderer.invoke('project:scene'),
+  readProjectFile: (root: string, file: string) => ipcRenderer.invoke('project:readFile', root, file),
+  addScene: (root: string, id: string) => ipcRenderer.invoke('project:addScene', root, id),
+  sceneBundle: (id: string) => ipcRenderer.invoke('project:sceneBundle', id),
+  watchProject: (root: string | null) => ipcRenderer.invoke('project:watch', root),
+  onProjectChanged: (listener: () => void) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('project:changed', handler)
+    return () => ipcRenderer.removeListener('project:changed', handler)
+  },
   checkPhysics: (scene: unknown) => ipcRenderer.invoke('physics:check', scene),
   addWaiver: (root: string, sceneId: string, waiver: unknown) => ipcRenderer.invoke('project:addWaiver', root, sceneId, waiver),
   removeWaiver: (root: string, sceneId: string, waiverId: string) => ipcRenderer.invoke('project:removeWaiver', root, sceneId, waiverId),
   applyOperation: (root: string, sceneId: string, op: unknown) => ipcRenderer.invoke('project:applyOperation', root, sceneId, op),
   saveWorld: (root: string, world: unknown) => ipcRenderer.invoke('project:saveWorld', root, world),
   getAudio: (file: string) => ipcRenderer.invoke('project:audio', file),
+  getVoice: (line: unknown) => ipcRenderer.invoke('project:voice', line),
   showPage: (key: string, html: string) => ipcRenderer.invoke('page:show', key, html),
   saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
-  newProject: () => ipcRenderer.invoke('project:new'),
-  openProject: () => ipcRenderer.invoke('project:open'),
+  pickProjectFolder: () => ipcRenderer.invoke('project:pickFolder'),
+  createProject: (path: string) => ipcRenderer.invoke('project:create', path),
+  createFromSample: (title: string, scenes: unknown) => ipcRenderer.invoke('project:createFromSample', title, scenes),
+  hasGatewayKey: () => ipcRenderer.invoke('gateway:has'),
+  setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
+  openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),
   pickProjectsDir: () => ipcRenderer.invoke('settings:pickProjectsDir'),
@@ -26,4 +40,30 @@ contextBridge.exposeInMainWorld('forelens', {
     return () => ipcRenderer.removeListener('notification:open', handler)
   },
   pathForFile: (file: File) => webUtils.getPathForFile(file),
+  agentStatus: (program: string) => ipcRenderer.invoke('agent:status', program),
+  runAgent: (run: unknown) => ipcRenderer.invoke('agent:run', run),
+  stopAgent: (runId: string) => ipcRenderer.invoke('agent:stop', runId),
+  answerAgent: (callId: string, answers: unknown) => ipcRenderer.invoke('agent:answer', callId, answers),
+  resumeGenerating: (root: string, projectId: string) => ipcRenderer.invoke('gen:resume', root, projectId),
+  appendChat: (root: string, message: unknown) => ipcRenderer.invoke('chat:append', root, message),
+  loadChat: (root: string) => ipcRenderer.invoke('chat:load', root),
+  takeFile: (root: string, name: string, from: string | Uint8Array) => ipcRenderer.invoke('project:takeFile', root, name, from),
+  saveCover: (root: string, bytes: Uint8Array) => ipcRenderer.invoke('project:saveCover', root, bytes),
+  loadCover: (root: string) => ipcRenderer.invoke('project:cover', root),
+  getProjectWorker: (root: string) => ipcRenderer.invoke('project:getWorker', root),
+  saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
+  loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
+  setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
+  openLink: (href: string) => ipcRenderer.invoke('link:open', href),
+  onWindowRequest: (listener: (id: string, request: unknown) => void) => {
+    const handler = (_event: unknown, id: string, request: unknown): void => listener(id, request)
+    ipcRenderer.on('window:request', handler)
+    return () => ipcRenderer.removeListener('window:request', handler)
+  },
+  replyWindow: (id: string, bytes: Uint8Array | null, error: string | null) => ipcRenderer.invoke('window:reply', id, bytes, error),
+  onAgentEvent: (listener: (event: unknown) => void) => {
+    const handler = (_event: unknown, payload: unknown): void => listener(payload)
+    ipcRenderer.on('agent:event', handler)
+    return () => ipcRenderer.removeListener('agent:event', handler)
+  },
 })
