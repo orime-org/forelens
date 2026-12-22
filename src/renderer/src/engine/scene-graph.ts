@@ -137,8 +137,8 @@ const EYE_HEIGHT = 0.92
 
 function personMeshes([w, h, d]: Vec3, material: THREE.Material, people: PeopleAs): THREE.Object3D[] {
   const radius = Math.min(w, d) / 2
-  // Both bodies are one unit high, scaled to the current body height (placePillar): x and z in metres, y in body heights.
-  const body = people === 'pillar' ? new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material) : figure(w, d, material)
+  // placePillar fits either body to the current body height: the pillar, one unit high, is scaled; the figure bends.
+  const body = people === 'pillar' ? new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material) : figure([w, h, d], material)
   body.name = 'pillar'
   // The cone points where the person faces (+Z); on the pillar it is a long beak, so the facing reads at any distance.
   const length = people === 'pillar' ? radius * 3 : radius * 1.2
@@ -150,32 +150,63 @@ function personMeshes([w, h, d]: Vec3, material: THREE.Material, people: PeopleA
   return [body, cone]
 }
 
-// A plain standing figure, head, body, arms and legs, so the user tells the actors apart in the preview.
-function figure(w: number, d: number, material: THREE.Material): THREE.Group {
+// Where the figure bends, in body heights: the hips from the floor, and half a leg.
+const HIPS = 0.48
+const HALF_LEG = HIPS / 2
+
+// A plain figure in metres, its origin at the hips: head, body, arms, and legs that bend at the hip and the knee, so
+// the user tells the actors apart in the preview and sees who sits.
+function figure([w, h, d]: Vec3, material: THREE.Material): THREE.Group {
   const part = (size: Vec3, at: Vec3): THREE.Mesh => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material)
     mesh.position.set(...at)
     return mesh
   }
   const head = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material)
-  head.scale.set(w * 0.24, 0.065, d * 0.4)
-  head.position.y = 0.435
+  head.scale.set(w * 0.24, h * 0.065, d * 0.4)
+  head.position.y = h * (0.935 - HIPS)
+  const leg = (x: number): THREE.Group => {
+    const half = (): THREE.Mesh => part([w * 0.3, h * HALF_LEG, d * 0.6], [0, (-h * HALF_LEG) / 2, 0])
+    const thigh = new THREE.Group()
+    const shin = new THREE.Group()
+    thigh.name = 'thigh'
+    shin.name = 'shin'
+    thigh.position.x = x
+    shin.position.y = -h * HALF_LEG
+    shin.add(half())
+    thigh.add(half(), shin)
+    return thigh
+  }
   const group = new THREE.Group()
+  group.userData.fullHeight = h
   group.add(
     head,
-    part([w * 0.78, 0.3, d * 0.8], [0, 0.17, 0]),
-    part([w * 0.18, 0.32, d * 0.45], [w * 0.5, 0.15, 0]),
-    part([w * 0.18, 0.32, d * 0.45], [-w * 0.5, 0.15, 0]),
-    part([w * 0.3, 0.48, d * 0.6], [w * 0.2, -0.26, 0]),
-    part([w * 0.3, 0.48, d * 0.6], [-w * 0.2, -0.26, 0]),
+    part([w * 0.78, h * 0.32, d * 0.8], [0, h * (0.66 - HIPS), 0]),
+    part([w * 0.18, h * 0.32, d * 0.45], [w * 0.5, h * (0.65 - HIPS), 0]),
+    part([w * 0.18, h * 0.32, d * 0.45], [-w * 0.5, h * (0.65 - HIPS), 0]),
+    leg(w * 0.2),
+    leg(-w * 0.2),
   )
   return group
 }
 
 function placePillar(pillar: THREE.Object3D, cone: THREE.Object3D, height: number): void {
-  pillar.scale.y = height
-  pillar.position.y = height / 2
-  cone.position.y = height * EYE_HEIGHT
+  const full = pillar.userData.fullHeight as number | undefined
+  if (full === undefined) {
+    pillar.scale.y = height
+    pillar.position.y = height / 2
+    cone.position.y = height * EYE_HEIGHT
+    return
+  }
+  // A figure keeps its size: made lower, it bends its legs by as much as keeps the feet where they are, up to sitting.
+  const lowered = THREE.MathUtils.clamp((full - height) / (full * HALF_LEG), 0, 1)
+  const bend = Math.acos(1 - lowered)
+  pillar.position.y = height - full * (1 - HIPS)
+  pillar.traverse((o) => {
+    if (o.name === 'thigh') o.rotation.x = -bend
+    if (o.name === 'shin') o.rotation.x = bend
+  })
+  cone.position.y = height - full * (1 - EYE_HEIGHT)
 }
 
 function boxMesh(name: string, [w, h, d]: Vec3, material: THREE.Material): THREE.Mesh {
