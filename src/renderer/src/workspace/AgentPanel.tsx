@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { ArrowUp, Plus, X } from 'lucide-react'
+import { ArrowUp, Check, Copy, Plus, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -97,8 +97,34 @@ function ChatLink({ href, children, t }: { href?: string | undefined; children?:
   )
 }
 
+// Text an agent sets apart to be taken as it is, such as a prompt or a command: wrapped to the panel, copied whole.
+function CodeBlock({ children, t }: { children?: ReactNode | undefined; t: Translate }): JSX.Element {
+  const box = useRef<HTMLPreElement>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  return (
+    <div className="code-block">
+      <pre ref={box}>{children}</pre>
+      <button className="icon-button" data-testid="copy-block" title={t(copied ? 'chat.copied' : 'chat.copy')} onClick={() => void navigator.clipboard.writeText((box.current?.textContent ?? '').trimEnd()).then(() => setCopied(true))}>
+        {copied ? <Check /> : <Copy />}
+      </button>
+    </div>
+  )
+}
+
 // Made once: a link made anew on every render would forget what it says.
-const useLinks = (t: Translate): Components => useMemo(() => ({ a: (link) => <ChatLink href={link.href} t={t}>{link.children}</ChatLink> }), [t])
+const useLinks = (t: Translate): Components => useMemo(
+    () => ({
+      a: (link) => <ChatLink href={link.href} t={t}>{link.children}</ChatLink>,
+      img: (picture) => <ChatLink href={typeof picture.src === 'string' ? picture.src : undefined} t={t}>{picture.alt || picture.src}</ChatLink>,
+      pre: (block) => <CodeBlock t={t}>{block.children}</CodeBlock>,
+    }),
+    [t],
+  )
 
 // A file the user sent opens like a link to it.
 function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element {

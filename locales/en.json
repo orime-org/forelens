@@ -127,6 +127,8 @@
   "skill.scope.project": "this film",
   "skill.scope.everyProject": "every film",
   "chat.empty": "No messages yet",
+  "chat.copy": "Copy",
+  "chat.copied": "Copied",
   "chat.placeholder": "Say something to {name}…",
   "chat.addFile": "Add file",
   "chat.send": "Send",

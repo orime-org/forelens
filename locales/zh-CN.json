@@ -127,6 +127,8 @@
   "skill.scope.project": "只给这部片",
   "skill.scope.everyProject": "所有项目",
   "chat.empty": "还没有对话",
+  "chat.copy": "复制",
+  "chat.copied": "已复制",
   "chat.placeholder": "对{name}说点什么…",
   "chat.addFile": "添加文件",
   "chat.send": "发送",

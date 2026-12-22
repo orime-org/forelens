@@ -127,6 +127,8 @@
   "skill.scope.project": "이 작품만",
   "skill.scope.everyProject": "모든 작품",
   "chat.empty": "아직 메시지가 없습니다",
+  "chat.copy": "복사",
+  "chat.copied": "복사됨",
   "chat.placeholder": "{name}에게 말하기…",
   "chat.addFile": "파일 추가",
   "chat.send": "보내기",

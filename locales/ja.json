@@ -127,6 +127,8 @@
   "skill.scope.project": "この作品だけ",
   "skill.scope.everyProject": "すべての作品",
   "chat.empty": "まだメッセージはありません",
+  "chat.copy": "コピー",
+  "chat.copied": "コピーしました",
   "chat.placeholder": "{name} に話しかける…",
   "chat.addFile": "ファイルを追加",
   "chat.send": "送信",
