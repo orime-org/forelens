@@ -1,10 +1,12 @@
-import { useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
+import { Plus } from 'lucide-react'
 import { attachmentsFrom, droppedFiles, FileChip } from '../app/files.js'
 import type { Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
 import type { Attachment } from '../../../shared/workspace/records.js'
 import { sampleMediaUrl } from '../sample/media.js'
 import { fileName } from '../app/folder.js'
+import { bridge } from '../bridge.js'
 
 interface Props {
   t: Translate
@@ -17,6 +19,29 @@ interface Props {
   // Project folders created or opened before that are not among `projects`, newest first.
   recent: string[]
   onOpenRecent(root: string): void
+}
+
+// The folder a project sits in, with the user's own folder written as ~.
+const folderOf = (root: string): string => root.replace(/[\\/][^\\/]*[\\/]?$/, '').replace(/^(\/Users|\/home)\/[^/]+/, '~')
+
+// The picture kept in the project's folder; a project without one yet shows `empty` on a plain card.
+function ProjectCover({ root, empty }: { root: string | null; empty: string }): JSX.Element {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!root) return
+    let made: string | null = null
+    let live = true
+    void bridge.loadCover(root).then((bytes) => {
+      if (!live || !bytes) return
+      made = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
+      setUrl(made)
+    })
+    return () => {
+      live = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [root])
+  return <span className="project-cover">{url ? <img src={url} alt="" /> : empty}</span>
 }
 
 export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, recent, onOpenRecent }: Props): JSX.Element {
@@ -135,8 +160,8 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, rece
         )}
         <div className="home-new-row">
           <span className="home-new-start">
-            <button className="composer-plus" data-testid="home-add-file" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
-              +
+            <button className="icon-button" data-testid="home-add-file" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
+              <Plus />
             </button>
             <input ref={picker} data-testid="home-file-input" type="file" multiple hidden onChange={(e) => {
               add(attachmentsFrom([...(e.target.files ?? [])]))
@@ -149,19 +174,20 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, rece
           </button>
         </div>
       </div>
+      <h2 className="home-section">{t('home.projects')}</h2>
       <div className="home-grid">
         {projects.map((ws) => (
           <button key={ws.project.id} className="project-card" data-testid={ws.project.id === currentId ? 'project-card-current' : 'project-card'} onClick={() => onOpen(ws)}>
-            <span className="project-cover">{ws.scenes.length === 0 ? t('home.noScenes') : ''}</span>
+            <ProjectCover root={ws.project.root ?? null} empty={ws.scenes.length === 0 ? t('home.noScenes') : ''} />
             <b>{ws.project.title}</b>
             <span className="hint">{t('home.meta', { scenes: ws.scenes.length, agents: ws.agents.length })}</span>
           </button>
         ))}
         {recent.map((root) => (
           <button key={root} className="project-card" data-testid="project-card-recent" title={root} onClick={() => onOpenRecent(root)}>
-            <span className="project-cover" />
+            <ProjectCover root={root} empty="" />
             <b>{fileName(root)}</b>
-            <span className="hint path">{root}</span>
+            <span className="hint">{folderOf(root)}</span>
           </button>
         ))}
         <button className="project-card" data-testid="project-card-sample" onClick={onOpenSample}>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
+import { MessageSquarePlus } from 'lucide-react'
 import type { Annotation, Page } from '../../../shared/workspace/records.js'
 import type { FromPage, PageAnchor, PagePlace, ToPage } from '../../../shared/page-bridge.js'
 import type { Translate } from '../i18n.js'
@@ -87,6 +88,7 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
         <span className="hint">{t('page.madeBy', { name: maker?.name ?? '' })}</span>
         <span className="sp" />
         <button data-testid="page-annotate" className={annotating ? 'annotating-on' : ''} onClick={() => setAnnotating(!annotating)}>
+          <MessageSquarePlus />
           {t('annotation.toggle')}
         </button>
         <button data-testid="page-close" onClick={onClose}>

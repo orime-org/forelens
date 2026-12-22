@@ -8,7 +8,7 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Annotation, FreePose, Generation, PictureView } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
-import { fitCanvas, paintView } from '../engine/paint.js'
+import { fitCanvas, innerBox, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
@@ -193,7 +193,7 @@ export function Stage(props: Props): JSX.Element {
     const el = viewer.current
     if (!el || !editing) return
     const rayAt = (e: PointerEvent): THREE.Raycaster => {
-      const b = el.getBoundingClientRect()
+      const b = innerBox(el)
       const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
       const r = new THREE.Raycaster()
       r.layers.enable(1)
@@ -299,7 +299,7 @@ export function Stage(props: Props): JSX.Element {
     r.clear()
     const paint = (el: Element | null | undefined, camera: THREE.Camera | undefined): void => {
       if (!el || !camera) return
-      const b = el.getBoundingClientRect()
+      const b = innerBox(el)
       paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, aspect)
     }
     if (look === 'preview') {
@@ -307,7 +307,7 @@ export function Stage(props: Props): JSX.Element {
       if (compare && second.current) paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
     }
     if (drawn === 'preview' && free && viewer.current) {
-      const b = viewer.current.getBoundingClientRect()
+      const b = innerBox(viewer.current)
       sizePathMarks(pathGroup, freeCamera, fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect))
     }
     if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
@@ -315,7 +315,7 @@ export function Stage(props: Props): JSX.Element {
     const v = viewer.current
     const camera = world.cameras[viewerCamera]
     if (v && camera && drawn === 'preview' && !free) {
-      const b = v.getBoundingClientRect()
+      const b = innerBox(v)
       const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
         const r = el.getBoundingClientRect()
         return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height }
@@ -323,7 +323,7 @@ export function Stage(props: Props): JSX.Element {
       // Names are drawn over the canvas as page elements, so they never reach an exported video. Only the characters are
       // named: a set has dozens of props, and their names would cover the picture.
       const named = (id: string): boolean => bundle.scene.entities[id]?.kind === 'character'
-      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut, named).map((l) => ({ ...l, x: l.x - v.clientLeft, y: l.y - v.clientTop })))
+      setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut, named))
     } else setLabels([])
   }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
 
@@ -375,7 +375,7 @@ export function Stage(props: Props): JSX.Element {
   )
   const pick = (e: React.MouseEvent<HTMLDivElement>): void => {
     if (!annotating || !viewer.current || (e.target as HTMLElement).closest(OVER_PICTURE)) return
-    const b = viewer.current.getBoundingClientRect()
+    const b = innerBox(viewer.current)
     const fit = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
     const x = (e.clientX - b.left - fit.x) / fit.width
     const y = (e.clientY - b.top - fit.y) / fit.height
@@ -417,7 +417,7 @@ export function Stage(props: Props): JSX.Element {
   )
 
   return (
-    <div className="vbody" ref={host}>
+    <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
       <canvas ref={canvas} className="stage-canvas" />
       <div className="thumbs" onScroll={() => latestDraw.current()}>
         {look === 'preview'
@@ -472,8 +472,7 @@ export function Stage(props: Props): JSX.Element {
                 {l.name}
               </span>
             ))}
-          {look === 'preview' && shown.kind === 'cut' && !final?.videoUrl && <span className="on-air-badge viewer-onair">● {t('viewer.cutting')}</span>}
-          {shown.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">● {t('viewer.onAir')}</span>}
+          {shown.kind === 'camera' && viewerCamera === liveCamera && <span className="on-air-badge viewer-onair">{t('viewer.onAir')}</span>}
           {visiblePins.map((p) => (
             <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={props.onPin} />
           ))}

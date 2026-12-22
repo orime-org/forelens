@@ -1,4 +1,5 @@
-import type { JSX } from 'react'
+import { Fragment, type JSX } from 'react'
+import { Plus } from 'lucide-react'
 import type { Translate } from '../i18n.js'
 import { isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Avatar } from './Avatar.js'
@@ -11,18 +12,17 @@ interface Props {
   t: Translate
   playing: boolean
   onAdd(): void
-  onOpenScript(): void
 }
 
-export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): JSX.Element {
+export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
   const agents = railOf(ws)
   const open = (agentId: string): number => ws.tasks.filter((k) => k.agentId === agentId && isOpen(k)).length
   let lastGroup = ''
   return (
     <nav className="rail" data-testid="rail">
       <div className="rail-top">
-        <button className="avatar avatar-add" data-testid="add-agent" title={t('agent.add')} onClick={onAdd}>
-          +
+        <button className="avatar avatar-small avatar-add" data-testid="add-agent" title={t('agent.add')} onClick={onAdd}>
+          <Plus />
         </button>
       </div>
       <div className="rail-list">
@@ -34,7 +34,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): 
           const unread = a.template === 'director' ? ws.notifications.length : 0
           const selected = ws.ui.selectedAgentId === a.id
           return (
-            <div key={a.id} className="rail-item">
+            <Fragment key={a.id}>
               {header && <span className="rail-group">{t(group)}</span>}
               <button
                 className={`rail-agent${selected ? ' on' : ''}`}
@@ -44,13 +44,15 @@ export function Rail({ ws, dispatch, t, playing, onAdd, onOpenScript }: Props): 
                   dispatch({ type: 'selectAgent', agentId: a.id })
                 }}
               >
-                <Avatar agent={a} />
-                {playing && a.boundEntityId !== undefined && <span className="rail-live" />}
-                {tasks > 0 && <span className="count-badge rail-count">{tasks}</span>}
-                {unread > 0 && <span className="unread-badge">{unread}</span>}
+                <span className="rail-face">
+                  <Avatar agent={a} />
+                  {playing && a.boundEntityId !== undefined && <span className="rail-live" />}
+                  {tasks > 0 && <span className="count-badge rail-count">{tasks}</span>}
+                  {unread > 0 && <span className="unread-badge">{unread}</span>}
+                </span>
+                <span className="rail-name">{a.name}</span>
               </button>
-              {a.addedBy !== 'director' && <span className="rail-by">{t(`agent.addedBy.${a.addedBy}`)}</span>}
-            </div>
+            </Fragment>
           )
         })}
       </div>

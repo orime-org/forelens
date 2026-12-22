@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
+import { Plus } from 'lucide-react'
 import type { AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { annotationTarget, avatarColor, defaultDirector, mentionedAgent, type Workspace } from '../app/workspace.js'
@@ -93,8 +94,8 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
         </div>
       )}
       <div className="annotation-actions">
-        <button className="composer-plus" onClick={() => picker.current?.click()}>
-          +
+        <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
+          <Plus />
         </button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => setFiles([...files, ...attachmentsFrom([...(e.target.files ?? [])])])} />
         <span className="sp" />

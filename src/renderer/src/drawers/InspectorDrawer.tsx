@@ -1,4 +1,5 @@
 import type { JSX } from 'react'
+import { X } from 'lucide-react'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { activeJob, byTemplate, missingReferences, nameOf, nextVersion, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
@@ -55,7 +56,9 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
     <aside className="drawer" data-testid="inspector-drawer">
       <div className="drawer-head">
         <h3>{t('inspector.heading', { scene: sceneLabel(t, index, scene.title) })}</h3>
-        <button data-testid="inspector-close" onClick={onClose}>{t('dialog.close')}</button>
+        <button className="icon-button" data-testid="inspector-close" title={t('dialog.close')} onClick={onClose}>
+          <X />
+        </button>
       </div>
       <section data-testid="inspector-physics">
         <h4>{inspected ? t('physics.headingOne', { name: nameOf(ws, inspected) }) : t('physics.heading')}</h4>
@@ -98,7 +101,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
       <section data-testid="inspector-references">
         <h4>{t('inspector.stepReferences')}</h4>
         {missing.length === 0 ? (
-          <p>
+          <p className="row-actions">
             <span className="chip chip-ok">{t('inspector.allReferences')}</span>
             <button onClick={onAssets}>{t('notification.look')}</button>
           </p>
@@ -110,7 +113,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
                 {a.prompt && <p className="hint">{a.prompt}</p>}
               </div>
             ))}
-            <p>
+            <p className="row-actions">
               <button className="primary" disabled={waiting.length === 0} data-testid="confirm-references" onClick={() => dispatch({ type: 'confirmReferences', costUsd: waiting.length * SAMPLE_ESTIMATES.imageUsd })}>
                 {generating && waiting.length === 0 ? t('inspector.generating') : t('inspector.confirmReferences', { count: waiting.length })}
               </button>
@@ -140,7 +143,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
         <p>{aigcText('videoPrompt')}</p>
         <h4>{t('inspector.soundPrompt')}</h4>
         <p>{aigcText('soundPrompt')}</p>
-        <p>
+        <p className="row-actions">
           <span className="chip">Seedance 2.5</span>
           <span className="chip">{t('inspector.duration', { seconds: seconds.toFixed(0) })}</span>
           {ws.project.style && <span className="chip">{ws.project.style}</span>}

@@ -10,6 +10,12 @@ export function fitCanvas(r: THREE.WebGLRenderer, box: { width: number; height: 
   return height
 }
 
+// Where an element's content starts and how large it is, inside its border, so a picture never runs under the border.
+export function innerBox(el: Element): DOMRect {
+  const b = el.getBoundingClientRect()
+  return new DOMRect(b.left + el.clientLeft, b.top + el.clientTop, el.clientWidth, el.clientHeight)
+}
+
 // Paints one camera into an area of the canvas: the area is cleared to black, then the picture is drawn letterboxed
 // to the project aspect. Areas are in CSS pixels from the canvas's top-left corner.
 export function paintView(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, area: Rect, canvasHeight: number, aspect: number): void {

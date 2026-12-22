@@ -9,9 +9,12 @@ export const THIRD_PARTY = [
   { name: '@mantine/hooks', license: 'MIT', source: 'https://github.com/mantinedev/mantine' },
   { name: 'electron', license: 'MIT', source: 'https://github.com/electron/electron' },
   { name: 'intl-messageformat', license: 'BSD-3-Clause', source: 'https://github.com/formatjs/formatjs' },
+  { name: 'lucide-react', license: 'ISC', source: 'https://github.com/lucide-icons/lucide' },
   { name: 'mediabunny', license: 'MPL-2.0', source: 'https://github.com/Vanilagy/mediabunny' },
   { name: 'react', license: 'MIT', source: 'https://github.com/facebook/react' },
   { name: 'react-dom', license: 'MIT', source: 'https://github.com/facebook/react' },
+  { name: 'react-markdown', license: 'MIT', source: 'https://github.com/remarkjs/react-markdown' },
+  { name: 'remark-gfm', license: 'MIT', source: 'https://github.com/remarkjs/remark-gfm' },
   { name: 'three', license: 'MIT', source: 'https://github.com/mrdoob/three.js' },
   { name: 'zod', license: 'MIT', source: 'https://github.com/colinhacks/zod' },
 ] as const

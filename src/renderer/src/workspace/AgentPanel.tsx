@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { ArrowUp, Plus, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -42,7 +43,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const openCount = tasks.filter(isOpen).length
   const tab = ws.ui.agentTab
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
-  const who = (id: string): string => (id === 'user' ? t('agent.you') : nameOf(ws, id))
+  const who = (id: string): string => (id === 'user' ? t('agent.you') : id === 'background' ? t('agent.background') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
   const bound = agent.boundEntityId ? nameOf(ws, agent.boundEntityId) : null
 
@@ -171,6 +172,36 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
   )
 }
 
+// What a task asks for or came back with: its first lines, and the rest on a click.
+function TaskWords({ t, text, result }: { t: Translate; text: string; result?: boolean }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  useLayoutEffect(() => {
+    if (!open && box.current) setCut(box.current.scrollHeight > box.current.clientHeight + 1)
+  }, [text, open])
+  return (
+    <>
+      <div ref={box} className={`task-words markdown${open ? '' : ' short'}${result ? ' result' : ''}`}>
+        <Markdown remarkPlugins={[remarkGfm]} components={{ a: ChatLink }}>
+          {text}
+        </Markdown>
+      </div>
+      {cut && (
+        <button
+          className="task-more"
+          onClick={(e) => {
+            e.stopPropagation()
+            setOpen(!open)
+          }}
+        >
+          {t(open ? 'task.less' : 'task.more')}
+        </button>
+      )}
+    </>
+  )
+}
+
 function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; who(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions; highlight: ReadonlySet<string> }): JSX.Element {
   if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
   const sorted = [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0))
@@ -180,11 +211,12 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
     return (
       <div
         key={k.id}
-        className={`task avatar-border-${(owner && avatarColor(owner)) ?? 'none'}${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
+        className={`task${annotation ? ' task-from-note' : ''}${highlight.has(k.id) ? ' highlighted' : ''}`}
         data-testid={`task-${k.id}`}
         onClick={annotation ? () => actions.openTaskSource(k) : undefined}
       >
         <div className="task-row">
+          {owner && avatarColor(owner) && <span className={`who-dot avatar-${avatarColor(owner)}`} title={owner.name} />}
           <span className={`task-status task-status-${k.status}`}>
             {t(`task.status.${k.status}`)}
             {k.status === 'in_progress' && k.progress && ` ${t('task.step', { step: k.progress.step, steps: k.progress.steps })}`}
@@ -197,24 +229,24 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
             {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
           </span>
           <button
-            className="task-x"
+            className="icon-button task-x"
             title={k.status === 'in_progress' ? t('task.stopAndDelete') : t('task.delete')}
             onClick={(e) => {
               e.stopPropagation()
               dispatch({ type: 'deleteTask', taskId: k.id })
             }}
           >
-            ×
+            <X />
           </button>
         </div>
         {k.quote && <div className="task-quote">{k.quote}</div>}
-        <div>{k.content}</div>
+        <TaskWords t={t} text={k.content} />
         {k.status === 'in_progress' && k.progress && (
           <div className="task-bar">
             <i style={{ width: `${(k.progress.step / k.progress.steps) * 100}%` }} />
           </div>
         )}
-        {k.result && <div className="hint">{k.result}</div>}
+        {k.result && <TaskWords t={t} text={k.result} result />}
         <div className="task-actions">
           {k.undoable && k.status === 'done' && (
             <button
@@ -311,7 +343,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
         </section>
       )}
       {keepsScript && (
-        <button className="primary" onClick={actions.openScript}>
+        <button className="look" onClick={actions.openScript}>
           {t('output.openScript')}
         </button>
       )}
@@ -364,7 +396,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
                 )
               case 'button':
                 return (
-                  <button key={i} className={p.action === 'openScript' ? 'primary' : ''} onClick={() => (p.action === 'openScript' ? actions.openScript() : p.action === 'openAssets' ? actions.openAssets() : p.pageId && actions.openPage(p.pageId))}>
+                  <button key={i} onClick={() => (p.action === 'openScript' ? actions.openScript() : p.action === 'openAssets' ? actions.openAssets() : p.pageId && actions.openPage(p.pageId))}>
                     {p.label}
                   </button>
                 )
@@ -433,9 +465,6 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
         </div>
       )}
       <div className="composer">
-        <button className="composer-plus" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
-          +
-        </button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => setFiles([...files, ...attachmentsFrom([...(e.target.files ?? [])])])} />
         <textarea
           data-testid="composer"
@@ -456,9 +485,14 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
             }
           }}
         />
-        <button className="composer-send" data-testid="send" disabled={!text.trim() && files.length === 0} title={t('chat.send')} onClick={send}>
-          ↑
-        </button>
+        <div className="composer-row">
+          <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
+            <Plus />
+          </button>
+          <button className="primary icon-button composer-send" data-testid="send" disabled={!text.trim() && files.length === 0} title={t('chat.send')} onClick={send}>
+            <ArrowUp />
+          </button>
+        </div>
       </div>
     </div>
   )

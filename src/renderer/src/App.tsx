@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { Settings2 } from 'lucide-react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import { useAgentRuns, useChatLog, useRecordsLog, useScriptFollow } from './app/agent-runs.js'
 import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { joinVideos } from './engine/join-videos.js'
+import { drawCover } from './engine/cover.js'
+import { sceneBundle } from './app/media.js'
 import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
 import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
@@ -22,6 +25,8 @@ import { worldRefusal } from './workspace/actions.js'
 import { useSceneExport } from './workspace/SceneExportMenu.js'
 
 type Page = 'home' | 'project'
+
+const COVER_DELAY_MS = 2000
 
 export function App(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -194,6 +199,16 @@ export function App(): JSX.Element {
       for (const scene of scenesRef.current) void loadScene(root, scene.id)
     })
   }, [root, dispatchTo])
+  // The picture on the project's card on the home page: its first scene, drawn again a little after it last changed.
+  const first = ws?.project.root ? ws.scenes.find((s) => s.files) : undefined
+  useEffect(() => {
+    if (!ws || !root || !first) return
+    const timer = setTimeout(() => {
+      const bundle = sceneBundle(ws, first.id)
+      if (bundle) void drawCover(bundle).then((bytes) => (bytes ? bridge.saveCover(root, bytes) : undefined), () => undefined)
+    }, COVER_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [root, first?.files])
   // A scene the director broke out gets its own file in the project folder; it is read back after an agent changes it.
   const scenesRef = useRef<Workspace['scenes']>([])
   scenesRef.current = ws?.project.root ? ws.scenes : []
@@ -243,12 +258,7 @@ export function App(): JSX.Element {
   return (
     <div className="app-root">
       <header className="topbar">
-        {inProject && (
-          <button className="topbar-name" data-testid="topbar-name" title={t('projectSettings.title')} onClick={() => setProjectSettingsOpen(true)}>
-            {t('topbar.projectName', { project: ws.project.title })}
-          </button>
-        )}
-        <div className="segmented segmented-outline topbar-pages">
+        <div className="segmented">
           <button data-testid="page-home" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
             {t('topbar.home')}
           </button>
@@ -256,6 +266,12 @@ export function App(): JSX.Element {
             {t('topbar.project')}
           </button>
         </div>
+        {inProject && (
+          <button className="topbar-name" data-testid="topbar-name" title={`${ws.project.title} · ${t('projectSettings.title')}`} onClick={() => setProjectSettingsOpen(true)}>
+            <span>{ws.project.title}</span>
+            <Settings2 />
+          </button>
+        )}
         <div className="sp">
           {projectError && (
             <span className="status status-error" data-testid="project-error" title={problemText(projectError, (f) => f)}>

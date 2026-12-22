@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { Translate } from '../i18n.js'
 
 // The agent's thinking above its reply, folded: while the turn runs it says it is thinking, after it how long it
@@ -10,7 +11,7 @@ export function ThinkingFold({ t, text, ms, running }: { t: Translate; text: str
   return (
     <div className="thinking-fold" data-testid="thinking-fold">
       <button className="thinking-toggle" aria-expanded={open} disabled={!text} onClick={() => setOpen(!open)}>
-        {text ? (open ? '▾ ' : '▸ ') : ''}
+        {text && (open ? <ChevronDown /> : <ChevronRight />)}
         {label}
       </button>
       {open && <div className="thinking-text">{text}</div>}

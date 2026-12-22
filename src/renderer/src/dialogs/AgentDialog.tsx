@@ -64,10 +64,13 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
         </>
       }
     >
-      <label className="field">
-        <h3>{t('agent.name')}</h3>
-        <input data-testid="agent-name" value={draft.name} placeholder={t('agent.namePlaceholder')} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-      </label>
+      <div className="agent-identity">
+        <AvatarPicker agent={draft} t={t} onChange={(avatar) => setDraft({ ...draft, avatar })} />
+        <label className="field">
+          <h3>{t('agent.name')}</h3>
+          <input data-testid="agent-name" value={draft.name} placeholder={t('agent.namePlaceholder')} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </label>
+      </div>
       {agent && (
         <section className="field">
           <h3>{t('agent.skills')}</h3>
@@ -121,10 +124,6 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
         <h3>{t('agent.description')}</h3>
         <textarea data-testid="agent-description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
       </label>
-      <section className="field">
-        <h3>{t('agent.avatar')}</h3>
-        <AvatarPicker agent={draft} t={t} onChange={(avatar) => setDraft({ ...draft, avatar })} />
-      </section>
       {problem && <p className="status status-error">{t(problem)}</p>}
     </Dialog>
   )

@@ -9,7 +9,6 @@
   --color-on-air-fill: #c93a3a;
   --color-on-on-air: #ffffff;
   --color-on-track: #111111;
-  --color-track-chip: #ffffff8c;
   --color-track-camera: #7c6cf0;
   --color-track-character: #e0729b;
   --color-track-prop: #d6b64c;
@@ -30,6 +29,7 @@
   --color-surface: #f4f5f7;
   --color-surface-panel: #ffffff;
   --color-surface-control: #eceef2;
+  --color-surface-selected: #d3dae6;
   --color-border: #d5d9e0;
   --color-border-subtle: #eceef2;
   --color-on-surface: #1b1e24;
@@ -61,8 +61,12 @@
   --spacing-topbar-height: 44px;
   --spacing-rail-width: 64px;
   --spacing-agent-panel-width: 340px;
-  --spacing-scene-strip-height: 64px;
-  --spacing-drawer-width: 380px;
+  --spacing-header-row: 48px;
+  --spacing-toolbar-row: 40px;
+  --spacing-control: 28px;
+  --spacing-icon: 16px;
+  --spacing-icon-small: 14px;
+  --spacing-drawer-width: 340px;
   --spacing-script-column: 260px;
   --spacing-annotation-box-width: 280px;
   --spacing-dialog-width: 560px;
@@ -96,6 +100,7 @@
     --color-surface: #111317;
     --color-surface-panel: #181b21;
     --color-surface-control: #1f232b;
+    --color-surface-selected: #343b47;
     --color-border: #2b313b;
     --color-border-subtle: #20252d;
     --color-on-surface: #e6e8ec;

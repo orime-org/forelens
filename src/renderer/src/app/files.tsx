@@ -1,4 +1,5 @@
 import type { JSX } from 'react'
+import { Box, FileText, Music, Sparkles, X, type LucideIcon } from 'lucide-react'
 import type { Attachment } from '../../../shared/workspace/records.js'
 import { SYSTEM_FILES } from '../../../shared/system-files.js'
 import { bridge } from '../bridge.js'
@@ -63,16 +64,18 @@ export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]
   return out
 }
 
-const SYMBOL: Partial<Record<Attachment['kind'], string>> = { audio: '♪', model: '◈', skill: '⚙', file: '▤' }
+// The mark of a file that has no picture of its own.
+export const FILE_ICON: Record<'audio' | 'model' | 'skill' | 'file', LucideIcon> = { audio: Music, model: Box, skill: Sparkles, file: FileText }
 
 export function FileChip({ file, onRemove }: { file: Attachment; onRemove?: () => void }): JSX.Element {
+  const Icon = file.kind === 'image' || file.kind === 'video' ? null : FILE_ICON[file.kind]
   return (
     <span className="file-chip" title={file.name}>
-      <span className="file-thumb">{file.kind === 'image' ? <img src={file.url} alt="" /> : file.kind === 'video' ? <video src={file.url} muted /> : SYMBOL[file.kind]}</span>
+      <span className="file-thumb">{file.kind === 'image' ? <img src={file.url} alt="" /> : file.kind === 'video' ? <video src={file.url} muted /> : Icon && <Icon />}</span>
       <span className="file-name">{file.name}</span>
       {onRemove && (
-        <button onClick={onRemove} aria-label="remove">
-          ×
+        <button className="icon-button" onClick={onRemove}>
+          <X />
         </button>
       )}
     </span>

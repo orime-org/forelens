@@ -30,6 +30,7 @@
     "@mantine/core": "8.3.18",
     "@mantine/hooks": "8.3.18",
     "intl-messageformat": "12.2.1",
+    "lucide-react": "1.31.0",
     "mediabunny": "1.66.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -1,5 +1,6 @@
 import { useRef, type JSX } from 'react'
-import { AVATAR_COLORS, type Agent } from '../../../shared/workspace/records.js'
+import { Pencil } from 'lucide-react'
+import type { AVATAR_COLORS, Agent } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { Avatar } from '../workspace/Avatar.js'
 
@@ -29,8 +30,7 @@ interface Props {
   onChange(avatar: AvatarValue): void
 }
 
-// The avatar button that opens the emoji grid, a random emoji, an uploaded picture or the default back, beside the
-// colours the default avatar and an emoji sit on.
+// The avatar as a button that opens the emoji grid, a random emoji, an uploaded picture or the default back.
 export function AvatarPicker({ agent, t, onChange }: Props): JSX.Element {
   const menu = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -42,9 +42,13 @@ export function AvatarPicker({ agent, t, onChange }: Props): JSX.Element {
     onChange(next)
   }
   return (
-    <div className="swatches">
-      <button className="avatar-change" data-testid="avatar-change" popoverTarget="avatar-picker" title={t('agent.avatarPickEmoji')}>
+    <>
+      <button className="avatar-change" data-testid="avatar-change" popoverTarget="avatar-picker">
         <Avatar agent={agent} />
+        <span className="avatar-change-words">{t('agent.avatarChange')}</span>
+        <span className="avatar-change-pencil">
+          <Pencil />
+        </span>
       </button>
       <div ref={menu} id="avatar-picker" popover="auto" className="menu avatar-picker" data-testid="avatar-picker">
         <span className="menu-caption">{t('agent.avatarPickEmoji')}</span>
@@ -66,15 +70,6 @@ export function AvatarPicker({ agent, t, onChange }: Props): JSX.Element {
         </button>
       </div>
       <input ref={file} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && choose({ kind: 'image', url: URL.createObjectURL(e.target.files[0]) })} />
-      {AVATAR_COLORS.map((c) => (
-        <button
-          key={c}
-          className={`swatch avatar-${c}${avatar.kind !== 'image' && color === c ? ' on' : ''}`}
-          data-testid={`swatch-${c}`}
-          aria-label={c}
-          onClick={() => onChange(avatar.kind === 'emoji' ? { ...avatar, color: c } : { kind: 'color', value: c })}
-        />
-      ))}
-    </div>
+    </>
   )
 }

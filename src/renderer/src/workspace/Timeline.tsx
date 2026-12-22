@@ -1,4 +1,5 @@
-import { useRef, useState, type JSX, type PointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type JSX, type PointerEvent } from 'react'
+import { CornerDownRight, Equal, Pause, Play } from 'lucide-react'
 import { soundRows } from '../../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
@@ -49,6 +50,21 @@ interface Props {
 
 const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
 
+// Blocks of a row that overlap in time each take a line of their own, the first one free. A thin band under a clip is
+// not counted: it shares the clip's line.
+function linesOf(blocks: { startFrame: number; endFrame: number }[]): { line: number[]; lines: number } {
+  const free: number[] = []
+  const banded = (b: object): boolean => 'move' in b && !!blocks[0] && !('move' in blocks[0])
+  const line = blocks.map((b) => {
+    if (banded(b)) return 0
+    const open = free.findIndex((end) => end <= b.startFrame)
+    const at = open < 0 ? free.length : open
+    free[at] = b.endFrame
+    return at
+  })
+  return { line, lines: Math.max(1, free.length) }
+}
+
 export function Timeline(props: Props): JSX.Element {
   const { bundle, soundDurations, frame, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props
   const lanes = useRef<HTMLDivElement>(null)
@@ -71,12 +87,16 @@ export function Timeline(props: Props): JSX.Element {
     { key: 'light', name: t('timeline.light'), kind: 'light' as const, blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })) },
     ...soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
   ]
-  const playLabel = playState === 'playing' ? `❚❚ ${t('timeline.pause')}` : playState === 'paused' ? `▶ ${t('timeline.continue')}` : `▶ ${t('timeline.play')}`
+    // Light and sounds have a row once there is something in it.
+    .filter((r) => 'entityId' in r || r.blocks.length > 0)
+    .map((r) => ({ ...r, ...linesOf(r.blocks) }))
+  const tall = (row: { lines: number }): CSSProperties => ({ '--lanes': row.lines }) as CSSProperties
   return (
     <div className="timeline">
       <div className="controls">
-        <button className="play-button" data-testid="play" onClick={props.onTogglePlay}>
-          {playLabel}
+        <button className="primary" data-testid="play" onClick={props.onTogglePlay}>
+          {playState === 'playing' ? <Pause /> : <Play />}
+          {t(playState === 'playing' ? 'timeline.pause' : playState === 'paused' ? 'timeline.continue' : 'timeline.play')}
         </button>
         <button data-testid="restart" onClick={props.onRestart}>
           {t('timeline.restart')}
@@ -91,7 +111,7 @@ export function Timeline(props: Props): JSX.Element {
         <div className="names">
           <div className="row ruler" />
           {rows.map((row) => (
-            <div className="row name" key={row.key}>
+            <div className="row name" key={row.key} style={tall(row)}>
               {row.kind === 'cut' && editVersions.length > 1 ? (
                 <span className="cut-versions">
                   <select data-testid="cut-select" value={bundle.cut.id} onChange={(e) => props.onCut(e.target.value)}>
@@ -116,7 +136,7 @@ export function Timeline(props: Props): JSX.Element {
               )}
             </div>
           ))}
-          <div className="row name">{t('timeline.notes')}</div>
+          {marks.length > 0 && <div className="row name">{t('timeline.notes')}</div>}
         </div>
         <div
           className="lanes"
@@ -137,8 +157,8 @@ export function Timeline(props: Props): JSX.Element {
             ))}
           </div>
           {rows.map((row) => (
-            <div className="row" key={row.key}>
-              {row.blocks.map((b) => {
+            <div className="row" key={row.key} style={tall(row)}>
+              {row.blocks.map((b, n) => {
                 const opId = 'opId' in b ? b.opId : undefined
                 const action = opId !== undefined ? written.get(opId) : undefined
                 const text =
@@ -151,14 +171,14 @@ export function Timeline(props: Props): JSX.Element {
                 const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
                 const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
                 const pace = first && action ? paceText(action, bundle, t) : null
-                const follows = first && action && action.op !== 'move' ? (action.after ? '↳' : action.with ? '⇉' : null) : null
+                const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
                   <button
                     key={`${b.label}-${b.startFrame}-${opId ?? ''}`}
                     className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}${'move' in b && !('move' in row.blocks[0]!) ? ' under' : ''}`}
                     data-op={first ? opId : undefined}
-                    style={{ left: pct(b.startFrame), width: `calc(${pct(end - b.startFrame)} - var(--spacing-2xs))` }}
+                    style={{ left: pct(b.startFrame), width: `calc(${pct(end - b.startFrame)} - var(--spacing-2xs))`, '--lane': row.line[n] } as CSSProperties}
                     title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('.block-grip')) return
@@ -166,9 +186,11 @@ export function Timeline(props: Props): JSX.Element {
                       props.onBlock({ row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, label: text }, { x: e.clientX, y: e.clientY })
                     }}
                   >
-                    {follows && <i className="block-follows" title={t(action!.op !== 'move' && action!.after ? 'action.afterHint' : 'action.withHint')}>{follows}</i>}
-                    {text}
-                    {pace && <span className="block-pace">{pace}</span>}
+                    {follows && <i className="block-follows" title={t(`action.${follows}Hint`)}>{follows === 'after' ? <CornerDownRight /> : <Equal />}</i>}
+                    <span className="block-text">
+                      {text}
+                      {pace && <span className="block-pace">{pace}</span>}
+                    </span>
                     {first && action && durationOf(action) !== null && (
                       <i
                         className="block-grip"
@@ -207,7 +229,7 @@ export function Timeline(props: Props): JSX.Element {
                   ))}
             </div>
           ))}
-          <div className="row marks">
+          {marks.length > 0 && <div className="row marks">
             {marks.map((m) => {
               const on = m.annotation.on
               const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? on.startFrame : null
@@ -218,7 +240,7 @@ export function Timeline(props: Props): JSX.Element {
                 </button>
               )
             })}
-          </div>
+          </div>}
           <div className="playhead" style={{ left: pct(frame) }} />
         </div>
       </div>

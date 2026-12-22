@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { Minus, Music, Pause, Play } from 'lucide-react'
 import type * as THREE from 'three'
 import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
@@ -6,7 +7,7 @@ import { writtenActions } from '../workspace/actions.js'
 import { blockText } from '../workspace/block-text.js'
 import { timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { fitCanvas, paintView } from '../engine/paint.js'
+import { fitCanvas, innerBox, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
 import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld, type World } from '../engine/world.js'
@@ -14,7 +15,7 @@ import { sceneLabel, type Translate } from '../i18n.js'
 import { sceneBundle } from '../app/media.js'
 import { versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { ScriptDocument } from '../script/ScriptDocument.js'
-import { scriptMarks } from '../dialogs/ScriptDialog.js'
+import { scriptMarks } from '../script/ScriptView.js'
 
 interface Props {
   ws: Workspace
@@ -89,7 +90,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
           const el = cards.current[shot.key]
           const world = worlds[shot.sceneId]
           if (!el || !world || shot.videoUrl) continue
-          const b = el.getBoundingClientRect()
+          const b = innerBox(el)
           if (b.bottom < box.top || b.top > box.bottom) continue
           const moving = playAll || hover === shot.key
           const length = shot.segment.endFrame - shot.segment.startFrame
@@ -120,7 +121,8 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
           {showScript ? t('film.hideScript') : t('film.showScript')}
         </button>
         <button data-testid="film-play-all" className={playAll ? 'open' : ''} onClick={() => setPlayAll(!playAll)}>
-          {playAll ? `❚❚ ${t('film.stopAll')}` : `▶ ${t('film.playAll')}`}
+          {playAll ? <Pause /> : <Play />}
+          {t(playAll ? 'film.stopAll' : 'film.playAll')}
         </button>
         <span className="sp" />
         <button className="primary" data-testid="film-export" onClick={onExport}>
@@ -148,7 +150,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                   <div className="mnode scene has" data-scene-node={scene.id} data-testid={`film-scene-${scene.id}`} onClick={() => setFocusScene({ sceneId: scene.id, token: (focusScene?.token ?? 0) + 1 })}>
                     <div className="mnode-title">{sceneLabel(t, i, scene.title)}</div>
                     <div className="mnode-summary">{scene.summary}</div>
-                    {scene.music && <div className="hint">♪ {scene.music}</div>}
+                    {scene.music && <div className="hint mnode-music"><Music /> {scene.music}</div>}
                     <button
                       className="fold"
                       onClick={(e) => {
@@ -159,7 +161,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                         setFolded(next)
                       }}
                     >
-                      {folded.has(scene.id) ? shots.length : '−'}
+                      {folded.has(scene.id) ? shots.length : <Minus />}
                     </button>
                   </div>
                   {!folded.has(scene.id) && (
@@ -180,12 +182,12 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                             }}
                           >
                             {s.videoUrl && <ShotVideo url={s.videoUrl} from={s.segment.startFrame / s.bundle.fps} to={s.segment.endFrame / s.bundle.fps} playing={playAll || hover === s.key} />}
+                            {s.videoUrl && <span className={`final-tag${s.stale ? ' stale' : ''}`}>{s.stale ? t('film.finalOld') : t('film.final')}</span>}
                           </span>
                           <span className="shot-caption">
                             <b>{`${s.segment.cameraId} · ${s.bundle.cameras.find((c) => c.id === s.segment.cameraId)?.focalLength ?? ''}mm`}</b>
                             <span>
                               {t('film.shotRange', { from: (s.segment.startFrame / s.bundle.fps).toFixed(1), to: (s.segment.endFrame / s.bundle.fps).toFixed(1) })}
-                              {s.videoUrl && <span className={`chip ${s.stale ? 'chip-warn' : 'chip-ok'} final-tag`}>{s.stale ? t('film.finalOld') : t('film.final')}</span>}
                             </span>
                             <span title={s.actions.join(' · ')}>{s.actions.join(' · ')}</span>
                           </span>
