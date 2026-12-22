@@ -159,7 +159,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               const args = z.object({ title: z.string().min(1), brief: z.string().min(1) }).safeParse(raw)
               if (!args.success) return { text: z.prettifyError(args.error), error: true }
               startBackground(run, args.data.title, args.data.brief, emit)
-              return { text: 'Started in the background. Its report will come to you as a message when it is done; tell the user what you started and carry on.' }
+              return { text: 'Started in the background. Its report comes to you as a new message, and only once this reply of yours has ended: do not sleep, wait or check for it here. Tell the user what you started and end your reply.' }
             },
           },
         ]),

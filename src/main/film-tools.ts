@@ -134,7 +134,7 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
     tool(
       'generate',
       'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
-        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a message.',
+        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message once your reply has ended: do not wait for it in this one.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       async ({ title, model, input, seconds, scene }) => {
         if (scene) studio.bundle(root, scene)

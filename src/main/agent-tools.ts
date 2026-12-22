@@ -30,7 +30,7 @@ export const BACKGROUND_TOOL = {
   name: 'run_in_background',
   description:
     'Start a piece of work that takes more than a minute (building a set, making a model, generating pictures or video) in the background, and return at once. ' +
-    'A worker with your role, your project folder and your tools does it; several can run at the same time. When it finishes, its report comes back to you as a message: check the result then and tell the user. ' +
+    'A worker with your role, your project folder and your tools does it; several can run at the same time. When it finishes, its report comes back to you as a new message, which can only reach you after your present reply has ended: never sleep or wait for it. Check the result then and tell the user. ' +
     'The brief is all the worker knows of the conversation, so write everything it needs.',
   inputSchema: z.toJSONSchema(z.object({ title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language'), brief: z.string().min(1).describe('The whole job: what to do, where, and what to report back') })),
 }
