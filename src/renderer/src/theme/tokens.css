@@ -26,22 +26,22 @@
   --color-count: #f0a35b;
   --color-on-count: #111111;
   --color-on-primary: #ffffff;
-  --color-surface: #f4f5f7;
+  --color-surface: #f5f5f5;
   --color-surface-panel: #ffffff;
-  --color-surface-control: #eceef2;
-  --color-surface-selected: #d3dae6;
-  --color-border: #d5d9e0;
-  --color-border-subtle: #eceef2;
-  --color-on-surface: #1b1e24;
-  --color-on-surface-muted: #5c6573;
-  --color-primary: #2f62c9;
-  --color-primary-fill: #2f62c9;
+  --color-surface-control: #eeeeee;
+  --color-surface-selected: #d9d9d9;
+  --color-border: #d9d9d9;
+  --color-border-subtle: #eeeeee;
+  --color-on-surface: #1e1e1e;
+  --color-on-surface-muted: #646464;
+  --color-primary: #3a64a6;
+  --color-primary-fill: #3f6bb0;
   --color-annotation: #a35a18;
   --color-on-air: #c93a3a;
   --color-success: #1f7a52;
   --color-error: #c4321f;
   --color-shadow: #0000001f;
-  --color-message-user: #dde7fb;
+  --color-message-user: #eaeaea;
   --color-paper: #fbfaf7;
   --color-on-paper: #222222;
   --spacing-2xs: 2px;
@@ -66,6 +66,7 @@
   --spacing-control: 28px;
   --spacing-icon: 16px;
   --spacing-icon-small: 14px;
+  --spacing-scrollbar: 10px;
   --spacing-drawer-width: 340px;
   --spacing-script-column: 260px;
   --spacing-annotation-box-width: 280px;
@@ -97,23 +98,23 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-surface: #111317;
-    --color-surface-panel: #181b21;
-    --color-surface-control: #1f232b;
-    --color-surface-selected: #343b47;
-    --color-border: #2b313b;
-    --color-border-subtle: #20252d;
-    --color-on-surface: #e6e8ec;
-    --color-on-surface-muted: #8b93a1;
-    --color-primary: #5b8def;
-    --color-primary-fill: #3b6fd8;
+    --color-surface: #131313;
+    --color-surface-panel: #1b1b1b;
+    --color-surface-control: #242424;
+    --color-surface-selected: #3c3c3c;
+    --color-border: #323232;
+    --color-border-subtle: #262626;
+    --color-on-surface: #e8e8e8;
+    --color-on-surface-muted: #969696;
+    --color-primary: #7fa6de;
+    --color-primary-fill: #4772b3;
     --color-annotation: #f0a35b;
     --color-on-air: #ff6b6b;
     --color-success: #4fbf8a;
     --color-error: #ff8f73;
     --color-shadow: #00000066;
-    --color-message-user: #24324d;
-    --color-paper: #22262e;
-    --color-on-paper: #e6e8ec;
+    --color-message-user: #303030;
+    --color-paper: #262626;
+    --color-on-paper: #e8e8e8;
   }
 }

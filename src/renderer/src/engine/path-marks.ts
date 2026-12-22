@@ -10,7 +10,7 @@ const RING_PX = 8
 const PICK_PX = 12
 const LINE_PX = 3
 const PATH_COLOR = 0xe0729b
-const PICKED_COLOR = 0x2f62c9
+const PICKED_COLOR = 0x4772b3
 const RING_COLOR = 0xffffff
 
 // A walk's path drawn on the free view only (layer 1, as the camera frustums are): a thick line per stretch between

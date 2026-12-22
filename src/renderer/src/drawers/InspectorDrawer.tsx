@@ -60,118 +60,120 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
           <X />
         </button>
       </div>
-      <section data-testid="inspector-physics">
-        <h4>{inspected ? t('physics.headingOne', { name: nameOf(ws, inspected) }) : t('physics.heading')}</h4>
-        {physics && 'failed' in physics && <p className="status-error">{t('physics.failed', { reason: physics.failed })}</p>}
-        {physics && 'report' in physics && found.length === 0 && <p className="hint">{t('physics.none')}</p>}
-        <ul className="problem-list">
-          {found.map(({ mark, problem }) => (
-            <li key={problem ? `${problem.entityId}-${problem.detail}-${problem.otherId ?? ''}-${problem.startFrame}` : mark.stale!.id}>
-              <button data-testid="problem-item" onClick={(e) => onProblem(mark, anchorOf(e.currentTarget))}>
-                <span>
-                  <span className={`problem-dot${!problem || problem.waiver ? ' kept' : ''}`} />
-                  {inspected ? '' : `${nameOf(ws, mark.entityId)} · `}
-                  {problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')}
-                </span>
-                <span className="hint">
-                  {t('physics.frames', { from: mark.startFrame, to: mark.endFrame })}
-                  {problem && ` · ${problemText(problem, bundle!.names, t).found}`}
-                </span>
-                {(problem?.waiver ?? mark.stale) && (
-                  <span className="hint">
-                    {t('physics.label.reason')} · {(problem?.waiver ?? mark.stale)!.reason}
+      <div className="drawer-body">
+        <section data-testid="inspector-physics">
+          <h4>{inspected ? t('physics.headingOne', { name: nameOf(ws, inspected) }) : t('physics.heading')}</h4>
+          {physics && 'failed' in physics && <p className="status-error">{t('physics.failed', { reason: physics.failed })}</p>}
+          {physics && 'report' in physics && found.length === 0 && <p className="hint">{t('physics.none')}</p>}
+          <ul className="problem-list">
+            {found.map(({ mark, problem }) => (
+              <li key={problem ? `${problem.entityId}-${problem.detail}-${problem.otherId ?? ''}-${problem.startFrame}` : mark.stale!.id}>
+                <button data-testid="problem-item" onClick={(e) => onProblem(mark, anchorOf(e.currentTarget))}>
+                  <span>
+                    <span className={`problem-dot${!problem || problem.waiver ? ' kept' : ''}`} />
+                    {inspected ? '' : `${nameOf(ws, mark.entityId)} · `}
+                    {problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')}
                   </span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {inspected && (
-          <button data-testid="physics-all" onClick={() => onInspect(null)}>
-            {t('physics.showAll')}
-          </button>
-        )}
-      </section>
-      {inspected && bundle && (
-        <section data-testid="inspector-actions">
-          <h4>{t('action.heading', { name: nameOf(ws, inspected) })}</h4>
-          <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
-        </section>
-      )}
-      <section data-testid="inspector-references">
-        <h4>{t('inspector.stepReferences')}</h4>
-        {missing.length === 0 ? (
-          <p className="row-actions">
-            <span className="chip chip-ok">{t('inspector.allReferences')}</span>
-            <button onClick={onAssets}>{t('notification.look')}</button>
-          </p>
-        ) : (
-          <>
-            {missing.map((a) => (
-              <div key={a.id} className="inspector-item">
-                <span className="chip chip-warn">{ownerName(a.owner)}</span> <span className="hint">{t(`asset.step.${a.step}`)}</span>
-                {a.prompt && <p className="hint">{a.prompt}</p>}
-              </div>
+                  <span className="hint">
+                    {t('physics.frames', { from: mark.startFrame, to: mark.endFrame })}
+                    {problem && ` · ${problemText(problem, bundle!.names, t).found}`}
+                  </span>
+                  {(problem?.waiver ?? mark.stale) && (
+                    <span className="hint">
+                      {t('physics.label.reason')} · {(problem?.waiver ?? mark.stale)!.reason}
+                    </span>
+                  )}
+                </button>
+              </li>
             ))}
+          </ul>
+          {inspected && (
+            <button data-testid="physics-all" onClick={() => onInspect(null)}>
+              {t('physics.showAll')}
+            </button>
+          )}
+        </section>
+        {inspected && bundle && (
+          <section data-testid="inspector-actions">
+            <h4>{t('action.heading', { name: nameOf(ws, inspected) })}</h4>
+            <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
+          </section>
+        )}
+        <section data-testid="inspector-references">
+          <h4>{t('inspector.stepReferences')}</h4>
+          {missing.length === 0 ? (
             <p className="row-actions">
-              <button className="primary" disabled={waiting.length === 0} data-testid="confirm-references" onClick={() => dispatch({ type: 'confirmReferences', costUsd: waiting.length * SAMPLE_ESTIMATES.imageUsd })}>
-                {generating && waiting.length === 0 ? t('inspector.generating') : t('inspector.confirmReferences', { count: waiting.length })}
-              </button>
-              <span className="hint"> {t('inspector.about', { amount: usd(waiting.length * SAMPLE_ESTIMATES.imageUsd) })}</span>
+              <span className="chip chip-ok">{t('inspector.allReferences')}</span>
+              <button onClick={onAssets}>{t('notification.look')}</button>
             </p>
-          </>
-        )}
-      </section>
-      <section data-testid="inspector-video">
-        <h4>{t('inspector.stepVideo', { scene: scene.title })}</h4>
-        <ul className="material-list">
-          {[
-            ...(previous ? [[t('inspector.previousScene', { scene: previous.title }), t('inspector.why.previous'), t('inspector.from.previous')]] : []),
-            ...sheets.map((a) => [t('inspector.sheet', { name: ownerName(a.owner) }), t('inspector.why.sheet'), a.source === 'needed' ? t(`asset.step.${a.step}`) : t('inspector.from.library')]),
-            ...(location.length > 0 ? [[t('inspector.locationImages', { count: location.length }), t('inspector.why.location'), t('inspector.from.library')]] : []),
-            [t('inspector.whiteModel'), t('inspector.why.whiteModel'), t('inspector.from.techDirector')],
-          ].map(([material, why, from]) => (
-            <li key={material}>
-              <b>{material}</b>
-              <span className="hint">
-                {why} · {from}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <h4>{t('inspector.videoPrompt')}</h4>
-        <p>{aigcText('videoPrompt')}</p>
-        <h4>{t('inspector.soundPrompt')}</h4>
-        <p>{aigcText('soundPrompt')}</p>
-        <p className="row-actions">
-          <span className="chip">Seedance 2.5</span>
-          <span className="chip">{t('inspector.duration', { seconds: seconds.toFixed(0) })}</span>
-          {ws.project.style && <span className="chip">{ws.project.style}</span>}
-        </p>
-        {missing.length > 0 && <p className="hint">{t('inspector.referencesFirst')}</p>}
-        <p className="row-actions">
-          <button data-testid="confirm-trial" disabled={missing.length > 0 || !!job} onClick={() => confirm('trial')}>
-            {t('inspector.confirmTrial')} · {usd(sceneCost * SAMPLE_ESTIMATES.trialShare)}
-          </button>
-          <button className="primary" data-testid="confirm-delivery" disabled={missing.length > 0 || !!job} onClick={() => confirm('delivery')}>
-            {job ? t('inspector.generating') : t('inspector.confirmScene', { scene: scene.title, version: nextVersion(ws, { kind: 'scene', sceneId }) })} · {usd(sceneCost)}
-          </button>
-        </p>
-      </section>
-      <section data-testid="inspector-music">
-        <h4>{t('inspector.music')}</h4>
-        <p>{aigcText('musicPrompt')}</p>
-        {musicReady && !musicJob ? (
-          <span className="chip chip-ok">{t('inspector.musicReady')}</span>
-        ) : (
-          <button data-testid="confirm-music" disabled={!!musicJob} onClick={() => dispatch({ type: 'confirmGeneration', target: { kind: 'music' }, mode: 'delivery', costUsd: SAMPLE_ESTIMATES.musicUsd })}>
-            {musicJob ? t(`generation.status.${musicJob.status}`, { version: musicJob.version }) : t('inspector.confirmMusic')} · {usd(SAMPLE_ESTIMATES.musicUsd)}
-          </button>
-        )}
-      </section>
-      <footer className="drawer-foot" data-testid="inspector-spent">
-        {t('inspector.spent', { trial: usd(ws.spentUsd.trial), delivery: usd(ws.spentUsd.delivery), left: usd(allowanceLeft) })}
-      </footer>
+          ) : (
+            <>
+              {missing.map((a) => (
+                <div key={a.id} className="inspector-item">
+                  <span className="chip chip-warn">{ownerName(a.owner)}</span> <span className="hint">{t(`asset.step.${a.step}`)}</span>
+                  {a.prompt && <p className="hint">{a.prompt}</p>}
+                </div>
+              ))}
+              <p className="row-actions">
+                <button className="primary" disabled={waiting.length === 0} data-testid="confirm-references" onClick={() => dispatch({ type: 'confirmReferences', costUsd: waiting.length * SAMPLE_ESTIMATES.imageUsd })}>
+                  {generating && waiting.length === 0 ? t('inspector.generating') : t('inspector.confirmReferences', { count: waiting.length })}
+                </button>
+                <span className="hint"> {t('inspector.about', { amount: usd(waiting.length * SAMPLE_ESTIMATES.imageUsd) })}</span>
+              </p>
+            </>
+          )}
+        </section>
+        <section data-testid="inspector-video">
+          <h4>{t('inspector.stepVideo', { scene: scene.title })}</h4>
+          <ul className="material-list">
+            {[
+              ...(previous ? [[t('inspector.previousScene', { scene: previous.title }), t('inspector.why.previous'), t('inspector.from.previous')]] : []),
+              ...sheets.map((a) => [t('inspector.sheet', { name: ownerName(a.owner) }), t('inspector.why.sheet'), a.source === 'needed' ? t(`asset.step.${a.step}`) : t('inspector.from.library')]),
+              ...(location.length > 0 ? [[t('inspector.locationImages', { count: location.length }), t('inspector.why.location'), t('inspector.from.library')]] : []),
+              [t('inspector.whiteModel'), t('inspector.why.whiteModel'), t('inspector.from.techDirector')],
+            ].map(([material, why, from]) => (
+              <li key={material}>
+                <b>{material}</b>
+                <span className="hint">
+                  {why} · {from}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <h4>{t('inspector.videoPrompt')}</h4>
+          <p>{aigcText('videoPrompt')}</p>
+          <h4>{t('inspector.soundPrompt')}</h4>
+          <p>{aigcText('soundPrompt')}</p>
+          <p className="row-actions">
+            <span className="chip">Seedance 2.5</span>
+            <span className="chip">{t('inspector.duration', { seconds: seconds.toFixed(0) })}</span>
+            {ws.project.style && <span className="chip">{ws.project.style}</span>}
+          </p>
+          {missing.length > 0 && <p className="hint">{t('inspector.referencesFirst')}</p>}
+          <p className="row-actions">
+            <button data-testid="confirm-trial" disabled={missing.length > 0 || !!job} onClick={() => confirm('trial')}>
+              {t('inspector.confirmTrial')} · {usd(sceneCost * SAMPLE_ESTIMATES.trialShare)}
+            </button>
+            <button className="primary" data-testid="confirm-delivery" disabled={missing.length > 0 || !!job} onClick={() => confirm('delivery')}>
+              {job ? t('inspector.generating') : t('inspector.confirmScene', { scene: scene.title, version: nextVersion(ws, { kind: 'scene', sceneId }) })} · {usd(sceneCost)}
+            </button>
+          </p>
+        </section>
+        <section data-testid="inspector-music">
+          <h4>{t('inspector.music')}</h4>
+          <p>{aigcText('musicPrompt')}</p>
+          {musicReady && !musicJob ? (
+            <span className="chip chip-ok">{t('inspector.musicReady')}</span>
+          ) : (
+            <button data-testid="confirm-music" disabled={!!musicJob} onClick={() => dispatch({ type: 'confirmGeneration', target: { kind: 'music' }, mode: 'delivery', costUsd: SAMPLE_ESTIMATES.musicUsd })}>
+              {musicJob ? t(`generation.status.${musicJob.status}`, { version: musicJob.version }) : t('inspector.confirmMusic')} · {usd(SAMPLE_ESTIMATES.musicUsd)}
+            </button>
+          )}
+        </section>
+        <footer className="drawer-foot" data-testid="inspector-spent">
+          {t('inspector.spent', { trial: usd(ws.spentUsd.trial), delivery: usd(ws.spentUsd.delivery), left: usd(allowanceLeft) })}
+        </footer>
+      </div>
     </aside>
   )
 }

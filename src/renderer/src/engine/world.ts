@@ -11,7 +11,7 @@ export interface World {
 
 // Grey-box lighting; the 3D picture never changes with the interface theme.
 const KEY_LIGHT = 0xffffff
-const GROUND_BOUNCE = 0x3a3d42
+const GROUND_BOUNCE = 0x3d3d3d
 const AMBIENT = 0.5
 
 // Preview and export both build their world here, so the two always show the same places, facings and timing.

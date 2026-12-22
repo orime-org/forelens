@@ -8,7 +8,7 @@ description: Desktop previs studio. A neutral, low-chroma workspace around a bla
 
 ## Overview
 
-ForeLens is where a user directs a crew of agents to block, shoot and cut a scene before any AI footage is generated. The 3D viewport is the subject; the interface around it is a quiet frame. Like the editors and 3D tools our users already know, surfaces are near-neutral greys with a faint cool cast, accents are few and carry meaning (what is on air, what is selected, where a note was pinned), and the viewport and exported video never change with the theme.
+ForeLens is where a user directs a crew of agents to block, shoot and cut a scene before any AI footage is generated. The 3D viewport is the subject; the interface around it is a quiet frame. Like the editors and 3D tools our users already know, surfaces are pure greys with no tint, as in Blender, Unity and Premiere, so the eye does not adapt to a colour beside the picture, accents are few and carry meaning (what is on air, what is selected, where a note was pinned), and the viewport and exported video never change with the theme.
 
 Both a light and a dark theme exist. The theme follows the system unless the user picks one in Settings.
 
@@ -23,7 +23,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **border**: hairlines between regions and around controls.
 - **border-subtle**: the faint rule between timeline rows.
 - **on-surface / on-surface-muted**: primary and secondary text.
-- **primary**: focus, links, the chosen card or chip, the active tab line and the selected camera.
+- **primary**: a muted blue, the only colour the interface itself uses for "this one": focus, links, the chosen card or chip, the active tab line and the selected camera.
 - **primary-fill / on-primary**: the filled Play button, the main action of a dialog or drawer, the chat Send button and the unread-notifications badge on the director's avatar; white text on it stays at 4.5:1 or more.
 - **annotation**: annotate mode and the marks that ask for attention: the annotate toggle, highlight outlines, warning chips, task progress and the out-of-date dot. Pins and timeline note marks take the avatar colour of the agent the note went to.
 - **on-air**: the playhead and other on-air marks drawn on interface surfaces.
@@ -36,6 +36,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **track-***: one colour per timeline row kind. A block is that colour mixed into `surface-panel`, with a full-strength bar at its start and `on-surface` text; the cut row is mixed stronger than the rest.
 - **viewport**: the 3D viewport background, black in both themes.
 - **avatar-***: the seven colours an agent's avatar can take; the letter on it uses `on-track`, so it reads the same in both themes.
+- **scrollbar**: `on-surface` at a quarter strength, seen while the pointer is over the area it scrolls and stronger under the pointer; it lies in the area's right margin, so nothing moves when it appears.
 - **paper / on-paper**: the script page, a light sheet in the light theme and a sheet one step above the panels in the dark theme, so it never glares in a dark room.
 - **message-user**: the background of the user's own messages in an agent's chat.
 - **count / on-count**: the small filled badge with the number of tasks an agent has left; `count` is the annotation colour's fill.
@@ -68,43 +69,43 @@ colors:
   on-count: "#111111"
   on-primary: "#ffffff"
   light:
-    surface: "#f4f5f7"
+    surface: "#f5f5f5"
     surface-panel: "#ffffff"
-    surface-control: "#eceef2"
-    surface-selected: "#d3dae6"
-    border: "#d5d9e0"
-    border-subtle: "#eceef2"
-    on-surface: "#1b1e24"
-    on-surface-muted: "#5c6573"
-    primary: "#2f62c9"
-    primary-fill: "#2f62c9"
+    surface-control: "#eeeeee"
+    surface-selected: "#d9d9d9"
+    border: "#d9d9d9"
+    border-subtle: "#eeeeee"
+    on-surface: "#1e1e1e"
+    on-surface-muted: "#646464"
+    primary: "#3a64a6"
+    primary-fill: "#3f6bb0"
     annotation: "#a35a18"
     on-air: "#c93a3a"
     success: "#1f7a52"
     error: "#c4321f"
     shadow: "#0000001f"
-    message-user: "#dde7fb"
+    message-user: "#eaeaea"
     paper: "#fbfaf7"
     on-paper: "#222222"
   dark:
-    surface: "#111317"
-    surface-panel: "#181b21"
-    surface-control: "#1f232b"
-    surface-selected: "#343b47"
-    border: "#2b313b"
-    border-subtle: "#20252d"
-    on-surface: "#e6e8ec"
-    on-surface-muted: "#8b93a1"
-    primary: "#5b8def"
-    primary-fill: "#3b6fd8"
+    surface: "#131313"
+    surface-panel: "#1b1b1b"
+    surface-control: "#242424"
+    surface-selected: "#3c3c3c"
+    border: "#323232"
+    border-subtle: "#262626"
+    on-surface: "#e8e8e8"
+    on-surface-muted: "#969696"
+    primary: "#7fa6de"
+    primary-fill: "#4772b3"
     annotation: "#f0a35b"
     on-air: "#ff6b6b"
     success: "#4fbf8a"
     error: "#ff8f73"
     shadow: "#00000066"
-    message-user: "#24324d"
-    paper: "#22262e"
-    on-paper: "#e6e8ec"
+    message-user: "#303030"
+    paper: "#262626"
+    on-paper: "#e8e8e8"
 ```
 
 ## Typography
@@ -179,6 +180,7 @@ spacing:
   control: 28px
   icon: 16px
   icon-small: 14px
+  scrollbar: 10px
   drawer-width: 340px
   script-column: 260px
   annotation-box-width: 280px

@@ -53,37 +53,39 @@ export function AssetDrawer({ ws, dispatch, t, dropping, onClose, onOpen }: Prop
           <X />
         </button>
       </div>
-      <div className={`drop-zone${dropping ? ' dropping' : ''}`} data-drop="assets">
-        {t('assets.drop')}
-        <button onClick={() => picker.current?.click()}>{t('assets.pick')}</button>
-        <input ref={picker} type="file" multiple hidden onChange={(e) => dispatch({ type: 'addUploads', files: attachmentsFrom([...(e.target.files ?? [])]) })} />
+      <div className="drawer-body">
+        <div className={`drop-zone${dropping ? ' dropping' : ''}`} data-drop="assets">
+          {t('assets.drop')}
+          <button onClick={() => picker.current?.click()}>{t('assets.pick')}</button>
+          <input ref={picker} type="file" multiple hidden onChange={(e) => dispatch({ type: 'addUploads', files: attachmentsFrom([...(e.target.files ?? [])]) })} />
+        </div>
+        {uploads.length > 0 && (
+          <section>
+            <h4>{t('assets.yours')}</h4>
+            <div className="tiles">{uploads.map(tile)}</div>
+          </section>
+        )}
+        {ws.assets.length === 0 && <p className="none">{t('assets.empty')}</p>}
+        {made.length > 0 && (
+          <section>
+            <h4>{t('assets.crew')}</h4>
+            <div className="tiles">{made.map(tile)}</div>
+          </section>
+        )}
+        <section>
+          <h4>{t('assets.prefabs')}</h4>
+          <table>
+            <tbody>
+              {PREFABS.map((p) => (
+                <tr key={p}>
+                  <th>{t(`assets.prefab.${p}`)}</th>
+                  <td>{t(`assets.prefab.${p}.items`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       </div>
-      {uploads.length > 0 && (
-        <section>
-          <h4>{t('assets.yours')}</h4>
-          <div className="tiles">{uploads.map(tile)}</div>
-        </section>
-      )}
-      {ws.assets.length === 0 && <p className="none">{t('assets.empty')}</p>}
-      {made.length > 0 && (
-        <section>
-          <h4>{t('assets.crew')}</h4>
-          <div className="tiles">{made.map(tile)}</div>
-        </section>
-      )}
-      <section>
-        <h4>{t('assets.prefabs')}</h4>
-        <table>
-          <tbody>
-            {PREFABS.map((p) => (
-              <tr key={p}>
-                <th>{t(`assets.prefab.${p}`)}</th>
-                <td>{t(`assets.prefab.${p}.items`)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
     </aside>
   )
 }

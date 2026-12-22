@@ -142,6 +142,30 @@ button:hover:where(:not(:disabled, .timeline-block)) {
 button:active:where(:not(:disabled, .timeline-block)) {
   background: var(--color-surface-selected);
 }
+/* Every area that scrolls has the same thin thumb, seen while the pointer is over the area. The colour comes from
+   the area itself: a `:hover` written on the scrollbar's own rule does not repaint it. */
+* {
+  --thumb: transparent;
+}
+:hover {
+  --thumb: color-mix(in srgb, var(--color-on-surface) 25%, transparent);
+}
+::-webkit-scrollbar {
+  width: var(--spacing-scrollbar);
+  height: var(--spacing-scrollbar);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--rounded-full);
+  background: var(--thumb) content-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--color-on-surface) 45%, transparent);
+}
 /* An icon beside a word is a little smaller than one in a button of its own. */
 .lucide {
   flex-shrink: 0;
@@ -268,6 +292,7 @@ button:disabled {
   gap: var(--spacing-sm);
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 .thumb {
   position: relative;
@@ -376,7 +401,8 @@ button:disabled {
   overflow-y: auto;
   display: grid;
   grid-template-columns: var(--spacing-track-name-column) 1fr;
-  padding-right: var(--spacing-xl);
+  scrollbar-gutter: stable;
+  padding-right: calc(var(--spacing-xl) - var(--spacing-scrollbar));
 }
 .lanes {
   position: relative;

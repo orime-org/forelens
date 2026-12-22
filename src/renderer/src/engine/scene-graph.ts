@@ -82,7 +82,7 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
 // The whole 3D space: a ground grid one metre to a square, which shows depth by growing finer into the distance. A room
 // stands on it; the grid sits a millimetre under the room's floor so the floor covers it inside and it shows outside.
 function groundGrid(): THREE.Object3D {
-  const grid = new THREE.GridHelper(200, 200, 0x6b7079, 0x3a3d42)
+  const grid = new THREE.GridHelper(200, 200, 0x707070, 0x3d3d3d)
   grid.name = 'ground-grid'
   grid.position.y = -0.001
   return grid
@@ -101,7 +101,7 @@ function modelHolder(model: SceneModel): THREE.Group {
 // Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
 // The turn that makes each wall's plane face into the room.
 const WALL_FACING: Record<Wall, number> = { minZ: 0, maxZ: Math.PI, minX: Math.PI / 2, maxX: -Math.PI / 2 }
-const ROOM_GREY = { floor: 0x3a3d42, wall: 0x2e3135, ceiling: 0x4a4e55 }
+const ROOM_GREY = { floor: 0x3d3d3d, wall: 0x313131, ceiling: 0x4e4e4e }
 
 function roomMeshes(bounds: RoomBounds): THREE.Group {
   const { min, max } = bounds
