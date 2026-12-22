@@ -35,7 +35,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **shadow**: the colour of the shadow under floating menus and panels.
 - **track-***: one colour per timeline row kind. A block is that colour mixed into `surface-panel`, with a full-strength bar at its start and `on-surface` text; the cut row is mixed stronger than the rest.
 - **viewport**: the 3D viewport background, black in both themes.
-- **avatar-***: the seven colours an agent's avatar can take; the letter on it uses `on-track`, so it reads the same in both themes.
+- **avatar-***: the seven colours an agent's avatar can take; the letter on it uses `on-track`, so it reads the same in both themes. An emoji takes three fifths of the circle at every size.
 - **scrollbar**: `on-surface` at a quarter strength, seen while the pointer is over the area it scrolls and stronger under the pointer; it lies in the area's right margin, so nothing moves when it appears.
 - **paper / on-paper**: the script page, a light sheet in the light theme and a sheet one step above the panels in the dark theme, so it never glares in a dark room.
 - **message-user**: the background of the user's own messages in an agent's chat.

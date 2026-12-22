@@ -7,7 +7,7 @@ export function Avatar({ agent, small, className }: { agent: Pick<Agent, 'name' 
   const color = avatarColor(agent)
   return (
     <span className={`avatar${small ? ' avatar-small' : ''}${color ? ` avatar-${color}` : ''} ${className ?? ''}`}>
-      {a.kind === 'image' ? <img src={a.url} alt="" /> : a.kind === 'emoji' ? a.value : avatarLetter(agent)}
+      {a.kind === 'image' ? <img src={a.url} alt="" /> : a.kind === 'emoji' ? <span className="avatar-emoji">{a.value}</span> : avatarLetter(agent)}
     </span>
   )
 }
