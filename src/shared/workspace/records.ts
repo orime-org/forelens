@@ -37,7 +37,8 @@ export const AgentSchema = z.object({
 export type Agent = z.infer<typeof AgentSchema>
 
 // path: where the file is on this computer, when it came from one (a drop or the picker).
-export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string(), path: z.string().optional() })
+// `path`: the file on this computer, kept in the project folder; `original`: where it was when the user gave it.
+export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string(), path: z.string().optional(), original: z.string().optional() })
 export type Attachment = z.infer<typeof AttachmentSchema>
 
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content, status, created_at and
@@ -143,6 +144,9 @@ export const AssetSchema = z.object({
   trial: z.boolean(),
   usage: z.enum(['direct', 'reference']).optional(),
   forAgentId: Id.optional(),
+  // As in a chat file: where a file the user dropped in is kept, and where it was.
+  path: z.string().optional(),
+  original: z.string().optional(),
   // The prompt a generated or still-needed asset is made from.
   prompt: z.string().optional(),
 })

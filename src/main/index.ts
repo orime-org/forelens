@@ -2,7 +2,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, runAgent, stopAgent } from './agent-runner.js'
 import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
-import { takeFile, withGivenFiles } from './given-files.js'
+import { chatWithFiles, takeFile } from './given-files.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
@@ -112,7 +112,7 @@ void app.whenReady().then(() => {
     })
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
-  ipcMain.handle('chat:load', (_event, root: unknown) => withGivenFiles(z.string().parse(root), loadChat(z.string().parse(root))))
+  ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)))
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
@@ -132,9 +132,11 @@ void app.whenReady().then(() => {
     const root = host.state().root
     if (!root) return 'link.outside'
     // The same name can be written with composed or decomposed characters.
-    const path = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, ''))).normalize()
-    const given = loadChat(root).flatMap((m) => m.attachments.flatMap((a) => (a.path ? [a.path.normalize()] : [])))
-    if (![root.normalize(), ...given].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
+    const asked = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, ''))).normalize()
+    // A link to where a given file was opens the one kept in the project.
+    const given = loadChat(root).flatMap((m) => m.attachments)
+    const path = given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
+    if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
     if (/\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
     shell.showItemInFolder(path)

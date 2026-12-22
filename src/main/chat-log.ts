@@ -1,6 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ChatMessageSchema, type ChatMessage } from '../shared/workspace/records.js'
+import { ChatMessageSchema, type Attachment, type ChatMessage } from '../shared/workspace/records.js'
 
 // The chat with each agent of a project, kept in the project folder as one JSONL file per agent: one message per
 // line, appended as messages are finished, so the file only grows and a broken last line loses one message.
@@ -39,6 +39,24 @@ export function appendChat(root: string, message: ChatMessage): void {
   mkdirSync(folderOf(root), { recursive: true })
   appendFileSync(file, JSON.stringify(message) + '\n')
   ids.add(message.id)
+}
+
+// Puts changed files, by id, into the messages that carry them; every other line stays as it is.
+export function rewriteAttachments(root: string, changed: ReadonlyMap<string, Attachment>): void {
+  for (const name of readdirSync(folderOf(root)).filter((n) => n.endsWith('.jsonl'))) {
+    const file = join(folderOf(root), name)
+    const lines = readFileSync(file, 'utf8').split('\n')
+    const next = lines.map((line) => {
+      try {
+        const m = ChatMessageSchema.parse(JSON.parse(line))
+        return m.attachments.some((a) => changed.has(a.id)) ? JSON.stringify({ ...m, attachments: m.attachments.map((a) => changed.get(a.id) ?? a) }) : line
+      } catch {
+        return line
+      }
+    })
+    writeFileSync(`${file}.part`, next.join('\n'))
+    renameSync(`${file}.part`, file)
+  }
 }
 
 // Every agent's chat in the project, oldest first.

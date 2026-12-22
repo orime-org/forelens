@@ -4,7 +4,7 @@ import type { Translate } from '../i18n.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
 import type { Workspace, WorkspaceAction } from './workspace.js'
-import type { Agent, Task } from '../../../shared/workspace/records.js'
+import type { Agent, Attachment, Task } from '../../../shared/workspace/records.js'
 
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
@@ -67,6 +67,9 @@ export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentI
   ].join('\n\n')
 }
 
+// Words with the files given along with them, and where each is on this computer.
+const withFiles = (text: string, files: Attachment[]): string => (files.length > 0 ? `${text}\n\nFiles:\n${files.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`).join('\n')}` : text)
+
 // What the user just said to the agent, with the local paths of the files they gave with it.
 export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations'>, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
@@ -74,8 +77,7 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
   if (!said) return task?.content ?? ''
   const note = ws.annotations.find((a) => a.taskId === taskId)
   const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
-  const files = said.attachments.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`)
-  return files.length > 0 ? `${text}\n\nFiles:\n${files.join('\n')}` : text
+  return withFiles(text, said.attachments)
 }
 
 // The part of a reply still being written that the user reads: the breakdown block is cut off as soon as it starts.
@@ -193,7 +195,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
     const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
-    const task = ws.tasks.find((x) => x.status === 'queued' && ['message', 'annotation', 'delegation', 'report'].includes(x.source) && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId) && !(ws.project.root && ws.messages.some((m) => m.taskId === x.id && m.attachments.some(inMemory))))
+    const task = ws.tasks.find((x) => x.status === 'queued' && ['message', 'annotation', 'delegation', 'report'].includes(x.source) && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId) && !(ws.project.root && ws.messages.some((m) => m.taskId === x.id && m.attachments.some((a) => toKeep(ws.project.root!, a)))))
     if (!task) return
     const projectId = ws.project.id
     const fail = (text: string): void => {
@@ -212,7 +214,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     const message = turnMessage(ws, task.id)
     const history = ws.messages
       .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
-      .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${m.text}`)
+      .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`)
       .join('\n\n')
     const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
     void bridge.agentStatus(program).then((status) => {
@@ -236,30 +238,37 @@ export function useScriptFollow(ws: Workspace | null, dispatchTo: (projectId: st
   }, [projectId, pending, script, dispatchTo])
 }
 
-const inMemory = (a: { url?: string | null }): boolean => a.url?.startsWith('blob:') ?? false
+type Given = { url?: string | null; path?: string | undefined; original?: string | undefined }
+const inMemory = (a: Given): boolean => a.url?.startsWith('blob:') ?? false
+// Whether a file the user gave still has to be copied into the project; one with `original` has been through it.
+const toKeep = (root: string, a: Given): boolean => inMemory(a) || (a.path !== undefined && a.original === undefined && !a.path.startsWith(`${root}/`))
 
-// Keeps in the project folder every picture, video and sound the user gave that is still shown from memory, so it is
-// there when the project is opened again; one that cannot be kept loses its picture and keeps its name.
+// Copies every file the user gave into the project folder, since where it was may be cleaned up, and points the project
+// at the copy. One that cannot be copied stays where it is and loses the picture shown from memory.
 export function useTakenFiles(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
   const taking = useRef(new Set<string>())
   useEffect(() => {
     const root = ws?.project.root
     if (!ws || !root) return
     const projectId = ws.project.id
-    const given: { url: string; name: string; path?: string | undefined }[] = [
+    const given: (Given & { name: string })[] = [
       ...[...ws.messages, ...ws.queue].flatMap((m) => m.attachments),
-      ...ws.assets.flatMap((a) => (a.url ? [{ url: a.url, name: a.label }] : [])),
+      ...ws.assets.flatMap((a) => (a.kind === 'upload' ? [{ ...a, name: a.label }] : [])),
       ...ws.agents.flatMap((a) => (a.avatar.kind === 'image' ? [{ url: a.avatar.url, name: 'avatar' }] : [])),
     ]
-    for (const { url, name, path } of given) {
-      if (!inMemory({ url }) || taking.current.has(url)) continue
-      taking.current.add(url)
-      const from = path ? Promise.resolve(path) : fetch(url).then(async (r) => new Uint8Array(await r.arrayBuffer()))
-      void from.then((f) => bridge.takeFile(root, name, f)).then(
-        (kept) => dispatchTo(projectId, { type: 'fileTaken', from: url, ...kept }),
-        () => dispatchTo(projectId, { type: 'fileTaken', from: url, url: '' }),
-      )
-        .finally(() => taking.current.delete(url))
+    for (const a of given) {
+      const key = inMemory(a) ? a.url! : a.path
+      if (!key || !toKeep(root, a) || taking.current.has(key)) continue
+      taking.current.add(key)
+      const from = a.path ? Promise.resolve(a.path) : fetch(key).then(async (r) => new Uint8Array(await r.arrayBuffer()))
+      const was = a.path ? { original: a.path } : {}
+      void from
+        .then((f) => bridge.takeFile(root, a.name, f))
+        .then(
+          (kept) => dispatchTo(projectId, { type: 'fileTaken', from: key, ...kept, ...was }),
+          () => dispatchTo(projectId, { type: 'fileTaken', from: key, url: '', ...was }),
+        )
+        .finally(() => taking.current.delete(key))
     }
   }, [ws, dispatchTo])
 }
@@ -276,7 +285,7 @@ export function useChatLog(ws: Workspace | null): void {
       if (written.current.has(key)) continue
       const task = m.taskId ? ws.tasks.find((x) => x.id === m.taskId) : undefined
       if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
-      if (m.attachments.some(inMemory)) continue
+      if (m.attachments.some((a) => toKeep(root, a))) continue
       written.current.add(key)
       void bridge.appendChat(root, m)
     }
