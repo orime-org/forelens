@@ -42,6 +42,7 @@ const write = (root: string, file: string, bytes: Uint8Array): string => {
 const HOW_SCENES_ARE_DRAWN = [
   'How ForeLens draws a scene (the white model):',
   '- A character is drawn as a plain figure in the preview the user watches, and as a pillar with a long beak pointing where it faces in the white-model and depth videos record_video makes for the video model, since a video model copies the stiff motion of a figure with limbs. Either way it is as tall as its prefab, its clips (walk, sit, read, stand…) move it and change its height, and nothing moves its arms or legs. The white model shows who stands where, faces where and moves when: place and move the character, and never build a body out of props.',
+  '- When a clip with its own height starts (clipHeights, such as sit), the body lowers or rises to it smoothly over the first second of the clip. That height is measured from the floor: a person sitting on something keeps the y they walk at and overlaps the seat named in the clip\'s "on". Raising them by the seat\'s height shows them standing on it.',
   '- A prop is a box of its prefab\'s size; its states and attachments (held in a hand, put on a table) are drawn.',
   '- A model listed in "models" (.glb) is drawn as its geometry, fixed where it is placed: its own animations do not play and tracks cannot move it. Something that has to move is an entity.',
   '- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens\'s own program files are not part of the project.',

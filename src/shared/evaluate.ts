@@ -15,9 +15,9 @@ export interface EntityFrame {
   clipFrom?: { clip: string | null; progress: number }
 }
 
-// The most frames a body takes from one clip's height to the next: 1.5 seconds at 24 frames a second.
+// The most frames a body takes from one clip's height to the next: one second at 24 frames a second.
 // ponytail: counted in frames, as a scene does not carry its rate here; pass the rate in if projects leave 24-30.
-const POSTURE_FRAMES = 36
+const POSTURE_FRAMES = 24
 
 // A pure function of (scene, frame): scrubbing, jumping and playing all read the same answer.
 export function evaluateFrame(scene: SceneData, frame: number): Record<string, EntityFrame> {
