@@ -1,13 +1,20 @@
 import * as THREE from 'three'
-import type { Camera } from '../../../shared/camera.js'
+import { cameraPose, type Camera } from '../../../shared/camera.js'
 import { verticalFov } from '../../../shared/vendor/blockout/camera.js'
 
 // Preview and export both build their camera here, at the project aspect, so the two always frame the same picture.
 export function buildThreeCamera(camera: Camera, aspect: number): THREE.PerspectiveCamera {
-  const c = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(verticalFov(camera.sensor, camera.focalLength, aspect)), aspect, 0.05, 200)
-  c.position.set(...camera.position)
-  c.lookAt(...camera.target)
+  const c = new THREE.PerspectiveCamera(50, aspect, 0.05, 200)
+  poseCamera(c, camera, 0)
+  return c
+}
+
+// Puts a camera where it is at a frame.
+export function poseCamera(c: THREE.PerspectiveCamera, camera: Camera, frame: number): void {
+  const pose = cameraPose(camera, frame)
+  c.fov = THREE.MathUtils.radToDeg(verticalFov(camera.sensor, pose.focalLength, c.aspect))
+  c.position.set(...pose.position)
+  c.lookAt(...pose.target)
   c.updateMatrixWorld(true)
   c.updateProjectionMatrix()
-  return c
 }

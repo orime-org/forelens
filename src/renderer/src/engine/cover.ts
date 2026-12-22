@@ -1,8 +1,6 @@
 import { cameraAt } from '../../../shared/edit-version.js'
-import { evaluateFrame } from '../../../shared/evaluate.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { createExportRenderer } from './renderers.js'
-import { applyFrame } from './scene-graph.js'
 import { buildWorld } from './world.js'
 
 const COVER_WIDTH = 640
@@ -17,7 +15,7 @@ export async function drawCover(bundle: SceneBundle): Promise<Uint8Array | null>
   const canvas = document.createElement('canvas')
   const renderer = createExportRenderer(canvas, COVER_WIDTH, Math.round((COVER_WIDTH * bundle.height) / bundle.width))
   try {
-    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    world.show(frame)
     renderer.render(world.scene, camera)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
     return blob && new Uint8Array(await blob.arrayBuffer())

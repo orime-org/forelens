@@ -2,14 +2,12 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Minus, Music, Pause, Play } from 'lucide-react'
 import type * as THREE from 'three'
 import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
-import { evaluateFrame } from '../../../shared/evaluate.js'
 import { writtenActions } from '../workspace/actions.js'
 import { blockText } from '../workspace/block-text.js'
 import { timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { fitCanvas, innerBox, paintView } from '../engine/paint.js'
+import { fitCanvas, paintCard } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
-import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld, type World } from '../engine/world.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { sceneBundle } from '../app/media.js'
@@ -42,9 +40,8 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
   const [hover, setHover] = useState<string | null>(null)
   const [folded, setFolded] = useState<Set<string>>(new Set())
   const [focusScene, setFocusScene] = useState<{ sceneId: string; token: number } | null>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
   const map = useRef<HTMLDivElement>(null)
-  const cards = useRef<Record<string, HTMLElement | null>>({})
+  const cards = useRef<Record<string, HTMLCanvasElement | null>>({})
 
   const scenes = useMemo(
     () =>
@@ -71,48 +68,66 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
   const worlds = useMemo(() => Object.fromEntries(scenes.map(({ scene, bundle }) => [scene.id, buildWorld(bundle)])) as Record<string, World>, [scenes])
   const totalSeconds = scenes.reduce((n, s) => n + s.bundle.scene.lengthFrames / s.bundle.fps, 0)
 
-  // Shots without a finished video are painted from their scene's world: the first frame at rest, a loop of the shot
-  // while hovered or while every shot plays.
+  // Shots without a finished video are painted from their scene's world into their own card: the first frame at rest, a
+  // loop of the shot while hovered or while every shot plays.
+  const painter = useRef<((shot: Shot, frame: number) => void) | null>(null)
   useEffect(() => {
-    const r = createPreviewRenderer(canvas.current!)
+    const r = createPreviewRenderer(document.createElement('canvas'))
     r.setPixelRatio(window.devicePixelRatio)
-    const start = performance.now()
-    let id = 0
-    const paint = (): void => {
-      const box = map.current?.getBoundingClientRect()
-      if (!box) return
-      const height = fitCanvas(r, { width: map.current!.clientWidth, height: map.current!.clientHeight })
-      r.setScissorTest(false)
-      r.setClearColor(0x000000, 0)
-      r.clear()
-      for (const { shots } of scenes)
-        for (const shot of shots) {
-          const el = cards.current[shot.key]
-          const world = worlds[shot.sceneId]
-          if (!el || !world || shot.videoUrl) continue
-          const b = innerBox(el)
-          if (b.bottom < box.top || b.top > box.bottom) continue
-          const moving = playAll || hover === shot.key
-          const length = shot.segment.endFrame - shot.segment.startFrame
-          const frame = shot.segment.startFrame + (moving ? Math.floor(((performance.now() - start) / 1000) * shot.bundle.fps) % length : 0)
-          applyFrame(world.graph, evaluateFrame(shot.bundle.scene, frame))
-          paintView(r, world.scene, world.cameras[shot.segment.cameraId] as THREE.Camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, shot.bundle.width / shot.bundle.height)
-        }
-      if (playAll || hover) id = requestAnimationFrame(paint)
+    painter.current = (shot, frame) => {
+      const card = cards.current[shot.key]
+      const world = worlds[shot.sceneId]
+      if (!card || !world || card.clientWidth === 0) return
+      const height = fitCanvas(r, { width: card.clientWidth + 1, height: card.clientHeight + 1 })
+      world.show(frame)
+      paintCard(r, world.scene, world.cameras[shot.segment.cameraId] as THREE.Camera, card, height, shot.bundle.width / shot.bundle.height)
     }
-    paint()
-    const observer = new ResizeObserver(paint)
-    if (map.current) observer.observe(map.current)
-    const scroll = (): void => paint()
-    map.current?.addEventListener('scroll', scroll)
-    const el = map.current
     return () => {
-      cancelAnimationFrame(id)
-      observer.disconnect()
-      el?.removeEventListener('scroll', scroll)
+      painter.current = null
       r.dispose()
     }
-  }, [scenes, worlds, playAll, hover, folded, showScript])
+  }, [scenes, worlds])
+  const drawn = useMemo(() => scenes.flatMap((s) => s.shots).filter((s) => !s.videoUrl), [scenes])
+  useEffect(() => {
+    let id = 0
+    // A few at a time, so a film of many shots opens without a stall.
+    const rest = (from: number): void => {
+      for (const shot of drawn.slice(from, from + 12)) painter.current?.(shot, shot.segment.startFrame)
+      if (from + 12 < drawn.length) id = requestAnimationFrame(() => rest(from + 12))
+    }
+    const again = (): void => {
+      cancelAnimationFrame(id)
+      rest(0)
+    }
+    const observer = new ResizeObserver(again)
+    if (map.current) observer.observe(map.current)
+    again()
+    let gone = false
+    void Promise.all(Object.values(worlds).map((w) => w.graph.ready)).then(() => gone || again())
+    return () => {
+      gone = true
+      cancelAnimationFrame(id)
+      observer.disconnect()
+    }
+  }, [drawn, worlds, folded])
+  useEffect(() => {
+    const moving = drawn.filter((s) => playAll || s.key === hover)
+    if (moving.length === 0) return
+    const start = performance.now()
+    let id = requestAnimationFrame(function paint() {
+      const box = map.current!.getBoundingClientRect()
+      for (const shot of moving) {
+        const b = cards.current[shot.key]?.getBoundingClientRect()
+        if (!b || b.bottom < box.top || b.top > box.bottom) continue
+        painter.current?.(shot, shot.segment.startFrame + (Math.floor(((performance.now() - start) / 1000) * shot.bundle.fps) % (shot.segment.endFrame - shot.segment.startFrame)))
+      }
+      id = requestAnimationFrame(paint)
+    })
+    return () => {
+      cancelAnimationFrame(id)
+      for (const shot of moving) painter.current?.(shot, shot.segment.startFrame)
+    }
+  }, [drawn, worlds, playAll, hover])
 
   return (
     <div className="film" data-testid="film">
@@ -135,9 +150,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
             <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotateScript} marks={scriptMarks(ws, dispatch)} focus={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
           </div>
         )}
-        {/* The canvas stays put behind the scrolling map; each shot is painted where its card is now. */}
         <div className="film-map-view">
-          <canvas ref={canvas} className="stage-canvas" />
           <div className="film-map" ref={map}>
           <div className="mm">
             <div className="mnode root">
@@ -175,12 +188,15 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                           onMouseLeave={() => setHover(null)}
                           onClick={() => onJump({ sceneId: s.sceneId, frame: s.segment.startFrame, final: s.videoUrl !== null })}
                         >
-                          <span
-                            className="shot-picture"
-                            ref={(el) => {
-                              cards.current[s.key] = el
-                            }}
-                          >
+                          <span className="shot-picture">
+                            {!s.videoUrl && (
+                              <canvas
+                                className="card-canvas"
+                                ref={(el) => {
+                                  cards.current[s.key] = el
+                                }}
+                              />
+                            )}
                             {s.videoUrl && <ShotVideo url={s.videoUrl} from={s.segment.startFrame / s.bundle.fps} to={s.segment.endFrame / s.bundle.fps} playing={playAll || hover === s.key} />}
                             {s.videoUrl && <span className={`final-tag${s.stale ? ' stale' : ''}`}>{s.stale ? t('film.finalOld') : t('film.final')}</span>}
                           </span>

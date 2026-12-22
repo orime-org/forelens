@@ -1,12 +1,15 @@
 import * as THREE from 'three'
+import { evaluateFrame } from '../../../shared/evaluate.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { buildThreeCamera } from './camera-view.js'
-import { buildSceneGraph, type PeopleAs, type SceneGraph } from './scene-graph.js'
+import { buildThreeCamera, poseCamera } from './camera-view.js'
+import { applyFrame, buildSceneGraph, type PeopleAs, type SceneGraph } from './scene-graph.js'
 
 export interface World {
   scene: THREE.Scene
   graph: SceneGraph
   cameras: Record<string, THREE.PerspectiveCamera>
+  // Puts everything, moving cameras included, where it is at a frame.
+  show(frame: number): void
 }
 
 // Grey-box lighting; the 3D picture never changes with the interface theme.
@@ -28,5 +31,10 @@ export function buildWorld(bundle: SceneBundle, { grid = true, people = 'figure'
   scene.add(graph.root, sun, new THREE.HemisphereLight(KEY_LIGHT, GROUND_BOUNCE, 1.2), new THREE.AmbientLight(KEY_LIGHT, AMBIENT))
   const aspect = bundle.width / bundle.height
   const cameras = Object.fromEntries(bundle.cameras.map((c) => [c.id, buildThreeCamera(c, aspect)]))
-  return { scene, graph, cameras }
+  const moving = bundle.cameras.filter((c) => c.moves)
+  const show = (frame: number): void => {
+    applyFrame(graph, evaluateFrame(bundle.scene, frame))
+    for (const c of moving) poseCamera(cameras[c.id]!, c, frame)
+  }
+  return { scene, graph, cameras, show }
 }

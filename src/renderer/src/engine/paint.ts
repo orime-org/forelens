@@ -16,6 +16,18 @@ export function innerBox(el: Element): DOMRect {
   return new DOMRect(b.left + el.clientLeft, b.top + el.clientTop, el.clientWidth, el.clientHeight)
 }
 
+// Paints one camera into a small canvas of its own, through a corner of the renderer's canvas: a picture inside a
+// scrolling list has to be part of the page to move with it.
+export function paintCard(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, card: HTMLCanvasElement, canvasHeight: number, aspect: number): void {
+  const [width, height] = [card.clientWidth, card.clientHeight]
+  const dpr = window.devicePixelRatio
+  const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)]
+  if (w === 0 || h === 0) return
+  if (card.width !== w || card.height !== h) Object.assign(card, { width: w, height: h })
+  paintView(r, scene, camera, { x: 0, y: 0, width, height }, canvasHeight, aspect)
+  card.getContext('2d')!.drawImage(r.domElement, 0, 0, w, h, 0, 0, w, h)
+}
+
 // Paints one camera into an area of the canvas: the area is cleared to black, then the picture is drawn letterboxed
 // to the project aspect. Areas are in CSS pixels from the canvas's top-left corner.
 export function paintView(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, area: Rect, canvasHeight: number, aspect: number): void {

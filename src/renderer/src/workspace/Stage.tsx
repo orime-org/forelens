@@ -2,15 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type React
 import * as THREE from 'three'
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { cameraAt } from '../../../shared/edit-version.js'
-import { evaluateFrame } from '../../../shared/evaluate.js'
 import { fitAspect } from '../../../shared/camera.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Annotation, FreePose, Generation, PictureView } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
-import { fitCanvas, innerBox, paintView } from '../engine/paint.js'
+import { fitCanvas, innerBox, paintCard, paintView } from '../engine/paint.js'
 import { createPreviewRenderer } from '../engine/renderers.js'
-import { applyFrame } from '../engine/scene-graph.js'
 import { buildWorld } from '../engine/world.js'
 import { drawPath, sizePathMarks } from '../engine/path-marks.js'
 import type { Vec3 } from '../../../shared/operations.js'
@@ -109,7 +107,7 @@ export function Stage(props: Props): JSX.Element {
   const surface = useRef<HTMLDivElement>(null)
   const second = useRef<HTMLDivElement>(null)
   const pipBox = useRef<HTMLButtonElement>(null)
-  const thumbs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
   const video = useRef<HTMLVideoElement>(null)
   const pipVideo = useRef<HTMLVideoElement>(null)
@@ -285,7 +283,7 @@ export function Stage(props: Props): JSX.Element {
     if (!r || !box) return
     performance.mark('forelens-draw', { detail: frame })
     const height = fitCanvas(r, box)
-    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    world.show(frame)
     for (const { id, helper } of frustums) {
       helper.update()
       helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
@@ -293,6 +291,14 @@ export function Stage(props: Props): JSX.Element {
       const lines = helper.material as THREE.LineBasicMaterial
       lines.transparent = adjusting
       lines.opacity = adjusting ? 0.25 : 1
+    }
+    if (look === 'preview') {
+      // The thumbnails in sight and a screen beyond, so scrolling to them finds them painted.
+      for (const c of bundle.cameras) {
+        const card = thumbs.current[c.id]
+        const b = card?.getBoundingClientRect()
+        if (card && b && b.bottom > box.top - box.height && b.top < box.bottom + box.height) paintCard(r, world.scene, world.cameras[c.id]!, card, height, aspect)
+      }
     }
     r.setScissorTest(false)
     r.setClearColor(0x000000, 0)
@@ -302,9 +308,8 @@ export function Stage(props: Props): JSX.Element {
       const b = innerBox(el)
       paintView(r, world.scene, camera, { x: b.left - box.left, y: b.top - box.top, width: b.width, height: b.height }, height, aspect)
     }
-    if (look === 'preview') {
-      for (const c of bundle.cameras) paint(thumbs.current[c.id], world.cameras[c.id])
-      if (compare && second.current) paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
+    if (look === 'preview' && compare && second.current) {
+      paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
     }
     if (drawn === 'preview' && free && viewer.current) {
       const b = innerBox(viewer.current)
@@ -424,13 +429,16 @@ export function Stage(props: Props): JSX.Element {
           ? bundle.cameras.map((c) => (
               <button
                 key={c.id}
-                ref={(el) => {
-                  thumbs.current[c.id] = el
-                }}
                 data-testid={`thumb-${c.id}`}
                 className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
                 onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
               >
+                <canvas
+                  className="card-canvas"
+                  ref={(el) => {
+                    thumbs.current[c.id] = el
+                  }}
+                />
                 <span className="viewport-label">
                   {c.id} · {focal(c.id)}
                 </span>

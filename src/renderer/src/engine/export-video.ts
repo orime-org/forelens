@@ -1,11 +1,9 @@
 import type * as THREE from 'three'
 import { Box3, MeshDepthMaterial, Vector3 } from 'three'
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeVideo, getFirstEncodableAudioCodec, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
-import { evaluateFrame } from '../../../shared/evaluate.js'
 import { exportPlan, type ExportProblemCode, type ExportTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { createExportRenderer } from './renderers.js'
-import { applyFrame } from './scene-graph.js'
 import { mixSounds, type SoundBuffers } from './sound.js'
 import { buildWorld, type World } from './world.js'
 
@@ -13,7 +11,7 @@ const EXPORT_SAMPLE_RATE = 48000
 
 // Draws frame t of an export plan. Export and the S1 measurement both go through here.
 export function renderExportFrame(world: World, renderer: THREE.WebGLRenderer, bundle: SceneBundle, plan: string[], t: number): void {
-  applyFrame(world.graph, evaluateFrame(bundle.scene, t))
+  world.show(t)
   renderer.render(world.scene, world.cameras[plan[t]!]!)
 }
 
@@ -101,7 +99,7 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   try {
     for (let t = 0; t < plan.length; t++) {
       if (depthPass) {
-        applyFrame(world.graph, evaluateFrame(bundle.scene, t))
+        world.show(t)
         bounds.setFromObject(world.scene)
         const eye = world.cameras[plan[t]!]!.position
         const corners = [bounds.min.x, bounds.max.x].flatMap((x) => [bounds.min.y, bounds.max.y].flatMap((y) => [bounds.min.z, bounds.max.z].map((z) => eye.distanceTo(new Vector3(x, y, z)))))

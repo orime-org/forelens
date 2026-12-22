@@ -2,7 +2,6 @@
 // factories, view painter and world builder as the app, so a mismatch here is a mismatch the user would see.
 import './zod-config.js'
 import { cameraAt } from '../../shared/edit-version.js'
-import { evaluateFrame } from '../../shared/evaluate.js'
 import { exportPlan } from '../../shared/export-plan.js'
 import { shotCast } from '../../shared/id-analysis.js'
 import { prototypeScene } from '../../shared/samples/prototype.js'
@@ -10,7 +9,6 @@ import { readingSample } from '../../shared/samples/reading.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import { paintView } from './engine/paint.js'
 import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
-import { applyFrame } from './engine/scene-graph.js'
 import { exportVideo, renderExportFrame } from './engine/export-video.js'
 import { loadSoundBuffers } from './engine/sound.js'
 import { sceneBundle } from './app/media.js'
@@ -55,7 +53,7 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
   preview.setSize(width, height, false)
   const previewWorld = buildWorld(bundle)
   const showPreview = (frame: number): void => {
-    applyFrame(previewWorld.graph, evaluateFrame(scene, frame))
+    previewWorld.show(frame)
     paintView(preview, previewWorld.scene, previewWorld.cameras[cameraAt(cut, length, frame)]!, { x: 0, y: 0, width, height }, height, aspect)
   }
 
@@ -135,7 +133,7 @@ async function s5Pictures(samples: S5Sample[], width: number, height: number): P
   const canvas = document.createElement('canvas')
   const r = createExportRenderer(canvas, width, height)
   const pictures = samples.map(({ frame, camera }) => {
-    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    world.show(frame)
     r.render(world.scene, world.cameras[camera]!)
     return canvas.toDataURL('image/png')
   })
@@ -176,7 +174,7 @@ async function sampleMedia(): Promise<Record<string, string>> {
     const world = buildWorld(bundle)
     const canvas = document.createElement('canvas')
     const r = createExportRenderer(canvas, 640, 360)
-    applyFrame(world.graph, evaluateFrame(bundle.scene, frame))
+    world.show(frame)
     r.render(world.scene, world.cameras[camera]!)
     out[`${name}.png`] = canvas.toDataURL('image/png').split(',')[1]!
     r.dispose()
