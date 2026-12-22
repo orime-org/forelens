@@ -176,7 +176,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
           },
         ]
       : []),
-    ...(run.studio && !run.director ? filmTools(run.cwd, run.studio, background, run.background ? undefined : ask) : []),
+    // The director checks scenes; shooting and making is the crew's.
+    ...(run.studio ? filmTools(run.cwd, run.studio, background, run.background ? undefined : ask).filter((t) => !run.director || t.name === 'check_scene') : []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, tools) }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
