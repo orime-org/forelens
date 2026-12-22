@@ -12,6 +12,7 @@ import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
+import { PanelEdge } from './PanelEdge.js'
 
 // Order of the task list: working first, finished last with the newest on top.
 const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued', 'done', 'failed', 'undone']
@@ -50,6 +51,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
 
   return (
     <aside className={`agent-panel${dropping ? ' dropping' : ''}`} data-testid="agent-panel" data-drop="chat">
+      <PanelEdge t={t} />
       <div className="agent-head">
         <Avatar agent={agent} small />
         <span className="agent-name" title={agent.name}>

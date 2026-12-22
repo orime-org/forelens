@@ -175,6 +175,7 @@ spacing:
   topbar-height: 44px
   rail-width: 64px
   agent-panel-width: 340px
+  agent-panel-min: 280px
   header-row: 48px
   toolbar-row: 40px
   control: 28px
@@ -193,7 +194,7 @@ spacing:
   target: 24px
 ```
 
-The project page is three columns under a `topbar-height` bar: the agent avatar rail (`rail-width`), the selected agent's panel (`agent-panel-width`) and the main area. The three columns share their first two rows: `header-row` holds the add-agent button, the agent's name and the scenes, `toolbar-row` the agent's tabs and the view bar, so their bottom lines run straight across the window. The main area stacks the scenes, the view bar, the viewport area and the timeline, all starting `spacing-xl` from its edge. A crew notice takes the right end of the scenes row, so nothing below it moves. A drawer (asset library, generation inspector) opens as a fourth column at `drawer-width` and the main area narrows, so the picture and its buttons stay in sight. The whole-film view puts the script (`script-column`) left of the storyboard map.
+The project page is three columns under a `topbar-height` bar: the agent avatar rail (`rail-width`), the selected agent's panel (`agent-panel-width`, dragged by its right line from `agent-panel-min` to half the window, double-clicked to go back) and the main area. The three columns share their first two rows: `header-row` holds the add-agent button, the agent's name and the scenes, `toolbar-row` the agent's tabs and the view bar, so their bottom lines run straight across the window. The main area stacks the scenes, the view bar, the viewport area and the timeline, all starting `spacing-xl` from its edge. A crew notice takes the right end of the scenes row, so nothing below it moves. A drawer (asset library, generation inspector) opens as a fourth column at `drawer-width` and the main area narrows, so the picture and its buttons stay in sight. The whole-film view puts the script (`script-column`) left of the storyboard map.
 
 ## Elevation & Depth
 
@@ -319,6 +320,8 @@ components:
 Buttons, inputs, selects and segments are all `spacing-control` high, so controls in a row share a top and a bottom line. Buttons inside a bar (top bar, scenes, view bar, film bar) have no outline and show `surface-control` under the pointer; buttons in dialogs, cards and drawers keep the outline. Icons come from `lucide-react`, `spacing-icon` in a button of their own and `spacing-icon-small` before a word; a typed character is never used as an icon.
 
 What is selected looks one way: a segment, scene, toggle or open button is filled with `surface-selected`. A card or chip chosen from a set takes a `primary` ring. An agent chosen in the rail has a `primary` bar at the window's edge, 32px tall and 12px while only pointed at, and an outline round its avatar. A filled button darkens when pressed.
+
+An avatar in the rail says what its agent is doing, each mark in a corner of its own so they show together: the number of tasks left at the upper right, background jobs at the lower left (their number with a `primary` arc turning round it), and at the lower right a question mark while the agent waits for the user, else a check in `success` or a cross in `error` once all its work has ended, until the user opens the agent. While it works its name carries the same wave as every other running line.
 
 A disabled control draws its text in `on-surface-muted` and its border in `border-subtle`, and does not react to hover. A status message sits on one line next to what it reports on, in `success` or `error`, cut with an ellipsis and complete on hover: a project that could not be opened in the top bar after the page switch, an export result in the view bar before Export. Menu items are borderless rows aligned left. Clip labels on the timeline start at the clip's left edge, end in an ellipsis and show in full on hover, and a clip too narrow for a word shows none; any label cut with an ellipsis elsewhere shows in full on hover too. Actions of one person that overlap in time take a line each, and the row grows with them. A light, sound or notes row is shown once something is in it. Every control the mouse aims at is hit over at least `spacing-target` square, however small the mark drawn inside it. The on-air mark looks the same on the viewport and on a thumbnail: the `on-air-badge`.
 

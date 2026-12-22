@@ -33,6 +33,8 @@ export interface WorkspaceUi {
   // Whether the ground grid shows in the scene preview.
   grid: boolean
   selectedAgentId: string
+  // How the last work of an agent ended, until the user opens that agent.
+  finished: Record<string, 'done' | 'failed'>
   agentTab: AgentTab
   look: Look
   preview: PreviewView
@@ -132,6 +134,7 @@ export function initialUi(records: WorkspaceRecords): WorkspaceUi {
     film: false,
     grid: true,
     selectedAgentId: director.id,
+    finished: {},
     agentTab: 'chat',
     look: 'preview',
     preview: { kind: 'cut' },
@@ -406,8 +409,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, agents: ws.agents.map((a) => (a.id === action.agentId ? { ...a, skills: a.skills.filter((k) => k.name !== action.name) } : a)) }
     case 'selectAgent': {
       const tab = action.tab ?? ws.ui.agentTab
+      // The agent the user leaves was seen as well.
+      const { [action.agentId]: _opened, [ws.ui.selectedAgentId]: _left, ...finished } = ws.ui.finished
       const openedDirectorChat = action.agentId === defaultDirector(ws).id && tab === 'chat'
-      return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab } }
+      return { ...ws, notifications: openedDirectorChat ? [] : ws.notifications, ui: { ...ws.ui, selectedAgentId: action.agentId, agentTab: tab, finished } }
     }
     case 'openScene': {
       // A camera view becomes the cut; the free view keeps no pose a note left unused.
@@ -490,9 +495,14 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         : { ...ws, messages: [...ws.messages, patch({ id: action.id, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, at: now() })] }
     }
     case 'taskStatus': {
-      const next = { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)) }
+      const agentId = ws.tasks.find((t) => t.id === action.taskId)?.agentId
+      const ended = action.status === 'done' || action.status === 'failed' ? action.status : null
+      const next = {
+        ...ws,
+        tasks: ws.tasks.map((t) => (t.id === action.taskId ? { ...t, status: action.status, ...(action.result ? { result: action.result } : {}), updatedAt: now() } : t)),
+        ...(agentId && ended ? { ui: { ...ws.ui, finished: { ...ws.ui.finished, [agentId]: ended } } } : {}),
+      }
       // The turn is over: the first message the user queued for this agent goes out now, the rest after its turn.
-      const agentId = next.tasks.find((t) => t.id === action.taskId)?.agentId
       const queued = agentId && !isBusy(next, agentId) ? next.queue.find((q) => q.agentId === agentId) : undefined
       return queued ? deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments) : next
     }

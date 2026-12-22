@@ -518,15 +518,16 @@ button.danger {
   color: var(--color-on-surface);
 }
 
-/* project page: rail | agent panel | main */
+/* project page: rail | agent panel | main. --agent-chosen is the width the user dragged the panel to (PanelEdge). */
 .project {
+  --agent-width: clamp(var(--spacing-agent-panel-min), var(--agent-chosen, var(--spacing-agent-panel-width)), 50vw);
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--spacing-rail-width) var(--spacing-agent-panel-width) minmax(0, 1fr);
+  grid-template-columns: var(--spacing-rail-width) var(--agent-width) minmax(0, 1fr);
 }
 .project:has(> .drawer) {
-  grid-template-columns: var(--spacing-rail-width) var(--spacing-agent-panel-width) minmax(0, 1fr) var(--spacing-drawer-width);
+  grid-template-columns: var(--spacing-rail-width) min(var(--agent-width), 30vw) minmax(0, 1fr) var(--spacing-drawer-width);
 }
 .rail {
   display: flex;
@@ -641,6 +642,51 @@ button.danger {
   right: calc(-1 * var(--spacing-xs));
   bottom: calc(-1 * var(--spacing-xs));
 }
+/* The agent's work has ended and the user has not opened it since. */
+.rail-finished {
+  display: grid;
+  place-items: center;
+  width: var(--spacing-xl);
+  height: var(--spacing-xl);
+  border-radius: var(--rounded-full);
+  background: var(--color-success);
+  color: var(--color-surface);
+}
+.rail-finished.failed {
+  background: var(--color-error);
+}
+.rail-finished svg {
+  width: var(--spacing-lg);
+  height: var(--spacing-lg);
+  stroke-width: 3;
+}
+/* Work going on in the background: how many jobs, with an arc running round the number. */
+.rail-jobs {
+  position: absolute;
+  left: calc(-1 * var(--spacing-xs));
+  bottom: calc(-1 * var(--spacing-xs));
+  display: grid;
+  place-items: center;
+  width: calc(var(--spacing-xl) + 4px);
+  height: calc(var(--spacing-xl) + 4px);
+  border-radius: var(--rounded-full);
+  background: var(--color-surface-selected);
+  color: var(--color-on-surface);
+  font: var(--font-caption);
+}
+.rail-jobs::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  border-top-color: var(--color-primary);
+  border-right-color: var(--color-primary);
+  border-radius: inherit;
+  animation: turn 1.2s linear infinite;
+}
+@keyframes turn {
+  to { transform: rotate(1turn); }
+}
 .rail-live {
   position: absolute;
   right: 0;
@@ -653,11 +699,34 @@ button.danger {
 }
 
 .agent-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--color-border);
   background: var(--color-surface-panel);
+}
+/* The panel's right line, dragged to widen it. */
+.panel-edge {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  right: calc(-1 * var(--spacing-xs));
+  width: calc(var(--spacing-xs) * 2);
+  cursor: col-resize;
+}
+.panel-edge::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--spacing-xs) - 1px);
+  background: var(--color-primary);
+  opacity: 0;
+  transition: opacity var(--motion-state-change-duration) var(--motion-state-change-easing);
+}
+.panel-edge:hover::after,
+.panel-edge:active::after {
+  opacity: 1;
 }
 .agent-head {
   display: flex;
@@ -2328,6 +2397,7 @@ input[aria-invalid='true'] {
     color: inherit;
   }
   .shimmer,
+  .rail-jobs::after,
   .writing ::after {
     animation: none;
   }
