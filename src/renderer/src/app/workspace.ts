@@ -486,12 +486,22 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const target = { kind: 'scene' as const, sceneId: action.sceneId }
       return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), status: 'ready', mode: 'delivery', costUsd: 0, videoUrl: action.url }] }
     }
-    case 'backgroundStarted':
-      return { ...ws, messages: [...ws.messages, { id: `job-${action.jobId}`, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), at: now() }] }
+    // A generation waited for again after a reopen already has its message.
+    case 'backgroundStarted': {
+      const id = `job-${action.jobId}`
+      if (ws.messages.some((m) => m.id === id)) return { ...ws, messages: ws.messages.map((m) => (m.id === id ? { ...m, doing: '' } : m)) }
+      return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), doing: '', at: now() }] }
+    }
     case 'backgroundProgress':
-      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, text: action.doing } : m)) }
-    case 'backgroundDone':
-      return handOver({ ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, text: '' } : m)) }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, doing: action.doing } : m)) }
+    case 'backgroundDone': {
+      const messages = ws.messages.map((m) => {
+        if (m.id !== `job-${action.jobId}`) return m
+        const { doing: _over, ...rest } = m
+        return rest
+      })
+      return handOver({ ...ws, messages }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+    }
     case 'reportBack': {
       if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws
       const at = now()

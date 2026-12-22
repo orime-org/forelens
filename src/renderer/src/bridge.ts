@@ -31,6 +31,8 @@ interface ForeLensBridge {
   // The user's answers to a card of questions an agent asked.
   answerAgent(callId: string, answers: Answer): Promise<void>
   // The chat with each agent, kept in the project folder as one JSONL file per agent.
+  // Goes on waiting for the generations the project was closed in the middle of; their reports come as agent events.
+  resumeGenerating(root: string, projectId: string): Promise<void>
   appendChat(root: string, message: ChatMessage): Promise<void>
   loadChat(root: string): Promise<ChatMessage[]>
   // Who does the project's work, kept in the project folder.

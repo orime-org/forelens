@@ -95,6 +95,8 @@ export function loadChat(root: string): ChatMessage[] {
   return readdirSync(folder)
     .filter((name) => name.endsWith('.jsonl'))
     .flatMap((name) => readLines(join(folder, name)))
+    // What a background job was doing is not kept; older versions wrote it as the job's text.
+    .map((m) => (m.id.startsWith('job-') ? { ...m, text: '' } : m))
     .sort((a, b) => a.at.localeCompare(b.at))
 }
 

@@ -107,7 +107,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           return
         }
         if (e.kind === 'backgroundProgress') {
-          const doing = [e.said, e.tool ? toolText(t, e.tool) : t('chat.thinkingNow')].filter(Boolean).join('\n\n')
+          const doing = [e.said, e.tool ? toolText(t, e.tool) : ''].filter(Boolean).join(' · ')
           dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, doing })
           return
         }
@@ -121,7 +121,6 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
               unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
             }
             dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
-            dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, doing: t('chat.thinkingNow') })
           } else {
             const reportTo = jobReports.current.get(e.runId)
             jobReports.current.delete(e.runId)
@@ -191,6 +190,12 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       }),
     [dispatchTo, t],
   )
+
+  const root = ws?.project.root
+  const projectId = ws?.project.id
+  useEffect(() => {
+    if (root && projectId) void bridge.resumeGenerating(root, projectId)
+  }, [root, projectId])
 
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
@@ -287,7 +292,8 @@ export function useChatLog(ws: Workspace | null): void {
       if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
       if (m.attachments.some((a) => toKeep(root, a))) continue
       written.current.add(key)
-      void bridge.appendChat(root, m)
+      const { doing: _now, ...kept } = m
+      void bridge.appendChat(root, kept)
     }
   }, [ws])
 }

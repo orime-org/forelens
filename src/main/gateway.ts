@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { z } from 'zod'
 import { extname, join, resolve, sep } from 'node:path'
 
 // Our model gateway: one key for every image, video and audio model. A task is submitted, then read until it ends;
@@ -12,7 +13,9 @@ export interface GatewayModel {
   id: string
   name: string
   modality: string
-  pricing?: { unit?: string; price?: number }
+  // `price` is the cheapest tier's; a tier says which resolution, sound or options it is the price of.
+  pricing?: { unit?: string; price?: number; tiers?: { price: number; resolution?: string; audio?: unknown; options?: Record<string, unknown> }[] }
+  input_schema?: { properties?: Record<string, { default?: unknown }> }
 }
 
 export async function listModels(): Promise<GatewayModel[]> {
@@ -22,7 +25,32 @@ export async function listModels(): Promise<GatewayModel[]> {
   return Array.isArray(body) ? body : (body.data ?? [])
 }
 
-export const priceText = (m: GatewayModel | undefined): string => (m?.pricing?.price !== undefined ? `$${m.pricing.price.toFixed(3)} ${m.pricing.unit ?? ''}`.trim() : '?')
+export const usd = (price: number): string => (price > 0 && price < 0.001 ? price.toPrecision(2) : price.toFixed(3))
+
+// A model's prices as an agent reads them, every tier with what it is for.
+export function priceText(m: GatewayModel | undefined): string {
+  const { price, unit, tiers = [] } = m?.pricing ?? {}
+  if (price === undefined) return '?'
+  const tier = (x: (typeof tiers)[number]): string => [x.resolution, ...(x.audio === undefined ? [] : [`audio ${String(x.audio)}`]), ...Object.entries(x.options ?? {}).map(([k, v]) => `${k} ${String(v)}`)].filter(Boolean).join(' ') || 'other'
+  return `${tiers.length > 0 ? tiers.map((x) => `${tier(x)} $${usd(x.price)}`).join(', ') : `$${usd(price)}`} ${unit ?? ''}`.trim()
+}
+
+// What one unit costs with this input, and the resolution it is for: the tier the input asks for, a parameter left out
+// counting as the model's default. When the input does not settle it, the dearest tier it could be.
+export function priceOf(m: GatewayModel, input: Record<string, unknown>): { price: number; resolution?: string } | null {
+  if (m.pricing?.price === undefined) return null
+  const asked = (name: string): string | undefined => {
+    const v = input[name] ?? m.input_schema?.properties?.[name]?.default
+    return v === undefined || v === null || v === '' ? undefined : String(v).toLowerCase()
+  }
+  const resolution = asked('resolution')
+  const fits = (name: string, v: unknown): boolean => v === undefined || asked(name) === undefined || asked(name) === String(v).toLowerCase()
+  const open = (m.pricing.tiers ?? []).filter((x) => fits('resolution', x.resolution) && fits('audio', x.audio) && Object.entries(x.options ?? {}).every(([k, v]) => fits(k, v)))
+  // A tier without a resolution is the price of the resolutions no other tier names.
+  const named = resolution === undefined ? [] : open.filter((x) => x.resolution !== undefined)
+  const prices = (named.length > 0 ? named : open).map((x) => x.price)
+  return { price: prices.length > 0 ? Math.max(...prices) : m.pricing.price, ...(resolution === undefined ? {} : { resolution }) }
+}
 
 // A string in the input that names a file in the project folder goes up to the gateway and is replaced by its link.
 async function uploadLocalFiles(root: string, key: string, value: unknown): Promise<unknown> {
@@ -58,31 +86,64 @@ interface TaskState {
 const TASK_LIMIT_MS = 2 * 3600 * 1000
 const POLL_MS = 15_000
 
+// The results of a finished task; null when a file did not come through, so the task is read again.
+async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ value: unknown } | { url: string; type: string; bytes: Buffer })[] | null> {
+  try {
+    return await Promise.all(
+      outputs.map(async (out) => {
+        if (out.type === 'value') return { value: out.value }
+        const got = await fetch(out.url)
+        if (!got.ok) throw new Error(`${got.status}`)
+        return { url: out.url, type: out.content_type ?? got.headers.get('content-type') ?? '', bytes: Buffer.from(await got.arrayBuffer()) }
+      }),
+    )
+  } catch {
+    return null
+  }
+}
+
+// The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
+const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string() }))
+export type WaitingTask = z.infer<typeof WaitingSchema>[number]
+export function waitingTasks(root: string): WaitingTask[] {
+  try {
+    return WaitingSchema.parse(JSON.parse(readFileSync(waitingFile(root), 'utf8')))
+  } catch {
+    return []
+  }
+}
+export function setWaiting(root: string, task: WaitingTask, waiting: boolean): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(waitingFile(root), JSON.stringify([...waitingTasks(root).filter((x) => x.id !== task.id), ...(waiting ? [task] : [])]))
+}
+
 // Reads the task until it ends and keeps its files in the project's generated/ folder; the report names them.
-export async function waitForTask(root: string, key: string, id: string, title: string): Promise<string> {
+export async function waitForTask(root: string, key: string, id: string, title: string, text: (key: string, values?: Record<string, string | number>) => string): Promise<string> {
   const end = Date.now() + TASK_LIMIT_MS
   for (;;) {
-    const r = await fetch(`${GATEWAY}/v1/tasks/${id}`, { headers: { authorization: `Bearer ${key}` } })
-    const task = (await r.json()) as TaskState
+    // The generation is paid for and goes on at the gateway, so a read that fails on the way is asked again.
+    const r = await fetch(`${GATEWAY}/v1/tasks/${id}`, { headers: { authorization: `Bearer ${key}` } }).catch(() => null)
+    if (r && !r.ok && r.status < 500 && r.status !== 408 && r.status !== 429) throw new Error(`reading task ${id}: ${r.status} ${await r.text()}`)
+    const task = r?.ok ? ((await r.json().catch(() => ({ status: 'running' }))) as TaskState) : ({ status: 'running' } as TaskState)
     if (task.status === 'failed') throw new Error(typeof task.error === 'string' ? task.error : (task.error?.message ?? 'the task failed'))
-    if (task.status === 'succeeded') {
+    const files = task.status === 'succeeded' ? await download(task.outputs ?? []) : null
+    if (files) {
       const dir = join(root, 'generated')
       mkdirSync(dir, { recursive: true })
       const slug = title.replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40) || 'output'
       const lines: string[] = []
       let n = 0
-      for (const out of task.outputs ?? []) {
-        if (out.type === 'value') {
+      for (const out of files) {
+        if ('value' in out) {
           lines.push(`value: ${JSON.stringify(out.value)}`)
           continue
         }
-        const got = await fetch(out.url)
-        const type = out.content_type ?? got.headers.get('content-type') ?? ''
-        const name = `${slug}-${id.slice(-8)}-${n++}${EXTENSIONS[type.split(';')[0]!] ?? extname(new URL(out.url).pathname) ?? ''}`
-        writeFileSync(join(dir, name), Buffer.from(await got.arrayBuffer()))
+        const name = `${slug}-${id.slice(-8)}-${n++}${EXTENSIONS[out.type.split(';')[0]!] ?? extname(new URL(out.url).pathname) ?? ''}`
+        writeFileSync(join(dir, name), out.bytes)
         lines.push(`generated/${name}`)
       }
-      return `Task ${id} finished${task.cost !== undefined ? ` (cost $${task.cost})` : ''}. Files in the project folder:\n${lines.join('\n') || '(none)'}`
+      return `${[...(task.cost !== undefined ? [text('gen.done.cost', { cost: usd(task.cost) })] : []), text('gen.done')].join('\n\n')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
     }
     if (Date.now() > end) throw new Error(`task ${id} did not finish within two hours`)
     await new Promise((done) => setTimeout(done, POLL_MS))

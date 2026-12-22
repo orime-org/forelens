@@ -1,5 +1,6 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, runAgent, stopAgent } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, runAgent, stopAgent } from './agent-runner.js'
+import { waitingTasks } from './gateway.js'
 import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
@@ -110,6 +111,18 @@ void app.whenReady().then(() => {
     void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
+  })
+  // Goes on waiting for the generations a project was closed in the middle of.
+  ipcMain.handle('gen:resume', (event, rawRoot: unknown, projectId: unknown) => {
+    const root = z.string().parse(rawRoot)
+    const waiting = waitingTasks(root)
+    const key = waiting.length > 0 ? loadGatewayKey(dir) : null
+    if (!key) return
+    for (const task of waiting) {
+      followTask({ cwd: root, projectId: z.string().parse(projectId) }, key, task, studio.text, (e) => {
+        if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
+      })
+    }
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
   ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)))

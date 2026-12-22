@@ -5,6 +5,7 @@ import { AskUserSchema } from '../shared/ask-user.js'
 import { ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { filmTools, type Studio } from './film-tools.js'
 import { writeProjectRules } from './project-rules.js'
+import { setWaiting, waitForTask, type WaitingTask } from './gateway.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -139,7 +140,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     emit({ runId: run.runId, kind: 'ask', callId, card })
     return new Promise<Answer>((resolve) => asking.set(callId, resolve))
   }
-  const background = (title: string, work: () => Promise<string>): void => inBackground(run, title, work, emit)
+  const follow = (key: string, id: string, title: string): void => followTask(run, key, { id, title, agentId: run.agentId }, run.studio!.text, emit)
   const tools: Tool[] = [
     ...(run.background
       ? []
@@ -177,7 +178,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
         ]
       : []),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, background, run.background ? undefined : ask).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, follow, run.background ? undefined : ask).filter((t) => !run.director || t.name === 'check_scene') : []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, tools) }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
@@ -189,14 +190,32 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
 }
 
 // Work that goes on after the run that started it: its report goes back to the agent as a message.
-function inBackground(parent: AgentRun, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void): void {
-  const jobId = randomUUID()
+function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID()): void {
   const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text })
   report('started', '')
   work(jobId).then(
     (text) => report('done', text),
     (error: unknown) => report('failed', error instanceof Error ? error.message : String(error)),
   )
+}
+
+// Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
+// its result is in, and opening the project again goes on waiting.
+// ponytail: after a reopen the report goes to the agent that asked for it, not on to who handed it the work.
+const following = new Set<string>()
+export function followTask(run: Pick<AgentRun, 'cwd' | 'projectId'>, key: string, task: WaitingTask, text: Studio['text'], emit: (event: AgentEvent) => void): void {
+  if (following.has(task.id)) return
+  following.add(task.id)
+  setWaiting(run.cwd, task, true)
+  const wait = async (): Promise<string> => {
+    try {
+      return await waitForTask(run.cwd, key, task.id, task.title, text)
+    } finally {
+      following.delete(task.id)
+      setWaiting(run.cwd, task, false)
+    }
+  }
+  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, wait, emit, task.id)
 }
 
 // A job runs as a session of its own with the agent's role.

@@ -191,6 +191,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
+            {m.doing !== undefined && <span className="message-note">{m.doing || t('chat.backgroundRunning')}</span>}
             {m.text && (m.from !== 'user' ? (
               <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
                 <Markdown remarkPlugins={[remarkGfm]} components={links}>

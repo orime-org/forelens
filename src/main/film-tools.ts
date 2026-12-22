@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { AskUser, Answer } from '../shared/ask-user.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
-import { listModels, priceText, submitTask, waitForTask } from './gateway.js'
+import { listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 
 // What the film tools need from the app: the open project's scenes, the window (it renders and encodes video), the
@@ -31,6 +31,21 @@ const tool = <T extends z.ZodType>(name: string, description: string, args: T, r
     return { text: await run(parsed.data) }
   },
 })
+
+// The price on the card the user confirms: for the resolution asked for, and the whole clip when its length is known.
+const UNITS = ['per_second', 'per_request', 'per_image', 'per_1k_chars', 'per_token']
+function shownPrice(model: GatewayModel, input: Record<string, unknown>, seconds: number, studio: Studio): string {
+  const found = priceOf(model, input)
+  if (!found) return '?'
+  const unit = model.pricing?.unit ?? ''
+  const price =
+    unit === 'per_second' && seconds > 0
+      ? studio.text('gen.price.estimate', { total: (found.price * seconds).toFixed(2), perSecond: usd(found.price), seconds: String(seconds) })
+      : UNITS.includes(unit)
+        ? studio.text(`gen.price.${unit}`, { price: usd(found.price) })
+        : `$${usd(found.price)} ${unit}`.trim()
+  return [found.resolution, price].filter(Boolean).join(' · ')
+}
 
 const write = (root: string, file: string, bytes: Uint8Array): string => {
   mkdirSync(dirname(join(root, file)), { recursive: true })
@@ -67,7 +82,7 @@ function motionProblems(b: SceneBundle, text: Studio['text']): string {
 
 // The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
 // so cannot start paid generation.
-export function filmTools(root: string, studio: Studio, background: (title: string, work: () => Promise<string>) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
+export function filmTools(root: string, studio: Studio, follow: (key: string, id: string, title: string) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
   const tools: Tool[] = [
     tool('scene_format', 'How ForeLens draws a scene, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
@@ -116,24 +131,20 @@ export function filmTools(root: string, studio: Studio, background: (title: stri
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (per-second prices are multiplied by the duration in the input); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
         'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a message.',
-      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos') }),
-      async ({ title, model, input }) => {
+      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration because it follows a reference video') }),
+      async ({ title, model, input, seconds: clipSeconds }) => {
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
         const listed = (await listModels()).find((m) => m.id === model)
-        const seconds = Number(input['duration'])
-        // The gateway's price is an estimate; per second, the card shows it times the clip's length.
-        const price =
-          listed?.pricing?.unit === 'per_second' && listed.pricing.price !== undefined && seconds > 0
-            ? studio.text('gen.price.estimate', { total: (listed.pricing.price * seconds).toFixed(2), perSecond: listed.pricing.price.toFixed(3), seconds: String(seconds) })
-            : priceText(listed)
+        const seconds = Number(input['duration']) || (clipSeconds ?? 0)
+        const price = listed ? shownPrice(listed, input, seconds, studio) : '?'
         const yes = studio.text('gen.confirm.yes')
         const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
         if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
         const id = await submitTask(root, key, model, input)
-        background(title, () => waitForTask(root, key, id, title))
+        follow(key, id, title)
         return `Submitted as task ${id}; the files come back to you when it is done. Tell the user what is being generated.`
       },
     ),
