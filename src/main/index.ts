@@ -2,6 +2,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, runAgent, stopAgent } from './agent-runner.js'
 import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { takeFile, withGivenFiles } from './given-files.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
@@ -111,7 +112,8 @@ void app.whenReady().then(() => {
     })
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
-  ipcMain.handle('chat:load', (_event, root: unknown) => loadChat(z.string().parse(root)))
+  ipcMain.handle('chat:load', (_event, root: unknown) => withGivenFiles(z.string().parse(root), loadChat(z.string().parse(root))))
+  ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))

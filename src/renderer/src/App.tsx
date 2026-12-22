@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Settings2 } from 'lucide-react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns, useChatLog, useRecordsLog, useScriptFollow } from './app/agent-runs.js'
+import { useAgentRuns, useChatLog, useRecordsLog, useScriptFollow, useTakenFiles } from './app/agent-runs.js'
 import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { joinVideos } from './engine/join-videos.js'
@@ -187,6 +187,7 @@ export function App(): JSX.Element {
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
   useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
+  useTakenFiles(ws, dispatchTo)
   useChatLog(ws)
   useRecordsLog(ws)
   useScriptFollow(ws, dispatchTo)

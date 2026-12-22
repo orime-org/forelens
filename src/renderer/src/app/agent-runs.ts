@@ -193,7 +193,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
     const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
-    const task = ws.tasks.find((x) => x.status === 'queued' && ['message', 'annotation', 'delegation', 'report'].includes(x.source) && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId))
+    const task = ws.tasks.find((x) => x.status === 'queued' && ['message', 'annotation', 'delegation', 'report'].includes(x.source) && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId) && !(ws.project.root && ws.messages.some((m) => m.taskId === x.id && m.attachments.some(inMemory))))
     if (!task) return
     const projectId = ws.project.id
     const fail = (text: string): void => {
@@ -236,8 +236,36 @@ export function useScriptFollow(ws: Workspace | null, dispatchTo: (projectId: st
   }, [projectId, pending, script, dispatchTo])
 }
 
+const inMemory = (a: { url?: string | null }): boolean => a.url?.startsWith('blob:') ?? false
+
+// Keeps in the project folder every picture, video and sound the user gave that is still shown from memory, so it is
+// there when the project is opened again; one that cannot be kept loses its picture and keeps its name.
+export function useTakenFiles(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
+  const taking = useRef(new Set<string>())
+  useEffect(() => {
+    const root = ws?.project.root
+    if (!ws || !root) return
+    const projectId = ws.project.id
+    const given: { url: string; name: string; path?: string | undefined }[] = [
+      ...[...ws.messages, ...ws.queue].flatMap((m) => m.attachments),
+      ...ws.assets.flatMap((a) => (a.url ? [{ url: a.url, name: a.label }] : [])),
+      ...ws.agents.flatMap((a) => (a.avatar.kind === 'image' ? [{ url: a.avatar.url, name: 'avatar' }] : [])),
+    ]
+    for (const { url, name, path } of given) {
+      if (!inMemory({ url }) || taking.current.has(url)) continue
+      taking.current.add(url)
+      const from = path ? Promise.resolve(path) : fetch(url).then(async (r) => new Uint8Array(await r.arrayBuffer()))
+      void from.then((f) => bridge.takeFile(root, name, f)).then(
+        (kept) => dispatchTo(projectId, { type: 'fileTaken', from: url, ...kept }),
+        () => dispatchTo(projectId, { type: 'fileTaken', from: url, url: '' }),
+      )
+        .finally(() => taking.current.delete(url))
+    }
+  }, [ws, dispatchTo])
+}
+
 // Writes each finished message of a project kept in a folder into that folder's chat log. A reply still being written
-// waits until its task is done or failed; a file's in-memory picture (a blob: URL) is left out, its path is kept.
+// waits until its task is done or failed, and one with files until they are kept in the project.
 export function useChatLog(ws: Workspace | null): void {
   const written = useRef(new Set<string>())
   useEffect(() => {
@@ -248,8 +276,9 @@ export function useChatLog(ws: Workspace | null): void {
       if (written.current.has(key)) continue
       const task = m.taskId ? ws.tasks.find((x) => x.id === m.taskId) : undefined
       if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
+      if (m.attachments.some(inMemory)) continue
       written.current.add(key)
-      void bridge.appendChat(root, { ...m, attachments: m.attachments.map((a) => (a.url.startsWith('blob:') ? { ...a, url: '' } : a)) })
+      void bridge.appendChat(root, m)
     }
   }, [ws])
 }

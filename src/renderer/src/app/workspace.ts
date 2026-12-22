@@ -110,6 +110,7 @@ export type WorkspaceAction =
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
+  | { type: 'fileTaken'; from: string; url: string; path?: string }
   | { type: 'projectSettings'; settings: ProjectSettings }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
@@ -412,6 +413,18 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const media = (kind: Attachment['kind']): Asset['media'] => (kind === 'video' || kind === 'audio' || kind === 'model' ? kind : 'image')
       const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false }))
       return { ...ws, assets: [...ws.assets, ...added] }
+    }
+    // A file shown from a blob: address is kept in the project now; what pointed at that address points at the kept one.
+    case 'fileTaken': {
+      const { from, url, path } = action
+      const files = (list: Attachment[]): Attachment[] => list.map((a) => (a.url === from ? { ...a, url, ...(a.path || !path ? {} : { path }) } : a))
+      return {
+        ...ws,
+        messages: ws.messages.map((m) => ({ ...m, attachments: files(m.attachments) })),
+        queue: ws.queue.map((q) => ({ ...q, attachments: files(q.attachments) })),
+        assets: ws.assets.map((a) => (a.url === from ? { ...a, url: url || null } : a)),
+        agents: ws.agents.map((a) => (a.avatar.kind === 'image' && a.avatar.url === from ? { ...a, avatar: { ...a.avatar, url } } : a)),
+      }
     }
     case 'projectSettings':
       return { ...ws, project: { ...ws.project, settings: action.settings } }

@@ -1,5 +1,5 @@
-import type { JSX } from 'react'
-import { Box, FileText, Music, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { useState, type JSX } from 'react'
+import { Box, FileText, Film, Image, Music, Sparkles, X, type LucideIcon } from 'lucide-react'
 import type { Attachment } from '../../../shared/workspace/records.js'
 import { SYSTEM_FILES } from '../../../shared/system-files.js'
 import { bridge } from '../bridge.js'
@@ -64,14 +64,17 @@ export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]
   return out
 }
 
-// The mark of a file that has no picture of its own.
-export const FILE_ICON: Record<'audio' | 'model' | 'skill' | 'file', LucideIcon> = { audio: Music, model: Box, skill: Sparkles, file: FileText }
+// The mark of a file that has no picture to show.
+export const FILE_ICON: Record<Attachment['kind'], LucideIcon> = { image: Image, video: Film, audio: Music, model: Box, skill: Sparkles, file: FileText }
 
 export function FileChip({ file, onRemove, onOpen }: { file: Attachment; onRemove?: () => void; onOpen?: () => void }): JSX.Element {
-  const Icon = file.kind === 'image' || file.kind === 'video' ? null : FILE_ICON[file.kind]
+  const [broken, setBroken] = useState<string | null>(null)
+  const shown = file.url !== '' && file.url !== broken
+  const lost = (): void => setBroken(file.url)
+  const Icon = FILE_ICON[file.kind]
   return (
     <span className={onOpen ? 'file-chip can-open' : 'file-chip'} title={file.name} onClick={onOpen}>
-      <span className="file-thumb">{file.kind === 'image' ? <img src={file.url} alt="" /> : file.kind === 'video' ? <video src={file.url} muted /> : Icon && <Icon />}</span>
+      <span className="file-thumb">{shown && file.kind === 'image' ? <img src={file.url} alt="" onError={lost} /> : shown && file.kind === 'video' ? <video src={file.url} muted onError={lost} /> : <Icon />}</span>
       <span className="file-name">{file.name}</span>
       {onRemove && (
         <button className="icon-button" onClick={onRemove}>
