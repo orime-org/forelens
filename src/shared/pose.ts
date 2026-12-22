@@ -38,7 +38,7 @@ export function poses(frame: Record<string, EntityFrame>, shapes: Shapes, gravit
 const stateSize = (shape: Shape, state: string | null): Vec3 => (state !== null && shape.stateSizes?.[state]) || shape.size
 
 // The size shown on a frame: a prop changing state is between the sizes of its two states, and a person is as tall as
-// the clip last started makes them (a seated clip keeps them low until another starts).
+// the clip last started makes them (a seated clip keeps them low until another starts), getting there as it starts.
 export function sizeAt(shape: Shape, f: EntityFrame): Vec3 {
   const [w, h, d] = stateSize(shape, f.state)
   if (f.changing && shape.stateSizes) {
@@ -46,5 +46,7 @@ export function sizeAt(shape: Shape, f: EntityFrame): Vec3 {
     const u = f.changing.progress
     return [MathUtils.lerp(w, to[0], u), MathUtils.lerp(h, to[1], u), MathUtils.lerp(d, to[2], u)]
   }
-  return [w, (f.lastClip && shape.clipHeights?.[f.lastClip]) || h, d]
+  const heightOf = (clip: string | null): number => (clip !== null && shape.clipHeights?.[clip]) || h
+  const height = heightOf(f.lastClip)
+  return [w, f.clipFrom ? MathUtils.lerp(heightOf(f.clipFrom.clip), height, MathUtils.smoothstep(f.clipFrom.progress, 0, 1)) : height, d]
 }

@@ -11,7 +11,13 @@ export interface EntityFrame {
   attachedTo: AttachTarget | null
   // The clip started most recently, kept after it ends until another starts: a person who sat down stays seated.
   lastClip: string | null
+  // While a clip is starting: the one before it and how far the body has got from one to the other (0-1).
+  clipFrom?: { clip: string | null; progress: number }
 }
+
+// The most frames a body takes from one clip's height to the next: 1.5 seconds at 24 frames a second.
+// ponytail: counted in frames, as a scene does not carry its rate here; pass the rate in if projects leave 24-30.
+const POSTURE_FRAMES = 36
 
 // A pure function of (scene, frame): scrubbing, jumping and playing all read the same answer.
 export function evaluateFrame(scene: SceneData, frame: number): Record<string, EntityFrame> {
@@ -26,7 +32,7 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
       ...transformAt(pick('move'), frame, start),
       ...stateAt(pick('change_state'), frame, scene.startState.propStates[id] ?? scene.entities[id]!.states[0] ?? null),
       attachedTo: attachmentAt(pick('attach'), frame, scene.startState.attachments[id] ?? null),
-      lastClip: lastStarted(pick('play_clip'), frame, (o) => o.startFrame)?.clip ?? null,
+      ...clipAt(pick('play_clip'), frame),
     }
   }
   return result
@@ -34,6 +40,15 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
 
 function lastStarted<T>(ops: T[], frame: number, startOf: (o: T) => number): T | undefined {
   return ops.filter((o) => startOf(o) <= frame).at(-1)
+}
+
+// A scene that opens on a clip opens in its posture, so only a clip started later is changed into.
+function clipAt(clips: Of<'play_clip'>[], frame: number): Pick<EntityFrame, 'lastClip' | 'clipFrom'> {
+  const started = clips.filter((o) => o.startFrame <= frame)
+  const current = started.at(-1)
+  if (!current) return { lastClip: null }
+  const progress = (frame - current.startFrame) / Math.min(current.frames, POSTURE_FRAMES)
+  return { lastClip: current.clip, ...(current.startFrame > 0 && progress < 1 ? { clipFrom: { clip: started.at(-2)?.clip ?? null, progress } } : {}) }
 }
 
 function stateAt(changes: Of<'change_state'>[], frame: number, initial: string | null): Pick<EntityFrame, 'state' | 'changing'> {
