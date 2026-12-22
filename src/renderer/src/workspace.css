@@ -589,6 +589,11 @@ button.danger {
 .rail-agent.on .rail-face {
   border-color: var(--color-primary);
 }
+/* An actor whose character is not in the open scene; still there to talk to. */
+.rail-agent.away .avatar {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
 .rail-name {
   max-width: 100%;
   overflow: hidden;

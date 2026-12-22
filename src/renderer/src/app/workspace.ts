@@ -110,7 +110,7 @@ export type WorkspaceAction =
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
-  | { type: 'fileTaken'; from: string; url: string; path?: string }
+  | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'projectSettings'; settings: ProjectSettings }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
@@ -308,14 +308,14 @@ export function nameOf(ws: Workspace, id: string): string {
   return ws.agents.find((a) => a.id === id)?.name ?? id
 }
 
-export function railOf(ws: Workspace): Agent[] {
-  const crew = ws.agents.filter((a) => a.boundEntityId === undefined)
-  const current = ws.scenes.find((s) => s.id === ws.ui.sceneId)
-  const scene = current?.files?.scene
-  if (!current || !scene) return crew
+// The crew first, then every actor: actors belong to the film, so they keep their place whichever scene is open.
+export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.boundEntityId === undefined), ...ws.agents.filter((a) => a.boundEntityId !== undefined)]
+
+// Whether an actor's character is not in the open scene; false while the scene has no set to tell from.
+export function isAway(ws: Workspace, agent: Agent): boolean {
+  const entities = ws.scenes.find((s) => s.id === ws.ui.sceneId)?.files?.scene.entities
   // An actor is bound to its character by name; the character's entity in the scene carries that name.
-  const inScene = new Set<string>([...Object.keys(scene.entities), ...Object.values(scene.entities).map((e) => e.name), ...scene.cameras.map((c) => c.id), ...(current.set ? [current.set.id] : [])])
-  return [...crew, ...ws.agents.filter((a) => a.boundEntityId !== undefined && inScene.has(a.boundEntityId))]
+  return agent.boundEntityId !== undefined && entities !== undefined && !Object.entries(entities).some(([id, e]) => id === agent.boundEntityId || e.name === agent.boundEntityId)
 }
 
 const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile) => SceneFile): Workspace => ({
@@ -411,18 +411,19 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       }
     case 'addUploads': {
       const media = (kind: Attachment['kind']): Asset['media'] => (kind === 'video' || kind === 'audio' || kind === 'model' ? kind : 'image')
-      const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false }))
+      const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false, ...(f.path ? { path: f.path } : {}), ...(f.original ? { original: f.original } : {}) }))
       return { ...ws, assets: [...ws.assets, ...added] }
     }
-    // A file shown from a blob: address is kept in the project now; what pointed at that address points at the kept one.
+    // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
+    // points at the kept one. `url`: empty when it could not be kept.
     case 'fileTaken': {
-      const { from, url, path } = action
-      const files = (list: Attachment[]): Attachment[] => list.map((a) => (a.url === from ? { ...a, url, ...(a.path || !path ? {} : { path }) } : a))
+      const { from, url, path, original } = action
+      const moved = <T extends { url: string | null; path?: string | undefined }>(a: T): T => (a.url === from || a.path === from ? { ...a, ...(a.url?.startsWith('blob:') ? { url } : {}), ...(path ? { path } : {}), ...(original ? { original } : {}) } : a)
       return {
         ...ws,
-        messages: ws.messages.map((m) => ({ ...m, attachments: files(m.attachments) })),
-        queue: ws.queue.map((q) => ({ ...q, attachments: files(q.attachments) })),
-        assets: ws.assets.map((a) => (a.url === from ? { ...a, url: url || null } : a)),
+        messages: ws.messages.map((m) => ({ ...m, attachments: m.attachments.map(moved) })),
+        queue: ws.queue.map((q) => ({ ...q, attachments: q.attachments.map(moved) })),
+        assets: ws.assets.map((a) => moved(a)).map((a) => (a.url === '' ? { ...a, url: null } : a)),
         agents: ws.agents.map((a) => (a.avatar.kind === 'image' && a.avatar.url === from ? { ...a, avatar: { ...a.avatar, url } } : a)),
       }
     }

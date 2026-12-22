@@ -1,7 +1,7 @@
 import { Fragment, type JSX } from 'react'
 import { Plus } from 'lucide-react'
 import type { Translate } from '../i18n.js'
-import { isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isAway, isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Avatar } from './Avatar.js'
 
 const GROUP = { actor: 'rail.group.actors' } as const
@@ -32,21 +32,22 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
           lastGroup = group
           const tasks = open(a.id)
           const unread = a.template === 'director' ? ws.notifications.length : 0
+          const away = isAway(ws, a)
           const selected = ws.ui.selectedAgentId === a.id
           return (
             <Fragment key={a.id}>
               {header && <span className="rail-group">{t(group)}</span>}
               <button
-                className={`rail-agent${selected ? ' on' : ''}`}
+                className={`rail-agent${selected ? ' on' : ''}${away ? ' away' : ''}`}
                 data-testid={`rail-${a.id}`}
-                title={`${a.name} · ${t(`template.${a.template}`)} · ${t(`agent.addedBy.${a.addedBy}`)}`}
+                title={`${a.name} · ${t(`template.${a.template}`)} · ${t(`agent.addedBy.${a.addedBy}`)}${away ? ` · ${t('rail.away')}` : ''}`}
                 onClick={() => {
                   dispatch({ type: 'selectAgent', agentId: a.id })
                 }}
               >
                 <span className="rail-face">
                   <Avatar agent={a} />
-                  {playing && a.boundEntityId !== undefined && <span className="rail-live" />}
+                  {playing && a.boundEntityId !== undefined && !away && <span className="rail-live" />}
                   {tasks > 0 && <span className="count-badge rail-count">{tasks}</span>}
                   {unread > 0 && <span className="unread-badge">{unread}</span>}
                 </span>

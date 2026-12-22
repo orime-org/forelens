@@ -9,6 +9,7 @@ import {
   newProjectWorkspace,
   workspaceReducer,
   annotationTarget,
+  isAway,
   railOf,
   resultPage,
   nameOf,
@@ -152,17 +153,13 @@ describe('agents', () => {
     expect(ws.ui.preview).toEqual({ kind: 'free' })
   })
 
-  it('lists the crew first and then only the entities of the current scene', () => {
-    const ws = sample()
-    const rail = (sceneId: string): string[] => railOf(workspaceReducer(ws, { type: 'openScene', sceneId })).map((a) => a.id)
-    const reading = rail('reading')
-    const receiving = rail('receiving')
-    // The receiving scene is shot on cam-a, cam-d and cam-e only.
-    expect(reading).toContain('cam-b')
-    expect(receiving).not.toContain('cam-b')
-    expect(receiving).not.toContain('cam-f')
-    const crew = ws.agents.filter((a) => a.boundEntityId === undefined).map((a) => a.id)
-    expect(reading.slice(0, crew.length)).toEqual(crew)
+  it('lists the crew first and then every actor, and tells who is not in the open scene', () => {
+    const base = sample()
+    const actors = ['lin', 'someone'].map((name) => ({ ...base.agents[0]!, id: `actor-${name}`, template: 'actor' as const, boundEntityId: name }))
+    const ws = workspaceReducer({ ...base, agents: [...actors, ...base.agents.filter((a) => a.boundEntityId === undefined)] }, { type: 'openScene', sceneId: 'reading' })
+    expect(railOf(ws).slice(-2)).toEqual(actors)
+    expect(actors.map((a) => isAway(ws, a))).toEqual([false, true])
+    expect(isAway(ws, railOf(ws)[0]!)).toBe(false)
   })
 })
 
