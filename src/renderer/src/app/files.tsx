@@ -67,10 +67,10 @@ export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]
 // The mark of a file that has no picture of its own.
 export const FILE_ICON: Record<'audio' | 'model' | 'skill' | 'file', LucideIcon> = { audio: Music, model: Box, skill: Sparkles, file: FileText }
 
-export function FileChip({ file, onRemove }: { file: Attachment; onRemove?: () => void }): JSX.Element {
+export function FileChip({ file, onRemove, onOpen }: { file: Attachment; onRemove?: () => void; onOpen?: () => void }): JSX.Element {
   const Icon = file.kind === 'image' || file.kind === 'video' ? null : FILE_ICON[file.kind]
   return (
-    <span className="file-chip" title={file.name}>
+    <span className={onOpen ? 'file-chip can-open' : 'file-chip'} title={file.name} onClick={onOpen}>
       <span className="file-thumb">{file.kind === 'image' ? <img src={file.url} alt="" /> : file.kind === 'video' ? <video src={file.url} muted /> : Icon && <Icon />}</span>
       <span className="file-name">{file.name}</span>
       {onRemove && (

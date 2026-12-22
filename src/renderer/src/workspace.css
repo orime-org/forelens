@@ -992,6 +992,9 @@ button.danger {
   flex-wrap: wrap;
   gap: var(--spacing-sm);
 }
+.file-chip.can-open {
+  cursor: pointer;
+}
 .file-chip {
   display: inline-flex;
   align-items: center;

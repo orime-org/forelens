@@ -43,7 +43,7 @@ interface ForeLensBridge {
   loadCover(root: string): Promise<Uint8Array | null>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
   // Opens a link from the chat outside the app window.
-  openLink(href: string): Promise<void>
+  openLink(href: string): Promise<string | null>
   onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; task: string } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string }) => void): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
   onWindowRequest(listener: (id: string, request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }) => void): () => void

@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, Plus, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip } from '../app/files.js'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { AskCard } from './AskCard.js'
 import { ThinkingFold, ToolRunLine } from './ThinkingFold.js'
@@ -77,22 +77,43 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   )
 }
 
-// Links in a reply point at the user's files or the web; they open outside the app window.
-function ChatLink({ href, children }: { href?: string | undefined; children?: ReactNode | undefined }): JSX.Element {
+// Links in a reply point at the user's files or the web; they open outside the app window. One that cannot be opened
+// says why beside it.
+function ChatLink({ href, children, t }: { href?: string | undefined; children?: ReactNode | undefined; t: Translate }): JSX.Element {
+  const [problem, setProblem] = useState<string | null>(null)
   return (
-    <a
-      href={href}
-      onClick={(event) => {
-        event.preventDefault()
-        if (href) void bridge.openLink(href)
-      }}
-    >
-      {children}
-    </a>
+    <>
+      <a
+        href={href}
+        onClick={(event) => {
+          event.preventDefault()
+          if (href) void bridge.openLink(href).then(setProblem)
+        }}
+      >
+        {children}
+      </a>
+      {problem && <span className="hint"> {t(problem)}</span>}
+    </>
+  )
+}
+
+// Made once: a link made anew on every render would forget what it says.
+const useLinks = (t: Translate): Components => useMemo(() => ({ a: (link) => <ChatLink href={link.href} t={t}>{link.children}</ChatLink> }), [t])
+
+// A file the user sent opens like a link to it.
+function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element {
+  const [problem, setProblem] = useState<string | null>(null)
+  const { path } = file
+  return (
+    <>
+      <FileChip file={file} {...(path ? { onOpen: () => void bridge.openLink(path.split('/').map(encodeURIComponent).join('/')).then(setProblem) } : {})} />
+      {problem && <span className="hint">{t(problem)}</span>}
+    </>
   )
 }
 
 function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
+  const links = useLinks(t)
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
   // The chat follows its newest line until the user scrolls up to read, and again once they are back at the end.
@@ -131,7 +152,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.from === agent.id && (m.thinking || (running && !m.text)) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={running} />}
             {m.text && (m.from !== 'user' ? (
               <div className="message-text markdown">
-                <Markdown remarkPlugins={[remarkGfm]} components={{ a: ChatLink }}>
+                <Markdown remarkPlugins={[remarkGfm]} components={links}>
                   {m.text}
                 </Markdown>
               </div>
@@ -151,7 +172,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
               />
             )}
             {m.attachments.map((a) => (
-              <FileChip key={a.id} file={a} />
+              <SentFile key={a.id} file={a} t={t} />
             ))}
             {m.insertedIntoTurn && <span className="message-note">{t('chat.inserted')}</span>}
             {m.action === 'look' && task && (
@@ -177,13 +198,14 @@ function TaskWords({ t, text, result }: { t: Translate; text: string; result?: b
   const box = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [cut, setCut] = useState(false)
+  const links = useLinks(t)
   useLayoutEffect(() => {
     if (!open && box.current) setCut(box.current.scrollHeight > box.current.clientHeight + 1)
   }, [text, open])
   return (
     <>
       <div ref={box} className={`task-words markdown${open ? '' : ' short'}${result ? ' result' : ''}`}>
-        <Markdown remarkPlugins={[remarkGfm]} components={{ a: ChatLink }}>
+        <Markdown remarkPlugins={[remarkGfm]} components={links}>
           {text}
         </Markdown>
       </div>

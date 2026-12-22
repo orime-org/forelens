@@ -121,19 +121,22 @@ void app.whenReady().then(() => {
   ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
-  // A link in the chat: web pages open in the user's browser; a file of the open project opens in the program the
-  // system picks when it is a picture, video, sound or document, and is shown in Finder otherwise. Nothing outside
-  // the project folder is opened.
-  ipcMain.handle('link:open', async (_event, raw: unknown) => {
+  // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program
+  // the system picks, and any other file is shown in Finder. Only what is in the project folder and what the user gave
+  // the crew in the chat is opened. Resolves to why nothing opened, as an interface message key, or null.
+  ipcMain.handle('link:open', async (_event, raw: unknown): Promise<string | null> => {
     const href = z.string().parse(raw)
-    if (/^https?:\/\//i.test(href)) return void (await shell.openExternal(href))
+    if (/^https?:\/\//i.test(href)) return shell.openExternal(href).then(() => null)
     const root = host.state().root
-    if (!root) return
-    const path = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, '')))
-    if (path !== root && !path.startsWith(root + sep)) return
-    if (!existsSync(path)) return
-    if (/\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|pdf|md|txt|json)$/i.test(path)) void (await shell.openPath(path))
-    else shell.showItemInFolder(path)
+    if (!root) return 'link.outside'
+    // The same name can be written with composed or decomposed characters.
+    const path = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, ''))).normalize()
+    const given = loadChat(root).flatMap((m) => m.attachments.flatMap((a) => (a.path ? [a.path.normalize()] : [])))
+    if (![root.normalize(), ...given].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
+    if (!existsSync(path)) return 'link.missing'
+    if (/\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
+    shell.showItemInFolder(path)
+    return null
   })
   // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,
   // with the built-in white models (people, furniture, buildings and everyday things) in world/prefabs for the agents to place.
