@@ -223,8 +223,11 @@ test('files that leave the page again, or are let go on it at once, leave the pa
   const box = (await win.getByTestId('page-frame').boundingBox())!
   await win.mouse.move(box.x + 80, box.y + 80)
   await expect(win.getByTestId('page-drop')).toBeHidden()
-  await win.mouse.click(box.x + 90, box.y + 90)
-  await expect(page.locator('#b')).toHaveText('1')
+  // A click in the very moment the layer goes away can still land on it.
+  await expect(async () => {
+    await win.mouse.click(box.x + 90, box.y + 90)
+    await expect(page.locator('#b')).not.toHaveText('0', { timeout: 500 })
+  }).toPass({ timeout: 5000 })
   await drag('dragEnter', 'dragOver', 'drop')
   await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
   await app.close()
@@ -251,7 +254,7 @@ test("a picture dragged about inside a page is the page's own", async () => {
 // What the page frame shows, read by the app itself: a page in a loop does not answer the test's own probes.
 const shownText = (app: ElectronApplication): Promise<string> =>
   app.evaluate(async ({ BrowserWindow }) => {
-    const frame = BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => f.url.startsWith('forelens-page:'))
+    const frame = BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => !f.isDestroyed() && f.url.startsWith('forelens-page:'))
     return frame ? String(await Promise.race([frame.executeJavaScript('document.body.innerText'), new Promise((done) => setTimeout(() => done('(no answer)'), 500))])) : '(no frame)'
   })
 

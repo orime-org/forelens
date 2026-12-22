@@ -24,10 +24,11 @@ export function serveAgentPages(): void {
     const page = { host, html: z.string().parse(html) }
     shown = page
     // A page shown again would load in the process it ran in before, which may be stuck in a loop of the old version:
-    // that process is ended when the page is no longer on screen, or is on screen and does not answer.
+    // that process is ended when the page is no longer on screen, or is on screen and does not answer. A frame just
+    // replaced may still be listed, and reading it throws.
     const old = processes.get(host)
     if (old !== undefined && old !== event.sender.getOSProcessId()) {
-      const showing = event.sender.mainFrame.framesInSubtree.filter((f) => f.url.startsWith(`${PAGE_SCHEME}://${host}/`))
+      const showing = event.sender.mainFrame.framesInSubtree.filter((f) => !f.isDestroyed() && f.url.startsWith(`${PAGE_SCHEME}://${host}/`))
       const answers = await Promise.all(showing.map((f) => Promise.race([f.executeJavaScript('0').then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), STUCK_MS))])))
       if (answers.every((answered) => !answered)) {
         processes.delete(host)
