@@ -258,14 +258,9 @@ export function App(): JSX.Element {
   return (
     <div className="app-root">
       <header className="topbar">
-        <div className="segmented">
-          <button data-testid="page-home" className={page === 'home' ? 'on' : ''} onClick={() => setPage('home')}>
-            {t('topbar.home')}
-          </button>
-          <button data-testid="page-project" className={page === 'project' ? 'on' : ''} disabled={!ws} onClick={() => setPage('project')}>
-            {t('topbar.project')}
-          </button>
-        </div>
+        <button data-testid="page-home" className={page === 'home' ? 'open' : ''} onClick={() => setPage('home')}>
+          {t('topbar.home')}
+        </button>
         {inProject && (
           <button className="topbar-name" data-testid="topbar-name" title={`${ws.project.title} · ${t('projectSettings.title')}`} onClick={() => setProjectSettingsOpen(true)}>
             <span>{ws.project.title}</span>

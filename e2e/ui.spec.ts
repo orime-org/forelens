@@ -322,7 +322,7 @@ test('the free view keeps where the user left it within a scene: across views, l
   await expect(win.getByTestId('view-free')).toHaveClass(/on/)
   await expect(pin).toBeVisible()
   await win.getByTestId('page-home').click()
-  await win.getByTestId('page-project').click()
+  await win.getByTestId('project-card-sample').click()
   await expect(win.getByTestId('view-free')).toHaveClass(/on/)
   await expect(pin).toBeVisible()
   await app.close()
