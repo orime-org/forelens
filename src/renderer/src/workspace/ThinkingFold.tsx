@@ -18,12 +18,14 @@ export function ThinkingFold({ t, text, ms, running }: { t: Translate; text: str
   )
 }
 
+const NAMED_TOOLS = ['command', 'writeFile', 'readFile', 'web', 'plan', 'assign', 'background']
+export const toolText = (t: Translate, tool: string): string => (NAMED_TOOLS.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool }))
+
 // What the agent is doing while it writes: the tool it is using, or a waiting mark before anything has come.
 export function ToolRunLine({ t, tool }: { t: Translate; tool?: string }): JSX.Element {
-  const known = ['command', 'writeFile', 'readFile', 'web', 'plan', 'assign', 'background']
   return (
     <div className="tool-run-line" data-testid="tool-run-line">
-      {tool && <span>{known.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool })}</span>}
+      {tool && <span>{toolText(t, tool)}</span>}
       <span className="chat-waiting-dot" />
     </div>
   )

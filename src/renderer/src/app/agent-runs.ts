@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
+import { toolText } from '../workspace/ThinkingFold.js'
 import type { Workspace, WorkspaceAction } from './workspace.js'
 import type { Agent, Task } from '../../../shared/workspace/records.js'
 
@@ -103,7 +104,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           return
         }
         if (e.kind === 'backgroundProgress') {
-          const doing = [e.tool ? t(`chat.tool.${e.tool}`) : '', e.said].filter(Boolean).join(' · ')
+          const doing = [e.said, e.tool ? toolText(t, e.tool) : t('chat.thinkingNow')].filter(Boolean).join('\n\n')
           dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, doing })
           return
         }
@@ -117,6 +118,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
               unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
             }
             dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
+            dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, doing: t('chat.thinkingNow') })
           } else {
             const reportTo = jobReports.current.get(e.runId)
             jobReports.current.delete(e.runId)
