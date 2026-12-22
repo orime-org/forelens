@@ -194,25 +194,28 @@ const said = (ws: Workspace): Set<string> => new Set(ws.messages.flatMap((m) => 
 export const wantsAnswer = (ws: Workspace): boolean => ws.project.source === 'sample' && (ws.queue.length > 0 || said(ws).size > 0)
 
 // The sample as the user's own project in the folder `root`: its scenes, script and crew, with what the user said and
-// brought in. The made-up tasks, talk, pictures and videos stay in the sample, so the crew works from what is there.
+// brought in, and the pages they noted something on. The made-up tasks, talk, pictures and videos stay in the sample, so
+// the crew works from what is there.
 export function ownProject(ws: Workspace, root: string): Workspace {
   const mine = said(ws)
   const made = new Set(assets(ws.text).map((a) => a.id))
+  const annotations = ws.annotations.filter((a) => mine.has(a.taskId))
+  const pages = ws.pages.filter((p) => annotations.some((a) => a.on.kind === 'page' && a.on.pageId === p.id))
   const own: Workspace = {
     ...ws,
     project: { ...ws.project, id: root, root, source: 'folder', title: fileName(root), settings: { directGeneration: false, trialAllowanceUsd: 0 } },
     agents: ws.agents.map((a) => ({ ...a, skills: [] })),
     tasks: ws.tasks.filter((k) => mine.has(k.id)),
     messages: ws.messages.filter((m) => m.taskId && mine.has(m.taskId)),
-    annotations: ws.annotations.filter((a) => mine.has(a.taskId)),
+    annotations,
     assets: ws.assets.filter((a) => !made.has(a.id)),
     queue: [],
-    pages: [],
+    pages,
     generations: [],
     outputs: {},
     notifications: [],
     spentUsd: { trial: 0, delivery: 0 },
-    ui: { ...ws.ui, look: 'preview', pageId: null, finalBySceneId: {} },
+    ui: { ...ws.ui, look: 'preview', pageId: pages.some((p) => p.id === ws.ui.pageId) ? ws.ui.pageId : null, finalBySceneId: {} },
   }
   const sent = ws.queue.reduce((w, q) => workspaceReducer(w, { type: 'send', agentId: q.agentId, text: q.text, attachments: q.attachments }), own)
   return { ...sent, messages: sent.messages.map((m, i) => (i === 0 ? { ...m, note: ws.text('sample.saved', { path: root }) } : m)) }

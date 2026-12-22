@@ -91,7 +91,8 @@ interface ForeLensBridge {
   pathForFile(file: File): string
 }
 
-export const bridge = (window as unknown as { forelens: ForeLensBridge }).forelens
+// globalThis: code that is only computed, as in the unit tests, loads this without a window.
+export const bridge = (globalThis as unknown as { forelens: ForeLensBridge }).forelens
 
 // An error from the main process without the wrapper Electron adds around it.
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')

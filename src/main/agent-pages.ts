@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ipcMain, protocol, webFrameMain, type WebContents } from 'electron'
+import { app, ipcMain, protocol, webFrameMain, type WebContents } from 'electron'
 import { z } from 'zod'
 import { PAGE_SCHEME, withBridge } from '../shared/page-bridge.js'
 
@@ -32,7 +32,8 @@ export function serveAgentPages(): void {
       if (answers.every((answered) => !answered)) {
         processes.delete(host)
         try {
-          process.kill(old, 'SIGKILL')
+          // The system gives the number of an ended process to other programs, so only one of the app's own is ended.
+          if (app.getAppMetrics().some((m) => m.pid === old)) process.kill(old, 'SIGKILL')
         } catch {
           // It had already ended.
         }

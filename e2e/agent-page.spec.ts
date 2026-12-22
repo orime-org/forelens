@@ -5,8 +5,11 @@ import { expect, test, type ElectronApplication, type Frame, type Page } from '@
 import { launch } from './launch.js'
 import { t } from './text.js'
 
-// Shows `html` where the agent's page is, through the same door the window shows every page by.
-async function showPage(win: Page, html: string, key = 'test'): Promise<Frame> {
+// Shows `html` where the agent's page is, through the same door the window shows every page by. Each page has a key of
+// its own unless a case names one: showing a key again ends the process it ran in before, which Playwright takes for a
+// crash of the window.
+let pages = 0
+async function showPage(win: Page, html: string, key = `test-${pages++}`): Promise<Frame> {
   const frame = win.getByTestId('page-frame')
   const opened = async (): Promise<Frame> => (await (await frame.elementHandle())!.contentFrame())!
   if (!(await frame.isVisible())) {
@@ -23,6 +26,24 @@ async function showPage(win: Page, html: string, key = 'test'): Promise<Frame> {
     { key, html },
   )
   return opened()
+}
+
+// The first note in the sample saves it as a project of the user's own, which loads the page again: said before a case
+// puts a page of its own there.
+async function ownFilm(win: Page): Promise<void> {
+  await win.getByTestId('notice-look').click()
+  const frame = win.getByTestId('page-frame')
+  const before = await frame.getAttribute('src')
+  await win.getByTestId('page-annotate').click()
+  await win.getByTestId('page-veil').click({ position: { x: 20, y: 20 } })
+  await win.getByTestId('annotation-text').fill('first')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.getByTestId('agent-panel')).toContainText(t('sample.saved', { path: '' }))
+  await expect(win.locator('.page-body .pin[title="first"]')).toBeVisible()
+  await expect(frame).not.toHaveAttribute('src', before!)
+  const now = (await frame.getAttribute('src'))!
+  await expect.poll(() => win.frames().some((f) => f.url() === now)).toBe(true)
+  await win.frames().find((f) => f.url() === now)!.locator('h1').waitFor()
 }
 
 // Annotates at a place in the page and gives what the note says it is about.
@@ -91,6 +112,7 @@ test('a page whose script never ends leaves the rest of the app working', async 
 
 test("a note on an agent's page names the choice under the pointer, and the wheel still scrolls the page", async () => {
   const { app, win } = await launch()
+  await ownFilm(win)
   const page = await showPage(win, '<!doctype html><body style="margin:0"><div data-choice="red dress" style="height:200px"><b>card</b></div><div style="height:3000px">below</div></body>')
   await win.getByTestId('page-annotate').click()
   const veil = (await win.getByTestId('page-veil').boundingBox())!
@@ -250,10 +272,12 @@ test('a page made again after it froze shows the new version, also after closing
   await show(looping)
   await new Promise((done) => setTimeout(done, 800))
   await inWindow(`document.querySelector('[data-testid=page-close]').click()`)
-  for (const id of ['rail-art', 'tab-output', 'page-button-looks']) {
+  for (const id of ['rail-filming', 'tab-output', 'page-button-looks']) {
     await inWindow(`document.querySelector('[data-testid=${id}]').click()`)
     await new Promise((done) => setTimeout(done, 300))
   }
+  // The page opens as the window has it before the version made again takes its place.
+  await expect.poll(() => shownText(app), { timeout: 5000 }).toContain(t('sample.page.looks.title'))
   await show('<!doctype html><h1>fixed again</h1>')
   await expect.poll(() => shownText(app), { timeout: 5000 }).toBe('fixed again')
   await Promise.race([app.close(), new Promise((done) => setTimeout(done, 5000))])
@@ -261,6 +285,7 @@ test('a page made again after it froze shows the new version, also after closing
 
 test('a pin stays on what it marks however the page scrolls or is drawn again', async () => {
   const { app, win } = await launch()
+  await ownFilm(win)
   const layouts = {
     'a panel with a margin round it': '<main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
     'a header above a panel': '<header style="height:60px">head</header><main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
@@ -296,11 +321,12 @@ test('a pin stays on what it marks however the page scrolls or is drawn again', 
   }
   // A small list and a text field scrolled by the user leave other pins where they are.
   const page = await showPage(win, '<!doctype html><h1>title</h1><div id="l" style="width:200px;height:100px;overflow:auto"><div style="height:900px">x</div></div><textarea id="a" rows="2"></textarea>', 'small')
-  const before = await pinY(win)
+  const first = win.locator('.page-body .pin[title="first"]')
+  const before = (await first.boundingBox())!.y
   await page.evaluate(() => void (document.getElementById('l')!.scrollTop = 200))
   await page.locator('#a').fill('1\n2\n3\n4\n5\n6\n7\n8\n9\n10')
   await win.waitForTimeout(300)
-  expect(await pinY(win)).toBe(before)
+  expect((await first.boundingBox())!.y).toBe(before)
   await app.close()
 })
 
@@ -319,7 +345,7 @@ test('going back from one page to the one before does not leave an empty frame',
   const { app, win } = await launch()
   await win.getByTestId('notice-look').click()
   await expect.poll(() => shownText(app)).toContain(t('sample.page.looks.title'))
-  await win.getByTestId('rail-art').click()
+  await win.getByTestId('rail-filming').click()
   await win.getByTestId('tab-output').click()
   await win.getByTestId('page-button-bio').click()
   await expect(win.getByTestId('page-view')).toContainText(t('sample.page.bio.title'))
@@ -381,6 +407,7 @@ test('files over a page are taken, after a card was dragged on it, and over a fr
 
 test('a pin is shown only where its element can be seen, and finds its words again after the page changes', async () => {
   const { app, win } = await launch()
+  await ownFilm(win)
   const noteOn = async (page: Frame, selector: string, text: string): Promise<void> => {
     const frame = (await win.getByTestId('page-frame').boundingBox())!
     const box = (await page.locator(selector).boundingBox())!

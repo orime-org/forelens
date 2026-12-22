@@ -45,7 +45,7 @@ describe('words for actions and refusals', () => {
     expect(text).toContain('第 3 个镜头（cam-c）')
     expect(text).toContain('第 5 个镜头（cam-f）')
     expect(text).not.toMatch(/s3|s5|shot/)
-    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linSlide' }, 'x'), b, zh)).toBe('Lin · sit, Lin · 走过去跟着Lin · 走过去，不能删掉它')
+    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linSlide' }, 'x'), b, zh)).toBe('Lin · 坐下, Lin · 走过去跟着Lin · 走过去，不能删掉它')
     expect(refusalText(new Error('disk full'), b, zh)).toBeNull()
   })
 })
@@ -114,7 +114,7 @@ describe('refusals about shots and sounds', () => {
 })
 
 describe('what a block on a row says', () => {
-  it('names a moving block by how its mover moves, as the inspector does, and keeps clip names', () => {
+  it('names a moving block by how its mover moves, as the inspector does, and a clip in the user language', () => {
     const rows = timelineRows(b.scene, b.cut)
     const blocks = (id: string) => rows.find((r) => 'entityId' in r && r.entityId === id)!.blocks
     const door = blocks('door').find((x) => 'opId' in x && x.opId === 'doorSwing')!
@@ -122,7 +122,7 @@ describe('what a block on a row says', () => {
     const turn = blocks('lin').find((x) => 'opId' in x && x.opId === 'linTurn')!
     expect(blockText(turn, b, zh, writtenActions(b))).toBe('转身')
     const walk = blocks('lin').filter((x) => 'opId' in x && x.opId === 'linWalk')
-    expect(walk.map((x) => blockText(x, b, zh, writtenActions(b))).every((x) => ['walk', 'run'].includes(x))).toBe(true)
+    expect(walk.map((x) => blockText(x, b, zh, writtenActions(b))).every((x) => ['走', '跑'].includes(x))).toBe(true)
   })
 })
 

@@ -57,10 +57,10 @@ describe('the sample project', () => {
 })
 
 describe('a new project', () => {
-  it('starts with only the director, no scenes, and the idea as the first message to the director', () => {
+  it('starts with the director and one filming agent, no scenes, and the idea as the first message to the director', () => {
     const ws = newProjectWorkspace('A girl reads a letter that changes everything', text)
     expect(ws.scenes).toEqual([])
-    expect(ws.agents.map((a) => a.template)).toEqual(['director'])
+    expect(ws.agents.map((a) => a.template)).toEqual(['director', 'filming'])
     expect(ws.messages).toHaveLength(1)
     expect(ws.messages[0]).toMatchObject({ agentId: ws.agents[0]!.id, from: 'user', text: 'A girl reads a letter that changes everything' })
     expect(ws.project.title).toBe('A girl rea…')
@@ -226,14 +226,14 @@ describe('project settings', () => {
 })
 
 describe('confirming a generation', () => {
-  it('adds the next version as generating, gives the AIGC agent the task and counts trial and delivery apart', () => {
+  it('adds the next version as generating, gives the filming agent the task and counts trial and delivery apart', () => {
     let ws = sample()
     const before = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving').length
     ws = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'trial', costUsd: 0.3 })
     const mine = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving')
     expect(mine).toHaveLength(before + 1)
     expect(mine.at(-1)).toMatchObject({ status: 'generating', mode: 'trial', version: before + 1, videoUrl: null })
-    expect(ws.tasks.at(-1)).toMatchObject({ agentId: 'aigc', source: 'delegation', status: 'queued' })
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: ws.agents.find((a) => a.template === 'filming')!.id, source: 'delegation', status: 'queued' })
     expect(ws.spentUsd.trial).toBeCloseTo(0.6)
     expect(ws.ui.look).toBe('final')
   })
@@ -268,7 +268,7 @@ describe('what Take a look opens and what a binding is called', () => {
     const ws = sample()
     expect(nameOf(ws, 'lin')).toBe('sample.entity.lin')
     expect(nameOf(ws, 'living-room')).toBe('sample.set.livingRoom')
-    expect(nameOf(ws, 'sound')).toBe('template.sound')
+    expect(nameOf(ws, 'filming')).toBe('template.filming')
     expect(nameOf(ws, 'nobody')).toBe('nobody')
   })
 

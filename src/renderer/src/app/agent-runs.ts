@@ -298,7 +298,7 @@ export function useChatLog(ws: Workspace | null): void {
   }, [ws])
 }
 
-// Keeps a folder project's scenes (without their files), script, asset list, crew and tasks in its records file.
+// Keeps a folder project's scenes (without their files), script, asset list, crew, tasks, notes and pages in its records file.
 export function useRecordsLog(ws: Workspace | null): void {
   const root = ws?.project.root ?? null
   const scenes = ws?.scenes
@@ -307,9 +307,11 @@ export function useRecordsLog(ws: Workspace | null): void {
   const agents = ws?.agents
   const tasks = ws?.tasks
   const generations = ws?.generations
+  const annotations = ws?.annotations
+  const pages = ws?.pages
   useEffect(() => {
-    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations) return
-    const timer = setTimeout(() => void bridge.saveRecords(root, { scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations }), 500)
+    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages) return
+    const timer = setTimeout(() => void bridge.saveRecords(root, { scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations, annotations, pages }), 500)
     return () => clearTimeout(timer)
-  }, [root, scenes, script, assets, agents, tasks, generations])
+  }, [root, scenes, script, assets, agents, tasks, generations, annotations, pages])
 }

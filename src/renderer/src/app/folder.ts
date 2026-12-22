@@ -1,18 +1,18 @@
 import { fromSample } from '../../../shared/scene-file.js'
 import { z } from 'zod'
 import { bridge } from '../bridge.js'
-import { AgentSchema, AssetSchema, GenerationSchema, ScriptSchema, TaskSchema, WorkspaceSchema } from '../../../shared/workspace/records.js'
+import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchema, ScriptSchema, TaskSchema, WorkspaceSchema } from '../../../shared/workspace/records.js'
 
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
-const KeptRecordsSchema = z.object({ scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema), generations: z.array(GenerationSchema).default([]) })
+const KeptRecordsSchema = z.object({ scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
 import { makeWorkspace, startingCrew, type Text, type Workspace } from './workspace.js'
 
 // The last part of a path, which names the file or folder.
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
 
-// A project folder opened in the main process, with its kept records (agents, tasks, script) when it has them.
+// A project folder opened in the main process, with its kept records (agents, tasks, notes, script) when it has them.
 // `fresh`: a project just started from the home page, which lists no scenes until the director breaks the story down.
 export async function folderWorkspace(root: string, text: Text, fresh = false): Promise<Workspace> {
   const bundle = await bridge.getScene()
@@ -30,8 +30,8 @@ export async function folderWorkspace(root: string, text: Text, fresh = false): 
       tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'failed' as const, result: text('task.interrupted') } : k)) : [],
       messages: fresh ? [] : await bridge.loadChat(root),
       queue: [],
-      annotations: [],
-      pages: [],
+      annotations: records ? records.annotations : [],
+      pages: records ? records.pages : [],
       assets: records ? records.assets : [],
       generations: records ? records.generations : [],
       outputs: {},

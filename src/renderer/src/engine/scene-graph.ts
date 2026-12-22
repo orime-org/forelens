@@ -198,13 +198,18 @@ function placePillar(pillar: THREE.Object3D, cone: THREE.Object3D, height: numbe
     cone.position.y = height * EYE_HEIGHT
     return
   }
-  // A figure keeps its size: made lower, it bends its legs by as much as keeps the feet where they are, up to sitting.
+  // A figure keeps its size: made lower, it bends its legs by as much as keeps the feet where they are, up to sitting;
+  // lower than that, its shins shorten so the feet stay on the floor.
   const lowered = THREE.MathUtils.clamp((full - height) / (full * HALF_LEG), 0, 1)
   const bend = Math.acos(1 - lowered)
-  pillar.position.y = height - full * (1 - HIPS)
+  const hips = height - full * (1 - HIPS)
+  pillar.position.y = hips
   pillar.traverse((o) => {
     if (o.name === 'thigh') o.rotation.x = -bend
-    if (o.name === 'shin') o.rotation.x = bend
+    if (o.name === 'shin') {
+      o.rotation.x = bend
+      o.scale.y = lowered === 1 ? Math.max(0.1, hips / (full * HALF_LEG)) : 1
+    }
   })
   cone.position.y = height - full * (1 - EYE_HEIGHT)
 }
