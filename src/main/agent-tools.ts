@@ -21,8 +21,9 @@ export const ASSIGN_TOOL = {
   name: 'assign_task',
   description:
     'Hand a piece of work to an agent of the crew, by its name. It goes into that agent\'s chat as a task from you and starts once your reply is finished. ' +
-    'Say everything the agent needs: what to do, for which scene or character, and what it should hand back.',
-  inputSchema: z.toJSONSchema(z.object({ agent: z.string().min(1).describe('The agent\'s name, as the crew list gives it'), task: z.string().min(1).describe('The work, in the user\'s language') })),
+    'Say everything the agent needs: what to do, for which scene or character, and what it should hand back. ' +
+    'End your reply by telling the user who you have given what to do, and that you will check it when it comes back.',
+  inputSchema: z.toJSONSchema(z.object({ agent: z.string().min(1).describe('The agent\'s name, as the crew list gives it'), title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language; the user sees them while the agent works'), task: z.string().min(1).describe('The work, in the user\'s language') })),
 }
 
 export const BACKGROUND_TOOL = {

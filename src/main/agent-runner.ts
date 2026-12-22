@@ -26,7 +26,7 @@ export type AgentEvent =
   | { runId: string; kind: 'thinking'; text: string }
   | { runId: string; kind: 'tool'; tool: AgentTool | null }
   // The director handed work to an agent of the crew.
-  | { runId: string; kind: 'assign'; agent: string; task: string }
+  | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
@@ -168,11 +168,11 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
           {
             ...ASSIGN_TOOL,
             run: async (raw: unknown) => {
-              const args = z.object({ agent: z.string().min(1), task: z.string().min(1) }).safeParse(raw)
+              const args = z.object({ agent: z.string().min(1), title: z.string().min(1), task: z.string().min(1) }).safeParse(raw)
               if (!args.success) return { text: z.prettifyError(args.error), error: true }
               if (!run.crew.includes(args.data.agent)) return { text: `There is no agent named ${args.data.agent}. The crew: ${run.crew.join(', ')}.`, error: true }
-              emit({ runId: run.runId, kind: 'assign', agent: args.data.agent, task: args.data.task })
-              return { text: `Handed to ${args.data.agent}; it starts once your reply is finished.` }
+              emit({ runId: run.runId, kind: 'assign', agent: args.data.agent, title: args.data.title, task: args.data.task })
+              return { text: `Handed to ${args.data.agent}; it starts once your reply is finished. Tell the user what you gave ${args.data.agent} to do and that you will check it when it comes back.` }
             },
           },
         ]

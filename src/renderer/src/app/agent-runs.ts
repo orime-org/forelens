@@ -91,7 +91,7 @@ const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
-  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; task: string }[] }>())
+  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
   const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
@@ -130,7 +130,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         const run = running.current.get(e.runId)
         if (!run) return
         if (e.kind === 'assign') {
-          run.assigned.push({ agent: e.agent, task: e.task })
+          run.assigned.push({ agent: e.agent, title: e.title, task: e.task })
           return
         }
         // Thinking stops when the reply starts to be written, or when the run ends.
@@ -171,7 +171,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           reply(text)
           if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
           // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
-          for (const a of run.assigned) dispatchTo(run.projectId, { type: 'assign', from: run.agentId, agentName: a.agent, content: a.task })
+          for (const a of run.assigned) dispatchTo(run.projectId, { type: 'assign', from: run.agentId, agentName: a.agent, title: a.title, content: a.task })
         } else {
           said = t('agent.failed', { message: e.message })
           dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })

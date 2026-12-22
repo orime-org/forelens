@@ -74,7 +74,7 @@ export type WorkspaceAction =
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
   | { type: 'applyBreakdown'; breakdown: Breakdown }
   // Work the director handed to an agent of the crew, by that agent's name.
-  | { type: 'assign'; from: string; agentName: string; content: string }
+  | { type: 'assign'; from: string; agentName: string; title: string; content: string }
   // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
   | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
@@ -213,6 +213,32 @@ const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) =>
 // A task the agent still has to finish.
 // Whether the agent has a question on a card and waits for the user's answer.
 export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers && ws.tasks.some((k) => k.id === m.taskId && k.status === 'in_progress'))
+// The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
+export interface HandedOut {
+  agentId: string
+  title: string
+  asking: boolean
+  doing: string
+  tool: string | null
+}
+export function handedOut(ws: Workspace, from: string): HandedOut[] {
+  const out = new Map<string, HandedOut>()
+  for (const k of ws.tasks) {
+    const { agentId } = k
+    const key = `${agentId}\n${k.reportTo?.brief}`
+    if (k.reportTo?.agentId !== from || out.has(key)) continue
+    const same = ws.tasks.filter((x) => x.agentId === agentId && x.reportTo?.agentId === from && x.reportTo.brief === k.reportTo!.brief)
+    const back = ws.tasks.some((x) => x.source === 'report' && x.agentId === from && x.assignedBy === agentId && x.content === k.reportTo!.brief)
+    const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job ? [m.job] : []))
+    // Work sent to the background goes on after the task that started it is done.
+    if (!same.some(isOpen) && (back || jobs.length === 0)) continue
+    const job = jobs.at(-1)
+    const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
+    out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking: isAsking(ws, agentId), doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
+  }
+  return [...out.values()]
+}
+
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
 
 function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[], insertedIntoTurn = false): Workspace {
@@ -482,7 +508,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return applyBreakdown(ws, action.breakdown)
     case 'assign': {
       const agent = ws.agents.find((a) => a.name === action.agentName)
-      return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content }) : ws
+      return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content, title: action.title }) : ws
     }
     case 'addRealVideo': {
       const target = { kind: 'scene' as const, sceneId: action.sceneId }

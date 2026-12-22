@@ -1051,7 +1051,25 @@ button.danger {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Opens the chat of the agent doing the work. */
+.tray-open {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  height: auto;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+.tray-open-text {
+  flex: 1;
+  min-width: 0;
+}
 .tray-now {
+  display: block;
   overflow: hidden;
   color: var(--color-on-surface-muted);
   font: var(--font-caption);

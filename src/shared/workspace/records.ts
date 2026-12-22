@@ -61,8 +61,8 @@ export const TaskSchema = z.object({
   annotationId: Id.optional(),
   parentTaskId: Id.optional(),
   delegatedTo: Id.optional(),
-  // Work another agent handed out: who gets the report when it is done, and what they asked for.
-  reportTo: z.object({ agentId: Id, brief: z.string() }).optional(),
+  // Work another agent handed out: who gets the report when it is done, what they asked for and its short name.
+  reportTo: z.object({ agentId: Id, brief: z.string(), title: z.string().optional() }).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

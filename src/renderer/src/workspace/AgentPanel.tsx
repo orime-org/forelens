@@ -1,8 +1,8 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { ArrowUp, Check, Copy, Plus, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronRight, Copy, Plus, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { avatarColor, givenFiles, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components } from 'react-markdown'
@@ -197,7 +197,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         return (
           <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
             {m.note && <span className="message-note">{m.note}</span>}
-            {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
+            {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
             {m.text && (m.from !== 'user' ? (
               <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
@@ -498,8 +498,27 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
     setText('')
     setFiles([])
   }
+  const working = handedOut(ws, agent.id)
   return (
     <div className="composer-area">
+      {working.length > 0 && (
+        <div className="tray" data-testid="crew-tray">
+          <RunLine text={t('chat.crewWorking')} />
+          {working.map((w, i) => {
+            const name = ws.agents.find((a) => a.id === w.agentId)?.name ?? ''
+            const now = w.asking ? t('rail.asking') : w.doing || (w.tool ? toolText(t, w.tool) : '')
+            return (
+              <button key={i} className="tray-item tray-open" data-testid="crew-open" onClick={() => dispatch({ type: 'selectAgent', agentId: w.agentId, tab: 'chat' })}>
+                <span className="tray-open-text">
+                  <span className="tray-text">{t('chat.crewDoing', { name, title: w.title })}</span>
+                  {now && <span className="tray-now" title={now}>{now}</span>}
+                </span>
+                <ChevronRight />
+              </button>
+            )
+          })}
+        </div>
+      )}
       {jobs.length > 0 && (
         <div className="tray" data-testid="jobs-tray">
           <RunLine text={t('chat.backgroundRunning', { count: jobs.length })} />
