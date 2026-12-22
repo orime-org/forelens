@@ -68,11 +68,12 @@ export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentI
 }
 
 // What the user just said to the agent, with the local paths of the files they gave with it.
-export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents'>, taskId: string): string {
+export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations'>, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
-  if (!said) return ''
   const task = ws.tasks.find((k) => k.id === taskId)
-  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : said.text
+  if (!said) return task?.content ?? ''
+  const note = ws.annotations.find((a) => a.taskId === taskId)
+  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
   const files = said.attachments.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`)
   return files.length > 0 ? `${text}\n\nFiles:\n${files.join('\n')}` : text
 }
@@ -192,7 +193,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
     const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
-    const task = ws.tasks.find((x) => x.status === 'queued' && (x.source === 'message' || x.source === 'delegation' || x.source === 'report') && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId))
+    const task = ws.tasks.find((x) => x.status === 'queued' && ['message', 'annotation', 'delegation', 'report'].includes(x.source) && !busy.has(x.agentId) && ws.agents.some((a) => a.id === x.agentId))
     if (!task) return
     const projectId = ws.project.id
     const fail = (text: string): void => {

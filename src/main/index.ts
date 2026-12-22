@@ -5,7 +5,7 @@ import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
-import { fromSample, PrefabSchema } from '../shared/scene-file.js'
+import { fromSample, PrefabSchema, SceneFileSchema } from '../shared/scene-file.js'
 import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
@@ -209,6 +209,26 @@ void app.whenReady().then(() => {
     const result = opened(host.open(path, true))
     // The director looks for the built-in models before the first scene exists.
     if (!('problem' in result)) placeBuiltIns(path)
+    return result
+  })
+  // The sample as a project of the user's own, in a new folder beside their other projects. Its models are named after
+  // their scene, so the same thing can look different from scene to scene and no built-in model is replaced.
+  ipcMain.handle('project:createFromSample', (_event, rawTitle: unknown, rawScenes: unknown): ProjectOpenResult => {
+    const title = z.string().min(1).parse(rawTitle).replace(/[\\/:]/g, ' ')
+    const scenes = z.array(z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })).parse(rawScenes)
+    const base = loadSettings(dir).projectsDir!
+    let root = join(base, title)
+    for (let n = 2; existsSync(root); n++) root = join(base, `${title} ${n}`)
+    const result = opened(host.open(root, true))
+    if ('problem' in result) return result
+    placeBuiltIns(root)
+    for (const { scene, prefabs } of scenes) {
+      for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${scene.id}-${id}.json`), prefab)
+      const entities = Object.fromEntries(Object.entries(scene.entities).map(([id, e]) => [id, { ...e, prefab: `${scene.id}-${e.prefab}` }]))
+      mkdirSync(join(root, 'scenes', scene.id), { recursive: true })
+      writeJsonAtomic(join(root, 'scenes', scene.id, 'scene.json'), { ...scene, entities })
+    }
+    for (const [name, bytes] of Object.entries(readingSample().audioFiles)) writeFileSync(join(root, 'audio', name), bytes)
     return result
   })
   ipcMain.handle('gateway:has', () => hasGatewayKey(dir))

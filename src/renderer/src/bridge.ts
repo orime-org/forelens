@@ -4,7 +4,7 @@ import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
-import type { PhysicsInput, SceneBundle } from '../../shared/scene-file.js'
+import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
 
@@ -66,6 +66,8 @@ interface ForeLensBridge {
   pickProjectFolder(): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>
   // A new project in that folder, opened at once.
   createProject(path: string): Promise<ProjectOpenResult>
+  // The sample's scenes as a new project folder of the user's own, opened at once.
+  createFromSample(title: string, scenes: { scene: SceneFile; prefabs: Record<string, Prefab> }[]): Promise<ProjectOpenResult>
   // The gateway key, kept encrypted by the main process; the window only learns whether one is saved.
   hasGatewayKey(): Promise<boolean>
   setGatewayKey(key: string): Promise<void>

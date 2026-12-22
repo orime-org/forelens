@@ -15,7 +15,7 @@ import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
 import { withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
 import type { Attachment } from '../../shared/workspace/records.js'
-import { sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID } from './sample/project.js'
+import { ownProject, sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID, wantsAnswer } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
 import { ProjectSettingsDialog } from './dialogs/ProjectSettingsDialog.js'
 import { Home } from './home/Home.js'
@@ -96,6 +96,23 @@ export function App(): JSX.Element {
       .catch((e: unknown) => setLoadError(messageOf(e)))
       .finally(() => setReady(true))
   }, [])
+
+  // Agents work in a project folder, so the sample becomes a project of the user's own once they say something in it.
+  const answering = useRef(false)
+  useEffect(() => {
+    if (!ws || !wantsAnswer(ws) || answering.current) return
+    answering.current = true
+    setProjectError(null)
+    bridge
+      .createFromSample(ws.project.title, ws.scenes.flatMap((s) => (s.files ? [s.files] : [])))
+      .then((result) => {
+        if ('problem' in result) return setProjectError(result.problem)
+        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(p, result.root) : p)))
+        setCurrentId(result.root)
+      })
+      .catch((error: unknown) => setProjectError(messageOf(error)))
+      .finally(() => (answering.current = false))
+  }, [ws])
 
   // The sample delivers a director's note a little after it opens; the system shows it while the window is not in front.
   const sampleOpen = ws?.project.source === 'sample'

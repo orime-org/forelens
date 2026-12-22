@@ -1,5 +1,6 @@
 {
   "sample.title": "편지",
+  "sample.saved": "샘플을 내 프로젝트로 저장했습니다: {path}",
   "sample.style": "실사 사실주의",
   "sample.scene.receiving.title": "받기",
   "sample.scene.receiving.summary": "타오가 문으로 들어와 린에게 편지를 건넨다.",

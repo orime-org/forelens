@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('forelens', {
   saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
   pickProjectFolder: () => ipcRenderer.invoke('project:pickFolder'),
   createProject: (path: string) => ipcRenderer.invoke('project:create', path),
+  createFromSample: (title: string, scenes: unknown) => ipcRenderer.invoke('project:createFromSample', title, scenes),
   hasGatewayKey: () => ipcRenderer.invoke('gateway:has'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
   openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),

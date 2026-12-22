@@ -3,7 +3,8 @@ import { fromSample } from '../../../shared/scene-file.js'
 import { FILM_NAMES, readingSample } from '../../../shared/samples/reading.js'
 import { receivingSample, visitorSample, VISITOR_SECOND_CUT } from '../../../shared/samples/film.js'
 import { AVATAR_COLORS, type Agent, type Asset, type ChatMessage, type Generation, type Notification, type OutputSection, type Page, type Task, type WorkspaceRecords } from '../../../shared/workspace/records.js'
-import { makeWorkspace, type Text, type Workspace } from '../app/workspace.js'
+import { fileName } from '../app/folder.js'
+import { isOpen, makeWorkspace, workspaceReducer, type Text, type Workspace } from '../app/workspace.js'
 import { samplePageHtml } from './pages.js'
 import { sampleMediaUrl } from './media.js'
 
@@ -186,6 +187,35 @@ function script(text: Text): WorkspaceRecords['script'] {
       scene('visitor', [{ type: 'action', text: text('sample.script.visitor.action') }]),
     ],
   }
+}
+
+// What the user said in the sample, in the chat or as a note, that an agent has not taken up.
+const said = (ws: Workspace): Set<string> => new Set(ws.messages.flatMap((m) => (m.from === 'user' && m.at !== AT && m.taskId && ws.tasks.some((k) => k.id === m.taskId && isOpen(k)) ? [m.taskId] : [])))
+export const wantsAnswer = (ws: Workspace): boolean => ws.project.source === 'sample' && (ws.queue.length > 0 || said(ws).size > 0)
+
+// The sample as the user's own project in the folder `root`: its scenes, script and crew, with what the user said and
+// brought in. The made-up tasks, talk, pictures and videos stay in the sample, so the crew works from what is there.
+export function ownProject(ws: Workspace, root: string): Workspace {
+  const mine = said(ws)
+  const made = new Set(assets(ws.text).map((a) => a.id))
+  const own: Workspace = {
+    ...ws,
+    project: { ...ws.project, id: root, root, source: 'folder', title: fileName(root), settings: { directGeneration: false, trialAllowanceUsd: 0 } },
+    agents: ws.agents.map((a) => ({ ...a, skills: [] })),
+    tasks: ws.tasks.filter((k) => mine.has(k.id)),
+    messages: ws.messages.filter((m) => m.taskId && mine.has(m.taskId)),
+    annotations: ws.annotations.filter((a) => mine.has(a.taskId)),
+    assets: ws.assets.filter((a) => !made.has(a.id)),
+    queue: [],
+    pages: [],
+    generations: [],
+    outputs: {},
+    notifications: [],
+    spentUsd: { trial: 0, delivery: 0 },
+    ui: { ...ws.ui, look: 'preview', pageId: null, finalBySceneId: {} },
+  }
+  const sent = ws.queue.reduce((w, q) => workspaceReducer(w, { type: 'send', agentId: q.agentId, text: q.text, attachments: q.attachments }), own)
+  return { ...sent, messages: sent.messages.map((m, i) => (i === 0 ? { ...m, note: ws.text('sample.saved', { path: root }) } : m)) }
 }
 
 // Delivered a little while after the sample opens, so the notification bar and the system notification have a source.
