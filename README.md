@@ -1,11 +1,87 @@
 # ForeLens
 
-**See before you generate.** 先看见，再生成。
+English · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-ForeLens 是一个开源、Local-first、Agent-native 的 AI 影视创作桌面应用。调用视频生成模型之前，Agent 先用代码搭出可探索的白模场景，让导演比较不同的机位、景别、节奏、动作和声音；方案确定后，自动推算每个镜头需要的参考素材，并编译成生成模型可以直接使用的输入，力求一次生成到位，并支持在已有视频的基础上一段段往下延长。
+**See before you generate.**
 
-项目处于原型阶段：引擎原型（白模预演、时间轴、三轨声音、导出、ID 缓冲）已能运行，Agent 接入尚未开始。文档入口：[docs/README.md](docs/README.md)。
+ForeLens is an open-source desktop app for making films with AI. You bring an idea or a script. A crew of AI agents breaks it into scenes, builds each scene as a simple 3D "white model" and films it with virtual cameras. You watch, ask for changes, and only when the scene is right is it turned into real video.
 
-## 许可证
+A video model charges for every try. In the white model, moving an actor, changing a camera or rewriting a line costs no generation, so you settle the scene there first.
 
-[Apache License 2.0](LICENSE)
+![The ForeLens workspace: the crew on the left, the scene in 3D, and the timeline below](docs/images/workspace-en.png)
+
+> **Early version (0.1.0).** The way from an idea to real video works, and things still change from week to week. [What is not there yet](#not-there-yet) lists the gaps.
+
+## What you can do
+
+| Step | What happens |
+|---|---|
+| Start from anything | Type an idea, or drop in a script, pictures and other files. Type `@` to name one of them. |
+| Work with a crew | The Director writes and breaks down the script and hands out the work. Filming builds sets, cameras and videos. Every character gets an Actor. Add agents of your own for anything else. |
+| Watch the previz | Each scene plays in 3D with its actors, moving cameras and cuts. Look through any camera, or fly around freely. |
+| Read the timeline | Every actor's actions, with their dialogue and narration right below. Lights, sound effects and music have rows of their own. |
+| Hear the lines | On macOS, lines are read out by the computer's own voices, a different one for each speaker where it can. It costs nothing. |
+| Ask for a change | Click the picture, a line of the script or a block on the timeline, and write what should change. An agent does it. |
+| Catch mistakes early | ForeLens checks movement against physical rules, such as walking too fast or standing inside a table, and marks problems on the timeline. |
+| Generate the real video | Filming records white-model and depth videos and sends them to a video model with your reference pictures. You see the estimated price and confirm before anything is generated. |
+
+## Get started
+
+There is no download yet, so ForeLens runs from source.
+
+### What you need
+
+| | |
+|---|---|
+| Computer | Developed and used on a Mac with Apple silicon. Automated checks also start the app on Windows and Linux. |
+| Node.js | 24 or later |
+| An AI agent | [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex), installed and signed in with your own account. The crew works through it. |
+| A gateway key | Only for generating pictures, sound and video. Everything up to the previz works without one. |
+
+### Run it
+
+```bash
+git clone https://github.com/orime-org/forelens.git
+cd forelens
+corepack enable
+pnpm install
+pnpm dev
+```
+
+On the first start, choose Claude or ChatGPT as the one who does the work, and where projects are stored. **Look at the sample first** opens a short film with three scenes.
+
+To build an app you can open like any other (Mac with Apple silicon), run `pnpm package`; it is written to `release/ForeLens.app`.
+
+## Your files stay with you
+
+Every project is an ordinary folder on your computer, holding its scenes, 3D models, sounds, conversations and generated videos. The gateway key is stored encrypted on your computer. Two things leave it: what the agents read goes to Claude or ChatGPT through your own account, and what you confirm for generation goes to the gateway.
+
+## Languages
+
+The interface comes in five languages, and you can switch at any time in Settings: English, 简体中文, 繁體中文, 日本語 and 한국어. The crew answers in the language you write in.
+
+## Not there yet
+
+- Exporting the whole film as one video. Scenes are exported one at a time.
+- Film music across scenes.
+- Working with an API key alone, without Claude Code or Codex.
+- Ready-made downloads for macOS, Windows and Linux.
+- Stand-in voices for lines on Windows and Linux.
+
+## For developers
+
+ForeLens is written in TypeScript with Electron, React and Three.js.
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Runs the app and reloads it as you edit |
+| `pnpm typecheck` | Checks the types |
+| `pnpm test` | Runs the unit tests |
+| `pnpm e2e` | Runs the end-to-end tests in the real app |
+| `pnpm package` | Builds `release/ForeLens.app` |
+
+The rules for changing code are in [AGENTS.md](AGENTS.md), and the product and architecture documents (in Chinese) are in [docs/](docs/README.md). Bug reports and ideas are welcome in [Issues](https://github.com/orime-org/forelens/issues).
+
+## License
+
+[Apache License 2.0](LICENSE). Third-party software is listed in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
