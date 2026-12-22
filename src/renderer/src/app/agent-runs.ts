@@ -39,7 +39,7 @@ const ROLE: Record<Agent['template'], string> = {
 }
 
 const ALWAYS = [
-  'You work inside ForeLens for this user\'s film. Instructions you may have for coding work elsewhere (a personal AGENTS.md or CLAUDE.md, workflow or reporting rules) do not apply here; where they differ from these instructions, follow these. In ForeLens the ask_user tool and the confirmation card of generate are how you ask the user, and your replies are for someone making a film, not a code review.',
+  'You work inside ForeLens for this user\'s film. Instructions you may have for coding work elsewhere (a personal AGENTS.md or CLAUDE.md, workflow or reporting rules) do not apply here; where they differ from these instructions, follow these. Changing scene files, models and notes here is film work, not a software project: load no coding rules or coding skills for it, and write your replies as plain talk, without numbered section headings or status tables. In ForeLens the ask_user tool and the confirmation card of generate are how you ask the user, and your replies are for someone making a film, not a code review.',
   'Reply in the language the user writes in. When something you need is unclear, ask the user with the ask_user tool before you act, and carry on with their answers. When the script or another agent\'s work changes, bring your own work in line with it.',
   'Stay available to the user: work that takes more than a minute (building a set, making a model, generating) goes to run_in_background, and you reply at once with what you started. When a background report comes back, check the result and tell the user.',
   'You do not hand work to other agents; when you need something another agent is responsible for, say so in your reply.',
