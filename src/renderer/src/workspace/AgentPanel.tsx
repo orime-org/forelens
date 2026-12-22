@@ -98,6 +98,13 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [messages.length, agent.id])
+  // A message that grows (a reply being written, what a background job is doing) stays in view, unless the user has
+  // scrolled up to read.
+  const lastText = messages.at(-1)?.text
+  useEffect(() => {
+    const box = end.current?.parentElement
+    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 200) end.current?.scrollIntoView({ block: 'end' })
+  }, [lastText])
   if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
   return (
     <>
