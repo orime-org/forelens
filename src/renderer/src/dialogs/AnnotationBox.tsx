@@ -30,7 +30,9 @@ interface Props {
 export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Props): JSX.Element {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
-  const { box, style } = usePointedDialog(draft.screen)
+  const { box, style, onPointerDown } = usePointedDialog(draft.screen, () => {
+    if (!withoutMention.trim() && files.length === 0) onCancel()
+  })
   const director = defaultDirector(ws)
   // Whoever keeps what was pointed at first, then the director, then everyone else.
   const keeper = annotationTarget(ws, draft.on, '')
@@ -60,6 +62,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
         e.preventDefault()
         onCancel()
       }}
+      onPointerDown={onPointerDown}
     >
       {draft.quote && <div className="task-quote">{draft.quote}</div>}
       <FileTextarea autoFocus testId="annotation-text" value={text} placeholder={t('annotation.placeholder', { director: director.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
