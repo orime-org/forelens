@@ -79,3 +79,11 @@ export function loadChat(root: string): ChatMessage[] {
     .flatMap((name) => readLines(join(folder, name)))
     .sort((a, b) => a.at.localeCompare(b.at))
 }
+
+// The picture of the project's first shot on its home page card, drawn by the window; null before one was drawn.
+const coverFile = (root: string): string => join(root, '.forelens', 'cover.jpg')
+export function saveCover(root: string, bytes: Uint8Array): void {
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(coverFile(root), bytes)
+}
+export const loadCover = (root: string): Uint8Array | null => (existsSync(coverFile(root)) ? new Uint8Array(readFileSync(coverFile(root))) : null)

@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('forelens', {
   answerAgent: (callId: string, answers: unknown) => ipcRenderer.invoke('agent:answer', callId, answers),
   appendChat: (root: string, message: unknown) => ipcRenderer.invoke('chat:append', root, message),
   loadChat: (root: string) => ipcRenderer.invoke('chat:load', root),
+  saveCover: (root: string, bytes: Uint8Array) => ipcRenderer.invoke('project:saveCover', root, bytes),
+  loadCover: (root: string) => ipcRenderer.invoke('project:cover', root),
   getProjectWorker: (root: string) => ipcRenderer.invoke('project:getWorker', root),
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),

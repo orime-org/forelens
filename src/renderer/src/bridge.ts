@@ -38,6 +38,9 @@ interface ForeLensBridge {
   // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
   saveRecords(root: string, records: unknown): Promise<void>
   loadRecords(root: string): Promise<unknown>
+  // The picture on the project's home page card.
+  saveCover(root: string, bytes: Uint8Array): Promise<void>
+  loadCover(root: string): Promise<Uint8Array | null>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
   // Opens a link from the chat outside the app window.
   openLink(href: string): Promise<void>

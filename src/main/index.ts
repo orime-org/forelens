@@ -10,7 +10,7 @@ import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
-import { appendChat, loadChat, loadProjectWorker, loadRecords, saveProjectWorker, saveRecords } from './chat-log.js'
+import { appendChat, loadChat, loadCover, loadProjectWorker, loadRecords, saveCover, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -114,6 +114,8 @@ void app.whenReady().then(() => {
   ipcMain.handle('chat:load', (_event, root: unknown) => loadChat(z.string().parse(root)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
+  ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
+  ipcMain.handle('project:cover', (_event, root: unknown) => loadCover(z.string().parse(root)))
   ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
   ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
