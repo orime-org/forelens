@@ -8,7 +8,7 @@ description: Desktop previs studio. A neutral, low-chroma workspace around a bla
 
 ## Overview
 
-ForeLens is where a user directs a crew of agents to block, shoot and cut a scene before any AI footage is generated. The 3D viewport is the subject; the interface around it is a quiet frame. Like the editors and 3D tools our users already know, surfaces are pure greys with no tint, as in Blender, Unity and Premiere, so the eye does not adapt to a colour beside the picture, accents are few and carry meaning (what is on air, what is selected, where a note was pinned), and the viewport and exported video never change with the theme.
+ForeLens is where a user directs a crew of agents to block, shoot and cut a scene before any AI footage is generated. The 3D viewport is the subject; the interface around it is a quiet frame. Like the editors and 3D tools our users already know, surfaces are pure greys with no tint, as in Blender, Unity and Adobe's Spectrum, so the eye does not adapt to a colour beside the picture, accents are few and carry meaning (what is on air, what is selected, where a note was pinned), and the viewport and exported video never change with the theme.
 
 Both a light and a dark theme exist. The theme follows the system unless the user picks one in Settings.
 
