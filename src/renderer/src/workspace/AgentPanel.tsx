@@ -8,7 +8,7 @@ import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { AskCard } from './AskCard.js'
-import { ThinkingFold, ToolRunLine } from './ThinkingFold.js'
+import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
@@ -191,7 +191,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
-            {m.doing !== undefined && <span className="message-note">{m.doing || t('chat.backgroundRunning')}</span>}
             {m.text && (m.from !== 'user' ? (
               <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
                 <Markdown remarkPlugins={[remarkGfm]} components={links}>
@@ -201,7 +200,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             ) : (
               <span className="message-text">{m.text}</span>
             ))}
-            {tool && <ToolRunLine t={t} tool={tool} />}
+            {tool && <RunLine text={toolText(t, tool)} />}
+            {m.doing !== undefined && <RunLine text={m.doing || t('chat.backgroundRunning')} />}
             {m.ask && (
               <AskCard
                 t={t}

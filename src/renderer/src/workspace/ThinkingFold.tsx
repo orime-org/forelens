@@ -22,11 +22,11 @@ export function ThinkingFold({ t, text, ms, running }: { t: Translate; text: str
 const NAMED_TOOLS = ['command', 'writeFile', 'readFile', 'web', 'plan', 'assign', 'background']
 export const toolText = (t: Translate, tool: string): string => (NAMED_TOOLS.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool }))
 
-// The tool the agent is using now.
-export function ToolRunLine({ t, tool }: { t: Translate; tool: string }): JSX.Element {
+// What the agent or its background job is doing now.
+export function RunLine({ text }: { text: string }): JSX.Element {
   return (
     <div className="tool-run-line" data-testid="tool-run-line">
-      <span className="shimmer">{toolText(t, tool)}</span>
+      <span className="shimmer">{text}</span>
     </div>
   )
 }

@@ -375,7 +375,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     if (job)
       return (
         <div className="genbar" data-testid="genbar">
-          <span>{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
+          <span className="shimmer">{t(job.status === 'verifying' ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
         </div>
       )
     if (versions.length === 0)

@@ -80,8 +80,8 @@ export type WorkspaceAction =
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
   | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string }
-  // What a background job is doing now, shown on the line that says it started.
-  | { type: 'backgroundProgress'; jobId: string; doing: string }
+  // What a background job last said and is doing now, shown under the line that says it started.
+  | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
   // The user stopped editing the script: the director hears what changed and brings the work in line.
   | { type: 'scriptChanged' }
   // A scene's real video an agent put together: the scene's newest finished version.
@@ -493,12 +493,12 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), doing: '', at: now() }] }
     }
     case 'backgroundProgress':
-      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, doing: action.doing } : m)) }
+      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, text: action.said, doing: action.doing } : m)) }
     case 'backgroundDone': {
       const messages = ws.messages.map((m) => {
         if (m.id !== `job-${action.jobId}`) return m
         const { doing: _over, ...rest } = m
-        return rest
+        return { ...rest, text: '' }
       })
       return handOver({ ...ws, messages }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
     }

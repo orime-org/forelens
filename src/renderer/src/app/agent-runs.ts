@@ -107,8 +107,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           return
         }
         if (e.kind === 'backgroundProgress') {
-          const doing = [e.said, e.tool ? toolText(t, e.tool) : ''].filter(Boolean).join(' · ')
-          dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, doing })
+          dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, said: e.said, doing: e.tool ? toolText(t, e.tool) : '' })
           return
         }
         if (e.kind === 'background') {

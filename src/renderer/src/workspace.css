@@ -2255,12 +2255,13 @@ input[aria-invalid='true'] {
   border-left: 1px solid var(--color-border);
   white-space: pre-wrap;
 }
-/* What the agent is doing now: a band of light runs through the words. */
+/* What the agent is doing now: a band of light runs through words dimmed enough for it to stand out. */
 .shimmer {
-  background: linear-gradient(90deg, var(--color-on-surface-muted) 35%, var(--color-on-surface) 50%, var(--color-on-surface-muted) 65%) 100% 0 / 300% 100%;
+  --dim: color-mix(in oklab, var(--color-on-surface) 35%, transparent);
+  background: linear-gradient(90deg, var(--dim) 38%, var(--color-on-surface) 48%, var(--color-on-surface) 52%, var(--dim) 62%) 100% 0 / 300% 100%;
   background-clip: text;
   color: transparent;
-  animation: shimmer 2s linear infinite;
+  animation: shimmer 1.6s linear infinite;
 }
 @keyframes shimmer {
   to { background-position: 0 0; }
