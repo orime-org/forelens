@@ -91,7 +91,7 @@ void app.whenReady().then(() => {
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
     window: (request) => askWindow(() => windowContents, request),
     gatewayKey: () => loadGatewayKey(dir),
-    text: (key, values = {}) => Object.entries(values).reduce((text, [k, v]) => text.replaceAll(`{${k}}`, v), textFor(loadSettings(dir).language)(key)),
+    text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
     realVideo: (sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root: host.state().root, sceneId, url: `${MEDIA_SCHEME}://project/${file}` }),
   }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {

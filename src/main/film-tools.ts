@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { AskUser, Answer } from '../shared/ask-user.js'
 import type { SceneBundle } from '../shared/scene-file.js'
+import { checkPhysics } from './physics-check.js'
 import { listModels, priceText, submitTask, waitForTask } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 
@@ -15,7 +16,7 @@ export interface Studio {
   sceneExample(): string
   window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
   gatewayKey(): string | null
-  text(key: string, values?: Record<string, string>): string
+  text(key: string, values?: Record<string, string | number>): string
   // A real video of a scene is ready: the window shows it as the scene's newest finished version.
   realVideo(sceneId: string, file: string): void
 }
@@ -46,6 +47,23 @@ const HOW_SCENES_ARE_DRAWN = [
   '- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens\'s own program files are not part of the project.',
 ].join('\n')
 
+// The movements the user is shown as problems on the timeline, with how to settle each.
+function motionProblems(b: SceneBundle, text: Studio['text']): string {
+  const open = checkPhysics(b).problems.filter((p) => !p.waiver)
+  if (open.length === 0) return 'Movement: no problems.'
+  const name = (id: string): string => (b.names[id] ? `${b.names[id]} (${id})` : id)
+  const lines = open.map((p) => {
+    const round = (n: number | undefined): number => Math.round((n ?? 0) * 100) / 100
+    const values = { measured: round(p.measured), limit: round(p.limit), limitMin: round(p.limitMin), clip: p.clip ?? '', other: p.otherId ? name(p.otherId) : '' }
+    return `- ${name(p.entityId)}, frames ${p.startFrame}-${p.endFrame}, rule "${p.rule}": ${text(`physics.rule.${p.detail}`)}. ${text(`physics.found.${p.detail}`, values)}. ${text(`physics.limit.${p.detail}`, values)}`
+  })
+  return [
+    `Movement: ${open.length} problems, which the user sees marked on the timeline:`,
+    ...lines,
+    'Fix the ones that are mistakes. For what is meant (an automatic door, a machine, a person sinking into a cushion), add the reason to the scene file\'s "waivers": {"id", "rule", "entityId", "opId" (the action it is about), "startFrame", "endFrame", "reason" in the user\'s language}.',
+  ].join('\n')
+}
+
 // The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
 // so cannot start paid generation.
 export function filmTools(root: string, studio: Studio, background: (title: string, work: () => Promise<string>) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
@@ -53,12 +71,12 @@ export function filmTools(root: string, studio: Studio, background: (title: stri
     tool('scene_format', 'How ForeLens draws a scene, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
       'check_scene',
-      'Reads a scene file as the 3D view does and says what is wrong with it, or sums it up: length, cameras, the shots of the final cut with their frames. Run it after every change to a scene file.',
+      'Reads a scene file as the 3D view does and says what is wrong with it, or sums it up: length, cameras, the shots of the final cut with their frames, and the movements the user is shown as problems. Run it after every change to a scene file.',
       z.object({ scene: z.string().describe('The scene id') }),
       ({ scene }) => {
         const b = studio.bundle(root, scene)
         const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => c.id).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}`
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => c.id).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${motionProblems(b, studio.text)}`
       },
     ),
     tool(
