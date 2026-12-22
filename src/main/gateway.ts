@@ -86,6 +86,28 @@ interface TaskState {
 const TASK_LIMIT_MS = 2 * 3600 * 1000
 const POLL_MS = 15_000
 
+// How long the clip will be: the duration asked for, or the model's own when left out; a model without that parameter
+// follows its reference video, so that video's length.
+export function clipSeconds(root: string, m: GatewayModel, input: Record<string, unknown>): number {
+  const parameter = m.input_schema?.properties?.['duration']
+  if (input['duration'] !== undefined || parameter) return Number(input['duration'] ?? parameter?.default) || 0
+  const videos = Object.values(input).flat().filter((v): v is string => typeof v === 'string' && /\.(mp4|mov)$/i.test(v))
+  return videos.reduce((longest, v) => {
+    const file = resolve(root, v)
+    return file.startsWith(resolve(root) + sep) && existsSync(file) ? Math.max(longest, movieSeconds(readFileSync(file))) : longest
+  }, 0)
+}
+
+// The length an MP4 or MOV file states in its movie header; 0 when it states none.
+function movieSeconds(bytes: Buffer): number {
+  const at = bytes.indexOf('mvhd', bytes.indexOf('moov')) + 4
+  if (at < 4 || at + 32 > bytes.length) return 0
+  const long = bytes[at] === 1
+  const scale = bytes.readUInt32BE(at + (long ? 20 : 12))
+  const length = long ? Number(bytes.readBigUInt64BE(at + 24)) : bytes.readUInt32BE(at + 16)
+  return scale > 0 ? Math.round((length / scale) * 10) / 10 : 0
+}
+
 // The results of a finished task; null when a file did not come through, so the task is read again.
 async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ value: unknown } | { url: string; type: string; bytes: Buffer })[] | null> {
   try {

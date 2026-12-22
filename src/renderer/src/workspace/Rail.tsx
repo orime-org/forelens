@@ -1,7 +1,7 @@
 import { Fragment, type JSX } from 'react'
 import { Plus } from 'lucide-react'
 import type { Translate } from '../i18n.js'
-import { isAway, isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isAsking, isAway, isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Avatar } from './Avatar.js'
 
 const GROUP = { actor: 'rail.group.actors' } as const
@@ -33,6 +33,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
           const tasks = open(a.id)
           const unread = a.template === 'director' ? ws.notifications.length : 0
           const away = isAway(ws, a)
+          const asking = isAsking(ws, a.id)
           const selected = ws.ui.selectedAgentId === a.id
           return (
             <Fragment key={a.id}>
@@ -40,14 +41,14 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
               <button
                 className={`rail-agent${selected ? ' on' : ''}${away ? ' away' : ''}`}
                 data-testid={`rail-${a.id}`}
-                title={`${a.name} · ${t(`template.${a.template}`)} · ${t(`agent.addedBy.${a.addedBy}`)}${away ? ` · ${t('rail.away')}` : ''}`}
+                title={`${a.name} · ${t(`template.${a.template}`)} · ${t(`agent.addedBy.${a.addedBy}`)}${away ? ` · ${t('rail.away')}` : ''}${asking ? ` · ${t('rail.asking')}` : ''}`}
                 onClick={() => {
-                  dispatch({ type: 'selectAgent', agentId: a.id })
+                  dispatch({ type: 'selectAgent', agentId: a.id, ...(asking ? { tab: 'chat' as const } : {}) })
                 }}
               >
                 <span className="rail-face">
                   <Avatar agent={a} />
-                  {playing && a.boundEntityId !== undefined && !away && <span className="rail-live" />}
+                  {asking ? <span className="unread-badge rail-asking">?</span> : playing && a.boundEntityId !== undefined && !away && <span className="rail-live" />}
                   {tasks > 0 && <span className="count-badge rail-count">{tasks}</span>}
                   {unread > 0 && <span className="unread-badge">{unread}</span>}
                 </span>

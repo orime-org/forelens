@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { AskUser, Answer } from '../shared/ask-user.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
-import { listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
+import { clipSeconds, listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 
 // What the film tools need from the app: the open project's scenes, the window (it renders and encodes video), the
@@ -133,13 +133,12 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
       'generate',
       'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
         'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a message.',
-      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration because it follows a reference video') }),
-      async ({ title, model, input, seconds: clipSeconds }) => {
+      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
+      async ({ title, model, input, seconds }) => {
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
         const listed = (await listModels()).find((m) => m.id === model)
-        const seconds = Number(input['duration']) || (clipSeconds ?? 0)
-        const price = listed ? shownPrice(listed, input, seconds, studio) : '?'
+        const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
         const yes = studio.text('gen.confirm.yes')
         const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
         if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`

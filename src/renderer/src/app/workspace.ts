@@ -80,7 +80,7 @@ export type WorkspaceAction =
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
   | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string }
-  // What a background job last said and is doing now, shown under the line that says it started.
+  // What a background job last said and is doing now, shown above the message box.
   | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
   // The user stopped editing the script: the director hears what changed and brings the work in line.
   | { type: 'scriptChanged' }
@@ -211,6 +211,8 @@ export function withFirstMessage(ws: Workspace, idea: string, files: Attachment[
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
 // A task the agent still has to finish.
+// Whether the agent has a question on a card and waits for the user's answer.
+export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers && ws.tasks.some((k) => k.id === m.taskId && k.status === 'in_progress'))
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
 
 function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[], insertedIntoTurn = false): Workspace {
@@ -489,16 +491,17 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     // A generation waited for again after a reopen already has its message.
     case 'backgroundStarted': {
       const id = `job-${action.jobId}`
-      if (ws.messages.some((m) => m.id === id)) return { ...ws, messages: ws.messages.map((m) => (m.id === id ? { ...m, doing: '' } : m)) }
-      return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), doing: '', at: now() }] }
+      const job = { title: action.title, said: '', doing: '' }
+      if (ws.messages.some((m) => m.id === id)) return { ...ws, messages: ws.messages.map((m) => (m.id === id ? { ...m, job } : m)) }
+      return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), job, at: now() }] }
     }
     case 'backgroundProgress':
-      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` ? { ...m, text: action.said, doing: action.doing } : m)) }
+      return { ...ws, messages: ws.messages.map((m) => (m.id === `job-${action.jobId}` && m.job ? { ...m, job: { ...m.job, said: action.said, doing: action.doing } } : m)) }
     case 'backgroundDone': {
       const messages = ws.messages.map((m) => {
         if (m.id !== `job-${action.jobId}`) return m
-        const { doing: _over, ...rest } = m
-        return { ...rest, text: '' }
+        const { job: _over, ...rest } = m
+        return rest
       })
       return handOver({ ...ws, messages }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
     }

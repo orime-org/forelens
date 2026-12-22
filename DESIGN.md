@@ -24,7 +24,7 @@ Mode-dependent surfaces and text live under `light` and `dark`. Roles that mean 
 - **border-subtle**: the faint rule between timeline rows.
 - **on-surface / on-surface-muted**: primary and secondary text.
 - **primary**: a muted blue, the only colour the interface itself uses for "this one": focus, links, the chosen card or chip, the active tab line and the selected camera.
-- **primary-fill / on-primary**: the filled Play button, the main action of a dialog or drawer, the chat Send button and the unread-notifications badge on the director's avatar; white text on it stays at 4.5:1 or more.
+- **primary-fill / on-primary**: the filled Play button, the main action of a dialog or drawer, the chat Send button, the unread-notifications badge on the director's avatar and the question mark at the lower right of an agent's avatar while it waits for the user's answer; white text on it stays at 4.5:1 or more.
 - **annotation**: annotate mode and the marks that ask for attention: the annotate toggle, highlight outlines, warning chips, task progress and the out-of-date dot. Pins and timeline note marks take the avatar colour of the agent the note went to.
 - **on-air**: the playhead and other on-air marks drawn on interface surfaces.
 - **on-air-viewport**: on-air text and the live camera frame drawn over the viewport or a camera thumbnail; it never changes with the theme because the viewport never does.
@@ -337,7 +337,7 @@ Component colours above name the dark-theme tokens; in the light theme each comp
 - Do take every interface colour, size, radius and duration from these tokens; never write a literal value in a stylesheet.
 - Do keep the viewport, camera thumbnails and exported video identical in both themes.
 - Do use the on-air family only for what is on air: `on-air-viewport` over pictures, `on-air` for the playhead, `on-air-fill` for the badge.
-- Do keep the primary fill for Play, the main action of a dialog or drawer, Send and the unread-notifications badge; every other action uses the plain `button`.
+- Do keep the primary fill for Play, the main action of a dialog or drawer, Send, the unread-notifications badge and the question mark on an avatar; every other action uses the plain `button`.
 - Do mark selection and on-air with the border colour; never with a shadow.
 - Don't use saturated colour for surfaces or large areas; colour carries meaning, not decoration.
 - Don't add a shadow to anything that rests in the layout.

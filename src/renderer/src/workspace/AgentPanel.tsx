@@ -165,8 +165,16 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
       else if (box.scrollTop < top) following.current = false
       top = box.scrollTop
     }
+    // The strips above the message box come and go and change how much of the chat shows.
+    const resized = new ResizeObserver(() => {
+      if (following.current) end.current?.scrollIntoView({ block: 'end' })
+    })
+    resized.observe(box)
     box.addEventListener('scroll', onScroll)
-    return () => box.removeEventListener('scroll', onScroll)
+    return () => {
+      resized.disconnect()
+      box.removeEventListener('scroll', onScroll)
+    }
   }, [messages.length === 0])
   // Block bodies: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
   useEffect(() => {
@@ -201,7 +209,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
               <span className="message-text">{m.text}</span>
             ))}
             {tool && <RunLine text={toolText(t, tool)} />}
-            {m.doing !== undefined && <RunLine text={m.doing || t('chat.backgroundRunning')} />}
             {m.ask && (
               <AskCard
                 t={t}
@@ -484,6 +491,7 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
     return () => window.removeEventListener('forelens:chat-files', add)
   }, [])
   const queue = ws.queue.filter((q) => q.agentId === agent.id)
+  const jobs = ws.messages.filter((m) => m.agentId === agent.id).flatMap((m) => (m.job ? [{ id: m.id, ...m.job }] : []))
   const send = (): void => {
     if (!text.trim() && files.length === 0) return
     dispatch({ type: 'send', agentId: agent.id, text, attachments: files })
@@ -492,6 +500,20 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
   }
   return (
     <div className="composer-area">
+      {jobs.length > 0 && (
+        <div className="tray" data-testid="jobs-tray">
+          <RunLine text={t('chat.backgroundRunning', { count: jobs.length })} />
+          {jobs.map((j) => {
+            const now = [j.doing, j.said].filter(Boolean).join(' · ')
+            return (
+              <div key={j.id} className="tray-item">
+                <div className="tray-text">{j.title}</div>
+                {now && <div className="tray-now" title={now}>{now}</div>}
+              </div>
+            )
+          })}
+        </div>
+      )}
       {queue.length > 0 && (
         <div className="tray" data-testid="queue-tray">
           <div className="hint">{t('queue.title', { count: queue.length })}</div>

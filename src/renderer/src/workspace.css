@@ -630,10 +630,16 @@ button.danger {
   right: calc(-1 * var(--spacing-xs));
   top: calc(-1 * var(--spacing-xs));
 }
-.rail-agent .unread-badge {
+.rail-agent .unread-badge:not(.rail-asking) {
   position: absolute;
   left: calc(-1 * var(--spacing-xs));
   top: calc(-1 * var(--spacing-xs));
+}
+/* The agent waits for the user's answer. */
+.rail-asking {
+  position: absolute;
+  right: calc(-1 * var(--spacing-xs));
+  bottom: calc(-1 * var(--spacing-xs));
 }
 .rail-live {
   position: absolute;
@@ -1031,7 +1037,7 @@ button.danger {
   background: var(--color-surface-control);
   font: var(--font-label);
 }
-.tray .hint {
+.tray > :is(.hint, .tool-run-line) {
   display: block;
   padding: var(--spacing-xs) var(--spacing-lg);
 }
@@ -1044,6 +1050,13 @@ button.danger {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.tray-now {
+  overflow: hidden;
+  color: var(--color-on-surface-muted);
+  font: var(--font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tray-actions {
   display: flex;

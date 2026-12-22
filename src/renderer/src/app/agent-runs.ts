@@ -291,7 +291,7 @@ export function useChatLog(ws: Workspace | null): void {
       if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
       if (m.attachments.some((a) => toKeep(root, a))) continue
       written.current.add(key)
-      const { doing: _now, ...kept } = m
+      const { job: _now, ...kept } = m
       void bridge.appendChat(root, kept)
     }
   }, [ws])

@@ -84,8 +84,8 @@ export const ChatMessageSchema = z.object({
   thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
   // The tool the agent is using while its reply is being written.
   tool: z.string().optional(),
-  // On a background job's message while it runs: what it is doing, empty when it has not said. Not kept in the log.
-  doing: z.string().optional(),
+  // On a background job's message while it runs: what the job is, last said and is doing now. Not kept in the log.
+  job: z.object({ title: z.string(), said: z.string(), doing: z.string() }).optional(),
   at: z.string(),
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>
