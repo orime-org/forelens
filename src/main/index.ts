@@ -26,6 +26,16 @@ import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
 import { loadSettings, projectsBase, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
+// The built-in white models in the project's world/prefabs; a model the project already has keeps its own file.
+function placeBuiltIns(root: string): void {
+  for (const [name, prefab] of Object.entries(BUILT_IN_PREFABS)) {
+    const file = join(root, 'world', 'prefabs', `${name}.json`)
+    if (existsSync(file)) continue
+    mkdirSync(dirname(file), { recursive: true })
+    writeJsonAtomic(file, PrefabSchema.parse(prefab))
+  }
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -128,13 +138,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown) => {
     const root = z.string().parse(rawRoot)
     const id = z.string().regex(/^[A-Za-z0-9_-]+$/).parse(rawId)
-    for (const [name, prefab] of Object.entries(BUILT_IN_PREFABS)) {
-      const file = join(root, 'world', 'prefabs', `${name}.json`)
-      if (!existsSync(file)) {
-        mkdirSync(dirname(file), { recursive: true })
-        writeJsonAtomic(file, PrefabSchema.parse(prefab))
-      }
-    }
+    placeBuiltIns(root)
     const file = join(root, 'scenes', id, 'scene.json')
     if (existsSync(file)) return
     mkdirSync(dirname(file), { recursive: true })
@@ -198,7 +202,13 @@ void app.whenReady().then(() => {
     if (existsSync(path) && readdirSync(path).some((name) => !name.startsWith('.'))) return { path, problem: 'notEmpty' }
     return { path, problem: null }
   })
-  ipcMain.handle('project:create', (_event, path: unknown): ProjectOpenResult => opened(host.open(z.string().parse(path), true)))
+  ipcMain.handle('project:create', (_event, raw: unknown): ProjectOpenResult => {
+    const path = z.string().parse(raw)
+    const result = opened(host.open(path, true))
+    // The director looks for the built-in models before the first scene exists.
+    if (!('problem' in result)) placeBuiltIns(path)
+    return result
+  })
   ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
   // A project from the home page's cards: a folder created or opened before, which may have moved since.
