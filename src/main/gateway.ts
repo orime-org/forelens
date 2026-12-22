@@ -126,7 +126,8 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string() }))
+// `scene`: the scene the clip is the whole real video of.
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {
@@ -141,7 +142,7 @@ export function setWaiting(root: string, task: WaitingTask, waiting: boolean): v
 }
 
 // Reads the task until it ends and keeps its files in the project's generated/ folder; the report names them.
-export async function waitForTask(root: string, key: string, id: string, title: string, text: (key: string, values?: Record<string, string | number>) => string): Promise<string> {
+export async function waitForTask(root: string, key: string, id: string, title: string, text: (key: string, values?: Record<string, string | number>) => string): Promise<{ report: string; files: string[] }> {
   const end = Date.now() + TASK_LIMIT_MS
   for (;;) {
     // The generation is paid for and goes on at the gateway, so a read that fails on the way is asked again.
@@ -155,6 +156,7 @@ export async function waitForTask(root: string, key: string, id: string, title: 
       mkdirSync(dir, { recursive: true })
       const slug = title.replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40) || 'output'
       const lines: string[] = []
+      const saved: string[] = []
       let n = 0
       for (const out of files) {
         if ('value' in out) {
@@ -164,8 +166,10 @@ export async function waitForTask(root: string, key: string, id: string, title: 
         const name = `${slug}-${id.slice(-8)}-${n++}${EXTENSIONS[out.type.split(';')[0]!] ?? extname(new URL(out.url).pathname) ?? ''}`
         writeFileSync(join(dir, name), out.bytes)
         lines.push(`generated/${name}`)
+        saved.push(`generated/${name}`)
       }
-      return `${[...(task.cost !== undefined ? [text('gen.done.cost', { cost: usd(task.cost) })] : []), text('gen.done')].join('\n\n')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
+      const report = `${[...(task.cost !== undefined ? [text('gen.done.cost', { cost: usd(task.cost) })] : []), text('gen.done')].join('\n\n')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
+      return { report, files: saved }
     }
     if (Date.now() > end) throw new Error(`task ${id} did not finish within two hours`)
     await new Promise((done) => setTimeout(done, POLL_MS))

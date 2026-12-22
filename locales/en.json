@@ -598,6 +598,7 @@
   "gen.confirm.yes": "Generate",
   "gen.confirm.no": "Not now",
   "gen.done": "Generated. The files are in the project folder:",
+  "gen.done.placed": "It is in the scene under Final, ready to watch.",
   "gen.done.cost": "Cost ${cost}",
   "gen.price.estimate": "about ${total} (${perSecond}/s × {seconds} s)",
   "gen.price.per_second": "about ${price} per second of the finished clip",

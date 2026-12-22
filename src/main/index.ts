@@ -94,7 +94,7 @@ void app.whenReady().then(() => {
     window: (request) => askWindow(() => windowContents, request),
     gatewayKey: () => loadGatewayKey(dir),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
-    realVideo: (sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root: host.state().root, sceneId, url: `${MEDIA_SCHEME}://project/${file}` }),
+    realVideo: (root, sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {
     const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties, ...(defaultPath ? { defaultPath } : {}) })
@@ -118,8 +118,9 @@ void app.whenReady().then(() => {
     const waiting = waitingTasks(root)
     const key = waiting.length > 0 ? loadGatewayKey(dir) : null
     if (!key) return
+    windowContents = event.sender
     for (const task of waiting) {
-      followTask({ cwd: root, projectId: z.string().parse(projectId) }, key, task, studio.text, (e) => {
+      followTask({ cwd: root, projectId: z.string().parse(projectId) }, key, task, studio, (e) => {
         if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
       })
     }

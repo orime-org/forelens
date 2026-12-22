@@ -598,6 +598,7 @@
   "gen.confirm.yes": "生成",
   "gen.confirm.no": "先不生成",
   "gen.done": "生成好了，檔案在專案資料夾裡：",
+  "gen.done.placed": "已經放進這一場的「成品」，可以直接看。",
   "gen.done.cost": "花費 ${cost}",
   "gen.price.estimate": "約 ${total}（每秒 ${perSecond} × {seconds} 秒）",
   "gen.price.per_second": "約 ${price}/秒，總價看成片有多長",

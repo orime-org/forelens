@@ -598,6 +598,7 @@
   "gen.confirm.yes": "生成する",
   "gen.confirm.no": "今はしない",
   "gen.done": "生成が終わりました。ファイルはプロジェクトフォルダにあります：",
+  "gen.done.placed": "このシーンの「完成版」に入れました。そのまま見られます。",
   "gen.done.cost": "費用 ${cost}",
   "gen.price.estimate": "約 ${total}（毎秒 ${perSecond} × {seconds} 秒）",
   "gen.price.per_second": "完成した映像 1 秒あたり約 ${price}",

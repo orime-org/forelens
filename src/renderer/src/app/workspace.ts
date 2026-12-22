@@ -85,7 +85,7 @@ export type WorkspaceAction =
   // The user stopped editing the script: the director hears what changed and brings the work in line.
   | { type: 'scriptChanged' }
   // A scene's real video an agent put together: the scene's newest finished version.
-  | { type: 'addRealVideo'; sceneId: string; url: string }
+  | { type: 'addRealVideo'; sceneId: string; url: string | null }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
   | { type: 'agentAnswered'; callId: string; answers: Answer }
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
@@ -486,7 +486,12 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'addRealVideo': {
       const target = { kind: 'scene' as const, sceneId: action.sceneId }
-      return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), status: 'ready', mode: 'delivery', costUsd: 0, videoUrl: action.url }] }
+      // The version the user asked for in the window is waiting for this video.
+      const waiting = activeJob(ws, target)
+      if (action.url === null) return { ...ws, generations: ws.generations.filter((g) => g !== waiting) }
+      const ready = { status: 'ready' as const, videoUrl: action.url }
+      if (waiting) return { ...ws, generations: ws.generations.map((g) => (g === waiting ? { ...g, ...ready } : g)) }
+      return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), mode: 'delivery', costUsd: 0, ...ready }] }
     }
     // A generation waited for again after a reopen already has its message.
     case 'backgroundStarted': {

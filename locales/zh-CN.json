@@ -598,6 +598,7 @@
   "gen.confirm.yes": "生成",
   "gen.confirm.no": "先不生成",
   "gen.done": "生成好了，文件在项目文件夹里：",
+  "gen.done.placed": "已经放进这一场的「成品」，可以直接看。",
   "gen.done.cost": "花费 ${cost}",
   "gen.price.estimate": "约 ${total}（每秒 ${perSecond} × {seconds} 秒）",
   "gen.price.per_second": "约 ${price}/秒，总价看成片有多长",

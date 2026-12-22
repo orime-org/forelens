@@ -140,7 +140,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     emit({ runId: run.runId, kind: 'ask', callId, card })
     return new Promise<Answer>((resolve) => asking.set(callId, resolve))
   }
-  const follow = (key: string, id: string, title: string): void => followTask(run, key, { id, title, agentId: run.agentId }, run.studio!.text, emit)
+  const follow = (key: string, id: string, title: string, scene?: string): void => followTask(run, key, { id, title, agentId: run.agentId, ...(scene ? { scene } : {}) }, run.studio!, emit)
   const tools: Tool[] = [
     ...(run.background
       ? []
@@ -203,13 +203,21 @@ function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: st
 // its result is in, and opening the project again goes on waiting.
 // ponytail: after a reopen the report goes to the agent that asked for it, not on to who handed it the work.
 const following = new Set<string>()
-export function followTask(run: Pick<AgentRun, 'cwd' | 'projectId'>, key: string, task: WaitingTask, text: Studio['text'], emit: (event: AgentEvent) => void): void {
+export function followTask(run: Pick<AgentRun, 'cwd' | 'projectId'>, key: string, task: WaitingTask, studio: Pick<Studio, 'text' | 'realVideo'>, emit: (event: AgentEvent) => void): void {
   if (following.has(task.id)) return
   following.add(task.id)
   setWaiting(run.cwd, task, true)
   const wait = async (): Promise<string> => {
     try {
-      return await waitForTask(run.cwd, key, task.id, task.title, text)
+      const { report, files } = await waitForTask(run.cwd, key, task.id, task.title, studio.text)
+      // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
+      const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
+      if (!clip) return report
+      studio.realVideo(run.cwd, task.scene!, clip)
+      return `${report}\n\n${studio.text('gen.done.placed')}`
+    } catch (error) {
+      if (task.scene) studio.realVideo(run.cwd, task.scene, null)
+      throw error
     } finally {
       following.delete(task.id)
       setWaiting(run.cwd, task, false)

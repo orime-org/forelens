@@ -17,8 +17,9 @@ export interface Studio {
   window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
   gatewayKey(): string | null
   text(key: string, values?: Record<string, string | number>): string
-  // A real video of a scene is ready: the window shows it as the scene's newest finished version.
-  realVideo(sceneId: string, file: string): void
+  // A real video of a scene is ready: the window shows it as the scene's newest finished version. null: none is coming
+  // any more, so the scene stops saying that one is being generated.
+  realVideo(root: string, sceneId: string, file: string | null): void
 }
 
 const tool = <T extends z.ZodType>(name: string, description: string, args: T, run: (a: z.infer<T>) => Promise<string> | string): Tool => ({
@@ -83,7 +84,7 @@ function motionProblems(b: SceneBundle, text: Studio['text']): string {
 
 // The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
 // so cannot start paid generation.
-export function filmTools(root: string, studio: Studio, follow: (key: string, id: string, title: string) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
+export function filmTools(root: string, studio: Studio, follow: (key: string, id: string, title: string, scene?: string) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
   const tools: Tool[] = [
     tool('scene_format', 'How ForeLens draws a scene, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
@@ -117,12 +118,12 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
     ),
     tool(
       'place_real_video',
-      'Joins the generated clips of a scene, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
+      'Joins the generated clips of a scene made shot by shot, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
       z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
       async ({ scene, clips }) => {
         const bytes = await studio.window({ kind: 'joinVideos', root, clips })
         const file = write(root, `renders/${scene}/real-${Date.now()}.mp4`, bytes)
-        studio.realVideo(scene, file)
+        studio.realVideo(root, scene, file)
         return `Placed ${file} as the real video of scene ${scene}.`
       },
     ),
@@ -134,17 +135,19 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
       'generate',
       'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
         'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a message.',
-      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
-      async ({ title, model, input, seconds }) => {
+      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
+      async ({ title, model, input, seconds, scene }) => {
+        if (scene) studio.bundle(root, scene)
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
         const listed = (await listModels()).find((m) => m.id === model)
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
         const yes = studio.text('gen.confirm.yes')
         const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
+        if (scene && !answers[0]?.selected.includes(yes)) studio.realVideo(root, scene, null)
         if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
         const id = await submitTask(root, key, model, input)
-        follow(key, id, title)
+        follow(key, id, title, scene)
         return `Submitted as task ${id}; the files come back to you when it is done. Tell the user what is being generated.`
       },
     ),
