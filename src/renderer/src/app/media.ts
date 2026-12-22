@@ -40,7 +40,7 @@ export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { b
   useEffect(() => {
     if (!bundle || !source) return
     let live = true
-    void loadSoundBuffers(audioContext(), bundle.sounds, source === 'folder' ? bridge.getAudio : sampleAudio).then((b) => live && setBuffers({ key, buffers: b }))
+    void loadSoundBuffers(audioContext(), bundle.sounds, ({ file, text, speaker, voice }) => (!file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file))).then((b) => live && setBuffers({ key, buffers: b }))
     return () => {
       live = false
     }

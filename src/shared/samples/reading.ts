@@ -171,7 +171,7 @@ export function readingPulseFrames(): number[] {
   const { sounds, fps } = readingSample()
   return sounds
     .flatMap((s) => {
-      const { seconds, markerEverySeconds } = CLIPS[s.file]!
+      const { seconds, markerEverySeconds } = CLIPS[s.file!]!
       const count = markerEverySeconds ? Math.ceil(seconds / markerEverySeconds) : 1
       return Array.from({ length: count }, (_, k) => s.startFrame + k * (markerEverySeconds ?? 0) * fps)
     })

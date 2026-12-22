@@ -6,6 +6,7 @@ import type { SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
+import { wavSeconds, type SpokenLine } from './voice.js'
 
 // What the film tools need from the app: the open project's scenes, the window (it renders and encodes video), the
 // gateway key and the interface text.
@@ -16,6 +17,8 @@ export interface Studio {
   sceneExample(): string
   window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
   gatewayKey(): string | null
+  // The file a line without one is read out from, by the computer's own voice.
+  speak(root: string, line: SpokenLine): Promise<string>
   text(key: string, values?: Record<string, string | number>): string
   // A real video of a scene is ready: the window shows it as the scene's newest finished version. null: none is coming
   // any more, so the scene stops saying that one is being generated.
@@ -62,6 +65,7 @@ const HOW_SCENES_ARE_DRAWN = [
   '- A prop is a box of its prefab\'s size; its states and attachments (held in a hand, put on a table) are drawn.',
   '- A model listed in "models" (.glb) is drawn as its geometry, fixed where it is placed: its own animations do not play and tracks cannot move it. Something that has to move is an entity.',
   '- A camera that moves (orbit, push in, pull out, pan, crane, follow, zoom) is one camera with "moves": [{"frame", "position", "target", "focalLength" (only where the lens changes)}, …], at least two, frames going up on the scene\'s own count. It passes smoothly through them and holds still before the first and after the last; an arc wants a key every 30 to 45 degrees. "position" and "target" are still given and are where the first key is. One continuous move is one camera and one shot: the storyboard shows a card and the preview a thumbnail for each.',
+  '- "sounds" is what is heard, each on its track (dialogue, narration, sfx, music), starting at "startFrame" or "with"/"after" an action. A line of dialogue or narration is {"id", "track", "speaker" (as named in the script; left out for a narrator), "voice" ("female" or "male"), "text" (the exact words of the script), "startFrame"}: the timeline shows the words, and ForeLens reads them out in a stand-in voice of the computer, at no cost, as soon as the file is saved. "file" is for a recorded or generated clip, copied into audio/ (.wav, .mp3, .m4a, .flac, .ogg; letters, digits, - and _ in its name). A line keeps its "text" beside its "file"; when the words change, take the "file" out so the new words are heard.',
   '- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens\'s own program files are not part of the project.',
 ].join('\n')
 
@@ -82,6 +86,30 @@ function motionProblems(b: SceneBundle, text: Studio['text']): string {
   ].join('\n')
 }
 
+// Every line as it is heard: when, how long, and what does not fit.
+async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promise<string> {
+  const lines = await Promise.all(
+    b.sounds.flatMap((s) => {
+      if (s.track !== 'dialogue' && s.track !== 'narration') return []
+      return [
+        (async () => {
+          const seconds = await (s.file ? wavSeconds(join(root, 'audio', s.file)) : studio.speak(root, { text: s.text!, speaker: s.speaker, voice: s.voice }).then(wavSeconds)).catch((e: unknown) => String(e))
+          return { s, seconds, end: typeof seconds === 'number' ? s.startFrame + Math.ceil(seconds * b.fps) : null }
+        })(),
+      ]
+    }),
+  )
+  if (lines.length === 0) return 'Lines: none on the timeline; the dialogue and narration of the script belong there.'
+  lines.sort((x, y) => x.s.startFrame - y.s.startFrame)
+  return [
+    'Lines:',
+    ...lines.map(({ s, seconds, end }, i) => {
+      const over = lines.slice(0, i).filter((l) => l.end !== null && l.end > s.startFrame).map((l) => l.s.id)
+      return `- ${s.id} (${s.track}${s.speaker ? `, ${s.speaker}` : ''}) ${end === null ? `from frame ${s.startFrame}, length not known${typeof seconds === 'string' ? `: ${seconds}` : ''}` : `frames ${s.startFrame}-${end - 1}`}${s.file ? '' : ', stand-in voice'}: ${s.text ?? s.file}${end !== null && end > b.scene.lengthFrames ? ` — CUT OFF: the scene ends at frame ${b.scene.lengthFrames}` : ''}${over.length > 0 ? ` — starts while ${over.join(', ')} is still being said` : ''}`
+    }),
+  ].join('\n')
+}
+
 // The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
 // so cannot start paid generation.
 export function filmTools(root: string, studio: Studio, follow: (key: string, id: string, title: string, scene?: string) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
@@ -89,12 +117,12 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
     tool('scene_format', 'How ForeLens draws a scene, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
       'check_scene',
-      'Reads a scene file as the 3D view does and says what is wrong with it, or sums it up: length, cameras, the shots of the final cut with their frames, and the movements the user is shown as problems. Run it after every change to a scene file.',
+      'Reads a scene file as the 3D view does and says what is wrong with it, or sums it up: length, cameras, the shots of the final cut with their frames, the spoken lines with how long each takes, and the movements the user is shown as problems. Run it after every change to a scene file.',
       z.object({ scene: z.string().describe('The scene id') }),
-      ({ scene }) => {
+      async ({ scene }) => {
         const b = studio.bundle(root, scene)
         const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${motionProblems(b, studio.text)}`
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${await spokenLines(b, root, studio)}\n${motionProblems(b, studio.text)}`
       },
     ),
     tool(

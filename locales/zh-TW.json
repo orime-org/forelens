@@ -22,6 +22,7 @@
   "export.done": "已儲存 {file}",
   "export.failed": "匯出失敗：{reason}",
   "timeline.dialogue": "對白",
+  "timeline.narration": "旁白",
   "timeline.sfx": "音效",
   "timeline.music": "音樂",
   "timeline.soundMissing": "{sound}（檔案遺失）",

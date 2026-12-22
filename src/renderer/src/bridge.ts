@@ -5,6 +5,7 @@ import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
+import type { Sound } from '../../shared/sound.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
 
@@ -59,6 +60,8 @@ interface ForeLensBridge {
   applyOperation(root: string, sceneId: string, op: IntentOperation): Promise<void>
   saveWorld(root: string, world: World): Promise<void>
   getAudio(file: string): Promise<Uint8Array>
+  // A line read out by the computer's own voice.
+  getVoice(line: Pick<Sound, 'text' | 'speaker' | 'voice'>): Promise<Uint8Array>
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same
   // key share what they store.
   showPage(key: string, html: string): Promise<string>

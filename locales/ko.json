@@ -22,6 +22,7 @@
   "export.done": "{file} 저장됨",
   "export.failed": "내보내기 실패: {reason}",
   "timeline.dialogue": "대사",
+  "timeline.narration": "내레이션",
   "timeline.sfx": "효과음",
   "timeline.music": "음악",
   "timeline.soundMissing": "{sound} (파일 없음)",

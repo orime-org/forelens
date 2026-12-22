@@ -22,7 +22,7 @@ export class ExportProblem extends Error {
   }
 }
 
-// Renders every frame in order at the project size and encodes it to H.264 MP4 with the three sound tracks mixed in.
+// Renders every frame in order at the project size and encodes it to H.264 MP4 with the sound tracks mixed in.
 export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sounds: SoundBuffers, onProgress: (done: number) => void): Promise<Uint8Array> {
   const { width, height, fps } = bundle
   if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')

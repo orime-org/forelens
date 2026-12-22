@@ -48,7 +48,7 @@ interface Props {
   formatSeconds(seconds: number): string
 }
 
-const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
+const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', narration: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
 
 // Blocks of a row that overlap in time each take a line of their own, the first one free. A thin band under a clip is
 // not counted: it shares the clip's line.
@@ -82,10 +82,15 @@ export function Timeline(props: Props): JSX.Element {
     const box = lanes.current!.getBoundingClientRect()
     return Math.round(((clientX - box.left) / box.width) * length)
   }
+  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}${r.speaker ? `-${r.speaker}` : ''}`, speaker: r.speaker, name: r.speaker ? `${r.speaker} · ${t(`timeline.${r.track}`)}` : t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks }))
+  // What someone in the scene says is right under what they do; other voices and sounds come last.
+  const acted = timelineRows(bundle.scene, bundle.cut)
+  const under = (entityId: string): typeof heard => heard.filter((h) => h.speaker !== null && h.speaker === bundle.names[entityId])
+  const placed = new Set(acted.flatMap((r) => (r.entityId ? under(r.entityId).map((h) => h.key) : [])))
   const rows = [
-    ...timelineRows(bundle.scene, bundle.cut).map((r) => ({ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks })),
+    ...acted.flatMap((r) => [{ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks }, ...(r.entityId ? under(r.entityId) : [])]),
     { key: 'light', name: t('timeline.light'), kind: 'light' as const, blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })) },
-    ...soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}`, name: t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks })),
+    ...heard.filter((h) => !placed.has(h.key)),
   ]
     // Light and sounds have a row once there is something in it.
     .filter((r) => 'entityId' in r || r.blocks.length > 0)
@@ -111,7 +116,7 @@ export function Timeline(props: Props): JSX.Element {
         <div className="names">
           <div className="row ruler" />
           {rows.map((row) => (
-            <div className="row name" key={row.key} style={tall(row)}>
+            <div className={`row name${placed.has(row.key) ? ' spoken' : ''}`} key={row.key} style={tall(row)} title={row.name}>
               {row.kind === 'cut' && editVersions.length > 1 ? (
                 <span className="cut-versions">
                   <select data-testid="cut-select" value={bundle.cut.id} onChange={(e) => props.onCut(e.target.value)}>
@@ -132,7 +137,7 @@ export function Timeline(props: Props): JSX.Element {
                   {row.name}
                 </button>
               ) : (
-                row.name
+                <span className="row-text">{placed.has(row.key) ? t(`timeline.${row.kind}`) : row.name}</span>
               )}
             </div>
           ))}

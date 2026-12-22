@@ -74,6 +74,7 @@ export const SceneFileSchema = z
     s.sounds.forEach((sound, i) => {
       if (soundIds.has(sound.id)) ctx.addIssue({ code: 'custom', path: ['sounds', i, 'id'], message: `duplicate sound id ${sound.id}` })
       soundIds.add(sound.id)
+      if (!sound.file && !(sound.text && (sound.track === 'dialogue' || sound.track === 'narration'))) ctx.addIssue({ code: 'custom', path: ['sounds', i], message: `sound ${sound.id} needs a file, or for dialogue and narration its text` })
     })
     const cameraIds = new Set<string>()
     s.cameras.forEach((camera, i) => {

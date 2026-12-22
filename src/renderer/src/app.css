@@ -423,6 +423,13 @@ button:disabled {
   color: var(--color-on-surface-muted);
   white-space: nowrap;
 }
+.row.name.spoken {
+  padding-left: calc(var(--spacing-xl) * 2);
+}
+.row-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .row.ruler {
   position: sticky;
   top: 0;

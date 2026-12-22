@@ -22,6 +22,7 @@
   "export.done": "{file} を保存しました",
   "export.failed": "書き出しに失敗しました：{reason}",
   "timeline.dialogue": "セリフ",
+  "timeline.narration": "ナレーション",
   "timeline.sfx": "効果音",
   "timeline.music": "音楽",
   "timeline.soundMissing": "{sound}（ファイルなし）",

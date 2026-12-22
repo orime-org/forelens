@@ -108,7 +108,7 @@ export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
   z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
-  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame }),
+  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({
     kind: z.literal('page'),

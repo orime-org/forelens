@@ -156,7 +156,7 @@ async function sampleMedia(): Promise<Record<string, string>> {
   for (const s of ws.scenes) {
     const full = sceneBundle(ws, s.id)!
     const bundle = { ...full, width: 854, height: 480 }
-    const buffers = await loadSoundBuffers(ctx, bundle.sounds, (f) => Promise.resolve(audio[f]!))
+    const buffers = await loadSoundBuffers(ctx, bundle.sounds, (sound) => Promise.resolve(audio[sound.file!]!))
     const bytes = await exportVideo(bundle, { kind: 'cut' }, buffers, () => undefined)
     for (const g of ws.generations) if (g.target.kind === 'scene' && g.target.sceneId === s.id && g.status !== 'generating') out[`${s.id}-v${g.version}.mp4`] = toBase64(bytes)
   }

@@ -36,16 +36,16 @@ describe('scheduleSounds', () => {
 describe('soundRows', () => {
   it('gives one row per track in a fixed order, clipped to the scene', () => {
     expect(soundRows(sounds, durations, 24, 240)).toEqual([
-      { track: 'dialogue', blocks: [{ label: 'line', startFrame: 120, endFrame: 168 }] },
-      { track: 'sfx', blocks: [{ label: 'rustle', startFrame: 84, endFrame: 96 }] },
-      { track: 'music', blocks: [{ label: 'music', startFrame: 0, endFrame: 240 }] },
+      { track: 'dialogue', speaker: null, blocks: [{ label: 'line', startFrame: 120, endFrame: 168 }] },
+      { track: 'sfx', speaker: null, blocks: [{ label: 'rustle', startFrame: 84, endFrame: 96 }] },
+      { track: 'music', speaker: null, blocks: [{ label: 'music', startFrame: 0, endFrame: 240 }] },
     ])
   })
 })
 
 describe('soundRows with a missing file', () => {
   it('marks a clip whose length is unknown, one second wide', () => {
-    expect(soundRows(sounds, { music: 10, line: 2 }, 24, 240)[1]).toEqual({ track: 'sfx', blocks: [{ label: 'rustle', startFrame: 84, endFrame: 108, missing: true }] })
+    expect(soundRows(sounds, { music: 10, line: 2 }, 24, 240)[1]).toEqual({ track: 'sfx', speaker: null, blocks: [{ label: 'rustle', startFrame: 84, endFrame: 108, missing: true }] })
   })
 })
 

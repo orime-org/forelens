@@ -16,6 +16,7 @@ import { appendChat, loadChat, loadCover, loadProjectWorker, loadRecords, saveCo
 import { ChatMessageSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
@@ -26,6 +27,7 @@ import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
+import { speak, SpokenLineSchema } from './voice.js'
 import { loadSettings, projectsBase, saveSettings, SettingsSchema, type Settings } from './settings.js'
 
 // The built-in white models in the project's world/prefabs; a model the project already has keeps its own file.
@@ -93,6 +95,7 @@ void app.whenReady().then(() => {
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
     window: (request) => askWindow(() => windowContents, request),
     gatewayKey: () => loadGatewayKey(dir),
+    speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
     realVideo: (root, sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
@@ -208,6 +211,7 @@ void app.whenReady().then(() => {
     }, 1000)
   })
   ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
+  ipcMain.handle('project:voice', async (_event, line: unknown): Promise<Uint8Array> => new Uint8Array(await readFile(await speak(join(dir, 'voices'), host.state().root, SpokenLineSchema.parse(line)))))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   // Every scene the window shows is checked here, where the agents' changes are checked too.
   ipcMain.handle('physics:check', (_event, scene: PhysicsInput): PhysicsReport => checkPhysics(scene))
