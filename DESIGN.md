@@ -211,7 +211,7 @@ rounded:
 
 ## Motion & Micro-interaction
 
-Interface motion is limited to hover and state feedback and to drawers sliding in. Playback and scrubbing are never animated by the interface: the viewport shows exactly the evaluated frame. `prefers-reduced-motion` removes the drawer slide.
+Interface motion is limited to hover and state feedback, to drawers sliding in, and to one mark of an agent at work: a band of light through the words that say what it is doing (thinking, using a tool), or a dot at the end of the line it is writing. Playback and scrubbing are never animated by the interface: the viewport shows exactly the evaluated frame. `prefers-reduced-motion` removes the drawer slide and stills the agent's mark.
 
 ```yaml
 motion:

@@ -145,13 +145,16 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
       {messages.map((m) => {
         const task = m.taskId ? ws.tasks.find((k) => k.id === m.taskId) : undefined
         const running = task?.status === 'in_progress' && m.from === agent.id && !m.ask && ws.messages.filter((x) => x.taskId === m.taskId && x.from === agent.id).at(-1)?.id === m.id
+        // One thing moves while the agent works: the tool it uses, that it is thinking, or the end of what it writes.
+        const tool = running && m.tool !== 'ask' ? m.tool : undefined
+        const thinkingNow = running && !m.text && !tool
         return (
           <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t('chat.assignedBy', { name: who(m.from) })}</span>}
-            {m.from === agent.id && (m.thinking || (running && !m.text)) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={running} />}
+            {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
             {m.text && (m.from !== 'user' ? (
-              <div className="message-text markdown">
+              <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
                 <Markdown remarkPlugins={[remarkGfm]} components={links}>
                   {m.text}
                 </Markdown>
@@ -159,7 +162,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             ) : (
               <span className="message-text">{m.text}</span>
             ))}
-            {m.from === agent.id && running && m.tool !== 'ask' && <ToolRunLine t={t} {...(m.tool ? { tool: m.tool } : {})} />}
+            {tool && <ToolRunLine t={t} tool={tool} />}
             {m.ask && (
               <AskCard
                 t={t}
