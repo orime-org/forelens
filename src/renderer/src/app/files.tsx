@@ -32,6 +32,17 @@ export function attachmentsFrom(files: File[]): Attachment[] {
   })
 }
 
+// The files with more after them; a name already taken gets a number, so naming a file means one file.
+export function joinFiles(files: Attachment[], more: Attachment[]): Attachment[] {
+  const all = [...files]
+  for (const f of more) {
+    let name = f.name
+    for (let n = 2; all.some((x) => x.name === name); n++) name = f.name.replace(/(\.[^.]+)?$/, (extension) => ` ${n}${extension}`)
+    all.push({ ...f, name })
+  }
+  return all
+}
+
 // What a folder holds; a folder that cannot be listed holds nothing for the drop.
 const entriesOf = async (folder: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> => {
   const reader = folder.createReader()

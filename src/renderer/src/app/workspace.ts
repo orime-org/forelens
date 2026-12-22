@@ -241,14 +241,30 @@ const toAgent = (ws: Workspace, agent: NewAgent, id: string, addedBy: Agent['add
 })
 
 // The agent named after @ in the text: the longest agent name that follows an @, so names with spaces match whole.
-export function mentionedAgent(ws: Workspace, text: string): Agent | undefined {
-  return [...ws.agents].sort((a, b) => b.name.length - a.name.length).find((a) => text.includes(`@${a.name}`))
+export function mentionedAgent(ws: Workspace, text: string, files: Attachment[] = []): Agent | undefined {
+  const words = withoutFileNames(text, files)
+  return [...ws.agents].sort((a, b) => b.name.length - a.name.length).find((a) => words.includes(`@${a.name}`))
+}
+
+// The text with the files named in it blanked out, every other character in its place: "@Lin.png" names a picture,
+// not the actor Lin.
+export const withoutFileNames = (text: string, files: Attachment[]): string => files.reduce((words, f) => words.replaceAll(`@${f.name}`, (m) => ' '.repeat(m.length)), text)
+
+// Every file the user has given in this project, the newest first, each once.
+export function givenFiles(ws: Workspace): Attachment[] {
+  const said = ws.messages.filter((m) => m.from === 'user').flatMap((m) => m.attachments)
+  const added = ws.assets.filter((a) => a.kind === 'upload' && a.source === 'user').map((a): Attachment => ({ id: a.id, name: a.label, kind: a.url ? a.media : 'file', url: a.url ?? '', ...(a.path ? { path: a.path } : {}), ...(a.original ? { original: a.original } : {}) }))
+  const seen = new Set<string>()
+  return [...said.reverse(), ...added.reverse()].filter((f) => {
+    const key = f.url || (f.path ?? f.id)
+    return !seen.has(key) && seen.add(key)
+  })
 }
 
 // Who an annotation goes to: the agent named with @ in the text, else the director, who knows what each agent is
 // responsible for and hands it on.
-export function annotationTarget(ws: Workspace, _on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string): string {
-  return (mentionedAgent(ws, text) ?? defaultDirector(ws)).id
+export function annotationTarget(ws: Workspace, _on: Partial<AnnotationOn> & { kind: AnnotationOn['kind'] }, text: string, files: Attachment[] = []): string {
+  return (mentionedAgent(ws, text, files) ?? defaultDirector(ws)).id
 }
 
 // How a pin looks: the colour and letter of the agent the note went to, and whether that task is done.
@@ -373,7 +389,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'openFilm':
       return { ...ws, ui: { ...ws.ui, film: true, pathOpId: null } }
     case 'annotate': {
-      const agentId = annotationTarget(ws, action.on, action.text)
+      const agentId = annotationTarget(ws, action.on, action.text, action.attachments)
       const annotationId = newId('a')
       const taskId = newId('t')
       const at = now()

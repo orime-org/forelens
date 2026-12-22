@@ -130,6 +130,7 @@
   "chat.empty": "还没有对话",
   "chat.copy": "复制",
   "chat.copied": "已复制",
+  "chat.textBlock": "文本",
   "chat.placeholder": "对{name}说点什么…",
   "chat.addFile": "添加文件",
   "chat.send": "发送",

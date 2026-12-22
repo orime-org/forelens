@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, Check, Copy, Plus, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { avatarColor, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
-import { attachmentsFrom, FileChip } from '../app/files.js'
+import { avatarColor, givenFiles, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
+import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { AskCard } from './AskCard.js'
@@ -97,7 +98,15 @@ function ChatLink({ href, children, t }: { href?: string | undefined; children?:
   )
 }
 
-// Text an agent sets apart to be taken as it is, such as a prompt or a command: wrapped to the panel, copied whole.
+// What the agent called a block of text: the words after the fence that opens it. `text` says nothing about it.
+function blockName(block: ReactNode): string | null {
+  if (!isValidElement<{ className?: string; node?: { data?: { meta?: string | null } } }>(block)) return null
+  const first = /language-(\S+)/.exec(block.props.className ?? '')?.[1]
+  return first && !/^(text|txt|plaintext)$/i.test(first) ? [first, block.props.node?.data?.meta].filter(Boolean).join(' ') : null
+}
+
+// Text an agent sets apart to be taken as it is, such as a prompt or a command: what it is and a copy button in a bar
+// on top, the text under it wrapped to the panel and copied whole.
 function CodeBlock({ children, t }: { children?: ReactNode | undefined; t: Translate }): JSX.Element {
   const box = useRef<HTMLPreElement>(null)
   const [copied, setCopied] = useState(false)
@@ -108,10 +117,13 @@ function CodeBlock({ children, t }: { children?: ReactNode | undefined; t: Trans
   }, [copied])
   return (
     <div className="code-block">
+      <div className="code-block-bar">
+        <span>{blockName(children) ?? t('chat.textBlock')}</span>
+        <button className="icon-button" data-testid="copy-block" title={t(copied ? 'chat.copied' : 'chat.copy')} onClick={() => void navigator.clipboard.writeText((box.current?.textContent ?? '').trimEnd()).then(() => setCopied(true))}>
+          {copied ? <Check /> : <Copy />}
+        </button>
+      </div>
       <pre ref={box}>{children}</pre>
-      <button className="icon-button" data-testid="copy-block" title={t(copied ? 'chat.copied' : 'chat.copy')} onClick={() => void navigator.clipboard.writeText((box.current?.textContent ?? '').trimEnd()).then(() => setCopied(true))}>
-        {copied ? <Check /> : <Copy />}
-      </button>
     </div>
   )
 }
@@ -466,7 +478,7 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
   const [files, setFiles] = useState<Attachment[]>([])
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    const add = (e: Event): void => setFiles((f) => [...f, ...(e as CustomEvent<Attachment[]>).detail])
+    const add = (e: Event): void => setFiles((f) => joinFiles(f, (e as CustomEvent<Attachment[]>).detail))
     window.addEventListener('forelens:chat-files', add)
     return () => window.removeEventListener('forelens:chat-files', add)
   }, [])
@@ -516,26 +528,11 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
         </div>
       )}
       <div className="composer">
-        <input ref={picker} type="file" multiple hidden onChange={(e) => setFiles([...files, ...attachmentsFrom([...(e.target.files ?? [])])])} />
-        <textarea
-          data-testid="composer"
-          value={text}
-          placeholder={t('chat.placeholder', { name: agent.name })}
-          onChange={(e) => setText(e.target.value)}
-          onPaste={(e) => {
-            const pasted = [...e.clipboardData.files]
-            if (pasted.length > 0) {
-              e.preventDefault()
-              setFiles([...files, ...attachmentsFrom(pasted)])
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send()
-            }
-          }}
-        />
+        <input ref={picker} type="file" multiple hidden onChange={(e) => {
+          setFiles(joinFiles(files, attachmentsFrom([...(e.target.files ?? [])])))
+          e.target.value = ''
+        }} />
+        <FileTextarea testId="composer" value={text} placeholder={t('chat.placeholder', { name: agent.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
         <div className="composer-row">
           <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
             <Plus />

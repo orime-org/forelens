@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { Plus } from 'lucide-react'
-import { attachmentsFrom, droppedFiles, FileChip } from '../app/files.js'
+import { attachmentsFrom, droppedFiles, FileChip, joinFiles } from '../app/files.js'
+import { FileTextarea } from '../app/FileTextarea.js'
 import type { Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
 import type { Attachment } from '../../../shared/workspace/records.js'
@@ -47,36 +48,12 @@ function ProjectCover({ root, empty }: { root: string | null; empty: string }): 
 export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, recent, onOpenRecent }: Props): JSX.Element {
   const [idea, setIdea] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
-  const [composing, setComposing] = useState(false)
   const [dragging, setDragging] = useState(false)
-  // The "@" being typed before the caret, while files are attached: where it starts and what follows it.
-  const [mention, setMention] = useState<{ start: number; query: string } | null>(null)
-  const [picked, setPicked] = useState(0)
-  const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  const add = (more: Attachment[]): void => setFiles((now) => [...now, ...more])
-  const options = mention ? files.filter((f) => f.name.toLowerCase().includes(mention.query.toLowerCase())) : []
+  const add = (more: Attachment[]): void => setFiles((now) => joinFiles(now, more))
   const ready = idea.trim() !== '' || files.length > 0
   const create = (): void => {
     if (ready) onNew(idea.trim(), files)
-  }
-  const track = (value: string, caret: number): void => {
-    const typed = /@([^\s@]*)$/.exec(value.slice(0, caret))
-    setMention(typed && files.length > 0 ? { start: caret - typed[0].length, query: typed[1]! } : null)
-    setPicked(0)
-  }
-  // Puts "@name " where the "@" was typed and leaves the caret after it.
-  const choose = (file: Attachment): void => {
-    if (!mention) return
-    const caret = box.current?.selectionStart ?? idea.length
-    const inserted = `@${file.name} `
-    setIdea(idea.slice(0, mention.start) + inserted + idea.slice(caret))
-    setMention(null)
-    const at = mention.start + inserted.length
-    requestAnimationFrame(() => {
-      box.current?.focus()
-      box.current?.setSelectionRange(at, at)
-    })
   }
   return (
     <main className="home" data-testid="home">
@@ -104,60 +81,7 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, rece
             ))}
           </div>
         )}
-        <textarea
-          ref={box}
-          data-testid="home-idea"
-          value={idea}
-          placeholder={t('home.placeholder')}
-          onChange={(e) => {
-            setIdea(e.target.value)
-            track(e.target.value, e.target.selectionStart)
-          }}
-          onPaste={(e) => {
-            const pasted = [...e.clipboardData.files]
-            if (pasted.length > 0) {
-              e.preventDefault()
-              add(attachmentsFrom(pasted))
-            }
-          }}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          onKeyDown={(e) => {
-            if (composing || e.nativeEvent.isComposing) return
-            if (mention && options.length > 0) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                setPicked((picked + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length)
-                return
-              }
-              if (e.key === 'Enter' || e.key === 'Tab') {
-                e.preventDefault()
-                choose(options[picked]!)
-                return
-              }
-              if (e.key === 'Escape') {
-                setMention(null)
-                return
-              }
-            }
-            // Enter creates the project; Shift+Enter starts a new line.
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              create()
-            }
-          }}
-        />
-        {mention && options.length > 0 && (
-          <ul className="mention-list" data-testid="home-mentions">
-            {options.map((f, i) => (
-              <li key={f.id}>
-                <button className={i === picked ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(f)}>
-                  <FileChip file={f} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <FileTextarea testId="home-idea" value={idea} placeholder={t('home.placeholder')} files={files} onValue={setIdea} onFiles={setFiles} onSend={create} />
         <div className="home-new-row">
           <span className="home-new-start">
             <button className="icon-button" data-testid="home-add-file" title={t('chat.addFile')} onClick={() => picker.current?.click()}>

@@ -130,6 +130,7 @@
   "chat.empty": "No messages yet",
   "chat.copy": "Copy",
   "chat.copied": "Copied",
+  "chat.textBlock": "Text",
   "chat.placeholder": "Say something to {name}…",
   "chat.addFile": "Add file",
   "chat.send": "Send",

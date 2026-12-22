@@ -143,7 +143,8 @@ button.danger {
   gap: var(--spacing-sm);
   min-width: 0;
 }
-/* The files that can be named after "@", under the line being typed. */
+/* The files that can be named after "@": under the line being typed, above the box in the chat, which sits at the
+   window's bottom, and in the flow of a note, which grows with it. */
 .mention-list {
   position: absolute;
   z-index: 3;
@@ -159,12 +160,27 @@ button.danger {
   background: var(--color-surface-panel);
   box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
 }
+.composer .mention-list {
+  top: auto;
+  bottom: calc(100% + var(--spacing-xs));
+  left: 0;
+  right: 0;
+}
+.annotation-box .mention-list {
+  position: static;
+  flex-shrink: 0;
+  box-shadow: none;
+}
 .mention-list button {
   width: 100%;
   height: auto;
   justify-content: flex-start;
   padding: var(--spacing-2xs) var(--spacing-xs);
   border: none;
+}
+.mention-list .file-chip {
+  border: none;
+  background: none;
 }
 .mention-list button.on {
   background: var(--color-surface-selected);
@@ -755,19 +771,29 @@ button.danger {
   font-size: 12px;
 }
 .code-block {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-xs);
   margin: var(--spacing-sm) 0;
-  padding: var(--spacing-sm) var(--spacing-xs) var(--spacing-sm) var(--spacing-md);
   border: 1px solid var(--color-border);
   border-radius: var(--rounded-md);
   background: var(--color-surface-control);
 }
+.code-block-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-2xs) var(--spacing-xs) var(--spacing-2xs) var(--spacing-md);
+  border-bottom: 1px solid var(--color-border);
+  font: var(--font-label);
+  color: var(--color-on-surface-muted);
+}
+.code-block-bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .code-block pre {
-  flex: 1;
-  min-width: 0;
   margin: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1075,6 +1101,7 @@ button.danger {
 }
 /* The words on top, the buttons in a row under them. */
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--color-border);

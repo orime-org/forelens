@@ -130,6 +130,7 @@
   "chat.empty": "まだメッセージはありません",
   "chat.copy": "コピー",
   "chat.copied": "コピーしました",
+  "chat.textBlock": "テキスト",
   "chat.placeholder": "{name} に話しかける…",
   "chat.addFile": "ファイルを追加",
   "chat.send": "送信",

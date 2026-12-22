@@ -170,6 +170,8 @@ describe('annotations', () => {
     const filming = byTemplate(ws, 'filming')!
     expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: 'lin' }, 'too fast')).toBe(director.id)
     expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, `@${filming.name} too dark`)).toBe(filming.id)
+    const picture = { id: 'f1', name: `${filming.name}.png`, kind: 'image' as const, url: '' }
+    expect(annotationTarget(ws, { kind: 'picture', look: 'preview', entityId: null }, `@${picture.name} too dark`, [picture])).toBe(director.id)
   })
 
   it('creates the annotation, its task and a message to the chosen agent', () => {
