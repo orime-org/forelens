@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { bridge } from '../bridge.js'
+import { bridge, messageOf } from '../bridge.js'
 import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js'
 import type { AppSettings } from '../bridge.js'
 import { Dialog } from './Dialog.js'
@@ -53,7 +53,7 @@ function MemberCard({ t, worker: w, on, onPick }: { t: Translate; worker: Member
   const prepare = async (step: 'install' | 'login'): Promise<void> => {
     setError(null)
     setStatus((s) => s && { ...s, busy: step })
-    const why = await bridge.prepareProgram(PROGRAM[w], step).then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)))
+    const why = await bridge.prepareProgram(PROGRAM[w], step).then(() => null, messageOf)
     if (alive.current) setError(why)
     await refresh()
   }
@@ -69,15 +69,17 @@ function MemberCard({ t, worker: w, on, onPick }: { t: Translate; worker: Member
   const step = status && !usable ? (status.installed ? 'login' : 'install') : null
   const state = !status ? t('setup.state.checking') : status.busy ? t(`setup.state.busy.${status.busy}`) : usable ? t('setup.state.ready') : t(`setup.state.${status.installed ? 'notLoggedIn' : 'notInstalled'}.${w}`)
   return (
-    <div className="choice-slot">
-      <WorkerCard t={t} worker={w} on={on} state={state} usable={usable} onPick={onPick} />
-      {step && (
-        <button data-testid={`worker-${step}-${w}`} disabled={status?.busy !== null} onClick={() => void prepare(step)}>
-          {t(`setup.${step}`)}
-        </button>
-      )}
-      {error && <span className="hint error" data-testid={`worker-error-${w}`}>{t('setup.prepareFailed', { reason: error })}</span>}
-    </div>
+    <>
+      <div className="choice-slot">
+        <WorkerCard t={t} worker={w} on={on} state={state} usable={usable} onPick={onPick} />
+        {step && (
+          <button data-testid={`worker-${step}-${w}`} disabled={status?.busy !== null} onClick={() => void prepare(step)}>
+            {t(`setup.${step}`)}
+          </button>
+        )}
+      </div>
+      {error && <span className="hint error choice-error" data-testid={`worker-error-${w}`}>{t('setup.prepareFailed', { name: t(`setup.worker.${w}`), reason: error })}</span>}
+    </>
   )
 }
 

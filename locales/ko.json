@@ -566,7 +566,7 @@
   "setup.state.busy.login": "브라우저에서 로그인을 완료하세요…",
   "setup.install": "설치",
   "setup.login": "로그인",
-  "setup.prepareFailed": "실패했습니다: {reason}",
+  "setup.prepareFailed": "{name}을 준비하지 못했습니다: {reason}",
   "setup.agentModel": "Agent가 사용할 모델",
   "setup.state.notInstalled.claude": "Claude Code가 설치되어 있지 않습니다",
   "setup.state.notInstalled.chatgpt": "Codex가 설치되어 있지 않습니다",

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { bridge, type AppSettings } from '../bridge.js'
+import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { ASPECTS, aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
@@ -256,7 +256,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     }
     start().catch((error: unknown) => {
       running.current.delete(runId)
-      fail(error instanceof Error ? error.message : String(error))
+      fail(messageOf(error))
     })
   }, [ws, worker, dispatchTo, t])
 }

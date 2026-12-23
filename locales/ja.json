@@ -566,7 +566,7 @@
   "setup.state.busy.login": "ブラウザでサインインを完了してください…",
   "setup.install": "インストール",
   "setup.login": "サインイン",
-  "setup.prepareFailed": "うまくいきませんでした：{reason}",
+  "setup.prepareFailed": "{name}の準備ができませんでした：{reason}",
   "setup.agentModel": "Agent が使うモデル",
   "setup.state.notInstalled.claude": "Claude Code がインストールされていません",
   "setup.state.notInstalled.chatgpt": "Codex がインストールされていません",

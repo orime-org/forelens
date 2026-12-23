@@ -566,7 +566,7 @@
   "setup.state.busy.login": "请在浏览器里完成登录…",
   "setup.install": "安装",
   "setup.login": "登录",
-  "setup.prepareFailed": "没有成功：{reason}",
+  "setup.prepareFailed": "{name}没有装好或登录：{reason}",
   "setup.agentModel": "Agent 用的模型",
   "setup.state.notInstalled.claude": "本机没装 Claude Code",
   "setup.state.notInstalled.chatgpt": "本机没装 Codex",

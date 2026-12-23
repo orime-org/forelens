@@ -566,7 +566,7 @@
   "setup.state.busy.login": "Finish signing in in your browser…",
   "setup.install": "Install",
   "setup.login": "Sign in",
-  "setup.prepareFailed": "It did not work: {reason}",
+  "setup.prepareFailed": "{name} is not ready: {reason}",
   "setup.agentModel": "Model the agent uses",
   "setup.state.notInstalled.claude": "Claude Code is not installed here",
   "setup.state.notInstalled.chatgpt": "Codex is not installed here",

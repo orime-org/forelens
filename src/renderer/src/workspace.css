@@ -350,7 +350,10 @@ button.danger {
 .choice-slot .choice-card {
   flex: 1;
 }
-.choice-slot .hint {
+/* Under the row of cards, whichever card it is about. */
+.choice-error {
+  order: 1;
+  grid-column: 1 / -1;
   overflow-wrap: anywhere;
 }
 .choice-card {
