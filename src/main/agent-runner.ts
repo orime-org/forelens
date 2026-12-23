@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
 import { TOOLS_BRIDGE, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
-import { env, lines, rpc, RpcError, run } from './agent-process.js'
+import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
 import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
@@ -29,6 +29,8 @@ export type AgentEvent =
   | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest }
   | { runId: string; kind: 'thinking'; text: string }
   | { runId: string; kind: 'tool'; tool: AgentTool | null }
+  // The agent has read the first of the messages said to it in the middle of its turn that it had not read yet.
+  | { runId: string; kind: 'heard' }
   // The director handed work to an agent of the crew.
   | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
@@ -97,11 +99,8 @@ export function prepareProgram(program: Program, step: 'install' | 'login', meth
 
 function withMaker(program: MakerProgram, step: 'install' | 'login', by: Preparing): Promise<void> {
   const [cmd, args]: [string, string[]] = step === 'install' ? ['bash', ['-c', `set -o pipefail; curl -fsSL ${INSTALLERS[program]} | bash`]] : [program, LOGIN[program]]
-  // A process group of its own, so that stopping it stops the downloads it started.
-  const child = spawn(cmd, args, { cwd: homedir(), env: { ...env(), CODEX_NON_INTERACTIVE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
-  by.stop.signal.addEventListener('abort', () => {
-    if (child.pid && child.exitCode === null) process.kill(-child.pid)
-  })
+  const child = spawn(cmd, args, { cwd: homedir(), env: { ...env(), CODEX_NON_INTERACTIVE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], ...GROUP })
+  by.stop.signal.addEventListener('abort', stopper(child))
   return new Promise<void>((resolve, reject) => {
     let out = ''
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (out = (out + chunk.toString('utf8')).slice(-600)))
@@ -117,7 +116,9 @@ export function agentWorkdir(projectsDir: string, projectId: string): string {
   return dir
 }
 
-const running = new Map<string, { kill(): void }>()
+// `say` gives the agent a message in the middle of its turn, which it reads at its next step (`heard`); resolves to
+// whether it was taken.
+const running = new Map<string, { kill(): void; say?(text: string): Promise<boolean> }>()
 
 // Each agent of a project keeps one session of its program, resumed on every message, so it remembers the
 // conversation itself. The session id is kept in the agent's working folder.
@@ -177,6 +178,9 @@ export function answerAsk(callId: string, answers: Answer): boolean {
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  // The user can stop a turn before its program is there.
+  let stopped = false
+  running.set(run.runId, { kill: () => (stopped = true) })
   writeProjectRules(run.cwd)
   const ask = (card: AskUser, signal?: AbortSignal): Promise<Answer> => {
     const callId = randomUUID()
@@ -227,6 +231,11 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     ...WEB_TOOLS,
   ]
   run = { ...run, tools: await toolsAddress(run.runId, tools) }
+  if (stopped) {
+    running.delete(run.runId)
+    forgetRun(run.runId)
+    return emit({ runId: run.runId, kind: 'error', message: 'stopped' })
+  }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
   const models = (dir: string): string[] => (existsSync(join(run.cwd, dir)) ? readdirSync(join(run.cwd, dir)) : [])
   const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
@@ -321,6 +330,8 @@ export function stopAgent(runId: string): void {
   running.get(runId)?.kill()
 }
 
+export const sayToAgent = async (runId: string, text: string): Promise<boolean> => (await running.get(runId)?.say?.(text)) ?? false
+
 // The agents' programs are processes of their own and go on by themselves once the app is gone.
 export function stopAgents(): void {
   for (const child of running.values()) child.kill()
@@ -356,11 +367,21 @@ const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fi
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
-  // --add-dir takes every word after it, so the message comes after the end of the options.
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), '--', run.message]
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--replay-user-messages', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d])]
   // An answer can take as long as the user needs.
-  const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
-  running.set(run.runId, child)
+  const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['pipe', 'pipe', 'pipe'], ...GROUP })
+  child.stdin.on('error', () => undefined)
+  // The messages said to it that it has not read yet, the turn's own first.
+  const unread: string[] = []
+  const say = (message: string): Promise<boolean> => {
+    const uuid = randomUUID()
+    unread.push(uuid)
+    child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: message }, uuid }) + '\n')
+    return Promise.resolve(child.stdin.writable)
+  }
+  running.set(run.runId, { kill: stopper(child), say })
+  void say(run.message)
+  const first = unread[0]
   const tally = claudeTally()
   const end = finisher(run, tally, emit)
   let text = ''
@@ -382,7 +403,12 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
         emit({ runId: run.runId, kind: 'delta', text: inner.delta.text })
       }
     }
-    if (event['type'] === 'result') end(event['is_error'] === true ? { runId: run.runId, kind: 'error', message: String(event['result'] ?? 'error') } : { runId: run.runId, kind: 'done', text })
+    if (event['type'] === 'user' && event['isReplay'] === true && unread.includes(event['uuid'] as string)) {
+      unread.splice(unread.indexOf(event['uuid'] as string), 1)
+      if (event['uuid'] !== first) emit({ runId: run.runId, kind: 'heard' })
+    }
+    // What was said while it wrote the end of its reply it reads right after.
+    if (event['type'] === 'result' && (event['is_error'] === true || unread.length === 0)) end(event['is_error'] === true ? { runId: run.runId, kind: 'error', message: String(event['result'] ?? 'error') } : { runId: run.runId, kind: 'done', text })
   })
   child.stderr!.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-2000)
@@ -394,20 +420,28 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
-  running.set(run.runId, child)
+  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...GROUP })
+  let threadId = ''
+  let turnId = ''
+  let read = 0
+  running.set(run.runId, { kill: stopper(child), say: (message) => io.request('turn/steer', { threadId, expectedTurnId: turnId, input: [{ type: 'text', text: message, text_elements: [] }] }).then(() => true, () => false) })
   const tally = codexTally()
   const end = finisher(run, tally, emit)
   let text = ''
   const io = rpc(child, { notification: (method, params) => {
     if (method === 'thread/tokenUsage/updated') tally.read(params)
-    if (method === 'turn/started') tally.turn(String((params['turn'] as { id?: string } | undefined)?.id))
+    if (method === 'turn/started') {
+      turnId = String((params['turn'] as { id?: string } | undefined)?.id)
+      tally.turn(turnId)
+    }
     if (method === 'item/agentMessage/delta' && typeof params['delta'] === 'string') {
       text += params['delta']
       emit({ runId: run.runId, kind: 'delta', text: params['delta'] })
     }
     if ((method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/textDelta') && typeof params['delta'] === 'string') emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
     const item = params['item'] as { type?: string; tool?: string; server?: string } | undefined
+    // The first is the turn's own.
+    if (method === 'item/started' && item?.type === 'userMessage' && read++ > 0) emit({ runId: run.runId, kind: 'heard' })
     // Each agent message of a turn is its own paragraph, as the text blocks of a Claude reply are.
     if (method === 'item/started' && item?.type === 'agentMessage' && text !== '' && !text.endsWith('\n\n')) {
       text += '\n\n'
@@ -433,7 +467,7 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     const saved = loadSession(run.cwd, run.agentId, run.program)
     const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
     const opened = saved ? await io.request('thread/resume', { threadId: saved, ...options }).catch(() => io.request('thread/start', options)) : await io.request('thread/start', options)
-    const threadId = (opened['thread'] as { id: string }).id
+    threadId = (opened['thread'] as { id: string }).id
     if (typeof opened['model'] === 'string') tally.model = opened['model']
     saveSession(run.cwd, run.agentId, run.program, threadId)
     await io.request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })

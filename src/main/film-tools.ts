@@ -285,12 +285,12 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
     ),
     tool(
       'add_to_library',
-      'Puts a file of the project folder into the asset library, or says who it shows: a picture made without generate, or one the user gave. Pictures and clips made with generate are there by themselves.',
-      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, named exactly as `library` has it'), agreed: z.boolean().optional().describe('Only when the user themself has said this picture is right') }),
+      'Keeps the asset library in order, which is your work and not the user\'s: puts a file of the project folder into it, says who or what a picture shows, corrects that when it is wrong, and notes what the user has said of it. Pictures and clips made with generate are there by themselves.',
+      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), agreed: z.boolean().optional().describe('true once the user has said this picture is right, and only then; false when they no longer want it') }),
       ({ file, ...rest }) => {
         const path = relative(root, resolve(root, file))
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
-        studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows ? { shows: rest.shows } : {}), ...(rest.agreed ? { agreed: true } : {}) })
+        studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows === undefined ? {} : { shows: rest.shows }), ...(rest.agreed === undefined ? {} : { agreed: rest.agreed }) })
         return `${path} is in the asset library${rest.shows ? ` as a picture of ${rest.shows}` : ''}${rest.agreed ? ', agreed by the user' : ''}.`
       },
     ),

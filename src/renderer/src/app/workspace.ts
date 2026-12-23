@@ -71,7 +71,6 @@ import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
-  | { type: 'sendNow'; queueId: string }
   // What a coding agent running for one of the project's agents said, and how its task ended.
   | { type: 'agentReply'; agentId: string; taskId: string; text: string }
   // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
@@ -98,6 +97,10 @@ export type WorkspaceAction =
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
   | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
+  // A waiting message goes to the agent in the middle of its turn, the one of `taskId`.
+  | { type: 'sayNow'; queueId: string; taskId: string }
+  // A message said in the middle of a turn that ended before the agent read it: it gets a turn of its own.
+  | { type: 'sayAgain'; messageId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
   | { type: 'removeAgent'; agentId: string }
@@ -118,9 +121,8 @@ export type WorkspaceAction =
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
   // Files made in the project; one that is there already takes on only what is said about it.
-  | { type: 'addToLibrary'; files: { url: string; title: string; shows?: string; agreed?: boolean }[] }
+  | { type: 'addToLibrary'; files: LibraryFile[] }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
-  | { type: 'usePicture'; assetId: string; use: boolean; name?: string }
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
@@ -253,12 +255,15 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
 
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
 
-function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[], insertedIntoTurn = false): Workspace {
-  const body = text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text
+// The words of a message as the chat shows them.
+const saidOf = (ws: Workspace, text: string, attachments: Attachment[]): string => (text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text)
+
+function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[]): Workspace {
+  const body = saidOf(ws, text, attachments)
   const taskId = newId('t')
   const at = now()
   const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId, content: body, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
-  const message = { id: newId('m'), agentId, from: 'user' as const, text: body, attachments, taskId, at, ...(insertedIntoTurn ? { insertedIntoTurn: true } : {}) }
+  const message = { id: newId('m'), agentId, from: 'user' as const, text: body, attachments, taskId, at }
   return { ...ws, messages: [...ws.messages, message], tasks: [...ws.tasks, task] }
 }
 
@@ -390,6 +395,38 @@ const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile
   scenes: ws.scenes.map((s) => (s.id === sceneId && s.files ? { ...s, files: { ...s.files, scene: change(s.files.scene) } } : s)),
 })
 
+// What the main process says of a file of the library. `shows`: who or what it is a picture of, empty for nobody;
+// `agreed`: whether the user has said it is right. Left out, both stay as they are.
+export interface LibraryFile {
+  url: string
+  title: string
+  shows?: string
+  agreed?: boolean
+}
+
+function putInLibrary(ws: Workspace, { url, title, shows, agreed }: LibraryFile): Workspace {
+  const there = ws.assets.find((a) => a.url === url)
+  const before = there?.name
+  const name = shows === undefined ? before : shows || undefined
+  const moved = name !== before
+  const media: Asset['media'] = /\.(mp4|webm|mov)$/i.test(url) ? 'video' : /\.(mp3|wav|m4a)$/i.test(url) ? 'audio' : 'image'
+  const { name: _before, ...rest }: Asset = there ?? { id: newId('asset'), kind: media === 'video' ? 'video' : media === 'audio' ? 'sound' : 'reference', owner: null, label: title, url, media, source: 'generated', step: 'ready', trial: false }
+  const described = ws.assets.find((a) => a.url !== url && subjectOf(a) === name)
+  const asset: Asset = {
+    ...rest,
+    ...(name ? { name } : {}),
+    ...(moved ? { label: name ? (described?.label ?? name) : title } : {}),
+    ...(moved && there?.kind !== 'upload' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
+    step: !name || (agreed ?? (!moved && rest.step === 'ready')) ? 'ready' : 'verifying',
+  }
+  // A place has a picture from each side; of a character or thing one is used, so another takes its turn away.
+  const instead = name !== undefined && agreed === true && !isPlace(ws, name)
+  const others = ws.assets.flatMap((a) => (a === there || (name !== undefined && a.source === 'needed' && a.owner === null && subjectOf(a) === name) ? [] : [instead && a.url && subjectOf(a) === name ? { ...a, step: 'verifying' as const } : a]))
+  // Whom the file showed until now still needs a picture.
+  const left = moved && there && before && !others.some((a) => subjectOf(a) === before) ? [{ id: newId('asset'), kind: isPlace(ws, before) ? ('location' as const) : ('reference' as const), owner: null, name: before, label: there.label, url: null, media: 'image' as const, source: 'needed' as const, step: 'awaiting_confirm' as const, trial: false }] : []
+  return { ...ws, assets: there ? [...ws.assets.flatMap((a) => (a === there ? [asset] : others.filter((o) => o.id === a.id))), ...left] : [...others, asset] }
+}
+
 export function workspaceReducer(state: Workspace, action: WorkspaceAction): Workspace {
   const ws: Workspace = { ...state, problem: null }
   switch (action.type) {
@@ -398,10 +435,18 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       if (isBusy(ws, action.agentId)) return { ...ws, queue: [...ws.queue, { id: newId('q'), agentId: action.agentId, text: action.text, attachments: action.attachments }] }
       return deliver(ws, action.agentId, action.text, action.attachments)
     }
-    case 'sendNow': {
-      const queued = ws.queue.find((q) => q.id === action.queueId)
-      if (!queued) return ws
-      return deliver({ ...ws, queue: ws.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments, true)
+    case 'sayNow': {
+      const q = ws.queue.find((x) => x.id === action.queueId)
+      if (!q) return ws
+      return { ...ws, queue: ws.queue.filter((x) => x !== q), messages: [...ws.messages, { id: q.id, agentId: q.agentId, from: 'user', text: saidOf(ws, q.text, q.attachments), attachments: q.attachments, taskId: action.taskId, at: now() }] }
+    }
+    case 'sayAgain': {
+      const m = ws.messages.find((x) => x.id === action.messageId)
+      if (!m) return ws
+      const taskId = newId('t')
+      const at = now()
+      const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId: m.agentId, content: m.text, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+      return { ...ws, messages: ws.messages.map((x) => (x === m ? { ...m, taskId } : x)), tasks: [...ws.tasks, task] }
     }
     case 'removeQueued':
       return { ...ws, queue: ws.queue.filter((q) => q.id !== action.queueId) }
@@ -484,32 +529,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, assets: [...ws.assets, ...added] }
     }
     case 'addToLibrary':
-      return action.files.reduce((now, { url, title, shows, agreed }) => {
-        const there = now.assets.find((a) => a.url === url)
-        const described = shows && now.assets.find((a) => subjectOf(a) === shows)
-        const media: Asset['media'] = /\.(mp4|webm|mov)$/i.test(url) ? 'video' : /\.(mp3|wav|m4a)$/i.test(url) ? 'audio' : 'image'
-        const kind = shows ? (isPlace(now, shows) ? 'location' : 'reference') : media === 'video' ? 'video' : media === 'audio' ? 'sound' : 'reference'
-        const said = { ...(shows ? { name: shows, label: described ? described.label : shows } : {}) }
-        const asset: Asset = there ? { ...there, ...said, ...(shows && there.name !== shows ? { step: 'verifying' as const } : {}) } : { id: newId('asset'), kind, owner: null, label: title, url, media, source: 'generated', step: shows ? 'verifying' : 'ready', trial: false, ...said }
-        const kept = now.assets.filter((a) => !(shows && a.source === 'needed' && a.owner === null && subjectOf(a) === shows))
-        const added = { ...now, assets: there ? kept.map((a) => (a === there ? asset : a)) : [...kept, asset] }
-        return shows && agreed ? workspaceReducer(added, { type: 'usePicture', assetId: asset.id, use: true }) : added
-      }, ws)
-    case 'usePicture': {
-      const picked = ws.assets.find((a) => a.id === action.assetId)
-      if (!picked) return ws
-      const name = action.name ?? subjectOf(picked)
-      if (!name) return ws
-      const described = ws.assets.find((a) => a !== picked && subjectOf(a) === name)
-      // A place has a picture from each side; of a character or thing one is used, so another takes its turn away.
-      const one = action.use && !isPlace(ws, name)
-      return {
-        ...ws,
-        assets: ws.assets
-          .filter((a) => !(a.source === 'needed' && a.owner === null && subjectOf(a) === name))
-          .map((a) => (a.id === picked.id ? { ...a, name, label: a.name === name ? a.label : (described?.label ?? name), step: action.use ? 'ready' : 'verifying' } : one && subjectOf(a) === name && a.url ? { ...a, step: 'verifying' } : a)),
-      }
-    }
+      return action.files.reduce(putInLibrary, ws)
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
     // points at the kept one. `url`: empty when it could not be kept.
     case 'fileTaken': {

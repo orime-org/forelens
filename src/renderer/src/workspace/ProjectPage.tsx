@@ -44,13 +44,14 @@ interface Props {
   openedNotification: string | null
   onNotificationHandled(): void
   sceneExport: SceneExport
+  onStopAgent(agentId: string): void
 }
 
 const HIGHLIGHT_MS = 4000
 const NO_HIGHLIGHT: ReadonlySet<string> = new Set()
 let playCount = 0
 
-export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport }: Props): JSX.Element {
+export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport, onStopAgent }: Props): JSX.Element {
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
@@ -244,6 +245,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }, [openedNotification])
 
   const actions: PanelActions = {
+    stopAgent: onStopAgent,
     look: lookAtTask,
     confirm: () => setDrawer('inspector'),
     openTaskSource,
@@ -631,7 +633,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         />
       )}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
-      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onUse={(use, name) => dispatch({ type: 'usePicture', assetId: imageId, use, ...(name ? { name } : {}) })} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
+      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

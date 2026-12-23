@@ -84,7 +84,6 @@ export const ChatMessageSchema = z.object({
   attachments: z.array(AttachmentSchema),
   note: z.string().optional(),
   taskId: Id.optional(),
-  insertedIntoTurn: z.boolean().optional(),
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
   // `generation`: what ForeLens submits when the user confirms the card.

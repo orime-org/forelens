@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('forelens', {
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   agentStatus: (program: string) => ipcRenderer.invoke('agent:status', program),
   runAgent: (run: unknown) => ipcRenderer.invoke('agent:run', run),
+  sayToAgent: (runId: string, text: string) => ipcRenderer.invoke('agent:say', runId, text),
   stopAgent: (runId: string) => ipcRenderer.invoke('agent:stop', runId),
   answerAgent: (root: string | null, projectId: string, message: unknown, reportTo: unknown) => ipcRenderer.invoke('agent:answer', root, projectId, message, reportTo),
   resumeGenerating: (root: string, projectId: string) => ipcRenderer.invoke('gen:resume', root, projectId),

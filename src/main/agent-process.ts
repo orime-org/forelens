@@ -32,6 +32,20 @@ export const run = (cmd: string, args: string[]): Promise<{ ok: boolean; out: st
     execFile(cmd, args, { env: env(), timeout: 15_000 }, (error, stdout, stderr) => resolve({ ok: !error, out: `${stdout}${stderr}` }))
   })
 
+// Agents start with a process group of their own (`GROUP`), so that stopping one stops the programs it started too: any
+// of them left holds the agent's output open, and its turn would not end.
+export const GROUP = { detached: process.platform !== 'win32' }
+export const stopper = (child: ChildProcess) => (): void => {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+  if (process.platform === 'win32') return void child.kill()
+  try {
+    process.kill(-child.pid)
+  } catch (error) {
+    // It ended by itself just now: macOS answers EPERM while a group is only waiting to be cleared away, ESRCH after.
+    if (!['EPERM', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+  }
+}
+
 export function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => void): void {
   let buffer = ''
   // Decoded as a stream, so that a character cut in two between chunks stays whole.

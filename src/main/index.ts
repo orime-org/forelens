@@ -1,5 +1,5 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
@@ -185,6 +185,7 @@ void app.whenReady().then(() => {
     })
     return true
   })
+  ipcMain.handle('agent:say', (_event, runId: unknown, text: unknown) => sayToAgent(z.string().parse(runId), z.string().parse(text)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program

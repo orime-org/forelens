@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { ASPECTS, aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
@@ -44,7 +44,7 @@ const FILMING = [
   '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script; lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there.',
   'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words (without a note in brackets on how it is said), its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. A better voice is generated only when the user asks for it.',
   '3. The previz: place cameras (position, target, focal length) for the film\'s picture shape and the scene\'s planned shots, and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Each shot also says how it is made for the finished film: "madeBy": "code" for titles, data, screens of phones and computers, a product turning and abstract effects, which code draws exactly and at no cost; left out for everything with people and places, which a video model makes. The user can change it on the storyboard, so leave what is there. Then tell the user the previz is ready to watch, and change it as they say.',
-  '4. The pictures, before the first video of the film: one of every character, both views of every place, and the things that matter, made with generate as the reference-pictures skill says (.claude/skills/reference-pictures/SKILL.md in the project folder; Codex: .agents/skills). `library` says what is there. They keep people and places the same from clip to clip, which words cannot; the user agrees to each before it is used, and generate turns a video down without them. The characters\' can be made as soon as the film\'s plan is agreed, a place\'s once its set is dressed.',
+  '4. The pictures, before the first video of the film: one of every character with all they are recognised by, views of every place, and the things that matter, made with generate as the reference-pictures skill says (.claude/skills/reference-pictures/SKILL.md in the project folder; Codex: .agents/skills). `library` says what is there. They keep people and places the same from clip to clip, which words cannot; the user agrees to each before it is used, and generate turns a video down without them. The characters\' can be made as soon as the film\'s plan is agreed, a place\'s once its set is dressed.',
   '5. The real video, only after the user has said the previz is right. check_scene says how each shot is made. A shot made by code: write its page and render it with render_shot, in the film\'s style and with the scene\'s light, look at its stills and improve it. Every other shot: record_video the white-model and the depth video of each shot\'s camera; follow the seedance-video-prompt skill (.claude/skills/seedance-video-prompt/SKILL.md in the project folder; Codex: .agents/skills) to write the prompt and the input, with the white-model or depth video and the agreed pictures of everyone, every place and every thing seen in it, the same files in every clip; list_models with the model\'s id gives its parameters. A scene with no shot made by code that the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. Any other is made shot by shot, each clip as long as its shot, and when every clip is there you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them.',
   'The film\'s music is one score for the whole film, made with generate from the plan\'s music when the user or the director asks for it, copied into audio/ and put on the "music" track of the scenes; the clips themselves carry none.',
 ].join('\n')
@@ -114,8 +114,10 @@ const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || 
 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
-export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): void {
-  const running = useRef(new Map<string, { projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
+// What the user says to an agent at work reaches it at its next step, and its reply goes on below it.
+// Gives back how to stop what an agent is doing: what it has written stays, and its next message goes out.
+export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
+  const running = useRef(new Map<string, { stopped?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
   const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
@@ -127,7 +129,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     () =>
       bridge.onAgentEvent((e) => {
         if (e.kind === 'library') {
-          dispatchTo(e.root, { type: 'addToLibrary', files: [{ url: e.url, title: e.title, ...(e.shows ? { shows: e.shows } : {}), ...(e.agreed ? { agreed: true } : {}) }] })
+          dispatchTo(e.root, { type: 'addToLibrary', files: [{ url: e.url, title: e.title, ...(e.shows === undefined ? {} : { shows: e.shows }), ...(e.agreed === undefined ? {} : { agreed: e.agreed }) }] })
           return
         }
         if (e.kind === 'realVideo') {
@@ -159,6 +161,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         }
         const run = running.current.get(e.runId)
         if (!run) return
+        run.begun = true
         if (e.kind === 'assign') {
           run.assigned.push({ agent: e.agent, title: e.title, task: e.task })
           return
@@ -167,11 +170,23 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         const thought = (): { text: string; ms?: number } | undefined => (run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined)
         const reply = (text: string): void => {
           const thinking = thought()
-          dispatchTo(run.projectId, { type: 'agentStream', id: e.runId, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
+          dispatchTo(run.projectId, { type: 'agentStream', id: run.part === 0 ? e.runId : `${e.runId}-${run.part}`, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
         }
         if (e.kind === 'thinking') {
           run.thinking += e.text
           reply(shownWhileWriting(run.raw))
+          return
+        }
+        if (e.kind === 'heard') {
+          run.unread.shift()
+          // Several read at one step share the reply that follows them.
+          if (run.part === 0 || run.raw.trim() || run.thinking) {
+            run.tool = null
+            reply(shownWhileWriting(run.raw))
+            Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
+            delete run.thoughtMs
+          }
+          reply('')
           return
         }
         if (e.kind === 'tool') {
@@ -197,15 +212,16 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         }
         running.current.delete(e.runId)
         let said: string
-        if (e.kind === 'done') {
+        const done = e.kind === 'done' && !run.stopped
+        if (done) {
           const { text, breakdown } = splitReply(e.text)
           said = text
-          reply(text)
+          reply(run.part === 0 ? text : splitReply(run.raw).text)
           if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
           // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
           for (const a of run.assigned) dispatchTo(run.projectId, { type: 'assign', from: run.agentId, agentName: a.agent, title: a.title, content: a.task })
         } else {
-          said = t('agent.failed', { message: e.message })
+          said = run.stopped || e.kind === 'done' ? t('agent.stopped') : t('agent.failed', { message: e.message })
           dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
         }
         // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
@@ -217,7 +233,8 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           else unchecked.current.delete(key)
           if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
         }
-        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: e.kind === 'done' ? 'done' : 'failed' })
+        for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
+        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: done ? 'done' : 'failed', ...(done ? {} : { result: said }) })
       }),
     [dispatchTo, t],
   )
@@ -244,7 +261,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       return
     }
     const runId = `run-${task.id}`
-    running.current.set(runId, { projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
+    running.current.set(runId, { part: 0, unread: [], projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
     const message = turnMessage(ws, task.id)
@@ -261,16 +278,41 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       return t(status.installed ? 'agent.notLoggedIn' : 'agent.notInstalled', { name })
     }
     const start = async (): Promise<void> => {
-      const why = await missing()
-      if (why === null) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
+      const why = running.current.get(runId)?.stopped ? t('agent.stopped') : await missing()
+      if (why === null && !running.current.get(runId)?.stopped) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
       running.current.delete(runId)
-      fail(why)
+      fail(why ?? t('agent.stopped'))
     }
     start().catch((error: unknown) => {
       running.current.delete(runId)
       fail(messageOf(error))
     })
   }, [ws, worker, dispatchTo, t])
+
+  useEffect(() => {
+    if (!ws || !worker || !((programOf(worker) ?? '') in MAKERS)) return
+    for (const q of ws.queue) {
+      const [runId, run] = [...running.current].find(([, r]) => r.projectId === ws.project.id && r.agentId === q.agentId) ?? []
+      if (!run || !runId || !run.begun || run.stopped || run.unread.includes(q.id) || q.attachments.some((a) => ws.project.root && toKeep(ws.project.root, a))) continue
+      run.unread.push(q.id)
+      dispatchTo(run.projectId, { type: 'sayNow', queueId: q.id, taskId: run.taskId })
+      void bridge.sayToAgent(runId, withFiles(q.text, q.attachments)).then((taken) => {
+        // Its turn was over already.
+        const at = run.unread.indexOf(q.id)
+        if (taken || at < 0) return
+        run.unread.splice(at, 1)
+        if (running.current.has(runId)) dispatchTo(run.projectId, { type: 'sayAgain', messageId: q.id })
+      })
+    }
+  }, [ws, worker, dispatchTo])
+
+  return useCallback((agentId) => {
+    for (const [runId, run] of running.current) {
+      if (run.projectId !== projectId || run.agentId !== agentId) continue
+      run.stopped = true
+      void bridge.stopAgent(runId)
+    }
+  }, [projectId])
 }
 
 // Tells the director about the user's script edits once they stop editing for a few seconds.

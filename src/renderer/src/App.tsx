@@ -190,7 +190,7 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
-  useAgentRuns(ws, dispatchTo, ws?.project.worker, t)
+  const stopAgent = useAgentRuns(ws, dispatchTo, ws?.project.worker, t)
   useTakenFiles(ws, dispatchTo)
   useChatLog(ws)
   useRecordsLog(ws)
@@ -324,7 +324,7 @@ export function App(): JSX.Element {
           </div>
         </div>
       ) : inProject ? (
-        <ProjectPage ws={ws} freeRig={freeRig} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} />
+        <ProjectPage ws={ws} freeRig={freeRig} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} onStopAgent={stopAgent} />
       ) : (
         <Home
           t={t}

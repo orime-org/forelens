@@ -83,7 +83,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await app.close()
 })
 
-test('a video waits for the pictures of its people and places, which the user finds and agrees to in the asset library', async () => {
+test('a video waits for the pictures of its people and places, which the user finds in the asset library and the agent notes as agreed', async () => {
   test.setTimeout(90_000)
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
@@ -137,17 +137,56 @@ test('a video waits for the pictures of its people and places, which the user fi
 
   await win.getByRole('button', { name: t('assets.title'), exact: true }).click()
   const tile = win.getByTestId('asset-drawer').locator('.tile', { hasText: 'Mei' })
-  await expect(tile).toContainText(t('asset.toSee'))
   await tile.click()
-  await win.getByTestId('use-picture').click()
-  await expect.poll(() => stepOf('Mei')).toEqual(['ready'])
+  await expect(win.getByTestId('image-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
 
   // With its picture agreed and given, the clip is offered to the user.
   const mei = `generated/${readdirSync(join(root, 'generated'))[0]!}`
+  await call(['add_to_library', { file: mei, title: 'Mei', agreed: true }])
+  await expect.poll(() => stepOf('Mei')).toEqual(['ready'])
   const [without, offered] = await call(['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'x' }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }], ['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'Mei is {{ref:images:1}}', images: [mei] }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
   await expect(win.getByTestId('ask-card').last()).toContainText(t('gen.notSeen', { names: 'Attic' }))
+  await app.close()
+})
+
+test('what the user says to an agent at work reaches it in the same turn, and stopping it leaves nothing unsaid', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  const panel = win.getByTestId('agent-panel')
+  const say = async (text: string): Promise<void> => {
+    await win.getByTestId('composer').fill(text)
+    await win.getByTestId('send').click()
+  }
+  const replies = panel.getByText('E2E_DIRECTOR_REPLY')
+  await win.getByTestId('rail-filming').click()
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+  // The agent waits for an answer, so its turn goes on until the user gives one or stops it.
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]))
+  await say('go')
+  const card = win.getByTestId('ask-card')
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await say('and make it night')
+  await expect(panel.getByTestId('message').last()).toContainText('and make it night')
+  await expect(win.getByTestId('queue-tray')).toHaveCount(0)
+  await card.getByRole('button', { name: 'A', exact: true }).click()
+  await card.getByTestId('ask-send').click()
+  await expect(panel.getByTestId('message').last()).toContainText('E2E_DIRECTOR_REPLY')
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+  await expect(replies).toHaveCount(1)
+
+  await say('again')
+  await expect(card).toHaveCount(2)
+  await say('rather this')
+  rmSync(join(root, 'e2e-calls.json'))
+  await win.getByTestId('stop').click()
+  await expect(panel).toContainText(t('agent.stopped'))
+  // The turn ended before the agent read it, so it gets a turn of its own.
+  await expect(replies).toHaveCount(2)
+  await expect(win.getByTestId('stop')).toHaveCount(0)
   await app.close()
 })

@@ -104,17 +104,30 @@ describe('sending a message', () => {
     expect(ws.queue).toEqual([])
   })
 
-  it('waits in the tray while the agent is working, and can be sent now or removed', () => {
+  it('waits in the tray while the agent is working, goes out when the turn ends however it ends, and can be removed', () => {
     let ws = sample()
     const busy = ws.tasks.find((t) => t.status === 'in_progress')!.agentId
     ws = workspaceReducer(ws, { type: 'send', agentId: busy, text: 'first', attachments: [] })
     ws = workspaceReducer(ws, { type: 'send', agentId: busy, text: 'second', attachments: [] })
     expect(ws.queue.map((q) => q.text)).toEqual(['first', 'second'])
     const [first, second] = ws.queue
-    ws = workspaceReducer(ws, { type: 'sendNow', queueId: first!.id })
+    expect(workspaceReducer(ws, { type: 'removeQueued', queueId: second!.id }).queue).toEqual([first])
+    for (const k of ws.tasks.filter((t) => t.agentId === busy && t.status === 'in_progress')) ws = workspaceReducer(ws, { type: 'taskStatus', taskId: k.id, status: 'failed' })
     expect(ws.queue.map((q) => q.text)).toEqual(['second'])
-    expect(ws.messages.at(-1)).toMatchObject({ text: 'first', insertedIntoTurn: true })
-    expect(workspaceReducer(ws, { type: 'removeQueued', queueId: second!.id }).queue).toEqual([])
+    expect(ws.messages.at(-1)).toMatchObject({ text: 'first' })
+  })
+
+  it('goes into the turn of the agent at work, and gets a turn of its own when that one ends before it was read', () => {
+    let ws = sample()
+    const turn = ws.tasks.find((t) => t.status === 'in_progress')!
+    ws = workspaceReducer(ws, { type: 'send', agentId: turn.agentId, text: 'first', attachments: [] })
+    const { id } = ws.queue[0]!
+    ws = workspaceReducer(ws, { type: 'sayNow', queueId: id, taskId: turn.id })
+    expect(ws.queue).toEqual([])
+    expect(ws.messages.at(-1)).toMatchObject({ id, from: 'user', text: 'first', taskId: turn.id })
+    ws = workspaceReducer(ws, { type: 'sayAgain', messageId: id })
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: turn.agentId, status: 'queued', content: 'first' })
+    expect(ws.messages.filter((m) => m.text === 'first').map((m) => m.taskId)).toEqual([ws.tasks.at(-1)!.id])
   })
 
   it('names the files when only attachments are sent', () => {
@@ -531,7 +544,7 @@ describe('the name of a person in a scene', () => {
 describe('the asset library', () => {
   const needed = (name: string, kind: 'reference' | 'location'): Workspace['assets'][number] => ({ id: `need-${name}`, kind, owner: null, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
   const start = (): Workspace => ({ ...sampleWorkspace((k) => k), assets: [needed('Bo', 'reference'), needed('Attic', 'location')] })
-  const add = (ws: Workspace, file: string, shows?: string, agreed?: boolean): Workspace => workspaceReducer(ws, { type: 'addToLibrary', files: [{ url: `forelens-file://project/generated/${file}`, title: file, ...(shows ? { shows } : {}), ...(agreed ? { agreed } : {}) }] })
+  const add = (ws: Workspace, file: string, shows?: string, agreed?: boolean): Workspace => workspaceReducer(ws, { type: 'addToLibrary', files: [{ url: `forelens-file://project/generated/${file}`, title: file, ...(shows === undefined ? {} : { shows }), ...(agreed === undefined ? {} : { agreed }) }] })
   const states = (ws: Workspace): string[] => ws.assets.map((a) => `${a.name ?? a.label} ${a.url?.split('/').pop() ?? '-'} ${a.step}`)
 
   it('takes a generated picture in the place of the missing one, to be looked at', () => {
@@ -546,11 +559,21 @@ describe('the asset library', () => {
     ws = add(add(start(), 'a1.png', 'Attic', true), 'a2.png', 'Attic', true)
     expect(states(ws).slice(1)).toEqual(['Attic a1.png ready', 'Attic a2.png ready'])
   })
-  it('lets the user say whom a file of theirs shows', () => {
-    let ws = workspaceReducer(start(), { type: 'addUploads', files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/assets/me.png' }] })
-    const id = ws.assets.at(-1)!.id
-    ws = workspaceReducer(ws, { type: 'usePicture', assetId: id, use: true, name: 'Bo' })
-    expect(ws.assets.find((a) => a.id === id)).toMatchObject({ name: 'Bo', step: 'ready', source: 'user' })
-    expect(ws.assets.some((a) => a.id === 'need-Bo')).toBe(false)
+  it('puts a file of the user under the name the agent gives it', () => {
+    let ws = workspaceReducer(start(), { type: 'addUploads', files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/generated/me.png' }] })
+    ws = add(ws, 'me.png', 'Bo', true)
+    expect(ws.assets.at(-1)).toMatchObject({ name: 'Bo', label: 'Bo: as written', kind: 'upload', step: 'ready', source: 'user' })
+    expect(ws.assets).toHaveLength(2)
+  })
+  it('moves a picture from a wrong name, which then needs one again', () => {
+    const wrong = add(start(), 'a.png', 'Bo', true)
+    expect(states(add(wrong, 'a.png'))).toEqual(states(wrong))
+    const right = add(wrong, 'a.png', 'Attic')
+    expect(right.assets.map((a) => [a.name, a.label, a.url !== null, a.kind, a.step])).toEqual([
+      ['Attic', 'Attic: as written', true, 'location', 'verifying'],
+      ['Bo', 'Bo: as written', false, 'reference', 'awaiting_confirm'],
+    ])
+    expect(states(add(wrong, 'a.png', ''))).toEqual(['Attic: as written - awaiting_confirm', 'a.png a.png ready', 'Bo - awaiting_confirm'])
+    expect(states(add(add(start(), 'a.png', 'Bo', true), 'a.png', undefined, false))).toContain('Bo a.png verifying')
   })
 })

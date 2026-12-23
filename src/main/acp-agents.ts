@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { app, shell } from 'electron'
 import { z } from 'zod'
 import { binOf, readRegistry, TRIED, AgentModelSchema, modelOf, type AgentModel, type AgentStatus, type ListedAgent, type RegistryAgent } from '../shared/agents.js'
-import { env, rpc, RpcError, type Rpc } from './agent-process.js'
+import { env, GROUP, rpc, RpcError, stopper, type Rpc } from './agent-process.js'
 import { writeJsonAtomic } from './project-store.js'
 
 // The agents of the Agent Client Protocol registry (https://agentclientprotocol.com): one list and one protocol that
@@ -244,13 +244,8 @@ export interface Connection {
 export async function connect(id: string, cwd: string, on: Parameters<typeof rpc>[1]): Promise<Connection> {
   const launch = launchOf(await agentOf(id))
   if (!launch) throw new Error(`${id} is not installed`)
-  // A process group of its own, so that stopping it stops the programs it started.
-  const child = spawn(launch.command, launch.args, { cwd, env: { ...env(), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' })
-  const stop = (): void => {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
-    if (process.platform === 'win32') child.kill()
-    else process.kill(-child.pid)
-  }
+  const child = spawn(launch.command, launch.args, { cwd, env: { ...env(), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], ...GROUP })
+  const stop = stopper(child)
   const io = rpc(child, on)
   const late = setTimeout(stop, 60_000)
   try {
