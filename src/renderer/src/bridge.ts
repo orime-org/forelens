@@ -1,6 +1,7 @@
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { Answer, AskUser } from '../../shared/ask-user.js'
 import type { ChatMessage, Spending } from '../../shared/workspace/records.js'
+import type { Release } from '../../shared/release.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
@@ -14,6 +15,11 @@ export type AppSettings = Settings
 
 interface ForeLensBridge {
   version: number
+  // The version of ForeLens running, and the one published last; null while none is.
+  appVersion(): Promise<string>
+  latestRelease(): Promise<Release | null>
+  // The macOS menu bar's About was chosen.
+  onShowAbout(listener: () => void): () => void
   getSettings(): Promise<AppSettings>
   setSettings(settings: AppSettings): Promise<AppSettings>
   // The project folder open in the main process, or why the remembered one could not be opened.

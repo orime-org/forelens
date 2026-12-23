@@ -305,7 +305,7 @@ export function App(): JSX.Element {
             </button>
           </>
         )}
-        <AppMenu t={t} onSettings={() => setSettingsOpen(true)} />
+        <AppMenu t={t} locale={locale} onSettings={() => setSettingsOpen(true)} />
       </header>
       {loadError ? (
         <div className="load-error" data-testid="load-error">

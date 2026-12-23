@@ -65,6 +65,7 @@ test('the top-right menu opens settings, about and the third-party list each on 
   await win.getByTestId('menu-about').click()
   await expect(win.getByTestId('about-panel')).toBeVisible()
   await expect(win.getByTestId('third-party')).toHaveCount(0)
+  await expect(win.getByTestId('about-current')).toHaveText(await app.evaluate(({ app }) => app.getVersion()))
   await win.keyboard.press('Escape')
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-third-party').click()
