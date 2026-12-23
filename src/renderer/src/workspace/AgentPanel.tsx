@@ -1,6 +1,7 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
+import type { Answer } from '../../../shared/ask-user.js'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -8,7 +9,7 @@ import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { AskCard } from './AskCard.js'
+import { AskCard, AskedLine, type Asked } from './AskCard.js'
 import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
@@ -145,6 +146,14 @@ export const useLinks = (t: Translate): Components => useMemo(
     [t],
   )
 
+function ChatMarkdown({ links, text }: { links: Components; text: string }): JSX.Element {
+  return (
+    <Markdown remarkPlugins={[remarkGfm]} components={links}>
+      {text}
+    </Markdown>
+  )
+}
+
 // A file the user sent opens like a link to it.
 function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element {
   const [problem, setProblem] = useState<string | null>(null)
@@ -210,34 +219,19 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
             {m.text && (m.from !== 'user' ? (
               <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
-                <Markdown remarkPlugins={[remarkGfm]} components={links}>
-                  {m.text}
-                </Markdown>
+                <ChatMarkdown links={links} text={m.text} />
               </div>
             ) : (
               <span className="message-text">{m.text}</span>
             ))}
             {tool && <RunLine text={toolText(t, tool)} />}
-            {m.ask && (
-              <AskCard
-                t={t}
-                card={m.ask.card}
-                markdown={(text) => (
-                  <Markdown remarkPlugins={[remarkGfm]} components={links}>
-                    {text}
-                  </Markdown>
-                )}
-                {...(m.ask.answers ? { answers: m.ask.answers } : {})}
-                onAnswer={(answers) => {
-                  dispatch({ type: 'agentAnswered', callId: m.ask!.callId, answers })
-                  const message = { ...m, ask: { ...m.ask!, answers } }
-                  void bridge.answerAgent(ws.project.root, ws.project.id, message, task?.reportTo).then((taken) => taken || dispatch({ type: 'answerLate', message }))
-                }}
-              />
-            )}
+            {m.ask?.card.questions.map((q, i) => (
+              <AskedLine key={i} t={t} question={q} index={i} answers={m.ask!.answers} markdown={(text) => <ChatMarkdown links={links} text={text} />} />
+            ))}
             {m.attachments.map((a) => (
               <SentFile key={a.id} file={a} t={t} />
             ))}
+            {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
             {m.action === 'look' && task && (
               <button className="look" onClick={() => actions.look(task)}>
                 {t('notification.look')}
@@ -268,9 +262,7 @@ function TaskWords({ t, text, result }: { t: Translate; text: string; result?: b
   return (
     <>
       <div ref={box} className={`task-words markdown${open ? '' : ' short'}${result ? ' result' : ''}`}>
-        <Markdown remarkPlugins={[remarkGfm]} components={links}>
-          {text}
-        </Markdown>
+        <ChatMarkdown links={links} text={text} />
       </div>
       {cut && (
         <button
@@ -541,6 +533,13 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
     setFiles([])
   }
   const working = handedOut(ws, agent.id)
+  const links = useLinks(t)
+  const asks = ws.messages.filter((m): m is Asked => m.agentId === agent.id && m.ask !== undefined && !m.ask.answers)
+  const answer = (m: Asked, answers: Answer): void => {
+    dispatch({ type: 'agentAnswered', callId: m.ask.callId, answers })
+    const message = { ...m, ask: { ...m.ask, answers } }
+    void bridge.answerAgent(ws.project.root, ws.project.id, message, ws.tasks.find((k) => k.id === m.taskId)?.reportTo).then((taken) => taken || dispatch({ type: 'answerLate', message }))
+  }
   return (
     <div className="composer-area">
       {working.length > 0 && (
@@ -601,6 +600,7 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
           ))}
         </div>
       )}
+      <AskCard t={t} asks={asks} markdown={(text) => <ChatMarkdown links={links} text={text} />} onAnswer={answer} />
       {files.length > 0 && (
         <div className="attachments">
           {files.map((f) => (

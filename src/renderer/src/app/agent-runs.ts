@@ -178,7 +178,8 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           return
         }
         if (e.kind === 'heard') {
-          run.unread.shift()
+          const messageId = run.unread.shift()
+          if (messageId) dispatchTo(run.projectId, { type: 'messageRead', messageId })
           // Several read at one step share the reply that follows them.
           if (run.part === 0 || run.raw.trim() || run.thinking) {
             run.tool = null
@@ -377,7 +378,7 @@ export function useChatLog(ws: Workspace | null): void {
       if (m.from !== 'user' && task && (task.status === 'queued' || task.status === 'in_progress')) continue
       if (m.attachments.some((a) => toKeep(root, a))) continue
       written.current.add(key)
-      const { job: _now, ...kept } = m
+      const { job: _now, unread: _unread, ...kept } = m
       void bridge.appendChat(root, kept)
     }
   }, [ws])

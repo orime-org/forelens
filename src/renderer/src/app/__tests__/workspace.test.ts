@@ -124,9 +124,11 @@ describe('sending a message', () => {
     const { id } = ws.queue[0]!
     ws = workspaceReducer(ws, { type: 'sayNow', queueId: id, taskId: turn.id })
     expect(ws.queue).toEqual([])
-    expect(ws.messages.at(-1)).toMatchObject({ id, from: 'user', text: 'first', taskId: turn.id })
+    expect(ws.messages.at(-1)).toMatchObject({ id, from: 'user', text: 'first', taskId: turn.id, unread: true })
+    expect(workspaceReducer(ws, { type: 'messageRead', messageId: id }).messages.at(-1)).not.toHaveProperty('unread')
     ws = workspaceReducer(ws, { type: 'sayAgain', messageId: id })
     expect(ws.tasks.at(-1)).toMatchObject({ agentId: turn.agentId, status: 'queued', content: 'first' })
+    expect(ws.messages.find((m) => m.id === id)).not.toHaveProperty('unread')
     expect(ws.messages.filter((m) => m.text === 'first').map((m) => m.taskId)).toEqual([ws.tasks.at(-1)!.id])
   })
 
