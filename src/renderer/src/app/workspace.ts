@@ -65,12 +65,12 @@ export interface NewAgent {
   boundEntityId?: string
 }
 
+import { isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import type { Breakdown } from './breakdown.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
-  | { type: 'sendNow'; queueId: string }
   // What a coding agent running for one of the project's agents said, and how its task ended.
   | { type: 'agentReply'; agentId: string; taskId: string; text: string }
   // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
@@ -97,6 +97,10 @@ export type WorkspaceAction =
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
   | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
+  // A waiting message goes to the agent in the middle of its turn, the one of `taskId`.
+  | { type: 'sayNow'; queueId: string; taskId: string }
+  // A message said in the middle of a turn that ended before the agent read it: it gets a turn of its own.
+  | { type: 'sayAgain'; messageId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
   | { type: 'removeAgent'; agentId: string }
@@ -116,6 +120,9 @@ export type WorkspaceAction =
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
+  // Files made in the project; one that is there already takes on only what is said about it.
+  | { type: 'addToLibrary'; files: LibraryFile[] }
+  // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
@@ -248,12 +255,15 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
 
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
 
-function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[], insertedIntoTurn = false): Workspace {
-  const body = text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text
+// The words of a message as the chat shows them.
+const saidOf = (ws: Workspace, text: string, attachments: Attachment[]): string => (text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text)
+
+function deliver(ws: Workspace, agentId: string, text: string, attachments: Attachment[]): Workspace {
+  const body = saidOf(ws, text, attachments)
   const taskId = newId('t')
   const at = now()
   const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId, content: body, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
-  const message = { id: newId('m'), agentId, from: 'user' as const, text: body, attachments, taskId, at, ...(insertedIntoTurn ? { insertedIntoTurn: true } : {}) }
+  const message = { id: newId('m'), agentId, from: 'user' as const, text: body, attachments, taskId, at }
   return { ...ws, messages: [...ws.messages, message], tasks: [...ws.tasks, task] }
 }
 
@@ -332,6 +342,9 @@ export function nextVersion(ws: Workspace, target: Generation['target']): number
   return ws.generations.filter((g) => sameTarget(g.target, target)).reduce((n, g) => Math.max(n, g.version), 0) + 1
 }
 
+// Who or what a file of the library shows, under the name the user knows them by; null for a file that shows nobody.
+export const pictured = (ws: Workspace, a: Asset): string | null => subjectOf(a) ?? (a.owner !== null && (a.kind === 'reference' || a.kind === 'location') ? nameOf(ws, a.owner) : null)
+
 // The reference sheets of the people and props in a scene, and which of them are still to be made.
 export function missingReferences(ws: Workspace, sceneId: string): { sheets: Asset[]; missing: Asset[] } {
   const entities = ws.scenes.find((s) => s.id === sceneId)?.files?.scene.entities ?? {}
@@ -382,6 +395,38 @@ const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile
   scenes: ws.scenes.map((s) => (s.id === sceneId && s.files ? { ...s, files: { ...s.files, scene: change(s.files.scene) } } : s)),
 })
 
+// What the main process says of a file of the library. `shows`: who or what it is a picture of, empty for nobody;
+// `agreed`: whether the user has said it is right. Left out, both stay as they are.
+export interface LibraryFile {
+  url: string
+  title: string
+  shows?: string
+  agreed?: boolean
+}
+
+function putInLibrary(ws: Workspace, { url, title, shows, agreed }: LibraryFile): Workspace {
+  const there = ws.assets.find((a) => a.url === url)
+  const before = there?.name
+  const name = shows === undefined ? before : shows || undefined
+  const moved = name !== before
+  const media: Asset['media'] = /\.(mp4|webm|mov)$/i.test(url) ? 'video' : /\.(mp3|wav|m4a)$/i.test(url) ? 'audio' : 'image'
+  const { name: _before, ...rest }: Asset = there ?? { id: newId('asset'), kind: media === 'video' ? 'video' : media === 'audio' ? 'sound' : 'reference', owner: null, label: title, url, media, source: 'generated', step: 'ready', trial: false }
+  const described = ws.assets.find((a) => a.url !== url && subjectOf(a) === name)
+  const asset: Asset = {
+    ...rest,
+    ...(name ? { name } : {}),
+    ...(moved ? { label: name ? (described?.label ?? name) : title } : {}),
+    ...(moved && there?.kind !== 'upload' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
+    step: !name || (agreed ?? (!moved && rest.step === 'ready')) ? 'ready' : 'verifying',
+  }
+  // A place has a picture from each side; of a character or thing one is used, so another takes its turn away.
+  const instead = name !== undefined && agreed === true && !isPlace(ws, name)
+  const others = ws.assets.flatMap((a) => (a === there || (name !== undefined && a.source === 'needed' && a.owner === null && subjectOf(a) === name) ? [] : [instead && a.url && subjectOf(a) === name ? { ...a, step: 'verifying' as const } : a]))
+  // Whom the file showed until now still needs a picture.
+  const left = moved && there && before && !others.some((a) => subjectOf(a) === before) ? [{ id: newId('asset'), kind: isPlace(ws, before) ? ('location' as const) : ('reference' as const), owner: null, name: before, label: there.label, url: null, media: 'image' as const, source: 'needed' as const, step: 'awaiting_confirm' as const, trial: false }] : []
+  return { ...ws, assets: there ? [...ws.assets.flatMap((a) => (a === there ? [asset] : others.filter((o) => o.id === a.id))), ...left] : [...others, asset] }
+}
+
 export function workspaceReducer(state: Workspace, action: WorkspaceAction): Workspace {
   const ws: Workspace = { ...state, problem: null }
   switch (action.type) {
@@ -390,10 +435,18 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       if (isBusy(ws, action.agentId)) return { ...ws, queue: [...ws.queue, { id: newId('q'), agentId: action.agentId, text: action.text, attachments: action.attachments }] }
       return deliver(ws, action.agentId, action.text, action.attachments)
     }
-    case 'sendNow': {
-      const queued = ws.queue.find((q) => q.id === action.queueId)
-      if (!queued) return ws
-      return deliver({ ...ws, queue: ws.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments, true)
+    case 'sayNow': {
+      const q = ws.queue.find((x) => x.id === action.queueId)
+      if (!q) return ws
+      return { ...ws, queue: ws.queue.filter((x) => x !== q), messages: [...ws.messages, { id: q.id, agentId: q.agentId, from: 'user', text: saidOf(ws, q.text, q.attachments), attachments: q.attachments, taskId: action.taskId, at: now() }] }
+    }
+    case 'sayAgain': {
+      const m = ws.messages.find((x) => x.id === action.messageId)
+      if (!m) return ws
+      const taskId = newId('t')
+      const at = now()
+      const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId: m.agentId, content: m.text, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+      return { ...ws, messages: ws.messages.map((x) => (x === m ? { ...m, taskId } : x)), tasks: [...ws.tasks, task] }
     }
     case 'removeQueued':
       return { ...ws, queue: ws.queue.filter((q) => q.id !== action.queueId) }
@@ -475,6 +528,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false, ...(f.path ? { path: f.path } : {}), ...(f.original ? { original: f.original } : {}) }))
       return { ...ws, assets: [...ws.assets, ...added] }
     }
+    case 'addToLibrary':
+      return action.files.reduce(putInLibrary, ws)
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
     // points at the kept one. `url`: empty when it could not be kept.
     case 'fileTaken': {
@@ -631,7 +686,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     sections: b.scenes.map((s, i) => ({ sceneId: scenes[i]!.id, blocks: s.script.length > 0 ? s.script : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])] })),
   }
   const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>
-    items.map((it) => ({ id: newId('asset'), kind, owner: null, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
+    items.filter((it) => !ws.assets.some((a) => a.url && subjectOf(a) === it.name)).map((it) => ({ id: newId('asset'), kind, owner: null, name: it.name, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
   const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
   const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
   // Every character of the script gets an actor named after it, unless one already plays it.

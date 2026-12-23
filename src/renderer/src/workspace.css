@@ -1144,6 +1144,10 @@ button.danger {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.tile .chip {
+  align-self: flex-start;
+  margin: 0;
+}
 .tile-trial-row {
   display: flex;
   flex-wrap: wrap;
@@ -1291,6 +1295,16 @@ button.danger {
   align-items: center;
   justify-content: space-between;
   padding: var(--spacing-sm);
+}
+.composer-stop {
+  margin-left: auto;
+  margin-right: var(--spacing-xs);
+  background: var(--color-surface-control);
+}
+.composer-stop svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
 }
 .composer-send:disabled {
   background: var(--color-surface-control);

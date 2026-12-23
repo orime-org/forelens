@@ -200,14 +200,20 @@ test('a page keeps what it stores for the next time, apart from other pages, and
 
 test('a page that logs without end does not slow the app down', async () => {
   const { app, win } = await launch()
+  const close = async (): Promise<number> => {
+    const started = Date.now()
+    await win.getByTestId('page-close').click()
+    await expect(win.getByTestId('viewer')).toBeVisible()
+    return Date.now() - started
+  }
+  // How long this machine takes with a page that does nothing.
+  await showPage(win, '<!doctype html><h1>quiet</h1>')
+  const quiet = await close()
   let heard = 0
   win.on('console', () => heard++)
   await showPage(win, '<!doctype html><h1>busy</h1><script>setTimeout(() => { for (let i = 0; ; i++) console.log("step", i) }, 1000)</script>')
   await win.waitForTimeout(6000)
-  const started = Date.now()
-  await win.getByTestId('page-close').click()
-  await expect(win.getByTestId('viewer')).toBeVisible()
-  expect(Date.now() - started).toBeLessThan(1000)
+  expect(await close()).toBeLessThan(quiet + 1000)
   expect(heard).toBeLessThan(500)
   await app.close()
 })

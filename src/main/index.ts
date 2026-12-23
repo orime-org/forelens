@@ -1,12 +1,12 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
 import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
-import { chatWithFiles, takeFile } from './given-files.js'
+import { addressOf, chatWithFiles, generatedFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
 import { photographPage, serveShotPages } from './shot-pages.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
@@ -108,6 +108,7 @@ void app.whenReady().then(() => {
     gatewayKey: () => loadGatewayKey(dir),
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
+    addToLibrary: (root, { file, ...rest }) => windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     realVideo: (root, sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {
@@ -150,6 +151,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)))
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
+  ipcMain.handle('project:generatedFiles', (_event, root: unknown) => generatedFiles(z.string().parse(root)))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:spending', (_event, root: unknown) => loadSpending(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
@@ -183,6 +185,7 @@ void app.whenReady().then(() => {
     })
     return true
   })
+  ipcMain.handle('agent:say', (_event, runId: unknown, text: unknown) => sayToAgent(z.string().parse(runId), z.string().parse(text)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program

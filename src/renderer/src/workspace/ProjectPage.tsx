@@ -44,13 +44,14 @@ interface Props {
   openedNotification: string | null
   onNotificationHandled(): void
   sceneExport: SceneExport
+  onStopAgent(agentId: string): void
 }
 
 const HIGHLIGHT_MS = 4000
 const NO_HIGHLIGHT: ReadonlySet<string> = new Set()
 let playCount = 0
 
-export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport }: Props): JSX.Element {
+export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawer, openedNotification, onNotificationHandled, sceneExport, onStopAgent }: Props): JSX.Element {
   const sceneId = ws.ui.sceneId
   const scene = ws.scenes.find((s) => s.id === sceneId) ?? null
   const { bundle, buffers } = useSceneMedia(ws, sceneId)
@@ -244,6 +245,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }, [openedNotification])
 
   const actions: PanelActions = {
+    stopAgent: onStopAgent,
     look: lookAtTask,
     confirm: () => setDrawer('inspector'),
     openTaskSource,

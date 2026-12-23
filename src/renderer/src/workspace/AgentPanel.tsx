@@ -1,5 +1,5 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { ArrowUp, Check, ChevronRight, Copy, Plus, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
@@ -27,6 +27,8 @@ export interface PanelActions {
   openPage(pageId: string): void
   openAsset(assetId: string): void
   editAgent(agent: Agent): void
+  // Ends what the agent is doing now.
+  stopAgent(agentId: string): void
 }
 
 interface Props {
@@ -78,7 +80,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
       </div>
-      <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} />
+      <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
   )
 }
@@ -199,6 +201,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         // One thing moves while the agent works: the tool it uses, that it is thinking, or the end of what it writes.
         const tool = running && m.tool !== 'ask' ? m.tool : undefined
         const thinkingNow = running && !m.text && !tool
+        // A reply that ended, or that the user spoke into, before a word of it was written.
+        if (m.from === agent.id && !running && !m.text && !m.thinking && !m.ask && !m.note && !m.job && !m.action && m.attachments.length === 0) return null
         return (
           <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
             {m.note && <span className="message-note">{m.note}</span>}
@@ -234,7 +238,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.attachments.map((a) => (
               <SentFile key={a.id} file={a} t={t} />
             ))}
-            {m.insertedIntoTurn && <span className="message-note">{t('chat.inserted')}</span>}
             {m.action === 'look' && task && (
               <button className="look" onClick={() => actions.look(task)}>
                 {t('notification.look')}
@@ -520,7 +523,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
   )
 }
 
-function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dispatch(a: WorkspaceAction): void; t: Translate }): JSX.Element {
+function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Agent; dispatch(a: WorkspaceAction): void; t: Translate; onStop(): void }): JSX.Element {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const picker = useRef<HTMLInputElement>(null)
@@ -579,9 +582,6 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
             <div key={q.id} className="tray-item">
               <div className="tray-text">{q.text || t('chat.filesOnly', { count: q.attachments.length })}</div>
               <div className="tray-actions">
-                <button data-testid="queue-send-now" onClick={() => dispatch({ type: 'sendNow', queueId: q.id })}>
-                  {t('queue.sendNow')}
-                </button>
                 <button
                   data-testid="queue-withdraw"
                   onClick={() => {
@@ -618,6 +618,11 @@ function Composer({ ws, agent, dispatch, t }: { ws: Workspace; agent: Agent; dis
           <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
             <Plus />
           </button>
+          {ws.project.source !== 'sample' && ws.tasks.some((k) => k.agentId === agent.id && k.status === 'in_progress') && (
+            <button className="icon-button composer-stop" data-testid="stop" title={t('chat.stop')} onClick={onStop}>
+              <Square />
+            </button>
+          )}
           <button className="primary icon-button composer-send" data-testid="send" disabled={!text.trim() && files.length === 0} title={t('chat.send')} onClick={send}>
             <ArrowUp />
           </button>

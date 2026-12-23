@@ -1,0 +1,92 @@
+---
+name: reference-pictures
+description: How to make the pictures that keep a ForeLens film's people, things and places the same in every clip - a sheet for each person and thing that shows all it is known by, and views of each place. Use it before you make any picture of a character, a prop or a place, and before the first video of a film.
+---
+
+# Reference pictures
+
+A video model remembers nothing from one clip to the next. Two clips show the same person in the same room only when both are made from the same pictures of that person and that room. So the pictures come first, the user agrees to them, and every clip of the film is given the same ones.
+
+What no picture shows, the video model makes up, differently in every clip. That is the test for every picture here: **does it show everything this person, thing or place is recognised by, from every side the film will see?** You decide what that takes. The layouts and prompts below are starting points that have worked; change, add and leave out as the subject needs.
+
+## The order
+
+1. Call `library`: it lists who and what the film has, which pictures are there, and which the user has agreed to.
+2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so offer them together.
+3. The places, two pictures each, from the set as it is built (below), with `shows` set to the place's name.
+4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip.
+5. Ask the user, naming each picture and where it is in the asset library: is it right, or what should change? When they say it is right, call add_to_library with `agreed`. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
+6. Changing one: an edit model with the picture itself in `images`, saying only what changes and that all the rest stays.
+
+One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.
+
+## The style
+
+Open every prompt with the film's style, word for word from your instructions, so all the pictures belong to one film.
+
+A picture the user gave of the person, thing or place always goes into `images` of an edit model, with "keep the face, hair and glasses of {{ref:images:1}}" or what else it settles.
+
+## A character
+
+First list what this character is recognised by, from the script, the plan and what the user said: face, build, hair, clothes, and whatever is theirs alone. Then plan one picture that shows each of these clearly:
+
+- What is only seen from one side needs that side: a pattern shaved into the back of the head, a braid, a tattoo between the shoulders, a tail, a scar on the left cheek. Add the head from the side and from behind, or the side the mark is on.
+- What is small, or hidden most of the time, needs a close-up of its own on the same picture: a gold tooth with the lips open, a ring, an eye of another colour, an embroidered badge, the lining of a coat.
+- What changes in the film needs each state: glasses on and off, a hood up and down, the few expressions the story lives on.
+- Someone plain needs none of this: the outfit from three sides and one large face are enough.
+
+All of it goes on one picture, so that every clip gets the whole person. Give the room to what matters most, and keep every part large enough to read. 16:9, 2k, a text-to-image model, or an edit model when there is a picture to go by. A prompt that works, with the parts in angle brackets yours to plan:
+
+```
+Character reference sheet of one single person. <the film's style>
+Wide picture on a plain pale background, <how many> parts with clear space between them.
+Left: the same outfit on the same body three times side by side at the same height, from the front, from the right side and from the back, full length from the collar down to the shoes, standing upright with arms relaxed and empty hands. No head and no neck in these three: the outfit ends at its collar like an invisible mannequin.
+Right: the head of this one person, large, <from the front looking straight at the viewer, calm; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
+<One line for each close-up: where it is, what is cropped, what it shows: "Right, lower: one close-up of the mouth alone, cropped from under the nose to the chin, lips open in a grin: the upper left canine is solid gold, all other teeth are natural.">
+The person: <age, build, face, hair, glasses, marks, each with its side and place>. The outfit: <every piece, its colour and cloth>.
+Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.
+```
+
+The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead. What a person carries is a thing with a sheet of its own. Another outfit in a later scene is another picture: make it from the first with an edit model.
+
+In the video's prompt, say where on the picture each mark is that the shot shows: "the pattern on her nape and her gold tooth from the heads and the close-up on the right".
+
+## A thing
+
+The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial.
+
+```
+Prop reference sheet of one single <thing>. <the film's style>
+The same <thing> shown side by side at the same scale on a plain pale background: <its front, its side, its back; each state it has in the film; a close-up of each detail that matters>.
+<size in centimetres, material, colour, wear>. Soft even light, no hands, no other objects, no text.
+```
+
+## A place
+
+The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
+
+1. `photograph_set` gives two grey stills from high in the two corners that see the most, and says what each coloured box is. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that show different walls are worth more than two alike; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
+2. First view: an edit model with `images: [set-1.jpg]`:
+
+```
+Turn {{ref:images:1}}, a grey 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
+Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each box by its colour and what it is>.
+The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model is plain light grey with no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
+```
+
+3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, set-2.jpg]`:
+
+```
+{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a grey 3D model of it seen from another corner. <each box by its colour and what it is>.
+The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
+```
+
+A place outdoors is made the same way; say what is far off in place of walls and ceiling. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
+
+## Look before you hand it over
+
+Open each picture when it comes back and hold it against your list: everything the person is recognised by is there and right, on the right side; every head is the same person, the bodies wear the same clothes; the furniture where the set has it; both views one room; no blank edge around a place, since the video model films that too. What is wrong you say in your reply, with the change you would make.
+
+## Then the video
+
+Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. Use a model that takes several `images`; one that takes only a first frame or words cannot keep people the same across clips. When the user asks for such a model by name, tell them so and offer one that can.
