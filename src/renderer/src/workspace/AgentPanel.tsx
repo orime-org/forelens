@@ -557,6 +557,10 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
     setText('')
     setFiles([])
   }
+  // What was said to this agent from this box; a note is left out, its words are about the place it was made on.
+  const sent = [...ws.messages.filter((m) => m.agentId === agent.id && m.from === 'user' && !ws.annotations.some((a) => a.taskId === m.taskId)), ...queue]
+    .map((m) => ({ text: m.text === t('chat.filesOnly', { count: m.attachments.length }) ? '' : m.text, files: m.attachments }))
+    .reverse()
   const working = handedOut(ws, agent.id)
   const links = useLinks(t)
   const asks = ws.messages.filter((m): m is Asked => m.agentId === agent.id && m.ask !== undefined && !m.ask.answers)
@@ -638,7 +642,7 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
           setFiles(joinFiles(files, attachmentsFrom([...(e.target.files ?? [])])))
           e.target.value = ''
         }} />
-        <FileTextarea testId="composer" value={text} placeholder={t('chat.placeholder', { name: agent.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
+        <FileTextarea key={agent.id} testId="composer" sent={sent} value={text} placeholder={t('chat.placeholder', { name: agent.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
         <div className="composer-row">
           <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
             <Plus />
