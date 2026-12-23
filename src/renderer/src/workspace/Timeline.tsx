@@ -75,6 +75,9 @@ export function Timeline(props: Props): JSX.Element {
     props.onFrame(frameAtPointer(e.clientX - box.left, box.width, length))
   }
   const seconds = Math.floor(length / bundle.fps)
+  // A long scene shows fewer numbers on its ruler, and none so near the last one that they would run together.
+  const step = [1, 2, 5, 10, 30, 60].find((n) => seconds / n <= 16) ?? 300
+  const ruler = [...Array.from({ length: seconds }, (_, s) => s).filter((s) => s % step === 0 && seconds - s >= step), seconds]
   const written = writtenActions(bundle)
   // While a block's right edge is dragged: the action and the frame the edge is on.
   const [stretch, setStretch] = useState<{ opId: string; end: number; fromX: number } | null>(null)
@@ -155,7 +158,7 @@ export function Timeline(props: Props): JSX.Element {
           onPointerMove={(e) => e.buttons === 1 && e.currentTarget.hasPointerCapture(e.pointerId) && seek(e)}
         >
           <div className="row ruler">
-            {Array.from({ length: seconds + 1 }, (_, s) => (
+            {ruler.map((s) => (
               <span key={s} className={s === seconds ? 'end' : undefined} style={{ left: pct(s * bundle.fps) }}>
                 {s}
               </span>
