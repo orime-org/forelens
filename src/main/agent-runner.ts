@@ -255,6 +255,11 @@ export function stopAgent(runId: string): void {
   running.get(runId)?.kill()
 }
 
+// The agents' programs are processes of their own and go on by themselves once the app is gone.
+export function stopAgents(): void {
+  for (const child of running.values()) child.kill()
+}
+
 // Calls `done` once, whichever way the run ends.
 function finisher(runId: string, emit: (event: AgentEvent) => void): (event: AgentEvent) => void {
   let ended = false

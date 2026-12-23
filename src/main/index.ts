@@ -1,5 +1,5 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, runAgent, stopAgent } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, runAgent, stopAgent, stopAgents } from './agent-runner.js'
 import { waitingTasks } from './gateway.js'
 import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
@@ -104,7 +104,10 @@ void app.whenReady().then(() => {
     return picked.canceled ? null : (picked.filePaths[0] ?? null)
   }
   const opened = (problem: ProjectProblem | null): ProjectOpenResult => (problem ? { problem } : { root: host.state().root! })
-  app.on('will-quit', () => host.dispose())
+  app.on('will-quit', () => {
+    stopAgents()
+    host.dispose()
+  })
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
   ipcMain.handle('agent:run', (event, raw: unknown) => {
     windowContents = event.sender
