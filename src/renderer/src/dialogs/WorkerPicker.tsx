@@ -124,7 +124,7 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
           <b>{name}</b>
           <span className="hint" title={hint}>{untried ? `${t('setup.untried')} · ${hint}` : hint}</span>
         </span>
-        <span className="hint" data-testid={`worker-state-${id}`}>{stateOf(id)}</span>
+        {!(worker === id && usable(s)) && <span className="hint" data-testid={`worker-state-${id}`}>{stateOf(id)}</span>}
         {s && (!s.installed || s.problem) && step('install', t('setup.install'), () => void prepare(id, 'install'))}
         {signIn && s.terminal && terminal(id)}
         {signIn && (maker || s.methods.length === 1) && step('login', t('setup.login'), () => void prepare(id, 'login'))}
@@ -154,7 +154,7 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
     <>
       <button className={`agent-field${open ? ' open' : ''}`} data-testid="worker-pick" popoverTarget="worker-list">
         <b>{worker ? nameOf(worker) : t('setup.pick')}</b>
-        {worker && <span className="hint">{stateOf(worker)}</span>}
+        {worker && !usable(now) && <span className="hint">{stateOf(worker)}</span>}
         <ChevronDown />
       </button>
       <div ref={list} id="worker-list" popover="auto" className="menu agent-list" data-testid="worker-list" onToggle={(e) => setOpen(e.newState === 'open')}>
