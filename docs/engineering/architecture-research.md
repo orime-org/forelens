@@ -177,9 +177,10 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 ### 7.2 Codex
 
-- 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`turn/start`、`turn/interrupt`；服务端发 `item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 由我们回 accept / decline。
-- 会员账号：按 OpenAI 的 Sign in with ChatGPT 接入（开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，[文档](https://developers.openai.com/siwc/token-sharing-open-source)）。ForeLens 完成登录，把 access token 作为 `ACCESS_TOKEN` 传给 `codex app-server`，provider 设为 Responses 接口（[app-server 接法](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)）；token 续期由 ForeLens 负责，续期后重启 app-server 并用 `thread/resume` 接上。预览期限制：只能用 Responses API，部分字段和托管工具不支持（[限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)）。
+- 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`thread/resume`、`turn/start`。
+- 会员账号：没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `codex login`，在浏览器里完成；ForeLens 不碰凭据。
 - 用别家 key 的用户：在自己的 `~/.codex/config.toml` 里配 provider。`account/read` 返回有账号，或 `requiresOpenaiAuth` 为 false，都算能用。
+- 沙箱用 `workspace-write`，工作目录是项目文件夹，`approvalPolicy` 是 `never`：沙箱里能做的直接做，做不了的直接失败（`src/main/agent-runner.ts`）。
 - Codex 自己能不能搜索，要看用户的账号或 provider，所以 ForeLens 的工具服务给每个 Agent 都提供 `web_search` 和 `read_web_page`（`src/main/web.ts`），说明里写明自己有搜索就用自己的：在隐藏的沙箱窗口里打开 Bing（不行就 Google）和网页，读出文字；窗口没有用户的登录状态，只能访问公网地址，不能下载。
 
 ### 7.3 使用条款
@@ -187,7 +188,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 | 家 | 官方原文要点 | ForeLens 的做法 |
 |---|---|---|
 | Anthropic | 法务页：在产品里运行 Claude Code，Claude Code 程序不得修改，不得去掉它自带的任何登录方式；每个终端用户用自己的 Anthropic API key、Claude 订阅凭据或云厂商凭据认证，费用直接记在用户自己名下（[法务页](https://code.claude.com/docs/en/legal-and-compliance)）。Agent SDK 概览另写：基于 SDK 做的产品，未经批准不得提供 claude.ai 登录或订阅额度 | 调用用户自己安装、自己登录的原版 `claude` 程序；登录由 `claude` 自己的登录命令完成，ForeLens 不经手凭据、不替用户付费；SDK 只在用户用 API key 时使用 |
-| OpenAI | Sign in with ChatGPT：开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，付费或远程托管的应用需另行申请（[文档](https://developers.openai.com/siwc/token-sharing-open-source)） | ForeLens 是开源本地应用，按文档接入；Codex 本身是 Apache-2.0 |
+| OpenAI | Sign in with ChatGPT：开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，付费或远程托管的应用需另行申请（[文档](https://developers.openai.com/siwc/token-sharing-open-source)） | 调用用户自己安装、自己登录的 `codex` 程序；登录由 `codex login` 完成，ForeLens 不经手凭据；Codex 本身是 Apache-2.0 |
 
 ### 7.4 skill
 
@@ -214,7 +215,6 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 - 模型：Agent 在 `configOptions` 里给出的模型列在卡片上，选了以后用 `session/set_config_option` 设进会话。
 - 工具：协议要求每个 Agent 都支持 stdio 的 MCP 服务，所以 ForeLens 用自己的程序起一个转发进程，把消息转给本机的工具服务。
 - 权限：读写项目文件夹里的文件和 ForeLens 自己的工具直接放行，其余由用户在卡片上决定。Agent 不来问就做的事，ForeLens 拦不住，例如 OpenCode 默认直接跑命令。
-- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/` 和 `pages/`（第 8.1 节）。
 
 ## 8. 项目数据结构
 
