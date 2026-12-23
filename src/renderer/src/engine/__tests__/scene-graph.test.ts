@@ -6,7 +6,8 @@ import { cosmeticsScene, readingScene } from '../../../../shared/__tests__/fixtu
 import { prototypeScene } from '../../../../shared/samples/prototype.js'
 import { readingSample } from '../../../../shared/samples/reading.js'
 import { WALLS, wallAt, type RoomBounds, type Wall } from '../../../../shared/room.js'
-import { applyFrame, buildSceneGraph, entityColors, type Shapes } from '../scene-graph.js'
+import { entityColors } from '../../../../shared/entity-colors.js'
+import { applyFrame, buildSceneGraph, type Shapes } from '../scene-graph.js'
 
 const readingShapes: Shapes = {
   lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },

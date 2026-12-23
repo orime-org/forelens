@@ -78,6 +78,10 @@ export class ProjectHost {
     this.projectAt(root).saveWorld(WorldSchema.parse(world))
   }
 
+  savePictureSize(root: unknown, width: number, height: number): void {
+    this.projectAt(root).savePictureSize(width, height)
+  }
+
   // Opens (seed: creates) the folder; the open project stays until the next one reads back and is remembered.
   open(root: string, seed = false): ProjectProblem | null {
     const result = this.read(root, seed)

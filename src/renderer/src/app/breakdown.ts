@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ASPECTS } from '../../../shared/picture.js'
 import { ScriptFormatSchema } from '../../../shared/workspace/records.js'
 
 // What the director sends back after reading the user's material: the scenes with their shots and script, and the
@@ -6,12 +7,18 @@ import { ScriptFormatSchema } from '../../../shared/workspace/records.js'
 const Item = z.object({ name: z.string().min(1), description: z.string().default('') })
 export const BreakdownSchema = z.object({
   format: ScriptFormatSchema.optional().catch(undefined),
+  // The film's plan the user agreed on; what a reply leaves out stays as it was.
+  style: z.string().optional(),
+  aspect: z.enum(ASPECTS).optional().catch(undefined),
+  music: z.string().optional(),
   scenes: z
     .array(
       z.object({
         title: z.string().min(1),
         summary: z.string().default(''),
         place: z.string().default(''),
+        light: z.string().optional(),
+        music: z.string().optional(),
         shots: z.array(z.object({ title: z.string().min(1), description: z.string().default('') })).default([]),
         script: z.array(z.object({ type: z.enum(['sceneHeading', 'action', 'character', 'dialogue']), text: z.string() })).default([]),
       }),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { Minus, Music, Pause, Play } from 'lucide-react'
+import { Lamp, Minus, Music, Pause, Play } from 'lucide-react'
 import type * as THREE from 'three'
 import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
 import { writtenActions } from '../workspace/actions.js'
@@ -163,6 +163,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                   <div className="mnode scene has" data-scene-node={scene.id} data-testid={`film-scene-${scene.id}`} onClick={() => setFocusScene({ sceneId: scene.id, token: (focusScene?.token ?? 0) + 1 })}>
                     <div className="mnode-title">{sceneLabel(t, i, scene.title)}</div>
                     <div className="mnode-summary">{scene.summary}</div>
+                    {scene.light && <div className="hint mnode-music"><Lamp /> {scene.light}</div>}
                     {scene.music && <div className="hint mnode-music"><Music /> {scene.music}</div>}
                     <button
                       className="fold"

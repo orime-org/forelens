@@ -224,6 +224,8 @@ export const WorkspaceSceneSchema = z.object({
   title: z.string().min(1),
   summary: z.string(),
   music: z.string(),
+  // The scene's light as the director's plan puts it: where it comes from, how bright and warm it is, how it changes.
+  light: z.string().default(''),
   // The location (Set) the scene plays in; one location agent is bound to it across scenes.
   // The set the scene plays in, named as the user calls it.
   set: z.object({ id: z.string().min(1), name: z.string().min(1) }).nullable(),
@@ -243,7 +245,9 @@ export const WorkspaceSchema = z.object({
     // Who does this project's work, picked by the user when the project was started.
     worker: z.enum(['claude', 'chatgpt', 'apiKey']).optional(),
     settings: ProjectSettingsSchema,
+    // What the user agreed on with the director before anything is built: how the film looks, and its music.
     style: z.string(),
+    music: z.string().default(''),
     format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive(), world: WorldSchema }),
   }),
   scenes: z.array(WorkspaceSceneSchema),

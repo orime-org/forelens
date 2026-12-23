@@ -8,6 +8,7 @@ export const AskUserSchema = z.object({
       z.object({
         header: line(12),
         question: line(200),
+        detail: line(12_000).optional().describe('Longer Markdown shown under the question, when the user has to read something to answer, such as a plan to agree on'),
         multiSelect: z.boolean().default(false),
         options: z.array(z.object({ label: line(60), description: line(120).optional() })).max(5).default([]),
       }),

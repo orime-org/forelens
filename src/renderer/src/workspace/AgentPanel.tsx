@@ -1,7 +1,8 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, Check, ChevronRight, Copy, Plus, X } from 'lucide-react'
 import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
-import type { Translate } from '../i18n.js'
+import { aspectOf } from '../../../shared/picture.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
@@ -215,6 +216,11 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
               <AskCard
                 t={t}
                 card={m.ask.card}
+                markdown={(text) => (
+                  <Markdown remarkPlugins={[remarkGfm]} components={links}>
+                    {text}
+                  </Markdown>
+                )}
                 {...(m.ask.answers ? { answers: m.ask.answers } : {})}
                 onAnswer={(answers) => {
                   dispatch({ type: 'agentAnswered', callId: m.ask!.callId, answers })
@@ -397,6 +403,33 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
   }
 }
 
+// The film's plan the user agreed on with the director: the whole film, then what each scene adds.
+function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
+  const { style, music, format } = ws.project
+  const rows = (items: [string, string][]): JSX.Element => (
+    <dl className="plan-rows">
+      {items.filter(([, words]) => words).map(([name, words]) => (
+        <div key={name}>
+          <dt>{t(name)}</dt>
+          <dd>{words}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+  return (
+    <section className="output-section" data-testid="film-plan">
+      <h4>{t('plan.heading')}</h4>
+      {rows([['plan.style', style], ['plan.aspect', aspectOf(format)], ['plan.music', music]])}
+      {ws.scenes.map((s, i) => (s.light || s.music) && (
+        <div key={s.id}>
+          <b>{sceneLabel(t, i, s.title)}</b>
+          {rows([['plan.light', s.light], ['plan.music', s.music]])}
+        </div>
+      ))}
+    </section>
+  )
+}
+
 function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Translate; actions: PanelActions }): JSX.Element {
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
@@ -415,6 +448,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
           ))}
         </section>
       )}
+      {agent.template === 'director' && ws.project.style && <FilmPlan ws={ws} t={t} />}
       {keepsScript && (
         <button className="look" onClick={actions.openScript}>
           {t('output.openScript')}

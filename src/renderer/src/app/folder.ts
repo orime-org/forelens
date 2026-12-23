@@ -6,7 +6,7 @@ import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchem
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
-const KeptRecordsSchema = z.object({ scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
+const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
 import { makeWorkspace, startingCrew, type Text, type Workspace } from './workspace.js'
 
 // The last part of a path, which names the file or folder.
@@ -22,8 +22,8 @@ export async function folderWorkspace(root: string, text: Text, fresh = false): 
   const { file, prefabs } = fromSample(bundle)
   return makeWorkspace(
     {
-      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height, world: bundle.world } },
-      scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : fresh ? [] : [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
+      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: records?.look?.style ?? '', music: records?.look?.music ?? '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height, world: bundle.world } },
+      scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : fresh ? [] : [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when
       // ForeLens closed; it ends as failed, and its agent takes new messages again.

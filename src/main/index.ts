@@ -218,6 +218,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:addWaiver', (_event, root: unknown, sceneId: unknown, waiver: unknown) => host.addWaiver(root, z.string().parse(sceneId), waiver))
   ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
   ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
+  ipcMain.handle('project:savePictureSize', (_event, root: unknown, width: unknown, height: unknown) => host.savePictureSize(root, z.number().parse(width), z.number().parse(height)))
   ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
   // A project started from the home input lives in a folder of its own, which the user picks or makes here. A folder
   // that holds anything already, or is another project, is reported so the dialog can ask for another.

@@ -1,10 +1,10 @@
-import { useState, type JSX } from 'react'
+import { useState, type JSX, type ReactNode } from 'react'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 import type { Translate } from '../i18n.js'
 
 // The card of questions an agent asked with its ask_user tool: the user picks options or writes their own answer on
 // each question, then sends; once answered the card shows what was picked.
-export function AskCard({ t, card, answers, onAnswer }: { t: Translate; card: AskUser; answers?: Answer; onAnswer(answers: Answer): void }): JSX.Element {
+export function AskCard({ t, card, answers, markdown, onAnswer }: { t: Translate; card: AskUser; answers?: Answer; markdown(text: string): ReactNode; onAnswer(answers: Answer): void }): JSX.Element {
   const [picked, setPicked] = useState<string[][]>(() => card.questions.map(() => []))
   const [other, setOther] = useState<string[]>(() => card.questions.map(() => ''))
   const done = answers !== undefined
@@ -22,6 +22,7 @@ export function AskCard({ t, card, answers, onAnswer }: { t: Translate; card: As
               {i + 1}. {q.header}
             </b>
             <span>{q.question}</span>
+            {q.detail && <div className="ask-detail markdown" data-testid="ask-detail">{markdown(q.detail)}</div>}
             <div className="ask-options">
               {q.options.map((o) => {
                 const on = done ? (given?.selected.includes(o.label) ?? false) : picked[i]!.includes(o.label)
