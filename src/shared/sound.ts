@@ -41,7 +41,7 @@ export function scheduleSounds(sounds: Sound[], durationsSec: Record<string, num
 }
 
 // About how long saying a line takes: some four characters a second in Chinese, Japanese and Korean, fifteen letters in others.
-const spokenSeconds = (text: string): number => Math.max(0.5, [...text].reduce((n, c) => n + (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(c) ? 1 / 4 : 1 / 15), 0))
+export const spokenSeconds = (text: string): number => Math.max(0.5, [...text].reduce((n, c) => n + (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(c) ? 1 / 4 : 1 / 15), 0))
 
 export interface SoundRow {
   track: SoundTrack

@@ -19,5 +19,9 @@ export const THIRD_PARTY = [
   { name: 'zod', license: 'MIT', source: 'https://github.com/colinhacks/zod' },
 ] as const
 
-// Code copied into ours; its own notice asks for its author in the list the user sees. The text is in NOTICE.
-export const COPIED_CODE = [{ name: 'Blockout', author: 'Sam Wasserman (wassermanproductions.com)', license: 'Apache-2.0' }] as const
+// Code and models copied into ours, with their author. The text is in NOTICE.
+export const COPIED = [
+  // Its notice asks for its author in the list the user sees.
+  { name: 'Blockout', author: 'Sam Wasserman (wassermanproductions.com)', license: 'Apache-2.0' },
+  { name: 'Universal Animation Library', author: 'Quaternius', license: 'CC0-1.0' },
+] as const

@@ -116,10 +116,11 @@ export function Stage(props: Props): JSX.Element {
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle, { grid: props.grid }), [bundle, props.grid])
-  // Model files are read after the world is built; the preview is painted again once they are in.
+  // Model files and the people are read after the world is built; the preview is painted again once they are in.
   const [modelsIn, setModelsIn] = useState(0)
   useEffect(() => {
-    void world.graph.ready.then(() => setModelsIn((n) => n + 1))
+    void world.ready.then(() => setModelsIn((n) => n + 1))
+    return () => world.dispose()
   }, [world])
 
   const { camera: freeCamera, target: freeTarget } = props.freeRig
@@ -284,6 +285,7 @@ export function Stage(props: Props): JSX.Element {
     performance.mark('forelens-draw', { detail: frame })
     const height = fitCanvas(r, box)
     world.show(frame)
+    r.shadowMap.needsUpdate = true
     for (const { id, helper } of frustums) {
       helper.update()
       helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))

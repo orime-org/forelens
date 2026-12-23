@@ -4,6 +4,7 @@ import type { EntityFrame } from '../../../shared/evaluate.js'
 import { wallAt, WALLS, wallPieces, type RoomBounds, type Wall } from '../../../shared/room.js'
 import type { SceneModel } from '../../../shared/scene-file.js'
 import { loadModel } from './models.js'
+import { propMeshes } from './props.js'
 import type { SceneData, Vec3 } from '../../../shared/operations.js'
 import { REAL_WORLD } from '../../../shared/world.js'
 import { poses, sizeAt } from '../../../shared/pose.js'
@@ -21,42 +22,62 @@ export interface SceneGraph {
   ready: Promise<void>
 }
 
-// How a person is drawn: a figure the user recognises in the preview, or the pillar of the white-model video a video
-// model is given, since a figure with limbs gets its stiff motion copied.
-export type PeopleAs = 'figure' | 'pillar'
+// `preview`: what the user watches, with people and things as what they are, lit and shaded. `white`: the white-model
+// video a video model is given, with people as pillars, since a figure with limbs gets its stiff motion copied, and
+// things as plain blocks.
+export type DrawnAs = 'preview' | 'white'
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = [], people: PeopleAs = 'figure'): SceneGraph {
+export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = [], as: DrawnAs = 'white', modelShadows = false): SceneGraph {
   const root = new THREE.Group()
   root.add(groundGrid())
   const loading = models.map((model) => {
     const holder = modelHolder(model)
     root.add(holder)
-    return loadModel(model.file).then((loaded) => void (loaded && holder.add(loaded)))
+    return loadModel(model.file).then((loaded) => {
+      if (!loaded) return
+      if (as === 'preview') shade(loaded, modelShadows)
+      holder.add(loaded)
+    })
   })
-  if (room) root.add(roomMeshes(room))
+  if (room) root.add(roomMeshes(room, as))
   const nodes: Record<string, THREE.Group> = {}
   const colors = entityColors(Object.keys(scene.entities).length)
   Object.entries(scene.entities).forEach(([id, entity], i) => {
     const shape = shapes[id]
     if (!shape) throw new Error(`no shape for entity ${id}`)
     const material = new THREE.MeshStandardMaterial({ color: colors[i]! })
+    if (as === 'preview') {
+      material.roughness = 0.8
+      // The same colour as in the white model, as cloth or paint would have it; a letter is paper.
+      if (shape.look === 'letter') material.color.set(0xf4efe2)
+      else material.color.lerp(CLOTH, 0.3)
+    }
     const node = new THREE.Group()
     node.name = id
-    if (entity.kind === 'character' && shape.body !== 'box') node.add(...personMeshes(shape.size, material, people))
+    if (entity.kind === 'character' && shape.body !== 'box') node.add(...pillarMeshes(shape.size, material))
+    else if (entity.states.length === 0 && as === 'preview' && entity.kind === 'prop') node.add(...propMeshes(shape.look, shape, material))
     else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
     else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.stateSizes?.[state] ?? shape.size, material))
+    if (as === 'preview') shade(node, true)
     root.add(node)
     nodes[id] = node
   })
   return { root, nodes, shapes, gravity, ready: Promise.all(loading).then(() => undefined) }
 }
 
+const CLOTH = new THREE.Color(0x9a948c)
+
+const shade = (o: THREE.Object3D, casts: boolean): void =>
+  o.traverse((m) => {
+    if (m instanceof THREE.Mesh) [m.castShadow, m.receiveShadow] = [casts, true]
+  })
+
 // The whole 3D space: a ground grid one metre to a square, which shows depth by growing finer into the distance. A room
-// stands on it; the grid sits a millimetre under the room's floor so the floor covers it inside and it shows outside.
+// stands on it; the grid sits a centimetre under the room's floor so the floor covers it inside and it shows outside.
 function groundGrid(): THREE.Object3D {
   const grid = new THREE.GridHelper(200, 200, 0x707070, 0x3d3d3d)
   grid.name = 'ground-grid'
-  grid.position.y = -0.001
+  grid.position.y = -0.01
   return grid
 }
 
@@ -70,30 +91,35 @@ function modelHolder(model: SceneModel): THREE.Group {
   return holder
 }
 
-// Grey-box room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
+// The room. Every surface faces inwards, so a camera standing outside looks straight through the nearest wall.
 // The turn that makes each wall's plane face into the room.
 const WALL_FACING: Record<Wall, number> = { minZ: 0, maxZ: Math.PI, minX: Math.PI / 2, maxX: -Math.PI / 2 }
-const ROOM_GREY = { floor: 0x3d3d3d, wall: 0x313131, ceiling: 0x4e4e4e }
+const ROOM_COLORS: Record<DrawnAs, Record<'floor' | 'wall' | 'ceiling', number>> = {
+  white: { floor: 0x3d3d3d, wall: 0x313131, ceiling: 0x4e4e4e },
+  preview: { floor: 0x8d7760, wall: 0xcfc9be, ceiling: 0xe6e2da },
+}
 
-function roomMeshes(bounds: RoomBounds): THREE.Group {
+function roomMeshes(bounds: RoomBounds, as: DrawnAs): THREE.Group {
+  const colors = ROOM_COLORS[as]
   const { min, max } = bounds
   const [w, d] = [max[0] - min[0], max[2] - min[2]]
   const [cx, cz] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2]
   const plane = (name: string, width: number, height: number, color: number): THREE.Mesh => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshStandardMaterial({ color }))
     m.name = name
+    m.receiveShadow = as === 'preview'
     return m
   }
   const room = new THREE.Group()
   room.name = 'room'
-  const floor = plane('floor', w, d, ROOM_GREY.floor)
+  const floor = plane('floor', w, d, colors.floor)
   floor.rotation.x = -Math.PI / 2
   floor.position.set(cx, min[1], cz)
-  const ceiling = plane('ceiling', w, d, ROOM_GREY.ceiling)
+  const ceiling = plane('ceiling', w, d, colors.ceiling)
   ceiling.rotation.x = Math.PI / 2
   ceiling.position.set(cx, max[1], cz)
   for (const { wall, span, rise } of wallPieces(bounds)) {
-    const piece = plane('wall', span[1] - span[0], rise[1] - rise[0], ROOM_GREY.wall)
+    const piece = plane('wall', span[1] - span[0], rise[1] - rise[0], colors.wall)
     const mid = (span[0] + span[1]) / 2
     const at = wallAt(bounds, wall)
     piece.position.set(WALLS[wall].along === 0 ? mid : at, (rise[0] + rise[1]) / 2, WALLS[wall].along === 0 ? at : mid)
@@ -107,83 +133,24 @@ function roomMeshes(bounds: RoomBounds): THREE.Group {
 // The cone sits at eye height, this fraction of the body height.
 const EYE_HEIGHT = 0.92
 
-function personMeshes([w, h, d]: Vec3, material: THREE.Material, people: PeopleAs): THREE.Object3D[] {
+function pillarMeshes([w, h, d]: Vec3, material: THREE.Material): THREE.Object3D[] {
   const radius = Math.min(w, d) / 2
-  // placePillar fits either body to the current body height: the pillar, one unit high, is scaled; the figure bends.
-  const body = people === 'pillar' ? new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material) : figure([w, h, d], material)
-  body.name = 'pillar'
-  // The cone points where the person faces (+Z); on the pillar it is a long beak, so the facing reads at any distance.
-  const length = people === 'pillar' ? radius * 3 : radius * 1.2
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.45, length, 12), material)
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), material)
+  pillar.name = 'pillar'
+  // The cone points where the person faces (+Z): a long beak, so the facing reads at any distance.
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.45, radius * 3, 12), material)
   cone.name = 'cone'
   cone.rotation.x = Math.PI / 2
-  cone.position.z = radius + length / 2
-  placePillar(body, cone, h)
-  return [body, cone]
+  cone.position.z = radius * 2.5
+  placePillar(pillar, cone, h)
+  return [pillar, cone]
 }
 
-// Where the figure bends, in body heights: the hips from the floor, and half a leg.
-const HIPS = 0.48
-const HALF_LEG = HIPS / 2
-
-// A plain figure in metres, its origin at the hips: head, body, arms, and legs that bend at the hip and the knee, so
-// the user tells the actors apart in the preview and sees who sits.
-function figure([w, h, d]: Vec3, material: THREE.Material): THREE.Group {
-  const part = (size: Vec3, at: Vec3): THREE.Mesh => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material)
-    mesh.position.set(...at)
-    return mesh
-  }
-  const head = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), material)
-  head.scale.set(w * 0.24, h * 0.065, d * 0.4)
-  head.position.y = h * (0.935 - HIPS)
-  const leg = (x: number): THREE.Group => {
-    const half = (): THREE.Mesh => part([w * 0.3, h * HALF_LEG, d * 0.6], [0, (-h * HALF_LEG) / 2, 0])
-    const thigh = new THREE.Group()
-    const shin = new THREE.Group()
-    thigh.name = 'thigh'
-    shin.name = 'shin'
-    thigh.position.x = x
-    shin.position.y = -h * HALF_LEG
-    shin.add(half())
-    thigh.add(half(), shin)
-    return thigh
-  }
-  const group = new THREE.Group()
-  group.userData.fullHeight = h
-  group.add(
-    head,
-    part([w * 0.78, h * 0.32, d * 0.8], [0, h * (0.66 - HIPS), 0]),
-    part([w * 0.18, h * 0.32, d * 0.45], [w * 0.5, h * (0.65 - HIPS), 0]),
-    part([w * 0.18, h * 0.32, d * 0.45], [-w * 0.5, h * (0.65 - HIPS), 0]),
-    leg(w * 0.2),
-    leg(-w * 0.2),
-  )
-  return group
-}
-
+// The pillar is one unit high and scaled to the body height.
 function placePillar(pillar: THREE.Object3D, cone: THREE.Object3D, height: number): void {
-  const full = pillar.userData.fullHeight as number | undefined
-  if (full === undefined) {
-    pillar.scale.y = height
-    pillar.position.y = height / 2
-    cone.position.y = height * EYE_HEIGHT
-    return
-  }
-  // A figure keeps its size: made lower, it bends its legs by as much as keeps the feet where they are, up to sitting;
-  // lower than that, its shins shorten so the feet stay on the floor.
-  const lowered = THREE.MathUtils.clamp((full - height) / (full * HALF_LEG), 0, 1)
-  const bend = Math.acos(1 - lowered)
-  const hips = height - full * (1 - HIPS)
-  pillar.position.y = hips
-  pillar.traverse((o) => {
-    if (o.name === 'thigh') o.rotation.x = -bend
-    if (o.name === 'shin') {
-      o.rotation.x = bend
-      o.scale.y = lowered === 1 ? Math.max(0.1, hips / (full * HALF_LEG)) : 1
-    }
-  })
-  cone.position.y = height - full * (1 - EYE_HEIGHT)
+  pillar.scale.y = height
+  pillar.position.y = height / 2
+  cone.position.y = height * EYE_HEIGHT
 }
 
 function boxMesh(name: string, [w, h, d]: Vec3, material: THREE.Material): THREE.Mesh {

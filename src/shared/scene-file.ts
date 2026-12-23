@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
+import { lookOf } from './look.js'
 import { resolveCut, WrittenEditVersionSchema, type EditVersion, type WrittenEditVersion } from './edit-version.js'
 import { applyOperation, applyOperations, IntentOperationSchema, removeOperation, StartStateSchema, validateStartState, type Entity, type IntentOperation, type SceneData, type SceneIntent } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
@@ -46,6 +47,20 @@ export const SceneModelSchema = z.object({
 })
 export type SceneModel = z.infer<typeof SceneModelSchema>
 
+// How a scene is lit in the preview, set to the look agreed for the film. The white-model video is always lit evenly.
+export const SceneLightSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['ambient', 'sun', 'lamp', 'spot']).describe('ambient: soft light from everywhere; sun: parallel light from far away, such as the sun or the moon; lamp: a bulb shining all round; spot: a cone from "position" towards "target".'),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#ffffff'),
+  brightness: z.number().nonnegative().default(1).describe('1 is ordinary: daylight for ambient and sun, a household bulb for lamp and spot. 0.1 is a dim night, 3 is glaring.'),
+  position: Vec3.optional().describe('Where the light is; for a sun, the side it shines from. Left out for ambient.'),
+  target: Vec3.optional().describe('What a sun or a spot shines at.'),
+}).superRefine((l, ctx) => {
+  if (l.kind !== 'ambient' && !l.position) ctx.addIssue({ code: 'custom', path: ['position'], message: `${l.kind} light ${l.id} needs a position` })
+  if ((l.kind === 'sun' || l.kind === 'spot') && !l.target) ctx.addIssue({ code: 'custom', path: ['target'], message: `${l.kind} light ${l.id} needs a target` })
+})
+export type SceneLight = z.infer<typeof SceneLightSchema>
+
 export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
@@ -63,6 +78,8 @@ export const SceneFileSchema = z
     // null: open space with no room at all, as a new project starts.
     room: RoomSchema.nullable().optional(),
     models: z.array(SceneModelSchema).default([]),
+    // Empty: the preview is lit by soft daylight.
+    lights: z.array(SceneLightSchema).default([]),
     // Story reasons for what the physics check would report.
     waivers: z.array(WaiverSchema).default([]),
   })
@@ -115,6 +132,7 @@ export interface SceneBundle {
   sounds: Sound[]
   room: RoomBounds | null
   models: SceneModel[]
+  lights: SceneLight[]
   world: World
   // A reason whose action is gone is `gone`: it keeps nothing and is listed as no longer needed.
   waivers: (Waiver & { gone?: true })[]
@@ -134,7 +152,8 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
     if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
     entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
     const { kind: _kind, states: _states, clips: _clips, ...shape } = p
-    shapes[id] = shape
+    const look = shape.look ?? (p.kind === 'prop' ? lookOf(prefab) : undefined)
+    shapes[id] = look ? { ...shape, look } : shape
   }
   const empty: SceneIntent = { id: file.id, lengthFrames: file.lengthFrames ?? 0, entities, startState: file.startState, tracks: {} }
   validateStartState(empty as SceneData)
@@ -145,7 +164,7 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), models: file.models })
+  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), models: file.models, lights: file.lights })
   // Every edit version, not only the one shown, keeps its cut points on the scene.
   for (const version of file.editVersions) if (version !== cut) resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
   return bundle
@@ -153,12 +172,12 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
 
 // Works out the frames of a written scene: its actions, cut points, sound starts and the frames of story reasons
 // that name an action. A scene without a stored room gets one worked out from its positions.
-export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room' | 'models'> & { room?: RoomBounds | null; models?: SceneModel[] }): SceneBundle {
+export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room' | 'models' | 'lights'> & { room?: RoomBounds | null; models?: SceneModel[]; lights?: SceneLight[] }): SceneBundle {
   const { written } = input
   const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps, input.world)
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }) }))
   const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
-  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room, models: input.models ?? [] }
+  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room, models: input.models ?? [], lights: input.lights ?? [] }
 }
 
 // A scene file with an action written (one with the id of an action already there takes its place) or removed, as
@@ -198,6 +217,7 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       sounds: sample.written.sounds,
       room: sample.room,
       models: sample.models,
+      lights: sample.lights,
       waivers: sample.written.waivers,
     },
     prefabs,

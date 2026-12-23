@@ -34,6 +34,7 @@ export interface IdPass {
   // The entity drawn at a point of the picture (0-1 from the top-left), or null for the room and the background.
   // The camera is a scene camera's id, or a camera of the window's own (the free view).
   entityAt(frame: number, camera: string | THREE.Camera, x: number, y: number): string | null
+  ready: Promise<void>
   dispose(): void
 }
 
@@ -42,6 +43,8 @@ export function createIdPass(bundle: SceneBundle): IdPass {
   const { width, height } = bundle
   const world = buildWorld(bundle)
   const colors = paintIds(world)
+  // Models and people read later arrive in their own materials.
+  void world.ready.then(() => paintIds(world))
   const r = createIdRenderer(document.createElement('canvas'), width, height)
   const gl = r.getContext()
   const pixels = new Uint8Array(width * height * 4)
@@ -53,6 +56,7 @@ export function createIdPass(bundle: SceneBundle): IdPass {
     r.render(world.scene, camera)
   }
   return {
+    ready: world.ready,
     pixelsAt(frame, cameraId) {
       render(frame, cameraId)
       gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
@@ -64,6 +68,9 @@ export function createIdPass(bundle: SceneBundle): IdPass {
       gl.readPixels(Math.min(width - 1, Math.floor(x * width)), Math.min(height - 1, Math.floor((1 - y) * height)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
       return byColor.get((px[0]! << 16) | (px[1]! << 8) | px[2]!) ?? null
     },
-    dispose: () => r.dispose(),
+    dispose: () => {
+      world.dispose()
+      r.dispose()
+    },
   }
 }

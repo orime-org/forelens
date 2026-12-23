@@ -66,6 +66,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
     [ws.scenes, ws.generations, t],
   )
   const worlds = useMemo(() => Object.fromEntries(scenes.map(({ scene, bundle }) => [scene.id, buildWorld(bundle)])) as Record<string, World>, [scenes])
+  useEffect(() => () => Object.values(worlds).forEach((w) => w.dispose()), [worlds])
   const totalSeconds = scenes.reduce((n, s) => n + s.bundle.scene.lengthFrames / s.bundle.fps, 0)
 
   // Shots without a finished video are painted from their scene's world into their own card: the first frame at rest, a
@@ -80,6 +81,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
       if (!card || !world || card.clientWidth === 0) return
       const height = fitCanvas(r, { width: card.clientWidth + 1, height: card.clientHeight + 1 })
       world.show(frame)
+      r.shadowMap.needsUpdate = true
       paintCard(r, world.scene, world.cameras[shot.segment.cameraId] as THREE.Camera, card, height, shot.bundle.width / shot.bundle.height)
     }
     return () => {
@@ -103,7 +105,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
     if (map.current) observer.observe(map.current)
     again()
     let gone = false
-    void Promise.all(Object.values(worlds).map((w) => w.graph.ready)).then(() => gone || again())
+    void Promise.all(Object.values(worlds).map((w) => w.ready)).then(() => gone || again())
     return () => {
       gone = true
       cancelAnimationFrame(id)

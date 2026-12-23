@@ -16,14 +16,18 @@ export interface Label {
 const LABEL_LIFT = 0.15
 
 // Screen positions of the names above each object, in the coordinates of `rect`, for one camera. A name sits above
-// the top of what is drawn now, so it follows a seated pillar or a prop in another state.
+// the top of what is drawn now, so it follows a seated person or a prop in another state.
 export function labelPositions(graph: SceneGraph, names: Record<string, string>, camera: THREE.Camera, rect: Rect): Label[] {
   const box = new THREE.Box3()
   return Object.entries(graph.nodes).map(([id, node]) => {
     box.makeEmpty()
-    node.traverseVisible((o) => {
-      if (o instanceof THREE.Mesh) box.expandByObject(o)
-    })
+    // A person's pillar is as tall as they are now, drawn or not.
+    const pillar = node.getObjectByName('pillar')
+    if (pillar) box.setFromObject(pillar)
+    else
+      node.traverseVisible((o) => {
+        if (o instanceof THREE.Mesh) box.expandByObject(o)
+      })
     const point = node.getWorldPosition(new THREE.Vector3())
     point.y = (box.isEmpty() ? point.y : box.max.y) + LABEL_LIFT
     const view = point.clone().applyMatrix4(camera.matrixWorldInverse)

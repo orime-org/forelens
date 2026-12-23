@@ -66,7 +66,7 @@ Prompt Compiler：中间表示 → 具体模型请求
 | [shotblock](https://github.com/shanghaicellcenter/shotblock) | 无许可证 | 6 / 2026-06-11 | 浏览器 3D 站位、真实镜头数学、180° 规则检查、5 机位对话覆盖、正侧背转身渲染 | 只学思路，代码不能用 |
 | [CodeV](https://codev-project.github.io/)（[代码](https://github.com/robingg1/CodeV)） | 无许可证；渲染模型闭源 | 49 / 2026-12-08 | 6 个角色的 Harness；人物时间表和相机时间表分开、共用一个时钟；Verifier 同时看运行元数据和渲染预览；用元数据（可见性、朝向、动作时间）改写提示词 | 只学方法；它的可见性和朝向元数据正是 Asset Analyzer 的原料 |
 | [mcp-for-blender](https://github.com/ahujasid/mcp-for-blender)（原名 blender-mcp） | GPL-3.0 | 38158 / 2026-12-08 | `execute_blender_code`、`look`（多角度截图）、`get_scene_info` 等 12 个工具 | 「Agent 写代码、截图自查」的标准做法；只能作为单独程序调用 |
-| [reference-asset-compiler](https://github.com/raydeStar/reference-asset-compiler) | MIT | 52 | 参考图转带绑定的 GLB | 不用：人物用立柱，不用带骨骼的模型 |
+| [reference-asset-compiler](https://github.com/raydeStar/reference-asset-compiler) | MIT | 52 | 参考图转带绑定的 GLB | 不用：预演里每个人用同一个自带动作的人形，按颜色和身高区分 |
 | [Intangible](https://www.intangible.ai/) | 商业、云端 | — | Agent 写场景代码、摆相机构图，提供 MCP | 最接近的商业产品；文档没写参考素材分析 |
 | LTX Studio、Katalist | 商业 | — | 剧本转分镜、角色一致性 | 只学流程，没有 3D 预演 |
 | [VideoClaw](https://github.com/HITsz-TMG/VideoClaw)（原 FilmAgent） | MIT | 1.9k | 剧本 → 分镜 → 参考图 → 视频 | 阶段划分可参考 |
@@ -106,7 +106,7 @@ Prompt Compiler：中间表示 → 具体模型请求
 | 运镜 | `src/engine/camera-moves.ts` |
 | 镜头光学（画幅、焦距换算、景别） | `src/engine/camera.ts` |
 
-人物用立柱加圆锥表示（5.1 节），Blockout 的 194 个关节动作不搬。搬来的文件保留版权头，NOTICE 随应用发布，文档和「关于」页写明作者（Apache-2.0 第 4 条和它的 NOTICE）。
+白模视频里的人用立柱加圆锥表示，预演里的人形用 Quaternius 的 Universal Animation Library（CC0，5.1 节），Blockout 的 194 个关节动作不搬。搬来的文件保留版权头，NOTICE 随应用发布，文档和「关于」页写明作者（Apache-2.0 第 4 条和它的 NOTICE）。
 
 ## 5. 三维执行环境
 
@@ -145,7 +145,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | 不用模型：预演和白模视频里都是立柱加圆锥，按真实身高；预演里头顶显示名字。动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮） | — |
+| 人物 | 白模视频里不用模型：立柱加圆锥，按真实身高，动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮）。预演里是人形，头顶显示名字：走跑的步子按走过的距离算，坐下时臀部落在座位上，手伸到要拿或拿着的东西上 | Universal Animation Library（Quaternius，CC0），`src/renderer/src/engine/assets/person.glb` |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
 | 布景、车辆、其他道具 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景和道具（它的 194 个关节动作不搬，见 4.1 节） | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
