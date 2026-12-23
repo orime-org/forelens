@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -48,8 +48,6 @@ const videoTime = (win: Page): Promise<number> => win.getByTestId('final-video')
 
 test('a new project from an idea starts with the director alone and no scenes', async () => {
   const { app, win } = await launch({ ready: false })
-  await win.getByTestId('worker-pick').click()
-  await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-start').click()
   await expect(win.getByTestId('setup-start')).toBeHidden()
   await win.getByTestId('home-idea').fill('A letter arrives after three years')
@@ -58,24 +56,6 @@ test('a new project from an idea starts with the director alone and no scenes', 
   await expect(win.getByTestId('rail-director')).toBeVisible()
   await expect(win.getByTestId('no-scenes')).toBeVisible()
   await expect(win.getByTestId('topbar-name')).toContainText('A letter a')
-  await app.close()
-})
-
-test('starting with no agent chosen asks for one on the home page, then the project opens in the projects folder and the director answers', async () => {
-  const { app, win } = await launch({ ready: false })
-  await win.getByTestId('setup-start').click()
-  await expect(win.getByTestId('setup-start')).toBeHidden()
-  await expect(win.getByTestId('home-projects-dir')).toContainText('ForeLens')
-  await win.getByTestId('home-idea').fill('Rooftop farewell')
-  await win.getByTestId('home-create').click()
-  await expect(win.getByTestId('settings-panel')).toBeVisible()
-  await expect(win.getByTestId('home')).toBeVisible()
-  await expect(win.getByTestId('worker-state-claude')).toHaveText(t('setup.state.ready'))
-  await win.getByTestId('worker-pick').click()
-  await win.getByTestId('worker-claude').click()
-  await win.getByTestId('settings-save').click()
-  await expect(win.getByTestId('topbar-name')).toContainText('Rooftop farewell')
-  await expect(win.locator('[data-testid="message"]:not(.message-user)').first()).toContainText('E2E_DIRECTOR_REPLY')
   await app.close()
 })
 
@@ -613,23 +593,21 @@ test('a white-model export keeps its progress and result when the user moves to 
   await app.close()
 })
 
-test('settings keep the gateway key until the app quits and show where projects are stored', async () => {
-  const { app, win, userData } = await launch()
+test('settings say a gateway key is saved and never show it', async () => {
+  const { app, win } = await launch()
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
-  await expect(win.getByTestId('projects-dir')).toContainText(join(userData, 'home', 'ForeLens'))
   await win.getByTestId('gateway-key').fill('fl-test-key')
   await win.getByTestId('settings-save').click()
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
-  await expect(win.getByTestId('gateway-key')).toHaveValue('fl-test-key')
+  await expect(win.getByTestId('gateway-key')).toHaveAttribute('placeholder', t('newProject.gatewayKey.saved'))
+  await expect(win.getByTestId('gateway-key')).toHaveValue('')
   await app.close()
 })
 
 test('a project made on the home page is still there after the sample was opened', async () => {
   const { app, win } = await launch({ ready: false })
-  await win.getByTestId('worker-pick').click()
-  await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-start').click()
   // The first-run settings close and are saved before the home page is typed into, as a person would wait.
   await expect(win.getByTestId('setup-start')).toHaveCount(0)
@@ -892,18 +870,24 @@ test('the final look of a scene without a finished video shows the cut, and a no
 })
 
 test('settings Cancel drops a typed gateway key', async () => {
-  const { app, win } = await launch()
+  const { app, win, userData } = await launch()
+  const file = join(userData, 'gateway-key.bin')
+  const kept = (): string => (existsSync(file) ? readFileSync(file, 'base64') : '')
+  const before = kept()
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
   await win.getByTestId('gateway-key').fill('kept-key')
   await win.getByTestId('settings-save').click()
+  await expect.poll(kept).not.toBe(before)
+  const saved = kept()
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
   await win.getByTestId('gateway-key').fill('wrong-key')
   await win.getByTestId('settings-cancel').click()
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
-  await expect(win.getByTestId('gateway-key')).toHaveValue('kept-key')
+  await expect(win.getByTestId('gateway-key')).toHaveValue('')
+  expect(kept()).toBe(saved)
   await app.close()
 })
 
@@ -945,8 +929,6 @@ test('a file dropped on an agent page goes into the asset library', async () => 
 
 test('a system notification opens its own project and the place it points at', async () => {
   const { app, win } = await launch({ ready: false })
-  await win.getByTestId('worker-pick').click()
-  await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-sample').click()
   await expect(win.getByTestId('notice')).toBeVisible()
   await win.getByTestId('page-home').click()
@@ -960,8 +942,6 @@ test('a system notification opens its own project and the place it points at', a
 
 test('a system notification still opens its note after an earlier attempt to open a project failed', async () => {
   const { app, win } = await launch({ ready: false })
-  await win.getByTestId('worker-pick').click()
-  await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-sample').click()
   await expect(win.getByTestId('notice')).toBeVisible()
   await win.getByTestId('page-home').click()

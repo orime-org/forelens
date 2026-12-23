@@ -37,7 +37,6 @@ contextBridge.exposeInMainWorld('forelens', {
   openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),
-  pickProjectsDir: () => ipcRenderer.invoke('settings:pickProjectsDir'),
   notify: (note: { id: string; title: string; body: string }) => ipcRenderer.invoke('app:notify', note),
   onNotificationOpen: (listener: (id: string) => void) => {
     const handler = (_event: unknown, id: string): void => listener(id)

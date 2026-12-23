@@ -105,9 +105,12 @@ export function App(): JSX.Element {
     setProjectError(null)
     bridge
       .createFromSample(ws.project.title, ws.scenes.flatMap((s) => (s.files ? [s.files] : [])))
-      .then((result) => {
+      .then(async (result) => {
         if ('problem' in result) return setProjectError(result.problem)
-        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(p, result.root) : p)))
+        const { worker } = ws.project
+        if (worker) await bridge.setProjectWorker(result.root, worker)
+        const own = worker ?? (await bridge.getProjectWorker(result.root))
+        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(own ? { ...p, project: { ...p.project, worker: own } } : p, result.root) : p)))
         setCurrentId(result.root)
       })
       .catch((error: unknown) => setProjectError(messageOf(error)))
@@ -186,7 +189,7 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
-  useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
+  useAgentRuns(ws, dispatchTo, ws?.project.worker, t)
   useTakenFiles(ws, dispatchTo)
   useChatLog(ws)
   useRecordsLog(ws)
@@ -354,9 +357,10 @@ export function App(): JSX.Element {
       {projectSettingsOpen && ws && (
         <ProjectSettingsDialog
           t={t}
+          root={ws.project.root}
           settings={ws.project.settings}
           world={ws.project.format.world}
-          worker={ws.project.worker ?? settings?.worker ?? null}
+          worker={ws.project.worker ?? null}
           onSave={async (settings, world, worker) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)

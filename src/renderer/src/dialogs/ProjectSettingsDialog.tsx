@@ -1,13 +1,15 @@
 import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import type { ProjectSettings } from '../../../shared/workspace/records.js'
-import { messageOf, type AppSettings } from '../bridge.js'
+import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { WorkerPicker } from './WorkerPicker.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
 
 interface Props {
   t: Translate
+  // The project's folder, picked when it was created; the sample has none.
+  root: string | null
   settings: ProjectSettings
   world: World
   // Who does the project's work; switching keeps the conversation, which the new program is given to start from.
@@ -50,13 +52,14 @@ const speedsFrom = (typed: Record<string, string>): Speeds => {
   }
 }
 
-export function ProjectSettingsDialog({ t, settings, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
+export function ProjectSettingsDialog({ t, root, settings, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
   const [draft, setDraft] = useState(settings)
   const [worker, setWorker] = useState(initialWorker)
   // Kept as typed, so a number can be cleared and written again; saved only when every one is valid.
   const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
   const [typedSpeeds, setTypedSpeeds] = useState(() => Object.fromEntries(SPEED_KEYS.map((k) => [k, String(speedOf(world.speeds, k))])))
   const [custom, setCustom] = useState(presetOf(world.gravity) === 'custom')
+  const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const values = { ...(Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as Record<Limit, number>), speeds: speedsFrom(typedSpeeds) }
   const parsed = WorldSchema.safeParse(values)
@@ -89,6 +92,20 @@ export function ProjectSettingsDialog({ t, settings, world, worker: initialWorke
         </>
       }
     >
+      {root && (
+        <section className="field">
+          <h3>{t('newProject.folder')}</h3>
+          <div className="row-actions">
+            <code className="path" data-testid="project-dir" title={root}>
+              {root}
+            </code>
+            <button data-testid="project-dir-open" onClick={() => void bridge.openLink('.').then(setFolderProblem)}>
+              {t('projectSettings.folder.open')}
+            </button>
+          </div>
+          {folderProblem && <span className="hint error">{t(folderProblem)}</span>}
+        </section>
+      )}
       <section className="field">
         <h3>{t('setup.worker')}</h3>
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />

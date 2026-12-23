@@ -27,7 +27,7 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
   const [keyError, setKeyError] = useState<string | null>(null)
   useEffect(() => {
     void bridge.hasGatewayKey().then(setKeySaved)
-    // The choice made at first run (or in Settings) comes preselected; the user can still pick another per project.
+    // The agent picked last comes preselected; the user can still pick another per project.
     void bridge.getSettings().then((s) => setWorker((w) => w ?? s.worker))
   }, [])
   const askKey = keySaved === false || changingKey

@@ -28,6 +28,10 @@ test('Install and Sign in in the Claude Code row make it usable and choose it', 
   const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-claude')
+  await win.getByTestId('setup-start').click()
+  await expect(win.getByTestId('setup-start')).toHaveCount(0)
+  await win.getByTestId('home-idea').fill('Rooftop farewell')
+  await win.getByTestId('home-create').click()
   await win.getByTestId('worker-pick').click()
   await expect(state).toHaveText(t('setup.state.notInstalled'))
   await expect(win.getByTestId('worker-claude')).toHaveCount(0)
@@ -57,6 +61,10 @@ test('an agent of the registry found on this computer signs in, takes the model 
   const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-stand-in')
+  await win.getByTestId('setup-start').click()
+  await expect(win.getByTestId('setup-start')).toHaveCount(0)
+  await win.getByTestId('home-idea').fill('Rooftop farewell')
+  await win.getByTestId('home-create').click()
   await expect(state).toHaveText(t('setup.state.notLoggedIn'))
   await win.getByTestId('worker-pick').click()
   await expect(win.getByTestId('worker-state-elsewhere')).toHaveText(t('setup.state.notInstalled'))
@@ -68,10 +76,6 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await win.getByTestId('worker-stand-in').click()
   await expect(win.getByTestId('worker-list')).toBeHidden()
   await win.getByTestId('worker-model-stand-in').selectOption('large')
-  await win.getByTestId('setup-start').click()
-  await expect(win.getByTestId('setup-start')).toHaveCount(0)
-  await win.getByTestId('home-idea').fill('Rooftop farewell')
-  await win.getByTestId('home-create').click()
   // A gateway key is not needed until something is generated.
   mkdirSync(join(userData, 'film'))
   await app.evaluate(({ dialog }, folder) => {
@@ -84,6 +88,15 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await win.getByTestId('ask-card').getByText(t('agent.permission.once')).click()
   await win.getByTestId('ask-send').click()
   await expect(win.getByTestId('message').filter({ hasText: 'leave=yes model=large' })).toContainText('web_search')
+  // The project shows its folder, which only opens, and its own agent.
+  await app.evaluate(({ shell }) => {
+    shell.openPath = async (path) => ((globalThis as { openedPath?: string }).openedPath = path) && ''
+  })
+  await win.getByTestId('topbar-name').click()
+  await expect(win.getByTestId('project-dir')).toHaveText(join(userData, 'film'))
+  await expect(win.getByTestId('worker-pick')).toContainText('Stand-in')
+  await win.getByTestId('project-dir-open').click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { openedPath?: string }).openedPath)).toBe(join(userData, 'film'))
   await app.close()
   registry.close()
 })

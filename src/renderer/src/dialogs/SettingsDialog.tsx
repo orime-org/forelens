@@ -3,7 +3,6 @@ import { bridge } from '../bridge.js'
 import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js'
 import type { AppSettings } from '../bridge.js'
 import { Dialog } from './Dialog.js'
-import { WorkerPicker } from './WorkerPicker.js'
 
 interface Props {
   t: Translate
@@ -16,10 +15,9 @@ interface Props {
   onFinish(next: AppSettings, openSample: boolean): void
 }
 
+// What holds for the whole app. What belongs to one project (its folder, its agent) is in the project settings.
 export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClose, onFinish }: Props): JSX.Element {
-  const [worker, setWorker] = useState(settings.worker)
-  const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
-  // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
+  // Save keeps the key and Cancel drops it. Language and appearance apply at once and are saved on their own.
   // A new gateway key typed here; the saved one stays encrypted in the main process and is never shown.
   const [key, setKey] = useState('')
   const [keySaved, setKeySaved] = useState(false)
@@ -29,10 +27,9 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
   const saveKey = (): void => {
     if (key.trim()) void bridge.setGatewayKey(key.trim())
   }
-  const next = { ...settings, worker, projectsDir }
   const finish = (sample: boolean): void => {
     saveKey()
-    onFinish(next, sample)
+    onFinish(settings, sample)
   }
   const footer = firstRun ? (
     <>
@@ -51,7 +48,6 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
         data-testid="settings-save"
         onClick={() => {
           saveKey()
-          onChange(next)
           onClose()
         }}
       >
@@ -61,26 +57,11 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
   )
   return (
     <Dialog title={firstRun ? t('setup.title') : t('settings.title')} testId="settings-panel" className="settings-dialog" onClose={firstRun ? undefined : onClose} footer={footer}>
-      <section className="field">
-        <h3>{t('setup.worker')}</h3>
-        <WorkerPicker t={t} worker={worker} onPick={setWorker} />
-      </section>
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>
         <input data-testid="gateway-key" type="password" value={key} placeholder={keySaved ? t('newProject.gatewayKey.saved') : ''} onChange={(e) => setKey(e.target.value)} />
         <span className="hint">{t('setup.gatewayKey.hint')}</span>
       </label>
-      <section className="field">
-        <h3>{t('setup.projectsDir')}</h3>
-        <div className="row-actions">
-          <code className="path" data-testid="projects-dir" title={projectsDir ?? ''}>
-            {projectsDir}
-          </code>
-          <button data-testid="projects-dir-change" onClick={() => void bridge.pickProjectsDir().then((dir) => dir && setProjectsDir(dir))}>
-            {t('setup.projectsDir.change')}
-          </button>
-        </div>
-      </section>
       <label className="field">
         <h3>{t('settings.language')}</h3>
         <select data-testid="language-select" value={settings.language ?? locale} onChange={(e) => onChange({ ...settings, language: e.target.value as Locale })}>

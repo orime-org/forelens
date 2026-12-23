@@ -94,8 +94,6 @@ interface ForeLensBridge {
   closeProject(): Promise<void>
   // Goes back to a project folder opened earlier in this run.
   reopenProject(root: string): Promise<ProjectOpenResult>
-  // Asks where new project folders go; null when the user cancels.
-  pickProjectsDir(): Promise<string | null>
   // Shown by the system only while the window is not in front; resolves to whether it was shown.
   notify(note: { id: string; title: string; body: string }): Promise<boolean>
   onNotificationOpen(listener: (id: string) => void): () => void

@@ -262,7 +262,7 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 每部片一个文件夹，里面每个 Agent 一个：
 
 ```
-ForeLens/                 首次设置里选的位置
+ForeLens/                 新建项目时选的位置
 ├── skills/               所有项目都能用的 skill
 └── 读信/                 一部片
     ├── project.json
