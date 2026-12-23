@@ -9,7 +9,8 @@ import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
 import { writeProjectRules } from './project-rules.js'
-import { setWaiting, waitForTask, type WaitingTask } from './gateway.js'
+import { setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
+import type { GenerationRequest, Task } from '../shared/workspace/records.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -25,13 +26,14 @@ export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
   | { runId: string; kind: 'done'; text: string }
   | { runId: string; kind: 'error'; message: string }
-  | { runId: string; kind: 'ask'; callId: string; card: AskUser }
+  | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest }
   | { runId: string; kind: 'thinking'; text: string }
   | { runId: string; kind: 'tool'; tool: AgentTool | null }
   // The director handed work to an agent of the crew.
   | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
-  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string }
+  // `reportTo`: for a generation, who handed out the work it belongs to, or null.
+  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
@@ -164,31 +166,35 @@ export interface AgentRun {
 const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
-// A card waiting for the user's answers, by its call id.
-const asking = new Map<string, (answers: Answer) => void>()
-export function answerAsk(callId: string, answers: Answer): void {
-  asking.get(callId)?.(answers)
+// The cards an agent is waiting at, by call id. Whether it still was says if the answer reached it.
+const asking = new Map<string, { runId: string; answer(answers: Answer): void }>()
+export function answerAsk(callId: string, answers: Answer): boolean {
+  const card = asking.get(callId)
   asking.delete(callId)
+  if (!card || !running.has(card.runId)) return false
+  card.answer(answers)
+  return true
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
   writeProjectRules(run.cwd)
-  const ask = (card: AskUser): Promise<Answer> => {
+  const ask = (card: AskUser, signal?: AbortSignal): Promise<Answer> => {
     const callId = randomUUID()
     emit({ runId: run.runId, kind: 'ask', callId, card })
-    return new Promise<Answer>((resolve) => asking.set(callId, resolve))
+    signal?.addEventListener('abort', () => asking.delete(callId))
+    return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, answer }))
   }
-  const follow = (key: string, task: Omit<WaitingTask, 'agentId'>): void => followTask(run, key, { ...task, agentId: run.agentId }, run.studio!, emit)
+  const offer = (card: AskUser, generation: GenerationRequest): void => emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
   const tools: Tool[] = [
     ...(run.background
       ? []
       : [
           {
             ...ASK_USER_TOOL,
-            run: async (raw: unknown) => {
+            run: async (raw: unknown, signal: AbortSignal) => {
               const card = AskUserSchema.safeParse(raw)
               if (!card.success) return { text: z.prettifyError(card.error), error: true }
-              return { text: JSON.stringify({ answers: await ask(card.data) }) }
+              return { text: JSON.stringify({ answers: await ask(card.data, signal) }) }
             },
           },
           {
@@ -216,7 +222,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
         ]
       : []),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, follow, run.background ? undefined : ask).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -231,8 +237,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
 }
 
 // Work that goes on after the run that started it: its report goes back to the agent as a message.
-function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID()): void {
-  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text })
+function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID(), reportTo?: Task['reportTo'] | null): void {
+  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }) })
   report('started', '')
   work(jobId).then(
     (text) => report('done', text),
@@ -240,31 +246,49 @@ function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: st
   )
 }
 
+type Project = Pick<AgentRun, 'cwd' | 'projectId'>
+type Shows = Pick<Studio, 'text' | 'realVideo'>
+const following = new Set<string>()
+
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
 // its result is in, and opening the project again goes on waiting.
-// ponytail: after a reopen the report goes to the agent that asked for it, not on to who handed it the work.
-const following = new Set<string>()
-export function followTask(run: Pick<AgentRun, 'cwd' | 'projectId'>, key: string, task: WaitingTask, studio: Pick<Studio, 'text' | 'realVideo'>, emit: (event: AgentEvent) => void): void {
-  if (following.has(task.id)) return
+async function follow(run: Project, key: string, task: WaitingTask, studio: Shows): Promise<string> {
   following.add(task.id)
   setWaiting(run.cwd, task, true)
-  const wait = async (): Promise<string> => {
-    try {
-      const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
-      // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
-      const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
-      if (!clip) return report
-      studio.realVideo(run.cwd, task.scene!, clip)
-      return `${report}\n\n${studio.text('gen.done.placed')}`
-    } catch (error) {
-      if (task.scene) studio.realVideo(run.cwd, task.scene, null)
-      throw error
-    } finally {
-      following.delete(task.id)
-      setWaiting(run.cwd, task, false)
-    }
+  try {
+    const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
+    // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
+    const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
+    if (!clip) return report
+    studio.realVideo(run.cwd, task.scene!, clip)
+    return `${report}\n\n${studio.text('gen.done.placed')}`
+  } catch (error) {
+    if (task.scene) studio.realVideo(run.cwd, task.scene, null)
+    throw error
+  } finally {
+    following.delete(task.id)
+    setWaiting(run.cwd, task, false)
   }
-  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, wait, emit, task.id)
+}
+export function followTask(run: Project, key: string, task: WaitingTask, studio: Shows, emit: (event: AgentEvent) => void): void {
+  if (following.has(task.id)) return
+  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null)
+}
+
+// Submits what the user confirmed on a card, whether or not the agent that asked is still at work.
+export function submitConfirmed(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
+  const work = async (): Promise<string> => {
+    let id: string
+    try {
+      if (!key) throw new Error(studio.text('gen.noKey'))
+      id = await submitTask(run.cwd, key, model, input)
+    } catch (error) {
+      if (scene) studio.realVideo(run.cwd, scene, null)
+      throw error
+    }
+    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, ...(scene ? { scene } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
+  }
+  inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
 }
 
 // A job runs as a session of its own with the agent's role.
@@ -325,7 +349,7 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'background' | string
 const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
 // ForeLens's own tools, by the name an agent of the registry shows them under, whatever it puts around it.
-const TOOL_NAMES = ['ask_user', 'assign_task', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'place_real_video', 'list_models', 'generate']
+const TOOL_NAMES = ['ask_user', 'assign_task', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {

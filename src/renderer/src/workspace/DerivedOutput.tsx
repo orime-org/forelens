@@ -3,7 +3,7 @@ import { resolveSegments } from '../../../shared/edit-version.js'
 import { timelineRows } from '../../../shared/timeline.js'
 import type { Agent } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import type { Workspace } from '../app/workspace.js'
+import { playsEntity, type Workspace } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
 import { writtenActions } from './actions.js'
 import { blockText } from './block-text.js'
@@ -18,7 +18,7 @@ export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Ag
     switch (from) {
       case 'actionTrack':
       case 'stateTrack': {
-        const row = timelineRows(bundle.scene, bundle.cut).find((r) => r.entityId === agent.boundEntityId)
+        const row = timelineRows(bundle.scene, bundle.cut).find((r) => r.entityId !== null && playsEntity(agent, r.entityId, scene.files!.scene.entities[r.entityId]!.name))
         if (!row) return []
         const written = writtenActions(bundle)
         return row.blocks.map((b) => `${sec(b.startFrame)}–${sec(b.endFrame)} ${blockText(b, bundle, t, written)}`)

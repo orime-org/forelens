@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties, type JSX, type PointerEvent } fro
 import { CornerDownRight, Equal, Pause, Play } from 'lucide-react'
 import { soundRows } from '../../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../../shared/timeline.js'
-import type { SceneBundle } from '../../../shared/scene-file.js'
+import type { SceneBundle, SceneFile } from '../../../shared/scene-file.js'
 import type { EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
@@ -23,6 +23,7 @@ export interface TimelineBlock {
 
 interface Props {
   bundle: SceneBundle
+  entities: SceneFile['entities']
   soundDurations: Record<string, number>
   frame: number
   playState: PlayState
@@ -66,7 +67,7 @@ function linesOf(blocks: { startFrame: number; endFrame: number }[]): { line: nu
 }
 
 export function Timeline(props: Props): JSX.Element {
-  const { bundle, soundDurations, frame, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props
+  const { bundle, entities, soundDurations, frame, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props
   const lanes = useRef<HTMLDivElement>(null)
   const length = bundle.scene.lengthFrames
   const pct = (f: number): string => `${(f / length) * 100}%`
@@ -85,10 +86,12 @@ export function Timeline(props: Props): JSX.Element {
     const box = lanes.current!.getBoundingClientRect()
     return Math.round(((clientX - box.left) / box.width) * length)
   }
-  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}${r.speaker ? `-${r.speaker}` : ''}`, speaker: r.speaker, name: r.speaker ? `${r.speaker} · ${t(`timeline.${r.track}`)}` : t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks }))
+  // A line names its speaker as the script does; the person in the scene has that name in the scene file.
+  const speakerId = (speaker: string): string | undefined => Object.keys(entities).find((id) => entities[id]!.name === speaker)
+  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}${r.speaker ? `-${r.speaker}` : ''}`, speaker: r.speaker, name: r.speaker ? `${bundle.names[speakerId(r.speaker) ?? ''] ?? r.speaker} · ${t(`timeline.${r.track}`)}` : t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks }))
   // What someone in the scene says is right under what they do; other voices and sounds come last.
   const acted = timelineRows(bundle.scene, bundle.cut)
-  const under = (entityId: string): typeof heard => heard.filter((h) => h.speaker !== null && h.speaker === bundle.names[entityId])
+  const under = (entityId: string): typeof heard => heard.filter((h) => h.speaker !== null && speakerId(h.speaker) === entityId)
   const placed = new Set(acted.flatMap((r) => (r.entityId ? under(r.entityId).map((h) => h.key) : [])))
   const rows = [
     ...acted.flatMap((r) => [{ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks }, ...(r.entityId ? under(r.entityId) : [])]),

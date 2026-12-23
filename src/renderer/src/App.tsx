@@ -4,6 +4,7 @@ import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-pro
 import { useAgentRuns, useChatLog, useRecordsLog, useScriptFollow, useTakenFiles } from './app/agent-runs.js'
 import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
+import { encodePictures } from './engine/encode-pictures.js'
 import { joinVideos } from './engine/join-videos.js'
 import { drawCover } from './engine/cover.js'
 import { sceneBundle } from './app/media.js'
@@ -201,7 +202,9 @@ export function App(): JSX.Element {
         const work =
           request.kind === 'recordVideo'
             ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth, request.from, request.to ?? undefined))
-            : Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
+            : request.kind === 'joinVideos'
+              ? Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
+              : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) => encodePictures(request.pictures, request.fps, sound || null))
         work.then(
           (bytes) => void bridge.replyWindow(id, bytes, null),
           (error: unknown) => void bridge.replyWindow(id, null, messageOf(error)),

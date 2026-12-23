@@ -8,7 +8,7 @@ import type { Annotation, FreePose, Generation, PictureView } from '../../../sha
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
 import { fitCanvas, innerBox, paintCard, paintView } from '../engine/paint.js'
-import { createPreviewRenderer } from '../engine/renderers.js'
+import { previewRenderer } from '../engine/renderers.js'
 import { buildWorld } from '../engine/world.js'
 import { drawPath, sizePathMarks } from '../engine/path-marks.js'
 import type { Vec3 } from '../../../shared/operations.js'
@@ -102,13 +102,14 @@ export function Stage(props: Props): JSX.Element {
   const shown: PreviewView = look === 'preview' ? view : { kind: 'cut' }
   const free = shown.kind === 'free'
   const host = useRef<HTMLDivElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const second = useRef<HTMLDivElement>(null)
   const pipBox = useRef<HTMLButtonElement>(null)
   const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
+  // Opening the stage asks for several draws at once; they wait for the one that comes when it is laid out.
+  const laidOut = useRef(false)
   const video = useRef<HTMLVideoElement>(null)
   const pipVideo = useRef<HTMLVideoElement>(null)
   const [labels, setLabels] = useState<Label[]>([])
@@ -116,10 +117,11 @@ export function Stage(props: Props): JSX.Element {
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle, { grid: props.grid }), [bundle, props.grid])
-  // Model files are read after the world is built; the preview is painted again once they are in.
+  // Model files and the people are read after the world is built; the preview is painted again once they are in.
   const [modelsIn, setModelsIn] = useState(0)
   useEffect(() => {
-    void world.graph.ready.then(() => setModelsIn((n) => n + 1))
+    void world.ready.then(() => setModelsIn((n) => n + 1))
+    return () => world.dispose()
   }, [world])
 
   const { camera: freeCamera, target: freeTarget } = props.freeRig
@@ -280,10 +282,11 @@ export function Stage(props: Props): JSX.Element {
   const draw = useCallback(() => {
     const r = renderer.current
     const box = host.current?.getBoundingClientRect()
-    if (!r || !box) return
+    if (!r || !box || !laidOut.current) return
     performance.mark('forelens-draw', { detail: frame })
     const height = fitCanvas(r, box)
     world.show(frame)
+    r.shadowMap.needsUpdate = true
     for (const { id, helper } of frustums) {
       helper.update()
       helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
@@ -318,8 +321,8 @@ export function Stage(props: Props): JSX.Element {
     if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
     if (pip?.kind === 'cut') paint(pipBox.current, world.cameras[liveCamera])
     const v = viewer.current
-    const camera = world.cameras[viewerCamera]
-    if (v && camera && drawn === 'preview' && !free) {
+    const camera = free ? freeCamera : world.cameras[viewerCamera]
+    if (v && camera && drawn === 'preview') {
       const b = innerBox(v)
       const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
         const r = el.getBoundingClientRect()
@@ -333,15 +336,19 @@ export function Stage(props: Props): JSX.Element {
   }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
 
   useEffect(() => {
-    const r = createPreviewRenderer(canvas.current!)
+    const r = previewRenderer()
     r.setPixelRatio(window.devicePixelRatio)
+    host.current!.prepend(r.domElement)
     renderer.current = r
-    return () => r.dispose()
+    return () => r.domElement.remove()
   }, [])
   const latestDraw = useRef(draw)
   latestDraw.current = draw
   useEffect(() => {
-    const observer = new ResizeObserver(() => latestDraw.current())
+    const observer = new ResizeObserver(() => {
+      laidOut.current = true
+      latestDraw.current()
+    })
     if (host.current) observer.observe(host.current)
     return () => observer.disconnect()
   }, [])
@@ -423,7 +430,6 @@ export function Stage(props: Props): JSX.Element {
 
   return (
     <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
-      <canvas ref={canvas} className="stage-canvas" />
       <div className="thumbs" onScroll={() => latestDraw.current()}>
         {look === 'preview'
           ? bundle.cameras.map((c) => (

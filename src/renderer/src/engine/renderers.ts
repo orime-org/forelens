@@ -4,6 +4,19 @@ import * as THREE from 'three'
 export function createPreviewRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
   r.autoClear = false
+  // One picture is drawn through many cameras: whoever draws asks for its shadows once, with shadowMap.needsUpdate.
+  r.shadowMap.autoUpdate = false
+  return forPreview(r)
+}
+
+// The preview's canvas and renderer are kept while the stage comes and goes, so the shaders are compiled once.
+let kept: THREE.WebGLRenderer | null = null
+export const previewRenderer = (): THREE.WebGLRenderer => (kept ??= createPreviewRenderer(Object.assign(document.createElement('canvas'), { className: 'stage-canvas' })))
+
+// What the preview's world needs of a renderer: shadows, and highlights that roll off where lights add up.
+export function forPreview(r: THREE.WebGLRenderer): THREE.WebGLRenderer {
+  r.shadowMap.enabled = true
+  r.toneMapping = THREE.NeutralToneMapping
   return r
 }
 

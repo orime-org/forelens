@@ -43,8 +43,8 @@ const FILMING = [
   '1. The set: entities, their start positions, models for what the built-in ones lack.',
   '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script; lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there.',
   'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words (without a note in brackets on how it is said), its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. A better voice is generated only when the user asks for it.',
-  '3. The previz: place cameras (position, target, focal length) for the film\'s picture shape and the scene\'s planned shots, and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Then tell the user the previz is ready to watch, and change it as they say.',
-  '4. The real video, only after the user has said the previz is right: record_video the white-model and the depth video of each shot\'s camera; follow the seedance-video-prompt skill (.claude/skills/seedance-video-prompt/SKILL.md in the project folder; Codex: .agents/skills) to write the prompt and the input, with the white-model or depth video and the characters\' reference pictures; list_models with the model\'s id gives its parameters. A scene the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. A longer one is generated shot by shot, each clip as long as its shot, and when every clip is back you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them. Pictures the actors or the set need come from generate as well, with the film\'s style in their prompt.',
+  '3. The previz: place cameras (position, target, focal length) for the film\'s picture shape and the scene\'s planned shots, and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Each shot also says how it is made for the finished film: "madeBy": "code" for titles, data, screens of phones and computers, a product turning and abstract effects, which code draws exactly and at no cost; left out for everything with people and places, which a video model makes. The user can change it on the storyboard, so leave what is there. Then tell the user the previz is ready to watch, and change it as they say.',
+  '4. The real video, only after the user has said the previz is right. check_scene says how each shot is made. A shot made by code: write its page and render it with render_shot, in the film\'s style and with the scene\'s light, look at its stills and improve it. Every other shot: record_video the white-model and the depth video of each shot\'s camera; follow the seedance-video-prompt skill (.claude/skills/seedance-video-prompt/SKILL.md in the project folder; Codex: .agents/skills) to write the prompt and the input, with the white-model or depth video and the characters\' reference pictures; list_models with the model\'s id gives its parameters. A scene with no shot made by code that the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. Any other is made shot by shot, each clip as long as its shot, and when every clip is there you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them. Pictures the actors or the set need come from generate as well, with the film\'s style in their prompt.',
   'The film\'s music is one score for the whole film, made with generate from the plan\'s music when the user or the director asks for it, copied into audio/ and put on the "music" track of the scenes; the clips themselves carry none.',
 ].join('\n')
 
@@ -135,11 +135,13 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         }
         if (e.kind === 'background') {
           if (e.state === 'started') {
-            const parent = [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId)
+            // A generation the user confirmed knows who its work is for: the turn that asked for it may be over.
+            const parent = e.reportTo === undefined ? [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId) : undefined
             if (parent) parent.jobs += 1
-            if (parent?.reportTo) {
-              jobReports.current.set(e.runId, parent.reportTo)
-              const key = workKey(e.projectId, parent.reportTo)
+            const reportTo = e.reportTo ?? parent?.reportTo
+            if (reportTo) {
+              jobReports.current.set(e.runId, reportTo)
+              const key = workKey(e.projectId, reportTo)
               unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
             }
             dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
@@ -178,7 +180,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
         }
         if (e.kind === 'ask') {
-          dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card })
+          // Work with a generation to confirm goes back to who handed it out after the user has answered.
+          if (e.generation) run.jobs += 1
+          dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card, ...(e.generation ? { generation: e.generation } : {}) })
           return
         }
         if (e.kind === 'delta') {

@@ -3,7 +3,8 @@ import type { Prefab } from './scene-file.js'
 // The white models every project starts with, one per kind of thing the asset library lists (people, furniture,
 // buildings, other), at real size in metres. People are pillars by design: a figure with limbs gets its stiff motion
 // copied by the video model, while a pillar only says where someone is, where they face and how tall they are.
-// Props are boxes of their real size, which is enough for the video model to read their scale.
+// Props are boxes of their real size, which is enough for the video model to read their scale. The preview the user
+// watches draws both as what they are (engine/people.ts, engine/props.ts).
 
 // A person faces +Z, so their right is -X.
 const hands = (height: number): Prefab['attachPoints'] => ({
@@ -50,8 +51,9 @@ export const BUILT_IN_PREFABS: Record<string, Prefab> = {
   counter: prop([2, 1.05, 0.6], { attachPoints: top(1.05), fixed: true }),
   stairs: prop([1.2, 1.5, 3], { fixed: true }),
   // Other
-  car: prop([4.5, 1.5, 1.8], { mover: 'vehicle' }),
-  bicycle: prop([1.75, 1.05, 0.6], { mover: 'vehicle' }),
+  // Vehicles go the way they face, +Z.
+  car: prop([1.8, 1.5, 4.5], { mover: 'vehicle' }),
+  bicycle: prop([0.6, 1.05, 1.75], { mover: 'vehicle' }),
   bag: prop([0.35, 0.3, 0.15]),
   box: prop([0.4, 0.3, 0.3]),
   cup: prop([0.08, 0.1, 0.08]),

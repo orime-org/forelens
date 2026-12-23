@@ -404,6 +404,16 @@ button:disabled {
   scrollbar-gutter: stable;
   padding-right: calc(var(--spacing-xl) - var(--spacing-scrollbar));
 }
+/* What is dragged or clicked on is not text to select. */
+button,
+.topbar,
+.rail,
+.vbar,
+.vbody,
+.scene-strip,
+.timeline {
+  user-select: none;
+}
 .lanes {
   position: relative;
   cursor: ew-resize;

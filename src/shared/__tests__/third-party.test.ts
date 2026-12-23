@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COPIED_CODE, THIRD_PARTY } from '../third-party.js'
+import { COPIED, THIRD_PARTY } from '../third-party.js'
 
 const root = join(import.meta.dirname, '../../..')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
@@ -20,7 +20,7 @@ describe('third-party notices', () => {
 
   it('credits the author of copied code as its notice asks', () => {
     const notice = readFileSync(join(root, 'NOTICE'), 'utf8')
-    for (const p of COPIED_CODE) expect(notice, p.name).toContain(p.author)
+    for (const p of COPIED) expect(notice, p.name).toContain(p.author)
   })
 
   it('ships the full licence text of each package in THIRD-PARTY-NOTICES', () => {

@@ -2,7 +2,15 @@ import { z } from 'zod'
 import { timedStart } from './operations.js'
 import { Refusal } from './refusal.js'
 import { frameOfStart, type Span } from './timing.js'
-const ShotEntrySchema = z.object({ shotId: z.string().min(1), startFrame: z.number().int().nonnegative(), cameraId: z.string().min(1) })
+// Who makes the picture of a shot in the finished film: a video model from the white-model video, or an agent with code.
+export const MAKERS = ['model', 'code'] as const
+export type Maker = (typeof MAKERS)[number]
+const ShotEntrySchema = z.object({
+  shotId: z.string().min(1),
+  startFrame: z.number().int().nonnegative(),
+  cameraId: z.string().min(1),
+  madeBy: z.enum(MAKERS).optional().describe('How the shot is made for the finished film: "model" (a video model, also when left out) or "code" (drawn by a page you write, with render_shot). The user can change it on the storyboard.'),
+})
 export type ShotEntry = z.infer<typeof ShotEntrySchema>
 
 export const EditVersionSchema = z.object({ id: z.string().min(1), shots: z.array(ShotEntrySchema) })

@@ -42,18 +42,27 @@ export function appendChat(root: string, message: ChatMessage): void {
 }
 
 // Puts changed files, by id, into the messages that carry them; every other line stays as it is.
-export function rewriteAttachments(root: string, changed: ReadonlyMap<string, Attachment>): void {
+export const rewriteAttachments = (root: string, changed: ReadonlyMap<string, Attachment>): void =>
+  rewrite(root, (m) => (m.attachments.some((a) => changed.has(a.id)) ? { ...m, attachments: m.attachments.map((a) => changed.get(a.id) ?? a) } : m))
+
+// Keeps the answer to a card whose message is in the file already.
+export const rewriteAnswer = (root: string, message: ChatMessage): void => rewrite(root, (m) => (m.id === message.id && m.ask ? { ...m, ask: message.ask } : m))
+
+function rewrite(root: string, change: (m: ChatMessage) => ChatMessage): void {
+  if (!existsSync(folderOf(root))) return
   for (const name of readdirSync(folderOf(root)).filter((n) => n.endsWith('.jsonl'))) {
     const file = join(folderOf(root), name)
     const lines = readFileSync(file, 'utf8').split('\n')
     const next = lines.map((line) => {
       try {
         const m = ChatMessageSchema.parse(JSON.parse(line))
-        return m.attachments.some((a) => changed.has(a.id)) ? JSON.stringify({ ...m, attachments: m.attachments.map((a) => changed.get(a.id) ?? a) }) : line
+        const now = change(m)
+        return now === m ? line : JSON.stringify(now)
       } catch {
         return line
       }
     })
+    if (next.every((line, i) => line === lines[i])) continue
     writeFileSync(`${file}.part`, next.join('\n'))
     renameSync(`${file}.part`, file)
   }

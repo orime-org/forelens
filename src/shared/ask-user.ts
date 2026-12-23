@@ -19,3 +19,5 @@ export const AskUserSchema = z.object({
 export type AskUser = z.infer<typeof AskUserSchema>
 export const AnswerSchema = z.array(z.object({ index: z.number().int().min(0).max(3), selected: z.array(z.string()).max(5), other: z.string().trim().min(1).max(500).optional() }))
 export type Answer = z.infer<typeof AnswerSchema>
+// Whether the first option of a yes-or-no card was picked and nothing else asked for.
+export const saidYes = (card: AskUser, answers: Answer): boolean => answers.length === 1 && answers[0]!.selected.includes(card.questions[0]!.options[0]!.label) && !answers[0]!.other

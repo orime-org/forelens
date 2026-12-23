@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LOOKS } from './look.js'
 import { vec3 } from './operations.js'
 
 // A point another entity can be attached to; what is attached takes the point's position and facing.
@@ -19,6 +20,8 @@ export const ShapeSchema = z.object({
   clipSpeeds: z.record(z.string(), z.tuple([z.number().nonnegative(), z.number().positive()])).optional(),
   // Characters: limits of their own in place of the project's, e.g. a creature faster than a person.
   limits: z.object({ maxSpeed: z.number().positive(), maxAcceleration: z.number().positive(), reach: z.number().positive() }).partial().optional(),
+  // Props: what the preview draws it as; left out, its prefab's name says it (look.ts).
+  look: z.enum(LOOKS).optional(),
   // Props held up by the building, such as a door or a hanging lamp: nothing has to carry them.
   fixed: z.boolean().optional(),
   // How it moves when it goes along a path: a person, a four-legged animal, a bird, a vehicle or an object pushed or

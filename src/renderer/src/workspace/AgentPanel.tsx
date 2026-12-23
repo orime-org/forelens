@@ -48,7 +48,9 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
   const who = (id: string): string => (id === 'user' ? t('agent.you') : id === 'background' ? t('agent.background') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
-  const bound = agent.boundEntityId ? nameOf(ws, agent.boundEntityId) : null
+  // The character an actor plays, said only when the actor has a name of its own.
+  const plays = agent.boundEntityId ? ws.scenes.map((s) => s.files?.scene.entities[agent.boundEntityId!]?.name).find(Boolean) ?? agent.boundEntityId : null
+  const bound = plays === agent.name ? null : plays
 
   return (
     <aside className={`agent-panel${dropping ? ' dropping' : ''}`} data-testid="agent-panel" data-drop="chat">
@@ -224,7 +226,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
                 {...(m.ask.answers ? { answers: m.ask.answers } : {})}
                 onAnswer={(answers) => {
                   dispatch({ type: 'agentAnswered', callId: m.ask!.callId, answers })
-                  void bridge.answerAgent(m.ask!.callId, answers)
+                  const message = { ...m, ask: { ...m.ask!, answers } }
+                  void bridge.answerAgent(ws.project.root, ws.project.id, message, task?.reportTo).then((taken) => taken || dispatch({ type: 'answerLate', message }))
                 }}
               />
             )}

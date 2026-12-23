@@ -1,0 +1,102 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { resolveSegments } from '../src/shared/edit-version.js'
+import { readingSample } from '../src/shared/samples/reading.js'
+import { saveProjectWorker } from '../src/main/chat-log.js'
+import { launch, seededProject } from './launch.js'
+
+const probe = (file: string): string => execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,width,height,r_frame_rate,nb_read_frames', '-of', 'csv=p=0', file], { encoding: 'utf8' })
+const loudness = (file: string, from: number): number => Number(/max_volume: (-?[\d.]+|-inf)/.exec(execFileSync('sh', ['-c', `ffmpeg -hide_banner -ss ${from} -t 1 -i "${file}" -vn -af volumedetect -f null - 2>&1`], { encoding: 'utf8' }))?.[1]?.replace('-inf', '-999') ?? NaN)
+
+const mainColour = (file: string): string => {
+  const [r, , b] = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'crop=400:400:700:300,scale=1:1', '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+  return r! > 128 && b! < 128 ? 'red' : b! > 128 && r! < 128 ? 'blue' : 'other'
+}
+
+// A title over the table of the scene, seen by the scene's own camera, with a line that grows by a CSS animation.
+const TITLE = `<!doctype html><html><head><style>
+body{margin:0;background:#101820;color:#fff;font:700 120px sans-serif;overflow:hidden}canvas{position:absolute;inset:0}
+h1{position:absolute;left:120px;top:60px;margin:0;font-size:120px}
+#line{position:absolute;left:120px;top:220px;height:12px;background:#ff0000;animation:grow 1s linear both}@keyframes grow{from{width:0}to{width:1000px}}
+</style></head><body><h1></h1><div id="line"></div><script type="module">
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); document.body.prepend(r.domElement)
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 3))
+const table = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.75, 0.7, 4, 0.03).translate(0, 0.375, 0), new THREE.MeshStandardMaterial({ color: 0x00ff00 })); scene.add(table)
+const camera = new THREE.PerspectiveCamera()
+window.renderFrame = async (at) => {
+  if (at.frame === 0) r.setSize(at.width, at.height)
+  camera.fov = at.camera.fov; camera.aspect = at.width / at.height; camera.position.set(...at.camera.position); camera.lookAt(...at.camera.target); camera.updateProjectionMatrix()
+  table.position.set(...at.things.table.position); table.quaternion.set(...at.things.table.quaternion)
+  r.render(scene, camera)
+  document.querySelector('h1').textContent = 'The Letter ' + at.frame
+}
+</script></body></html>`
+
+test('a shot picked on the storyboard to be made by code is drawn by the page an agent wrote, and joins the scene\'s real video', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root })
+  const sample = readingSample()
+  const s3 = resolveSegments(sample.cut, sample.scene.lengthFrames).find((s) => s.shotId === 's3')!
+  const frames = s3.endFrame - s3.startFrame
+
+  await win.getByTestId('scene-film').click()
+  await win.getByTestId('maker-reading/s3').selectOption('code')
+  const shots = (): { shotId: string; madeBy?: string }[] => (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { editVersions: { shots: { shotId: string; madeBy?: string }[] }[] }).editVersions[0]!.shots
+  await expect.poll(() => shots().find((s) => s.shotId === 's3')?.madeBy).toBe('code')
+  await expect(win.getByTestId('maker-reading/s3')).toHaveValue('code')
+
+  mkdirSync(join(root, 'shots'))
+  const page = (name: string, html: string): string => (writeFileSync(join(root, 'shots', name), html), `shots/${name}`)
+  // A clip that is red for its first 0.3 seconds and blue after, with a tone.
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:size=854x480:rate=24:duration=0.3[a];color=blue:size=854x480:rate=24:duration=2.7[b];[a][b]concat', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3:sample_rate=44100', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'shots/clip.mp4')])
+  const render = (file: string, more: object = {}): [string, object] => ['render_shot', { scene: 'reading', shot: 's3', page: file, ...more }]
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['check_scene', { scene: 'reading' }],
+      render(page('title.html', TITLE)),
+      ['place_real_video', { scene: 'reading', clips: ['renders/reading/s3-code.mp4', 'shots/clip.mp4'] }],
+      ['render_shot', { scene: 'reading', shot: 's4', page: page('over.html', '<body style="margin:0"><video muted src="clip.mp4" style="width:100vw;height:100vh"></video><h1 style="position:absolute;left:100px;bottom:60px;color:#fff;font-size:90px">Words over a clip</h1></body>'), sound: 'shots/clip.mp4' }],
+      render(page('still.html', '<h1>nothing moves</h1>')),
+      render(page('broken.html', '<script>window.renderFrame = () => { missing() }</script>')),
+      render(page('network.html', '<script>window.renderFrame = async () => { await fetch("https://example.com/") }</script>')),
+      render('shots/none.html'),
+      ['render_shot', { scene: 'reading', shot: 'nope', page: 'shots/still.html' }],
+    ]),
+  )
+  await win.getByTestId('scene-reading').click()
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 45_000 }).toBe(true)
+  const answers = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { isError?: boolean; content: { text: string }[] }[]).map((a) => a?.content[0]?.text ?? '')
+  console.log(root, answers.slice(1).join('\n---\n'))
+
+  expect(answers[0]).toContain('made by code: render_shot) frames')
+  expect(answers[1]).toContain(`${frames} frames`)
+  expect(probe(join(root, 'renders/reading/s3-code.mp4'))).toContain(`video,1920,1080,24/1,${frames}`)
+  // The clips are as large as the largest, and the sound of the second starts where the second does.
+  const real = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[2]!)![0])
+  expect(probe(real)).toContain('video,1920,1080')
+  expect(loudness(real, 0)).toBeLessThan(-60)
+  expect(loudness(real, frames / 24 + 0.5)).toBeGreaterThan(-30)
+  expect(probe(join(root, 'renders/reading/s4-code.mp4'))).toContain('audio')
+  // The clip behind the words is at the shot's time on every frame.
+  expect([1, 3].map((n) => mainColour(join(root, `renders/reading/s4-code-${n}.jpg`)))).toEqual(['red', 'blue'])
+  expect(answers[4]).toContain('nothing that moves')
+  expect(answers[5]).toContain('missing is not defined')
+  expect(answers[6]).toContain('Content Security Policy')
+  expect(answers[7]).toContain('there is no page')
+  expect(answers[8]).toContain('has no shot nope')
+  // The storyboard shows each shot at its own time of the finished video.
+  await win.getByTestId('scene-film').click()
+  const video = win.getByTestId('shot-reading/s2').locator('video')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(sample.cut.shots.find((s) => s.shotId === 's2')!.startFrame / 24, 1)
+  await app.close()
+})

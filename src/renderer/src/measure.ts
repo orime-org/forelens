@@ -8,7 +8,7 @@ import { prototypeScene } from '../../shared/samples/prototype.js'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { SceneBundle } from '../../shared/scene-file.js'
 import { paintView } from './engine/paint.js'
-import { createExportRenderer, createPreviewRenderer } from './engine/renderers.js'
+import { createExportRenderer, createPreviewRenderer, forPreview } from './engine/renderers.js'
 import { exportVideo, renderExportFrame } from './engine/export-video.js'
 import { loadSoundBuffers } from './engine/sound.js'
 import { sceneBundle } from './app/media.js'
@@ -51,15 +51,18 @@ async function s1(targets: number[], scrubsPerTarget: number, seed: number): Pro
   const preview = createPreviewRenderer(previewCanvas)
   preview.setPixelRatio(1)
   preview.setSize(width, height, false)
-  const previewWorld = buildWorld(bundle)
+  // Without the ground grid, which only the preview draws.
+  const previewWorld = buildWorld(bundle, { grid: false })
   const showPreview = (frame: number): void => {
     previewWorld.show(frame)
+    preview.shadowMap.needsUpdate = true
     paintView(preview, previewWorld.scene, previewWorld.cameras[cameraAt(cut, length, frame)]!, { x: 0, y: 0, width, height }, height, aspect)
   }
 
   const exportCanvas = document.createElement('canvas')
-  const exporter = createExportRenderer(exportCanvas, width, height)
+  const exporter = forPreview(createExportRenderer(exportCanvas, width, height))
   const exportWorld = buildWorld(bundle, { grid: false })
+  await Promise.all([previewWorld.ready, exportWorld.ready])
   const exported = new Map<number, Uint8Array>()
   const wanted = new Set(targets)
   const plan = exportPlan(bundle, { kind: 'cut' })
@@ -108,6 +111,7 @@ export interface S5Result extends S5Sample {
 // Spike S5: which entities each camera shows, read from the ID pass at export size.
 async function s5(samples: S5Sample[]): Promise<S5Result[]> {
   const pass = createIdPass(prototypeScene())
+  await pass.ready
   const results = samples.map(({ frame, camera }) => {
     const pixels = pass.pixelsAt(frame, camera)
     const visible = Object.fromEntries(Object.entries(pixels).map(([id, n]) => [id, n > 0]))
@@ -121,6 +125,7 @@ async function s5(samples: S5Sample[]): Promise<S5Result[]> {
 async function s5Shots(): Promise<Record<string, string[]>> {
   const bundle = prototypeScene()
   const pass = createIdPass(bundle)
+  await pass.ready
   const cast = shotCast(bundle.cut, bundle.scene.lengthFrames, pass.pixelsAt)
   pass.dispose()
   return cast
@@ -130,8 +135,9 @@ async function s5Shots(): Promise<Record<string, string[]>> {
 async function s5Pictures(samples: S5Sample[], width: number, height: number): Promise<string[]> {
   const bundle = prototypeScene()
   const world = buildWorld(bundle)
+  await world.ready
   const canvas = document.createElement('canvas')
-  const r = createExportRenderer(canvas, width, height)
+  const r = forPreview(createExportRenderer(canvas, width, height))
   const pictures = samples.map(({ frame, camera }) => {
     world.show(frame)
     r.render(world.scene, world.cameras[camera]!)
@@ -172,8 +178,9 @@ async function sampleMedia(): Promise<Record<string, string>> {
   for (const [name, sceneId, camera, frame] of stills) {
     const bundle = sceneBundle(ws, sceneId)!
     const world = buildWorld(bundle)
+    await world.ready
     const canvas = document.createElement('canvas')
-    const r = createExportRenderer(canvas, 640, 360)
+    const r = forPreview(createExportRenderer(canvas, 640, 360))
     world.show(frame)
     r.render(world.scene, world.cameras[camera]!)
     out[`${name}.png`] = canvas.toDataURL('image/png').split(',')[1]!

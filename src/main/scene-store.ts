@@ -7,7 +7,8 @@ import { problemText } from '../shared/physics-text.js'
 import type { World } from '../shared/world.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
-import { editTracks, fromSample, PrefabSchema, SceneFileSchema, toBundle, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
+import type { Maker } from '../shared/edit-version.js'
+import { editTracks, fromSample, PrefabSchema, SceneFileSchema, toBundle, withShotMaker, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
 import { agentText } from './agent-text.js'
 import { checkPhysics } from './physics-check.js'
 import { createProject, openProject, readValid, writeJsonAtomic, type ProjectStore } from './project-store.js'
@@ -39,6 +40,7 @@ export interface SceneProject {
   applyOperation(sceneId: string, task: string | TaskInput, op: IntentOperation): CheckedScene
   // Refused while other actions, shots or sounds start on it.
   removeOperation(sceneId: string, task: string | TaskInput, opId: string): CheckedScene
+  setShotMaker(sceneId: string, task: string | TaskInput, cutId: string, shotId: string, maker: Maker): CheckedScene
   // A story reason keeps what the physics check would report.
   // `task` is the task it is done for, or a new one that is done with this change and is recorded only if it is.
   addWaiver(sceneId: string, task: string | TaskInput, waiver: Waiver): CheckedScene
@@ -176,6 +178,11 @@ export function openSceneProject(root: string): SceneProject {
     createTask: (task) => insertTask(task, 'running'),
     applyOperation: (sceneId, task, op) => editAction(sceneId, task, { set: op }),
     removeOperation: (sceneId, task, opId) => editAction(sceneId, task, { remove: opId }),
+    setShotMaker: (sceneId, task, cutId, shotId, maker) => {
+      const file = readScene(sceneId)
+      const updated = withShotMaker(file, cutId, shotId, maker)
+      return write(sceneId, task, updated, bundleOf(updated), { path: 'editVersions', before: file.editVersions, after: updated.editVersions })
+    },
     addWaiver: (sceneId, task, waiver) =>
       writeWaivers(sceneId, task, (file) => {
         if (!(waiver.entityId in file.entities)) throw new Error(`${waiver.entityId} is not in this scene`)

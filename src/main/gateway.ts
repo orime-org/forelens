@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { extname, join, resolve, sep } from 'node:path'
+import { ReportToSchema } from '../shared/workspace/records.js'
 import { recordSpending } from './spending.js'
 
 // Our model gateway: one key for every image, video and audio model. A task is submitted, then read until it ends;
@@ -127,8 +128,9 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
-// `scene`: the scene the clip is the whole real video of.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), model: z.string().optional() }))
+// `scene`: the scene the clip is the whole real video of. `job`: the background job the chat shows it as, when it is not
+// the task's own id. `reportTo`: who handed out the work it belongs to.
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), model: z.string().optional(), job: z.string().optional(), reportTo: ReportToSchema.optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {

@@ -50,11 +50,11 @@ export const FILM_SHAPES: Shapes = {
   mei: { size: [0.42, 1.6, 0.28], attachPoints: HANDS, clipSpeeds: WALK },
   tao: { size: [0.5, 1.8, 0.32], attachPoints: HANDS, clipSpeeds: WALK },
   // Unfolding a letter takes about as long as the measured span of opening one by hand; an inference, as no study was found.
-  letter: { size: [0.21, 0.01, 0.15], attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] }, stateSeconds: 1.25 },
-  chair: { size: [0.5, 0.45, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
-  table: { size: [1.2, 0.75, 0.7], attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
-  lamp: { size: [0.2, 0.45, 0.2], attachPoints: {} },
-  door: { size: [0.9, 2.1, 0.05], attachPoints: { hinge: { position: [-0.45, 0, 0], rotationDeg: [0, 0, 0] } }, fixed: true },
+  letter: { size: [0.21, 0.01, 0.15], look: 'letter', attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] }, stateSeconds: 1.25 },
+  chair: { size: [0.5, 0.45, 0.5], look: 'chair', attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
+  table: { size: [1.2, 0.75, 0.7], look: 'table', attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
+  lamp: { size: [0.2, 0.45, 0.2], look: 'lamp', attachPoints: {} },
+  door: { size: [0.9, 2.1, 0.05], look: 'door', attachPoints: { hinge: { position: [-0.45, 0, 0], rotationDeg: [0, 0, 0] } }, fixed: true },
 }
 
 // The sample without someone who is not in the scene.

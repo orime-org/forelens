@@ -1,11 +1,16 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { AskUser, Answer } from '../shared/ask-user.js'
+import type { AskUser } from '../shared/ask-user.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
+import { LOOKS } from '../shared/look.js'
+import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
+import type { WindowRequest } from '../shared/window-request.js'
+import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
+import { loadRecords } from './chat-log.js'
 import { checkPhysics } from './physics-check.js'
-import { clipSeconds, listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
+import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { wavSeconds, type SpokenLine } from './voice.js'
 
@@ -16,7 +21,9 @@ export interface Studio {
   bundle(root: string, sceneId: string): SceneBundle
   // A complete scene file to learn the format from.
   sceneExample(): string
-  window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean; from: number; to: number | null } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
+  window(request: WindowRequest): Promise<Uint8Array>
+  // Pictures of a page of the project, one for each frame it is told about.
+  photographPage(page: string, frames: ShotFrame[], size: { width: number; height: number }): Promise<{ pictures: Uint8Array[]; problems: string[] }>
   gatewayKey(): string | null
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
@@ -61,12 +68,12 @@ const write = (root: string, file: string, bytes: Uint8Array): string => {
 // What the white-model player shows, so an agent plans a scene for it without reading ForeLens's own program.
 const HOW_SCENES_ARE_DRAWN = [
   'How ForeLens draws a scene (the white model):',
-  '- A character is drawn as a plain figure in the preview the user watches, and as a pillar with a long beak pointing where it faces in the white-model and depth videos record_video makes for the video model, since a video model copies the stiff motion of a figure with limbs. Either way it is as tall as its prefab, its clips (walk, sit, read, stand…) move it and change its height, and nothing moves its arms or legs. The white model shows who stands where, faces where and moves when: place and move the character, and never build a body out of props.',
+  '- The user watches the preview: people walk, run, sit, crouch, lie and talk as they are told to, a hand goes to what it reaches for, holds or works on, and ordinary things look like what they are, lit by the scene\'s "lights". The white-model and depth videos record_video makes for the video model show the same places, paths, timing and cameras with a person as a pillar with a long beak pointing where they face, and a thing as a plain block, since a video model copies the stiff motion of a figure with limbs. Either way a person is as tall as the prefab and its clips make them (walk, sit, read, stand…). Place and move the character, and never build a body out of props.',
   '- When a clip with its own height starts (clipHeights, such as sit), the body lowers or rises to it smoothly over the first second of the clip. That height is measured from the floor: a person sitting on something keeps the y they walk at and overlaps the seat named in the clip\'s "on". Raising them by the seat\'s height shows them standing on it.',
-  '- A prop is a box of its prefab\'s size; its states and attachments (held in a hand, put on a table) are drawn.',
+  '- A prop is its prefab\'s size, facing +Z; its states and attachments (held in a hand, put on a table) are drawn. A prefab with one of these words in its name (reading-chair, lobby-table) is drawn as one in the preview, any size: ' + LOOKS.join(', ') + '. Any other is a block; "look" in the prefab names one of them for a prefab called something else.',
   '- A thing that is attached stays on that point until its next attach or its attach\'s "endFrame", whatever its own moves say; from then on it is where its last "move" key puts it, or at its start position when it has none. To put a thing down, attach it to a point of what it is put on (such as a table\'s "top"), or give the attach an "endFrame" and a "move" key at that frame where the thing then lies. The "frame" of a move key is counted from the start of the scene.',
   '- A model listed in "models" (.glb) is drawn as its geometry, fixed where it is placed: its own animations do not play and tracks cannot move it. Something that has to move is an entity.',
-  '- The white model is lit evenly and a scene file has no lights. How a scene is lit belongs in the prompt and the reference pictures its real video is generated from; what stands in the scene is a prop for each fitting that is seen, such as a lamp or a lit sign.',
+  '- "lights" light the preview, so the user sees the scene in the mood agreed for the film: set them from the scene\'s light in your instructions, usually one "ambient", a "sun" (daylight, moonlight) or a "spot" through a window, and a "lamp" at each fitting that is on. With none, the preview is lit by soft daylight. The white-model video is always lit evenly, so the light still belongs in the prompt and the reference pictures the real video is generated from; a fitting that is seen is also a prop, such as a lamp or a lit sign.',
   '- A camera that moves (orbit, push in, pull out, pan, crane, follow, zoom) is one camera with "moves": [{"frame", "position", "target", "focalLength" (only where the lens changes)}, …], at least two, frames going up on the scene\'s own count. It passes smoothly through them and holds still before the first and after the last; an arc wants a key every 30 to 45 degrees. "position" and "target" are still given and are where the first key is. One continuous move is one camera and one shot: the storyboard shows a card and the preview a thumbnail for each.',
   '- "sounds" is what is heard, each on its track (dialogue, narration, sfx, music), starting at "startFrame" or "with"/"after" an action. A line of dialogue or narration is {"id", "track", "speaker" (as named in the script; left out for a narrator), "voice" ("female" or "male"), "text" (the exact words of the script), "startFrame"}: the timeline shows the words, and ForeLens reads them out in a stand-in voice of the computer, at no cost, as soon as the file is saved. "file" is for a recorded or generated clip, copied into audio/ (.wav, .mp3, .m4a, .flac, .ogg; letters, digits, - and _ in its name). A line keeps its "text" beside its "file"; when the words change, take the "file" out so the new words are heard.',
   '- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens\'s own program files are not part of the project.',
@@ -115,6 +122,16 @@ export function generationDetail(input: Record<string, unknown>, text: Studio['t
     .join('\n\n')
 }
 
+// The people of a scene whose name is not that of a character with an actor: the user would see them under another name
+// than in the list of actors. Empty when there are none.
+export function strangers(b: SceneBundle, records: unknown): string {
+  const { agents } = z.object({ agents: z.array(z.object({ boundEntityId: z.string().optional() })) }).catch({ agents: [] }).parse(records)
+  const cast = agents.flatMap((a) => a.boundEntityId ?? [])
+  const unknown = Object.keys(b.scene.entities).filter((id) => b.scene.entities[id]!.kind === 'character' && !cast.includes(id) && !cast.includes(b.names[id]!))
+  if (cast.length === 0 || unknown.length === 0) return ''
+  return `Names: ${unknown.map((id) => `"${b.names[id]}" (${id})`).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not the name of a character with an actor, who are: ${cast.join(', ')}. If one of these is meant, set the entity's "name" to exactly that, in the same script and spelling: it is how ForeLens finds the actor and the name the user reads above the person's head. Someone without an actor, such as a passer-by, keeps a name in the language of the script.\n`
+}
+
 // The movements the user is shown as problems on the timeline, with how to settle each.
 function motionProblems(b: SceneBundle, text: Studio['text']): string {
   const open = checkPhysics(b).problems.filter((p) => !p.waiver)
@@ -156,9 +173,9 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
   ].join('\n')
 }
 
-// The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
-// so cannot start paid generation.
-export function filmTools(root: string, studio: Studio, follow: (key: string, task: { id: string; title: string; model: string; scene?: string }) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
+// The tools of an agent that shoots and makes: `offer` puts a card to the user that generates once they confirm it, and
+// is left out for a background job, which has no chat to show it in.
+export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
   const tools: Tool[] = [
     tool('scene_format', 'How ForeLens draws a scene, every field a scene file and a prefab file may hold, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\n${sceneFields()}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
@@ -167,8 +184,8 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
       z.object({ scene: z.string().describe('The scene id') }),
       async ({ scene }) => {
         const b = studio.bundle(root, scene)
-        const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${motionProblems(b, studio.text)}`
+        const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}, made by ${s.madeBy === 'code' ? 'code: render_shot' : 'a video model'}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${motionProblems(b, studio.text)}`
       },
     ),
     tool(
@@ -183,6 +200,23 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
         const stretch = from > 0 || end < b.scene.lengthFrames ? `-${from}-${end}` : ''
         const file = write(root, `renders/${scene}/${camera ?? 'cut'}-${kind}${stretch}.mp4`, bytes)
         return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${kind === 'white' ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.` : ''}`
+      },
+    ),
+    tool(
+      'render_shot',
+      'Renders one shot of the final cut to video from a web page you write, at the film\'s picture size and frame rate and exactly as long as the shot, into renders/<scene>/<shot>-code.mp4. It costs nothing, so render, look at the stills it saves, and improve it until it is right. For shots whose "madeBy" is "code": titles and credits, data and maps, screens of phones and computers, a product turning, abstract effects; also words or graphics over a generated clip.\n' +
+        'The page is one .html file in the project folder (shots/<scene>/<shot>.html) that fills the whole picture. It defines window.renderFrame = async (at) => {…}, which ForeLens calls once for every frame and waits for; the picture is taken when it returns. Everything drawn has to follow from `at`, never from a clock, a timer or Math.random. `at` is { frame, frames, seconds, fps, width, height, sceneFrame, camera: { position, target, fov (vertical, degrees) }, things: { <entity id>: { position, quaternion } } }: the scene\'s camera and the places of its people and things on that frame, in metres, y up; use that camera when the shot has to line up with the scene. CSS animations and <video> elements are set to the shot\'s time by themselves.\n' +
+        'Three.js comes with ForeLens: import * as THREE from "three", and "three/addons/…" for its loaders and effects; make its renderer with preserveDrawingBuffer: true. Pictures, fonts, models and clips are loaded from the project folder by path (/models/cup.glb, /generated/a.mp4); nothing can be loaded from the network, so save what is needed in the project first. To put words over a generated clip, make that clip a full-picture <video muted> behind them and give it as `sound` too.',
+      z.object({ scene: z.string(), shot: z.string().describe('The shot id in the final cut'), page: z.string().describe('The .html file in the project folder'), sound: z.string().optional().describe('A sound or video file in the project folder that is heard with the shot from its first frame on; left out, the shot is silent') }),
+      async ({ scene, shot, page, sound }) => {
+        const b = studio.bundle(root, scene)
+        if (!/\.html?$/i.test(page) || !existsSync(join(root, page))) throw new Error(`there is no page ${page} in the project folder`)
+        const frames = shotFrames(b, shotOf(b, shot))
+        const { pictures, problems } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
+        const name = `renders/${scene}/${shot.replace(/[^\w-]/g, '_')}-code`
+        const file = write(root, `${name}.mp4`, await studio.window({ kind: 'encodePictures', root, pictures, fps: b.fps, sound: sound ?? null }))
+        const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => write(root, `${name}-${n + 1}.jpg`, pictures[i]!))
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : ''}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
     tool(
@@ -201,7 +235,7 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
     ),
     tool(
       'place_real_video',
-      'Joins the generated clips of a scene made shot by shot, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
+      'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the finished view, 成品, and the film).',
       z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
       async ({ scene, clips }) => {
         const bytes = await studio.window({ kind: 'joinVideos', root, clips })
@@ -211,13 +245,13 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
       },
     ),
   ]
-  if (!ask) return tools
+  if (!offer) return tools
   return [
     ...tools,
     tool(
       'generate',
       'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
-        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message once your reply has ended: do not wait for it in this one.',
+        'This returns as soon as the card is shown. Once the user confirms, the task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       async ({ title, model, input, seconds, scene }) => {
         if (scene) studio.bundle(root, scene)
@@ -227,13 +261,8 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
         if (unnamed.length > 0) throw new Error(`the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`)
         const listed = (await listModels()).find((m) => m.id === model)
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
-        const yes = studio.text('gen.confirm.yes')
-        const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: generationDetail(input, studio.text).slice(0, 12_000), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
-        if (scene && !answers[0]?.selected.includes(yes)) studio.realVideo(root, scene, null)
-        if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
-        const id = await submitTask(root, key, model, input)
-        follow(key, { id, title, model, ...(scene ? { scene } : {}) })
-        return `Submitted as task ${id}; the files come back to you when it is done. Tell the user what is being generated.`
+        offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: generationDetail(input, studio.text).slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, { title, model, input, ...(scene ? { scene } : {}) })
+        return `The user now sees a card asking them to confirm "${title}". Nothing is submitted yet: ForeLens submits it by itself when they confirm, and its report, or what they said when they do not, comes to you as a new message. Do not call generate again for it. Tell the user the card is waiting for them and end your reply.`
       },
     ),
   ]
