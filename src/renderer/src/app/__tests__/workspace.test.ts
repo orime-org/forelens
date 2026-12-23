@@ -503,7 +503,8 @@ describe('a generation waiting for the user to confirm it', () => {
     expect(isAsking(ws, filming)).toBe(true)
     expect(handedOut(ws, director)).toMatchObject([{ agentId: filming, title: 'Scene 1', asking: true }])
     const later = workspaceReducer(ws, { type: 'send', agentId: filming, text: 'Make it longer', attachments: [] })
-    expect(isAsking(later, filming)).toBe(false)
+    expect(isAsking(later, filming)).toBe(true)
+    expect(isAsking(workspaceReducer(later, { type: 'agentAnswered', callId: 'c1', answers: [{ index: 0, selected: ['No'] }] }), filming)).toBe(false)
   })
 
   it('gives a refusal to the agent as new work that still goes back to the director', () => {

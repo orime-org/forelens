@@ -50,6 +50,17 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   const { app, win } = await launch({ project: root, userData })
   await standInGateway(app)
   await win.getByTestId('rail-filming').click()
+  // The mark stays whatever else is said, until every question is answered, and a click on it leads to the question.
+  const mark = win.getByTestId('rail-filming').locator('.rail-asking')
+  await expect(mark).toHaveText('?')
+  await win.getByTestId('composer').fill(`${'line\n'.repeat(60)}Is it being made?`)
+  await win.getByTestId('send').click()
+  await expect.poll(turns, { timeout: 20_000 }).toBe(2)
+  await expect(mark).toHaveText('?')
+  await expect(win.getByTestId('ask-card').first()).not.toBeInViewport()
+  await win.getByTestId('rail-filming').click()
+  await expect(win.getByTestId('ask-card').first()).toBeInViewport()
+
   const answer = async (card: number, option: string): Promise<void> => {
     const at = win.getByTestId('ask-card').nth(card)
     await at.getByRole('button', { name: t(option), exact: true }).click()
@@ -64,7 +75,8 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await answer(1, 'gen.confirm.no')
   await expect(win.getByText(`→ ${t('gen.confirm.no')}`)).toBeVisible()
   // The agent answered the report of the picture, and then the refusal.
-  await expect.poll(turns, { timeout: 20_000 }).toBe(3)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(4)
+  await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
   expect(await submitted(app)).toHaveLength(1)
   // Both answers are kept with their cards.
   expect(log().split('\n').filter((line) => line.includes('"answers"'))).toHaveLength(2)
