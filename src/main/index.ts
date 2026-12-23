@@ -7,6 +7,8 @@ import { loadSpending } from './spending.js'
 import { AnswerSchema } from './agent-tools.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
+import { MAKERS } from '../shared/edit-version.js'
+import { photographPage, serveShotPages } from './shot-pages.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
@@ -93,6 +95,7 @@ void app.whenReady().then(() => {
   const host = new ProjectHost(dir)
   host.start()
   serveProjectMedia(() => host.state().root)
+  serveShotPages(() => host.state().root)
   let windowContents: Electron.WebContents | null = null
   const studio: Studio = {
     bundle: (root, sceneId) => {
@@ -101,6 +104,7 @@ void app.whenReady().then(() => {
     },
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
     window: (request) => askWindow(() => windowContents, request),
+    photographPage,
     gatewayKey: () => loadGatewayKey(dir),
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
@@ -247,6 +251,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('physics:check', (_event, scene: PhysicsInput): PhysicsReport => checkPhysics(scene))
   ipcMain.handle('project:addWaiver', (_event, root: unknown, sceneId: unknown, waiver: unknown) => host.addWaiver(root, z.string().parse(sceneId), waiver))
   ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
+  ipcMain.handle('project:setShotMaker', (_event, root: unknown, ...shot: unknown[]) => host.setShotMaker(root, ...z.tuple([z.string(), z.string(), z.string(), z.enum(MAKERS)]).parse(shot)))
   ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
   ipcMain.handle('project:savePictureSize', (_event, root: unknown, width: unknown, height: unknown) => host.savePictureSize(root, z.number().parse(width), z.number().parse(height)))
   ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))

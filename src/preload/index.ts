@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('forelens', {
   checkPhysics: (scene: unknown) => ipcRenderer.invoke('physics:check', scene),
   addWaiver: (root: string, sceneId: string, waiver: unknown) => ipcRenderer.invoke('project:addWaiver', root, sceneId, waiver),
   removeWaiver: (root: string, sceneId: string, waiverId: string) => ipcRenderer.invoke('project:removeWaiver', root, sceneId, waiverId),
+  setShotMaker: (root: string, sceneId: string, cutId: string, shotId: string, maker: string) => ipcRenderer.invoke('project:setShotMaker', root, sceneId, cutId, shotId, maker),
   applyOperation: (root: string, sceneId: string, op: unknown) => ipcRenderer.invoke('project:applyOperation', root, sceneId, op),
   savePictureSize: (root: string, width: number, height: number) => ipcRenderer.invoke('project:savePictureSize', root, width, height),
   saveWorld: (root: string, world: unknown) => ipcRenderer.invoke('project:saveWorld', root, world),

@@ -24,6 +24,7 @@ A video model charges for every try. In the white model, moving an actor, changi
 | Ask for a change | Click the picture, a line of the script or a block on the timeline, and write what should change. An agent does it. |
 | Catch mistakes early | ForeLens checks movement against physical rules, such as walking too fast or standing inside a table, and marks problems on the timeline. |
 | Generate the real video | Filming records white-model and depth videos and sends them to a video model with your reference pictures. You see the estimated price and confirm before anything is generated. |
+| Render a shot with code | Titles, charts, screens and abstract effects need no video model. Pick *Rendered by code* under a shot on the storyboard and Filming writes a page that draws it, frame by frame, with the scene's own camera. It costs nothing, and the clip joins the others in shot order. |
 
 ## Get started
 

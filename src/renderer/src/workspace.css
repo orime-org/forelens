@@ -1840,6 +1840,19 @@ button.annotating-on {
   background: var(--color-count);
 }
 
+/* How a shot is made, under its card. */
+.shot-cell {
+  min-width: 0;
+}
+.shot-cell .shot {
+  width: 100%;
+}
+.shot-cell select {
+  width: 100%;
+  margin-top: var(--spacing-xs);
+  font: var(--font-caption);
+}
+
 /* script */
 .script-page {
   position: relative;

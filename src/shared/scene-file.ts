@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { lookOf } from './look.js'
-import { resolveCut, WrittenEditVersionSchema, type EditVersion, type WrittenEditVersion } from './edit-version.js'
+import { resolveCut, WrittenEditVersionSchema, type EditVersion, type Maker, type WrittenEditVersion } from './edit-version.js'
 import { applyOperation, applyOperations, IntentOperationSchema, removeOperation, StartStateSchema, validateStartState, type Entity, type IntentOperation, type SceneData, type SceneIntent } from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
@@ -178,6 +178,12 @@ export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut'
   const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }) }))
   const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
   return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room, models: input.models ?? [], lights: input.lights ?? [] }
+}
+
+// A scene file with who makes one shot of a cut changed.
+export function withShotMaker(file: SceneFile, cutId: string, shotId: string, maker: Maker): SceneFile {
+  if (!file.editVersions.some((v) => v.id === cutId && v.shots.some((s) => s.shotId === shotId))) throw new Error(`edit version ${cutId} has no shot ${shotId}`)
+  return { ...file, editVersions: file.editVersions.map((v) => (v.id === cutId ? { ...v, shots: v.shots.map((s) => (s.shotId === shotId ? { ...s, madeBy: maker } : s)) } : v)) }
 }
 
 // A scene file with an action written (one with the id of an action already there takes its place) or removed, as

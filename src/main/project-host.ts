@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { exportFileName, ExportTargetSchema, type ExportTarget } from '../shared/export-plan.js'
+import type { Maker } from '../shared/edit-version.js'
 import type { ProjectProblem } from '../shared/project-problem.js'
 import { IntentOperationSchema } from '../shared/operations.js'
 import { WaiverSchema } from '../shared/physics.js'
@@ -72,6 +73,11 @@ export class ProjectHost {
   applyOperation(root: unknown, sceneId: string, raw: unknown): void {
     const op = IntentOperationSchema.parse(raw)
     this.projectAt(root, sceneId).applyOperation(sceneId, byUser(`change ${op.id ?? op.op} of ${op.entityId}`), op)
+  }
+
+  // Whether a video model or an agent's code makes a shot, picked by the user on the storyboard.
+  setShotMaker(root: unknown, sceneId: string, cutId: string, shotId: string, maker: Maker): void {
+    this.projectAt(root, sceneId).setShotMaker(sceneId, byUser(`shot ${shotId} of ${cutId} is made by ${maker}`), cutId, shotId, maker)
   }
 
   saveWorld(root: unknown, world: unknown): void {

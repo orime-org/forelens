@@ -3,7 +3,8 @@ import { Maximize, MessageSquarePlus, X } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
 import type { IntentOperation } from '../../../shared/operations.js'
-import { editTracks } from '../../../shared/scene-file.js'
+import type { Maker } from '../../../shared/edit-version.js'
+import { editTracks, withShotMaker } from '../../../shared/scene-file.js'
 import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
 import { sceneLabel, type Locale, type Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -302,6 +303,13 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       setActionRefused((bundle && refusalText(error, bundle, t, files.scene.editVersions)) ?? messageOf(error))
     }
   }
+  // Who makes a shot of the finished film goes into the project folder first, as a changed action does.
+  async function setShotMaker(inScene: string, cutId: string, shotId: string, maker: Maker): Promise<void> {
+    const files = ws.scenes.find((s) => s.id === inScene)?.files
+    if (!files) return
+    if (ws.project.root) await bridge.setShotMaker(ws.project.root, inScene, cutId, shotId, maker)
+    dispatch({ type: 'setSceneFile', sceneId: inScene, file: withShotMaker(files.scene, cutId, shotId, maker) })
+  }
   async function removeReason(waiverId: string): Promise<void> {
     if (!sceneId) return
     if (ws.project.root) await bridge.removeWaiver(ws.project.root, sceneId, waiverId)
@@ -465,7 +473,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           <FilmView ws={ws} dispatch={dispatch} t={t} onJump={(target) => {
             dispatch({ type: 'setUi', ui: { look: target.final ? 'final' : 'preview' } })
             jumpTo(target)
-          }} onExport={() => setFilmExport(true)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
+          }} onExport={() => setFilmExport(true)} onMaker={(...shot) => void setShotMaker(...shot)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : page ? (
           <PageView ws={ws} page={page} t={t} highlight={highlight} onFiles={(files) => take(attachmentsFrom(files), 'assets')} filesDragged={dropZone !== null} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(note, at) => annotateAt({ kind: 'page', pageId: page.id, ...note }, at, note.elementText ? { quote: note.elementText } : {})} onPin={openNote} />
         ) : !scene || !scene.files ? (

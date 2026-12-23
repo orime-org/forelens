@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Lamp, Minus, Music, Pause, Play } from 'lucide-react'
 import type * as THREE from 'three'
-import { resolveSegments, type Segment } from '../../../shared/edit-version.js'
+import { MAKERS, resolveSegments, type Maker, type Segment } from '../../../shared/edit-version.js'
 import { writtenActions } from '../workspace/actions.js'
 import { blockText } from '../workspace/block-text.js'
 import { timelineRows } from '../../../shared/timeline.js'
@@ -21,6 +21,7 @@ interface Props {
   t: Translate
   onJump(target: { sceneId: string; frame: number; final: boolean }): void
   onExport(): void
+  onMaker(sceneId: string, cutId: string, shotId: string, maker: Maker): void
   onAnnotateScript(quote: string, at: { x: number; y: number }): void
 }
 
@@ -34,7 +35,7 @@ interface Shot {
   actions: string[]
 }
 
-export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }: Props): JSX.Element {
+export function FilmView({ ws, dispatch, t, onJump, onExport, onMaker, onAnnotateScript }: Props): JSX.Element {
   const [showScript, setShowScript] = useState(true)
   const [playAll, setPlayAll] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
@@ -183,34 +184,40 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onAnnotateScript }
                   {!folded.has(scene.id) && (
                     <div className="shots">
                       {shots.map((s) => (
-                        <button
-                          key={s.key}
-                          className="shot"
-                          data-testid={`shot-${s.key}`}
-                          onMouseEnter={() => setHover(s.key)}
-                          onMouseLeave={() => setHover(null)}
-                          onClick={() => onJump({ sceneId: s.sceneId, frame: s.segment.startFrame, final: s.videoUrl !== null })}
-                        >
-                          <span className="shot-picture">
-                            {!s.videoUrl && (
-                              <canvas
-                                className="card-canvas"
-                                ref={(el) => {
-                                  cards.current[s.key] = el
-                                }}
-                              />
-                            )}
-                            {s.videoUrl && <ShotVideo url={s.videoUrl} from={s.segment.startFrame / s.bundle.fps} to={s.segment.endFrame / s.bundle.fps} playing={playAll || hover === s.key} />}
-                            {s.videoUrl && <span className={`final-tag${s.stale ? ' stale' : ''}`}>{s.stale ? t('film.finalOld') : t('film.final')}</span>}
-                          </span>
-                          <span className="shot-caption">
-                            <b>{`${s.segment.cameraId} · ${s.bundle.cameras.find((c) => c.id === s.segment.cameraId)?.focalLength ?? ''}mm`}</b>
-                            <span>
-                              {t('film.shotRange', { from: (s.segment.startFrame / s.bundle.fps).toFixed(1), to: (s.segment.endFrame / s.bundle.fps).toFixed(1) })}
+                        <div className="shot-cell" key={s.key}>
+                          <button
+                            className="shot"
+                            data-testid={`shot-${s.key}`}
+                            onMouseEnter={() => setHover(s.key)}
+                            onMouseLeave={() => setHover(null)}
+                            onClick={() => onJump({ sceneId: s.sceneId, frame: s.segment.startFrame, final: s.videoUrl !== null })}
+                          >
+                            <span className="shot-picture">
+                              {!s.videoUrl && (
+                                <canvas
+                                  className="card-canvas"
+                                  ref={(el) => {
+                                    cards.current[s.key] = el
+                                  }}
+                                />
+                              )}
+                              {s.videoUrl && <ShotVideo url={s.videoUrl} from={s.segment.startFrame / s.bundle.fps} to={s.segment.endFrame / s.bundle.fps} playing={playAll || hover === s.key} />}
+                              {s.videoUrl && <span className={`final-tag${s.stale ? ' stale' : ''}`}>{s.stale ? t('film.finalOld') : t('film.final')}</span>}
                             </span>
-                            <span title={s.actions.join(' · ')}>{s.actions.join(' · ')}</span>
-                          </span>
-                        </button>
+                            <span className="shot-caption">
+                              <b>{`${s.segment.cameraId} · ${s.bundle.cameras.find((c) => c.id === s.segment.cameraId)?.focalLength ?? ''}mm`}</b>
+                              <span>
+                                {t('film.shotRange', { from: (s.segment.startFrame / s.bundle.fps).toFixed(1), to: (s.segment.endFrame / s.bundle.fps).toFixed(1) })}
+                              </span>
+                              <span title={s.actions.join(' · ')}>{s.actions.join(' · ')}</span>
+                            </span>
+                          </button>
+                          <select data-testid={`maker-${s.key}`} aria-label={t('film.maker')} title={t('film.maker')} value={s.segment.madeBy ?? 'model'} onChange={(e) => onMaker(s.sceneId, s.bundle.cut.id, s.segment.shotId, e.target.value as Maker)}>
+                            {MAKERS.map((m) => (
+                              <option key={m} value={m}>{t(`film.maker.${m}`)}</option>
+                            ))}
+                          </select>
+                        </div>
                       ))}
                     </div>
                   )}

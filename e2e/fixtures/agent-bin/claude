@@ -1,9 +1,11 @@
 #!/bin/sh
-# Stands in for Claude Code during end-to-end runs: signed in, and every turn answers with one fixed line.
+# Stands in for Claude Code during end-to-end runs: signed in, and every turn answers with one fixed line, after the tool calls
+# a case left in the project folder (call-tools.mjs).
 case "$1" in
   auth) echo '{"loggedIn": true, "authMethod": "claude.ai"}' ;;
   --version) echo "0.0.0 (e2e)" ;;
   -p)
+    [ -f e2e-calls.json ] && node "$(dirname "$0")/../call-tools.mjs" "$@"
     echo '{"type":"assistant","message":{"content":[{"type":"text","text":"E2E_DIRECTOR_REPLY"}]}}'
     echo '{"type":"result","subtype":"success","is_error":false,"result":"E2E_DIRECTOR_REPLY"}'
     ;;

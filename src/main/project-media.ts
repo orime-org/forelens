@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { ipcMain, net, protocol, type WebContents } from 'electron'
+import { ipcMain, protocol, type WebContents } from 'electron'
+import { pathOf, serveFile } from './serve-file.js'
 
 // Videos and pictures an agent made in the open project folder, for the window to play: forelens-file://project/<path>.
-// Range requests are passed on, so a video can be scrubbed. A scheme is registered before the app is ready.
+// A scheme is registered before the app is ready.
 export const MEDIA_SCHEME = 'forelens-file'
 protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }])
 
@@ -12,9 +11,7 @@ export function serveProjectMedia(root: () => string | null): void {
   protocol.handle(MEDIA_SCHEME, (request) => {
     const open = root()
     if (!open) return new Response(null, { status: 404 })
-    const file = resolve(open, decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, ''))
-    if (!file.startsWith(resolve(open) + sep)) return new Response(null, { status: 403 })
-    return net.fetch(pathToFileURL(file).toString(), { headers: request.headers })
+    return serveFile(open, pathOf(request), request)
   })
 }
 

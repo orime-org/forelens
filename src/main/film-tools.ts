@@ -1,9 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { AskUser, Answer } from '../shared/ask-user.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
+import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
+import type { WindowRequest } from '../shared/window-request.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
@@ -17,7 +19,9 @@ export interface Studio {
   bundle(root: string, sceneId: string): SceneBundle
   // A complete scene file to learn the format from.
   sceneExample(): string
-  window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean; from: number; to: number | null } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
+  window(request: WindowRequest): Promise<Uint8Array>
+  // Pictures of a page of the project, one for each frame it is told about.
+  photographPage(page: string, frames: ShotFrame[], size: { width: number; height: number }): Promise<{ pictures: Uint8Array[]; problems: string[] }>
   gatewayKey(): string | null
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
@@ -168,7 +172,7 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
       z.object({ scene: z.string().describe('The scene id') }),
       async ({ scene }) => {
         const b = studio.bundle(root, scene)
-        const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
+        const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}, made by ${s.madeBy === 'code' ? 'code: render_shot' : 'a video model'}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
         return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${motionProblems(b, studio.text)}`
       },
     ),
@@ -187,6 +191,23 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
       },
     ),
     tool(
+      'render_shot',
+      'Renders one shot of the final cut to video from a web page you write, at the film\'s picture size and frame rate and exactly as long as the shot, into renders/<scene>/<shot>-code.mp4. It costs nothing, so render, look at the stills it saves, and improve it until it is right. For shots whose "madeBy" is "code": titles and credits, data and maps, screens of phones and computers, a product turning, abstract effects; also words or graphics over a generated clip.\n' +
+        'The page is one .html file in the project folder (shots/<scene>/<shot>.html) that fills the whole picture. It defines window.renderFrame = async (at) => {…}, which ForeLens calls once for every frame and waits for; the picture is taken when it returns. Everything drawn has to follow from `at`, never from a clock, a timer or Math.random. `at` is { frame, frames, seconds, fps, width, height, sceneFrame, camera: { position, target, fov (vertical, degrees) }, things: { <entity id>: { position, quaternion } } }: the scene\'s camera and the places of its people and things on that frame, in metres, y up; use that camera when the shot has to line up with the scene. CSS animations and <video> elements are set to the shot\'s time by themselves.\n' +
+        'Three.js comes with ForeLens: import * as THREE from "three", and "three/addons/…" for its loaders and effects; make its renderer with preserveDrawingBuffer: true. Pictures, fonts, models and clips are loaded from the project folder by path (/models/cup.glb, /generated/a.mp4); nothing can be loaded from the network, so save what is needed in the project first. To put words over a generated clip, make that clip a full-picture <video muted> behind them and give it as `sound` too.',
+      z.object({ scene: z.string(), shot: z.string().describe('The shot id in the final cut'), page: z.string().describe('The .html file in the project folder'), sound: z.string().optional().describe('A sound or video file in the project folder that is heard with the shot from its first frame on; left out, the shot is silent') }),
+      async ({ scene, shot, page, sound }) => {
+        const b = studio.bundle(root, scene)
+        if (!/\.html?$/i.test(page) || !existsSync(join(root, page))) throw new Error(`there is no page ${page} in the project folder`)
+        const frames = shotFrames(b, shotOf(b, shot))
+        const { pictures, problems } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
+        const name = `renders/${scene}/${shot.replace(/[^\w-]/g, '_')}-code`
+        const file = write(root, `${name}.mp4`, await studio.window({ kind: 'encodePictures', root, pictures, fps: b.fps, sound: sound ?? null }))
+        const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => write(root, `${name}-${n + 1}.jpg`, pictures[i]!))
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : ''}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+      },
+    ),
+    tool(
       'list_models',
       'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Pick the model that fits the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.',
       z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional(), model: z.string().optional().describe('One model id: the answer is its parameters and rules') }),
@@ -202,7 +223,7 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
     ),
     tool(
       'place_real_video',
-      'Joins the generated clips of a scene made shot by shot, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
+      'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
       z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
       async ({ scene, clips }) => {
         const bytes = await studio.window({ kind: 'joinVideos', root, clips })
