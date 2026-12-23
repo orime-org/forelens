@@ -153,6 +153,37 @@ test('a video waits for the pictures of its people and places, which the user fi
   await app.close()
 })
 
+test('the output of the filming agent lists what it made, the newest first, as soon as it is written', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!
+  const { app, win } = await launch({ project: root, userData })
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('tab-output').click()
+  // The sounds the sample came with are not its work.
+  await expect(win.getByTestId('agent-panel')).toContainText(t('output.empty'))
+  await win.getByTestId('tab-chat').click()
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['record_video', { scene, kind: 'white', from: 0, to: 12 }], ['record_video', { scene, kind: 'depth', from: 0, to: 12 }]]))
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await win.getByTestId('tab-output').click()
+  const rows = win.locator('.made-row')
+  await expect(rows).toHaveCount(2, { timeout: 30_000 })
+  await expect(rows.nth(0)).toContainText(t('made.depth'))
+  await expect(rows.nth(1)).toContainText(t('made.white'))
+  // A file an agent wrote by itself is there too, and opens.
+  writeFileSync(join(root, 'renders', 'poster.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  await rows.filter({ hasText: 'poster' }).click()
+  await expect(win.getByTestId('made-dialog').locator('img')).toBeVisible()
+  await win.keyboard.press('Escape')
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-output').click()
+  await expect(rows).toHaveCount(0)
+  await app.close()
+})
+
 test('what the user says to an agent at work reaches it in the same turn, and stopping it leaves nothing unsaid', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))

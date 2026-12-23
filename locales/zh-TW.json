@@ -686,5 +686,15 @@
   "asset.noPicture": "還沒有圖",
   "gen.done.library": "已經放進公共資產庫「{name}」下面。看一看，合適還是要改，直接跟 Agent 說。",
   "gen.noPictures": "這段沒帶角色圖和場景圖，人物和場景會跟別的片段對不上。",
-  "gen.notSeen": "這段裡看不到：{names}"
+  "gen.notSeen": "這段裡看不到：{names}",
+  "made.title": "做出來的檔案（{count}）",
+  "made.white": "白模影片",
+  "made.depth": "深度影片",
+  "made.real": "真實影片",
+  "made.code": "程式碼鏡頭",
+  "made.set": "場景白模圖",
+  "made.image": "圖片",
+  "made.video": "影片",
+  "made.audio": "聲音",
+  "made.model": "3D 模型"
 }

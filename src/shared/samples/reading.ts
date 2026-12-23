@@ -26,6 +26,7 @@ const CLIPS: Record<string, { seconds: number; toneHz: number; markerEverySecond
   'letter-rustle.wav': { seconds: 0.5, toneHz: 880 },
   'lin-line.wav': { seconds: 2, toneHz: 220, markerEverySeconds: 1 },
 }
+export const SAMPLE_SOUNDS = Object.keys(CLIPS)
 
 // A person faces +Z, so their right is -X.
 const HANDS = { hand_l: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } satisfies Shape['attachPoints']

@@ -7,6 +7,7 @@ import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchem
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
 const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
+import { titleOf } from '../../../shared/made-files.js'
 import { makeWorkspace, startingCrew, workspaceReducer, type Text, type Workspace } from './workspace.js'
 
 // The last part of a path, which names the file or folder.
@@ -32,7 +33,8 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
       queue: [],
       annotations: records ? records.annotations : [],
       pages: records ? records.pages : [],
-      assets: records ? records.assets : [],
+      // A generated file used to be called by its whole file name.
+      assets: records ? records.assets.map((a) => (a.url && a.label === fileName(decodeURIComponent(a.url)) ? { ...a, label: titleOf(a.label) } : a)) : [],
       generations: records ? records.generations : [],
       outputs: {},
       script: records ? records.script : { sections: !first ? [] : [{ sceneId: first.file.id, blocks: [{ type: 'sceneHeading', text: text('scene.numbered', { n: 1 }) }] }] },
@@ -42,6 +44,6 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
     text,
   )
   // Files generated before the library kept them, or while no window was there to hear of them.
-  const files = (await bridge.generatedFiles(root)).map((url) => ({ url, title: fileName(decodeURIComponent(url)) }))
+  const files = (await bridge.madeFiles(root)).filter((f) => f.path.startsWith('generated/')).sort((a, b) => a.at - b.at).map(({ url, path }) => ({ url, title: titleOf(path) }))
   return workspaceReducer(ws, { type: 'addToLibrary', files })
 }

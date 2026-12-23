@@ -686,5 +686,15 @@
   "asset.noPicture": "아직 그림 없음",
   "gen.done.library": "에셋 라이브러리의 “{name}” 아래에 넣었습니다. 확인하고 이대로 좋은지, 무엇을 고칠지 에이전트에게 말해 주세요.",
   "gen.noPictures": "이 클립에는 캐릭터와 장소 그림이 없어 다른 클립과 모습이 맞지 않습니다.",
-  "gen.notSeen": "이 클립에 나오지 않음: {names}"
+  "gen.notSeen": "이 클립에 나오지 않음: {names}",
+  "made.title": "만든 파일({count})",
+  "made.white": "화이트 모델 영상",
+  "made.depth": "깊이 영상",
+  "made.real": "실제 영상",
+  "made.code": "코드로 만든 숏",
+  "made.set": "세트 화이트 모델 이미지",
+  "made.image": "이미지",
+  "made.video": "영상",
+  "made.audio": "소리",
+  "made.model": "3D 모델"
 }

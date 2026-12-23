@@ -8,6 +8,7 @@ import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.
 import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
+import { noteMaker } from './made-by.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
@@ -226,7 +227,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
         ]
       : []),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -266,7 +267,10 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
   setWaiting(run.cwd, task, true)
   try {
     const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
-    for (const file of files) studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
+    for (const file of files) {
+      noteMaker(run.cwd, file, task.agentId)
+      studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
+    }
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
     const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
     if (!clip) return task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report

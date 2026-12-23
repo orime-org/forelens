@@ -686,5 +686,15 @@
   "asset.noPicture": "No picture yet",
   "gen.done.library": "It is in the asset library under “{name}”. Have a look, and tell the agent whether it is right or what to change.",
   "gen.noPictures": "This clip has no pictures of its characters and places, so they will not match the other clips.",
-  "gen.notSeen": "Not seen in this clip: {names}"
+  "gen.notSeen": "Not seen in this clip: {names}",
+  "made.title": "Made so far ({count})",
+  "made.white": "White-model video",
+  "made.depth": "Depth video",
+  "made.real": "Real video",
+  "made.code": "Code-made shot",
+  "made.set": "Set in white model",
+  "made.image": "Picture",
+  "made.video": "Video",
+  "made.audio": "Sound",
+  "made.model": "3D model"
 }

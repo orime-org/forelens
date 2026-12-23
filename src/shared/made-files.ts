@@ -1,0 +1,40 @@
+// A picture, video, sound or 3D model an agent made in the project folder.
+export interface MadeFile {
+  // Its path in the project folder, with forward slashes.
+  path: string
+  url: string
+  // When it was written, in milliseconds.
+  at: number
+  // The agent that made it, when that is on record.
+  by?: string
+}
+
+export type MadeKind = 'white' | 'depth' | 'real' | 'code' | 'set' | 'image' | 'video' | 'audio' | 'model'
+
+export const mediaOf = (path: string): 'image' | 'video' | 'audio' | 'model' | null =>
+  /\.(png|jpe?g|webp)$/i.test(path) ? 'image' : /\.(mp4|webm|mov)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a)$/i.test(path) ? 'audio' : /\.(glb|gltf)$/i.test(path) ? 'model' : null
+
+// A file name as a title: without the extension, and for a generated file without the task it came from
+// ("-Title-in-words-0d164292-4.png").
+export const titleOf = (path: string): string => {
+  const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
+  return stem.replace(/-[0-9a-f]{8}(-\d+)?$/, '').replace(/^-+|-+$/g, '') || stem
+}
+
+// What a file is, by where ForeLens's own tools write it: renders/<scene>/<camera or cut>-white.mp4 and so on. `title`
+// is what the file itself is called, and is left out where the kind says it all.
+export function madeOf(path: string): { kind: MadeKind; title?: string; scene?: string } {
+  const media = mediaOf(path) ?? 'image'
+  const [, scene, name] = /^renders\/([^/]+)\/(?:.*\/)?([^/]+)\.[^.]+$/.exec(path) ?? []
+  if (!scene || !name) return { kind: media, title: titleOf(path) }
+  const recorded = media === 'video' && /^(.+?)-(white|depth)(?:-(\d+-\d+))?$/.exec(name)
+  if (recorded) {
+    const title = [recorded[1] === 'cut' ? '' : recorded[1], recorded[3]].filter(Boolean).join(' ')
+    return { kind: recorded[2] as 'white' | 'depth', scene, ...(title ? { title } : {}) }
+  }
+  if (media === 'video' && /^real-\d+$/.test(name)) return { kind: 'real', scene }
+  if (media === 'image' && /^set-\d$/.test(name)) return { kind: 'set', scene }
+  const code = /^(.+)-code(-\d)?$/.exec(name)
+  if (code) return { kind: 'code', scene, title: code[1]! }
+  return { kind: media, scene, title: titleOf(path) }
+}

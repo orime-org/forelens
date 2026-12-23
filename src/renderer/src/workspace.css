@@ -1066,6 +1066,40 @@ button.danger {
 .drawer section > * + h4 {
   margin-top: var(--spacing-md);
 }
+.made-list {
+  display: flex;
+  flex-direction: column;
+}
+.made-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--spacing-md);
+  height: auto;
+  padding: var(--spacing-xs);
+  border: none;
+  text-align: left;
+}
+.made-row .file-thumb {
+  width: calc(var(--spacing-xl) * 4);
+  height: calc(var(--spacing-xl) * 2.25);
+}
+.made-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.made-words > * {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.made-picture {
+  cursor: default;
+}
 .output-section p,
 .output-section ul {
   margin: 0;

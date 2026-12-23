@@ -9,6 +9,7 @@ import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
+import type { MadeFile } from '../../shared/made-files.js'
 import type { Sound } from '../../shared/sound.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
@@ -61,8 +62,8 @@ interface ForeLensBridge {
   getProjectWorker(root: string): Promise<AppSettings['worker']>
   // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
   saveRecords(root: string, records: unknown): Promise<void>
-  // The addresses of the pictures, videos and sounds generated in the project.
-  generatedFiles(root: string): Promise<string[]>
+  // Every picture, video, sound and 3D model the agents made in the project, the newest first.
+  madeFiles(root: string): Promise<MadeFile[]>
   loadRecords(root: string): Promise<unknown>
   // What the project used: every agent call and generation, newest first.
   loadSpending(root: string): Promise<Spending[]>

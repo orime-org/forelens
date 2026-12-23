@@ -14,6 +14,7 @@ import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
+import { MadeFiles, useMadeFiles } from './MadeFiles.js'
 import { PanelEdge } from './PanelEdge.js'
 
 // Order of the task list: working first, finished last with the newest on top.
@@ -79,7 +80,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
       <div className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
-        {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
+        {tab === 'output' && <Output key={agent.id} ws={ws} agent={agent} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
@@ -431,9 +432,11 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
 function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Translate; actions: PanelActions }): JSX.Element {
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
+  const files = useMadeFiles(ws, agent)
   // The director keeps the script.
   const keepsScript = agent.template === 'director' && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
-  if (sections.length === 0 && pages.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
+  if (files === null) return <></>
+  if (sections.length === 0 && pages.length === 0 && files.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
   return (
     <>
       {pages.length > 0 && (
@@ -511,6 +514,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
           })}
         </section>
       ))}
+      {files.length > 0 && <MadeFiles files={files} ws={ws} t={t} openAsset={actions.openAsset} />}
     </>
   )
 }
