@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { TOOLS_BRIDGE, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { TOOLS_BRIDGE, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, TABLE_TOOL, TableSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
 import type { AgentStatus, Program } from '../shared/agents.js'
@@ -11,7 +11,7 @@ import { filmTools, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
-import type { GenerationRequest, Task } from '../shared/workspace/records.js'
+import type { GenerationRequest, Step, Task } from '../shared/workspace/records.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -34,6 +34,8 @@ export type AgentEvent =
   | { runId: string; kind: 'heard' }
   // The director handed work to an agent of the crew.
   | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
+  // The director wrote the film's task table.
+  | { runId: string; kind: 'steps'; steps: Step[] }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null.
   | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null }
@@ -224,6 +226,17 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               return { text: `Handed to ${args.data.agent}; it starts once your reply is finished. Tell the user what you gave ${args.data.agent} to do and that you will check it when it comes back.` }
             },
           },
+          {
+            ...TABLE_TOOL,
+            run: async (raw: unknown) => {
+              const args = TableSchema.safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              const stranger = args.data.rows.find((r) => r.who && !run.crew.includes(r.who))
+              if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${run.crew.join(', ')}.`, error: true }
+              emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
+              return { text: 'The user sees the table now.' }
+            },
+          },
         ]
       : []),
     // The director checks scenes; shooting and making is the crew's.
@@ -363,9 +376,9 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'background' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
 // ForeLens's own tools, by the name an agent of the registry shows them under, whatever it puts around it.
-const TOOL_NAMES = ['ask_user', 'assign_task', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
+const TOOL_NAMES = ['ask_user', 'assign_task', 'task_table', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {

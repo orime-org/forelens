@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { instructionsFor } from '../agent-runs.js'
+import { instructionsFor, turnMessage } from '../agent-runs.js'
 import { BreakdownSchema } from '../breakdown.js'
 import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
 
@@ -28,5 +28,13 @@ describe('the film plan', () => {
     }
     const director = newProjectWorkspace('a story', text)
     expect(instructionsFor(director, director.agents.find((a) => a.template === 'director')!.id)).toContain('no agreed plan yet')
+  })
+  it('goes with every message to the director as the task table stands, and to nobody else', () => {
+    const ws = workspaceReducer(newProjectWorkspace('a story', text), { type: 'setSteps', steps: [{ title: 'Pictures of Mei', who: 'Tony', state: 'awaiting_user' }] })
+    const told = ws.agents.map((a) => {
+      const said = workspaceReducer(ws, { type: 'send', agentId: a.id, text: 'go on', attachments: [] })
+      return [a.template, turnMessage(said, said.messages.at(-1)!.taskId!).includes('- [awaiting_user] Pictures of Mei (Tony)')]
+    })
+    expect(told).toEqual(ws.agents.map((a) => [a.template, a.template === 'director']))
   })
 })

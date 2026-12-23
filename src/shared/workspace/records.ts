@@ -71,6 +71,12 @@ export const TaskSchema = z.object({
 })
 export type Task = z.infer<typeof TaskSchema>
 
+// A row of the film's task table, which the director writes and keeps: a piece of work on the way to the finished film,
+// and the agent who does it. `awaiting_user`: made and checked, and the user has yet to agree to it.
+export const STEP_STATES = ['todo', 'in_progress', 'awaiting_user', 'done'] as const
+export const StepSchema = z.object({ title: z.string().min(1), who: z.string().optional(), state: z.enum(STEP_STATES) })
+export type Step = z.infer<typeof StepSchema>
+
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
 // a picture is of.
 export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional() })
@@ -272,6 +278,7 @@ export const WorkspaceSchema = z.object({
   scenes: z.array(WorkspaceSceneSchema),
   agents: z.array(AgentSchema),
   tasks: z.array(TaskSchema),
+  steps: z.array(StepSchema),
   messages: z.array(ChatMessageSchema),
   queue: z.array(QueuedMessageSchema),
   annotations: z.array(AnnotationSchema),

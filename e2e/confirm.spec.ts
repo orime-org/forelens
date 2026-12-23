@@ -41,6 +41,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
   await expect.poll(turns, { timeout: 20_000 }).toBe(1)
   await expect(first.win.getByTestId('ask-place')).toHaveText('1 / 2')
+  await expect(first.win.getByTestId('tab-chat')).toHaveText(`${t('agent.tab.chat')}2`)
   await expect(first.win.getByTestId('asked')).toHaveCount(2)
   expect(await submitted(first.app)).toEqual([])
   const log = (): string => readFileSync(join(root, '.forelens/agents', readdirSync(join(root, '.forelens/agents')).find((f) => f.startsWith('filming') && f.endsWith('.jsonl'))!), 'utf8')
@@ -183,6 +184,7 @@ test('the output of the filming agent lists what it made, the newest first, as s
   const rows = win.locator('.made-row')
   await expect(rows).toHaveCount(2, { timeout: 30_000 })
   await expect(rows.nth(0)).toContainText(t('made.depth'))
+  await expect(win.getByTestId('tab-output')).toHaveText(`${t('agent.tab.output')}2`)
   await expect(rows.nth(1)).toContainText(t('made.white'))
   // A file an agent wrote by itself is there too, and opens.
   writeFileSync(join(root, 'renders', 'poster.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
@@ -193,6 +195,44 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await win.getByTestId('tab-output').click()
   await expect(rows).toHaveCount(0)
   await app.close()
+})
+
+test('the task table the director writes stands above its chat, changes with the next one, and is there again after a restart', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  const steps = win.getByTestId('step')
+  const records = join(root, '.forelens/records.json')
+  const write = async (rows: object[], first: string): Promise<void> => {
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['task_table', { rows }]]))
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+    await expect(steps.first()).toContainText(first, { timeout: 30_000 })
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+  }
+  await win.getByTestId('rail-director').click()
+  await expect(win.getByTestId('task-table')).toHaveCount(0)
+  await write([{ title: 'Script', state: 'in_progress' }, { title: 'Pictures', state: 'todo' }], 'Script')
+  await expect(steps).toHaveCount(2)
+  await write([{ title: 'Story outline', state: 'done' }, { title: 'Script', state: 'awaiting_user' }, { title: 'Pictures', state: 'todo' }], 'Story outline')
+  await expect(steps).toHaveCount(3)
+  await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
+  // The tab counts what the table does: two to go, one done.
+  await expect(win.getByTestId('tab-tasks')).toHaveText(`${t('agent.tab.allTasks')}21`)
+  await win.getByTestId('task-table').getByRole('button').click()
+  await expect(steps).toHaveCount(0)
+  await expect(win.getByTestId('task-table')).toContainText(t('table.progress', { done: 1, all: 3 }))
+  await expect(win.getByTestId('task-table')).toContainText('Script')
+  await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8')).toContain('Story outline')
+  await app.close()
+
+  const again = await launch({ project: root, userData })
+  await again.win.getByTestId('rail-director').click()
+  await expect(again.win.getByTestId('step')).toHaveCount(3)
+  await again.win.getByTestId('rail-filming').click()
+  await expect(again.win.getByTestId('task-table')).toHaveCount(0)
+  await again.app.close()
 })
 
 test('what the user says to an agent at work reaches it in the same turn, and stopping it leaves nothing unsaid', async () => {

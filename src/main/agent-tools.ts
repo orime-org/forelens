@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
+import { STEP_STATES } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -24,6 +25,25 @@ export const ASSIGN_TOOL = {
     'Say everything the agent needs: what to do, for which scene or character, and what it should hand back. ' +
     'End your reply by telling the user who you have given what to do, and that you will check it when it comes back.',
   inputSchema: z.toJSONSchema(z.object({ agent: z.string().min(1).describe('The agent\'s name, as the crew list gives it'), title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language; the user sees them while the agent works'), task: z.string().min(1).describe('The work, in the user\'s language') })),
+}
+
+export const TableSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
+        who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
+        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user has yet to agree to it; done: checked by you, and agreed to by the user where that is needed'),
+      }),
+    )
+    .min(1),
+})
+export const TABLE_TOOL = {
+  name: 'task_table',
+  description:
+    'Writes the film\'s task table, which stands above your chat for the user to see: all the work from here to the finished film, in the order it is done. ' +
+    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
+  inputSchema: z.toJSONSchema(TableSchema),
 }
 
 export const BACKGROUND_TOOL = {

@@ -30,6 +30,13 @@ const PLAN = [
   'When the user leaves the choices to you, make them, tell the user the plan in your reply and go on. Scenes added later follow the plan; ask again only for what the user wants different. When the shape of the picture changes after cameras were placed, have the filming agents go over them; when style or light changes, say which pictures and videos made before no longer fit.',
 ].join('\n')
 
+const TABLE = [
+  'The film has one task table, which you write with the task_table tool and which stands above your chat for the user to see: all the work from here to the finished film, in the order it is done, each row something whose result can be looked at. It comes from your own reading of the project and what this film needs, not from the list of things the user happened to ask for.',
+  'Write it as soon as you have read what the user brought and know what film it is, before you settle the plan with them. Before the script is broken down a few rows can be enough; once the scenes, people and places are known, write out what each needs. When a film was begun without a table, write it first, with what is already there marked as such, after looking at what there is.',
+  'It is yours to keep true. Mark a row in_progress when its work begins. When its result comes back, look at it yourself first: right, and nothing for the user to agree to, it is done; right, and the user has a say in it (the film\'s plan, the script, the pictures, a previz, a real video), it is awaiting_user until they have said yes; not right, it stays in_progress. Then go on with what comes next in the table and waits for nobody.',
+  'The table changes with the film. When what the user says or what comes back changes what the film needs, add rows, split, move or reopen them, or take them out, and say in a sentence what you changed and why. A wish that belongs to a row is part of that row, and a question needs none.',
+].join('\n')
+
 const SET_BUILDING = [
   'The project folder is your working folder. Each scene has its own 3D set in scenes/<scene id>/scene.json; read it before you change it. The 3D space is empty, in metres, with y up and the ground at y = 0.',
   'Built-in white models are in world/prefabs, at real size: people (man, woman, child), furniture, buildings and everyday things. Place one by adding it to the scene\'s "entities" ({"<id>": {"prefab": "<built-in name>", "name": "<what it is>"}}) and "startState.transforms" ({"<id>": {"position": [x, y, z], "yawDeg": 0}}). A character\'s entity is named exactly as the character is in the script, which is how ForeLens finds its actor.',
@@ -85,7 +92,7 @@ export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scen
     ...(scenes ? [`The scenes:\n${scenes}`] : []),
     ...(style ? [`The film's plan, agreed with the user; every set, camera, picture and video keeps to it.\nStyle: ${style}\nPicture shape: ${aspectOf(format)} (${format.width}x${format.height})${music ? `\nMusic: ${music}` : ''}`] : agent.template === 'director' ? ['This film has no agreed plan yet.'] : []),
     ...(agent.template === 'director' ? ALWAYS.slice(0, 3) : ALWAYS),
-    ...(agent.template === 'director' ? [SCREENPLAY, PLAN, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), BREAKDOWN] : []),
+    ...(agent.template === 'director' ? [TABLE, SCREENPLAY, PLAN, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), BREAKDOWN] : []),
     ...(agent.template !== 'director' ? [SET_BUILDING] : []),
     ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
   ].join('\n\n')
@@ -95,13 +102,15 @@ export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scen
 const withFiles = (text: string, files: Attachment[]): string => (files.length > 0 ? `${text}\n\nFiles:\n${files.map((f) => `- ${f.name}${f.path ? `: ${f.path}` : ' (no local path)'}`).join('\n')}` : text)
 
 // What the user just said to the agent, with the local paths of the files they gave with it.
-export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations'>, taskId: string): string {
+// The director is given the task table as it stands along with it.
+export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations' | 'steps'>, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   const task = ws.tasks.find((k) => k.id === taskId)
   if (!said) return task?.content ?? ''
   const note = ws.annotations.find((a) => a.taskId === taskId)
   const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
-  return withFiles(text, said.attachments)
+  const table = ws.agents.find((a) => a.id === said.agentId)?.template !== 'director' ? '' : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
+  return withFiles(text, said.attachments) + table
 }
 
 // The part of a reply still being written that the user reads: the breakdown block is cut off as soon as it starts.
@@ -164,6 +173,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         run.begun = true
         if (e.kind === 'assign') {
           run.assigned.push({ agent: e.agent, title: e.title, task: e.task })
+          return
+        }
+        if (e.kind === 'steps') {
+          dispatchTo(run.projectId, { type: 'setSteps', steps: e.steps })
           return
         }
         // Thinking stops when the reply starts to be written, or when the run ends.
@@ -395,13 +408,14 @@ export function useRecordsLog(ws: Workspace | null): void {
   const generations = ws?.generations
   const annotations = ws?.annotations
   const pages = ws?.pages
+  const steps = ws?.steps
   const style = ws?.project.style
   const music = ws?.project.music
   useEffect(() => {
-    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages || style === undefined || music === undefined) return
-    const timer = setTimeout(() => void bridge.saveRecords(root, { look: { style, music }, scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations, annotations, pages }), 500)
+    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages || !steps || style === undefined || music === undefined) return
+    const timer = setTimeout(() => void bridge.saveRecords(root, { look: { style, music }, scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, steps, generations, annotations, pages }), 500)
     return () => clearTimeout(timer)
-  }, [root, scenes, script, assets, agents, tasks, generations, annotations, pages, style, music])
+  }, [root, scenes, script, assets, agents, tasks, steps, generations, annotations, pages, style, music])
   // The shape of the picture is part of the project itself, which the scenes are read with.
   const width = ws?.project.format.width
   const height = ws?.project.format.height

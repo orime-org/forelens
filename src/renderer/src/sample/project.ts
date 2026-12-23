@@ -264,6 +264,7 @@ export function sampleWorkspace(text: Text): Workspace {
       { id: 'p6', on: { kind: 'page', pageId: 'looks', x: 0.6, y: 120, elementText: text('sample.page.looks.title') }, text: text('sample.task.k17'), taskId: 'k17' },
     ],
     pages: pages(text),
+    steps: [],
     assets: assets(text),
     generations: generations(),
     outputs: outputs(text),

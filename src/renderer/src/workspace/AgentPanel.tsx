@@ -2,6 +2,7 @@ import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
+import type { MadeFile } from '../../../shared/made-files.js'
 import { subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
@@ -17,6 +18,7 @@ import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
 import { MadeFiles, useMadeFiles } from './MadeFiles.js'
 import { PanelEdge } from './PanelEdge.js'
+import { TaskTable } from './TaskTable.js'
 
 // Order of the task list: working first, finished last with the newest on top.
 const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued', 'done', 'failed', 'undone']
@@ -50,8 +52,28 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const agent = ws.agents.find((a) => a.id === ws.ui.selectedAgentId) ?? ws.agents[0]!
   const isDirector = agent.template === 'director'
   const tasks = isDirector ? ws.tasks : ws.tasks.filter((k) => k.agentId === agent.id)
-  const openCount = tasks.filter(isOpen).length
+  const files = useMadeFiles(ws, agent)
   const tab = ws.ui.agentTab
+  // What each tab holds that is under way (`turning`: worked on at this moment) and finished. A chat is never finished:
+  // it counts what waits for the user, the questions and the replies that came while another tab was open.
+  const jobs = ws.messages.filter((m) => m.agentId === agent.id && m.job).length
+  const said = ws.messages.filter((m) => m.agentId === agent.id && m.from === agent.id && !m.ask && !m.job).length
+  const read = useRef(new Map<string, number>())
+  useEffect(() => {
+    if (tab === 'chat' || !read.current.has(agent.id)) read.current.set(agent.id, said)
+  }, [tab, agent.id, said])
+  const questions = ws.messages.flatMap((m) => (m.agentId === agent.id && m.ask && !m.ask.answers ? m.ask.card.questions : [])).length
+  const waiting = questions + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
+  const counts = {
+    tasks: {
+      // The director's tab is headed by the film's task table: the same numbers as there.
+      ...(agent.template === 'director' && ws.steps.length > 0
+        ? { doing: ws.steps.filter((s) => s.state !== 'done').length, done: ws.steps.filter((s) => s.state === 'done').length }
+        : { doing: tasks.filter(isOpen).length, done: tasks.filter((k) => k.status === 'done').length }),
+      turning: tasks.some((k) => k.status === 'in_progress'),
+    },
+    output: { doing: jobs, turning: true, done: (files?.length ?? 0) + ws.pages.filter((p) => p.agentId === agent.id).length },
+  }
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
   const who = (id: string): string => (id === 'user' ? t('agent.you') : id === 'background' ? t('agent.background') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
@@ -76,14 +98,27 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         {(['chat', 'tasks', 'output'] as const).map((k) => (
           <button key={k} role="tab" data-testid={`tab-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
             {k === 'tasks' && isDirector ? t('agent.tab.allTasks') : t(`agent.tab.${k}`)}
-            {k === 'tasks' && openCount > 0 && <span className="tab-count">{openCount}</span>}
+            {k === 'chat' ? (
+              waiting > 0 && <span className="tab-count unread-badge" title={t('agent.tab.waiting', { count: waiting })}>{waiting}</span>
+            ) : (
+              <>
+                {counts[k].doing > 0 && <span className={`tab-count${counts[k].turning ? ' turning' : ''}`} title={t('agent.tab.doing', { count: counts[k].doing })}>{counts[k].doing}</span>}
+                {counts[k].done > 0 && (
+                  <span className="tab-done" title={t('agent.tab.done', { count: counts[k].done })}>
+                    <Check />
+                    {counts[k].done}
+                  </span>
+                )}
+              </>
+            )}
           </button>
         ))}
       </div>
+      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
       <div className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
-        {tab === 'output' && <Output key={agent.id} ws={ws} agent={agent} t={t} actions={actions} />}
+        {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
@@ -450,10 +485,9 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   )
 }
 
-function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Translate; actions: PanelActions }): JSX.Element {
+function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent; files: MadeFile[] | null; t: Translate; actions: PanelActions }): JSX.Element {
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
-  const files = useMadeFiles(ws, agent)
   // The director keeps the script.
   const keepsScript = agent.template === 'director' && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
   if (files === null) return <></>

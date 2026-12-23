@@ -14,6 +14,7 @@ import {
   type Generation,
   type Page,
   type Script,
+  type Step,
   type Task,
   type WorkspaceRecords,
   type ChatMessage,
@@ -123,6 +124,7 @@ export type WorkspaceAction =
   | { type: 'addUploads'; files: Attachment[] }
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
+  | { type: 'setSteps'; steps: Step[] }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
@@ -202,6 +204,7 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
       queue: [],
       annotations: [],
       pages: [],
+      steps: [],
       assets: [],
       generations: [],
       outputs: {},
@@ -533,6 +536,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false, ...(f.path ? { path: f.path } : {}), ...(f.original ? { original: f.original } : {}) }))
       return { ...ws, assets: [...ws.assets, ...added] }
     }
+    case 'setSteps':
+      return { ...ws, steps: action.steps }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
