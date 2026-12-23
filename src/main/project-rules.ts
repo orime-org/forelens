@@ -1,5 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import seedancePrompt from './skills/seedance-video-prompt/SKILL.md?raw'
+
+// The skills that come with ForeLens, written where each program looks for a project's own: Claude Code reads
+// .claude/skills, Codex reads .agents/skills.
+const SKILLS = { 'seedance-video-prompt': seedancePrompt }
+const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads
 // AGENTS.md after the user's global one, and the closer file wins; Claude reads CLAUDE.md, which imports AGENTS.md.
@@ -23,6 +29,14 @@ const RULES = [
 ].join('\n')
 
 export function writeProjectRules(root: string): void {
+  for (const folder of SKILL_FOLDERS) {
+    for (const [name, words] of Object.entries(SKILLS)) {
+      const file = join(root, folder, name, 'SKILL.md')
+      if (existsSync(file) && readFileSync(file, 'utf8') === words) continue
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, words)
+    }
+  }
   const agents = join(root, 'AGENTS.md')
   const before = existsSync(agents) ? readFileSync(agents, 'utf8') : ''
   const start = before.indexOf(BEGIN)
