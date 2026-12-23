@@ -35,8 +35,8 @@ ForeLens는 AI로 영상을 만드는 오픈 소스 데스크톱 앱입니다. �
 |---|---|
 | 컴퓨터 | Apple 실리콘 Mac에서 개발하고 사용합니다. 자동 검사는 Windows와 Linux에서도 앱을 실행합니다 |
 | Node.js | 24 이상 |
-| AI 에이전트 | [Claude Code](https://code.claude.com/docs) 또는 [Codex](https://developers.openai.com/codex)를 설치하고 자신의 계정으로 로그인해 둡니다. 제작진은 이것으로 일합니다 |
-| gateway key | 이미지, 소리, 영상을 생성할 때만 필요합니다. 프리비즈까지는 없어도 됩니다 |
+| AI 에이전트 | 제작진은 내 에이전트로 일합니다. [Claude Code](https://code.claude.com/docs), [Codex](https://developers.openai.com/codex), [OpenCode](https://opencode.ai), 또는 [Agent Client Protocol](https://agentclientprotocol.com) 목록의 다른 에이전트를 쓸 수 있습니다. 이미 설치된 것은 ForeLens가 찾아내고, 없는 것은 클릭 한 번으로 설치하고 로그인할 수 있습니다. 계정이나 key는 에이전트 안에서 설정합니다 |
+| gateway key | 이미지, 소리, 영상 생성에 필요합니다. 프리비즈까지는 없어도 됩니다 |
 
 ### 실행
 
@@ -54,7 +54,7 @@ pnpm dev
 
 ## 파일은 내 컴퓨터에 있습니다
 
-프로젝트는 컴퓨터의 일반 폴더이며, 장면, 3D 모델, 소리, 대화, 생성한 영상이 모두 들어 있습니다. gateway key는 암호화해 컴퓨터에 저장합니다. 밖으로 나가는 것은 두 가지입니다. 에이전트가 읽은 내용은 자신의 계정을 통해 Claude 또는 ChatGPT로 전송되고, 생성을 확인한 내용은 gateway로 전송됩니다.
+프로젝트는 컴퓨터의 일반 폴더이며, 장면, 3D 모델, 소리, 대화, 생성한 영상이 모두 들어 있습니다. gateway key는 암호화해 컴퓨터에 저장합니다. 밖으로 나가는 것은 두 가지입니다. 에이전트가 읽은 내용은 에이전트에 설정한 계정이나 key를 통해 그 뒤의 모델로 전송되며, 검색 기능이 없는 에이전트는 웹 검색에 Bing 또는 Google을 씁니다. 생성을 확인한 내용은 gateway로 전송됩니다.
 
 ## 언어
 
@@ -64,7 +64,6 @@ pnpm dev
 
 - 작품 전체를 영상 하나로 내보내기(지금은 장면별로 내보냅니다)
 - 여러 장면에 걸친 음악
-- Claude Code나 Codex 없이 API key만으로 작업하기
 - macOS, Windows, Linux용 설치 파일
 - Windows와 Linux에서의 대사 임시 음성
 

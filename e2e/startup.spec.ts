@@ -7,14 +7,14 @@ import { t } from './text.js'
 test('the first launch asks who does the work, then opens Home, and later launches go straight to Home', async () => {
   const first = await launch({ ready: false })
   await expect(first.win.getByTestId('setup-start')).toBeVisible()
-  await first.win.getByTestId('worker-chatgpt').click()
+  await first.win.getByTestId('worker-claude').click()
   await first.win.getByTestId('gateway-key').fill('test-key')
   await first.win.getByTestId('setup-start').click()
   await expect(first.win.getByTestId('home')).toBeVisible()
   await expect(first.win.getByTestId('setup-start')).toBeHidden()
   const saved = JSON.parse(readFileSync(join(first.userData, 'settings.json'), 'utf8')) as { setupDone: boolean; worker: string }
-  expect(saved).toMatchObject({ setupDone: true, worker: 'chatgpt' })
-  // The gateway key stays in memory for now and is never written to the settings file.
+  expect(saved).toMatchObject({ setupDone: true, worker: 'claude' })
+  // The gateway key is kept encrypted in a file of its own, never in the settings file.
   expect(readFileSync(join(first.userData, 'settings.json'), 'utf8')).not.toContain('test-key')
   await first.app.close()
 

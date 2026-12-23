@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -44,6 +44,19 @@ describe('what the user changes in the window', () => {
     expect(() => host.removeWaiver('/elsewhere', SCENE_ID, 'w1')).toThrow(refused)
     expect(() => host.saveWorld('/elsewhere', REAL_WORLD)).toThrow(refused)
     expect(() => host.saveWorld(root, { ...REAL_WORLD, tolerance: 0 })).toThrow()
+    host.close()
+  })
+
+  it('starts a new project without a scene, and keeps changes to any scene it is given', () => {
+    const root = join(mkdtempSync(join(tmpdir(), 'forelens-new-')), 'film')
+    const host = new ProjectHost(userData())
+    expect(host.open(root, true)).toBeNull()
+    expect(host.project().format()).toMatchObject({ fps: 24, width: 1920, height: 1080 })
+    expect(existsSync(join(root, 'scenes'))).toBe(false)
+    cpSync(film(), root, { recursive: true, filter: (from) => !/forelens\.db|project\.json/.test(from) })
+    renameSync(join(root, 'scenes', SCENE_ID), join(root, 'scenes', 'rooftop'))
+    host.addWaiver(root, 'rooftop', waiver)
+    expect(host.project().bundle('rooftop').waivers).toEqual([waiver])
     host.close()
   })
 
@@ -127,7 +140,7 @@ describe('the project host', () => {
     const second = film()
     host.open(first)
     host.open(second)
-    const file = host.saveExport(first, target, bytes)
+    const file = host.saveExport(first, SCENE_ID, target, bytes)
     expect(file.startsWith(join(first, 'exports'))).toBe(true)
     expect(readdirSync(join(first, 'exports'))).toHaveLength(1)
     host.close()
@@ -136,7 +149,7 @@ describe('the project host', () => {
   it('refuses to write an export into a folder it never opened', () => {
     const host = new ProjectHost(userData())
     host.start()
-    expect(() => host.saveExport(mkdtempSync(join(tmpdir(), 'elsewhere-')), target, bytes)).toThrow()
+    expect(() => host.saveExport(mkdtempSync(join(tmpdir(), 'elsewhere-')), SCENE_ID, target, bytes)).toThrow()
   })
 
   it('reopens a folder opened earlier in this run, and no other', () => {

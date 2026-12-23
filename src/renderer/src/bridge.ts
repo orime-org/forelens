@@ -1,3 +1,4 @@
+import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { Answer, AskUser } from '../../shared/ask-user.js'
 import type { ChatMessage } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
@@ -17,7 +18,8 @@ interface ForeLensBridge {
   setSettings(settings: AppSettings): Promise<AppSettings>
   // The project folder open in the main process, or why the remembered one could not be opened.
   getProjectState(): Promise<{ root: string | null; problem: ProjectProblem | null }>
-  getScene(): Promise<SceneBundle>
+  // The open folder's picture format and world, and the one scene of a folder made before scenes were listed.
+  getProjectStart(): Promise<{ format: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>; scene: SceneBundle | null }>
   // A file of the open project folder, a change to its scenes or models, and the folder watched for them.
   readProjectFile(root: string, file: string): Promise<Uint8Array>
   // A scene's own file in the project folder, made empty when missing, and read back.
@@ -25,9 +27,17 @@ interface ForeLensBridge {
   sceneBundle(id: string): Promise<SceneBundle>
   watchProject(root: string | null): Promise<void>
   onProjectChanged(listener: () => void): () => void
-  // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
-  agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
-  runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
+  // The coding agents of the user's own that the crew works through, their runs and streamed replies: Claude Code, Codex
+  // and those of the Agent Client Protocol registry.
+  listAgents(): Promise<ListedAgent[]>
+  agentStatus(program: Program): Promise<AgentStatus>
+  // Installs an agent or signs in to it; resolves when it is through, rejects with what went wrong.
+  prepareProgram(program: Program, step: 'install' | 'login', method?: string): Promise<void>
+  // The model an agent of the registry works with from its next turn on, out of those it offers.
+  pickAgentModel(id: string, value: string): Promise<void>
+  // Opens the agent's own screen in a terminal window; resolves when the user has left it.
+  openAgentTerminal(id: string): Promise<void>
+  runAgent(run: { runId: string; program: Program; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
   stopAgent(runId: string): Promise<void>
   // The user's answers to a card of questions an agent asked.
   answerAgent(callId: string, answers: Answer): Promise<void>
@@ -67,7 +77,7 @@ interface ForeLensBridge {
   // key share what they store.
   showPage(key: string, html: string): Promise<string>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
-  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
+  saveExport(root: string | null, sceneId: string, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
   // The folder a new project goes in, picked or made by the user, and whether it can take a project.
   pickProjectFolder(): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>

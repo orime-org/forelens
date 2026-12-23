@@ -35,8 +35,8 @@ There is no download yet, so ForeLens runs from source.
 |---|---|
 | Computer | Developed and used on a Mac with Apple silicon. Automated checks also start the app on Windows and Linux. |
 | Node.js | 24 or later |
-| An AI agent | [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex), installed and signed in with your own account. The crew works through it. |
-| A gateway key | Only for generating pictures, sound and video. Everything up to the previz works without one. |
+| An AI agent | The crew works through one of yours: [Claude Code](https://code.claude.com/docs), [Codex](https://developers.openai.com/codex), [OpenCode](https://opencode.ai), or any other from the [Agent Client Protocol](https://agentclientprotocol.com) registry. ForeLens finds the ones you have, and installs the others and opens their sign-in at a click. The account or key is set in the agent. |
+| A gateway key | For generating pictures, sound and video. Everything up to the previz works without one. |
 
 ### Run it
 
@@ -54,7 +54,7 @@ To build an app you can open like any other (Mac with Apple silicon), run `pnpm 
 
 ## Your files stay with you
 
-Every project is an ordinary folder on your computer, holding its scenes, 3D models, sounds, conversations and generated videos. The gateway key is stored encrypted on your computer. Two things leave it: what the agents read goes to Claude or ChatGPT through your own account, and what you confirm for generation goes to the gateway.
+Every project is an ordinary folder on your computer, holding its scenes, 3D models, sounds, conversations and generated videos. The gateway key is stored encrypted on your computer. Two things leave it: what the agents read goes to the model behind the agent you chose, on the account or key you gave it, and an agent without a web search of its own searches with Bing or Google; and what you confirm for generation goes to the gateway.
 
 ## Languages
 
@@ -64,7 +64,6 @@ The interface comes in five languages, and you can switch at any time in Setting
 
 - Exporting the whole film as one video. Scenes are exported one at a time.
 - Film music across scenes.
-- Working with an API key alone, without Claude Code or Codex.
 - Ready-made downloads for macOS, Windows and Linux.
 - Stand-in voices for lines on Windows and Linux.
 

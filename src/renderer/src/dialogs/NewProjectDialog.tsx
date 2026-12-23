@@ -6,7 +6,7 @@ import { WorkerCards } from './SettingsDialog.js'
 
 export interface NewProjectChoice {
   folder: string
-  worker: NonNullable<AppSettings['worker']>
+  worker: string
 }
 
 interface Props {
@@ -16,8 +16,8 @@ interface Props {
 }
 
 // Opened by Start on the home page. Each project is a folder of its own, so the user picks (or makes) an empty folder
-// for it every time, and picks who does its work; the gateway key is asked for until one is saved. Create stays off
-// until each is filled in.
+// for it every time, and picks who does its work; Create stays off until both are there. The gateway key is asked for
+// until one is saved, and can wait until something is generated.
 export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element {
   const [folder, setFolder] = useState<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>(null)
   const [worker, setWorker] = useState<AppSettings['worker']>(null)
@@ -31,10 +31,10 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
     void bridge.getSettings().then((s) => setWorker((w) => w ?? s.worker))
   }, [])
   const askKey = keySaved === false || changingKey
-  const ready = folder !== null && folder.problem === null && worker !== null && keySaved !== null && (!askKey || key.trim() !== '')
+  const ready = folder !== null && folder.problem === null && worker !== null
   const create = async (): Promise<void> => {
     if (!folder || !worker) return
-    if (askKey) {
+    if (askKey && key.trim() !== '') {
       try {
         await bridge.setGatewayKey(key.trim())
       } catch (error: unknown) {

@@ -284,7 +284,7 @@ Agent 不是附加在传统软件上的聊天助手，而是系统的主要操�
 
 支持：用户自己的 Coding Agent；本地 MCP Server；skill（第 6.8 节）；自定义资产生成工具；自定义渲染工具；本地及外部资产库。
 
-Coding Agent（Claude Code、Codex）优先使用用户自己的会员账号；没有会员时用 API key 或我们的 gateway。图像、视频、声音生成统一走我们的 gateway，在设置里填 gateway key（第 6.2 节），也可以用环境变量配置地址和 key；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
+剧组用用户自己的 Coding Agent 干活：Claude Code、Codex，以及 [Agent Client Protocol 名单](https://agentclientprotocol.com)里的其他 Agent。设置和新建项目里列出它们：Claude Code、Codex、在 ForeLens 里试过的、本机已装的排在前面，其余收在「更多」里，注明还没试过。没装的点「安装」，没登录的点「登录」。用谁家的账号或 key 在 Agent 自己里面设置，可以填我们的 gateway key；Agent 给出可选的模型时，卡片上能选。自己没有搜索的 Agent 用 ForeLens 的搜索和读网页工具。图像、视频、声音生成统一走我们的 gateway，在设置里填 gateway key（第 6.2 节），也可以用环境变量配置地址和 key，做预演不需要；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
 
 ## 6. Agent 剧组
 
@@ -416,7 +416,7 @@ Agent 只是回答问题、没有改动内容时，直接回答，不用核实�
 
 用户可以装别人写的 skill，也可以把自己的做法做成 skill。
 
-**自带的：** `seedance-video-prompt`，Seedance 视频提示词的写法（第 1.7 节），给摄制用。ForeLens 每次让 Agent 干活前，把它写进项目文件夹的 `.claude/skills/` 和 `.agents/skills/`，Claude Code 和 Codex 都读得到。
+**自带的：** `seedance-video-prompt`，Seedance 视频提示词的写法（第 1.7 节），给摄制用。ForeLens 每次让 Agent 干活前，把它写进项目文件夹的 `.claude/skills/` 和 `.agents/skills/`，Claude Code、Codex 和读这两个目录的 Agent 都读得到。
 
 **装别人写的：** 可以装比如写提示词、剪辑、镜头调度的。skill 用通用的 Agent Skills 格式（带 `SKILL.md` 的文件夹），Claude Code 和 Codex 都支持。
 

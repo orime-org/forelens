@@ -1,5 +1,6 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, runAgent, stopAgent, stopAgents } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents } from './agent-runner.js'
+import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
@@ -18,6 +19,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell }
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { WorkerSchema } from '../shared/agents.js'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
@@ -108,13 +110,17 @@ void app.whenReady().then(() => {
     stopAgents()
     host.dispose()
   })
-  ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(z.enum(['claude', 'codex']).parse(program)))
-  ipcMain.handle('agent:run', (event, raw: unknown) => {
+  ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(WorkerSchema.parse(program)))
+  ipcMain.handle('agent:list', () => listAgents())
+  ipcMain.handle('agent:pickModel', (_event, id: unknown, value: unknown) => pickModel(WorkerSchema.parse(id), z.string().parse(value)))
+  ipcMain.handle('agent:openTerminal', (_event, id: unknown) => openInTerminal(WorkerSchema.parse(id)))
+  ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown, method: unknown) => prepareProgram(WorkerSchema.parse(program), z.enum(['install', 'login']).parse(step), z.string().optional().parse(method)))
+  ipcMain.handle('agent:run', async (event, raw: unknown) => {
     windowContents = event.sender
-    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
+    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    void runAgent({ runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
+    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })
@@ -139,7 +145,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
   ipcMain.handle('project:cover', (_event, root: unknown) => loadCover(z.string().parse(root)))
   ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
-  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
+  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), WorkerSchema.parse(worker)))
   ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
@@ -213,7 +219,10 @@ void app.whenReady().then(() => {
       }
     }, 1000)
   })
-  ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
+  ipcMain.handle('project:start', () => {
+    const project = host.project()
+    return { format: project.format(), scene: project.has(SCENE_ID) ? project.bundle(SCENE_ID) : null }
+  })
   ipcMain.handle('project:voice', async (_event, line: unknown): Promise<Uint8Array> => new Uint8Array(await readFile(await speak(join(dir, 'voices'), host.state().root, SpokenLineSchema.parse(line)))))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   // Every scene the window shows is checked here, where the agents' changes are checked too.
@@ -272,10 +281,11 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:close', () => host.close())
   ipcMain.handle('settings:pickProjectsDir', (event) => pickFolder(event.sender, ['openDirectory', 'createDirectory'], projectsBase(dir)))
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
-  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
+  ipcMain.handle('export:save', async (event, root: unknown, rawSceneId: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
-    if (typeof root === 'string') return host.saveExport(root, target, bytes)
-    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, { defaultPath: exportFileName(SCENE_ID, ExportTargetSchema.parse(target), new Date()) })
+    const sceneId = z.string().parse(rawSceneId)
+    if (typeof root === 'string') return host.saveExport(root, sceneId, target, bytes)
+    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, { defaultPath: exportFileName(sceneId, ExportTargetSchema.parse(target), new Date()) })
     if (picked.canceled || !picked.filePath) return null
     writeFileAtomic(picked.filePath, bytes)
     return picked.filePath

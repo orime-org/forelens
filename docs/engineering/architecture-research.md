@@ -8,8 +8,8 @@
 |---|---|---|
 | 桌面壳 | Electron + React + TypeScript | 三个平台同一个 Chromium，WebGL/WebGPU、H.264 解码表现一致；Node 主进程直接管子进程和 MCP |
 | 三维引擎 | Three.js 做实时预览和白模导出（同一个渲染器）；Blender 作为可选外部程序做重型导入 | Three.js 生态 MIT；能在应用内画多机位；Blender 调用脚本必须 GPL，只能单独成组件 |
-| 模型接入 | Coding Agent 优先用用户自己的会员账号；没有会员时用 API key 或我们的 gateway。图像、视频、声音生成走我们的 gateway，地址和 key 在设置页填，或由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
-| Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）和 Codex（`codex app-server`） | 两者都有流式输出、取消、逐次审批 |
+| 模型接入 | Coding Agent 用用户自己装、自己登录的，账号或 key 由用户在 Agent 里设置。图像、视频、声音生成走我们的 gateway，地址和 key 在设置页填，或由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
+| Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）、Codex（`codex app-server`）和 Agent Client Protocol 名单里的其他 Agent | 都有流式输出、取消、逐次审批；名单里的 Agent 说同一种协议，接一次就都能用 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
 | 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
 | Agent 分工 | 四个种类：编导、摄制、演员、通用。新建项目时有一个编导和一个摄制；编导拆完剧本，每个有名字的角色加一个演员；用户可以加任何种类，每种几个都行，可以改名，写明每个 Agent 负责什么。只有编导派活；每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板） |
@@ -170,8 +170,8 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 ### 7.1 Claude Code
 
-- ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。首次设置时用 `claude auth status` 看有没有登录，没登录就引导用户在终端里登录。
-- 没有会员的用户：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
+- ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。用 `claude auth status` 看有没有登录；没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `claude auth login`，在浏览器里完成。
+- Claude Code 走 API key 的接法（没有接入）：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
 - 审批、工作目录、MCP 用命令行参数和项目配置传入（审批走 `--permission-prompt-tool` 或 PermissionRequest hook）；每个 Agent 一个独立会话（第 9.2 节），在 S7 里验证。
 - 隔离：Claude Code 自带沙箱只管 Bash，文件读取几乎覆盖整台机器。ForeLens 在审批环节做路径白名单（可读项目目录和用户授权的素材目录，可写只有 `actions/` 和 `pages/`），并配 Read 和 Edit 的 deny 规则。原生 Windows 没有 Bash 沙箱，要在 spike 里确认能关住。
 
@@ -179,14 +179,14 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 - 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`turn/start`、`turn/interrupt`；服务端发 `item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 由我们回 accept / decline。
 - 会员账号：按 OpenAI 的 Sign in with ChatGPT 接入（开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，[文档](https://developers.openai.com/siwc/token-sharing-open-source)）。ForeLens 完成登录，把 access token 作为 `ACCESS_TOKEN` 传给 `codex app-server`，provider 设为 Responses 接口（[app-server 接法](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)）；token 续期由 ForeLens 负责，续期后重启 app-server 并用 `thread/resume` 接上。预览期限制：只能用 Responses API，部分字段和托管工具不支持（[限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)）。
-- 没有会员的用户：用自己的 OpenAI API key，或在 Codex 配置里加自定义 provider 指向我们的 gateway。新版 Codex 的自定义 provider 只支持 `wire_api = "responses"`（[openai/codex#7782](https://github.com/openai/codex/discussions/7782)），gateway 补上 `/v1/responses` 之后这条路才通（第 16 节）。
-- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/` 和 `pages/`（第 8.1 节）。
+- 用别家 key 的用户：在自己的 `~/.codex/config.toml` 里配 provider。`account/read` 返回有账号，或 `requiresOpenaiAuth` 为 false，都算能用。
+- Codex 自己能不能搜索，要看用户的账号或 provider，所以 ForeLens 的工具服务给每个 Agent 都提供 `web_search` 和 `read_web_page`（`src/main/web.ts`），说明里写明自己有搜索就用自己的：在隐藏的沙箱窗口里打开 Bing（不行就 Google）和网页，读出文字；窗口没有用户的登录状态，只能访问公网地址，不能下载。
 
 ### 7.3 使用条款
 
 | 家 | 官方原文要点 | ForeLens 的做法 |
 |---|---|---|
-| Anthropic | 法务页：在产品里运行 Claude Code，Claude Code 程序不得修改，不得去掉它自带的任何登录方式；每个终端用户用自己的 Anthropic API key、Claude 订阅凭据或云厂商凭据认证，费用直接记在用户自己名下（[法务页](https://code.claude.com/docs/en/legal-and-compliance)）。Agent SDK 概览另写：基于 SDK 做的产品，未经批准不得提供 claude.ai 登录或订阅额度 | 调用用户自己安装、自己登录的原版 `claude` 程序；ForeLens 不提供登录、不经手凭据、不替用户付费；SDK 只在用户用 API key 时使用 |
+| Anthropic | 法务页：在产品里运行 Claude Code，Claude Code 程序不得修改，不得去掉它自带的任何登录方式；每个终端用户用自己的 Anthropic API key、Claude 订阅凭据或云厂商凭据认证，费用直接记在用户自己名下（[法务页](https://code.claude.com/docs/en/legal-and-compliance)）。Agent SDK 概览另写：基于 SDK 做的产品，未经批准不得提供 claude.ai 登录或订阅额度 | 调用用户自己安装、自己登录的原版 `claude` 程序；登录由 `claude` 自己的登录命令完成，ForeLens 不经手凭据、不替用户付费；SDK 只在用户用 API key 时使用 |
 | OpenAI | Sign in with ChatGPT：开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，付费或远程托管的应用需另行申请（[文档](https://developers.openai.com/siwc/token-sharing-open-source)） | ForeLens 是开源本地应用，按文档接入；Codex 本身是 Apache-2.0 |
 
 ### 7.4 skill
@@ -205,6 +205,16 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 ### 7.5 对外暴露 ForeLens 的 MCP
 
 MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程开 Streamable HTTP，只绑 127.0.0.1 并要求 token；另带一个很薄的 stdio 启动程序，给外部 Claude Code、Codex 作为 `command` 配置。内置的 `claude -p` 和 Codex 会话也连这个本机服务；走 Agent SDK 的会话用 `createSdkMcpServer` 进程内暴露。几条路共用同一套工具实现。
+
+### 7.6 其他 Agent：Agent Client Protocol
+
+- 名单：[官方名单](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)，Zed 和 JetBrains 用的是同一份。ForeLens 运行时读取，存一份在本机，没网时用存的那份（`src/main/acp-agents.ts`）。
+- 安装：装到 ForeLens 自己的数据目录，不需要管理员权限。安装包按名单给的地址下载、核对校验值；npm 包用 ForeLens 下载的 Node.js 安装；Python 包用 uv 安装。本机已经有的命令直接用。
+- 登录：`session/new` 答「需要登录」就是没登录。Agent 自己开浏览器的走 `authenticate`；要在终端里登录的，打开一个终端窗口运行它给的登录命令。能单独打开的 Agent，卡片上有「在终端里打开」。
+- 模型：Agent 在 `configOptions` 里给出的模型列在卡片上，选了以后用 `session/set_config_option` 设进会话。
+- 工具：协议要求每个 Agent 都支持 stdio 的 MCP 服务，所以 ForeLens 用自己的程序起一个转发进程，把消息转给本机的工具服务。
+- 权限：读写项目文件夹里的文件和 ForeLens 自己的工具直接放行，其余由用户在卡片上决定。Agent 不来问就做的事，ForeLens 拦不住，例如 OpenCode 默认直接跑命令。
+- 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/` 和 `pages/`（第 8.1 节）。
 
 ## 8. 项目数据结构
 
@@ -502,8 +512,7 @@ Electron 主进程（Node）
 | 事项 | 现状 | 谁定 |
 |---|---|---|
 | ForeLens 的开源许可证 | 已定：Apache-2.0。Blender 相关脚本必须 GPL，单独成组件 | 已定 |
-| 模型接入 | 已定：Coding Agent 优先用用户自己的会员账号，没有会员时用 API key 或 gateway；图像、视频、声音生成走 gateway | 已定 |
-| gateway 补 Responses 接口（`/v1/responses`） | 没有 ChatGPT 会员、又想让 Codex 走 gateway 的用户需要它 | gateway 维护方 |
+| 模型接入 | 已定：Coding Agent 用用户自己的，账号或 key 在 Agent 里设置；图像、视频、声音生成走 gateway | 已定 |
 | gateway 支持 Seedance 2.5 Draft 样片 | 先出 480p 样片、确认后按样片出高清；gateway 目录目前没有 `draft` 参数 | gateway 维护方 |
 | gateway 的 Seedance 2.5 延长收参考图 | `seedance-2.5-video-extend` 目前只收视频和提示词；ForeLens 每次延长都要附带完整身份参考 | gateway 维护方 |
 | 第 4 节没读的论文 | 已读完：Video-Coder（arXiv 2611.09894）、VibeVideoAgent（2611.34237）、Coda-DaVinci（2611.26595），结论在第 4 节 | 已完成 |

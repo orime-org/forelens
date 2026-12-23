@@ -339,8 +339,38 @@ button.danger {
 .choice-cards,
 .template-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--spacing-sm);
+}
+/* A long model name is cut off; the open list shows it whole. */
+.choice-slot select {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding-right: var(--spacing-2xl);
+  line-height: calc(var(--spacing-control) - 2px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choice-slot select::picker-icon {
+  position: absolute;
+  right: var(--spacing-md);
+  top: 50%;
+  transform: translateY(-75%) rotate(45deg);
+}
+.choice-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.choice-slot .choice-card {
+  flex: 1;
+}
+/* Under the row of cards, whichever card it is about. */
+.choice-error {
+  order: 1;
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .choice-card {
   display: flex;
@@ -2443,4 +2473,19 @@ input[aria-invalid='true'] {
     animation: none;
   }
 }
+}
+
+/* The agents beyond the first row, folded away. */
+.more-agents summary {
+  cursor: pointer;
+  font: var(--font-body-strong);
+}
+.more-agents .choice-cards {
+  margin-top: var(--spacing-sm);
+}
+.about-agent {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }

@@ -1,3 +1,4 @@
+import { WorkerSchema } from '../agents.js'
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
 import { AnswerSchema, AskUserSchema } from '../ask-user.js'
@@ -243,7 +244,7 @@ export const WorkspaceSchema = z.object({
     source: z.enum(['sample', 'memory', 'folder']),
     root: z.string().nullable(),
     // Who does this project's work, picked by the user when the project was started.
-    worker: z.enum(['claude', 'chatgpt', 'apiKey']).optional(),
+    worker: WorkerSchema.optional().catch(undefined),
     settings: ProjectSettingsSchema,
     // What the user agreed on with the director before anything is built: how the film looks, and its music.
     style: z.string(),

@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { bridge, type AppSettings } from '../bridge.js'
+import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { ASPECTS, aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
+import { programOf } from '../../../shared/agents.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
 import type { Workspace, WorkspaceAction } from './workspace.js'
 import type { Agent, Attachment, Task } from '../../../shared/workspace/records.js'
 
-type Program = 'claude' | 'codex'
-const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
+
+const MAKERS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
 
 const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"format":"mainland|hollywood","style":"","aspect":"${ASPECTS.join('|')}","music":"","scenes":[{"title":"","summary":"","place":"","light":"","music":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
 
@@ -228,9 +229,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       dispatchTo(projectId, { type: 'agentReply', agentId: task.agentId, taskId: task.id, text })
       dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'failed' })
     }
-    const program = worker ? PROGRAM[worker] : null
+    const program = worker ? programOf(worker) : null
     if (!program) {
-      fail(t('agent.apiKeyLater'))
+      fail(t('agent.noWorker'))
       return
     }
     const runId = `run-${task.id}`
@@ -243,10 +244,22 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`)
       .join('\n\n')
     const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
-    void bridge.agentStatus(program).then((status) => {
-      if (status.installed && status.loggedIn) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
+    const missing = async (): Promise<string | null> => {
+      const status = await bridge.agentStatus(program)
+      if (status.installed && status.loggedIn) return null
+      const name = MAKERS[program] ?? (await bridge.listAgents()).find((a) => a.id === program)?.name ?? program
+      if (status.problem) return t('agent.problem', { name, reason: status.problem })
+      return t(status.installed ? 'agent.notLoggedIn' : 'agent.notInstalled', { name })
+    }
+    const start = async (): Promise<void> => {
+      const why = await missing()
+      if (why === null) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
       running.current.delete(runId)
-      fail(t(status.installed ? `agent.notLoggedIn.${program}` : `agent.notInstalled.${program}`))
+      fail(why)
+    }
+    start().catch((error: unknown) => {
+      running.current.delete(runId)
+      fail(messageOf(error))
     })
   }, [ws, worker, dispatchTo, t])
 }

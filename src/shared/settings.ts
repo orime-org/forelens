@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { WorkerSchema } from './agents.js'
 import { LOCALES } from './locales.js'
 
 // App preferences, shared by the main process (which stores them) and the renderer (which shows them).
@@ -9,8 +10,8 @@ export const SettingsSchema = z.object({
   lastProject: z.string().nullable().default(null),
   // The first-run setup was finished or skipped with the sample; until then the window opens on it.
   setupDone: z.boolean().default(false),
-  // Who does the work: the user's Claude or ChatGPT membership, or an API key or our gateway.
-  worker: z.enum(['claude', 'chatgpt', 'apiKey']).nullable().default(null),
+  // The user's agent that does the work.
+  worker: WorkerSchema.nullable().catch(null).default(null),
   // Where new project folders go; the main process fills in ~/ForeLens until the user picks another place.
   projectsDir: z.string().min(1).nullable().default(null),
   // Every project folder created or opened, newest first, shown as cards on the home page.
