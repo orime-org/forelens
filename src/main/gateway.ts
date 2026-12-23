@@ -14,14 +14,9 @@ export interface GatewayModel {
   name: string
   modality: string
   // `price` is the cheapest tier's; a tier says which resolution, sound or options it is the price of.
-  pricing?: { unit?: string; price?: number; completion_per_mtok?: number; tiers?: { price: number; resolution?: string; audio?: unknown; options?: Record<string, unknown> }[] }
+  pricing?: { unit?: string; price?: number; tiers?: { price: number; resolution?: string; audio?: unknown; options?: Record<string, unknown> }[] }
   input_schema?: { properties?: Record<string, { default?: unknown }> }
-  // How many tokens a language model reads at once.
-  context_length?: number
 }
-
-// The language models an agent can work with. One whose own words cost nothing writes none: it only judges.
-export const agentModels = (models: GatewayModel[]): GatewayModel[] => models.filter((m) => m.modality === 'chat' && (m.pricing?.completion_per_mtok ?? 0) > 0)
 
 export async function listModels(): Promise<GatewayModel[]> {
   const r = await fetch(`${GATEWAY}/v1/models`)

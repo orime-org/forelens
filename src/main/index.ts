@@ -1,7 +1,7 @@
 import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents } from './agent-runner.js'
-import { builtinFor } from './builtin-codex.js'
-import { agentModels, listModels, waitingTasks } from './gateway.js'
+import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
+import { waitingTasks } from './gateway.js'
 import { AnswerSchema } from './agent-tools.js'
 import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
@@ -19,6 +19,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell }
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { WorkerSchema } from '../shared/agents.js'
 import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
@@ -65,8 +66,6 @@ function createWindow(): void {
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
 
-const OwnProgramSchema = z.enum(['claude', 'codex'])
-
 // Notifications still on screen; Electron only fires a notification's click while something holds it.
 const shown = new Set<Notification>()
 
@@ -111,15 +110,17 @@ void app.whenReady().then(() => {
     stopAgents()
     host.dispose()
   })
-  ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(OwnProgramSchema.parse(program)))
-  ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown) => prepareProgram(OwnProgramSchema.parse(program), z.enum(['install', 'login']).parse(step)))
+  ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(WorkerSchema.parse(program)))
+  ipcMain.handle('agent:list', () => listAgents())
+  ipcMain.handle('agent:pickModel', (_event, id: unknown, value: unknown) => pickModel(WorkerSchema.parse(id), z.string().parse(value)))
+  ipcMain.handle('agent:openTerminal', (_event, id: unknown) => openInTerminal(WorkerSchema.parse(id)))
+  ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown, method: unknown) => prepareProgram(WorkerSchema.parse(program), z.enum(['install', 'login']).parse(step), z.string().optional().parse(method)))
   ipcMain.handle('agent:run', async (event, raw: unknown) => {
     windowContents = event.sender
-    const r = z.object({ runId: z.string(), program: z.enum(['claude', 'codex', 'builtin']), projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
+    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), dirs: z.array(z.string()), crew: z.array(z.string()), director: z.boolean() }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    const builtin = r.program === 'builtin' ? await builtinFor(dir) : undefined
-    void runAgent({ ...(builtin ? { builtin } : {}), runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
+    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, dirs: r.dirs, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })
@@ -144,7 +145,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
   ipcMain.handle('project:cover', (_event, root: unknown) => loadCover(z.string().parse(root)))
   ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
-  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), z.enum(['claude', 'chatgpt', 'apiKey']).parse(worker)))
+  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), WorkerSchema.parse(worker)))
   ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
@@ -265,7 +266,6 @@ void app.whenReady().then(() => {
     for (const [name, bytes] of Object.entries(readingSample().audioFiles)) writeFileSync(join(root, 'audio', name), bytes)
     return result
   })
-  ipcMain.handle('gateway:agentModels', async () => agentModels(await listModels()).map(({ id, name }) => ({ id, name })))
   ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
   // A project from the home page's cards: a folder created or opened before, which may have moved since.

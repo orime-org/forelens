@@ -1,13 +1,15 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { LANG, t } from './text.js'
 
 // The makers' installers and sign-in pages are stood in for by scripts, in a home folder of the test's own.
 test.skip(process.platform === 'win32', 'the stand-ins are shell scripts')
 
-test('Install and Sign in on a membership card make it usable, and the included agent offers its models', async () => {
+test('Install and Sign in on the Claude Code card make it usable and choose it', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'forelens-setup-'))
   const home = join(userData, 'home')
   const bin = join(userData, 'bin')
@@ -26,21 +28,56 @@ test('Install and Sign in on a membership card make it usable, and the included 
   const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-claude')
-  await expect(state).toHaveText(t('setup.state.notInstalled.claude'))
+  await expect(state).toHaveText(t('setup.state.notInstalled'))
   await expect(win.getByTestId('worker-claude')).toBeDisabled()
   await win.getByTestId('worker-install-claude').click()
   await expect(win.getByTestId('worker-error-claude')).toContainText('timed out')
   await win.getByTestId('worker-install-claude').click()
   await expect(state).toHaveText(t('setup.state.busy.install'))
   await expect(win.getByTestId('worker-error-claude')).toHaveCount(0)
-  await expect(state).toHaveText(t('setup.state.notLoggedIn.claude'))
+  await expect(state).toHaveText(t('setup.state.notLoggedIn'))
   await win.getByTestId('worker-login-claude').click()
   await expect(state).toHaveText(t('setup.state.busy.login'))
   await expect(state).toHaveText(t('setup.state.ready'))
-  await win.getByTestId('worker-claude').click()
-  await expect(win.getByTestId('agent-model')).toHaveCount(0)
-  await win.getByTestId('worker-apiKey').click()
-  await expect(win.getByTestId('agent-model')).toBeVisible()
+  await expect(win.getByTestId('worker-claude')).toHaveClass(/on/)
   expect(existsSync(join(home, 'signed-in'))).toBe(true)
   await app.close()
+})
+
+test('an agent of the registry found on this computer signs in, takes the model picked for it and works with our tools', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-acp-'))
+  const home = join(userData, 'home')
+  mkdirSync(home)
+  const agent = (id: string, name: string): object => ({ id, name, version: '1.0.0', description: name, license: 'MIT', distribution: { npx: { package: id } } })
+  const registry = createServer((_, res) => res.end(JSON.stringify({ agents: [agent('stand-in', 'Stand-in'), agent('elsewhere', 'Elsewhere')] })))
+  await new Promise<void>((ready) => registry.listen(0, '127.0.0.1', ready))
+  const env = { HOME: home, USER: 'test', TMPDIR: tmpdir(), SHELL: '/usr/bin/false', FORELENS_AGENT_REGISTRY: `http://127.0.0.1:${(registry.address() as AddressInfo).port}/`, PATH: [join(import.meta.dirname, 'fixtures', 'acp-bin'), dirname(process.execPath), '/usr/bin', '/bin'].join(':'), ...(process.env['DISPLAY'] ? { DISPLAY: process.env['DISPLAY'] } : {}) }
+  const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
+  const win = await app.firstWindow()
+  const state = win.getByTestId('worker-state-stand-in')
+  await expect(state).toHaveText(t('setup.state.notLoggedIn'))
+  // One that is not on this computer waits under More.
+  await expect(win.getByTestId('worker-elsewhere')).toBeHidden()
+  await win.getByTestId('agents-more').click()
+  await expect(win.getByTestId('worker-state-elsewhere')).toHaveText(t('setup.state.notInstalled'))
+  await win.getByTestId('worker-login-stand-in').click()
+  await expect(state).toHaveText(t('setup.state.ready'))
+  await win.getByTestId('worker-model-stand-in').selectOption('large')
+  await win.getByTestId('setup-start').click()
+  await win.getByTestId('home-idea').fill('Rooftop farewell')
+  await win.getByTestId('home-create').click()
+  // A gateway key is not needed until something is generated.
+  mkdirSync(join(userData, 'film'))
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+  }, join(userData, 'film'))
+  await win.getByTestId('new-project-dir-pick').click()
+  await win.getByTestId('new-project-create').click()
+  // Running a command is the user's to allow.
+  await expect(win.getByTestId('ask-detail')).toContainText('make it so')
+  await win.getByTestId('ask-card').getByText(t('agent.permission.once')).click()
+  await win.getByTestId('ask-send').click()
+  await expect(win.getByTestId('message').filter({ hasText: 'leave=yes model=large' })).toContainText('web_search')
+  await app.close()
+  registry.close()
 })

@@ -1,4 +1,3 @@
-import { DEFAULT_AGENT_MODEL } from '../../shared/settings.js'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,29 +9,29 @@ const projectsDir = join(homedir(), 'ForeLens')
 
 describe('app settings', () => {
   it('starts with the system language and the system theme', () => {
-    expect(loadSettings(dir())).toEqual({ language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, agentModel: DEFAULT_AGENT_MODEL, projectsDir, recentProjects: [] })
+    expect(loadSettings(dir())).toEqual({ language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })
   })
 
   it('keeps what the user picked', () => {
     const d = dir()
-    saveSettings(d, { language: 'ja', theme: 'dark', lastProject: '/films/one', setupDone: true, worker: 'claude', agentModel: 'openai/gpt-6.3-astra', projectsDir: '/films', recentProjects: ['/films/one'] })
-    expect(loadSettings(d)).toEqual({ language: 'ja', theme: 'dark', lastProject: '/films/one', setupDone: true, worker: 'claude', agentModel: 'openai/gpt-6.3-astra', projectsDir: '/films', recentProjects: ['/films/one'] })
+    saveSettings(d, { language: 'ja', theme: 'dark', lastProject: '/films/one', setupDone: true, worker: 'claude', projectsDir: '/films', recentProjects: ['/films/one'] })
+    expect(loadSettings(d)).toEqual({ language: 'ja', theme: 'dark', lastProject: '/films/one', setupDone: true, worker: 'claude', projectsDir: '/films', recentProjects: ['/films/one'] })
   })
 
   it('falls back to defaults for a damaged settings file', () => {
     const d = dir()
     writeFileSync(join(d, 'settings.json'), '{"theme":"neon"')
-    expect(loadSettings(d)).toEqual({ language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, agentModel: DEFAULT_AGENT_MODEL, projectsDir, recentProjects: [] })
+    expect(loadSettings(d)).toEqual({ language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })
   })
 
   it('refuses to save an unsupported value', () => {
-    expect(() => saveSettings(dir(), { language: 'fr' as never, theme: 'dark', lastProject: null, setupDone: false, worker: null, agentModel: DEFAULT_AGENT_MODEL, projectsDir, recentProjects: [] })).toThrow()
+    expect(() => saveSettings(dir(), { language: 'fr' as never, theme: 'dark', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })).toThrow()
   })
 
   it('reads a settings file written before the last project was remembered', () => {
     const d = dir()
     writeFileSync(join(d, 'settings.json'), '{"language":"ko","theme":"light"}')
-    expect(loadSettings(d)).toEqual({ language: 'ko', theme: 'light', lastProject: null, setupDone: false, worker: null, agentModel: DEFAULT_AGENT_MODEL, projectsDir, recentProjects: [] })
+    expect(loadSettings(d)).toEqual({ language: 'ko', theme: 'light', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })
   })
 
   it('creates the projects folder before it is offered to the new-project picker', () => {

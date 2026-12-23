@@ -2458,3 +2458,12 @@ input[aria-invalid='true'] {
   }
 }
 }
+
+/* The agents beyond the first row, folded away. */
+.more-agents summary {
+  cursor: pointer;
+  font: var(--font-body-strong);
+}
+.more-agents .choice-cards {
+  margin-top: var(--spacing-sm);
+}

@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_AGENT_MODEL, SettingsSchema, type Settings } from '../shared/settings.js'
+import { SettingsSchema, type Settings } from '../shared/settings.js'
 import { writeJsonAtomic } from './project-store.js'
 
 export { SettingsSchema, type Settings }
 
-const DEFAULTS: Settings = { language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, agentModel: DEFAULT_AGENT_MODEL, projectsDir: null, recentProjects: [] }
+const DEFAULTS: Settings = { language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, projectsDir: null, recentProjects: [] }
 const withProjectsDir = (s: Settings): Settings => ({ ...s, projectsDir: s.projectsDir ?? join(homedir(), 'ForeLens') })
 
 // App preferences are not creative work: a damaged file falls back to defaults.

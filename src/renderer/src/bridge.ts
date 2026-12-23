@@ -1,3 +1,4 @@
+import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { Answer, AskUser } from '../../shared/ask-user.js'
 import type { ChatMessage } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
@@ -25,14 +26,17 @@ interface ForeLensBridge {
   sceneBundle(id: string): Promise<SceneBundle>
   watchProject(root: string | null): Promise<void>
   onProjectChanged(listener: () => void): () => void
-  // The coding agents (the user's own Claude Code and Codex, and the Codex that comes with ForeLens), the crew's runs on
-  // them and their streamed replies.
-  agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean; busy: 'install' | 'login' | null }>
-  // Runs the maker's installer or sign-in; resolves when it is through, rejects with what it said when it failed.
-  prepareProgram(program: 'claude' | 'codex', step: 'install' | 'login'): Promise<void>
-  // The gateway's language models an agent can work with.
-  agentModels(): Promise<{ id: string; name: string }[]>
-  runAgent(run: { runId: string; program: 'claude' | 'codex' | 'builtin'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
+  // The coding agents of the user's own that the crew works through, their runs and streamed replies: Claude Code, Codex
+  // and those of the Agent Client Protocol registry.
+  listAgents(): Promise<ListedAgent[]>
+  agentStatus(program: Program): Promise<AgentStatus>
+  // Installs an agent or signs in to it; resolves when it is through, rejects with what went wrong.
+  prepareProgram(program: Program, step: 'install' | 'login', method?: string): Promise<void>
+  // The model an agent of the registry works with from its next turn on, out of those it offers.
+  pickAgentModel(id: string, value: string): Promise<void>
+  // Opens the agent's own screen in a terminal window; resolves when the user has left it.
+  openAgentTerminal(id: string): Promise<void>
+  runAgent(run: { runId: string; program: Program; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
   stopAgent(runId: string): Promise<void>
   // The user's answers to a card of questions an agent asked.
   answerAgent(callId: string, answers: Answer): Promise<void>

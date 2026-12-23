@@ -1,28 +1,24 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
 import { ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
-import { builtinCodex, type Builtin } from './builtin-codex.js'
+import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
+import { env, lines, rpc, RpcError, run } from './agent-process.js'
+import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, waitForTask, type WaitingTask } from './gateway.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 
-// The coding agents ForeLens drives: the user's own installed and signed-in `claude` and `codex`, whose credentials
-// ForeLens never handles (docs/engineering/architecture-research.md section 7), and `builtin`, the open-source Codex
-// that comes with the app and works with the user's gateway key.
-export type AgentProgram = 'claude' | 'codex' | 'builtin'
-export type OwnProgram = Exclude<AgentProgram, 'builtin'>
-export interface AgentStatus {
-  installed: boolean
-  loggedIn: boolean
-  // What ForeLens is doing for this program now, after the user asked for it.
-  busy: 'install' | 'login' | null
-}
+// The coding agents ForeLens drives, all of them the user's own: Claude Code and Codex, which it speaks to directly, and
+// the agents of the Agent Client Protocol registry (acp-agents.ts). ForeLens never handles their credentials.
+const MAKERS = ['claude', 'codex'] as const
+type MakerProgram = (typeof MAKERS)[number]
+const isMaker = (program: Program): program is MakerProgram => (MAKERS as readonly string[]).includes(program)
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
 export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
@@ -38,81 +34,77 @@ export type AgentEvent =
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
-// GUI apps on macOS start without the user's shell environment: PATH is short, so `python3` in the user's own hooks
-// is the system one instead of theirs. The agents run with the environment of the user's login shell, read once at
-// start as VS Code does; until it arrives, or if the shell fails, the places these CLIs are installed are added.
-let shellEnv: NodeJS.ProcessEnv | undefined
-if (process.platform !== 'win32') {
-  const mark = randomUUID()
-  const script = `printf ${mark}; '${process.execPath}' -p 'JSON.stringify(process.env)'; printf ${mark}`
-  execFile(process.env['SHELL'] || '/bin/zsh', ['-ilc', script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 10_000 }, (error, stdout) => {
-    try {
-      const read = z.record(z.string(), z.string()).parse(JSON.parse(stdout.split(mark)[1] ?? ''))
-      delete read['ELECTRON_RUN_AS_NODE']
-      if (!error) shellEnv = read
-    } catch {
-      shellEnv = undefined
-    }
-  })
-}
-const EXTRA = [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
-const env = (): NodeJS.ProcessEnv => {
-  const base = shellEnv ?? process.env
-  return { ...process.env, ...base, PATH: [base['PATH'] ?? '', ...EXTRA].filter(Boolean).join(':') }
-}
+const preparing = new Map<Program, Preparing & { step: 'install' | 'login'; done: Promise<void> }>()
 
-const run = (cmd: string, args: string[]): Promise<{ ok: boolean; out: string }> =>
-  new Promise((resolve) => {
-    execFile(cmd, args, { env: env(), timeout: 15_000 }, (error, stdout, stderr) => resolve({ ok: !error, out: `${stdout}${stderr}` }))
-  })
-
-const preparing = new Map<OwnProgram, { step: 'install' | 'login'; done: Promise<void>; stop(): void }>()
-
-export async function agentStatus(program: OwnProgram): Promise<AgentStatus> {
-  const busy = preparing.get(program)?.step ?? null
+const maker = { methods: [], problem: null, model: null, outdated: false, terminal: false }
+export async function agentStatus(program: Program): Promise<AgentStatus> {
+  const now = preparing.get(program)
+  const doing = { busy: now?.step ?? null, percent: now?.percent ?? null }
+  // An agent being installed or signed in to is not disturbed by a look at it.
+  if (!isMaker(program)) return { ...(now ? { installed: now.step === 'login', loggedIn: false, ...maker } : await acpStatus(program)), ...doing }
+  const rest = { ...doing, ...maker }
   if (program === 'claude') {
     const r = await run('claude', ['auth', 'status'])
-    if (!r.ok && !r.out.includes('loggedIn')) return { installed: (await run('claude', ['--version'])).ok, loggedIn: false, busy }
-    return { installed: true, loggedIn: /"loggedIn":\s*true/.test(r.out), busy }
+    if (!r.ok && !r.out.includes('loggedIn')) return { installed: (await run('claude', ['--version'])).ok, loggedIn: false, ...rest }
+    return { installed: true, loggedIn: /"loggedIn":\s*true/.test(r.out), ...rest }
   }
-  const version = await run('codex', ['--version'])
-  if (!version.ok) return { installed: false, loggedIn: false, busy }
-  const login = await run('codex', ['login', 'status'])
-  return { installed: true, loggedIn: login.ok && /logged in/i.test(login.out), busy }
+  if (!(await run('codex', ['--version'])).ok) return { installed: false, loggedIn: false, ...rest }
+  return { installed: true, loggedIn: await codexReady(), ...rest }
+}
+
+// Codex can work when it is signed in, and when its own configuration points it at a provider with a key of the user's.
+async function codexReady(): Promise<boolean> {
+  const child = spawn('codex', ['app-server'], { cwd: homedir(), env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
+  const late = setTimeout(() => child.kill(), 15_000)
+  try {
+    const io = rpc(child, { notification: () => undefined })
+    await io.request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
+    io.notify('initialized')
+    const account = await io.request('account/read', {})
+    return account['account'] != null || account['requiresOpenaiAuth'] === false
+  } catch {
+    return false
+  } finally {
+    clearTimeout(late)
+    child.kill()
+  }
 }
 
 // Each maker's own installer, which puts the program in the user's home folder and needs no administrator, and its own
 // sign-in, which opens the user's browser.
-const INSTALLERS: Record<OwnProgram, string> = { claude: 'https://claude.ai/install.sh', codex: 'https://chatgpt.com/codex/install.sh' }
-const LOGIN: Record<OwnProgram, string[]> = { claude: ['auth', 'login'], codex: ['login'] }
+const INSTALLERS: Record<MakerProgram, string> = { claude: 'https://claude.ai/install.sh', codex: 'https://chatgpt.com/codex/install.sh' }
+const LOGIN: Record<MakerProgram, string[]> = { claude: ['auth', 'login'], codex: ['login'] }
 const LOGIN_MS = 10 * 60_000
 
-// Installs the program or signs in to it; asked again while it is at it, waits for the same one.
-export function prepareProgram(program: OwnProgram, step: 'install' | 'login'): Promise<void> {
+// Installs an agent or signs in to it; asked again while it is at it, waits for the same one.
+export function prepareProgram(program: Program, step: 'install' | 'login', method?: string): Promise<void> {
   const already = preparing.get(program)
   if (already) return already.done
+  const by: Preparing = { percent: null, stop: new AbortController() }
+  // A sign-in nobody finishes in the browser waits for ever.
+  const limit = step === 'login' ? setTimeout(() => by.stop.abort(new Error('nobody finished the sign-in')), LOGIN_MS) : undefined
+  const work = isMaker(program) ? withMaker(program, step, by) : step === 'install' ? installAgent(program, by) : signIn(program, method, by)
+  const done = work.finally(() => {
+    clearTimeout(limit)
+    preparing.delete(program)
+  })
+  preparing.set(program, Object.assign(by, { step, done }))
+  return done
+}
+
+function withMaker(program: MakerProgram, step: 'install' | 'login', by: Preparing): Promise<void> {
   const [cmd, args]: [string, string[]] = step === 'install' ? ['bash', ['-c', `set -o pipefail; curl -fsSL ${INSTALLERS[program]} | bash`]] : [program, LOGIN[program]]
   // A process group of its own, so that stopping it stops the downloads it started.
   const child = spawn(cmd, args, { cwd: homedir(), env: { ...env(), CODEX_NON_INTERACTIVE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
-  const stop = (): void => {
+  by.stop.signal.addEventListener('abort', () => {
     if (child.pid && child.exitCode === null) process.kill(-child.pid)
-  }
-  const done = new Promise<void>((resolve, reject) => {
+  })
+  return new Promise<void>((resolve, reject) => {
     let out = ''
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (out = (out + chunk.toString('utf8')).slice(-600)))
-    // A sign-in nobody finishes in the browser waits for ever.
-    const limit = step === 'login' ? setTimeout(stop, LOGIN_MS) : undefined
-    const end = (error: Error | null): void => {
-      clearTimeout(limit)
-      preparing.delete(program)
-      if (error) reject(error)
-      else resolve()
-    }
-    child.on('error', end)
-    child.on('close', (code) => end(code === 0 ? null : new Error(out.trim() || `exited with ${code}`)))
+    child.on('error', reject)
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(out.trim() || `exited with ${code}`))))
   })
-  preparing.set(program, { step, done, stop })
-  return done
 }
 
 // The folder an agent works in for a project kept in memory: one per project under the projects folder.
@@ -122,12 +114,12 @@ export function agentWorkdir(projectsDir: string, projectId: string): string {
   return dir
 }
 
-const running = new Map<string, ChildProcess>()
+const running = new Map<string, { kill(): void }>()
 
 // Each agent of a project keeps one session of its program, resumed on every message, so it remembers the
 // conversation itself. The session id is kept in the agent's working folder.
 const sessionFile = (cwd: string, agentId: string): string => join(cwd, '.forelens', 'agents', `${agentId}.json`)
-function loadSession(cwd: string, agentId: string, program: AgentProgram): string | null {
+function loadSession(cwd: string, agentId: string, program: Program): string | null {
   try {
     const saved = JSON.parse(readFileSync(sessionFile(cwd, agentId), 'utf8')) as { program?: string; sessionId?: string }
     return saved.program === program && typeof saved.sessionId === 'string' ? saved.sessionId : null
@@ -135,14 +127,14 @@ function loadSession(cwd: string, agentId: string, program: AgentProgram): strin
     return null
   }
 }
-function saveSession(cwd: string, agentId: string, program: AgentProgram, sessionId: string): void {
+function saveSession(cwd: string, agentId: string, program: Program, sessionId: string): void {
   mkdirSync(join(cwd, '.forelens', 'agents'), { recursive: true })
   writeFileSync(sessionFile(cwd, agentId), JSON.stringify({ program, sessionId }))
 }
 
 export interface AgentRun {
   runId: string
-  program: AgentProgram
+  program: Program
   cwd: string
   agentId: string
   // Who the agent is and how it answers; given with every turn as its system or developer instructions.
@@ -162,8 +154,8 @@ export interface AgentRun {
   director: boolean
   // A job started with run_in_background: it has nobody to ask and hands out no work.
   background?: boolean
-  // What the built-in program works with.
-  builtin?: Builtin
+  // A text of the interface, in the user's language.
+  text(key: string): string
   // The open project's scenes, the window and the gateway, for the agents that shoot and make.
   studio?: Studio
 }
@@ -179,7 +171,6 @@ export function answerAsk(callId: string, answers: Answer): void {
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
-  if (run.program === 'builtin' && !run.builtin) return emit({ runId: run.runId, kind: 'error', message: 'there is no gateway key to work with' })
   writeProjectRules(run.cwd)
   const ask = (card: AskUser): Promise<Answer> => {
     const callId = randomUUID()
@@ -225,16 +216,17 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
       : []),
     // The director checks scenes; shooting and making is the crew's.
     ...(run.studio ? filmTools(run.cwd, run.studio, follow, run.background ? undefined : ask).filter((t) => !run.director || t.name === 'check_scene') : []),
-    // Claude Code and Codex signed in with ChatGPT search with their maker's own service.
-    ...(run.program === 'builtin' ? WEB_TOOLS : []),
+    // Whether a program can search by itself depends on the account or key the user gave it.
+    ...WEB_TOOLS,
   ]
   run = { ...run, tools: await toolsAddress(run.runId, tools) }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
   const models = (dir: string): string[] => (existsSync(join(run.cwd, dir)) ? readdirSync(join(run.cwd, dir)) : [])
   const inProject = `Built-in models (world/prefabs): ${models('world/prefabs').map((f) => f.replace(/\.json$/, '')).join(', ') || 'none yet'}. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
-  const message = fresh && run.history ? `Earlier conversation in this project, held with another program:\n\n${run.history}\n\nCarry on from there. Now:\n\n${run.message}\n\n${inProject}` : `${run.message}\n\n${inProject}`
-  if (run.program === 'claude') runClaude({ ...run, message }, emit)
-  else runCodex({ ...run, message }, emit)
+  const start = (isNew: boolean): string => `${isNew && run.history ? `Earlier conversation in this project, held in another session:\n\n${run.history}\n\nCarry on from there. Now:\n\n` : ''}${run.message}\n\n${inProject}`
+  if (run.program === 'claude') runClaude({ ...run, message: start(fresh) }, emit)
+  else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, emit)
+  else runAcp(run, start, run.background ? null : ask, emit)
 }
 
 // Work that goes on after the run that started it: its report goes back to the agent as a message.
@@ -306,7 +298,7 @@ export function stopAgent(runId: string): void {
 // The agents' programs are processes of their own and go on by themselves once the app is gone.
 export function stopAgents(): void {
   for (const child of running.values()) child.kill()
-  for (const { stop } of preparing.values()) stop()
+  for (const { stop } of preparing.values()) stop.abort()
 }
 
 // Calls `done` once, whichever way the run ends.
@@ -325,24 +317,9 @@ function finisher(runId: string, emit: (event: AgentEvent) => void): (event: Age
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'background' | string
 const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
+// ForeLens's own tools, by the name an agent of the registry shows them under, whatever it puts around it.
+const TOOL_NAMES = ['ask_user', 'assign_task', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'place_real_video', 'list_models', 'generate']
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
-
-function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => void): void {
-  let buffer = ''
-  child.stdout!.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8')
-    const parts = buffer.split('\n')
-    buffer = parts.pop() ?? ''
-    for (const line of parts) {
-      if (!line.trim()) continue
-      try {
-        onLine(JSON.parse(line) as Record<string, unknown>)
-      } catch {
-        // A line that is not JSON is the program's own log output.
-      }
-    }
-  })
-}
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
@@ -383,65 +360,175 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  const own = run.builtin ? builtinCodex(run.builtin) : { command: 'codex', args: [], env: {} }
-  const child = spawn(own.command, ['app-server', ...own.args, '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: { ...env(), ...own.env }, stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
   running.set(run.runId, child)
   const end = finisher(run.runId, emit)
-  let nextId = 0
-  const pending = new Map<number, (result: Record<string, unknown> | null, error: string | null) => void>()
-  const request = (method: string, params: unknown): Promise<Record<string, unknown>> =>
-    new Promise((resolve, reject) => {
-      const id = ++nextId
-      pending.set(id, (result, error) => (error ? reject(new Error(error)) : resolve(result ?? {})))
-      child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
-    })
   let text = ''
-  let stderr = ''
-  lines(child, (message) => {
-    const id = message['id']
-    if (typeof id === 'number' && !('method' in message)) {
-      const error = message['error'] as { message?: string } | undefined
-      pending.get(id)?.((message['result'] as Record<string, unknown>) ?? null, error ? (error.message ?? 'error') : null)
-      pending.delete(id)
-      return
-    }
-    const params = (message['params'] ?? {}) as Record<string, unknown>
-    if (message['method'] === 'item/agentMessage/delta' && typeof params['delta'] === 'string') {
+  const io = rpc(child, { notification: (method, params) => {
+    if (method === 'item/agentMessage/delta' && typeof params['delta'] === 'string') {
       text += params['delta']
       emit({ runId: run.runId, kind: 'delta', text: params['delta'] })
     }
-    if ((message['method'] === 'item/reasoning/summaryTextDelta' || message['method'] === 'item/reasoning/textDelta') && typeof params['delta'] === 'string') emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
+    if ((method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/textDelta') && typeof params['delta'] === 'string') emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
     const item = params['item'] as { type?: string; tool?: string; server?: string } | undefined
     // Each agent message of a turn is its own paragraph, as the text blocks of a Claude reply are.
-    if (message['method'] === 'item/started' && item?.type === 'agentMessage' && text !== '' && !text.endsWith('\n\n')) {
+    if (method === 'item/started' && item?.type === 'agentMessage' && text !== '' && !text.endsWith('\n\n')) {
       text += '\n\n'
       emit({ runId: run.runId, kind: 'delta', text: '\n\n' })
     }
-    if (message['method'] === 'item/started' && item?.type) {
+    if (method === 'item/started' && item?.type) {
       const tool = item.type === 'mcpToolCall' ? (item.server === 'forelens' ? (CLAUDE_TOOLS[`mcp__forelens__${item.tool ?? ''}`] ?? item.tool ?? null) : (item.tool ?? null)) : (CODEX_ITEMS[item.type] ?? null)
       if (tool) emit({ runId: run.runId, kind: 'tool', tool })
     }
-    if (message['method'] === 'item/completed' && item?.type && item.type !== 'reasoning' && item.type !== 'agentMessage') emit({ runId: run.runId, kind: 'tool', tool: null })
+    if (method === 'item/completed' && item?.type && item.type !== 'reasoning' && item.type !== 'agentMessage') emit({ runId: run.runId, kind: 'tool', tool: null })
     // An error Codex goes on to try again is not the end of the turn.
-    if (message['method'] === 'error' && params['willRetry'] !== true) end({ runId: run.runId, kind: 'error', message: (params['error'] as { message?: string } | undefined)?.message ?? JSON.stringify(params) })
-    if (message['method'] === 'turn/completed') {
+    if (method === 'error' && params['willRetry'] !== true) end({ runId: run.runId, kind: 'error', message: (params['error'] as { message?: string } | undefined)?.message ?? JSON.stringify(params) })
+    if (method === 'turn/completed') {
       const turn = params['turn'] as { status?: string; error?: { message?: string } | null } | undefined
       end(turn?.status === 'failed' ? { runId: run.runId, kind: 'error', message: turn.error?.message ?? 'the turn failed' } : { runId: run.runId, kind: 'done', text })
     }
-  })
-  child.stderr!.on('data', (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString('utf8')).slice(-2000)
-  })
+  } })
   child.on('error', (error) => end({ runId: run.runId, kind: 'error', message: error.message }))
-  child.on('close', (code) => end({ runId: run.runId, kind: 'error', message: stderr.trim() || `codex app-server exited with ${code}` }))
+  child.on('close', (code) => end({ runId: run.runId, kind: 'error', message: `codex app-server exited with ${code}` }))
   void (async () => {
-    await request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
-    child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n')
+    await io.request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
+    io.notify('initialized')
     const saved = loadSession(run.cwd, run.agentId, run.program)
-    const options = { cwd: run.cwd, approvalPolicy: 'never', ...(run.builtin ? {} : { sandbox: 'workspace-write' }), developerInstructions: run.instructions }
-    const opened = saved ? await request('thread/resume', { threadId: saved, ...options }).catch(() => request('thread/start', options)) : await request('thread/start', options)
+    const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
+    const opened = saved ? await io.request('thread/resume', { threadId: saved, ...options }).catch(() => io.request('thread/start', options)) : await io.request('thread/start', options)
     const threadId = (opened['thread'] as { id: string }).id
     saveSession(run.cwd, run.agentId, run.program, threadId)
-    await request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
+    await io.request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
   })().catch((error: unknown) => end({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) }))
+}
+
+// ForeLens's tools for an agent of the registry: every one of them can start an MCP server and speak to it over stdio,
+// so this passes the messages on to the tool server of this app. While a tool works (the user may take an hour to
+// answer a card) it reports progress, which keeps the agent from giving the call up.
+const TOOLS_BRIDGE = `
+const say = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
+require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
+  if (!line.trim()) return
+  const m = JSON.parse(line)
+  const token = m.params?._meta?.progressToken
+  let progress = 0
+  const beat = token === undefined ? undefined : setInterval(() => say({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: ++progress } }), 10000)
+  try {
+    const { status, text } = await new Promise((done, failed) => {
+      const req = require('node:http').request(process.env.FORELENS_TOOLS, { method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {
+        let text = ''
+        res.setEncoding('utf8').on('data', (c) => (text += c)).on('end', () => done({ status: res.statusCode, text }))
+      })
+      req.on('error', failed).end(line)
+    })
+    if (m.id !== undefined) say(status === 200 ? JSON.parse(text) : { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: 'ForeLens answered ' + status } })
+  } catch (error) {
+    if (m.id !== undefined) say({ jsonrpc: '2.0', id: m.id, error: { code: -32603, message: String(error) } })
+  } finally {
+    clearInterval(beat)
+  }
+}).on('close', () => process.exit())`
+
+const ACP_KINDS: Record<string, AgentTool> = { execute: 'command', edit: 'writeFile', delete: 'writeFile', move: 'writeFile', read: 'readFile', search: 'readFile', fetch: 'web' }
+interface AcpTool {
+  toolCallId?: string
+  title?: string
+  kind?: string | null
+  locations?: { path: string }[] | null
+  rawInput?: unknown
+  _meta?: unknown
+}
+
+// An agent of the registry, over the Agent Client Protocol: open or take up the agent's session, send the turn, and
+// read what it says and does until it answers that the turn is over.
+async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((card: AskUser) => Promise<Answer>) | null, emit: (event: AgentEvent) => void): Promise<void> {
+  const end = finisher(run.runId, emit)
+  let text = ''
+  let speaking: unknown
+  // What an agent plays back of a session it takes up is not part of this turn.
+  let listening = false
+  const calls = new Map<string, AcpTool>()
+  const own = (call: AcpTool): string | null => TOOL_NAMES.find((name) => call.kind !== 'execute' && new RegExp(`(^|[^a-z])${name}([^a-z]|$)`).test(call.title ?? '')) ?? null
+  const say = (chunk: string): void => {
+    text += chunk
+    emit({ runId: run.runId, kind: 'delta', text: chunk })
+  }
+  // Reading and writing in the project, and ForeLens's own tools, need no word from the user; the rest is asked.
+  const allowed = async (call: AcpTool, options: { optionId: string; kind: string }[]): Promise<unknown> => {
+    const pick = (...kinds: string[]): unknown => {
+      const option = kinds.map((k) => options.find((o) => o.kind === k)).find(Boolean)
+      return { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } }
+    }
+    const places = (call.locations ?? []).map((l) => resolve(run.cwd, l.path))
+    const roots = [run.cwd, ...(call.kind === 'read' || call.kind === 'search' ? run.dirs : [])]
+    const inProject = places.length > 0 && places.every((p) => roots.some((root) => p === root || p.startsWith(root + sep)))
+    if (own(call) || (call.kind !== 'execute' && inProject)) return pick('allow_once', 'allow_always')
+    if (!ask) return pick('reject_once', 'reject_always')
+    const command = (call.rawInput as { command?: unknown } | undefined)?.command
+    const detail = [call.title ?? '', ...places, ...(command ? [Array.isArray(command) ? command.join(' ') : String(command)] : [])].filter((x, i, all) => x && all.indexOf(x) === i)
+    const [once, always, never] = ['agent.permission.once', 'agent.permission.always', 'agent.permission.no'].map(run.text) as [string, string, string]
+    const [answer] = await ask({ questions: [{ header: run.text('agent.permission'), question: run.text('agent.permission.ask'), detail: `\`\`\`\n${detail.join('\n').slice(0, 11_000)}\n\`\`\``, multiSelect: false, options: [once, ...(options.some((o) => o.kind === 'allow_always') ? [always] : []), never].map((label) => ({ label })) }] })
+    if (answer?.selected.includes(once)) return pick('allow_once', 'allow_always')
+    if (answer?.selected.includes(always)) return pick('allow_always')
+    return pick('reject_once', 'reject_always')
+  }
+  try {
+    let stopped = false
+    running.set(run.runId, { kill: () => (stopped = true) })
+    const agent = await connect(run.program, run.cwd, {
+      notification: (method, params) => {
+        if (method !== 'session/update' || !listening) return
+        const update = params['update'] as AcpTool & { sessionUpdate: string; content?: { type?: string; text?: string }; messageId?: string; status?: string }
+        const words = update.content?.type === 'text' ? (update.content.text ?? '') : ''
+        if (update.sessionUpdate === 'agent_message_chunk' && words) {
+          // Each message of a turn is its own paragraph, as is what an agent says after using a tool.
+          if (text !== '' && speaking !== (update.messageId ?? 'message') && !text.endsWith('\n\n')) say('\n\n')
+          speaking = update.messageId ?? 'message'
+          say(words)
+        }
+        if (update.sessionUpdate === 'agent_thought_chunk' && words) emit({ runId: run.runId, kind: 'thinking', text: words })
+        if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+          const call = { ...calls.get(update.toolCallId ?? ''), ...update }
+          calls.set(update.toolCallId ?? '', call)
+          speaking = null
+          if (update.status === 'completed' || update.status === 'failed') emit({ runId: run.runId, kind: 'tool', tool: null })
+          else if (update.sessionUpdate === 'tool_call') {
+            const name = own(call)
+            emit({ runId: run.runId, kind: 'tool', tool: name ? (CLAUDE_TOOLS[`mcp__forelens__${name}`] ?? name) : (ACP_KINDS[call.kind ?? ''] ?? call.title ?? null) })
+          }
+        }
+      },
+      request: (method, params) => {
+        if (method !== 'session/request_permission') return Promise.reject(new RpcError(`unknown method ${method}`, -32601))
+        const call = params['toolCall'] as AcpTool
+        return allowed({ ...calls.get(call.toolCallId ?? ''), ...call }, params['options'] as { optionId: string; kind: string }[])
+      },
+    })
+    running.set(run.runId, { kill: agent.stop })
+    if (stopped) agent.stop()
+    agent.child.on('close', (code) => end({ runId: run.runId, kind: 'error', message: `the agent exited with ${code}` }))
+    const can = agent.capabilities.sessionCapabilities ?? {}
+    const options = {
+      cwd: run.cwd,
+      mcpServers: [{ name: 'forelens', command: process.execPath, args: ['-e', TOOLS_BRIDGE], env: [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }, { name: 'FORELENS_TOOLS', value: run.tools! }] }],
+      ...(can.additionalDirectories && run.dirs.length > 0 ? { additionalDirectories: run.dirs } : {}),
+      ...(can.systemPrompt ? { systemPrompt: { mode: 'append', content: [{ type: 'text', text: run.instructions }] } } : {}),
+    }
+    const saved = loadSession(run.cwd, run.agentId, run.program)
+    const again = can.resume ? 'session/resume' : agent.capabilities.loadSession ? 'session/load' : null
+    const taken = saved && again ? await agent.io.request(again, { ...options, sessionId: saved }).catch(() => null) : null
+    const session = taken ?? (await agent.io.request('session/new', options))
+    const sessionId = taken ? saved! : (session['sessionId'] as string)
+    saveSession(run.cwd, run.agentId, run.program, sessionId)
+    await opened(run.program, agent.io, sessionId, session)
+    listening = true
+    // An agent that takes no role instructions gets them with every turn.
+    const role = can.systemPrompt ? [] : [{ type: 'text', text: `<instructions>\n${run.instructions}\n</instructions>` }]
+    const over = await agent.io.request('session/prompt', { sessionId, prompt: [...role, { type: 'text', text: start(taken === null) }] })
+    const reason = String(over['stopReason'])
+    end(text.trim() || reason === 'end_turn' ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: reason })
+  } catch (error) {
+    if (needsSignIn(error)) forgetReady(run.program)
+    end({ runId: run.runId, kind: 'error', message: needsSignIn(error) ? run.text('agent.signInAgain') : error instanceof Error ? error.message : String(error) })
+  }
 }

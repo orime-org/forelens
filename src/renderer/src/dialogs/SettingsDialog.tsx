@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { bridge, messageOf } from '../bridge.js'
 import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js'
 import type { AppSettings } from '../bridge.js'
+import { programOf, type AgentStatus, type ListedAgent } from '../../../shared/agents.js'
 import { Dialog } from './Dialog.js'
 
 interface Props {
@@ -15,98 +16,140 @@ interface Props {
   onFinish(next: AppSettings, openSample: boolean): void
 }
 
-const WORKERS = ['claude', 'chatgpt', 'apiKey'] as const
-type Worker = (typeof WORKERS)[number]
-const PROGRAM = { claude: 'claude', chatgpt: 'codex' } as const
-type Member = keyof typeof PROGRAM
-type ProgramStatus = Awaited<ReturnType<typeof bridge.agentStatus>>
-
-// Who does the work, picked by the user. A membership works through its maker's own program, which its card installs and
-// signs in to; the agent that comes with ForeLens is always there.
-export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSettings['worker']; onPick(w: Worker): void }): JSX.Element {
-  return (
-    <div className="choice-cards">
-      {WORKERS.map((w) => (w === 'apiKey' ? <WorkerCard key={w} t={t} worker={w} on={worker === w} state={t('setup.state.builtin')} usable onPick={onPick} /> : <MemberCard key={w} t={t} worker={w} on={worker === w} onPick={onPick} />))}
-    </div>
-  )
+interface Card {
+  id: string
+  name: string
+  hint: string
+  tried: boolean
 }
 
-function WorkerCard({ t, worker: w, on, state, usable, onPick }: { t: Translate; worker: Worker; on: boolean; state: string; usable: boolean; onPick(w: Worker): void }): JSX.Element {
-  return (
-    <button data-testid={`worker-${w}`} className={`choice-card${on ? ' on' : ''}`} disabled={!usable} onClick={() => onPick(w)}>
-      <b>{t(`setup.worker.${w}`)}</b>
-      <span className="hint">{t(`setup.worker.${w}.hint`)}</span>
-      <span className="hint" data-testid={`worker-state-${w}`}>{state}</span>
-    </button>
-  )
-}
-
-function MemberCard({ t, worker: w, on, onPick }: { t: Translate; worker: Member; on: boolean; onPick(w: Worker): void }): JSX.Element {
-  const [status, setStatus] = useState<ProgramStatus | null>(null)
+// Which of the user's agents does the work. Claude Code, Codex, the agents tried with ForeLens, those already on this
+// computer and the chosen one come first; the rest of the registry is folded away under More.
+export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSettings['worker']; onPick(w: string): void }): JSX.Element {
+  const [agents, setAgents] = useState<ListedAgent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const alive = useRef(true)
-  const refresh = async (): Promise<ProgramStatus> => {
-    const next = await bridge.agentStatus(PROGRAM[w])
-    if (alive.current) setStatus(next)
-    return next
-  }
-  const prepare = async (step: 'install' | 'login'): Promise<void> => {
-    setError(null)
-    setStatus((s) => s && { ...s, busy: step })
-    const why = await bridge.prepareProgram(PROGRAM[w], step).then(() => null, messageOf)
-    if (alive.current) setError(why)
-    await refresh()
-  }
+  // The agent chosen when the list was opened stays where it is while another is picked.
+  const chosen = useRef(worker)
+  chosen.current ??= worker
   useEffect(() => {
-    alive.current = true
-    // An installation started before this dialog was closed goes on, and the card waits for it again.
-    void refresh().then((s) => (s.busy && alive.current ? prepare(s.busy) : undefined))
-    return () => {
-      alive.current = false
-    }
+    bridge.listAgents().then(setAgents, (e: unknown) => setError(messageOf(e)))
   }, [])
-  const usable = status?.installed === true && status.loggedIn
-  const step = status && !usable ? (status.installed ? 'login' : 'install') : null
-  const state = !status ? t('setup.state.checking') : status.busy ? t(`setup.state.busy.${status.busy}`) : usable ? t('setup.state.ready') : t(`setup.state.${status.installed ? 'notLoggedIn' : 'notInstalled'}.${w}`)
+  const cards: Card[] = [
+    { id: 'claude', name: 'Claude Code', hint: t('setup.worker.claude.hint'), tried: true },
+    { id: 'chatgpt', name: 'Codex', hint: t('setup.worker.chatgpt.hint'), tried: true },
+  ]
+  const first = (a: ListedAgent): boolean => a.tried || a.found || a.id === chosen.current
+  const card = (a: ListedAgent): Card => ({ id: a.id, name: a.name, hint: a.description, tried: a.tried })
+  const show = (c: Card): JSX.Element => <AgentCard key={c.id} t={t} card={c} on={worker === c.id} onPick={onPick} />
+  const rest = (agents ?? []).filter((a) => !first(a))
   return (
     <>
-      <div className="choice-slot">
-        <WorkerCard t={t} worker={w} on={on} state={state} usable={usable} onPick={onPick} />
-        {step && (
-          <button data-testid={`worker-${step}-${w}`} disabled={status?.busy !== null} onClick={() => void prepare(step)}>
-            {t(`setup.${step}`)}
-          </button>
-        )}
-      </div>
-      {error && <span className="hint error choice-error" data-testid={`worker-error-${w}`}>{t('setup.prepareFailed', { name: t(`setup.worker.${w}`), reason: error })}</span>}
+      <div className="choice-cards">{[...cards, ...(agents ?? []).filter(first).sort((a, b) => Number(b.tried) - Number(a.tried)).map(card)].map(show)}</div>
+      <span className="hint">{t('setup.worker.hint')}</span>
+      {error && <span className="hint error" data-testid="agents-error">{t('setup.agentsFailed', { reason: error })}</span>}
+      {rest.length > 0 && (
+        <details className="more-agents">
+          <summary data-testid="agents-more">{t('setup.moreAgents', { count: rest.length })}</summary>
+          <div className="choice-cards">{rest.map(card).map(show)}</div>
+        </details>
+      )}
     </>
   )
 }
 
-// The gateway models the agent that comes with ForeLens can think with.
-function AgentModel({ t, model, onPick }: { t: Translate; model: string; onPick(id: string): void }): JSX.Element {
-  const [models, setModels] = useState<{ id: string; name: string }[]>([])
+function AgentCard({ t, card: { id, name, hint, tried }, on, onPick }: { t: Translate; card: Card; on: boolean; onPick(w: string): void }): JSX.Element {
+  const program = programOf(id)
+  const [status, setStatus] = useState<AgentStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const alive = useRef(true)
+  const refresh = async (): Promise<AgentStatus | null> => {
+    const next = await bridge.agentStatus(program).catch((e: unknown) => {
+      if (alive.current) setError(messageOf(e))
+      return null
+    })
+    if (alive.current && next) setStatus(next)
+    return next
+  }
+  const prepare = async (step: 'install' | 'login', method?: string): Promise<void> => {
+    setError(null)
+    setStatus((s) => s && { ...s, busy: step })
+    const why = await bridge.prepareProgram(program, step, method).then(() => null, messageOf)
+    if (alive.current && why) setError(why)
+    // An agent the user has just installed or signed in to is the one they want.
+    if ((await refresh())?.loggedIn && !why && alive.current) onPick(id)
+  }
   useEffect(() => {
-    bridge.agentModels().then(setModels, (error: unknown) => console.error('the gateway models could not be read:', error))
+    alive.current = true
+    // An installation started before this dialog was closed goes on, and the card waits for it again.
+    void refresh().then((s) => (s?.busy && alive.current ? prepare(s.busy) : undefined))
+    return () => {
+      alive.current = false
+    }
   }, [])
+  const busy = status?.busy ?? null
+  const usable = status?.installed === true && status.loggedIn
+  useEffect(() => {
+    // How far the download is.
+    if (busy !== 'install' || id === 'claude' || id === 'chatgpt') return
+    const timer = setInterval(() => void refresh(), 1000)
+    return () => clearInterval(timer)
+  }, [busy])
+  useEffect(() => {
+    // Coming back from a terminal or a browser, where the user may have signed in.
+    if (usable || busy || !status?.installed) return
+    const look = (): void => void refresh()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [usable, busy, status?.installed])
+  const state = !status
+    ? t(error ? 'setup.state.unknown' : 'setup.state.checking')
+    : busy === 'install'
+      ? status.percent === null
+        ? t('setup.state.busy.install')
+        : t('setup.state.busy.download', { percent: status.percent })
+      : busy === 'login'
+        ? t('setup.state.busy.login')
+        : usable
+          ? t('setup.state.ready')
+          : t(!status.installed ? 'setup.state.notInstalled' : status.problem ? 'setup.state.problem' : 'setup.state.notLoggedIn')
+  const problem = error ?? status?.problem
+  const button = (key: string, label: string, act: () => void): JSX.Element => (
+    <button key={key} data-testid={`worker-${key}-${id}`} disabled={busy !== null} onClick={act}>
+      {label}
+    </button>
+  )
+  const maker = id === 'claude' || id === 'chatgpt'
   return (
-    <label className="field">
-      <h3>{t('setup.agentModel')}</h3>
-      <select data-testid="agent-model" value={model} onChange={(e) => onPick(e.target.value)}>
-        {!models.some((m) => m.id === model) && <option value={model}>{model}</option>}
-        {models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <div className="choice-slot">
+        <button data-testid={`worker-${id}`} className={`choice-card${on ? ' on' : ''}`} disabled={!usable} onClick={() => onPick(id)}>
+          <b>{name}</b>
+          <span className="hint">{hint}</span>
+          {!tried && <span className="hint">{t('setup.untried')}</span>}
+          <span className="hint" data-testid={`worker-state-${id}`}>{state}</span>
+        </button>
+        {status && (!status.installed || status.problem) && button('install', t('setup.install'), () => void prepare('install'))}
+        {status?.installed && !status.loggedIn && !status.problem && (maker || status.methods.length === 1) && button('login', t('setup.login'), () => void prepare('login'))}
+        {status?.installed && !status.loggedIn && status.methods.length > 1 && status.methods.map((m) => button(`login-${m.id}`, m.name, () => void prepare('login', m.id)))}
+        {on && usable && status.model && status.model.choices.length > 1 && (
+          <select data-testid={`worker-model-${id}`} aria-label={t('setup.model')} title={t('setup.model')} value={status.model.current} onChange={(e) => void bridge.pickAgentModel(id, e.target.value).then(refresh)}>
+            {status.model.choices.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {status?.outdated && button('update', t('setup.update'), () => void prepare('install'))}
+        {status?.terminal && button('terminal', t('setup.openTerminal'), () => void bridge.openAgentTerminal(id).then(refresh, (e: unknown) => setError(messageOf(e))))}
+      </div>
+      {problem && !busy && <span className="hint error choice-error" data-testid={`worker-error-${id}`}>{t('setup.prepareFailed', { name, reason: problem })}</span>}
+    </>
   )
 }
 
 export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClose, onFinish }: Props): JSX.Element {
   const [worker, setWorker] = useState(settings.worker)
-  const [agentModel, setAgentModel] = useState(settings.agentModel)
   const [projectsDir, setProjectsDir] = useState(settings.projectsDir)
   // What Save keeps; Cancel drops it. Language and appearance apply at once and are saved on their own.
   // A new gateway key typed here; the saved one stays encrypted in the main process and is never shown.
@@ -118,7 +161,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
   const saveKey = (): void => {
     if (key.trim()) void bridge.setGatewayKey(key.trim())
   }
-  const next = { ...settings, worker, agentModel, projectsDir }
+  const next = { ...settings, worker, projectsDir }
   const finish = (sample: boolean): void => {
     saveKey()
     onFinish(next, sample)
@@ -154,7 +197,6 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
         <h3>{t('setup.worker')}</h3>
         <WorkerCards t={t} worker={worker} onPick={setWorker} />
       </section>
-      {worker === 'apiKey' && <AgentModel t={t} model={agentModel} onPick={setAgentModel} />}
       <label className="field">
         <h3>{t('setup.gatewayKey')}</h3>
         <input data-testid="gateway-key" type="password" value={key} placeholder={keySaved ? t('newProject.gatewayKey.saved') : ''} onChange={(e) => setKey(e.target.value)} />

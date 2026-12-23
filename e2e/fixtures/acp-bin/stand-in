@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Stands in for an agent of the Agent Client Protocol registry: signed out until `authenticate`, with two models, and a
+// turn that asks leave to run a command, lists the tools it was given and says how each went.
+import { spawn } from 'node:child_process'
+import { existsSync, writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+const lines = (stream, on) => createInterface({ input: stream }).on('line', (l) => on(JSON.parse(l)))
+const say = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+const signedIn = `${process.env.HOME}/stand-in-signed-in`
+let model = 'small'
+let tools = []
+let leave
+const configOptions = () => [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model, options: [{ value: 'small', name: 'Small' }, { value: 'large', name: 'Large' }] }]
+const listTools = (server) =>
+  new Promise((done) => {
+    const child = spawn(server.command, server.args, { env: Object.fromEntries(server.env.map((e) => [e.name, e.value])), stdio: ['pipe', 'pipe', 'inherit'] })
+    const send = (m) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    lines(child.stdout, (m) => {
+      if (m.id === 1) {
+        send({ method: 'notifications/initialized' })
+        send({ id: 2, method: 'tools/list' })
+      } else if (m.id === 2) {
+        child.kill()
+        done(m.result.tools.map((t) => t.name))
+      }
+    })
+    send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'stand-in', version: '1' } } })
+  })
+const on = {
+  initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [{ id: 'web', name: 'Sign in' }] }),
+  authenticate: () => (writeFileSync(signedIn, ''), {}),
+  'session/new': async ({ mcpServers }) => {
+    if (!existsSync(signedIn)) throw { code: -32000, message: 'Authentication required' }
+    if (mcpServers[0]) tools = await listTools(mcpServers[0])
+    return { sessionId: 's1', configOptions: configOptions() }
+  },
+  'session/set_config_option': ({ value }) => ((model = value), { configOptions: configOptions() }),
+  'session/prompt': async ({ sessionId }) => {
+    const { outcome } = await new Promise((r) => {
+      leave = r
+      say({ id: 'leave', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', title: 'make it so', kind: 'execute' }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } })
+    })
+    say({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `leave=${outcome.optionId} model=${model} tools=${tools.join(',')}` } } } })
+    return { stopReason: 'end_turn' }
+  },
+}
+lines(process.stdin, async (m) => {
+  if (m.id === 'leave') return leave(m.result)
+  if (m.id === undefined) return
+  try {
+    say({ id: m.id, result: await on[m.method](m.params) })
+  } catch (error) {
+    say({ id: m.id, error: { code: error.code ?? -32603, message: error.message } })
+  }
+})

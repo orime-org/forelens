@@ -29,7 +29,6 @@
     "@dimforge/rapier3d-compat": "0.21.0",
     "@mantine/core": "8.3.18",
     "@mantine/hooks": "8.3.18",
-    "@openai/codex": "0.180.0",
     "intl-messageformat": "12.2.1",
     "lucide-react": "1.31.0",
     "mediabunny": "1.66.7",
