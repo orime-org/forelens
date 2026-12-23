@@ -271,6 +271,9 @@ button.danger {
   color: var(--color-on-surface);
   box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
 }
+.settings-dialog {
+  width: min(92vw, var(--spacing-settings-dialog-width));
+}
 .dialog[open] {
   display: flex;
   flex-direction: column;
@@ -315,6 +318,10 @@ button.danger {
   margin: 0;
 }
 /* A folder path in a field: one line, cut at the end, the whole path on hover. */
+.field .row-actions > input {
+  flex: 1;
+  min-width: 0;
+}
 .field .path {
   flex: 1;
   min-width: 0;

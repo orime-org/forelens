@@ -52,7 +52,7 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
     </>
   )
   return (
-    <Dialog title={t('newProject.title')} testId="new-project-panel" className="settings-dialog" onClose={onCancel} footer={footer}>
+    <Dialog title={t('newProject.title')} testId="new-project-panel" onClose={onCancel} footer={footer}>
       <section className="field">
         <h3>{t('newProject.folder')}</h3>
         <div className="row-actions">

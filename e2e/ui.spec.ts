@@ -881,6 +881,13 @@ test('settings Cancel drops a typed gateway key', async () => {
   const saved = kept()
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
+  // Esc and the Cancel beside the input go back to the saved key; the dialog stays open.
+  await win.getByTestId('gateway-key-change').click()
+  await win.getByTestId('gateway-key').press('Escape')
+  await expect(win.getByTestId('gateway-key-saved')).toHaveText('•••• 5678')
+  await win.getByTestId('gateway-key-change').click()
+  await win.getByTestId('gateway-key-keep').click()
+  await expect(win.getByTestId('gateway-key-saved')).toHaveText('•••• 5678')
   await win.getByTestId('gateway-key-change').click()
   await win.getByTestId('gateway-key').fill('wrong-0000')
   await win.getByTestId('settings-cancel').click()
