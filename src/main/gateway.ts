@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { extname, join, resolve, sep } from 'node:path'
+import { recordSpending } from './spending.js'
 
 // Our model gateway: one key for every image, video and audio model. A task is submitted, then read until it ends;
 // files go up as links, results come down as links (design: POST /v1/files, POST /v1/tasks, GET /v1/tasks/{id}).
@@ -127,7 +128,7 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
 // `scene`: the scene the clip is the whole real video of.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional() }))
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), model: z.string().optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {
@@ -142,13 +143,19 @@ export function setWaiting(root: string, task: WaitingTask, waiting: boolean): v
 }
 
 // Reads the task until it ends and keeps its files in the project's generated/ folder; the report names them.
-export async function waitForTask(root: string, key: string, id: string, title: string, text: (key: string, values?: Record<string, string | number>) => string): Promise<{ report: string; files: string[] }> {
+export async function waitForTask(root: string, key: string, { id, title, agentId, model }: WaitingTask, text: (key: string, values?: Record<string, string | number>) => string): Promise<{ report: string; files: string[] }> {
   const end = Date.now() + TASK_LIMIT_MS
+  let recorded = false
   for (;;) {
     // The generation is paid for and goes on at the gateway, so a read that fails on the way is asked again.
     const r = await fetch(`${GATEWAY}/v1/tasks/${id}`, { headers: { authorization: `Bearer ${key}` } }).catch(() => null)
     if (r && !r.ok && r.status < 500 && r.status !== 408 && r.status !== 429) throw new Error(`reading task ${id}: ${r.status} ${await r.text()}`)
     const task = r?.ok ? ((await r.json().catch(() => ({ status: 'running' }))) as TaskState) : ({ status: 'running' } as TaskState)
+    // What it cost is known as soon as it ends, also when its files take longer to come down.
+    if ((task.status === 'failed' || task.status === 'succeeded') && !recorded) {
+      recorded = true
+      recordSpending(root, { kind: 'generation', id, at: new Date().toISOString(), agentId, title, ...(model ? { model } : {}), costUsd: task.cost ?? null, failed: task.status === 'failed' })
+    }
     if (task.status === 'failed') throw new Error(typeof task.error === 'string' ? task.error : (task.error?.message ?? 'the task failed'))
     const files = task.status === 'succeeded' ? await download(task.outputs ?? []) : null
     if (files) {

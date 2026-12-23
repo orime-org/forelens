@@ -13,7 +13,7 @@ import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDia
 import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
-import { withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
+import { nameOf, withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
 import type { Attachment } from '../../shared/workspace/records.js'
 import { ownProject, sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID, wantsAnswer } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
@@ -358,14 +358,14 @@ export function App(): JSX.Element {
         <ProjectSettingsDialog
           t={t}
           root={ws.project.root}
-          settings={ws.project.settings}
+          locale={locale}
+          nameOf={(id) => nameOf(ws, id)}
           world={ws.project.format.world}
           worker={ws.project.worker ?? null}
-          onSave={async (settings, world, worker) => {
+          onSave={async (world, worker) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)
             if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
-            dispatch({ type: 'projectSettings', settings })
             dispatch({ type: 'projectWorld', world })
             if (worker && worker !== ws.project.worker) {
               if (ws.project.root) await bridge.setProjectWorker(ws.project.root, worker)

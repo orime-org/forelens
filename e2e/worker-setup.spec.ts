@@ -95,6 +95,10 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await win.getByTestId('topbar-name').click()
   await expect(win.getByTestId('project-dir')).toHaveText(join(userData, 'film'))
   await expect(win.getByTestId('worker-pick')).toContainText('Stand-in')
+  // What the call used is on record.
+  await expect(win.getByTestId('spending-calls').locator('tbody tr')).toHaveCount(1)
+  await expect(win.getByTestId('spending-calls').locator('tbody tr')).toContainText('18,000')
+  await expect(win.getByTestId('spending-calls').locator('tbody tr')).toContainText('12,000')
   await win.getByTestId('project-dir-open').click()
   await expect.poll(() => app.evaluate(() => (globalThis as { openedPath?: string }).openedPath)).toBe(join(userData, 'film'))
   await app.close()

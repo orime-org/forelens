@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
-import type { ProjectSettings } from '../../../shared/workspace/records.js'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
+import { SpendingSection } from './SpendingSection.js'
 import { WorkerPicker } from './WorkerPicker.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
@@ -10,11 +10,13 @@ interface Props {
   t: Translate
   // The project's folder, picked when it was created; the sample has none.
   root: string | null
-  settings: ProjectSettings
+  locale: string
+  // An agent's name on screen.
+  nameOf(agentId: string): string
   world: World
   // Who does the project's work; switching keeps the conversation, which the new program is given to start from.
   worker: AppSettings['worker']
-  onSave(settings: ProjectSettings, world: World, worker: AppSettings['worker']): Promise<void>
+  onSave(world: World, worker: AppSettings['worker']): Promise<void>
   onClose(): void
 }
 
@@ -52,8 +54,7 @@ const speedsFrom = (typed: Record<string, string>): Speeds => {
   }
 }
 
-export function ProjectSettingsDialog({ t, root, settings, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
-  const [draft, setDraft] = useState(settings)
+export function ProjectSettingsDialog({ t, locale, root, nameOf, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
   const [worker, setWorker] = useState(initialWorker)
   // Kept as typed, so a number can be cleared and written again; saved only when every one is valid.
   const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
@@ -85,7 +86,7 @@ export function ProjectSettingsDialog({ t, root, settings, world, worker: initia
             data-testid="project-settings-save"
             disabled={!parsed.success}
             // The dialog stays open when saving fails, so nothing typed is lost.
-            onClick={() => parsed.success && void onSave(draft, parsed.data, worker).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
+            onClick={() => parsed.success && void onSave(parsed.data, worker).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
           >
             {t('dialog.save')}
           </button>
@@ -110,18 +111,7 @@ export function ProjectSettingsDialog({ t, root, settings, world, worker: initia
         <h3>{t('setup.worker')}</h3>
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />
       </section>
-      <label className="field field-row">
-        <input data-testid="direct-generation" type="checkbox" checked={draft.directGeneration} onChange={(e) => setDraft({ ...draft, directGeneration: e.target.checked })} />
-        <span>
-          <b>{t('projectSettings.directGeneration')}</b>
-          <span className="hint">{t('projectSettings.directGeneration.hint')}</span>
-        </span>
-      </label>
-      <label className="field">
-        <h3>{t('projectSettings.trialAllowance')}</h3>
-        <input data-testid="trial-allowance" type="number" min={0} step={0.5} value={draft.trialAllowanceUsd} onChange={(e) => setDraft({ ...draft, trialAllowanceUsd: Math.max(0, Number(e.target.value) || 0) })} />
-        <span className="hint">{t('projectSettings.trialAllowance.hint')}</span>
-      </label>
+      {root && <SpendingSection t={t} locale={locale} root={root} nameOf={nameOf} />}
       <label className="field">
         <h3>{t('projectSettings.world')}</h3>
         <select

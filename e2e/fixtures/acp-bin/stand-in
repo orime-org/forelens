@@ -42,6 +42,7 @@ const on = {
       say({ id: 'leave', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', title: 'make it so', kind: 'execute' }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } })
     })
     say({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `leave=${outcome.optionId} model=${model} tools=${tools.join(',')}` } } } })
+    say({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'token_usage', model: 'stand-in-large', usage: { totalTokens: 21000, inputTokens: 18000, outputTokens: 3000, cachedReadTokens: 12000 } } } })
     return { stopReason: 'end_turn' }
   },
 }

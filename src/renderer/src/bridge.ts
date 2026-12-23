@@ -1,6 +1,6 @@
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { Answer, AskUser } from '../../shared/ask-user.js'
-import type { ChatMessage } from '../../shared/workspace/records.js'
+import type { ChatMessage, Spending } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
@@ -51,6 +51,8 @@ interface ForeLensBridge {
   // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
   saveRecords(root: string, records: unknown): Promise<void>
   loadRecords(root: string): Promise<unknown>
+  // What the project used: every agent call and generation, newest first.
+  loadSpending(root: string): Promise<Spending[]>
   // The picture on the project's home page card.
   saveCover(root: string, bytes: Uint8Array): Promise<void>
   loadCover(root: string): Promise<Uint8Array | null>

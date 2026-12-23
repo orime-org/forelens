@@ -10,6 +10,7 @@ import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, waitForTask, type WaitingTask } from './gateway.js'
+import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
@@ -177,7 +178,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     emit({ runId: run.runId, kind: 'ask', callId, card })
     return new Promise<Answer>((resolve) => asking.set(callId, resolve))
   }
-  const follow = (key: string, id: string, title: string, scene?: string): void => followTask(run, key, { id, title, agentId: run.agentId, ...(scene ? { scene } : {}) }, run.studio!, emit)
+  const follow = (key: string, task: Omit<WaitingTask, 'agentId'>): void => followTask(run, key, { ...task, agentId: run.agentId }, run.studio!, emit)
   const tools: Tool[] = [
     ...(run.background
       ? []
@@ -249,7 +250,7 @@ export function followTask(run: Pick<AgentRun, 'cwd' | 'projectId'>, key: string
   setWaiting(run.cwd, task, true)
   const wait = async (): Promise<string> => {
     try {
-      const { report, files } = await waitForTask(run.cwd, key, task.id, task.title, studio.text)
+      const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
       // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
       const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
       if (!clip) return report
@@ -301,8 +302,9 @@ export function stopAgents(): void {
   for (const { stop } of preparing.values()) stop.abort()
 }
 
-// Calls `done` once, whichever way the run ends.
-function finisher(runId: string, emit: (event: AgentEvent) => void): (event: AgentEvent) => void {
+// Calls `done` once, whichever way the run ends, and keeps what the run used in the project.
+function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void): (event: AgentEvent) => void {
+  const { runId } = run
   let ended = false
   return (event) => {
     if (ended) return
@@ -311,6 +313,11 @@ function finisher(runId: string, emit: (event: AgentEvent) => void): (event: Age
     running.delete(runId)
     forgetRun(runId)
     emit(event)
+    const tokens = tally.tokens()
+    // A run that failed before it reached a model used nothing.
+    if (!tokens && event.kind === 'error') return
+    // A background job counts as its agent's.
+    recordSpending(run.cwd, { kind: 'agent', id: runId, at: new Date().toISOString(), agentId: run.agentId.replace(/\.job-.*$/, ''), program: run.program, ...(tally.model ? { model: tally.model } : {}), tokens })
   }
 }
 
@@ -329,10 +336,12 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   // An answer can take as long as the user needs.
   const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
   running.set(run.runId, child)
-  const end = finisher(run.runId, emit)
+  const tally = claudeTally()
+  const end = finisher(run, tally, emit)
   let text = ''
   let stderr = ''
   lines(child, (event) => {
+    tally.read(event)
     if (event['type'] === 'system' && event['subtype'] === 'init' && typeof event['session_id'] === 'string') saveSession(run.cwd, run.agentId, 'claude', event['session_id'])
     if (event['type'] === 'stream_event') {
       const inner = event['event'] as { type?: string; delta?: { type?: string; text?: string; thinking?: string }; content_block?: { type?: string; name?: string } }
@@ -362,9 +371,12 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
   running.set(run.runId, child)
-  const end = finisher(run.runId, emit)
+  const tally = codexTally()
+  const end = finisher(run, tally, emit)
   let text = ''
   const io = rpc(child, { notification: (method, params) => {
+    if (method === 'thread/tokenUsage/updated') tally.read(params)
+    if (method === 'turn/started') tally.turn(String((params['turn'] as { id?: string } | undefined)?.id))
     if (method === 'item/agentMessage/delta' && typeof params['delta'] === 'string') {
       text += params['delta']
       emit({ runId: run.runId, kind: 'delta', text: params['delta'] })
@@ -397,6 +409,7 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
     const opened = saved ? await io.request('thread/resume', { threadId: saved, ...options }).catch(() => io.request('thread/start', options)) : await io.request('thread/start', options)
     const threadId = (opened['thread'] as { id: string }).id
+    if (typeof opened['model'] === 'string') tally.model = opened['model']
     saveSession(run.cwd, run.agentId, run.program, threadId)
     await io.request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
   })().catch((error: unknown) => end({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) }))
@@ -415,7 +428,8 @@ interface AcpTool {
 // An agent of the registry, over the Agent Client Protocol: open or take up the agent's session, send the turn, and
 // read what it says and does until it answers that the turn is over.
 async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((card: AskUser) => Promise<Answer>) | null, emit: (event: AgentEvent) => void): Promise<void> {
-  const end = finisher(run.runId, emit)
+  const tally = acpTally(run.program)
+  const end = finisher(run, tally, emit)
   let text = ''
   let speaking: unknown
   // What an agent plays back of a session it takes up is not part of this turn.
@@ -452,6 +466,7 @@ async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((c
       notification: (method, params) => {
         if (method !== 'session/update' || !listening) return
         const update = params['update'] as AcpTool & { sessionUpdate: string; content?: { type?: string; text?: string }; messageId?: string; status?: string }
+        tally.read(params['update'] as Record<string, unknown>)
         const words = update.content?.type === 'text' ? (update.content.text ?? '') : ''
         if (update.sessionUpdate === 'agent_message_chunk' && words) {
           // Each message of a turn is its own paragraph, as is what an agent says after using a tool.
@@ -498,6 +513,7 @@ async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((c
     // An agent that takes no role instructions gets them with every turn.
     const role = can.systemPrompt ? [] : [{ type: 'text', text: `<instructions>\n${run.instructions}\n</instructions>` }]
     const over = await agent.io.request('session/prompt', { sessionId, prompt: [...role, { type: 'text', text: start(taken === null) }] })
+    tally.over(over)
     const reason = String(over['stopReason'])
     end(text.trim() || reason === 'end_turn' ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: reason })
   } catch (error) {

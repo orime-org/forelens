@@ -13,7 +13,6 @@ import {
   type Notification,
   type Generation,
   type Page,
-  type ProjectSettings,
   type Script,
   type Task,
   type WorkspaceRecords,
@@ -114,7 +113,6 @@ export type WorkspaceAction =
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
-  | { type: 'projectSettings'; settings: ProjectSettings }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
   | { type: 'undoTask'; taskId: string }
@@ -184,7 +182,7 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
   const title = short === named ? named : `${short}…`
   const made = makeWorkspace(
     {
-      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
+      project: { id: newId('project'), title, source: 'memory', root: null, style: '', music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
       agents: startingCrew(text),
       tasks: [],
@@ -477,8 +475,6 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         agents: ws.agents.map((a) => (a.avatar.kind === 'image' && a.avatar.url === from ? { ...a, avatar: { ...a.avatar, url } } : a)),
       }
     }
-    case 'projectSettings':
-      return { ...ws, project: { ...ws.project, settings: action.settings } }
     case 'keepTrial':
       return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
     case 'deleteTask':

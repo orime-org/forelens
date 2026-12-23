@@ -2,6 +2,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
+import { loadSpending } from './spending.js'
 import { AnswerSchema } from './agent-tools.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
@@ -143,6 +144,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
+  ipcMain.handle('project:spending', (_event, root: unknown) => loadSpending(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
   ipcMain.handle('project:cover', (_event, root: unknown) => loadCover(z.string().parse(root)))
   // A project without an agent of its own (the sample just made into one, or a project from before they had one) takes

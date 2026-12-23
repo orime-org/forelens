@@ -45,7 +45,6 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
   const musicReady = ws.generations.some((g) => g.target.kind === 'music' && g.status === 'ready')
   const aigc = byTemplate(ws, 'filming')
   const aigcText = (key: string): string => (aigc ? ws.outputs[aigc.id] : undefined)?.find((s) => s.key === key)?.parts.find((p) => p.kind === 'text')?.text ?? t('inspector.noPrompt')
-  const allowanceLeft = Math.max(0, ws.project.settings.trialAllowanceUsd - ws.spentUsd.trial)
   const confirm = (mode: 'trial' | 'delivery'): void => {
     dispatch({ type: 'confirmGeneration', target: { kind: 'scene', sceneId }, mode, costUsd: mode === 'trial' ? sceneCost * SAMPLE_ESTIMATES.trialShare : sceneCost })
     onClose()
@@ -171,7 +170,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
           )}
         </section>
         <footer className="drawer-foot" data-testid="inspector-spent">
-          {t('inspector.spent', { trial: usd(ws.spentUsd.trial), delivery: usd(ws.spentUsd.delivery), left: usd(allowanceLeft) })}
+          {t('inspector.spent', { trial: usd(ws.spentUsd.trial), delivery: usd(ws.spentUsd.delivery) })}
         </footer>
       </div>
     </aside>

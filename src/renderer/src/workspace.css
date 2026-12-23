@@ -1960,6 +1960,7 @@ button.annotating-on {
   font-weight: 400;
 }
 .drawer table,
+.spending-list table,
 .export-table {
   width: 100%;
   border-collapse: collapse;
@@ -1967,11 +1968,25 @@ button.annotating-on {
 }
 .drawer th,
 .drawer td,
+.spending-list th,
+.spending-list td,
 .export-table td {
   padding: var(--spacing-xs);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
+}
+.spending-list {
+  max-height: calc(var(--spacing-avatar) * 6);
+  overflow-y: auto;
+}
+.spending-list td {
+  font: var(--font-caption);
+}
+.spending-list .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .export-table .warn {
   color: var(--color-annotation);

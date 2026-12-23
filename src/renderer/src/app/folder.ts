@@ -22,7 +22,7 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
   const first = scene && fromSample(scene)
   return makeWorkspace(
     {
-      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: records?.look?.style ?? '', music: records?.look?.music ?? '', format },
+      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), style: records?.look?.style ?? '', music: records?.look?.music ?? '', format },
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : !first ? [] : [{ id: first.file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: first.file, prefabs: first.prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when

@@ -158,7 +158,7 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
 
 // The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
 // so cannot start paid generation.
-export function filmTools(root: string, studio: Studio, follow: (key: string, id: string, title: string, scene?: string) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
+export function filmTools(root: string, studio: Studio, follow: (key: string, task: { id: string; title: string; model: string; scene?: string }) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
   const tools: Tool[] = [
     tool('scene_format', 'How ForeLens draws a scene, every field a scene file and a prefab file may hold, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\n${sceneFields()}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
@@ -232,7 +232,7 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
         if (scene && !answers[0]?.selected.includes(yes)) studio.realVideo(root, scene, null)
         if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
         const id = await submitTask(root, key, model, input)
-        follow(key, id, title, scene)
+        follow(key, { id, title, model, ...(scene ? { scene } : {}) })
         return `Submitted as task ${id}; the files come back to you when it is done. Tell the user what is being generated.`
       },
     ),

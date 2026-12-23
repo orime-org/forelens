@@ -214,8 +214,15 @@ export const NotificationTargetSchema = z.discriminatedUnion('kind', [
 export const NotificationSchema = z.object({ id: Id, text: z.string(), target: NotificationTargetSchema })
 export type Notification = z.infer<typeof NotificationSchema>
 
-export const ProjectSettingsSchema = z.object({ directGeneration: z.boolean(), trialAllowanceUsd: z.number().nonnegative() })
-export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>
+// What a project used: the tokens of one agent call (null when its program does not report them; `cached` is the part of
+// `input` read from the cache), or what one generation at the gateway cost (null when the gateway named no cost).
+const TokensSchema = z.object({ input: z.number().nonnegative(), cached: z.number().nonnegative(), output: z.number().nonnegative() })
+export type Tokens = z.infer<typeof TokensSchema>
+export const SpendingSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('agent'), id: Id, at: z.string(), agentId: Id, program: z.string(), model: z.string().optional(), tokens: TokensSchema.nullable() }),
+  z.object({ kind: z.literal('generation'), id: Id, at: z.string(), agentId: Id, title: z.string(), model: z.string().optional(), costUsd: z.number().nonnegative().nullable(), failed: z.boolean() }),
+])
+export type Spending = z.infer<typeof SpendingSchema>
 
 // A scene as it is stored (scenes/<id>/scene.json and world/prefabs), turned into a SceneBundle to be shown.
 export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })
@@ -245,7 +252,6 @@ export const WorkspaceSchema = z.object({
     root: z.string().nullable(),
     // Who does this project's work, picked by the user when the project was started.
     worker: WorkerSchema.optional().catch(undefined),
-    settings: ProjectSettingsSchema,
     // What the user agreed on with the director before anything is built: how the film looks, and its music.
     style: z.string(),
     music: z.string().default(''),

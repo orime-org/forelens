@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('forelens', {
   saveCover: (root: string, bytes: Uint8Array) => ipcRenderer.invoke('project:saveCover', root, bytes),
   loadCover: (root: string) => ipcRenderer.invoke('project:cover', root),
   getProjectWorker: (root: string) => ipcRenderer.invoke('project:getWorker', root),
+  loadSpending: (root: string) => ipcRenderer.invoke('project:spending', root),
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
