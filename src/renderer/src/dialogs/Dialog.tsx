@@ -25,6 +25,8 @@ export function Dialog({ title, className, testId, onClose, footer, children }: 
       className={`dialog ${className ?? ''}`}
       data-testid={testId}
       onCancel={(e) => {
+        // Esc in a dialog opened from this one, or a file picker left without a choice, reaches here too.
+        if (e.target !== ref.current) return
         e.preventDefault()
         onClose?.()
       }}

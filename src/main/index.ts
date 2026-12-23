@@ -2,6 +2,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
+import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
 import { AnswerSchema } from './agent-tools.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
@@ -75,6 +76,8 @@ void app.whenReady().then(() => {
   const dir = app.getPath('userData')
   nativeTheme.themeSource = loadSettings(dir).theme
   setAppMenu(loadSettings(dir).language)
+  ipcMain.handle('app:version', () => app.getVersion())
+  ipcMain.handle('app:latest', () => latestRelease(app.getVersion()))
   ipcMain.handle('settings:get', (): Settings => loadSettings(dir))
   ipcMain.handle('settings:set', (_event, next: unknown): Settings => {
     // The window sets these three; the rest is the main process's to record, never the window's copy.

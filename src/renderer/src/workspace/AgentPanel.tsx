@@ -132,7 +132,7 @@ function CodeBlock({ children, t }: { children?: ReactNode | undefined; t: Trans
 }
 
 // Made once: a link made anew on every render would forget what it says.
-const useLinks = (t: Translate): Components => useMemo(
+export const useLinks = (t: Translate): Components => useMemo(
     () => ({
       a: (link) => <ChatLink href={link.href} t={t}>{link.children}</ChatLink>,
       img: (picture) => <ChatLink href={typeof picture.src === 'string' ? picture.src : undefined} t={t}>{picture.alt || picture.src}</ChatLink>,

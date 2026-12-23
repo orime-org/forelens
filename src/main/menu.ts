@@ -1,4 +1,4 @@
-import { Menu, type MenuItemConstructorOptions } from 'electron'
+import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import type { Locale } from '../shared/locales.js'
 import { textFor } from './text.js'
 
@@ -13,7 +13,7 @@ export function setAppMenu(language: Locale | null): void {
     {
       label: 'ForeLens',
       submenu: [
-        { role: 'about', label: t('menu.about') },
+        { label: t('menu.about'), click: () => BrowserWindow.getAllWindows()[0]?.webContents.send('about:show') },
         { type: 'separator' },
         { role: 'hide', label: t('menu.hide') },
         { role: 'hideOthers', label: t('menu.hideOthers') },

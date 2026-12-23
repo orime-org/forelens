@@ -34,6 +34,13 @@ contextBridge.exposeInMainWorld('forelens', {
   listAgents: () => ipcRenderer.invoke('agent:list'),
   gatewayKeyEnd: () => ipcRenderer.invoke('gateway:end'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
+  appVersion: () => ipcRenderer.invoke('app:version'),
+  latestRelease: () => ipcRenderer.invoke('app:latest'),
+  onShowAbout: (listener: () => void) => {
+    const handler = (): void => listener()
+    ipcRenderer.on('about:show', handler)
+    return () => ipcRenderer.removeListener('about:show', handler)
+  },
   openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),

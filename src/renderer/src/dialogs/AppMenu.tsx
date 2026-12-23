@@ -1,14 +1,18 @@
-import { useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { Menu } from 'lucide-react'
-import { THIRD_PARTY } from '../../../shared/third-party.js'
+import { COPIED_CODE, THIRD_PARTY } from '../../../shared/third-party.js'
+import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
+import { AboutDialog } from './AboutDialog.js'
 import { Dialog } from './Dialog.js'
 
 // The menu at the top right: settings, about, and the third-party software ForeLens is built on, each on its own.
-export function AppMenu({ t, onSettings }: { t: Translate; onSettings(): void }): JSX.Element {
+export function AppMenu({ t, locale, onSettings }: { t: Translate; locale: string; onSettings(): void }): JSX.Element {
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState<'about' | 'thirdParty' | null>(null)
   const menu = useRef<HTMLDivElement>(null)
+  // The macOS menu bar has an About of its own to open it.
+  useEffect(() => bridge.onShowAbout(() => setShown('about')), [])
   const pick = (run: () => void): void => {
     menu.current?.hidePopover()
     run()
@@ -29,14 +33,15 @@ export function AppMenu({ t, onSettings }: { t: Translate; onSettings(): void })
           {t('about.thirdParty')}
         </button>
       </div>
-      {shown === 'about' && (
-        <Dialog title={t('settings.about')} testId="about-panel" onClose={() => setShown(null)}>
-          <p>{t('about.credits', { author: 'Sam Wasserman', site: 'wassermanproductions.com' })}</p>
-        </Dialog>
-      )}
+      {shown === 'about' && <AboutDialog t={t} locale={locale} onClose={() => setShown(null)} />}
       {shown === 'thirdParty' && (
         <Dialog title={t('about.thirdParty')} testId="third-party-panel" onClose={() => setShown(null)}>
           <ul className="third-party" data-testid="third-party">
+            {COPIED_CODE.map((p) => (
+              <li key={p.name}>
+                {p.name} · {p.author} · {p.license}
+              </li>
+            ))}
             {THIRD_PARTY.map((p) => (
               <li key={p.name}>
                 {p.name} · {p.license}

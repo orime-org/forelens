@@ -65,6 +65,9 @@ button.danger {
   gap: var(--spacing-sm);
   align-items: center;
 }
+.row-actions.spread {
+  justify-content: space-between;
+}
 
 /* top bar */
 .topbar {
@@ -93,7 +96,7 @@ button.danger {
   color: var(--color-on-surface-muted);
 }
 /* A button that sits in a bar needs no outline of its own. */
-.topbar button,
+.topbar > button,
 .scene-row button,
 .vbar button,
 .film-bar button:not(.primary),
@@ -274,6 +277,11 @@ button.danger {
 .settings-dialog {
   width: min(92vw, var(--spacing-settings-dialog-width));
 }
+/* One height for both tabs; only the list scrolls. */
+.spending-dialog {
+  width: min(92vw, var(--spacing-script-dialog-width));
+  height: 70vh;
+}
 .dialog[open] {
   display: flex;
   flex-direction: column;
@@ -388,6 +396,24 @@ button.danger {
 .about li {
   font: var(--font-caption);
   color: var(--color-on-surface-muted);
+}
+/* What it is on the left, its value on the right. */
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--spacing-md) var(--spacing-xl);
+  margin: 0;
+}
+.facts dt {
+  color: var(--color-on-surface-muted);
+}
+.facts dd {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.release-notes {
+  overflow-wrap: anywhere;
 }
 /* The agent's avatar beside its name: the pencil says it can be changed, the words come up under the pointer. */
 .agent-identity {
@@ -1960,7 +1986,7 @@ button.annotating-on {
   font-weight: 400;
 }
 .drawer table,
-.spending-list table,
+.spending-dialog table,
 .export-table {
   width: 100%;
   border-collapse: collapse;
@@ -1968,22 +1994,41 @@ button.annotating-on {
 }
 .drawer th,
 .drawer td,
-.spending-list th,
-.spending-list td,
+.spending-dialog th,
+.spending-dialog td,
 .export-table td {
   padding: var(--spacing-xs);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
 }
-.spending-list {
-  max-height: calc(var(--spacing-avatar) * 6);
-  overflow-y: auto;
+.spending-dialog .dialog-body {
+  overflow: hidden;
+  gap: var(--spacing-md);
+  padding-bottom: var(--spacing-xl);
 }
-.spending-list td {
+.spending-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+/* The tabs line up with the dialog's text, and the head of a long list stays in sight. */
+.spending-dialog .agent-tabs {
+  padding: 0;
+}
+.spending-dialog p {
+  margin: 0;
+}
+.spending-dialog th {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface-panel);
+}
+.spending-dialog td {
   font: var(--font-caption);
 }
-.spending-list .number {
+.spending-dialog .number {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
