@@ -2,7 +2,7 @@ import { useEffect, useState, type JSX } from 'react'
 import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
-import { WorkerCards } from './SettingsDialog.js'
+import { WorkerPicker } from './WorkerPicker.js'
 
 export interface NewProjectChoice {
   folder: string
@@ -72,7 +72,7 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
       </section>
       <section className="field">
         <h3>{t('setup.worker')}</h3>
-        <WorkerCards t={t} worker={worker} onPick={setWorker} />
+        <WorkerPicker t={t} worker={worker} onPick={setWorker} />
       </section>
       <section className="field">
         <h3>{t('setup.gatewayKey')}</h3>

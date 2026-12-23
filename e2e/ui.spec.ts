@@ -48,6 +48,7 @@ const videoTime = (win: Page): Promise<number> => win.getByTestId('final-video')
 
 test('a new project from an idea starts with the director alone and no scenes', async () => {
   const { app, win } = await launch({ ready: false })
+  await win.getByTestId('worker-pick').click()
   await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-start').click()
   await expect(win.getByTestId('setup-start')).toBeHidden()
@@ -70,6 +71,7 @@ test('starting with no agent chosen asks for one on the home page, then the proj
   await expect(win.getByTestId('settings-panel')).toBeVisible()
   await expect(win.getByTestId('home')).toBeVisible()
   await expect(win.getByTestId('worker-state-claude')).toHaveText(t('setup.state.ready'))
+  await win.getByTestId('worker-pick').click()
   await win.getByTestId('worker-claude').click()
   await win.getByTestId('settings-save').click()
   await expect(win.getByTestId('topbar-name')).toContainText('Rooftop farewell')
@@ -626,6 +628,7 @@ test('settings keep the gateway key until the app quits and show where projects 
 
 test('a project made on the home page is still there after the sample was opened', async () => {
   const { app, win } = await launch({ ready: false })
+  await win.getByTestId('worker-pick').click()
   await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-start').click()
   // The first-run settings close and are saved before the home page is typed into, as a person would wait.
@@ -942,6 +945,7 @@ test('a file dropped on an agent page goes into the asset library', async () => 
 
 test('a system notification opens its own project and the place it points at', async () => {
   const { app, win } = await launch({ ready: false })
+  await win.getByTestId('worker-pick').click()
   await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-sample').click()
   await expect(win.getByTestId('notice')).toBeVisible()
@@ -956,6 +960,7 @@ test('a system notification opens its own project and the place it points at', a
 
 test('a system notification still opens its note after an earlier attempt to open a project failed', async () => {
   const { app, win } = await launch({ ready: false })
+  await win.getByTestId('worker-pick').click()
   await win.getByTestId('worker-claude').click()
   await win.getByTestId('setup-sample').click()
   await expect(win.getByTestId('notice')).toBeVisible()

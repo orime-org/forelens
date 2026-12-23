@@ -9,7 +9,7 @@ import { LANG, t } from './text.js'
 // The makers' installers and sign-in pages are stood in for by scripts, in a home folder of the test's own.
 test.skip(process.platform === 'win32', 'the stand-ins are shell scripts')
 
-test('Install and Sign in on the Claude Code card make it usable and choose it', async () => {
+test('Install and Sign in in the Claude Code row make it usable and choose it', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'forelens-setup-'))
   const home = join(userData, 'home')
   const bin = join(userData, 'bin')
@@ -28,8 +28,9 @@ test('Install and Sign in on the Claude Code card make it usable and choose it',
   const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-claude')
+  await win.getByTestId('worker-pick').click()
   await expect(state).toHaveText(t('setup.state.notInstalled'))
-  await expect(win.getByTestId('worker-claude')).toBeDisabled()
+  await expect(win.getByTestId('worker-claude')).toHaveCount(0)
   await win.getByTestId('worker-install-claude').click()
   await expect(win.getByTestId('worker-error-claude')).toContainText('timed out')
   await win.getByTestId('worker-install-claude').click()
@@ -39,7 +40,8 @@ test('Install and Sign in on the Claude Code card make it usable and choose it',
   await win.getByTestId('worker-login-claude').click()
   await expect(state).toHaveText(t('setup.state.busy.login'))
   await expect(state).toHaveText(t('setup.state.ready'))
-  await expect(win.getByTestId('worker-claude')).toHaveClass(/on/)
+  await expect(win.getByTestId('worker-claude')).toHaveText(t('setup.using'))
+  await expect(win.getByTestId('worker-pick')).toContainText('Claude Code')
   expect(existsSync(join(home, 'signed-in'))).toBe(true)
   await app.close()
 })
@@ -56,12 +58,15 @@ test('an agent of the registry found on this computer signs in, takes the model 
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-stand-in')
   await expect(state).toHaveText(t('setup.state.notLoggedIn'))
-  // One that is not on this computer waits under More.
-  await expect(win.getByTestId('worker-elsewhere')).toBeHidden()
-  await win.getByTestId('agents-more').click()
+  await win.getByTestId('worker-pick').click()
   await expect(win.getByTestId('worker-state-elsewhere')).toHaveText(t('setup.state.notInstalled'))
+  await expect(win.getByTestId('worker-install-elsewhere')).toBeVisible()
+  await win.getByTestId('worker-search').fill('stand')
+  await expect(win.getByTestId('worker-state-elsewhere')).toHaveCount(0)
   await win.getByTestId('worker-login-stand-in').click()
   await expect(state).toHaveText(t('setup.state.ready'))
+  await win.getByTestId('worker-stand-in').click()
+  await expect(win.getByTestId('worker-list')).toBeHidden()
   await win.getByTestId('worker-model-stand-in').selectOption('large')
   await win.getByTestId('setup-start').click()
   await expect(win.getByTestId('setup-start')).toHaveCount(0)

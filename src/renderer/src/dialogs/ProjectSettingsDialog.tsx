@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import type { ProjectSettings } from '../../../shared/workspace/records.js'
 import { messageOf, type AppSettings } from '../bridge.js'
-import { WorkerCards } from './SettingsDialog.js'
+import { WorkerPicker } from './WorkerPicker.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
 
@@ -91,7 +91,7 @@ export function ProjectSettingsDialog({ t, settings, world, worker: initialWorke
     >
       <section className="field">
         <h3>{t('setup.worker')}</h3>
-        <WorkerCards t={t} worker={worker} onPick={setWorker} />
+        <WorkerPicker t={t} worker={worker} onPick={setWorker} />
         <span className="hint">{t('projectSettings.worker.hint')}</span>
       </section>
       <label className="field field-row">

@@ -211,10 +211,10 @@ MCP TypeScript SDK v2（`@modelcontextprotocol/server`）。Electron 主进程�
 
 - 名单：[官方名单](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)，Zed 和 JetBrains 用的是同一份。ForeLens 运行时读取，存一份在本机，没网时用存的那份（`src/main/acp-agents.ts`）。
 - 安装：装到 ForeLens 自己的数据目录，不需要管理员权限。安装包按名单给的地址下载、核对校验值；npm 包用 ForeLens 下载的 Node.js 安装；Python 包用 uv 安装。本机已经有的命令直接用。
-- 登录：`session/new` 答「需要登录」就是没登录。Agent 自己开浏览器的走 `authenticate`；要在终端里登录的，打开一个终端窗口运行它给的登录命令。能单独打开的 Agent，卡片上有「在终端里打开」。
-- 模型：Agent 在 `configOptions` 里给出的模型列在卡片上，选了以后用 `session/set_config_option` 设进会话。
+- 登录：`session/new` 答「需要登录」就是没登录。Agent 自己开浏览器的走 `authenticate`；要在终端里登录的，打开一个终端窗口运行它给的登录命令。能单独打开的 Agent 有「在终端里打开」按钮。
+- 模型：Agent 在 `configOptions` 里给出的模型列在选中的 Agent 下面，选了以后用 `session/set_config_option` 设进会话。
 - 工具：协议要求每个 Agent 都支持 stdio 的 MCP 服务，所以 ForeLens 用自己的程序起一个转发进程，把消息转给本机的工具服务。
-- 权限：读写项目文件夹里的文件和 ForeLens 自己的工具直接放行，其余由用户在卡片上决定。Agent 不来问就做的事，ForeLens 拦不住，例如 OpenCode 默认直接跑命令。
+- 权限：读写项目文件夹里的文件和 ForeLens 自己的工具直接放行，其余由用户在对话里的提问卡上决定。Agent 不来问就做的事，ForeLens 拦不住，例如 OpenCode 默认直接跑命令。
 
 ## 8. 项目数据结构
 

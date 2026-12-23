@@ -7,6 +7,7 @@ import { t } from './text.js'
 test('the first launch asks who does the work, then opens Home, and later launches go straight to Home', async () => {
   const first = await launch({ ready: false })
   await expect(first.win.getByTestId('setup-start')).toBeVisible()
+  await first.win.getByTestId('worker-pick').click()
   await first.win.getByTestId('worker-claude').click()
   await first.win.getByTestId('gateway-key').fill('test-key')
   await first.win.getByTestId('setup-start').click()

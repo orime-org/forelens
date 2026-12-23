@@ -284,7 +284,7 @@ Agent 不是附加在传统软件上的聊天助手，而是系统的主要操�
 
 支持：用户自己的 Coding Agent；本地 MCP Server；skill（第 6.8 节）；自定义资产生成工具；自定义渲染工具；本地及外部资产库。
 
-剧组用用户自己的 Coding Agent 干活：Claude Code、Codex，以及 [Agent Client Protocol 名单](https://agentclientprotocol.com)里的其他 Agent。设置和新建项目里列出它们：Claude Code、Codex、在 ForeLens 里试过的、本机已装的排在前面，其余收在「更多」里，注明还没试过。没装的点「安装」，没登录的点「登录」。用谁家的账号或 key 在 Agent 自己里面设置，可以填我们的 gateway key；Agent 给出可选的模型时，卡片上能选。自己没有搜索的 Agent 用 ForeLens 的搜索和读网页工具。图像、视频、声音生成统一走我们的 gateway，在设置里填 gateway key（第 6.2 节），也可以用环境变量配置地址和 key，做预演不需要；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
+剧组用用户自己的 Coding Agent 干活：Claude Code、Codex，以及 [Agent Client Protocol 名单](https://agentclientprotocol.com)里的其他 Agent。设置、新建项目和项目设置里用同一个下拉列表选：每行一个 Agent，写明装没装，没装的点「安装」，没登录的点「登录」，装好的点「使用」；可以按名字搜索。Claude Code、Codex、在 ForeLens 里试过的、本机已装的排在前面，其余排在后面，注明还没试过。用谁家的账号或 key 在 Agent 自己里面设置，可以填我们的 gateway key；Agent 给出可选的模型时，选中它以后在下面选。自己没有搜索的 Agent 用 ForeLens 的搜索和读网页工具。图像、视频、声音生成统一走我们的 gateway，在设置里填 gateway key（第 6.2 节），也可以用环境变量配置地址和 key，做预演不需要；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
 
 ## 6. Agent 剧组
 
