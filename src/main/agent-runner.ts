@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { TOOLS_BRIDGE, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
 import { env, lines, rpc, RpcError, run } from './agent-process.js'
 import type { AgentStatus, Program } from '../shared/agents.js'
@@ -401,33 +401,6 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     await io.request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
   })().catch((error: unknown) => end({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) }))
 }
-
-// ForeLens's tools for an agent of the registry: every one of them can start an MCP server and speak to it over stdio,
-// so this passes the messages on to the tool server of this app. While a tool works (the user may take an hour to
-// answer a card) it reports progress, which keeps the agent from giving the call up.
-const TOOLS_BRIDGE = `
-const say = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
-require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
-  if (!line.trim()) return
-  const m = JSON.parse(line)
-  const token = m.params?._meta?.progressToken
-  let progress = 0
-  const beat = token === undefined ? undefined : setInterval(() => say({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: ++progress } }), 10000)
-  try {
-    const { status, text } = await new Promise((done, failed) => {
-      const req = require('node:http').request(process.env.FORELENS_TOOLS, { method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {
-        let text = ''
-        res.setEncoding('utf8').on('data', (c) => (text += c)).on('end', () => done({ status: res.statusCode, text }))
-      })
-      req.on('error', failed).end(line)
-    })
-    if (m.id !== undefined) say(status === 200 ? JSON.parse(text) : { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: 'ForeLens answered ' + status } })
-  } catch (error) {
-    if (m.id !== undefined) say({ jsonrpc: '2.0', id: m.id, error: { code: -32603, message: String(error) } })
-  } finally {
-    clearInterval(beat)
-  }
-}).on('close', () => process.exit())`
 
 const ACP_KINDS: Record<string, AgentTool> = { execute: 'command', edit: 'writeFile', delete: 'writeFile', move: 'writeFile', read: 'readFile', search: 'readFile', fetch: 'web' }
 interface AcpTool {

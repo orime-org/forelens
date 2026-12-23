@@ -649,5 +649,6 @@
   "agent.permission.once": "今回だけ許可",
   "agent.permission.always": "常に許可",
   "agent.permission.no": "許可しない",
-  "setup.model": "モデル"
+  "setup.model": "モデル",
+  "setup.moreAgents.hint": "ForeLens ではまだ試していません。インストールとサインインの方法は同じです。"
 }

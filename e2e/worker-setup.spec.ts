@@ -64,6 +64,7 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await expect(state).toHaveText(t('setup.state.ready'))
   await win.getByTestId('worker-model-stand-in').selectOption('large')
   await win.getByTestId('setup-start').click()
+  await expect(win.getByTestId('setup-start')).toHaveCount(0)
   await win.getByTestId('home-idea').fill('Rooftop farewell')
   await win.getByTestId('home-create').click()
   // A gateway key is not needed until something is generated.

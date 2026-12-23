@@ -35,8 +35,8 @@ There is no download yet, so ForeLens runs from source.
 |---|---|
 | Computer | Developed and used on a Mac with Apple silicon. Automated checks also start the app on Windows and Linux. |
 | Node.js | 24 or later |
-| An AI agent | The crew works through it. Three ways: your Claude membership through [Claude Code](https://code.claude.com/docs), your ChatGPT membership through [Codex](https://developers.openai.com/codex), or the open-source Codex included with ForeLens, which needs only a gateway key. ForeLens installs the first two and opens their sign-in at a click. |
-| A gateway key | For generating pictures, sound and video, and for the agent included with ForeLens. With a membership, everything up to the previz works without one. |
+| An AI agent | The crew works through one of yours: [Claude Code](https://code.claude.com/docs), [Codex](https://developers.openai.com/codex), [OpenCode](https://opencode.ai), or any other from the [Agent Client Protocol](https://agentclientprotocol.com) registry. ForeLens finds the ones you have, and installs the others and opens their sign-in at a click. The account or key is set in the agent. |
+| A gateway key | For generating pictures, sound and video. Everything up to the previz works without one. |
 
 ### Run it
 
@@ -54,7 +54,7 @@ To build an app you can open like any other (Mac with Apple silicon), run `pnpm 
 
 ## Your files stay with you
 
-Every project is an ordinary folder on your computer, holding its scenes, 3D models, sounds, conversations and generated videos. The gateway key is stored encrypted on your computer. Two things leave it: what the agents read goes to Claude or ChatGPT through your own account, or to the gateway when you use the included agent, which also searches the web with Bing or Google; and what you confirm for generation goes to the gateway.
+Every project is an ordinary folder on your computer, holding its scenes, 3D models, sounds, conversations and generated videos. The gateway key is stored encrypted on your computer. Two things leave it: what the agents read goes to the model behind the agent you chose, on the account or key you gave it, and an agent without a web search of its own searches with Bing or Google; and what you confirm for generation goes to the gateway.
 
 ## Languages
 

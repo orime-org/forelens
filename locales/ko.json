@@ -649,5 +649,6 @@
   "agent.permission.once": "이번만 허용",
   "agent.permission.always": "항상 허용",
   "agent.permission.no": "허용 안 함",
-  "setup.model": "모델"
+  "setup.model": "모델",
+  "setup.moreAgents.hint": "ForeLens에서 아직 시험하지 않았습니다. 설치와 로그인 방법은 같습니다."
 }

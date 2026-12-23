@@ -18,7 +18,8 @@ interface ForeLensBridge {
   setSettings(settings: AppSettings): Promise<AppSettings>
   // The project folder open in the main process, or why the remembered one could not be opened.
   getProjectState(): Promise<{ root: string | null; problem: ProjectProblem | null }>
-  getScene(): Promise<SceneBundle>
+  // The open folder's picture format and world, and the one scene of a folder made before scenes were listed.
+  getProjectStart(): Promise<{ format: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>; scene: SceneBundle | null }>
   // A file of the open project folder, a change to its scenes or models, and the folder watched for them.
   readProjectFile(root: string, file: string): Promise<Uint8Array>
   // A scene's own file in the project folder, made empty when missing, and read back.
@@ -76,7 +77,7 @@ interface ForeLensBridge {
   // key share what they store.
   showPage(key: string, html: string): Promise<string>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
-  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
+  saveExport(root: string | null, sceneId: string, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
   // The folder a new project goes in, picked or made by the user, and whether it can take a project.
   pickProjectFolder(): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>

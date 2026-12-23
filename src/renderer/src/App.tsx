@@ -261,7 +261,7 @@ export function App(): JSX.Element {
         return
       }
       await bridge.setProjectWorker(result.root, choice.worker)
-      const fresh = await folderWorkspace(result.root, t, true)
+      const fresh = await folderWorkspace(result.root, t)
       enterProject(withFirstMessage({ ...fresh, project: { ...fresh.project, worker: choice.worker } }, start.idea, start.files))
     } catch (error: unknown) {
       setProjectError(messageOf(error))

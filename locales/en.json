@@ -649,5 +649,6 @@
   "agent.permission.once": "Allow this time",
   "agent.permission.always": "Always allow",
   "agent.permission.no": "Do not allow",
-  "setup.model": "Model"
+  "setup.model": "Model",
+  "setup.moreAgents.hint": "Not tried with ForeLens yet. They install and sign in the same way."
 }

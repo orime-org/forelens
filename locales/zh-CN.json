@@ -649,5 +649,6 @@
   "agent.permission.once": "这次允许",
   "agent.permission.always": "一直允许",
   "agent.permission.no": "不允许",
-  "setup.model": "模型"
+  "setup.model": "模型",
+  "setup.moreAgents.hint": "这些还没在 ForeLens 里试过，安装和登录的方法一样。"
 }

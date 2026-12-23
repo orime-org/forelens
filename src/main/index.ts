@@ -219,7 +219,10 @@ void app.whenReady().then(() => {
       }
     }, 1000)
   })
-  ipcMain.handle('project:scene', (): SceneBundle => host.project().bundle(SCENE_ID))
+  ipcMain.handle('project:start', () => {
+    const project = host.project()
+    return { format: project.format(), scene: project.has(SCENE_ID) ? project.bundle(SCENE_ID) : null }
+  })
   ipcMain.handle('project:voice', async (_event, line: unknown): Promise<Uint8Array> => new Uint8Array(await readFile(await speak(join(dir, 'voices'), host.state().root, SpokenLineSchema.parse(line)))))
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   // Every scene the window shows is checked here, where the agents' changes are checked too.
@@ -278,10 +281,11 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:close', () => host.close())
   ipcMain.handle('settings:pickProjectsDir', (event) => pickFolder(event.sender, ['openDirectory', 'createDirectory'], projectsBase(dir)))
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
-  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
+  ipcMain.handle('export:save', async (event, root: unknown, rawSceneId: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
-    if (typeof root === 'string') return host.saveExport(root, target, bytes)
-    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, { defaultPath: exportFileName(SCENE_ID, ExportTargetSchema.parse(target), new Date()) })
+    const sceneId = z.string().parse(rawSceneId)
+    if (typeof root === 'string') return host.saveExport(root, sceneId, target, bytes)
+    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, { defaultPath: exportFileName(sceneId, ExportTargetSchema.parse(target), new Date()) })
     if (picked.canceled || !picked.filePath) return null
     writeFileAtomic(picked.filePath, bytes)
     return picked.filePath

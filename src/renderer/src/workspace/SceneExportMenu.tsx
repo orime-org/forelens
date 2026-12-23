@@ -25,7 +25,7 @@ export function useSceneExport(t: Translate): SceneExport {
     setResult(null)
     setProgress(0)
     exportVideo(bundle, target, buffers, setProgress)
-      .then((bytes) => bridge.saveExport(root, target, bytes))
+      .then((bytes) => bridge.saveExport(root, bundle.scene.id, target, bytes))
       .then(
         (file) => file && setResult({ file }),
         (error: unknown) => setResult({ error: error instanceof ExportProblem ? t(`export.problem.${error.code}`) : messageOf(error) }),

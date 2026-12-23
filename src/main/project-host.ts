@@ -12,7 +12,7 @@ import { NewerProjectError, writeFileAtomic } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject, type TaskInput } from './scene-store.js'
 import { loadSettings, saveSettings } from './settings.js'
 
-// The scene every project folder holds until projects can contain more than the starting scene.
+// The scene of a folder made before the director's scenes had folders of their own; a new folder has none.
 export const SCENE_ID = 'reading'
 
 interface Opened {
@@ -55,7 +55,7 @@ export class ProjectHost {
   // What the user changes in the window goes into the folder it was shown from, and nowhere else.
   private projectAt(root: unknown, sceneId?: string): SceneProject {
     if (this.current?.root !== root) throw new Error(`${String(root)} is not the open project`)
-    if (sceneId !== undefined && sceneId !== SCENE_ID) throw new Error(`${sceneId} is not a scene of this project`)
+    if (sceneId !== undefined && !this.project().has(sceneId)) throw new Error(`${sceneId} is not a scene of this project`)
     return this.project()
   }
 
@@ -114,13 +114,13 @@ export class ProjectHost {
     saveSettings(this.userData, { ...loadSettings(this.userData), lastProject: null })
   }
 
-  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array): string {
+  saveExport(root: string, sceneId: string, rawTarget: unknown, bytes: Uint8Array): string {
     const folder = resolve(root)
     if (!this.opened.has(folder)) throw new Error(`exports are saved only into a project opened in this run: ${folder}`)
     const target: ExportTarget = ExportTargetSchema.parse(rawTarget)
     const dir = join(folder, 'exports')
     mkdirSync(dir, { recursive: true })
-    const file = join(dir, exportFileName(SCENE_ID, target, new Date()))
+    const file = join(dir, exportFileName(sceneId, target, new Date()))
     writeFileAtomic(file, bytes)
     return file
   }
@@ -149,7 +149,7 @@ export class ProjectHost {
       try {
         // A new project goes only where nothing of the user's is; a name taken by a file fails here (ENOTDIR).
         if (existsSync(root) && readdirSync(root).some((name) => !SYSTEM_FILES.has(name))) return { problem: { code: 'notEmpty', path: root } }
-        seedProject(root, emptySample())
+        seedProject(root, emptySample(), true)
       } catch (error) {
         return { problem: { code: 'notCreated', path: root, detail: reason(error) } }
       }
@@ -157,7 +157,7 @@ export class ProjectHost {
     let project: SceneProject | null = null
     try {
       project = openSceneProject(root)
-      project.bundle(SCENE_ID)
+      if (project.has(SCENE_ID)) project.bundle(SCENE_ID)
       this.opened.add(root)
       return { root, project }
     } catch (error) {

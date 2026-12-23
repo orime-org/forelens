@@ -20,7 +20,8 @@ interface Card {
   id: string
   name: string
   hint: string
-  tried: boolean
+  // Said on the card of an agent nobody has tried with ForeLens, unless it stands among others like it.
+  untried: boolean
 }
 
 // Which of the user's agents does the work. Claude Code, Codex, the agents tried with ForeLens, those already on this
@@ -35,11 +36,11 @@ export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSe
     bridge.listAgents().then(setAgents, (e: unknown) => setError(messageOf(e)))
   }, [])
   const cards: Card[] = [
-    { id: 'claude', name: 'Claude Code', hint: t('setup.worker.claude.hint'), tried: true },
-    { id: 'chatgpt', name: 'Codex', hint: t('setup.worker.chatgpt.hint'), tried: true },
+    { id: 'claude', name: 'Claude Code', hint: t('setup.worker.claude.hint'), untried: false },
+    { id: 'chatgpt', name: 'Codex', hint: t('setup.worker.chatgpt.hint'), untried: false },
   ]
   const first = (a: ListedAgent): boolean => a.tried || a.found || a.id === chosen.current
-  const card = (a: ListedAgent): Card => ({ id: a.id, name: a.name, hint: a.description, tried: a.tried })
+  const card = (a: ListedAgent): Card => ({ id: a.id, name: a.name, hint: a.description, untried: !a.tried && first(a) })
   const show = (c: Card): JSX.Element => <AgentCard key={c.id} t={t} card={c} on={worker === c.id} onPick={onPick} />
   const rest = (agents ?? []).filter((a) => !first(a))
   return (
@@ -50,6 +51,7 @@ export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSe
       {rest.length > 0 && (
         <details className="more-agents">
           <summary data-testid="agents-more">{t('setup.moreAgents', { count: rest.length })}</summary>
+          <span className="hint">{t('setup.moreAgents.hint')}</span>
           <div className="choice-cards">{rest.map(card).map(show)}</div>
         </details>
       )}
@@ -57,7 +59,7 @@ export function WorkerCards({ t, worker, onPick }: { t: Translate; worker: AppSe
   )
 }
 
-function AgentCard({ t, card: { id, name, hint, tried }, on, onPick }: { t: Translate; card: Card; on: boolean; onPick(w: string): void }): JSX.Element {
+function AgentCard({ t, card: { id, name, hint, untried }, on, onPick }: { t: Translate; card: Card; on: boolean; onPick(w: string): void }): JSX.Element {
   const program = programOf(id)
   const [status, setStatus] = useState<AgentStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -124,8 +126,8 @@ function AgentCard({ t, card: { id, name, hint, tried }, on, onPick }: { t: Tran
       <div className="choice-slot">
         <button data-testid={`worker-${id}`} className={`choice-card${on ? ' on' : ''}`} disabled={!usable} onClick={() => onPick(id)}>
           <b>{name}</b>
-          <span className="hint">{hint}</span>
-          {!tried && <span className="hint">{t('setup.untried')}</span>}
+          <span className="hint about-agent" title={hint}>{hint}</span>
+          {untried && <span className="hint">{t('setup.untried')}</span>}
           <span className="hint" data-testid={`worker-state-${id}`}>{state}</span>
         </button>
         {status && (!status.installed || status.problem) && button('install', t('setup.install'), () => void prepare('install'))}

@@ -35,8 +35,8 @@ ForeLens 是一款開源的 AI 影視創作桌面應用程式。你帶來一個�
 |---|---|
 | 電腦 | 在 Apple 晶片的 Mac 上開發和使用；自動檢查也會在 Windows 和 Linux 上啟動應用程式 |
 | Node.js | 24 或更新版本 |
-| AI Agent | 劇組靠它工作，三選一：用 Claude 會員，走 [Claude Code](https://code.claude.com/docs)；用 ChatGPT 會員，走 [Codex](https://developers.openai.com/codex)；用 ForeLens 內建的開源 Codex，只要一把 gateway key。前兩個沒裝的，在 ForeLens 裡點一下就能安裝和登入 |
-| gateway key | 生成圖片、聲音和影片要用，內建的 Agent 工作也用它。用會員工作的，做預演不需要 |
+| AI Agent | 劇組靠它工作，用你自己的：[Claude Code](https://code.claude.com/docs)、[Codex](https://developers.openai.com/codex)、[OpenCode](https://opencode.ai)，或 [Agent Client Protocol](https://agentclientprotocol.com) 名單裡的其他 Agent。本機已經裝了的，ForeLens 能認出來；沒裝的，點一下就能安裝和登入。用哪家的帳號或 key，在 Agent 自己裡面設定 |
+| gateway key | 生成圖片、聲音和影片要用，做預演不需要 |
 
 ### 執行
 
@@ -54,7 +54,7 @@ pnpm dev
 
 ## 檔案都在你自己的電腦上
 
-每個專案就是電腦上的一個普通資料夾，場景、3D 模型、聲音、對話和生成的影片都在裡面。gateway key 加密保存在本機。會離開電腦的有兩樣：Agent 讀到的內容，透過你自己的帳號傳給 Claude 或 ChatGPT，用內建的 Agent 就傳給 gateway，它查網頁時用 Bing 或 Google 搜尋；你確認要生成的內容，傳給 gateway。
+每個專案就是電腦上的一個普通資料夾，場景、3D 模型、聲音、對話和生成的影片都在裡面。gateway key 加密保存在本機。會離開電腦的有兩樣：Agent 讀到的內容，透過你給它的帳號或 key 傳給它背後的模型，自己沒有搜尋的 Agent 查網頁時用 Bing 或 Google；你確認要生成的內容，傳給 gateway。
 
 ## 語言
 

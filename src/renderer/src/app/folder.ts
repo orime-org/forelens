@@ -13,29 +13,29 @@ import { makeWorkspace, startingCrew, type Text, type Workspace } from './worksp
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
 
 // A project folder opened in the main process, with its kept records (agents, tasks, notes, script) when it has them.
-// `fresh`: a project just started from the home page, which lists no scenes until the director breaks the story down.
-export async function folderWorkspace(root: string, text: Text, fresh = false): Promise<Workspace> {
-  const bundle = await bridge.getScene()
+// A project just started lists no scenes until the director breaks the story down.
+export async function folderWorkspace(root: string, text: Text): Promise<Workspace> {
+  const { format, scene } = await bridge.getProjectStart()
   const worker = await bridge.getProjectWorker(root)
   const kept = KeptRecordsSchema.safeParse(await bridge.loadRecords(root))
   const records = kept.success ? kept.data : null
-  const { file, prefabs } = fromSample(bundle)
+  const first = scene && fromSample(scene)
   return makeWorkspace(
     {
-      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: records?.look?.style ?? '', music: records?.look?.music ?? '', format: { fps: bundle.fps, width: bundle.width, height: bundle.height, world: bundle.world } },
-      scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : fresh ? [] : [{ id: file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: file, prefabs }, lightCues: [] }],
+      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: records?.look?.style ?? '', music: records?.look?.music ?? '', format },
+      scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : !first ? [] : [{ id: first.file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: first.file, prefabs: first.prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when
       // ForeLens closed; it ends as failed, and its agent takes new messages again.
       tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'failed' as const, result: text('task.interrupted') } : k)) : [],
-      messages: fresh ? [] : await bridge.loadChat(root),
+      messages: await bridge.loadChat(root),
       queue: [],
       annotations: records ? records.annotations : [],
       pages: records ? records.pages : [],
       assets: records ? records.assets : [],
       generations: records ? records.generations : [],
       outputs: {},
-      script: records ? records.script : { sections: fresh ? [] : [{ sceneId: file.id, blocks: [{ type: 'sceneHeading', text: text('scene.numbered', { n: 1 }) }] }] },
+      script: records ? records.script : { sections: !first ? [] : [{ sceneId: first.file.id, blocks: [{ type: 'sceneHeading', text: text('scene.numbered', { n: 1 }) }] }] },
       notifications: [],
       spentUsd: { trial: 0, delivery: 0 },
     },

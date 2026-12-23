@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { FILE_SAFE_ID } from '../shared/camera.js'
 import type { IntentOperation } from '../shared/operations.js'
 import type { PhysicsProblem, Waiver } from '../shared/physics.js'
 import { problemText } from '../shared/physics-text.js'
@@ -30,6 +31,8 @@ export interface CheckedScene {
 }
 
 export interface SceneProject {
+  format(): Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>
+  has(sceneId: string): boolean
   bundle(sceneId: string): SceneBundle
   createTask(task: TaskInput): void
   // An action with the id of one already in the scene takes its place.
@@ -55,8 +58,9 @@ const safeAudioName = (name: string): string => {
 
 const sceneFile = (root: string, sceneId: string): string => join(root, 'scenes', sceneId, 'scene.json')
 
-export function seedProject(root: string, sample: SceneBundle & { audioFiles?: Record<string, Uint8Array> }): void {
-  const init = { title: sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height, world: sample.world }
+// `bare`: the picture format and the world's rules of the sample, without its scene.
+export function seedProject(root: string, sample: SceneBundle & { audioFiles?: Record<string, Uint8Array> }, bare = false): void {
+  const init = { title: bare ? basename(root) : sample.scene.id, fps: sample.fps, width: sample.width, height: sample.height, world: sample.world }
   const built = fromSample(sample)
   // The new film meets every rule the reader applies before anything is written.
   const file = SceneFileSchema.parse(built.file)
@@ -74,8 +78,10 @@ export function seedProject(root: string, sample: SceneBundle & { audioFiles?: R
     store = createProject(root, init)
     mkdirSync(join(root, 'world', 'prefabs'), { recursive: true })
     for (const [id, prefab] of Object.entries(prefabs)) writeJsonAtomic(join(root, 'world', 'prefabs', `${id}.json`), prefab)
-    mkdirSync(join(root, 'scenes', file.id), { recursive: true })
-    writeJsonAtomic(sceneFile(root, file.id), file)
+    if (!bare) {
+      mkdirSync(join(root, 'scenes', file.id), { recursive: true })
+      writeJsonAtomic(sceneFile(root, file.id), file)
+    }
     mkdirSync(join(root, 'audio'), { recursive: true })
     const index = store.db.prepare('insert into assets (id, path, hash, size, duration_ms, source) values (?, ?, ?, ?, ?, ?)')
     for (const { name, bytes, durationMs } of sounds) {
@@ -163,6 +169,8 @@ export function openSceneProject(root: string): SceneProject {
     return write(sceneId, task, { ...edited, tracks }, bundle, change)
   }
   return {
+    format: () => ({ fps: store.project.fps, width: store.project.width, height: store.project.height, world: store.project.world }),
+    has: (sceneId) => FILE_SAFE_ID.test(sceneId) && existsSync(sceneFile(root, sceneId)),
     bundle: (sceneId) => bundleOf(readScene(sceneId)),
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
     createTask: (task) => insertTask(task, 'running'),

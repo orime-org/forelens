@@ -41,7 +41,8 @@ export interface Tool {
   name: string
   description: string
   inputSchema: unknown
-  run(args: unknown): Promise<{ text: string; error?: boolean }>
+  // The signal says that the agent no longer waits for the answer.
+  run(args: unknown, signal: AbortSignal): Promise<{ text: string; error?: boolean }>
 }
 interface Run {
   secret: string
@@ -87,9 +88,42 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (message.method === 'tools/list') return reply({ tools: run.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) })
   const tool = message.method === 'tools/call' ? run.tools.find((t) => t.name === message.params?.name) : undefined
   if (tool) {
-    const result = await tool.run(message.params?.arguments ?? {}).catch((error: unknown) => ({ text: error instanceof Error ? error.message : String(error), error: true }))
+    const given = new AbortController()
+    res.on('close', () => given.abort())
+    const result = await tool.run(message.params?.arguments ?? {}, given.signal).catch((error: unknown) => ({ text: error instanceof Error ? error.message : String(error), error: true }))
     return reply({ ...(result.error ? { isError: true } : {}), content: [{ type: 'text', text: result.text }] })
   }
   if (message.method === 'ping') return reply({})
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `unknown method ${message.method}` } }))
 }
+
+// ForeLens's tools for an agent of the registry: every one of them can start an MCP server and speak to it over stdio,
+// so this passes the messages on to the tool server of this app. While a tool works (the user may take an hour to
+// answer a card) it reports progress, which keeps the agent from giving the call up.
+export const TOOLS_BRIDGE = `
+const say = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
+const calls = new Map()
+require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
+  if (!line.trim()) return
+  const m = JSON.parse(line)
+  if (m.method === 'notifications/cancelled') return calls.get(m.params?.requestId)?.destroy()
+  const token = m.params?._meta?.progressToken
+  let progress = 0
+  const beat = token === undefined ? undefined : setInterval(() => say({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: ++progress } }), 10000)
+  try {
+    const { status, text } = await new Promise((done, failed) => {
+      const req = require('node:http').request(process.env.FORELENS_TOOLS, { method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {
+        let text = ''
+        res.setEncoding('utf8').on('data', (c) => (text += c)).on('end', () => done({ status: res.statusCode, text }))
+      })
+      if (m.id !== undefined) calls.set(m.id, req)
+      req.on('error', failed).end(line)
+    })
+    if (m.id !== undefined) say(status === 200 ? JSON.parse(text) : { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: 'ForeLens answered ' + status } })
+  } catch (error) {
+    if (m.id !== undefined) say({ jsonrpc: '2.0', id: m.id, error: { code: -32603, message: String(error) } })
+  } finally {
+    calls.delete(m.id)
+    clearInterval(beat)
+  }
+}).on('close', () => process.exit())`
