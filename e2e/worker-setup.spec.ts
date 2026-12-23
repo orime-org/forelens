@@ -86,7 +86,6 @@ test('an agent of the registry found on this computer signs in, takes the model 
   // Running a command is the user's to allow.
   await expect(win.getByTestId('ask-detail')).toContainText('make it so')
   await win.getByTestId('ask-card').getByText(t('agent.permission.once')).click()
-  await win.getByTestId('ask-send').click()
   await expect(win.getByTestId('message').filter({ hasText: 'leave=yes model=large' })).toContainText('web_search')
   // The project shows its folder, which only opens, and its own agent.
   await app.evaluate(({ shell }) => {

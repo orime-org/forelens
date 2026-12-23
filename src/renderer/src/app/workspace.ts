@@ -99,6 +99,7 @@ export type WorkspaceAction =
   | { type: 'removeQueued'; queueId: string }
   // A waiting message goes to the agent in the middle of its turn, the one of `taskId`.
   | { type: 'sayNow'; queueId: string; taskId: string }
+  | { type: 'messageRead'; messageId: string }
   // A message said in the middle of a turn that ended before the agent read it: it gets a turn of its own.
   | { type: 'sayAgain'; messageId: string }
   | { type: 'addAgent'; agent: NewAgent }
@@ -220,6 +221,8 @@ export function withFirstMessage(ws: Workspace, idea: string, files: Attachment[
   const sent = deliver(ws, defaultDirector(ws).id, idea, files)
   return uploads.length > 0 ? workspaceReducer(sent, { type: 'addUploads', files: uploads }) : sent
 }
+
+const read = ({ unread: _unread, ...m }: ChatMessage): ChatMessage => m
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
@@ -438,15 +441,17 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'sayNow': {
       const q = ws.queue.find((x) => x.id === action.queueId)
       if (!q) return ws
-      return { ...ws, queue: ws.queue.filter((x) => x !== q), messages: [...ws.messages, { id: q.id, agentId: q.agentId, from: 'user', text: saidOf(ws, q.text, q.attachments), attachments: q.attachments, taskId: action.taskId, at: now() }] }
+      return { ...ws, queue: ws.queue.filter((x) => x !== q), messages: [...ws.messages, { id: q.id, agentId: q.agentId, from: 'user', text: saidOf(ws, q.text, q.attachments), attachments: q.attachments, taskId: action.taskId, unread: true, at: now() }] }
     }
+    case 'messageRead':
+      return { ...ws, messages: ws.messages.map((m) => (m.id === action.messageId ? read(m) : m)) }
     case 'sayAgain': {
       const m = ws.messages.find((x) => x.id === action.messageId)
       if (!m) return ws
       const taskId = newId('t')
       const at = now()
       const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId: m.agentId, content: m.text, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
-      return { ...ws, messages: ws.messages.map((x) => (x === m ? { ...m, taskId } : x)), tasks: [...ws.tasks, task] }
+      return { ...ws, messages: ws.messages.map((x) => (x === m ? { ...read(m), taskId } : x)), tasks: [...ws.tasks, task] }
     }
     case 'removeQueued':
       return { ...ws, queue: ws.queue.filter((q) => q.id !== action.queueId) }

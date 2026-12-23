@@ -2454,34 +2454,82 @@ input[aria-invalid='true'] {
   color: var(--color-error);
 }
 
-/* A card of questions from an agent. */
+/* The question an agent waits on, above the message box. */
 .ask-card {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
-  padding: var(--spacing-sm);
+  padding: var(--spacing-md) var(--spacing-lg);
   border: 1px solid var(--color-border);
-  border-radius: var(--rounded-md);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-control);
 }
-.ask-question {
+.ask-head {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--spacing-2xs);
 }
+.ask-head b {
+  flex: 1;
+}
 .ask-detail {
-  max-height: 40vh;
+  max-height: 16vh;
   overflow: auto;
-  margin-bottom: var(--spacing-xs);
   padding-right: var(--spacing-sm);
 }
 .ask-options {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-2xs);
+  gap: var(--spacing-xs);
 }
 .ask-options button.on {
   border-color: var(--color-primary);
   color: var(--color-primary);
+}
+.ask-options .ask-skip {
+  border-color: transparent;
+  background: none;
+  color: var(--color-on-surface-muted);
+}
+.ask-other {
+  display: flex;
+  gap: var(--spacing-xs);
+}
+.ask-other input {
+  flex: 1;
+  min-width: 0;
+}
+/* A question in the chat, on one line. */
+.asked {
+  font: var(--font-label);
+  color: var(--color-on-surface-muted);
+}
+.asked-line {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+.asked-question,
+.asked-answer {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asked-question {
+  min-width: 0;
+}
+.asked-answer {
+  flex: none;
+  max-width: 50%;
+  color: var(--color-on-surface);
+}
+.asked-waiting {
+  color: var(--color-primary);
+}
+.asked-all {
+  margin-top: var(--spacing-xs);
+  padding-left: var(--spacing-lg);
+  border-left: 1px solid var(--color-border);
 }
 
 /* The agent's thinking above its reply, and what it is doing while it writes. */

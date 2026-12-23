@@ -94,6 +94,8 @@ export const ChatMessageSchema = z.object({
   tool: z.string().optional(),
   // On a background job's message while it runs: what the job is, last said and is doing now. Not kept in the log.
   job: z.object({ title: z.string(), said: z.string(), doing: z.string() }).optional(),
+  // Said while the agent worked, which has not read it yet. Not kept in the log.
+  unread: z.literal(true).optional(),
   at: z.string(),
 })
 export type ChatMessage = z.infer<typeof ChatMessageSchema>

@@ -56,11 +56,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
                   ...(asking ? [t('rail.asking')] : []),
                   ...(finished ? [t(`rail.${finished}`)] : []),
                 ].join(' · ')}
-                onClick={() => {
-                  dispatch({ type: 'selectAgent', agentId: a.id, ...(asking || finished ? { tab: 'chat' as const } : {}) })
-                  // The question may be far above the newest message.
-                  if (asking) requestAnimationFrame(() => void document.querySelector('.agent-body [data-waiting]')?.scrollIntoView({ block: 'center' }))
-                }}
+                onClick={() => dispatch({ type: 'selectAgent', agentId: a.id, ...(asking || finished ? { tab: 'chat' as const } : {}) })}
               >
                 <span className="rail-face">
                   <Avatar agent={a} />
