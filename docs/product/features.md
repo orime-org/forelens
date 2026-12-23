@@ -284,7 +284,7 @@ Agent 不是附加在传统软件上的聊天助手，而是系统的主要操�
 
 支持：用户自己的 Coding Agent；本地 MCP Server；skill（第 6.8 节）；自定义资产生成工具；自定义渲染工具；本地及外部资产库。
 
-Coding Agent（Claude Code、Codex）优先使用用户自己的会员账号；没有会员时用 API key 或我们的 gateway。图像、视频、声音生成统一走我们的 gateway，在设置里填 gateway key（第 6.2 节），也可以用环境变量配置地址和 key；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
+Coding Agent 三选一：用户自己的 Claude 会员（Claude Code）、用户自己的 ChatGPT 会员（Codex）、ForeLens 自带的开源 Codex。前两个没装或没登录时，在设置和新建项目里点「安装」「登录」，ForeLens 运行厂商官方的安装程序和登录命令。自带的 Codex 只要 gateway key，模型在设置里选，查网页用 ForeLens 的搜索和读网页工具。图像、视频、声音生成统一走我们的 gateway，在设置里填 gateway key（第 6.2 节），也可以用环境变量配置地址和 key；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
 
 ## 6. Agent 剧组
 

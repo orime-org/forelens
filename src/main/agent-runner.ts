@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
 import { ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { builtinCodex, type Builtin } from './builtin-codex.js'
+import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, waitForTask, type WaitingTask } from './gateway.js'
@@ -10,12 +12,16 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-// The coding agents ForeLens drives: the user's own installed and signed-in `claude` and `codex`. ForeLens never
-// handles their credentials (docs/engineering/architecture-research.md section 7).
-export type AgentProgram = 'claude' | 'codex'
+// The coding agents ForeLens drives: the user's own installed and signed-in `claude` and `codex`, whose credentials
+// ForeLens never handles (docs/engineering/architecture-research.md section 7), and `builtin`, the open-source Codex
+// that comes with the app and works with the user's gateway key.
+export type AgentProgram = 'claude' | 'codex' | 'builtin'
+export type OwnProgram = Exclude<AgentProgram, 'builtin'>
 export interface AgentStatus {
   installed: boolean
   loggedIn: boolean
+  // What ForeLens is doing for this program now, after the user asked for it.
+  busy: 'install' | 'login' | null
 }
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
 export type AgentEvent =
@@ -60,16 +66,53 @@ const run = (cmd: string, args: string[]): Promise<{ ok: boolean; out: string }>
     execFile(cmd, args, { env: env(), timeout: 15_000 }, (error, stdout, stderr) => resolve({ ok: !error, out: `${stdout}${stderr}` }))
   })
 
-export async function agentStatus(program: AgentProgram): Promise<AgentStatus> {
+const preparing = new Map<OwnProgram, { step: 'install' | 'login'; done: Promise<void>; stop(): void }>()
+
+export async function agentStatus(program: OwnProgram): Promise<AgentStatus> {
+  const busy = preparing.get(program)?.step ?? null
   if (program === 'claude') {
     const r = await run('claude', ['auth', 'status'])
-    if (!r.ok && !r.out.includes('loggedIn')) return { installed: (await run('claude', ['--version'])).ok, loggedIn: false }
-    return { installed: true, loggedIn: /"loggedIn":\s*true/.test(r.out) }
+    if (!r.ok && !r.out.includes('loggedIn')) return { installed: (await run('claude', ['--version'])).ok, loggedIn: false, busy }
+    return { installed: true, loggedIn: /"loggedIn":\s*true/.test(r.out), busy }
   }
   const version = await run('codex', ['--version'])
-  if (!version.ok) return { installed: false, loggedIn: false }
+  if (!version.ok) return { installed: false, loggedIn: false, busy }
   const login = await run('codex', ['login', 'status'])
-  return { installed: true, loggedIn: login.ok && /logged in/i.test(login.out) }
+  return { installed: true, loggedIn: login.ok && /logged in/i.test(login.out), busy }
+}
+
+// Each maker's own installer, which puts the program in the user's home folder and needs no administrator, and its own
+// sign-in, which opens the user's browser.
+const INSTALLERS: Record<OwnProgram, string> = { claude: 'https://claude.ai/install.sh', codex: 'https://chatgpt.com/codex/install.sh' }
+const LOGIN: Record<OwnProgram, string[]> = { claude: ['auth', 'login'], codex: ['login'] }
+const LOGIN_MS = 10 * 60_000
+
+// Installs the program or signs in to it; asked again while it is at it, waits for the same one.
+export function prepareProgram(program: OwnProgram, step: 'install' | 'login'): Promise<void> {
+  const already = preparing.get(program)
+  if (already) return already.done
+  const [cmd, args]: [string, string[]] = step === 'install' ? ['bash', ['-c', `set -o pipefail; curl -fsSL ${INSTALLERS[program]} | bash`]] : [program, LOGIN[program]]
+  // A process group of its own, so that stopping it stops the downloads it started.
+  const child = spawn(cmd, args, { cwd: homedir(), env: { ...env(), CODEX_NON_INTERACTIVE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+  const stop = (): void => {
+    if (child.pid && child.exitCode === null) process.kill(-child.pid)
+  }
+  const done = new Promise<void>((resolve, reject) => {
+    let out = ''
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (out = (out + chunk.toString('utf8')).slice(-600)))
+    // A sign-in nobody finishes in the browser waits for ever.
+    const limit = step === 'login' ? setTimeout(stop, LOGIN_MS) : undefined
+    const end = (error: Error | null): void => {
+      clearTimeout(limit)
+      preparing.delete(program)
+      if (error) reject(error)
+      else resolve()
+    }
+    child.on('error', end)
+    child.on('close', (code) => end(code === 0 ? null : new Error(out.trim() || `exited with ${code}`)))
+  })
+  preparing.set(program, { step, done, stop })
+  return done
 }
 
 // The folder an agent works in for a project kept in memory: one per project under the projects folder.
@@ -119,6 +162,8 @@ export interface AgentRun {
   director: boolean
   // A job started with run_in_background: it has nobody to ask and hands out no work.
   background?: boolean
+  // What the built-in program works with.
+  builtin?: Builtin
   // The open project's scenes, the window and the gateway, for the agents that shoot and make.
   studio?: Studio
 }
@@ -134,6 +179,7 @@ export function answerAsk(callId: string, answers: Answer): void {
 }
 
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  if (run.program === 'builtin' && !run.builtin) return emit({ runId: run.runId, kind: 'error', message: 'there is no gateway key to work with' })
   writeProjectRules(run.cwd)
   const ask = (card: AskUser): Promise<Answer> => {
     const callId = randomUUID()
@@ -179,6 +225,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
       : []),
     // The director checks scenes; shooting and making is the crew's.
     ...(run.studio ? filmTools(run.cwd, run.studio, follow, run.background ? undefined : ask).filter((t) => !run.director || t.name === 'check_scene') : []),
+    // Claude Code and Codex signed in with ChatGPT search with their maker's own service.
+    ...(run.program === 'builtin' ? WEB_TOOLS : []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, tools) }
   const fresh = loadSession(run.cwd, run.agentId, run.program) === null
@@ -258,6 +306,7 @@ export function stopAgent(runId: string): void {
 // The agents' programs are processes of their own and go on by themselves once the app is gone.
 export function stopAgents(): void {
   for (const child of running.values()) child.kill()
+  for (const { stop } of preparing.values()) stop()
 }
 
 // Calls `done` once, whichever way the run ends.
@@ -275,7 +324,7 @@ function finisher(runId: string, emit: (event: AgentEvent) => void): (event: Age
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'background' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background' }
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => void): void {
@@ -334,7 +383,8 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
+  const own = run.builtin ? builtinCodex(run.builtin) : { command: 'codex', args: [], env: {} }
+  const child = spawn(own.command, ['app-server', ...own.args, '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: { ...env(), ...own.env }, stdio: ['pipe', 'pipe', 'pipe'] })
   running.set(run.runId, child)
   const end = finisher(run.runId, emit)
   let nextId = 0
@@ -372,8 +422,12 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
       if (tool) emit({ runId: run.runId, kind: 'tool', tool })
     }
     if (message['method'] === 'item/completed' && item?.type && item.type !== 'reasoning' && item.type !== 'agentMessage') emit({ runId: run.runId, kind: 'tool', tool: null })
-    if (message['method'] === 'error') end({ runId: run.runId, kind: 'error', message: JSON.stringify(params) })
-    if (message['method'] === 'turn/completed') end({ runId: run.runId, kind: 'done', text })
+    // An error Codex goes on to try again is not the end of the turn.
+    if (message['method'] === 'error' && params['willRetry'] !== true) end({ runId: run.runId, kind: 'error', message: (params['error'] as { message?: string } | undefined)?.message ?? JSON.stringify(params) })
+    if (message['method'] === 'turn/completed') {
+      const turn = params['turn'] as { status?: string; error?: { message?: string } | null } | undefined
+      end(turn?.status === 'failed' ? { runId: run.runId, kind: 'error', message: turn.error?.message ?? 'the turn failed' } : { runId: run.runId, kind: 'done', text })
+    }
   })
   child.stderr!.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-2000)
@@ -383,11 +437,11 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
   void (async () => {
     await request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
     child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n')
-    const saved = loadSession(run.cwd, run.agentId, 'codex')
+    const saved = loadSession(run.cwd, run.agentId, run.program)
     const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
     const opened = saved ? await request('thread/resume', { threadId: saved, ...options }).catch(() => request('thread/start', options)) : await request('thread/start', options)
     const threadId = (opened['thread'] as { id: string }).id
-    saveSession(run.cwd, run.agentId, 'codex', threadId)
+    saveSession(run.cwd, run.agentId, run.program, threadId)
     await request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
   })().catch((error: unknown) => end({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) }))
 }

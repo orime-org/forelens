@@ -35,8 +35,8 @@ ForeLens 是一款开源的 AI 影视创作桌面应用。你带来一个想法�
 |---|---|
 | 电脑 | 在 Apple 芯片的 Mac 上开发和使用；自动检查也会在 Windows 和 Linux 上启动应用 |
 | Node.js | 24 或更高版本 |
-| AI Agent | [Claude Code](https://code.claude.com/docs) 或 [Codex](https://developers.openai.com/codex)，装好并用你自己的账号登录，剧组靠它干活 |
-| gateway key | 只有生成图片、声音和视频时才需要，做预演不需要 |
+| AI Agent | 剧组靠它干活，三选一：用 Claude 会员，走 [Claude Code](https://code.claude.com/docs)；用 ChatGPT 会员，走 [Codex](https://developers.openai.com/codex)；用 ForeLens 自带的开源 Codex，只要一把 gateway key。前两个没装的，在 ForeLens 里点一下就能安装和登录 |
+| gateway key | 生成图片、声音和视频要用，自带的 Agent 干活也用它。用会员干活的，做预演不需要 |
 
 ### 运行
 
@@ -54,7 +54,7 @@ pnpm dev
 
 ## 文件都在你自己的电脑上
 
-每个项目就是电脑上的一个普通文件夹，场景、3D 模型、声音、对话和生成的视频都在里面。gateway key 加密保存在本机。会离开电脑的有两样：Agent 读到的内容，通过你自己的账号发给 Claude 或 ChatGPT；你确认要生成的内容，发给 gateway。
+每个项目就是电脑上的一个普通文件夹，场景、3D 模型、声音、对话和生成的视频都在里面。gateway key 加密保存在本机。会离开电脑的有两样：Agent 读到的内容，通过你自己的账号发给 Claude 或 ChatGPT，用自带的 Agent 就发给 gateway，它查网页时用 Bing 或 Google 搜索；你确认要生成的内容，发给 gateway。
 
 ## 语言
 
@@ -64,7 +64,6 @@ pnpm dev
 
 - 把整部片子导出成一个视频，目前只能一场一场导出
 - 贯穿多场戏的配乐
-- 没有 Claude Code 或 Codex、只用 API key 干活
 - macOS、Windows、Linux 的现成安装包
 - Windows 和 Linux 上的台词临时配音
 

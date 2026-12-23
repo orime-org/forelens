@@ -342,6 +342,17 @@ button.danger {
   grid-template-columns: repeat(3, 1fr);
   gap: var(--spacing-sm);
 }
+.choice-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.choice-slot .choice-card {
+  flex: 1;
+}
+.choice-slot .hint {
+  overflow-wrap: anywhere;
+}
 .choice-card {
   display: flex;
   flex-direction: column;

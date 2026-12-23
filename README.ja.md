@@ -35,8 +35,8 @@ ForeLens は、AI で映像作品を作るためのオープンソースのデ�
 |---|---|
 | パソコン | Apple シリコンの Mac で開発・使用しています。自動チェックでは Windows と Linux でもアプリを起動しています |
 | Node.js | 24 以降 |
-| AI エージェント | [Claude Code](https://code.claude.com/docs) または [Codex](https://developers.openai.com/codex)。インストールして自分のアカウントでログインしておきます。スタッフはこれを使って働きます |
-| gateway key | 画像、音声、動画を生成するときだけ必要です。プレビズまでは不要です |
+| AI エージェント | スタッフはこれを使って働きます。選択肢は 3 つです。Claude メンバーシップ（[Claude Code](https://code.claude.com/docs)）、ChatGPT メンバーシップ（[Codex](https://developers.openai.com/codex)）、または ForeLens に付属するオープンソースの Codex（gateway key だけで動きます）。最初の 2 つは、ForeLens の中でクリックするだけでインストールとサインインができます |
+| gateway key | 画像、音声、動画の生成と、付属のエージェントに必要です。メンバーシップを使う場合、プレビズまでは不要です |
 
 ### 実行する
 
@@ -54,7 +54,7 @@ pnpm dev
 
 ## ファイルは手元に残ります
 
-プロジェクトはパソコン上の普通のフォルダーです。シーン、3D モデル、音声、会話、生成した動画がすべて入っています。gateway key は暗号化してパソコンに保存します。外に送られるものは 2 つです。エージェントが読んだ内容は、自分のアカウントを通じて Claude または ChatGPT に送られます。生成を確認した内容は gateway に送られます。
+プロジェクトはパソコン上の普通のフォルダーです。シーン、3D モデル、音声、会話、生成した動画がすべて入っています。gateway key は暗号化してパソコンに保存します。外に送られるものは 2 つです。エージェントが読んだ内容は、自分のアカウントを通じて Claude または ChatGPT に送られます。付属のエージェントを使う場合は gateway に送られ、ウェブの検索には Bing または Google を使います。生成を確認した内容は gateway に送られます。
 
 ## 言語
 
@@ -64,7 +64,6 @@ pnpm dev
 
 - 作品全体を 1 本の動画に書き出すこと（今はシーンごとの書き出しです）
 - 複数のシーンにまたがる音楽
-- Claude Code も Codex も使わず、API key だけで動かすこと
 - macOS、Windows、Linux 向けの配布用アプリ
 - Windows と Linux でのセリフの仮音声
 

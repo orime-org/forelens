@@ -25,9 +25,14 @@ interface ForeLensBridge {
   sceneBundle(id: string): Promise<SceneBundle>
   watchProject(root: string | null): Promise<void>
   onProjectChanged(listener: () => void): () => void
-  // The user's own signed-in coding agents (Claude Code, Codex), the director's runs on them and their streamed replies.
-  agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean }>
-  runAgent(run: { runId: string; program: 'claude' | 'codex'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
+  // The coding agents (the user's own Claude Code and Codex, and the Codex that comes with ForeLens), the crew's runs on
+  // them and their streamed replies.
+  agentStatus(program: 'claude' | 'codex'): Promise<{ installed: boolean; loggedIn: boolean; busy: 'install' | 'login' | null }>
+  // Runs the maker's installer or sign-in; resolves when it is through, rejects with what it said when it failed.
+  prepareProgram(program: 'claude' | 'codex', step: 'install' | 'login'): Promise<void>
+  // The gateway's language models an agent can work with.
+  agentModels(): Promise<{ id: string; name: string }[]>
+  runAgent(run: { runId: string; program: 'claude' | 'codex' | 'builtin'; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
   stopAgent(runId: string): Promise<void>
   // The user's answers to a card of questions an agent asked.
   answerAgent(callId: string, answers: Answer): Promise<void>

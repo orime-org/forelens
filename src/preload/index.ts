@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('forelens', {
   pickProjectFolder: () => ipcRenderer.invoke('project:pickFolder'),
   createProject: (path: string) => ipcRenderer.invoke('project:create', path),
   createFromSample: (title: string, scenes: unknown) => ipcRenderer.invoke('project:createFromSample', title, scenes),
+  prepareProgram: (program: string, step: string) => ipcRenderer.invoke('agent:prepare', program, step),
+  agentModels: () => ipcRenderer.invoke('gateway:agentModels'),
   hasGatewayKey: () => ipcRenderer.invoke('gateway:has'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
   openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),

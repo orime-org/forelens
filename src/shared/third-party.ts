@@ -7,6 +7,7 @@ export const THIRD_PARTY = [
   { name: '@dimforge/rapier3d-compat', license: 'Apache-2.0', source: 'https://github.com/dimforge/rapier.js' },
   { name: '@mantine/core', license: 'MIT', source: 'https://github.com/mantinedev/mantine' },
   { name: '@mantine/hooks', license: 'MIT', source: 'https://github.com/mantinedev/mantine' },
+  { name: '@openai/codex', license: 'Apache-2.0', source: 'https://github.com/openai/codex' },
   { name: 'electron', license: 'MIT', source: 'https://github.com/electron/electron' },
   { name: 'intl-messageformat', license: 'BSD-3-Clause', source: 'https://github.com/formatjs/formatjs' },
   { name: 'lucide-react', license: 'ISC', source: 'https://github.com/lucide-icons/lucide' },
