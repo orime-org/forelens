@@ -85,8 +85,9 @@ interface ForeLensBridge {
   createProject(path: string): Promise<ProjectOpenResult>
   // The sample's scenes as a new project folder of the user's own, opened at once.
   createFromSample(title: string, scenes: { scene: SceneFile; prefabs: Record<string, Prefab> }[]): Promise<ProjectOpenResult>
-  // The gateway key, kept encrypted by the main process; the window only learns whether one is saved.
-  hasGatewayKey(): Promise<boolean>
+  // The gateway key, kept encrypted by the main process; the window only learns its last four characters,
+  // or null when none is saved.
+  gatewayKeyEnd(): Promise<string | null>
   setGatewayKey(key: string): Promise<void>
   // A project folder created or opened before, from the home page's cards.
   openProjectAt(root: string): Promise<ProjectOpenResult>

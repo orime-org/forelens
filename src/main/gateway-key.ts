@@ -6,8 +6,6 @@ import { writeFileAtomic } from './project-store.js'
 // The user's gateway key, encrypted with the system keychain (Electron safeStorage) and kept in the app's data folder.
 const fileOf = (dir: string): string => join(dir, 'gateway-key.bin')
 
-export const hasGatewayKey = (dir: string): boolean => existsSync(fileOf(dir))
-
 export function saveGatewayKey(dir: string, key: string): void {
   if (key === '') {
     rmSync(fileOf(dir), { force: true })
@@ -17,4 +15,4 @@ export function saveGatewayKey(dir: string, key: string): void {
   writeFileAtomic(fileOf(dir), safeStorage.encryptString(key))
 }
 
-export const loadGatewayKey = (dir: string): string | null => (hasGatewayKey(dir) ? safeStorage.decryptString(readFileSync(fileOf(dir))) : null)
+export const loadGatewayKey = (dir: string): string | null => (existsSync(fileOf(dir)) ? safeStorage.decryptString(readFileSync(fileOf(dir))) : null)

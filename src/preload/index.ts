@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('forelens', {
   pickAgentModel: (id: string, value: string) => ipcRenderer.invoke('agent:pickModel', id, value),
   openAgentTerminal: (id: string) => ipcRenderer.invoke('agent:openTerminal', id),
   listAgents: () => ipcRenderer.invoke('agent:list'),
-  hasGatewayKey: () => ipcRenderer.invoke('gateway:has'),
+  gatewayKeyEnd: () => ipcRenderer.invoke('gateway:end'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
   openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),

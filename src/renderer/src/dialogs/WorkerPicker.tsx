@@ -186,7 +186,6 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
         .map((id) => (
           <span key={id} className="hint">{`${nameOf(id)} · ${stateOf(id)}`}</span>
         ))}
-      <span className="hint">{t('setup.worker.hint')}</span>
     </>
   )
 }

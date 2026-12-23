@@ -109,7 +109,6 @@ export function ProjectSettingsDialog({ t, root, settings, world, worker: initia
       <section className="field">
         <h3>{t('setup.worker')}</h3>
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />
-        <span className="hint">{t('projectSettings.worker.hint')}</span>
       </section>
       <label className="field field-row">
         <input data-testid="direct-generation" type="checkbox" checked={draft.directGeneration} onChange={(e) => setDraft({ ...draft, directGeneration: e.target.checked })} />

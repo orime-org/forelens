@@ -3,7 +3,7 @@ import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAg
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { AnswerSchema } from './agent-tools.js'
-import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
@@ -282,7 +282,7 @@ void app.whenReady().then(() => {
     for (const [name, bytes] of Object.entries(readingSample().audioFiles)) writeFileSync(join(root, 'audio', name), bytes)
     return result
   })
-  ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
+  ipcMain.handle('gateway:end', () => loadGatewayKey(dir)?.slice(-4) ?? null)
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
   // A project from the home page's cards: a folder created or opened before, which may have moved since.
   ipcMain.handle('project:openAt', (_event, raw: unknown): ProjectOpenResult => {
