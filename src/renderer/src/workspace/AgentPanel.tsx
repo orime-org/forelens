@@ -1,7 +1,8 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
-import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
+import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
+import { subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -24,6 +25,8 @@ export interface PanelActions {
   look(task: Task): void
   confirm(task: Task): void
   openTaskSource(task: Task): void
+  // The place a note was made on, with the chat staying open.
+  openNote(note: Annotation): void
   openScript(): void
   openAssets(): void
   openPage(pageId: string): void
@@ -167,6 +170,21 @@ function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element 
   )
 }
 
+// What a message was a note on: the words alone would not say, once the picture is closed.
+function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translate; note: Annotation; quote: string | undefined; onOpen(): void }): JSX.Element {
+  const { on } = note
+  const asset = on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId) : undefined
+  return (
+    <button className="note-source" data-testid="note-source" onClick={onOpen}>
+      {asset?.url && asset.media !== 'audio' && <span className="file-thumb">{asset.media === 'video' ? <video src={asset.url} muted /> : <img src={asset.url} alt="" />}</span>}
+      <span>
+        {t('annotation.selection')} · {annotationPlace(ws, on, t)}
+        {quote && <span className="task-quote">{quote}</span>}
+      </span>
+    </button>
+  )
+}
+
 function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
   const links = useLinks(t)
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
@@ -207,6 +225,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
     <>
       {messages.map((m) => {
         const task = m.taskId ? ws.tasks.find((k) => k.id === m.taskId) : undefined
+        const note = m.from === 'user' && m.taskId ? ws.annotations.find((a) => a.taskId === m.taskId) : undefined
         const running = task?.status === 'in_progress' && m.from === agent.id && !m.ask && ws.messages.filter((x) => x.taskId === m.taskId && x.from === agent.id).at(-1)?.id === m.id
         // One thing moves while the agent works: the tool it uses, that it is thinking, or the end of what it writes.
         const tool = running && m.tool !== 'ask' ? m.tool : undefined
@@ -218,6 +237,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
+            {note && <NoteSource ws={ws} t={t} note={note} quote={task?.quote} onOpen={() => actions.openNote(note)} />}
             {m.text && (m.from !== 'user' ? (
               <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
                 <ChatMarkdown links={links} text={m.text} />
@@ -392,7 +412,8 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
       return [t('annotation.at', { scene: scene(on.sceneId), seconds: (on.frame / ws.project.format.fps).toFixed(1) }), name].filter(Boolean).join(' · ')
     }
     case 'image':
-      return t('annotation.onImage', { name: ws.assets.find((a) => a.id === on.assetId)?.label ?? on.assetId })
+      const asset = ws.assets.find((a) => a.id === on.assetId)
+      return t('annotation.onImage', { name: asset ? (subjectOf(asset) ?? asset.label) : on.assetId })
     case 'page':
       return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
     case 'script':

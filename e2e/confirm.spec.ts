@@ -150,6 +150,17 @@ test('a video waits for the pictures of its people and places, which the user fi
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
   await expect(win.getByTestId('ask-card')).toContainText(t('gen.notSeen', { names: 'Attic' }))
+
+  // What is said about the picture says in the chat which picture it was, and leads back to it.
+  await tile.click()
+  await win.getByTestId('image-say').fill('Shorter hair')
+  await win.getByTestId('image-say').press('Enter')
+  await win.keyboard.press('Escape')
+  await expect(win.getByTestId('image-dialog')).toHaveCount(0)
+  const source = win.getByTestId('message').filter({ hasText: 'Shorter hair' }).getByTestId('note-source')
+  await expect(source).toContainText(t('annotation.onImage', { name: 'Mei' }))
+  await source.click()
+  await expect(win.getByTestId('image-dialog')).toBeVisible()
   await app.close()
 })
 

@@ -848,6 +848,29 @@ button.danger {
   border-radius: var(--rounded-lg);
   background: var(--color-message-user);
 }
+.note-source {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--spacing-sm);
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: var(--font-caption);
+  color: var(--color-on-surface-muted);
+}
+.note-source .file-thumb {
+  width: calc(var(--spacing-xl) * 4);
+  height: calc(var(--spacing-xl) * 2.25);
+}
+.note-source .task-quote {
+  display: block;
+}
 .message-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
