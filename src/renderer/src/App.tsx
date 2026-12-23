@@ -6,7 +6,7 @@ import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { encodePictures } from './engine/encode-pictures.js'
 import { joinVideos } from './engine/join-videos.js'
-import { drawCover } from './engine/cover.js'
+import { drawCover, photographSet } from './engine/cover.js'
 import { sceneBundle } from './app/media.js'
 import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
@@ -202,6 +202,8 @@ export function App(): JSX.Element {
         const work =
           request.kind === 'recordVideo'
             ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth, request.from, request.to ?? undefined))
+            : request.kind === 'photographSet'
+              ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
             : request.kind === 'joinVideos'
               ? Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
               : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) => encodePictures(request.pictures, request.fps, sound || null))

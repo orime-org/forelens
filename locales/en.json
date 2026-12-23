@@ -644,7 +644,6 @@
   "agent.avatarChange": "Change",
   "task.more": "Show more",
   "task.less": "Show less",
-  "assets.crew": "The crew's assets",
   "clip.walk": "Walk",
   "clip.sit": "Sit",
   "clip.stand": "Stand",
@@ -674,5 +673,18 @@
   "setup.pick": "Pick an agent",
   "setup.search": "Search agents",
   "setup.use": "Use",
-  "setup.using": "In use"
+  "setup.using": "In use",
+  "assets.characters": "Characters",
+  "assets.places": "Places",
+  "assets.things": "Props",
+  "assets.made": "Generated files",
+  "asset.noPicture": "No picture yet",
+  "asset.used": "In use",
+  "asset.toSee": "Please look",
+  "image.use": "Use this one",
+  "image.unuse": "Do not use it",
+  "image.shows": "This picture is of:",
+  "gen.done.library": "It is in the asset library under “{name}”. Have a look, and choose “Use this one” when it is right.",
+  "gen.noPictures": "This clip has no pictures of its characters and places, so they will not match the other clips.",
+  "gen.notSeen": "Not seen in this clip: {names}"
 }

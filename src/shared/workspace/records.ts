@@ -71,8 +71,9 @@ export const TaskSchema = z.object({
 })
 export type Task = z.infer<typeof TaskSchema>
 
-// Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of.
-export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional() })
+// Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
+// a picture is of.
+export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional() })
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
@@ -147,6 +148,9 @@ export const AssetSchema = z.object({
   // The entity, set or agent the asset belongs to; null for a file the user dropped in that nobody has taken yet.
   owner: z.string().min(1).nullable(),
   label: z.string(),
+  // Who or what it shows, as the script names them. A picture of a character, thing or place is `ready` once the user
+  // agreed to it, and goes into every video they are seen in.
+  name: z.string().min(1).optional(),
   url: z.string().nullable(),
   media: z.enum(['image', 'video', 'audio', 'model']),
   source: z.enum(['user', 'generated', 'needed']),

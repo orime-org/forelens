@@ -247,7 +247,7 @@ function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: st
 }
 
 type Project = Pick<AgentRun, 'cwd' | 'projectId'>
-type Shows = Pick<Studio, 'text' | 'realVideo'>
+type Shows = Pick<Studio, 'text' | 'realVideo' | 'addToLibrary'>
 const following = new Set<string>()
 
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
@@ -257,9 +257,10 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
   setWaiting(run.cwd, task, true)
   try {
     const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
+    for (const file of files) studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
     const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
-    if (!clip) return report
+    if (!clip) return task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report
     studio.realVideo(run.cwd, task.scene!, clip)
     return `${report}\n\n${studio.text('gen.done.placed')}`
   } catch (error) {
@@ -276,7 +277,7 @@ export function followTask(run: Project, key: string, task: WaitingTask, studio:
 }
 
 // Submits what the user confirmed on a card, whether or not the agent that asked is still at work.
-export function submitConfirmed(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
+export function submitConfirmed(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
   const work = async (): Promise<string> => {
     let id: string
     try {
@@ -286,7 +287,7 @@ export function submitConfirmed(run: Project, key: string | null, card: { callId
       if (scene) studio.realVideo(run.cwd, scene, null)
       throw error
     }
-    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, ...(scene ? { scene } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
+    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
   }
   inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
 }

@@ -644,7 +644,6 @@
   "agent.avatarChange": "更換",
   "task.more": "展開",
   "task.less": "收合",
-  "assets.crew": "劇組的素材",
   "clip.walk": "走",
   "clip.sit": "坐下",
   "clip.stand": "站",
@@ -674,5 +673,18 @@
   "setup.pick": "選一個 Agent",
   "setup.search": "搜尋 Agent",
   "setup.use": "使用",
-  "setup.using": "使用中"
+  "setup.using": "使用中",
+  "assets.characters": "角色",
+  "assets.places": "場景",
+  "assets.things": "道具",
+  "assets.made": "生成的檔案",
+  "asset.noPicture": "還沒有圖",
+  "asset.used": "使用中",
+  "asset.toSee": "等你看",
+  "image.use": "就用這張",
+  "image.unuse": "不用這張",
+  "image.shows": "這張圖是：",
+  "gen.done.library": "已經放進公共資產庫「{name}」下面。打開看一看，合適就點「就用這張」。",
+  "gen.noPictures": "這段沒帶角色圖和場景圖，人物和場景會跟別的片段對不上。",
+  "gen.notSeen": "這段裡看不到：{names}"
 }

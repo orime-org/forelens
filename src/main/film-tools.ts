@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import type { AskUser } from '../shared/ask-user.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
@@ -9,6 +9,7 @@ import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
+import { fileOf, isCharacter, isPlace, pictureProblem, readLibrary, seenIn, subjectOf, type Library } from '../shared/workspace/pictures.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -31,6 +32,9 @@ export interface Studio {
   // A real video of a scene is ready: the window shows it as the scene's newest finished version. null: none is coming
   // any more, so the scene stops saying that one is being generated.
   realVideo(root: string, sceneId: string, file: string | null): void
+  // A file of the project goes into the asset library, where the user sees it: `shows`, who or what it is of; `agreed`,
+  // the user has said it is right.
+  addToLibrary(root: string, item: { file: string; title: string; shows?: string; agreed?: boolean }): void
 }
 
 const tool = <T extends z.ZodType>(name: string, description: string, args: T, run: (a: z.infer<T>) => Promise<string> | string): Tool => ({
@@ -92,11 +96,18 @@ export function actionFrames(b: SceneBundle): string {
   return lines.length > 0 ? ['Actions, in frames:', ...lines].join('\n') : 'Actions: none with an id.'
 }
 
+const Point = z.tuple([z.number(), z.number(), z.number()])
+
 // The people and things of a scene by the colour they have in its white-model video, for the prompt to say who is who.
-export function whoIsWhichColor(b: SceneBundle): string {
+export function whoIsWhichColor(b: SceneBundle, thingsOnly = false): string {
   const ids = Object.keys(b.scene.entities)
   const colors = entityColors(ids.length)
-  return ids.map((id, i) => `${colorName(colors[i]!)} ${b.scene.entities[id]!.kind === 'character' ? 'pillar' : 'box'}: ${b.names[id] ?? id}`).join('; ')
+  return ids
+    .flatMap((id, i) => {
+      const person = b.scene.entities[id]!.kind === 'character'
+      return person && thingsOnly ? [] : [`${colorName(colors[i]!)} ${person ? 'pillar' : 'box'}: ${b.names[id] ?? id}`]
+    })
+    .join('; ')
 }
 
 // The reference files of a video, by the list they are given in, and how a prompt names each of them.
@@ -120,6 +131,42 @@ export function generationDetail(input: Record<string, unknown>, text: Studio['t
   ]
     .filter(Boolean)
     .join('\n\n')
+}
+
+// What the user should know before paying for a video: that nothing holds its people and places the same as in other
+// clips, or who is said not to be in it.
+const pictureNotes = (input: Record<string, unknown>, notSeen: string[], text: Studio['text']): string[] => [
+  ...(!['images', 'image', 'video'].some((k) => (Array.isArray(input[k]) ? (input[k] as unknown[]).length > 0 : input[k])) ? [`**${text('gen.noPictures')}**`] : []),
+  ...(notSeen.length > 0 ? [text('gen.notSeen', { names: notSeen.join(', ') })] : []),
+]
+
+// The names of the people standing in a scene's set; none when the scene has no set yet.
+function peopleInSet(studio: Studio, root: string, sceneId: string): string[] {
+  try {
+    const b = studio.bundle(root, sceneId)
+    return Object.keys(b.scene.entities).flatMap((id) => (b.scene.entities[id]!.kind === 'character' ? [b.names[id] ?? id] : []))
+  } catch {
+    return []
+  }
+}
+
+// The asset library in words: under each name its pictures and whether the user agreed to them.
+export function libraryText(library: Library): string {
+  const groups = new Map<string, string[]>()
+  const others: string[] = []
+  for (const a of library.assets) {
+    const name = subjectOf(a)
+    const file = a.url ? fileOf(a.url) : (a.path ?? null)
+    if (name === null) {
+      if (file) others.push(`- ${file} (${a.media}, ${a.source === 'user' ? 'given by the user' : 'made here'}): ${a.label}`)
+      continue
+    }
+    const lines = groups.get(name) ?? [`${name} (${isPlace(library, name) ? 'place' : isCharacter(library, name) ? 'character' : 'thing'})${a.label === name ? '' : `: ${a.label.replace(`${name}: `, '')}`}`]
+    if (file) lines.push(`  - ${file}: ${a.step === 'ready' ? 'agreed, use it' : 'the user has not agreed to it yet'}`)
+    groups.set(name, lines)
+  }
+  const named = [...groups.values()].map((lines) => (lines.length > 1 ? lines : [...lines, '  - no picture yet']).join('\n'))
+  return [...(named.length > 0 ? named : ['The film has no characters, places or things yet.']), ...(others.length > 0 ? [`Other files:\n${others.join('\n')}`] : [])].join('\n')
 }
 
 // The people of a scene whose name is not that of a character with an actor: the user would see them under another name
@@ -220,6 +267,34 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
       },
     ),
     tool(
+      'photograph_set',
+      'Two grey stills of a scene\'s set without its people, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill). The answer says what each coloured box is.',
+      z.object({ scene: z.string(), views: z.array(z.object({ from: Point, at: Point })).length(2).optional().describe('Where to stand and look, in metres as in the scene file, when the corners chosen by themselves do not show the place well') }),
+      async ({ scene, views }) => {
+        const b = studio.bundle(root, scene)
+        const files: string[] = []
+        for (const corner of [0, 1] as const) files.push(write(root, `renders/${scene}/set-${corner + 1}.jpg`, await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) })))
+        return `Took ${files.join(' and ')}. In them, those in the picture are: ${whoIsWhichColor(b, true) || 'nothing but the room'}.`
+      },
+    ),
+    tool(
+      'library',
+      'The asset library the user sees: every character, place and thing of the film with its pictures, which of them the user has agreed to, and the other files, those the user gave and those made here.',
+      z.object({}),
+      () => libraryText(readLibrary(loadRecords(root))),
+    ),
+    tool(
+      'add_to_library',
+      'Puts a file of the project folder into the asset library, or says who it shows: a picture made without generate, or one the user gave. Pictures and clips made with generate are there by themselves.',
+      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, named exactly as `library` has it'), agreed: z.boolean().optional().describe('Only when the user themself has said this picture is right') }),
+      ({ file, ...rest }) => {
+        const path = relative(root, resolve(root, file))
+        if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
+        studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows ? { shows: rest.shows } : {}), ...(rest.agreed ? { agreed: true } : {}) })
+        return `${path} is in the asset library${rest.shows ? ` as a picture of ${rest.shows}` : ''}${rest.agreed ? ', agreed by the user' : ''}.`
+      },
+    ),
+    tool(
       'list_models',
       'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Pick the model that fits the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.',
       z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional(), model: z.string().optional().describe('One model id: the answer is its parameters and rules') }),
@@ -250,18 +325,24 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. Follow the reference-pictures skill for a picture of a character, place or thing. A video needs the picture of everyone and every place seen in it, agreed by the user, and is turned down without. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
         'This returns as soon as the card is shown. Once the user confirms, the task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one.',
-      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
-      async ({ title, model, input, seconds, scene }) => {
+      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), shows: z.string().optional().describe('For a picture: the one character, place or thing it is of, named exactly as `library` has it'), scenes: z.array(z.string()).optional().describe('For a video, always: the ids of all the scenes it shows any part of. Empty only for a clip outside the story, or a try-out for which the user themself said no pictures are needed'), not_seen: z.array(z.string()).optional().describe('For a video: characters or places of those scenes that are not to be seen in this clip'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
+      async ({ title, model, input, seconds, scene, shows, scenes = scene ? [scene] : undefined, not_seen = [] }) => {
         if (scene) studio.bundle(root, scene)
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
         const unnamed = unnamedReferences(input)
         if (unnamed.length > 0) throw new Error(`the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`)
         const listed = (await listModels()).find((m) => m.id === model)
+        if (listed?.modality === 'video') {
+          if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
+          const library = readLibrary(loadRecords(root))
+          const problem = pictureProblem(library, [...new Set(scenes.flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))))].filter((name) => !not_seen.includes(name)), input)
+          if (problem) throw new Error(problem)
+        }
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
-        offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: generationDetail(input, studio.text).slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, { title, model, input, ...(scene ? { scene } : {}) })
+        offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: [...(listed?.modality === 'video' ? pictureNotes(input, not_seen, studio.text) : []), generationDetail(input, studio.text)].join('\n\n').slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, { title, model, input, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}) })
         return `The user now sees a card asking them to confirm "${title}". Nothing is submitted yet: ForeLens submits it by itself when they confirm, and its report, or what they said when they do not, comes to you as a new message. Do not call generate again for it. Tell the user the card is waiting for them and end your reply.`
       },
     ),

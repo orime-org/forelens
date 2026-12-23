@@ -631,7 +631,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         />
       )}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
-      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
+      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onUse={(use, name) => dispatch({ type: 'usePicture', assetId: imageId, use, ...(name ? { name } : {}) })} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

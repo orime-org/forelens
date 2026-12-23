@@ -1144,6 +1144,16 @@ button.danger {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.tile .chip {
+  align-self: flex-start;
+  margin: 0;
+}
+.picture-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
 .tile-trial-row {
   display: flex;
   flex-wrap: wrap;

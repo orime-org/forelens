@@ -527,3 +527,30 @@ describe('the name of a person in a scene', () => {
     expect(shownNames({ ...ws, agents: [] }, entities)['lin']).toBe(entities['lin']!.name)
   })
 })
+
+describe('the asset library', () => {
+  const needed = (name: string, kind: 'reference' | 'location'): Workspace['assets'][number] => ({ id: `need-${name}`, kind, owner: null, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
+  const start = (): Workspace => ({ ...sampleWorkspace((k) => k), assets: [needed('Bo', 'reference'), needed('Attic', 'location')] })
+  const add = (ws: Workspace, file: string, shows?: string, agreed?: boolean): Workspace => workspaceReducer(ws, { type: 'addToLibrary', files: [{ url: `forelens-file://project/generated/${file}`, title: file, ...(shows ? { shows } : {}), ...(agreed ? { agreed } : {}) }] })
+  const states = (ws: Workspace): string[] => ws.assets.map((a) => `${a.name ?? a.label} ${a.url?.split('/').pop() ?? '-'} ${a.step}`)
+
+  it('takes a generated picture in the place of the missing one, to be looked at', () => {
+    const ws = add(start(), 'bo.png', 'Bo')
+    expect(states(ws)).toEqual(['Attic: as written - awaiting_confirm', 'Bo bo.png verifying'])
+    expect(ws.assets[1]!.label).toBe('Bo: as written')
+    expect(add(ws, 'bo.png').assets).toHaveLength(2)
+  })
+  it('uses one picture of a character and several of a place', () => {
+    let ws = add(add(start(), 'bo1.png', 'Bo', true), 'bo2.png', 'Bo', true)
+    expect(states(ws).slice(1)).toEqual(['Bo bo1.png verifying', 'Bo bo2.png ready'])
+    ws = add(add(start(), 'a1.png', 'Attic', true), 'a2.png', 'Attic', true)
+    expect(states(ws).slice(1)).toEqual(['Attic a1.png ready', 'Attic a2.png ready'])
+  })
+  it('lets the user say whom a file of theirs shows', () => {
+    let ws = workspaceReducer(start(), { type: 'addUploads', files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/assets/me.png' }] })
+    const id = ws.assets.at(-1)!.id
+    ws = workspaceReducer(ws, { type: 'usePicture', assetId: id, use: true, name: 'Bo' })
+    expect(ws.assets.find((a) => a.id === id)).toMatchObject({ name: 'Bo', step: 'ready', source: 'user' })
+    expect(ws.assets.some((a) => a.id === 'need-Bo')).toBe(false)
+  })
+})

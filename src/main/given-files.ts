@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, createReadStream, existsSync } from 'node:fs'
+import { constants, createReadStream, existsSync, readdirSync } from 'node:fs'
 import { copyFile, cp, mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, join, parse, relative, sep } from 'node:path'
 import type { Attachment, ChatMessage } from '../shared/workspace/records.js'
@@ -7,7 +7,13 @@ import { loadChat, rewriteAttachments } from './chat-log.js'
 import { MEDIA_SCHEME } from './project-media.js'
 
 const FOLDER = join('assets', 'originals')
-const addressOf = (root: string, path: string): string => `${MEDIA_SCHEME}://project/${relative(root, path).split(sep).map(encodeURIComponent).join('/')}`
+export const addressOf = (root: string, path: string): string => `${MEDIA_SCHEME}://project/${relative(root, path).split(sep).map(encodeURIComponent).join('/')}`
+
+// The addresses of the pictures, videos and sounds in the project's generated/ folder.
+export function generatedFiles(root: string): string[] {
+  const folder = join(root, 'generated')
+  return existsSync(folder) ? readdirSync(folder).filter((f) => /\.(png|jpe?g|webp|mp4|webm|mov|mp3|wav|m4a)$/i.test(f)).sort().map((f) => addressOf(root, join(folder, f))) : []
+}
 
 // Keeps a file or folder the user gave in the project folder, named after its content so the same file is kept once,
 // and says where it is and the address the window shows it from. On a disk that can, the copy shares the original's

@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import referencePictures from './skills/reference-pictures/SKILL.md?raw'
 import seedancePrompt from './skills/seedance-video-prompt/SKILL.md?raw'
 
 // The skills that come with ForeLens, written where each program looks for a project's own: Claude Code reads
 // .claude/skills, Codex reads .agents/skills.
-const SKILLS = { 'seedance-video-prompt': seedancePrompt }
+const SKILLS = { 'reference-pictures': referencePictures, 'seedance-video-prompt': seedancePrompt }
 const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads

@@ -644,7 +644,6 @@
   "agent.avatarChange": "변경",
   "task.more": "더 보기",
   "task.less": "접기",
-  "assets.crew": "제작진 소재",
   "clip.walk": "걷기",
   "clip.sit": "앉기",
   "clip.stand": "서기",
@@ -674,5 +673,18 @@
   "setup.pick": "에이전트 선택",
   "setup.search": "에이전트 검색",
   "setup.use": "사용",
-  "setup.using": "사용 중"
+  "setup.using": "사용 중",
+  "assets.characters": "캐릭터",
+  "assets.places": "장소",
+  "assets.things": "소품",
+  "assets.made": "생성한 파일",
+  "asset.noPicture": "아직 그림 없음",
+  "asset.used": "사용 중",
+  "asset.toSee": "확인해 주세요",
+  "image.use": "이 그림 사용",
+  "image.unuse": "이 그림 사용 안 함",
+  "image.shows": "이 그림은:",
+  "gen.done.library": "에셋 라이브러리의 “{name}” 아래에 넣었습니다. 열어 보고 괜찮으면 “이 그림 사용”을 누르세요.",
+  "gen.noPictures": "이 클립에는 캐릭터와 장소 그림이 없어 다른 클립과 모습이 맞지 않습니다.",
+  "gen.notSeen": "이 클립에 나오지 않음: {names}"
 }

@@ -65,6 +65,7 @@ export interface NewAgent {
   boundEntityId?: string
 }
 
+import { isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import type { Breakdown } from './breakdown.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
@@ -116,6 +117,10 @@ export type WorkspaceAction =
   | { type: 'dismissNotification' }
   | { type: 'lookedAt'; notificationId?: string; taskId?: string }
   | { type: 'addUploads'; files: Attachment[] }
+  // Files made in the project; one that is there already takes on only what is said about it.
+  | { type: 'addToLibrary'; files: { url: string; title: string; shows?: string; agreed?: boolean }[] }
+  // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
+  | { type: 'usePicture'; assetId: string; use: boolean; name?: string }
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
   | { type: 'deleteTask'; taskId: string }
@@ -332,6 +337,9 @@ export function nextVersion(ws: Workspace, target: Generation['target']): number
   return ws.generations.filter((g) => sameTarget(g.target, target)).reduce((n, g) => Math.max(n, g.version), 0) + 1
 }
 
+// Who or what a file of the library shows, under the name the user knows them by; null for a file that shows nobody.
+export const pictured = (ws: Workspace, a: Asset): string | null => subjectOf(a) ?? (a.owner !== null && (a.kind === 'reference' || a.kind === 'location') ? nameOf(ws, a.owner) : null)
+
 // The reference sheets of the people and props in a scene, and which of them are still to be made.
 export function missingReferences(ws: Workspace, sceneId: string): { sheets: Asset[]; missing: Asset[] } {
   const entities = ws.scenes.find((s) => s.id === sceneId)?.files?.scene.entities ?? {}
@@ -474,6 +482,33 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const media = (kind: Attachment['kind']): Asset['media'] => (kind === 'video' || kind === 'audio' || kind === 'model' ? kind : 'image')
       const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false, ...(f.path ? { path: f.path } : {}), ...(f.original ? { original: f.original } : {}) }))
       return { ...ws, assets: [...ws.assets, ...added] }
+    }
+    case 'addToLibrary':
+      return action.files.reduce((now, { url, title, shows, agreed }) => {
+        const there = now.assets.find((a) => a.url === url)
+        const described = shows && now.assets.find((a) => subjectOf(a) === shows)
+        const media: Asset['media'] = /\.(mp4|webm|mov)$/i.test(url) ? 'video' : /\.(mp3|wav|m4a)$/i.test(url) ? 'audio' : 'image'
+        const kind = shows ? (isPlace(now, shows) ? 'location' : 'reference') : media === 'video' ? 'video' : media === 'audio' ? 'sound' : 'reference'
+        const said = { ...(shows ? { name: shows, label: described ? described.label : shows } : {}) }
+        const asset: Asset = there ? { ...there, ...said, ...(shows && there.name !== shows ? { step: 'verifying' as const } : {}) } : { id: newId('asset'), kind, owner: null, label: title, url, media, source: 'generated', step: shows ? 'verifying' : 'ready', trial: false, ...said }
+        const kept = now.assets.filter((a) => !(shows && a.source === 'needed' && a.owner === null && subjectOf(a) === shows))
+        const added = { ...now, assets: there ? kept.map((a) => (a === there ? asset : a)) : [...kept, asset] }
+        return shows && agreed ? workspaceReducer(added, { type: 'usePicture', assetId: asset.id, use: true }) : added
+      }, ws)
+    case 'usePicture': {
+      const picked = ws.assets.find((a) => a.id === action.assetId)
+      if (!picked) return ws
+      const name = action.name ?? subjectOf(picked)
+      if (!name) return ws
+      const described = ws.assets.find((a) => a !== picked && subjectOf(a) === name)
+      // A place has a picture from each side; of a character or thing one is used, so another takes its turn away.
+      const one = action.use && !isPlace(ws, name)
+      return {
+        ...ws,
+        assets: ws.assets
+          .filter((a) => !(a.source === 'needed' && a.owner === null && subjectOf(a) === name))
+          .map((a) => (a.id === picked.id ? { ...a, name, label: a.name === name ? a.label : (described?.label ?? name), step: action.use ? 'ready' : 'verifying' } : one && subjectOf(a) === name && a.url ? { ...a, step: 'verifying' } : a)),
+      }
     }
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
     // points at the kept one. `url`: empty when it could not be kept.
@@ -631,7 +666,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     sections: b.scenes.map((s, i) => ({ sceneId: scenes[i]!.id, blocks: s.script.length > 0 ? s.script : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])] })),
   }
   const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>
-    items.map((it) => ({ id: newId('asset'), kind, owner: null, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
+    items.filter((it) => !ws.assets.some((a) => a.url && subjectOf(a) === it.name)).map((it) => ({ id: newId('asset'), kind, owner: null, name: it.name, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
   const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
   const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
   // Every character of the script gets an actor named after it, unless one already plays it.

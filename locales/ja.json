@@ -644,7 +644,6 @@
   "agent.avatarChange": "変更",
   "task.more": "もっと見る",
   "task.less": "閉じる",
-  "assets.crew": "クルーの素材",
   "clip.walk": "歩く",
   "clip.sit": "座る",
   "clip.stand": "立つ",
@@ -674,5 +673,18 @@
   "setup.pick": "エージェントを選ぶ",
   "setup.search": "エージェントを検索",
   "setup.use": "使う",
-  "setup.using": "使用中"
+  "setup.using": "使用中",
+  "assets.characters": "キャラクター",
+  "assets.places": "場所",
+  "assets.things": "小道具",
+  "assets.made": "生成したファイル",
+  "asset.noPicture": "画像はまだありません",
+  "asset.used": "使用中",
+  "asset.toSee": "確認してください",
+  "image.use": "この画像を使う",
+  "image.unuse": "この画像を使わない",
+  "image.shows": "この画像は：",
+  "gen.done.library": "アセットライブラリの「{name}」に入れました。開いて確認し、よければ「この画像を使う」を押してください。",
+  "gen.noPictures": "このクリップにはキャラクターと場所の画像がないため、ほかのクリップと見た目がそろいません。",
+  "gen.notSeen": "このクリップに映らないもの：{names}"
 }

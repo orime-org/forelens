@@ -59,6 +59,8 @@ interface ForeLensBridge {
   getProjectWorker(root: string): Promise<AppSettings['worker']>
   // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
   saveRecords(root: string, records: unknown): Promise<void>
+  // The addresses of the pictures, videos and sounds generated in the project.
+  generatedFiles(root: string): Promise<string[]>
   loadRecords(root: string): Promise<unknown>
   // What the project used: every agent call and generation, newest first.
   loadSpending(root: string): Promise<Spending[]>
@@ -69,7 +71,7 @@ interface ForeLensBridge {
   // Opens a link from the chat outside the app window.
   takeFile(root: string, name: string, from: string | Uint8Array): Promise<{ path: string; url: string }>
   openLink(href: string): Promise<string | null>
-  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'library'; root: string; url: string; title: string; shows?: string; agreed?: boolean } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
   onWindowRequest(listener: (id: string, request: WindowRequest) => void): () => void
   replyWindow(id: string, bytes: Uint8Array | null, error: string | null): Promise<void>
