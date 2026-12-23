@@ -58,6 +58,9 @@ const running = (pid: number): boolean => app.getAppMetrics().some((m) => m.pid 
 // The system process each page ran in, by its host.
 const processes = new Map<string, number>()
 
+// As after a start: no page has been shown yet.
+export const forgetPages = (): void => processes.clear()
+
 export function trackPages(contents: WebContents): void {
   contents.on('did-frame-navigate', (_event, url, _code, _status, isMainFrame, processId, routingId) => {
     const pid = webFrameMain.fromId(processId, routingId)?.osProcessId

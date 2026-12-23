@@ -22,7 +22,7 @@ import { exportFileName, ExportTargetSchema } from '../shared/export-plan.js'
 import type { PhysicsReport } from '../shared/physics.js'
 import type { ProjectOpenResult, ProjectProblem } from '../shared/project-problem.js'
 import type { PhysicsInput, SceneBundle } from '../shared/scene-file.js'
-import { serveAgentPages, staysPut, trackPages } from './agent-pages.js'
+import { forgetPages, serveAgentPages, staysPut, trackPages } from './agent-pages.js'
 import { setAppMenu } from './menu.js'
 import { writeFileAtomic } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
@@ -309,6 +309,8 @@ void app.whenReady().then(() => {
       nativeTheme.themeSource = loadSettings(dir).theme
       setAppMenu(loadSettings(dir).language)
       host.restart()
+      // Ending a page process a case left behind would count as a crash of the next case's window.
+      forgetPages()
       BrowserWindow.getAllWindows().forEach((win) => win.setSize(1440, 900))
     }
   }

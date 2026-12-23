@@ -186,8 +186,17 @@ export type OutputSection = z.infer<typeof OutputSectionSchema>
 
 // The script is a BlockNote document split by scene (section 8.2 Script); here only the blocks the screenplay uses.
 export const ScriptBlockSchema = z.object({ type: z.enum(['sceneHeading', 'sceneLine', 'action', 'character', 'dialogue']), text: z.string() })
-export const ScriptSchema = z.object({ sections: z.array(z.object({ sceneId: z.string().nullable(), blocks: z.array(ScriptBlockSchema) })) })
+// How a screenplay is laid out: the way of mainland China (a numbered heading, the name and the line together) or of Hollywood.
+export const ScriptFormatSchema = z.enum(['mainland', 'hollywood'])
+export const ScriptSchema = z.object({ format: ScriptFormatSchema.optional(), sections: z.array(z.object({ sceneId: z.string().nullable(), blocks: z.array(ScriptBlockSchema) })) })
 export type Script = z.infer<typeof ScriptSchema>
+
+// The format the project settled on; until then a script in Chinese is laid out the mainland way, any other the Hollywood way.
+export function scriptFormat(script: Script): z.infer<typeof ScriptFormatSchema> {
+  if (script.format) return script.format
+  const text = script.sections.flatMap((s) => s.blocks.map((b) => b.text)).join('')
+  return /\p{Script=Han}/u.test(text) && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text) ? 'mainland' : 'hollywood'
+}
 
 export const NotificationTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent'), agentId: Id }),

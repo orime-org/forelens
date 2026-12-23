@@ -1,9 +1,11 @@
 import { z } from 'zod'
+import { ScriptFormatSchema } from '../../../shared/workspace/records.js'
 
 // What the director sends back after reading the user's material: the scenes with their shots and script, and the
 // people, places and props the film needs. It comes as a fenced block at the end of a reply.
 const Item = z.object({ name: z.string().min(1), description: z.string().default('') })
 export const BreakdownSchema = z.object({
+  format: ScriptFormatSchema.optional().catch(undefined),
   scenes: z
     .array(
       z.object({
