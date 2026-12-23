@@ -14,7 +14,6 @@
   "theme.light": "ライト",
   "theme.dark": "ダーク",
   "settings.about": "このアプリについて",
-  "about.credits": "{author}（{site}）による Blockout のコードを含みます。Apache License 2.0 で提供されています。",
   "about.current": "現在のバージョン",
   "about.latest": "最新のバージョン",
   "about.license": "ライセンス",

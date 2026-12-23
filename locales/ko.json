@@ -14,7 +14,6 @@
   "theme.light": "라이트",
   "theme.dark": "다크",
   "settings.about": "정보",
-  "about.credits": "{author}({site})의 Blockout 코드를 포함하며 Apache License 2.0에 따라 제공됩니다.",
   "about.current": "현재 버전",
   "about.latest": "최신 버전",
   "about.license": "라이선스",

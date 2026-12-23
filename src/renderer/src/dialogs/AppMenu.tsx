@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { Menu } from 'lucide-react'
-import { THIRD_PARTY } from '../../../shared/third-party.js'
+import { COPIED_CODE, THIRD_PARTY } from '../../../shared/third-party.js'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { AboutDialog } from './AboutDialog.js'
@@ -36,8 +36,12 @@ export function AppMenu({ t, locale, onSettings }: { t: Translate; locale: strin
       {shown === 'about' && <AboutDialog t={t} locale={locale} onClose={() => setShown(null)} />}
       {shown === 'thirdParty' && (
         <Dialog title={t('about.thirdParty')} testId="third-party-panel" onClose={() => setShown(null)}>
-          <p>{t('about.credits', { author: 'Sam Wasserman', site: 'wassermanproductions.com' })}</p>
           <ul className="third-party" data-testid="third-party">
+            {COPIED_CODE.map((p) => (
+              <li key={p.name}>
+                {p.name} · {p.author} · {p.license}
+              </li>
+            ))}
             {THIRD_PARTY.map((p) => (
               <li key={p.name}>
                 {p.name} · {p.license}

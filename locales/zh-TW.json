@@ -14,7 +14,6 @@
   "theme.light": "淺色",
   "theme.dark": "深色",
   "settings.about": "關於",
-  "about.credits": "包含 {author}（{site}）的 Blockout 程式碼，依 Apache License 2.0 授權。",
   "about.current": "目前版本",
   "about.latest": "線上版本",
   "about.license": "授權",

@@ -29,6 +29,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      electron_config_cache: ${{ github.workspace }}/.electron-cache
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -37,6 +39,21 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # GitHub limits how often a runner's address may download Electron, so it is kept between runs and asked for again
+      # after a wait when refused.
+      - uses: actions/cache@v6
+        with:
+          path: .electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
+      - name: Download Electron
+        shell: bash
+        run: |
+          for wait in 0 30 60 120 240; do
+            sleep $wait
+            pnpm exec install-electron && exit 0
+          done
+          exit 1
       - run: pnpm build
       # The export check reads each file back with ffprobe.
       - if: runner.os == 'Linux'
