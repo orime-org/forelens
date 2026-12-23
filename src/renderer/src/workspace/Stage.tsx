@@ -8,7 +8,7 @@ import type { Annotation, FreePose, Generation, PictureView } from '../../../sha
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
 import { fitCanvas, innerBox, paintCard, paintView } from '../engine/paint.js'
-import { createPreviewRenderer } from '../engine/renderers.js'
+import { previewRenderer } from '../engine/renderers.js'
 import { buildWorld } from '../engine/world.js'
 import { drawPath, sizePathMarks } from '../engine/path-marks.js'
 import type { Vec3 } from '../../../shared/operations.js'
@@ -102,13 +102,14 @@ export function Stage(props: Props): JSX.Element {
   const shown: PreviewView = look === 'preview' ? view : { kind: 'cut' }
   const free = shown.kind === 'free'
   const host = useRef<HTMLDivElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const second = useRef<HTMLDivElement>(null)
   const pipBox = useRef<HTMLButtonElement>(null)
   const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
+  // Opening the stage asks for several draws at once; they wait for the one that comes when it is laid out.
+  const laidOut = useRef(false)
   const video = useRef<HTMLVideoElement>(null)
   const pipVideo = useRef<HTMLVideoElement>(null)
   const [labels, setLabels] = useState<Label[]>([])
@@ -281,7 +282,7 @@ export function Stage(props: Props): JSX.Element {
   const draw = useCallback(() => {
     const r = renderer.current
     const box = host.current?.getBoundingClientRect()
-    if (!r || !box) return
+    if (!r || !box || !laidOut.current) return
     performance.mark('forelens-draw', { detail: frame })
     const height = fitCanvas(r, box)
     world.show(frame)
@@ -335,15 +336,19 @@ export function Stage(props: Props): JSX.Element {
   }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
 
   useEffect(() => {
-    const r = createPreviewRenderer(canvas.current!)
+    const r = previewRenderer()
     r.setPixelRatio(window.devicePixelRatio)
+    host.current!.prepend(r.domElement)
     renderer.current = r
-    return () => r.dispose()
+    return () => r.domElement.remove()
   }, [])
   const latestDraw = useRef(draw)
   latestDraw.current = draw
   useEffect(() => {
-    const observer = new ResizeObserver(() => latestDraw.current())
+    const observer = new ResizeObserver(() => {
+      laidOut.current = true
+      latestDraw.current()
+    })
     if (host.current) observer.observe(host.current)
     return () => observer.disconnect()
   }, [])
@@ -425,7 +430,6 @@ export function Stage(props: Props): JSX.Element {
 
   return (
     <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
-      <canvas ref={canvas} className="stage-canvas" />
       <div className="thumbs" onScroll={() => latestDraw.current()}>
         {look === 'preview'
           ? bundle.cameras.map((c) => (

@@ -9,6 +9,10 @@ export function createPreviewRenderer(canvas: HTMLCanvasElement): THREE.WebGLRen
   return forPreview(r)
 }
 
+// The preview's canvas and renderer are kept while the stage comes and goes, so the shaders are compiled once.
+let kept: THREE.WebGLRenderer | null = null
+export const previewRenderer = (): THREE.WebGLRenderer => (kept ??= createPreviewRenderer(Object.assign(document.createElement('canvas'), { className: 'stage-canvas' })))
+
 // What the preview's world needs of a renderer: shadows, and highlights that roll off where lights add up.
 export function forPreview(r: THREE.WebGLRenderer): THREE.WebGLRenderer {
   r.shadowMap.enabled = true
