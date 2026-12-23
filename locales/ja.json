@@ -620,6 +620,8 @@
   "agent.backgroundDone": "バックグラウンドの作業が完了：{title}",
   "agent.backgroundFailed": "バックグラウンドの作業が失敗：{title}",
   "chat.tool.assign": "仕事を割り振り中",
+  "chat.tool.passOn": "監督に伝えています",
+  "chat.tool.crew": "スタッフを組み直しています",
   "chat.tool.background": "バックグラウンドに渡し中",
   "chat.crewWorking": "作業を割り当てました。終わったらここに戻り、確認します",
   "chat.crewDoing": "{name}：{title}",

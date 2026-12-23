@@ -36,6 +36,9 @@ export const AgentSchema = z.object({
   skills: z.array(SkillSchema),
 })
 export type Agent = z.infer<typeof AgentSchema>
+// An agent as the program doing its work, and the director arranging the crew, know it.
+export const CrewMemberSchema = AgentSchema.omit({ avatar: true, skills: true })
+export type CrewMember = z.infer<typeof CrewMemberSchema>
 
 // path: where the file is on this computer, when it came from one (a drop or the picker).
 // `path`: the file on this computer, kept in the project folder; `original`: where it was when the user gave it.
@@ -277,6 +280,8 @@ export const WorkspaceSchema = z.object({
   }),
   scenes: z.array(WorkspaceSceneSchema),
   agents: z.array(AgentSchema),
+  // Characters whose actor was removed; a later breakdown does not bring the actor back.
+  withoutActor: z.array(z.string()).optional(),
   tasks: z.array(TaskSchema),
   steps: z.array(StepSchema),
   messages: z.array(ChatMessageSchema),

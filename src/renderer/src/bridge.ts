@@ -2,7 +2,7 @@ import type { Maker } from '../../shared/edit-version.js'
 import type { WindowRequest } from '../../shared/window-request.js'
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { AskUser } from '../../shared/ask-user.js'
-import type { ChatMessage, GenerationRequest, Spending, Step, Task } from '../../shared/workspace/records.js'
+import type { ChatMessage, CrewMember, GenerationRequest, Spending, Step, Task } from '../../shared/workspace/records.js'
 import type { Release } from '../../shared/release.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
@@ -46,7 +46,7 @@ interface ForeLensBridge {
   pickAgentModel(id: string, value: string): Promise<void>
   // Opens the agent's own screen in a terminal window; resolves when the user has left it.
   openAgentTerminal(id: string): Promise<void>
-  runAgent(run: { runId: string; program: Program; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; dirs: string[]; crew: string[]; director: boolean }): Promise<void>
+  runAgent(run: { runId: string; program: Program; projectId: string; agentId: string; root: string | null; instructions: string; message: string; history: string; crew: CrewMember[]; director: boolean }): Promise<void>
   // A message for an agent in the middle of its turn, which it reads at its next step; resolves to whether it was taken.
   sayToAgent(runId: string, text: string): Promise<boolean>
   stopAgent(runId: string): Promise<void>
@@ -74,7 +74,7 @@ interface ForeLensBridge {
   // Opens a link from the chat outside the app window.
   takeFile(root: string, name: string, from: string | Uint8Array): Promise<{ path: string; url: string }>
   openLink(href: string): Promise<string | null>
-  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'heard' } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'steps'; steps: Step[] } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'library'; root: string; url: string; title: string; shows?: string; agreed?: boolean } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'heard' } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] } | { runId: string; kind: 'steps'; steps: Step[] } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'library'; root: string; url: string; title: string; shows?: string; agreed?: boolean } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
   onWindowRequest(listener: (id: string, request: WindowRequest) => void): () => void
   replyWindow(id: string, bytes: Uint8Array | null, error: string | null): Promise<void>

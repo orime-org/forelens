@@ -19,7 +19,7 @@ export function ThinkingFold({ t, text, ms, running }: { t: Translate; text: str
   )
 }
 
-const NAMED_TOOLS = ['command', 'writeFile', 'readFile', 'web', 'plan', 'assign', 'background']
+const NAMED_TOOLS = ['command', 'writeFile', 'readFile', 'web', 'plan', 'assign', 'passOn', 'crew', 'background']
 export const toolText = (t: Translate, tool: string): string => (NAMED_TOOLS.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool }))
 
 // What the agent or its background job is doing now.

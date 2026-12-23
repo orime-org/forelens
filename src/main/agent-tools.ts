@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { STEP_STATES } from '../shared/workspace/records.js'
+import { STEP_STATES, TEMPLATES, type CrewMember } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -25,6 +25,50 @@ export const ASSIGN_TOOL = {
     'Say everything the agent needs: what to do, for which scene or character, and what it should hand back. ' +
     'End your reply by telling the user who you have given what to do, and that you will check it when it comes back.',
   inputSchema: z.toJSONSchema(z.object({ agent: z.string().min(1).describe('The agent\'s name, as the crew list gives it'), title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language; the user sees them while the agent works'), task: z.string().min(1).describe('The work, in the user\'s language') })),
+}
+
+export const ASK_DIRECTOR_TOOL = {
+  name: 'ask_director',
+  description:
+    'Pass on to the project\'s director what is the director\'s to do, above all any wish of the user to add an agent to the crew or remove one. ' +
+    'It goes into the director\'s chat as a message from you and is taken up once your reply is finished.',
+  inputSchema: z.toJSONSchema(z.object({ title: z.string().min(1).max(60).describe('A few words naming it, in the user\'s language; the user sees them'), request: z.string().min(1).describe('What the user wants, in the user\'s language, with all they said about it: the director has not read your chat') })),
+}
+
+const NewMemberSchema = z.object({
+  name: z.string().trim().min(1).max(40).describe('A name nobody in the crew has yet, in the user\'s language; an actor goes by the character\'s name'),
+  template: z.enum(TEMPLATES).describe('director; filming: builds sets, shoots and makes pictures, sound and video; actor: plays one character; general: whatever its responsibility says'),
+  responsibility: z.string().min(1).describe('What it is responsible for, in the user\'s language, told apart from what others of its kind do, such as which scenes'),
+  plays: z.string().min(1).optional().describe('For an actor: the character, named exactly as in the script'),
+})
+export const CrewChangeSchema = z.object({ add: z.array(NewMemberSchema).default([]), remove: z.array(z.string()).default([]).describe('The names of the agents to remove, as the crew list gives them') })
+
+export const CREW_TOOL = {
+  name: 'change_crew',
+  description:
+    'Add agents to the crew and remove agents from it. An agent added is there at once: it can be given work in the same reply. ' +
+    'An agent removed stops what it is doing, and what it made stays in the project. The director and the filming agent the project started with cannot be removed.',
+  inputSchema: z.toJSONSchema(CrewChangeSchema, { io: 'input' }),
+}
+
+// Who joins and who leaves, or why the change cannot be made; nothing is changed by halves.
+export function changeCrew(crew: CrewMember[], { add, remove }: z.infer<typeof CrewChangeSchema>): { add: CrewMember[]; remove: string[] } | string {
+  if (add.length + remove.length === 0) return 'Say whom to add or whom to remove.'
+  const leaving = remove.map((name) => crew.find((a) => a.name === name) ?? name)
+  const stranger = leaving.find((a) => typeof a === 'string')
+  if (stranger !== undefined) return `There is no agent named ${stranger}. The crew: ${crew.map((a) => a.name).join(', ')}.`
+  const gone = leaving.filter((a) => typeof a !== 'string')
+  const kept = gone.find((a) => a.addedBy === 'default')
+  if (kept) return `${kept.name} came with the project and cannot be removed.`
+  const next = crew.filter((a) => !gone.includes(a))
+  for (const { name, template, responsibility, plays } of add) {
+    if (next.some((a) => a.name === name)) return `There is already an agent named ${name}.`
+    const taken = plays && next.find((a) => a.boundEntityId === plays)
+    if (taken) return `${taken.name} already plays ${plays}.`
+    if (template === 'actor' && !plays) return `Say which character ${name} plays.`
+    next.push({ id: `agent-${randomUUID()}`, name, template, description: responsibility, addedBy: 'director', ...(template === 'actor' ? { boundEntityId: plays! } : {}) })
+  }
+  return { add: next.filter((a) => !crew.includes(a)), remove: gone.map((a) => a.id) }
 }
 
 export const TableSchema = z.object({

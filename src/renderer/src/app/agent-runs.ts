@@ -5,7 +5,7 @@ import type { Translate } from '../i18n.js'
 import { programOf } from '../../../shared/agents.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
-import type { Workspace, WorkspaceAction } from './workspace.js'
+import { defaultDirector, type Workspace, type WorkspaceAction } from './workspace.js'
 import type { Agent, Attachment, Task } from '../../../shared/workspace/records.js'
 
 
@@ -36,6 +36,9 @@ const TABLE = [
   'It is yours to keep true. Mark a row in_progress when its work begins. When its result comes back, look at it yourself first: right, and nothing for the user to agree to, it is done; right, and the user has a say in it (the film\'s plan, the script, the pictures, a previz, a real video), it is awaiting_user until they have said yes; not right, it stays in_progress. Then go on with what comes next in the table and waits for nobody.',
   'The table changes with the film. When what the user says or what comes back changes what the film needs, add rows, split, move or reopen them, or take them out, and say in a sentence what you changed and why. A wish that belongs to a row is part of that row, and a question needs none.',
 ].join('\n')
+
+const CREW = 'The crew is yours to arrange with the change_crew tool: when the user, or another agent on the user\'s behalf, wants an agent more or one less, you do it, whoever they said it to, and tell the user who is in the crew now and what each is responsible for. Every kind can be there several times, other directors included. Agents work at the same time as each other, so when much waits for one of them, offer the user another of its kind and share the work out so that no two change the same scene; what an agent leaves unfinished you give to another. Remove only whom the user wants gone: once their name is clear, that needs no further question. The director and the filming agent the project started with always stay.'
+const PASS_ON = 'Who is in the crew is the project\'s first director\'s to arrange, and never something you say cannot be done: when the user wants an agent added or removed, or anything else that is the director\'s to decide for the whole film, pass it on at once with the ask_director tool, with everything the user said about it, and tell them so.'
 
 const SET_BUILDING = [
   'The project folder is your working folder. Each scene has its own 3D set in scenes/<scene id>/scene.json; read it before you change it. The 3D space is empty, in metres, with y up and the ground at y = 0.',
@@ -92,6 +95,7 @@ export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scen
     ...(scenes ? [`The scenes:\n${scenes}`] : []),
     ...(style ? [`The film's plan, agreed with the user; every set, camera, picture and video keeps to it.\nStyle: ${style}\nPicture shape: ${aspectOf(format)} (${format.width}x${format.height})${music ? `\nMusic: ${music}` : ''}`] : agent.template === 'director' ? ['This film has no agreed plan yet.'] : []),
     ...(agent.template === 'director' ? ALWAYS.slice(0, 3) : ALWAYS),
+    agent.id === defaultDirector(ws).id ? CREW : PASS_ON,
     ...(agent.template === 'director' ? [TABLE, SCREENPLAY, PLAN, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), BREAKDOWN] : []),
     ...(agent.template !== 'director' ? [SET_BUILDING] : []),
     ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
@@ -108,7 +112,7 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
   const task = ws.tasks.find((k) => k.id === taskId)
   if (!said) return task?.content ?? ''
   const note = ws.annotations.find((a) => a.taskId === taskId)
-  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
+  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : task?.source === 'delegation' && said.from !== 'background' && ws.agents.find((a) => a.id === said.agentId)?.template === 'director' ? `From ${ws.agents.find((a) => a.id === said.from)?.name ?? said.from}, of the crew:\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
   const table = ws.agents.find((a) => a.id === said.agentId)?.template !== 'director' ? '' : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
   return withFiles(text, said.attachments) + table
 }
@@ -118,8 +122,6 @@ const shownWhileWriting = (raw: string): string => {
   const at = raw.indexOf('```' + BREAKDOWN_FENCE)
   return (at < 0 ? raw : raw.slice(0, at)).trimEnd()
 }
-
-const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/'
 
 // Runs the user's own coding agent for each queued message to an agent in the open project, one run per agent at a
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
@@ -132,6 +134,14 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
   // once, when the last of them is checked.
   const unchecked = useRef(new Map<string, number>())
+  const stop = useCallback((projectId: string | undefined, agentId: string, letGo = false) => {
+    for (const [runId, run] of running.current) {
+      if (run.projectId !== projectId || run.agentId !== agentId) continue
+      run.stopped = true
+      if (letGo) delete run.reportTo
+      void bridge.stopAgent(runId)
+    }
+  }, [])
   const workKey = (projectId: string, to: NonNullable<Task['reportTo']>): string => `${projectId}\n${to.agentId}\n${to.brief}`
 
   useEffect(
@@ -173,6 +183,12 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         run.begun = true
         if (e.kind === 'assign') {
           run.assigned.push({ agent: e.agent, title: e.title, task: e.task })
+          return
+        }
+        if (e.kind === 'crew') {
+          // An agent let go stops, and the director hears nothing more of what it was doing.
+          for (const agentId of e.remove) stop(run.projectId, agentId, true)
+          dispatchTo(run.projectId, { type: 'changeCrew', add: e.add, remove: e.remove })
           return
         }
         if (e.kind === 'steps') {
@@ -250,7 +266,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
         dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: done ? 'done' : 'failed', ...(done ? {} : { result: said }) })
       }),
-    [dispatchTo, t],
+    [dispatchTo, t, stop],
   )
 
   const root = ws?.project.root
@@ -283,7 +299,6 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
       .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`)
       .join('\n\n')
-    const dirs = [...new Set(ws.messages.flatMap((m) => m.attachments).flatMap((a) => (a.path ? [dirOf(a.path)] : [])))]
     const missing = async (): Promise<string | null> => {
       const status = await bridge.agentStatus(program)
       if (status.installed && status.loggedIn) return null
@@ -293,7 +308,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     }
     const start = async (): Promise<void> => {
       const why = running.current.get(runId)?.stopped ? t('agent.stopped') : await missing()
-      if (why === null && !running.current.get(runId)?.stopped) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, dirs, crew: ws.agents.map((a) => a.name), director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
+      if (why === null && !running.current.get(runId)?.stopped) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, crew: ws.agents, director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director' })
       running.current.delete(runId)
       fail(why ?? t('agent.stopped'))
     }
@@ -320,13 +335,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     }
   }, [ws, worker, dispatchTo])
 
-  return useCallback((agentId) => {
-    for (const [runId, run] of running.current) {
-      if (run.projectId !== projectId || run.agentId !== agentId) continue
-      run.stopped = true
-      void bridge.stopAgent(runId)
-    }
-  }, [projectId])
+  return useCallback((agentId) => stop(projectId, agentId), [stop, projectId])
 }
 
 // Tells the director about the user's script edits once they stop editing for a few seconds.
@@ -404,6 +413,7 @@ export function useRecordsLog(ws: Workspace | null): void {
   const script = ws?.script
   const assets = ws?.assets
   const agents = ws?.agents
+  const withoutActor = ws?.withoutActor
   const tasks = ws?.tasks
   const generations = ws?.generations
   const annotations = ws?.annotations
@@ -413,9 +423,9 @@ export function useRecordsLog(ws: Workspace | null): void {
   const music = ws?.project.music
   useEffect(() => {
     if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages || !steps || style === undefined || music === undefined) return
-    const timer = setTimeout(() => void bridge.saveRecords(root, { look: { style, music }, scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, steps, generations, annotations, pages }), 500)
+    const timer = setTimeout(() => void bridge.saveRecords(root, { look: { style, music }, scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, withoutActor, tasks, steps, generations, annotations, pages }), 500)
     return () => clearTimeout(timer)
-  }, [root, scenes, script, assets, agents, tasks, steps, generations, annotations, pages, style, music])
+  }, [root, scenes, script, assets, agents, withoutActor, tasks, steps, generations, annotations, pages, style, music])
   // The shape of the picture is part of the project itself, which the scenes are read with.
   const width = ws?.project.format.width
   const height = ws?.project.format.height

@@ -620,6 +620,8 @@
   "agent.backgroundDone": "백그라운드 작업 완료: {title}",
   "agent.backgroundFailed": "백그라운드 작업 실패: {title}",
   "chat.tool.assign": "일을 맡기는 중",
+  "chat.tool.passOn": "감독에게 전달 중",
+  "chat.tool.crew": "제작진 조정 중",
   "chat.tool.background": "백그라운드로 넘기는 중",
   "chat.crewWorking": "작업을 맡겼고, 끝나면 여기로 돌아와 확인합니다",
   "chat.crewDoing": "{name}: {title}",

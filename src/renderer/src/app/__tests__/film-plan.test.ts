@@ -18,6 +18,15 @@ describe('the film plan', () => {
     expect(ws.project).toMatchObject({ style: 'live action, muted greens', music: 'one cello', format: { width: 1080, height: 1920 } })
     expect(ws.scenes[0]).toMatchObject({ light: 'one warm lamp', music: 'silent' })
   })
+  it('gives a character an actor, but not again once the user had the actor removed', () => {
+    const cast = { ...planned, characters: [{ name: 'Mei' }, { name: 'Lin' }] }
+    const actors = (ws: ReturnType<typeof apply>): string[] => ws.agents.filter((a) => a.template === 'actor').map((a) => a.name)
+    const ws = apply(cast)
+    expect(actors(ws)).toEqual(['Mei', 'Lin'])
+    const without = workspaceReducer(ws, { type: 'changeCrew', add: [], remove: [ws.agents.find((a) => a.name === 'Mei')!.id, 'director'] })
+    expect(actors(apply(cast, without))).toEqual(['Lin'])
+    expect(without.agents[0]!.id).toBe('director')
+  })
   it('reaches every agent once it is agreed', () => {
     const ws = apply(planned)
     for (const a of ws.agents) {

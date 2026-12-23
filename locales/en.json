@@ -620,6 +620,8 @@
   "agent.backgroundDone": "Background work done: {title}",
   "agent.backgroundFailed": "Background work failed: {title}",
   "chat.tool.assign": "Handing out work",
+  "chat.tool.passOn": "Passing it on to the director",
+  "chat.tool.crew": "Changing the crew",
   "chat.tool.background": "Sending to the background",
   "chat.crewWorking": "Work is handed out and comes back here to be checked",
   "chat.crewDoing": "{name}: {title}",

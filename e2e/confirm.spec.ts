@@ -235,6 +235,42 @@ test('the task table the director writes stands above its chat, changes with the
   await again.app.close()
 })
 
+test('the director takes an agent in and lets one go, the two the project started with stay, and a restart changes none of it', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  const change = async (args: object): Promise<string> => {
+    rmSync(join(root, 'e2e-answers.json'), { force: true })
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['change_crew', args]]))
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+    await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+    return readFileSync(join(root, 'e2e-answers.json'), 'utf8')
+  }
+  const rail = win.locator('.rail-agent')
+  await win.getByTestId('rail-director').click()
+  const before = await rail.count()
+  await change({ add: [{ name: 'Second Unit', template: 'filming', responsibility: 'Scenes 6 to 10' }, { name: 'Mei', template: 'actor', responsibility: 'Mei', plays: 'Mei' }] })
+  await expect(rail).toHaveCount(before + 2)
+  await expect(rail.filter({ hasText: 'Second Unit' })).toHaveCount(1)
+  // The user goes on talking with the director.
+  await expect(win.getByTestId('rail-director')).toHaveClass(/\bon\b/)
+  await change({ remove: ['Mei'] })
+  await expect(rail).toHaveCount(before + 1)
+  expect(await change({ remove: [t('template.filming')] })).toContain('cannot be removed')
+  await expect(rail).toHaveCount(before + 1)
+  const records = join(root, '.forelens/records.json')
+  await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8').replace(/\s/g, '')).toContain('"withoutActor":["Mei"]')
+  await app.close()
+
+  const again = await launch({ project: root, userData })
+  await expect(again.win.locator('.rail-agent').filter({ hasText: 'Second Unit' })).toHaveCount(1)
+  await expect(again.win.locator('.rail-agent')).toHaveCount(before + 1)
+  await again.app.close()
+})
+
 test('what the user says to an agent at work reaches it in the same turn, and stopping it leaves nothing unsaid', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))

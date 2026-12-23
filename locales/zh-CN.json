@@ -620,6 +620,8 @@
   "agent.backgroundDone": "后台做完了：{title}",
   "agent.backgroundFailed": "后台没做成：{title}",
   "chat.tool.assign": "正在派活",
+  "chat.tool.passOn": "正在转给编导",
+  "chat.tool.crew": "正在调整剧组",
   "chat.tool.background": "正在交给后台",
   "chat.crewWorking": "已经安排下去，做完交回来核对",
   "chat.crewDoing": "{name}：{title}",
