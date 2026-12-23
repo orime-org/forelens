@@ -498,7 +498,7 @@ test('a scene without its references missing can be generated as a trial or for 
   await win.getByTestId('open-inspector').click()
   await expect(win.getByTestId('inspector-references')).toContainText(t('inspector.allReferences'))
   await expect(win.getByTestId('confirm-trial')).toBeEnabled()
-  await expect(win.getByTestId('confirm-delivery')).toContainText(t('inspector.confirmScene', { scene: '|', version: 3 }).split('|')[1]!)
+  await expect(win.getByTestId('confirm-delivery')).toContainText(t('inspector.confirmScene', { version: 3 }))
   await app.close()
 })
 

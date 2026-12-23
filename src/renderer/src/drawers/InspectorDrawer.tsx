@@ -33,6 +33,9 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
   const scene = ws.scenes[index]!
   const bundle = sceneBundle(ws, sceneId)
   const usd = (n: number): string => t('money.usd', { amount: n.toFixed(2) })
+  // The sample's prices are made up; in a real project the agent's card says what a generation costs before anything is spent.
+  const sample = ws.project.source === 'sample'
+  const price = (n: number): string => (sample ? ` · ${usd(n)}` : '')
   const { sheets, missing } = missingReferences(ws, sceneId)
   const waiting = missing.filter((a) => a.step === 'awaiting_confirm')
   const generating = missing.some((a) => a.step === 'generating')
@@ -117,7 +120,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
                 <button className="primary" disabled={waiting.length === 0} data-testid="confirm-references" onClick={() => dispatch({ type: 'confirmReferences', costUsd: waiting.length * SAMPLE_ESTIMATES.imageUsd })}>
                   {generating && waiting.length === 0 ? t('inspector.generating') : t('inspector.confirmReferences', { count: waiting.length })}
                 </button>
-                <span className="hint"> {t('inspector.about', { amount: usd(waiting.length * SAMPLE_ESTIMATES.imageUsd) })}</span>
+                {sample && <span className="hint"> {t('inspector.about', { amount: usd(waiting.length * SAMPLE_ESTIMATES.imageUsd) })}</span>}
               </p>
             </>
           )}
@@ -151,10 +154,10 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
           {missing.length > 0 && <p className="hint">{t('inspector.referencesFirst')}</p>}
           <p className="row-actions">
             <button data-testid="confirm-trial" disabled={missing.length > 0 || !!job} onClick={() => confirm('trial')}>
-              {t('inspector.confirmTrial')} · {usd(sceneCost * SAMPLE_ESTIMATES.trialShare)}
+              {t('inspector.confirmTrial')}{price(sceneCost * SAMPLE_ESTIMATES.trialShare)}
             </button>
             <button className="primary" data-testid="confirm-delivery" disabled={missing.length > 0 || !!job} onClick={() => confirm('delivery')}>
-              {job ? t('inspector.generating') : t('inspector.confirmScene', { scene: scene.title, version: nextVersion(ws, { kind: 'scene', sceneId }) })} · {usd(sceneCost)}
+              {job ? t('inspector.generating') : t('inspector.confirmScene', { version: nextVersion(ws, { kind: 'scene', sceneId }) })}{price(sceneCost)}
             </button>
           </p>
         </section>
@@ -165,13 +168,15 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, onAssets, p
             <span className="chip chip-ok">{t('inspector.musicReady')}</span>
           ) : (
             <button data-testid="confirm-music" disabled={!!musicJob} onClick={() => dispatch({ type: 'confirmGeneration', target: { kind: 'music' }, mode: 'delivery', costUsd: SAMPLE_ESTIMATES.musicUsd })}>
-              {musicJob ? t(`generation.status.${musicJob.status}`, { version: musicJob.version }) : t('inspector.confirmMusic')} · {usd(SAMPLE_ESTIMATES.musicUsd)}
+              {musicJob ? t(`generation.status.${musicJob.status}`, { version: musicJob.version }) : t('inspector.confirmMusic')}{price(SAMPLE_ESTIMATES.musicUsd)}
             </button>
           )}
         </section>
-        <footer className="drawer-foot" data-testid="inspector-spent">
-          {t('inspector.spent', { trial: usd(ws.spentUsd.trial), delivery: usd(ws.spentUsd.delivery) })}
-        </footer>
+        {sample && (
+          <footer className="drawer-foot" data-testid="inspector-spent">
+            {t('inspector.spent', { trial: usd(ws.spentUsd.trial), delivery: usd(ws.spentUsd.delivery) })}
+          </footer>
+        )}
       </div>
     </aside>
   )

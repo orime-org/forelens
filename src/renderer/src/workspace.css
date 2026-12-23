@@ -65,6 +65,9 @@ button.danger {
   gap: var(--spacing-sm);
   align-items: center;
 }
+.drawer .row-actions {
+  flex-wrap: wrap;
+}
 .row-actions.spread {
   justify-content: space-between;
 }

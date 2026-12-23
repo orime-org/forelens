@@ -91,7 +91,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
         <span className="sp" />
         <button onClick={onCancel}>{t('dialog.cancel')}</button>
         <button className="primary" data-testid="annotation-send" disabled={!text.trim() && files.length === 0} onClick={send}>
-          {draft.redraw ? t('annotation.sendRedraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) }) : t('annotation.send')}
+          {draft.redraw && ws.project.source === 'sample' ? t('annotation.sendRedraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) }) : t('annotation.send')}
         </button>
       </div>
     </dialog>

@@ -38,7 +38,7 @@ export function ImageDialog({ ws, assetId, t, onClose, onAnnotate, onSay, onPin,
         <>
           <button onClick={onClose}>{t('dialog.close')}</button>
           <button className="primary" disabled={!text.trim()} onClick={say}>
-            {t('image.redraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}
+            {t('image.redraw')}{ws.project.source === 'sample' && ` · ${t('inspector.about', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}`}
           </button>
         </>
       }
