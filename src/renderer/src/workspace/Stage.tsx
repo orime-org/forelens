@@ -321,8 +321,8 @@ export function Stage(props: Props): JSX.Element {
     if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
     if (pip?.kind === 'cut') paint(pipBox.current, world.cameras[liveCamera])
     const v = viewer.current
-    const camera = world.cameras[viewerCamera]
-    if (v && camera && drawn === 'preview' && !free) {
+    const camera = free ? freeCamera : world.cameras[viewerCamera]
+    if (v && camera && drawn === 'preview') {
       const b = innerBox(v)
       const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
         const r = el.getBoundingClientRect()

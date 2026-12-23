@@ -3,7 +3,7 @@ import { cutOf, toBundle, type SceneBundle } from '../../../shared/scene-file.js
 import { readingSample } from '../../../shared/samples/reading.js'
 import { bridge } from '../bridge.js'
 import { loadSoundBuffers, type SoundBuffers } from '../engine/sound.js'
-import type { Workspace } from './workspace.js'
+import { shownNames, type Workspace } from './workspace.js'
 
 // One audio context for the window; sounds of every scene decode into it.
 let sharedContext: AudioContext | null = null
@@ -26,14 +26,15 @@ export function sceneBundle(ws: Workspace, sceneId: string, cutId?: string): Sce
   const id = cutId ?? ws.ui.cutBySceneId[sceneId] ?? scene.files.scene.finalCutId
   const version = scene.files.scene.editVersions.find((v) => v.id === id)
   const cut = version ? cutOf(bundle, version) : bundle.cut
-  return { ...bundle, cut }
+  return { ...bundle, cut, names: shownNames(ws, scene.files.scene.entities) }
 }
 
 export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { bundle: SceneBundle | null; buffers: SoundBuffers | null } {
   const cutId = ws && sceneId ? ws.ui.cutBySceneId[sceneId] : undefined
   const files = ws?.scenes.find((s) => s.id === sceneId)?.files
-  // Rebuilt only when the stored scene or the picked edit version changes, so the stage keeps its world otherwise.
-  const bundle = useMemo(() => (ws && sceneId ? sceneBundle(ws, sceneId, cutId) : null), [files, cutId, sceneId, ws?.project.format])
+  const names = ws && files ? JSON.stringify(shownNames(ws, files.scene.entities)) : ''
+  // Rebuilt only when the stored scene, a name or the picked edit version changes, so the stage keeps its world otherwise.
+  const bundle = useMemo(() => (ws && sceneId ? sceneBundle(ws, sceneId, cutId) : null), [files, names, cutId, sceneId, ws?.project.format])
   const [buffers, setBuffers] = useState<{ key: string; buffers: SoundBuffers } | null>(null)
   const source = ws?.project.source
   const key = `${ws?.project.id}/${sceneId}`

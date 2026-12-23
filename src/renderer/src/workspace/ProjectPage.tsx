@@ -574,6 +574,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             </div>
             <Timeline
               bundle={bundle}
+              entities={scene.files.scene.entities}
               soundDurations={durationsOf(buffers)}
               frame={frame}
               playState={playState}

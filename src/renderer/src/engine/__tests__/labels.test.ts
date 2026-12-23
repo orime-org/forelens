@@ -38,6 +38,17 @@ describe('labelPositions', () => {
     expect(labelPositions(g, s.names, away, rect).every((l) => !l.visible)).toBe(true)
   })
 
+  it('keeps the name at the edge of a close shot that leaves the head out', () => {
+    const g = buildSceneGraph(s.scene, s.shapes)
+    applyFrame(g, evaluateFrame(s.scene, 0))
+    const [x, , z] = s.scene.startState.transforms.lin!.position
+    const hands = buildThreeCamera({ id: 'hands', position: [x + 1, 1, z], target: [x, 1, z], focalLength: 50, sensor: 'super35' }, 16 / 9)
+    const lin = labelPositions(g, s.names, hands, rect).find((l) => l.id === 'lin')!
+    expect(lin).toMatchObject({ visible: true, y: 0 })
+    expect(lin.x).toBeGreaterThan(0)
+    expect(lin.x).toBeLessThan(rect.width)
+  })
+
   it('drops the name of a seated person with the top of the pillar', () => {
     const standing = setup(10, 'cam-a').find((l) => l.id === 'lin')!
     const seated = setup(100, 'cam-a').find((l) => l.id === 'lin')!

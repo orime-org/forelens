@@ -8,6 +8,7 @@ import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
+import { loadRecords } from './chat-log.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -121,6 +122,16 @@ export function generationDetail(input: Record<string, unknown>, text: Studio['t
     .join('\n\n')
 }
 
+// The people of a scene whose name is not that of a character with an actor: the user would see them under another name
+// than in the list of actors. Empty when there are none.
+export function strangers(b: SceneBundle, records: unknown): string {
+  const { agents } = z.object({ agents: z.array(z.object({ boundEntityId: z.string().optional() })) }).catch({ agents: [] }).parse(records)
+  const cast = agents.flatMap((a) => a.boundEntityId ?? [])
+  const unknown = Object.keys(b.scene.entities).filter((id) => b.scene.entities[id]!.kind === 'character' && !cast.includes(id) && !cast.includes(b.names[id]!))
+  if (cast.length === 0 || unknown.length === 0) return ''
+  return `Names: ${unknown.map((id) => `"${b.names[id]}" (${id})`).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not the name of a character with an actor, who are: ${cast.join(', ')}. If one of these is meant, set the entity's "name" to exactly that, in the same script and spelling: it is how ForeLens finds the actor and the name the user reads above the person's head. Someone without an actor, such as a passer-by, keeps a name in the language of the script.\n`
+}
+
 // The movements the user is shown as problems on the timeline, with how to settle each.
 function motionProblems(b: SceneBundle, text: Studio['text']): string {
   const open = checkPhysics(b).problems.filter((p) => !p.waiver)
@@ -174,7 +185,7 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
       async ({ scene }) => {
         const b = studio.bundle(root, scene)
         const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}, made by ${s.madeBy === 'code' ? 'code: render_shot' : 'a video model'}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${motionProblems(b, studio.text)}`
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${motionProblems(b, studio.text)}`
       },
     ),
     tool(

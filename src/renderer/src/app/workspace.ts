@@ -360,7 +360,7 @@ export function resultPage(ws: Workspace, task: Task): Page | null {
 export function nameOf(ws: Workspace, id: string): string {
   for (const s of ws.scenes) {
     const entity = s.files?.scene.entities[id]
-    if (entity) return entity.name
+    if (entity) return ws.agents.find((a) => playsEntity(a, id, entity.name))?.name ?? entity.name
     if (s.set?.id === id) return s.set.name
   }
   return ws.agents.find((a) => a.id === id)?.name ?? id
@@ -369,11 +369,19 @@ export function nameOf(ws: Workspace, id: string): string {
 // The crew first, then every actor: actors belong to the film, so they keep their place whichever scene is open.
 export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.boundEntityId === undefined), ...ws.agents.filter((a) => a.boundEntityId !== undefined)]
 
+// Whether an actor plays this person of a scene. An actor is bound to its character by name, and the character's entity
+// in the scene carries that name; the sample binds by entity id.
+export const playsEntity = (agent: Agent, id: string, name: string): boolean => agent.boundEntityId !== undefined && (agent.boundEntityId === id || agent.boundEntityId === name)
+
+// The people and things of a scene as the user knows them: someone an actor plays has the actor's name, as in the list
+// of agents.
+export const shownNames = (ws: Workspace, entities: SceneFile['entities']): Record<string, string> =>
+  Object.fromEntries(Object.entries(entities).map(([id, e]) => [id, ws.agents.find((a) => playsEntity(a, id, e.name))?.name ?? e.name]))
+
 // Whether an actor's character is not in the open scene; false while the scene has no set to tell from.
 export function isAway(ws: Workspace, agent: Agent): boolean {
   const entities = ws.scenes.find((s) => s.id === ws.ui.sceneId)?.files?.scene.entities
-  // An actor is bound to its character by name; the character's entity in the scene carries that name.
-  return agent.boundEntityId !== undefined && entities !== undefined && !Object.entries(entities).some(([id, e]) => id === agent.boundEntityId || e.name === agent.boundEntityId)
+  return agent.boundEntityId !== undefined && entities !== undefined && !Object.entries(entities).some(([id, e]) => playsEntity(agent, id, e.name))
 }
 
 const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile) => SceneFile): Workspace => ({

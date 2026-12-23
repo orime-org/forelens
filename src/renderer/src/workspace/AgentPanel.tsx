@@ -49,7 +49,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const who = (id: string): string => (id === 'user' ? t('agent.you') : id === 'background' ? t('agent.background') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
   // The character an actor plays, said only when the actor has a name of its own.
-  const plays = agent.boundEntityId ? nameOf(ws, agent.boundEntityId) : null
+  const plays = agent.boundEntityId ? ws.scenes.map((s) => s.files?.scene.entities[agent.boundEntityId!]?.name).find(Boolean) ?? agent.boundEntityId : null
   const bound = plays === agent.name ? null : plays
 
   return (

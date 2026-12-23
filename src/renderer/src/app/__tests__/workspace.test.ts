@@ -10,6 +10,7 @@ import {
   workspaceReducer,
   annotationTarget,
   isAway,
+  shownNames,
   railOf,
   resultPage,
   nameOf,
@@ -511,5 +512,17 @@ describe('a generation waiting for the user to confirm it', () => {
     const next = workspaceReducer(ws, { type: 'answerLate', message: { ...message, ask: { ...message.ask!, answers: [{ index: 0, selected: ['No'], other: 'more rain' }] } } })
     expect(next.tasks.at(-1)).toMatchObject({ agentId: message.agentId, status: 'queued', reportTo: { brief: 'Make scene 1' } })
     expect(next.messages.at(-1)).toMatchObject({ from: 'user', text: 'Generate it?\n→ No · more rain' })
+  })
+})
+
+describe('the name of a person in a scene', () => {
+  it("is the actor's in the list of agents, and the scene file's for someone without an actor", () => {
+    const ws = sample()
+    const entities = ws.scenes.find((s) => s.id === 'reading')!.files!.scene.entities
+    expect(shownNames(ws, entities)['lin']).toBe(entities['lin']!.name)
+    const renamed = { ...ws, agents: ws.agents.map((a) => (a.boundEntityId === 'lin' ? { ...a, name: 'Grace', boundEntityId: entities['lin']!.name } : a)) }
+    expect(shownNames(renamed, entities)).toMatchObject({ lin: 'Grace', mei: entities['mei']!.name })
+    expect(nameOf(renamed, 'lin')).toBe('Grace')
+    expect(shownNames({ ...ws, agents: [] }, entities)['lin']).toBe(entities['lin']!.name)
   })
 })
