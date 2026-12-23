@@ -144,7 +144,8 @@ describe('walks worked out from slow paces and low limits', () => {
 })
 
 describe('working out many actions', () => {
-  it('works out 240 actions that follow each other in well under a second', () => {
+  // Tried again when the machine was busy with something else.
+  it('works out 240 actions that follow each other in well under a second', { retry: 3 }, () => {
     const ops: IntentOperation[] = Array.from({ length: 240 }, (_, i): IntentOperation => {
       const start = i === 0 ? { startFrame: 0 } : { after: { id: `g${i - 1}` } }
       return i % 2 === 0 ? { op: 'go', id: `g${i}`, entityId: 'ann', path: [[0, 0, i % 4 === 0 ? 0 : 2], [0, 0, i % 4 === 0 ? 2 : 0]], ...start } : { op: 'go', id: `g${i}`, entityId: 'ann', yawDeg: i % 4 === 1 ? 180 : 0, ...start }

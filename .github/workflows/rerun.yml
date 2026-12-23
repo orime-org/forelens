@@ -1,0 +1,30 @@
+name: Ask again for a machine
+
+# GitHub has too few macOS machines and cancels a job that found none within 15 minutes. Such a job is queued again until
+# it gets one; a job that ran and failed is left as it is.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 12
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: repos/${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          for job in $(gh api "$REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | select(.steps | length == 0) | .id'); do
+            if gh api "$REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+              echo "Job $job found no machine; asking again."
+              gh api -X POST "$REPO/actions/jobs/$job/rerun"
+              exit 0
+            fi
+          done

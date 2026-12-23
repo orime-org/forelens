@@ -21,7 +21,11 @@ test('S4: exports the cut and one file per camera and records how long each take
     return info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown'
   })
   const exports: { target: string; exportSeconds: number; video: ReturnType<typeof probe> }[] = []
-  for (const target of ['cut', ...readingSample().cameras.map((c) => c.id)]) {
+  // GitHub's Linux and Windows machines have no graphics card, and drawing by processor takes them about a minute a file:
+  // a pull request exports the cut and one camera there, main exports them all.
+  const cameras = readingSample().cameras.map((c) => c.id)
+  const quick = process.env['GITHUB_EVENT_NAME'] === 'pull_request' && gpu.includes('SwiftShader')
+  for (const target of ['cut', ...(quick ? cameras.slice(0, 1) : cameras)]) {
     await win.getByTestId('export').click()
     // Timed inside the page, from the click to the moment the export's result is shown, saved or failed.
     const timing = win.evaluate(
