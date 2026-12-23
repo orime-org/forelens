@@ -135,11 +135,13 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         }
         if (e.kind === 'background') {
           if (e.state === 'started') {
-            const parent = [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId)
+            // A generation the user confirmed knows who its work is for: the turn that asked for it may be over.
+            const parent = e.reportTo === undefined ? [...running.current.values()].find((r) => r.projectId === e.projectId && r.agentId === e.agentId) : undefined
             if (parent) parent.jobs += 1
-            if (parent?.reportTo) {
-              jobReports.current.set(e.runId, parent.reportTo)
-              const key = workKey(e.projectId, parent.reportTo)
+            const reportTo = e.reportTo ?? parent?.reportTo
+            if (reportTo) {
+              jobReports.current.set(e.runId, reportTo)
+              const key = workKey(e.projectId, reportTo)
               unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
             }
             dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title })
@@ -178,7 +180,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
         }
         if (e.kind === 'ask') {
-          dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card })
+          // Work with a generation to confirm goes back to who handed it out after the user has answered.
+          if (e.generation) run.jobs += 1
+          dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card, ...(e.generation ? { generation: e.generation } : {}) })
           return
         }
         if (e.kind === 'delta') {

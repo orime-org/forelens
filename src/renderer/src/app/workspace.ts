@@ -16,6 +16,8 @@ import {
   type Script,
   type Task,
   type WorkspaceRecords,
+  type ChatMessage,
+  type GenerationRequest,
 } from '../../../shared/workspace/records.js'
 
 // Looks up interface text; the store writes a few generated sentences (an unnamed agent's name, a files-only message).
@@ -88,8 +90,10 @@ export type WorkspaceAction =
   | { type: 'scriptChanged' }
   // A scene's real video an agent put together: the scene's newest finished version.
   | { type: 'addRealVideo'; sceneId: string; url: string | null }
-  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
+  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser; generation?: GenerationRequest }
   | { type: 'agentAnswered'; callId: string; answers: Answer }
+  // Nobody was waiting for the answer to a card any more: it goes to the agent as a message.
+  | { type: 'answerLate'; message: ChatMessage }
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
   | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
@@ -212,9 +216,16 @@ export function withFirstMessage(ws: Workspace, idea: string, files: Attachment[
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
-// A task the agent still has to finish.
-// Whether the agent has a question on a card and waits for the user's answer.
-export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers && ws.tasks.some((k) => k.id === m.taskId && k.status === 'in_progress'))
+// Whether the agent has a question on a card and waits for the user's answer. A generation to confirm waits after the
+// turn is over too, until the user says something else to the agent.
+export const isAsking = (ws: Workspace, agentId: string): boolean =>
+  ws.messages.some(
+    (m, i) =>
+      m.agentId === agentId &&
+      m.ask &&
+      !m.ask.answers &&
+      (ws.tasks.some((k) => k.id === m.taskId && k.status === 'in_progress') || (!!m.ask.generation && !ws.messages.slice(i + 1).some((x) => x.agentId === agentId && x.from === 'user'))),
+  )
 // The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
 export interface HandedOut {
   agentId: string
@@ -232,11 +243,12 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
     const same = ws.tasks.filter((x) => x.agentId === agentId && x.reportTo?.agentId === from && x.reportTo.brief === k.reportTo!.brief)
     const back = ws.tasks.some((x) => x.source === 'report' && x.agentId === from && x.assignedBy === agentId && x.content === k.reportTo!.brief)
     const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job ? [m.job] : []))
-    // Work sent to the background goes on after the task that started it is done.
-    if (!same.some(isOpen) && (back || jobs.length === 0)) continue
+    // Work sent to the background, or waiting for the user to confirm it, goes on after the task that started it is done.
+    const asking = isAsking(ws, agentId)
+    if (!same.some(isOpen) && (back || (jobs.length === 0 && !asking))) continue
     const job = jobs.at(-1)
     const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
-    out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking: isAsking(ws, agentId), doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
+    out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking, doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
   }
   return [...out.values()]
 }
@@ -504,9 +516,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return queued ? deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments) : next
     }
     case 'agentAsk':
-      return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card }, at: now() }] }
+      return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card, ...(action.generation ? { generation: action.generation } : {}) }, at: now() }] }
     case 'agentAnswered':
       return { ...ws, messages: ws.messages.map((m) => (m.ask?.callId === action.callId ? { ...m, ask: { ...m.ask, answers: action.answers } } : m)) }
+    case 'answerLate': {
+      const { agentId, taskId, ask } = action.message
+      const text = ask!.answers!.map((a) => `${ask!.card.questions[a.index]!.question}\n→ ${[...a.selected, ...(a.other ? [a.other] : [])].join(' · ')}`).join('\n\n')
+      const next = ask!.generation?.scene ? workspaceReducer(ws, { type: 'addRealVideo', sceneId: ask!.generation.scene, url: null }) : ws
+      return handOver(next, agentId, 'user', text, undefined, ws.tasks.find((k) => k.id === taskId)?.reportTo)
+    }
     case 'loadSceneFiles':
       return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }
     case 'projectWorker':

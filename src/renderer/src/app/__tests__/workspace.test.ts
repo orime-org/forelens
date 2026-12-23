@@ -18,6 +18,8 @@ import {
   activeJob,
   nextVersion,
   isOpen,
+  isAsking,
+  handedOut,
   missingReferences,
   pinOf,
   shownCutId,
@@ -479,5 +481,35 @@ describe('adjusting a walk path', () => {
     const editing = workspaceReducer(sample(), { type: 'setUi', ui: { pathOpId: 'meiEnter', preview: { kind: 'free' } } })
     expect(workspaceReducer(editing, { type: 'openScene', sceneId: 'visitor' }).ui.pathOpId).toBeNull()
     expect(workspaceReducer(editing, { type: 'openFilm' }).ui.pathOpId).toBeNull()
+  })
+})
+
+describe('a generation waiting for the user to confirm it', () => {
+  const card = { questions: [{ header: 'Confirm', question: 'Generate it?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }
+  const asked = (): Workspace => {
+    const ws = newProjectWorkspace('A girl reads a letter', text)
+    const director = byTemplate(ws, 'director')!
+    const filming = byTemplate(ws, 'filming')!
+    const given = workspaceReducer(ws, { type: 'assign', from: director.id, agentName: filming.name, title: 'Scene 1', content: 'Make scene 1' })
+    const taskId = given.tasks.at(-1)!.id
+    const waiting = workspaceReducer(given, { type: 'agentAsk', agentId: filming.id, taskId, callId: 'c1', card, generation: { title: 'Scene 1', model: 'm', input: {} } })
+    return workspaceReducer(waiting, { type: 'taskStatus', taskId, status: 'done' })
+  }
+
+  it('still waits after the agent has finished, and the director sees that', () => {
+    const ws = asked()
+    const [director, filming] = [byTemplate(ws, 'director')!.id, byTemplate(ws, 'filming')!.id]
+    expect(isAsking(ws, filming)).toBe(true)
+    expect(handedOut(ws, director)).toMatchObject([{ agentId: filming, title: 'Scene 1', asking: true }])
+    const later = workspaceReducer(ws, { type: 'send', agentId: filming, text: 'Make it longer', attachments: [] })
+    expect(isAsking(later, filming)).toBe(false)
+  })
+
+  it('gives a refusal to the agent as new work that still goes back to the director', () => {
+    const ws = asked()
+    const message = ws.messages.find((m) => m.ask)!
+    const next = workspaceReducer(ws, { type: 'answerLate', message: { ...message, ask: { ...message.ask!, answers: [{ index: 0, selected: ['No'], other: 'more rain' }] } } })
+    expect(next.tasks.at(-1)).toMatchObject({ agentId: message.agentId, status: 'queued', reportTo: { brief: 'Make scene 1' } })
+    expect(next.messages.at(-1)).toMatchObject({ from: 'user', text: 'Generate it?\n→ No · more rain' })
   })
 })

@@ -1,10 +1,10 @@
 import { dirname, join, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
-import { AnswerSchema } from './agent-tools.js'
+import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
@@ -17,8 +17,8 @@ import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
-import { appendChat, loadChat, loadCover, loadProjectWorker, loadRecords, saveCover, saveProjectWorker, saveRecords } from './chat-log.js'
-import { ChatMessageSchema } from '../shared/workspace/records.js'
+import { appendChat, loadChat, loadCover, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectWorker, saveRecords } from './chat-log.js'
+import { ChatMessageSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -168,7 +168,21 @@ void app.whenReady().then(() => {
     saveProjectWorker(z.string().parse(root), worker)
     saveSettings(dir, { ...loadSettings(dir), worker })
   })
-  ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
+  // The user's answer to a card, kept with its message. Resolves to whether it was taken: by the agent still waiting for
+  // it, or, for a confirmed generation, by submitting it.
+  ipcMain.handle('agent:answer', (event, rawRoot: unknown, projectId: unknown, rawMessage: unknown, reportTo: unknown) => {
+    const root = z.string().nullable().parse(rawRoot)
+    const message = ChatMessageSchema.parse(rawMessage)
+    const { callId, card, generation, answers } = message.ask!
+    if (root) rewriteAnswer(root, message)
+    if (!generation || !root) return answerAsk(callId, answers!)
+    if (!saidYes(card, answers!)) return false
+    windowContents = event.sender
+    submitConfirmed({ cwd: root, projectId: z.string().parse(projectId) }, loadGatewayKey(dir), { callId, agentId: message.agentId, reportTo: ReportToSchema.optional().parse(reportTo) }, generation, studio, (e) => {
+      if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
+    })
+    return true
+  })
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program

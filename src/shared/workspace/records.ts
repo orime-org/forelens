@@ -45,6 +45,8 @@ export type Attachment = z.infer<typeof AttachmentSchema>
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content, status, created_at and
 // updated_at; the other fields come from section 8.2 and are added to the table by a migration when tasks are wired up.
 export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone'] as const
+export const ReportToSchema = z.object({ agentId: Id, brief: z.string(), title: z.string().optional() })
+
 export const TaskSchema = z.object({
   id: Id,
   // `report`: what an agent did with work another agent handed it, back in the chat of the one who handed it out.
@@ -63,11 +65,15 @@ export const TaskSchema = z.object({
   parentTaskId: Id.optional(),
   delegatedTo: Id.optional(),
   // Work another agent handed out: who gets the report when it is done, what they asked for and its short name.
-  reportTo: z.object({ agentId: Id, brief: z.string(), title: z.string().optional() }).optional(),
+  reportTo: ReportToSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
 export type Task = z.infer<typeof TaskSchema>
+
+// Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of.
+export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional() })
+export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
   id: Id,
@@ -80,7 +86,8 @@ export const ChatMessageSchema = z.object({
   insertedIntoTurn: z.boolean().optional(),
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
-  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, answers: AnswerSchema.optional() }).optional(),
+  // `generation`: what ForeLens submits when the user confirms the card.
+  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, generation: GenerationRequestSchema.optional(), answers: AnswerSchema.optional() }).optional(),
   // What the agent thought before it replied, and for how long once it stopped.
   thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
   // The tool the agent is using while its reply is being written.

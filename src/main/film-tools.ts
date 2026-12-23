@@ -1,14 +1,15 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { AskUser, Answer } from '../shared/ask-user.js'
+import type { AskUser } from '../shared/ask-user.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
+import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
-import { clipSeconds, listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
+import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { wavSeconds, type SpokenLine } from './voice.js'
 
@@ -161,9 +162,9 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
   ].join('\n')
 }
 
-// The tools of an agent that shoots and makes: `ask` is left out for a background job, which cannot ask the user and
-// so cannot start paid generation.
-export function filmTools(root: string, studio: Studio, follow: (key: string, task: { id: string; title: string; model: string; scene?: string }) => void, ask?: (card: AskUser) => Promise<Answer>): Tool[] {
+// The tools of an agent that shoots and makes: `offer` puts a card to the user that generates once they confirm it, and
+// is left out for a background job, which has no chat to show it in.
+export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
   const tools: Tool[] = [
     tool('scene_format', 'How ForeLens draws a scene, every field a scene file and a prefab file may hold, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\n${sceneFields()}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
@@ -223,7 +224,7 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
     ),
     tool(
       'place_real_video',
-      'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the 成片 view and the film).',
+      'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the finished view, 成品, and the film).',
       z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
       async ({ scene, clips }) => {
         const bytes = await studio.window({ kind: 'joinVideos', root, clips })
@@ -233,13 +234,13 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
       },
     ),
   ]
-  if (!ask) return tools
+  if (!offer) return tools
   return [
     ...tools,
     tool(
       'generate',
       'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
-        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message once your reply has ended: do not wait for it in this one.',
+        'This returns as soon as the card is shown. Once the user confirms, the task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       async ({ title, model, input, seconds, scene }) => {
         if (scene) studio.bundle(root, scene)
@@ -249,13 +250,8 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, ta
         if (unnamed.length > 0) throw new Error(`the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`)
         const listed = (await listModels()).find((m) => m.id === model)
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
-        const yes = studio.text('gen.confirm.yes')
-        const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: generationDetail(input, studio.text).slice(0, 12_000), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
-        if (scene && !answers[0]?.selected.includes(yes)) studio.realVideo(root, scene, null)
-        if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
-        const id = await submitTask(root, key, model, input)
-        follow(key, { id, title, model, ...(scene ? { scene } : {}) })
-        return `Submitted as task ${id}; the files come back to you when it is done. Tell the user what is being generated.`
+        offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: generationDetail(input, studio.text).slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, { title, model, input, ...(scene ? { scene } : {}) })
+        return `The user now sees a card asking them to confirm "${title}". Nothing is submitted yet: ForeLens submits it by itself when they confirm, and its report, or what they said when they do not, comes to you as a new message. Do not call generate again for it. Tell the user the card is waiting for them and end your reply.`
       },
     ),
   ]
