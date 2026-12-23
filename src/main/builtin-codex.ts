@@ -36,6 +36,8 @@ function programFolder(): string {
   return join(dirname(createRequire(codex).resolve(`@openai/codex-${process.platform}-${process.arch}/package.json`)), 'vendor', TRIPLE)
 }
 
+// The system, and where Homebrew and Apple's developer tools (python3, git) are installed.
+const READABLE = [':minimal', '/opt/homebrew', '/usr/local', '/Library/Developer']
 const KEY_VAR = 'FORELENS_GATEWAY_KEY'
 export function builtinCodex({ home, key, model, contextLength }: Builtin): { command: string; args: string[]; env: Record<string, string> } {
   const config = {
@@ -48,6 +50,10 @@ export function builtinCodex({ home, key, model, contextLength }: Builtin): { co
     'model_providers.orime.wire_api': '"responses"',
     // The gateway runs no tools; ForeLens gives this agent its own (web.ts).
     web_search: '"disabled"',
+    // The agent reads and writes the project folder, and reads what its commands run on; the user's other files and the
+    // network are closed to it.
+    default_permissions: '"project"',
+    'permissions.project.filesystem': `{${READABLE.map((dir) => `"${dir}" = "read"`).join(', ')}, ":tmpdir" = "write", ":project_roots" = { "." = "write" }}`,
     // The agent's commands do not get to see the key.
     'shell_environment_policy.exclude': `["${KEY_VAR}"]`,
   }

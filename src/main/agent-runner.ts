@@ -438,7 +438,7 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     await request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
     child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', method: 'initialized' }) + '\n')
     const saved = loadSession(run.cwd, run.agentId, run.program)
-    const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
+    const options = { cwd: run.cwd, approvalPolicy: 'never', ...(run.builtin ? {} : { sandbox: 'workspace-write' }), developerInstructions: run.instructions }
     const opened = saved ? await request('thread/resume', { threadId: saved, ...options }).catch(() => request('thread/start', options)) : await request('thread/start', options)
     const threadId = (opened['thread'] as { id: string }).id
     saveSession(run.cwd, run.agentId, run.program, threadId)

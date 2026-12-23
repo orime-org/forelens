@@ -179,7 +179,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 - 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`turn/start`、`turn/interrupt`；服务端发 `item/commandExecution/requestApproval` 和 `item/fileChange/requestApproval` 由我们回 accept / decline。
 - 会员账号：按 OpenAI 的 Sign in with ChatGPT 接入（开源、本地运行的应用可以请求使用用户的 ChatGPT 套餐额度，[文档](https://developers.openai.com/siwc/token-sharing-open-source)）。ForeLens 完成登录，把 access token 作为 `ACCESS_TOKEN` 传给 `codex app-server`，provider 设为 Responses 接口（[app-server 接法](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)）；token 续期由 ForeLens 负责，续期后重启 app-server 并用 `thread/resume` 接上。预览期限制：只能用 Responses API，部分字段和托管工具不支持（[限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)）。
-- 没有会员的用户：用 ForeLens 自带的开源 Codex（`src/main/builtin-codex.ts`），版本锁在 `package.json`。它用自定义 provider 指向我们的 gateway，`wire_api = "responses"`（新版 Codex 的自定义 provider 只支持这一种，[openai/codex#7782](https://github.com/openai/codex/discussions/7782)），模型是设置里选的那个。它的配置和会话放在 ForeLens 自己的数据目录，跟用户的 `~/.codex` 分开；gateway key 经环境变量传入，Agent 跑的命令看不到它。
+- 没有会员的用户：用 ForeLens 自带的开源 Codex（`src/main/builtin-codex.ts`），版本锁在 `package.json`。它用自定义 provider 指向我们的 gateway，`wire_api = "responses"`（新版 Codex 的自定义 provider 只支持这一种，[openai/codex#7782](https://github.com/openai/codex/discussions/7782)），模型是设置里选的那个。它的配置和会话放在 ForeLens 自己的数据目录，跟用户的 `~/.codex` 分开；gateway key 经环境变量传入，Agent 跑的命令看不到它。Codex 的权限配置把它关在项目文件夹里：能读写项目文件夹，能读系统和 Homebrew 的程序，用户别的文件和网络都碰不到。
 - 自带的 Codex 查网页：gateway 不执行工具，所以关掉 Codex 的 `web_search`，由 ForeLens 的工具服务提供 `web_search` 和 `read_web_page`（`src/main/web.ts`）：在隐藏的沙箱窗口里打开 Bing（不行就 Google）和网页，读出文字；窗口没有用户的登录状态，只能访问公网地址，不能下载。Claude Code 和用户自己登录的 Codex 用各自厂商的搜索。
 - 沙箱用 `workspaceWrite`，可写目录收窄到 `actions/` 和 `pages/`（第 8.1 节）。
 

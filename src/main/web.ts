@@ -7,7 +7,9 @@ import type { Tool } from './agent-tools.js'
 // so the pages open here, in a window nobody sees, as they would in a browser: no key and no service in between. The
 // window keeps nothing on disk and knows none of the user's sign-ins.
 const LOAD_MS = 20_000
-const SETTLE_MS = 5_000
+const SETTLE_MS = 6_000
+// A page this short may still be only its menu.
+const THIN_CHARS = 1_500
 const SEARCH_MS = 10_000
 const PAGE_CHARS = 30_000
 
@@ -42,11 +44,12 @@ async function inPage<T>(url: string, script: string, settled: (value: T) => boo
     for (;;) {
       await new Promise((done) => setTimeout(done, 700))
       const over = Date.now() > end
-      const value = (await win.webContents.executeJavaScript(script).catch(() => null)) as T | null
+      // The frame's own executeJavaScript; the one of webContents waits until every last request of the page is through.
+      const value = (await win.webContents.mainFrame.executeJavaScript(script).catch(() => null)) as T | null
       const now = JSON.stringify(value)
       if (value !== null && settled(value)) {
         since ||= Date.now()
-        if (now === last || over || Date.now() - since > SETTLE_MS) return value
+        if ((now === last && now.length > THIN_CHARS) || over || Date.now() - since > SETTLE_MS) return value
       }
       if (failed && !settled(value as T)) throw failed
       if (over) {
