@@ -558,7 +558,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'setUi':
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
     case 'editScript':
-      return { ...ws, script: action.script, ui: { ...ws.ui, scriptBefore: ws.ui.scriptBefore ?? ws.script } }
+      return { ...ws, script: { ...ws.script, sections: action.script.sections }, ui: { ...ws.ui, scriptBefore: ws.ui.scriptBefore ?? ws.script } }
     case 'scriptChanged': {
       const before = ws.ui.scriptBefore
       const { scriptBefore: _told, ...ui } = ws.ui
@@ -608,7 +608,9 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       lightCues: same?.lightCues ?? [],
     }
   })
-  const script = {
+  const format = b.format ?? ws.script.format
+  const script: Script = {
+    ...(format ? { format } : {}),
     sections: b.scenes.map((s, i) => ({ sceneId: scenes[i]!.id, blocks: s.script.length > 0 ? s.script : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])] })),
   }
   const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>

@@ -1826,6 +1826,28 @@ button.annotating-on {
 .sp-dialogue {
   margin: 0 15%;
 }
+/* The mainland China layout: the name and the line share a row, "name：line". */
+.script-page.mainland .sp-character {
+  margin-left: 0;
+  font: inherit;
+  font-weight: 600;
+}
+.script-page.mainland [data-content-type='character']::after {
+  content: '：';
+}
+.script-page.mainland .sp-dialogue {
+  margin: 0;
+}
+.script-page.mainland .bn-block-outer {
+  clear: left;
+}
+.script-page.mainland .bn-block-outer:has(.sp-character) {
+  float: left;
+}
+.script-page.mainland .bn-block-outer:has(.sp-dialogue) {
+  display: flow-root;
+  clear: none;
+}
 ::highlight(script-note) {
   background-color: var(--color-track-light);
 }

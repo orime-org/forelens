@@ -9,7 +9,15 @@ import type { Agent, Attachment, Task } from '../../../shared/workspace/records.
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
 
-const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
+const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"format":"mainland|hollywood","scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
+
+const SCREENPLAY = [
+  'What the user brings in decides how you start. A novel, a story or any other source: first talk with the user about how to adapt it (whose story it is, what to keep, cut and merge, how long, what tone), and write the screenplay once they agree; the source file stays as it is. A finished screenplay: carry every line of it into the breakdown word for word, headings included, changing, adding and dropping nothing, and name the format closest to its own. When you cannot tell which of the two it is, ask.',
+  'A screenplay you write follows one of two formats, named in "format" of the breakdown. A script in Chinese is "mainland" and one in any other language "hollywood", until the user asks for the other; then send the whole breakdown again in that format, and keep to it in this project.',
+  '- mainland: a scene heading is the scene\'s number, place, time of day and 内 or 外, like "1、办公区。早。内。"; action is plain paragraphs of what is seen and heard. ForeLens shows a name and its line together as "达里奥：台词", so write no colon yourself.',
+  '- hollywood: a scene heading is INT. or EXT., the place and the time of day, like "INT. OFFICE - MORNING"; action is in the present tense, only what is seen and heard.',
+  'In both, a "character" block holds the name alone, written the same way every time, and the "dialogue" block after it the line; how it is said, or that the voice is off screen, goes in brackets at the start of the line.',
+].join('\n')
 
 const SET_BUILDING = [
   'The project folder is your working folder. Each scene has its own 3D set in scenes/<scene id>/scene.json; read it before you change it. The 3D space is empty, in metres, with y up and the ground at y = 0.',
@@ -23,7 +31,7 @@ const FILMING = [
   'How a scene goes from script to real video, all in its scene file and with your tools:',
   '1. The set: entities, their start positions, models for what the built-in ones lack.',
   '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script; lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there.',
-  'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words, its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. A better voice is generated only when the user asks for it.',
+  'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words (without a note in brackets on how it is said), its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. A better voice is generated only when the user asks for it.',
   '3. The previz: place cameras (position, target, focal length) and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Then tell the user the previz is ready to watch, and change it as they say.',
   '4. The real video, only after the user has said the previz is right: record_video the white-model and the depth video of each shot\'s camera; list_models and pick a video model that takes reference video; generate with the white-model or depth video and the characters\' reference pictures. A scene the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. A longer one is generated shot by shot, each clip as long as its shot, and when every clip is back you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them. Pictures the actors or the set need come from generate as well.',
 ].join('\n')
@@ -50,7 +58,7 @@ const ALWAYS = [
 
 // What an agent is told with every turn of its one session: who it is in the crew, what it is responsible for, the
 // crew and the scenes, and what its role needs to work in the project.
-export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentId: string): string {
+export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes' | 'script'>, agentId: string): string {
   const agent = ws.agents.find((a) => a.id === agentId)!
   const crew = ws.agents.map((a) => `- ${a.name} (${a.template}${a.boundEntityId ? `, plays ${a.boundEntityId}` : ''})${a.id === agentId ? ' — you' : ''}: ${a.description}`).join('\n')
   const scenes = ws.scenes.map((s, i) => `- Scene ${i + 1} "${s.title}" (id ${s.id})${s.set ? ` at ${s.set.name}` : ''}`).join('\n')
@@ -62,7 +70,7 @@ export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes'>, agentI
     `The crew:\n${crew}`,
     ...(scenes ? [`The scenes:\n${scenes}`] : []),
     ...(agent.template === 'director' ? ALWAYS.slice(0, 3) : ALWAYS),
-    ...(agent.template === 'director' ? [BREAKDOWN] : []),
+    ...(agent.template === 'director' ? [SCREENPLAY, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), BREAKDOWN] : []),
     ...(agent.template !== 'director' ? [SET_BUILDING] : []),
     ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
   ].join('\n\n')

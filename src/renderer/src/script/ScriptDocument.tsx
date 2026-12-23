@@ -4,7 +4,7 @@ import { createReactBlockSpec, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
 import { useColorScheme } from '@mantine/hooks'
 import '@blocknote/mantine/style.css'
-import type { Script } from '../../../shared/workspace/records.js'
+import { scriptFormat, type Script } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 
 // The screenplay as a BlockNote document (research doc 8.2 Script): one block type per screenplay element, the scene
@@ -63,9 +63,9 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
   const scheme = useColorScheme()
   // The script can be open in two places at once (the whole film and the script dialog): an edit made in the other one
   // replaces this editor's content, so neither ever writes back an old copy.
-  const written = useRef(JSON.stringify(script))
+  const written = useRef(JSON.stringify(script.sections))
   useEffect(() => {
-    const next = JSON.stringify(script)
+    const next = JSON.stringify(script.sections)
     if (next === written.current) return
     written.current = next
     editor.replaceBlocks(editor.document, toBlocks(script))
@@ -126,7 +126,7 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
 
   return (
     <div
-      className="script-page"
+      className={`script-page ${scriptFormat(script)}`}
       ref={host}
       data-testid="script-document"
       onClick={(e) => {
@@ -136,7 +136,7 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
     >
       <BlockNoteView editor={editor} theme={scheme} sideMenu={false} slashMenu={false} formattingToolbar={false} onChange={() => {
           const next = toScript(editor.document as never)
-          const json = JSON.stringify(next)
+          const json = JSON.stringify(next.sections)
           if (json === written.current) return
           written.current = json
           onChange(next)
