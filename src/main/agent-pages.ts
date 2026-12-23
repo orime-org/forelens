@@ -34,10 +34,12 @@ export function serveAgentPages(): void {
         processes.delete(host)
         try {
           // The system gives the number of an ended process to other programs, so only one of the app's own is ended.
-          if (app.getAppMetrics().some((m) => m.pid === old)) process.kill(old, 'SIGKILL')
+          if (running(old)) process.kill(old, 'SIGKILL')
         } catch {
           // It had already ended.
         }
+        // A page loaded before the app has seen that process end would go down with it and leave the frame empty.
+        for (const until = Date.now() + ENDED_MS; running(old) && Date.now() < until; ) await new Promise((done) => setTimeout(done, 20))
       }
     }
     return `${PAGE_SCHEME}://${page.host}/?${hash(page.html)}`
@@ -47,6 +49,11 @@ export function serveAgentPages(): void {
 
 // How long a page on screen may take to answer before it counts as stuck.
 const STUCK_MS = 500
+
+// How long to wait at most for the app to see that a process it ended is gone.
+const ENDED_MS = 3000
+
+const running = (pid: number): boolean => app.getAppMetrics().some((m) => m.pid === pid)
 
 // The system process each page ran in, by its host.
 const processes = new Map<string, number>()

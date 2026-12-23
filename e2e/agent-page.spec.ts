@@ -252,10 +252,11 @@ test("a picture dragged about inside a page is the page's own", async () => {
 })
 
 // What the page frame shows, read by the app itself: a page in a loop does not answer the test's own probes.
+// A page still loading has no body yet, and one being replaced fails to answer.
 const shownText = (app: ElectronApplication): Promise<string> =>
   app.evaluate(async ({ BrowserWindow }) => {
     const frame = BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => !f.isDestroyed() && f.url.startsWith('forelens-page:'))
-    return frame ? String(await Promise.race([frame.executeJavaScript('document.body.innerText'), new Promise((done) => setTimeout(() => done('(no answer)'), 500))])) : '(no frame)'
+    return frame ? String(await Promise.race([frame.executeJavaScript('document.body?.innerText').catch(() => '(replaced)'), new Promise((done) => setTimeout(() => done('(no answer)'), 500))])) : '(no frame)'
   })
 
 test('a page made again after it froze shows the new version, also after closing it', async () => {
