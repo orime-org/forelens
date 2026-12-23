@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { AskUser, Answer } from '../shared/ask-user.js'
+import { colorName, entityColors } from '../shared/entity-colors.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, submitTask, usd, type GatewayModel } from './gateway.js'
@@ -15,7 +16,7 @@ export interface Studio {
   bundle(root: string, sceneId: string): SceneBundle
   // A complete scene file to learn the format from.
   sceneExample(): string
-  window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
+  window(request: { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean; from: number; to: number | null } | { kind: 'joinVideos'; root: string; clips: string[] }): Promise<Uint8Array>
   gatewayKey(): string | null
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
@@ -68,6 +69,36 @@ const HOW_SCENES_ARE_DRAWN = [
   '- "sounds" is what is heard, each on its track (dialogue, narration, sfx, music), starting at "startFrame" or "with"/"after" an action. A line of dialogue or narration is {"id", "track", "speaker" (as named in the script; left out for a narrator), "voice" ("female" or "male"), "text" (the exact words of the script), "startFrame"}: the timeline shows the words, and ForeLens reads them out in a stand-in voice of the computer, at no cost, as soon as the file is saved. "file" is for a recorded or generated clip, copied into audio/ (.wav, .mp3, .m4a, .flac, .ogg; letters, digits, - and _ in its name). A line keeps its "text" beside its "file"; when the words change, take the "file" out so the new words are heard.',
   '- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens\'s own program files are not part of the project.',
 ].join('\n')
+
+// The people and things of a scene by the colour they have in its white-model video, for the prompt to say who is who.
+export function whoIsWhichColor(b: SceneBundle): string {
+  const ids = Object.keys(b.scene.entities)
+  const colors = entityColors(ids.length)
+  return ids.map((id, i) => `${colorName(colors[i]!)} ${b.scene.entities[id]!.kind === 'character' ? 'pillar' : 'box'}: ${b.names[id] ?? id}`).join('; ')
+}
+
+// The reference files of a video, by the list they are given in, and how a prompt names each of them.
+const REFERENCES = ['images', 'videos', 'audios'] as const
+const referenceFiles = (input: Record<string, unknown>): { mark: string; list: (typeof REFERENCES)[number]; n: number; file: string }[] =>
+  REFERENCES.flatMap((list) => (Array.isArray(input[list]) ? (input[list] as unknown[]) : []).map((file, i) => ({ mark: `{{ref:${list}:${i + 1}}}`, list, n: i + 1, file: String(file) })))
+
+// Reference files the prompt says nothing about: the model would have to guess who or what they show.
+export const unnamedReferences = (input: Record<string, unknown>): string[] => (input['prompt'] ? referenceFiles(input) : []).filter((r) => !String(input['prompt']).includes(r.mark)).map((r) => `${r.mark} (${r.file})`)
+
+// What the user reads before paying: the whole prompt, the files that go with it and the other parameters.
+export function generationDetail(input: Record<string, unknown>, text: Studio['text']): string {
+  const files = referenceFiles(input)
+  const name = (r: (typeof files)[number]): string => text(`gen.ref.${r.list}`, { n: r.n })
+  const prompt = files.reduce((words, r) => words.replaceAll(r.mark, `[${name(r)}]`), String(input['prompt'] ?? ''))
+  const link = (file: string): string => (/^[a-z]+:/i.test(file) ? file : `[${file.split('/').pop()}](${encodeURI(file)})`)
+  const rest = Object.entries(input).filter(([k, v]) => k !== 'prompt' && !(REFERENCES as readonly string[]).includes(k) && v !== undefined && v !== null && v !== '')
+  return [
+    ...(prompt ? [`\`\`\`\`${text('gen.prompt')}\n${prompt}\n\`\`\`\``] : []),
+    [...files.map((r) => `- ${name(r)}: ${link(r.file)}`), ...rest.map(([k, v]) => `- ${k}: ${typeof v === 'string' ? link(v).replace(/^\[(.*)\]\(\1\)$/, '$1') : JSON.stringify(v)}`)].join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
 
 // The movements the user is shown as problems on the timeline, with how to settle each.
 function motionProblems(b: SceneBundle, text: Studio['text']): string {
@@ -127,22 +158,31 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
     ),
     tool(
       'record_video',
-      'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, into renders/<scene>/. These videos are what the real video is generated from.',
-      z.object({ scene: z.string(), camera: z.string().optional().describe('A camera id; left out, the final cut'), kind: z.enum(['white', 'depth']) }),
-      async ({ scene, camera, kind }) => {
-        const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth' })
-        return `Recorded ${write(root, `renders/${scene}/${camera ?? 'cut'}-${kind}.mp4`, bytes)}`
+      'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, whole or a stretch of it, into renders/<scene>/. These videos are what the real video is generated from. The answer says which colour each person and thing has in the white model.',
+      z.object({ scene: z.string(), camera: z.string().optional().describe('A camera id; left out, the final cut'), kind: z.enum(['white', 'depth']), from: z.number().int().nonnegative().optional().describe('The first frame, when only a stretch is wanted, such as one shot'), to: z.number().int().positive().optional().describe('The frame after the last one') }),
+      async ({ scene, camera, kind, from = 0, to }) => {
+        const b = studio.bundle(root, scene)
+        const end = to ?? b.scene.lengthFrames
+        if (from >= end || end > b.scene.lengthFrames) throw new Error(`frames ${from} to ${end} are not a stretch of this scene, which has ${b.scene.lengthFrames} frames`)
+        const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth', from, to: end })
+        const stretch = from > 0 || end < b.scene.lengthFrames ? `-${from}-${end}` : ''
+        const file = write(root, `renders/${scene}/${camera ?? 'cut'}-${kind}${stretch}.mp4`, bytes)
+        return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${kind === 'white' ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.` : ''}`
       },
     ),
     tool(
       'list_models',
-      'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Pick the model that fits the job; a model\'s parameters are checked when the task is submitted, and a refusal names what was wrong.',
-      z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional() }),
-      async ({ modality }) =>
-        (await listModels())
+      'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Pick the model that fits the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.',
+      z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional(), model: z.string().optional().describe('One model id: the answer is its parameters and rules') }),
+      async ({ modality, model }) => {
+        const models = await listModels()
+        const one = models.find((m) => m.id === model)
+        if (model) return one ? `${one.id} (${one.modality}): ${priceText(one)}\nParameters:\n${JSON.stringify(one.input_schema ?? 'not published')}` : `There is no model ${model}; call list_models without it to see them all.`
+        return models
           .filter((m) => m.modality !== 'chat' && (!modality || m.modality === modality))
           .map((m) => `${m.id} (${m.modality}): ${priceText(m)}`)
-          .join('\n'),
+          .join('\n')
+      },
     ),
     tool(
       'place_real_video',
@@ -161,17 +201,19 @@ export function filmTools(root: string, studio: Studio, follow: (key: string, id
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. ' +
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
         'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message once your reply has ended: do not wait for it in this one.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       async ({ title, model, input, seconds, scene }) => {
         if (scene) studio.bundle(root, scene)
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
+        const unnamed = unnamedReferences(input)
+        if (unnamed.length > 0) throw new Error(`the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`)
         const listed = (await listModels()).find((m) => m.id === model)
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
         const yes = studio.text('gen.confirm.yes')
-        const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
+        const answers = await ask({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: generationDetail(input, studio.text).slice(0, 12_000), multiSelect: false, options: [{ label: yes }, { label: studio.text('gen.confirm.no') }] }] })
         if (scene && !answers[0]?.selected.includes(yes)) studio.realVideo(root, scene, null)
         if (!answers[0]?.selected.includes(yes)) return `The user did not confirm generating "${title}". ${answers[0]?.other ? `They said: ${answers[0].other}` : ''}`
         const id = await submitTask(root, key, model, input)

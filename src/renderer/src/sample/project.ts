@@ -238,6 +238,7 @@ export function sampleWorkspace(text: Text): Workspace {
       title: text(`sample.scene.${id}.title`),
       summary: text(`sample.scene.${id}.summary`),
       music: text(`sample.scene.${id}.music`),
+      light: '',
       set: { id: SET_ID, name: text('sample.set.livingRoom') },
       files: { scene: { ...file, entities, editVersions }, prefabs },
       lightCues: [
@@ -248,7 +249,7 @@ export function sampleWorkspace(text: Text): Workspace {
   })
   const names = { ...Object.fromEntries(Object.keys(FILM_NAMES).map((id) => [id, text(`sample.entity.${id}`)])), [SET_ID]: text('sample.agent.room') }
   const records: WorkspaceRecords = {
-    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, settings: { directGeneration: false, trialAllowanceUsd: 2 }, style: text('sample.style'), format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
+    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, settings: { directGeneration: false, trialAllowanceUsd: 2 }, style: text('sample.style'), music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
     scenes,
     agents: agents(text, names),
     tasks: tasks(text),

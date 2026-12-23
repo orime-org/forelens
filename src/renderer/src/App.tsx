@@ -197,7 +197,7 @@ export function App(): JSX.Element {
       bridge.onWindowRequest((id, request) => {
         const work =
           request.kind === 'recordVideo'
-            ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth))
+            ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth, request.from, request.to ?? undefined))
             : Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
         work.then(
           (bytes) => void bridge.replyWindow(id, bytes, null),

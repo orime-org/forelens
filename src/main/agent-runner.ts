@@ -255,6 +255,11 @@ export function stopAgent(runId: string): void {
   running.get(runId)?.kill()
 }
 
+// The agents' programs are processes of their own and go on by themselves once the app is gone.
+export function stopAgents(): void {
+  for (const child of running.values()) child.kill()
+}
+
 // Calls `done` once, whichever way the run ends.
 function finisher(runId: string, emit: (event: AgentEvent) => void): (event: AgentEvent) => void {
   let ended = false
@@ -293,7 +298,8 @@ function lines(child: ChildProcess, onLine: (value: Record<string, unknown>) => 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), run.message]
+  // --add-dir takes every word after it, so the message comes after the end of the options.
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d]), '--', run.message]
   // An answer can take as long as the user needs.
   const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['ignore', 'pipe', 'pipe'] })
   running.set(run.runId, child)

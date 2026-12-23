@@ -1,5 +1,6 @@
 import type { Waiver } from '../../../shared/physics.js'
 import type { SceneFile } from '../../../shared/scene-file.js'
+import { PICTURE_SIZES } from '../../../shared/picture.js'
 import { REAL_WORLD, type World } from '../../../shared/world.js'
 import {
   AVATAR_COLORS,
@@ -183,7 +184,7 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
   const title = short === named ? named : `${short}…`
   const made = makeWorkspace(
     {
-      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
+      project: { id: newId('project'), title, source: 'memory', root: null, settings: { directGeneration: false, trialAllowanceUsd: 0 }, style: '', music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
       scenes: [],
       agents: startingCrew(text),
       tasks: [],
@@ -602,7 +603,8 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       id: same?.id ?? newId('scene'),
       title: s.title,
       summary: [s.summary, ...shots].filter(Boolean).join('\n'),
-      music: same?.music ?? '',
+      music: s.music ?? same?.music ?? '',
+      light: s.light ?? same?.light ?? '',
       set: s.place ? { id: same?.set?.id ?? newId('set'), name: s.place } : (same?.set ?? null),
       files: same?.files ?? null,
       lightCues: same?.lightCues ?? [],
@@ -621,7 +623,9 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
   const actors = b.characters
     .filter((c) => !ws.agents.some((a) => a.template === 'actor' && a.boundEntityId === c.name))
     .map((c, i): Agent => ({ id: newId('agent'), name: c.name, avatar: { kind: 'color', value: AVATAR_COLORS[(i + 3) % AVATAR_COLORS.length]! }, template: 'actor', description: ws.text('templateDescription.actor'), boundEntityId: c.name, addedBy: 'director', skills: [] }))
-  return { ...ws, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
+  const size = b.aspect && PICTURE_SIZES[b.aspect]
+  const project = { ...ws.project, style: b.style ?? ws.project.style, music: b.music ?? ws.project.music, ...(size ? { format: { ...ws.project.format, width: size[0], height: size[1] } } : {}) }
+  return { ...ws, project, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
 }
 
 // The script as plain text, one block a line, scenes apart.

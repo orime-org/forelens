@@ -71,8 +71,9 @@ function depthMaterial(): { material: THREE.MeshDepthMaterial; setRange(metres: 
   return { material, setRange: (metres) => void (range.value = Math.max(1, metres)) }
 }
 
-// The white-model or depth video of a scene with no sound, for a model to generate the real video from.
-export async function recordVideo(bundle: SceneBundle, target: ExportTarget, depth: boolean): Promise<Uint8Array> {
+// The white-model or depth video of a scene, or of its frames `from` up to `to`, with no sound, for a model to generate
+// the real video from.
+export async function recordVideo(bundle: SceneBundle, target: ExportTarget, depth: boolean, from = 0, to = bundle.scene.lengthFrames): Promise<Uint8Array> {
   const { width, height, fps } = bundle
   if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
   const plan = exportPlan(bundle, target)
@@ -97,7 +98,7 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   output.addVideoTrack(source, { frameRate: fps })
   await output.start()
   try {
-    for (let t = 0; t < plan.length; t++) {
+    for (let t = from; t < to; t++) {
       if (depthPass) {
         world.show(t)
         bounds.setFromObject(world.scene)
@@ -106,7 +107,7 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
         depthPass.setRange(Math.max(...corners))
       }
       renderExportFrame(world, renderer, bundle, plan, t)
-      await source.add(t / fps, 1 / fps)
+      await source.add((t - from) / fps, 1 / fps)
     }
     await output.finalize()
   } finally {

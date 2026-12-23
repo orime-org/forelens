@@ -1,0 +1,71 @@
+---
+name: seedance-video-prompt
+description: How to write the prompt and fill in the input for a Seedance 2.5 video in ForeLens, from a scene's plan, its white-model video and its reference pictures. Use it every time before you call generate with a Seedance model.
+---
+
+# Writing a Seedance 2.5 prompt
+
+One sentence to hold on to: the white-model video decides how it is shot, the pictures decide what things look like, and the words decide what is performed.
+
+## The model
+
+| Job | Model |
+|---|---|
+| A scene or a shot from the white-model video and reference pictures | `seedance-2.5-text-to-video`; in spite of its name it takes `images` (30), `videos` (10) and `audios` (10) |
+| Going on from a finished clip | `seedance-2.5-video-extend` |
+
+Read its parameters with list_models and its `model` argument before you fill in the input. For every scene:
+
+- `aspect_ratio`: the film's picture shape. `duration`: a whole number of seconds from 4 to 30, as long as the white-model video.
+- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made shot by shot: record each stretch with `from` and `to`.
+- `generate_audio` stays on: dialogue and the sounds of the scene come with the picture.
+
+## What to collect
+
+1. The film's style and the scene's light, from your instructions, word for word.
+2. The scene's script: actions and lines.
+3. The white-model video of the final cut (record_video). Its answer says which colour each person and thing is.
+4. One picture for each person and each thing that matters and is seen in this clip, and one or two of the place. Leave out what is not seen. Up to 5 people hold best; past 8 likenesses start to slip.
+
+The order in the input is the number in the prompt: the first of `images` is `{{ref:images:1}}`, the first of `videos` is `{{ref:videos:1}}`, the first of `audios` is `{{ref:audios:1}}`. ForeLens turns down an input with a file the prompt does not name.
+
+## The prompt, in this order
+
+Write it in the user's language when that is Chinese or English, otherwise in English. Lines of dialogue stay in the language they are spoken in.
+
+1. **What each file is for.** One line a file. For the white model: take from it only the camera, the cuts, the positions, the paths and the timing, and none of its grey look. Then map every colour to its picture: "the red pillar in {{ref:videos:1}} is Wang in {{ref:images:1}}". A pillar is a whole person; its beak shows where they face.
+2. **One sentence for the whole clip**: who, where, what happens, style, how the camera moves.
+3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, the look on their faces, the line spoken and who says it, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
+4. **What holds throughout**: style, light (where it comes from, brightness, warmth, how it changes), the place, the likeness and clothes of the people.
+5. **Sound**: dialogue, ambience and effects only. The film's music is made once for the whole film, so write that no music is to be heard, in every form: no BGM, no score, no instruments, no melody. Say it once at the beginning of the prompt and again at the end. Also: no subtitles.
+
+## How to put it
+
+- Say what is seen, not what is meant: "her hand stops on the envelope, she breathes in and does not breathe out", not "she is devastated".
+- An action is told as a whole ("she sits down and opens the letter"); only the few moments that matter get detail. No counting ("shakes three times a second").
+- The camera follows the white model, so name it only where words help: the size of the shot at a cut, "seen from behind, the face is not shown". A rare term gets a few words of explanation.
+- Say what should be there. Use "no …" only for subtitles, music and a face that must not be shown.
+- Light and colour in words anyone can see: "warm lamp from the left, the rest of the room nearly dark, blue dusk through the window". No f-numbers, ISO or Kelvin.
+
+## An example
+
+```
+Only dialogue and natural sounds; no BGM, no score, no instruments, no melody.
+{{ref:videos:1}} is a white model: take from it only the camera, the cuts, where people stand, how they move and when. Do not take its grey look.
+The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}. The red box is the letter in {{ref:images:2}}. The place is the living room in {{ref:images:3}}.
+At dusk in an old living room, Lin opens a letter and learns that her husband is dead; live-action film, muted greens and browns, fine grain; the camera pushes in slowly.
+0-4s: Wide shot. Lin sits down in the armchair and turns the letter over in her hands. Paper rustles, a clock ticks.
+4-9s: Medium shot. She tears it open and reads. Her eyes stop halfway down the page.
+9-12s: Close-up. Her lips part; the paper begins to tremble. She says very quietly: "He promised."
+Throughout: one warm table lamp from the left, blue dusk through the window behind her, the rest of the room nearly dark. Lin's face, hair and grey cardigan stay as in {{ref:images:1}}.
+Only dialogue and natural sounds; no BGM, no score, no instruments, no melody. No subtitles.
+```
+
+## Before you call generate
+
+- Every file is named in the prompt with what it is for, and every colour seen in the clip has its person or thing.
+- The seconds add up to `duration`, and the cuts sit where the white model cuts.
+- Style and light are in, in the words of the film's plan.
+- Every line of the script that falls in this clip is there word for word, with who says it.
+
+The user reads the whole prompt on the card before paying. When they want it changed, change it and call generate again.

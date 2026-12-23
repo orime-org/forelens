@@ -42,6 +42,7 @@ export interface SceneProject {
   removeWaiver(sceneId: string, task: string | TaskInput, waiverId: string): CheckedScene
   check(sceneId: string): Omit<CheckedScene, 'bundle'>
   saveWorld(world: World): void
+  savePictureSize(width: number, height: number): void
   // Bytes of a file in the project's audio/ folder.
   audio(name: string): Uint8Array
   close(): void
@@ -184,6 +185,9 @@ export function openSceneProject(root: string): SceneProject {
     },
     // Default speeds change how long actions take: every scene is worked out with the new world first, and a world a
     // scene cannot be worked out with is refused with the reason.
+    savePictureSize: (width, height) => {
+      if (store.project.width !== width || store.project.height !== height) store.saveProject({ ...store.project, width, height })
+    },
     saveWorld: (world) => {
       const project = { ...store.project, world }
       const scenes = join(root, 'scenes')

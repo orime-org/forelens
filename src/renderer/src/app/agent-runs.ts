@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { bridge, type AppSettings } from '../bridge.js'
+import { ASPECTS, aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
 import { BREAKDOWN_FENCE, splitReply } from './breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
@@ -9,7 +10,7 @@ import type { Agent, Attachment, Task } from '../../../shared/workspace/records.
 type Program = 'claude' | 'codex'
 const PROGRAM: Record<NonNullable<AppSettings['worker']>, Program | null> = { claude: 'claude', chatgpt: 'codex', apiKey: null }
 
-const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"format":"mainland|hollywood","scenes":[{"title":"","summary":"","place":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
+const BREAKDOWN = `Whenever you have a breakdown, or change it, end your reply with the whole of it as JSON in a fenced block marked ${BREAKDOWN_FENCE}; ForeLens reads it into the project's scene list, script and asset library, adds an actor for each character, and does not show the block in the chat. Write its names and text in the user's language. Shape: {"format":"mainland|hollywood","style":"","aspect":"${ASPECTS.join('|')}","music":"","scenes":[{"title":"","summary":"","place":"","light":"","music":"","shots":[{"title":"","description":""}],"script":[{"type":"sceneHeading|action|character|dialogue","text":""}]}],"characters":[{"name":"","description":""}],"places":[{"name":"","description":""}],"props":[{"name":"","description":""}],"missing":[""]}`
 
 const SCREENPLAY = [
   'What the user brings in decides how you start. A novel, a story or any other source: first talk with the user about how to adapt it (whose story it is, what to keep, cut and merge, how long, what tone), and write the screenplay once they agree; the source file stays as it is. A finished screenplay: carry every line of it into the breakdown word for word, headings included, changing, adding and dropping nothing, and name the format closest to its own. When you cannot tell which of the two it is, ask.',
@@ -17,6 +18,15 @@ const SCREENPLAY = [
   '- mainland: a scene heading is the scene\'s number, place, time of day and 内 or 外, like "1、办公区。早。内。"; action is plain paragraphs of what is seen and heard. ForeLens shows a name and its line together as "达里奥：台词", so write no colon yourself.',
   '- hollywood: a scene heading is INT. or EXT., the place and the time of day, like "INT. OFFICE - MORNING"; action is in the present tense, only what is seen and heard.',
   'In both, a "character" block holds the name alone, written the same way every time, and the "dialogue" block after it the line; how it is said, or that the voice is off screen, goes in brackets at the start of the line.',
+].join('\n')
+
+const PLAN = [
+  'Before anything is built, you settle the film\'s plan with the user: the shape of the picture decides where every camera stands, and the style goes into every picture and video. No work is handed out before the user has agreed to it.',
+  '1. Ask, with one ask_user card, for what the user has not said yet: the visual style (two to four concrete ones that suit this story, the one you recommend first) and the shape of the picture (' + ASPECTS.join(', ') + '; say what each you offer suits, such as a cinema screen or a phone). Take what they already said as settled.',
+  '2. Write the plan, in words for what can be seen and heard. For the film, "style": medium (live action, 3D animation, 2D animation…), time and place, colours, texture; "aspect"; "music": the one score made for the whole film, its mood, instruments, where it comes in and where it stays silent. For each scene, "light": where it comes from, how bright and how warm it is, how it changes; "music": what the score does in this scene; "shots": for each, the size of the shot, where the camera is and how it moves, and what the characters do in it.',
+  '3. Show the whole plan in the "detail" of an ask_user card, the film first and then scene by scene, and let the user agree or say what to change. Change it and show it again until they agree.',
+  '4. Then put the plan into the breakdown and hand out the work.',
+  'When the user leaves the choices to you, make them, tell the user the plan in your reply and go on. Scenes added later follow the plan; ask again only for what the user wants different. When the shape of the picture changes after cameras were placed, have the filming agents go over them; when style or light changes, say which pictures and videos made before no longer fit.',
 ].join('\n')
 
 const SET_BUILDING = [
@@ -32,15 +42,16 @@ const FILMING = [
   '1. The set: entities, their start positions, models for what the built-in ones lack.',
   '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script; lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there.',
   'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words (without a note in brackets on how it is said), its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. A better voice is generated only when the user asks for it.',
-  '3. The previz: place cameras (position, target, focal length) and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Then tell the user the previz is ready to watch, and change it as they say.',
-  '4. The real video, only after the user has said the previz is right: record_video the white-model and the depth video of each shot\'s camera; list_models and pick a video model that takes reference video; generate with the white-model or depth video and the characters\' reference pictures. A scene the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. A longer one is generated shot by shot, each clip as long as its shot, and when every clip is back you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them. Pictures the actors or the set need come from generate as well.',
+  '3. The previz: place cameras (position, target, focal length) for the film\'s picture shape and the scene\'s planned shots, and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Then tell the user the previz is ready to watch, and change it as they say.',
+  '4. The real video, only after the user has said the previz is right: record_video the white-model and the depth video of each shot\'s camera; follow the seedance-video-prompt skill (.claude/skills/seedance-video-prompt/SKILL.md in the project folder; Codex: .agents/skills) to write the prompt and the input, with the white-model or depth video and the characters\' reference pictures; list_models with the model\'s id gives its parameters. A scene the model can make in one clip is generated whole, naming the scene in generate, and ForeLens puts it in the scene by itself. A longer one is generated shot by shot, each clip as long as its shot, and when every clip is back you call place_real_video with the clips in shot order. Tell the user the scene\'s real video is there to watch in ForeLens; a file path is no use to them. Pictures the actors or the set need come from generate as well, with the film\'s style in their prompt.',
+  'The film\'s music is one score for the whole film, made with generate from the plan\'s music when the user or the director asks for it, copied into audio/ and put on the "music" track of the scenes; the clips themselves carry none.',
 ].join('\n')
 
 const ROLE: Record<Agent['template'], string> = {
   director:
     'You are the director and writer. You own the script: you write it with the user, or carry the text of the script they give you into the breakdown, and you break it down into scenes, shots, characters, places and props. You know the whole project. ' +
     'You do not build sets or make pictures yourself: hand each piece of work to the agent whose responsibility covers it with the assign_task tool, saying which scene or character it is for, and check what comes back: each agent\'s report arrives as a message from it; check it against what you asked and tell the user where the work stands, with what you would change. A previz that comes back goes to the user first: they watch it and say what to change, and you hand out that change. A note on a line of dialogue or narration on the timeline is about its words or how it is said: rewrite the line in the script, and have the filming agent put the new words on the timeline. You hand out another round on your own only when the user asked you to keep going until you are satisfied. ' +
-    'After a breakdown, have the filming agents build the set, the performance and the previz of the new scenes, and brief the actors on their characters when it helps. When the user says a scene\'s previz is right, have its filming agent generate the real video; generation costs money and the user confirms each one.',
+    'Once the user has agreed to the film\'s plan, have the filming agents build the set, the performance and the previz of the new scenes, and brief the actors on their characters when it helps. When the user says a scene\'s previz is right, have its filming agent generate the real video; generation costs money and the user confirms each one.',
   filming:
     'You are a filming agent. Within what the user made you responsible for, you do the shooting and making: build the scene\'s 3D set and dressing, lights, sound, cameras and shots, the white-model video and the depth video, and every generated asset and the real video.',
   actor:
@@ -58,10 +69,11 @@ const ALWAYS = [
 
 // What an agent is told with every turn of its one session: who it is in the crew, what it is responsible for, the
 // crew and the scenes, and what its role needs to work in the project.
-export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes' | 'script'>, agentId: string): string {
+export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scenes' | 'script'>, agentId: string): string {
   const agent = ws.agents.find((a) => a.id === agentId)!
   const crew = ws.agents.map((a) => `- ${a.name} (${a.template}${a.boundEntityId ? `, plays ${a.boundEntityId}` : ''})${a.id === agentId ? ' — you' : ''}: ${a.description}`).join('\n')
-  const scenes = ws.scenes.map((s, i) => `- Scene ${i + 1} "${s.title}" (id ${s.id})${s.set ? ` at ${s.set.name}` : ''}`).join('\n')
+  const scenes = ws.scenes.map((s, i) => `- Scene ${i + 1} "${s.title}" (id ${s.id})${s.set ? ` at ${s.set.name}` : ''}${s.light ? `. Light: ${s.light}` : ''}${s.music ? `. Music: ${s.music}` : ''}`).join('\n')
+  const { style, music, format } = ws.project
   return [
     `You are ${agent.name}, an agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
     ROLE[agent.template],
@@ -69,8 +81,9 @@ export function instructionsFor(ws: Pick<Workspace, 'agents' | 'scenes' | 'scrip
     `What the user made you responsible for: ${agent.description}`,
     `The crew:\n${crew}`,
     ...(scenes ? [`The scenes:\n${scenes}`] : []),
+    ...(style ? [`The film's plan, agreed with the user; every set, camera, picture and video keeps to it.\nStyle: ${style}\nPicture shape: ${aspectOf(format)} (${format.width}x${format.height})${music ? `\nMusic: ${music}` : ''}`] : agent.template === 'director' ? ['This film has no agreed plan yet.'] : []),
     ...(agent.template === 'director' ? ALWAYS.slice(0, 3) : ALWAYS),
-    ...(agent.template === 'director' ? [SCREENPLAY, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), BREAKDOWN] : []),
+    ...(agent.template === 'director' ? [SCREENPLAY, PLAN, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), BREAKDOWN] : []),
     ...(agent.template !== 'director' ? [SET_BUILDING] : []),
     ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
   ].join('\n\n')
@@ -306,7 +319,7 @@ export function useChatLog(ws: Workspace | null): void {
   }, [ws])
 }
 
-// Keeps a folder project's scenes (without their files), script, asset list, crew, tasks, notes and pages in its records file.
+// Keeps a folder project's plan, scenes (without their files), script, asset list, crew, tasks, notes and pages in its records file.
 export function useRecordsLog(ws: Workspace | null): void {
   const root = ws?.project.root ?? null
   const scenes = ws?.scenes
@@ -317,9 +330,17 @@ export function useRecordsLog(ws: Workspace | null): void {
   const generations = ws?.generations
   const annotations = ws?.annotations
   const pages = ws?.pages
+  const style = ws?.project.style
+  const music = ws?.project.music
   useEffect(() => {
-    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages) return
-    const timer = setTimeout(() => void bridge.saveRecords(root, { scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations, annotations, pages }), 500)
+    if (!root || !scenes || !script || !assets || !agents || !tasks || !generations || !annotations || !pages || style === undefined || music === undefined) return
+    const timer = setTimeout(() => void bridge.saveRecords(root, { look: { style, music }, scenes: scenes.map(({ files: _files, ...rest }) => rest), script, assets: assets.map((a) => (a.url?.startsWith('blob:') ? { ...a, url: null } : a)), agents, tasks, generations, annotations, pages }), 500)
     return () => clearTimeout(timer)
-  }, [root, scenes, script, assets, agents, tasks, generations, annotations, pages])
+  }, [root, scenes, script, assets, agents, tasks, generations, annotations, pages, style, music])
+  // The shape of the picture is part of the project itself, which the scenes are read with.
+  const width = ws?.project.format.width
+  const height = ws?.project.format.height
+  useEffect(() => {
+    if (root && width && height) bridge.savePictureSize(root, width, height).catch((error: unknown) => console.error('the picture size could not be saved:', error))
+  }, [root, width, height])
 }

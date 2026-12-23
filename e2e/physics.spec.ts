@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { prototypeScene } from '../src/shared/samples/prototype.js'
 import { readingSample } from '../src/shared/samples/reading.js'
-import { entityColors } from '../src/renderer/src/engine/scene-graph.js'
+import { entityColors } from '../src/shared/entity-colors.js'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
 
