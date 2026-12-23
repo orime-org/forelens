@@ -209,15 +209,8 @@ describe('notifications', () => {
   })
 })
 
-describe('project settings', () => {
-  it('keeps direct generation off by default and stores the trial allowance', () => {
-    let ws = sample()
-    expect(ws.project.settings.directGeneration).toBe(false)
-    ws = workspaceReducer(ws, { type: 'projectSettings', settings: { directGeneration: true, trialAllowanceUsd: 3 } })
-    expect(ws.project.settings).toEqual({ directGeneration: true, trialAllowanceUsd: 3 })
-  })
-
-  it('turns a trial asset into a final one', () => {
+describe('a trial asset', () => {
+  it('is turned into a final one', () => {
     let ws = sample()
     const trial = ws.assets.find((a) => a.trial)!
     ws = workspaceReducer(ws, { type: 'keepTrial', assetId: trial.id })

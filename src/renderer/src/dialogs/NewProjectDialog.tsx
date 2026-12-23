@@ -2,7 +2,8 @@ import { useEffect, useState, type JSX } from 'react'
 import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
-import { WorkerCards } from './SettingsDialog.js'
+import { GatewayKeyField } from './GatewayKeyField.js'
+import { WorkerPicker } from './WorkerPicker.js'
 
 export interface NewProjectChoice {
   folder: string
@@ -21,20 +22,16 @@ interface Props {
 export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element {
   const [folder, setFolder] = useState<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>(null)
   const [worker, setWorker] = useState<AppSettings['worker']>(null)
-  const [keySaved, setKeySaved] = useState<boolean | null>(null)
-  const [changingKey, setChangingKey] = useState(false)
   const [key, setKey] = useState('')
   const [keyError, setKeyError] = useState<string | null>(null)
   useEffect(() => {
-    void bridge.hasGatewayKey().then(setKeySaved)
-    // The choice made at first run (or in Settings) comes preselected; the user can still pick another per project.
+    // The agent picked last comes preselected; the user can still pick another per project.
     void bridge.getSettings().then((s) => setWorker((w) => w ?? s.worker))
   }, [])
-  const askKey = keySaved === false || changingKey
   const ready = folder !== null && folder.problem === null && worker !== null
   const create = async (): Promise<void> => {
     if (!folder || !worker) return
-    if (askKey && key.trim() !== '') {
+    if (key.trim() !== '') {
       try {
         await bridge.setGatewayKey(key.trim())
       } catch (error: unknown) {
@@ -55,7 +52,7 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
     </>
   )
   return (
-    <Dialog title={t('newProject.title')} testId="new-project-panel" className="settings-dialog" onClose={onCancel} footer={footer}>
+    <Dialog title={t('newProject.title')} testId="new-project-panel" onClose={onCancel} footer={footer}>
       <section className="field">
         <h3>{t('newProject.folder')}</h3>
         <div className="row-actions">
@@ -72,26 +69,9 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
       </section>
       <section className="field">
         <h3>{t('setup.worker')}</h3>
-        <WorkerCards t={t} worker={worker} onPick={setWorker} />
+        <WorkerPicker t={t} worker={worker} onPick={setWorker} />
       </section>
-      <section className="field">
-        <h3>{t('setup.gatewayKey')}</h3>
-        {askKey ? (
-          <input data-testid="new-project-gateway-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} />
-        ) : (
-          <div className="row-actions">
-            <span className="hint" data-testid="new-project-gateway-saved">
-              {keySaved === null ? t('setup.state.checking') : t('newProject.gatewayKey.saved')}
-            </span>
-            {keySaved && (
-              <button data-testid="new-project-gateway-change" onClick={() => setChangingKey(true)}>
-                {t('newProject.gatewayKey.change')}
-              </button>
-            )}
-          </div>
-        )}
-        <span className={`hint${keyError ? ' error' : ''}`}>{keyError ?? t('newProject.gatewayKey.hint')}</span>
-      </section>
+      <GatewayKeyField t={t} value={key} onChange={setKey} hint={t('newProject.gatewayKey.hint')} error={keyError} />
     </Dialog>
   )
 }

@@ -186,6 +186,7 @@ spacing:
   script-column: 260px
   annotation-box-width: 280px
   dialog-width: 560px
+  settings-dialog-width: 400px
   script-dialog-width: 760px
   picture-dialog-width: 960px
   avatar: 42px

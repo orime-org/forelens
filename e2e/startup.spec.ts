@@ -4,16 +4,16 @@ import { expect, test } from '@playwright/test'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
 
-test('the first launch asks who does the work, then opens Home, and later launches go straight to Home', async () => {
+test('the first launch asks for the settings of the whole app, then opens Home, and later launches go straight to Home', async () => {
   const first = await launch({ ready: false })
   await expect(first.win.getByTestId('setup-start')).toBeVisible()
-  await first.win.getByTestId('worker-claude').click()
+  await expect(first.win.getByTestId('worker-pick')).toHaveCount(0)
   await first.win.getByTestId('gateway-key').fill('test-key')
   await first.win.getByTestId('setup-start').click()
   await expect(first.win.getByTestId('home')).toBeVisible()
   await expect(first.win.getByTestId('setup-start')).toBeHidden()
-  const saved = JSON.parse(readFileSync(join(first.userData, 'settings.json'), 'utf8')) as { setupDone: boolean; worker: string }
-  expect(saved).toMatchObject({ setupDone: true, worker: 'claude' })
+  const saved = JSON.parse(readFileSync(join(first.userData, 'settings.json'), 'utf8')) as { setupDone: boolean }
+  expect(saved).toMatchObject({ setupDone: true })
   // The gateway key is kept encrypted in a file of its own, never in the settings file.
   expect(readFileSync(join(first.userData, 'settings.json'), 'utf8')).not.toContain('test-key')
   await first.app.close()

@@ -10,9 +10,9 @@ export const SettingsSchema = z.object({
   lastProject: z.string().nullable().default(null),
   // The first-run setup was finished or skipped with the sample; until then the window opens on it.
   setupDone: z.boolean().default(false),
-  // The user's agent that does the work.
+  // The agent picked last, preselected for the next new project; each project keeps its own.
   worker: WorkerSchema.nullable().catch(null).default(null),
-  // Where new project folders go; the main process fills in ~/ForeLens until the user picks another place.
+  // Where the last project folder was picked, which the next pick starts from; ~/ForeLens until then.
   projectsDir: z.string().min(1).nullable().default(null),
   // Every project folder created or opened, newest first, shown as cards on the home page.
   recentProjects: z.array(z.string().min(1)).default([]),

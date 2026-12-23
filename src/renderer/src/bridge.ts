@@ -1,6 +1,6 @@
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { Answer, AskUser } from '../../shared/ask-user.js'
-import type { ChatMessage } from '../../shared/workspace/records.js'
+import type { ChatMessage, Spending } from '../../shared/workspace/records.js'
 import type { Settings } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
@@ -51,6 +51,8 @@ interface ForeLensBridge {
   // The project's scenes, script, asset list, crew and tasks, kept in the project folder.
   saveRecords(root: string, records: unknown): Promise<void>
   loadRecords(root: string): Promise<unknown>
+  // What the project used: every agent call and generation, newest first.
+  loadSpending(root: string): Promise<Spending[]>
   // The picture on the project's home page card.
   saveCover(root: string, bytes: Uint8Array): Promise<void>
   loadCover(root: string): Promise<Uint8Array | null>
@@ -85,8 +87,9 @@ interface ForeLensBridge {
   createProject(path: string): Promise<ProjectOpenResult>
   // The sample's scenes as a new project folder of the user's own, opened at once.
   createFromSample(title: string, scenes: { scene: SceneFile; prefabs: Record<string, Prefab> }[]): Promise<ProjectOpenResult>
-  // The gateway key, kept encrypted by the main process; the window only learns whether one is saved.
-  hasGatewayKey(): Promise<boolean>
+  // The gateway key, kept encrypted by the main process; the window only learns its last four characters,
+  // or null when none is saved.
+  gatewayKeyEnd(): Promise<string | null>
   setGatewayKey(key: string): Promise<void>
   // A project folder created or opened before, from the home page's cards.
   openProjectAt(root: string): Promise<ProjectOpenResult>
@@ -94,8 +97,6 @@ interface ForeLensBridge {
   closeProject(): Promise<void>
   // Goes back to a project folder opened earlier in this run.
   reopenProject(root: string): Promise<ProjectOpenResult>
-  // Asks where new project folders go; null when the user cancels.
-  pickProjectsDir(): Promise<string | null>
   // Shown by the system only while the window is not in front; resolves to whether it was shown.
   notify(note: { id: string; title: string; body: string }): Promise<boolean>
   onNotificationOpen(listener: (id: string) => void): () => void

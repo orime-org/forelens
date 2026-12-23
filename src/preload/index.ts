@@ -32,12 +32,11 @@ contextBridge.exposeInMainWorld('forelens', {
   pickAgentModel: (id: string, value: string) => ipcRenderer.invoke('agent:pickModel', id, value),
   openAgentTerminal: (id: string) => ipcRenderer.invoke('agent:openTerminal', id),
   listAgents: () => ipcRenderer.invoke('agent:list'),
-  hasGatewayKey: () => ipcRenderer.invoke('gateway:has'),
+  gatewayKeyEnd: () => ipcRenderer.invoke('gateway:end'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
   openProjectAt: (root: string) => ipcRenderer.invoke('project:openAt', root),
   reopenProject: (root: string) => ipcRenderer.invoke('project:reopen', root),
   closeProject: () => ipcRenderer.invoke('project:close'),
-  pickProjectsDir: () => ipcRenderer.invoke('settings:pickProjectsDir'),
   notify: (note: { id: string; title: string; body: string }) => ipcRenderer.invoke('app:notify', note),
   onNotificationOpen: (listener: (id: string) => void) => {
     const handler = (_event: unknown, id: string): void => listener(id)
@@ -56,6 +55,7 @@ contextBridge.exposeInMainWorld('forelens', {
   saveCover: (root: string, bytes: Uint8Array) => ipcRenderer.invoke('project:saveCover', root, bytes),
   loadCover: (root: string) => ipcRenderer.invoke('project:cover', root),
   getProjectWorker: (root: string) => ipcRenderer.invoke('project:getWorker', root),
+  loadSpending: (root: string) => ipcRenderer.invoke('project:spending', root),
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),

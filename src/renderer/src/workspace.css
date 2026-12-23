@@ -271,6 +271,9 @@ button.danger {
   color: var(--color-on-surface);
   box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
 }
+.settings-dialog {
+  width: min(92vw, var(--spacing-settings-dialog-width));
+}
 .dialog[open] {
   display: flex;
   flex-direction: column;
@@ -315,6 +318,10 @@ button.danger {
   margin: 0;
 }
 /* A folder path in a field: one line, cut at the end, the whole path on hover. */
+.field .row-actions > input {
+  flex: 1;
+  min-width: 0;
+}
 .field .path {
   flex: 1;
   min-width: 0;
@@ -336,41 +343,10 @@ button.danger {
   min-height: calc(var(--spacing-avatar) * 2);
   resize: vertical;
 }
-.choice-cards,
 .template-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--spacing-sm);
-}
-/* A long model name is cut off; the open list shows it whole. */
-.choice-slot select {
-  position: relative;
-  display: block;
-  overflow: hidden;
-  padding-right: var(--spacing-2xl);
-  line-height: calc(var(--spacing-control) - 2px);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.choice-slot select::picker-icon {
-  position: absolute;
-  right: var(--spacing-md);
-  top: 50%;
-  transform: translateY(-75%) rotate(45deg);
-}
-.choice-slot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-.choice-slot .choice-card {
-  flex: 1;
-}
-/* Under the row of cards, whichever card it is about. */
-.choice-error {
-  order: 1;
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
 }
 .choice-card {
   display: flex;
@@ -1984,6 +1960,7 @@ button.annotating-on {
   font-weight: 400;
 }
 .drawer table,
+.spending-list table,
 .export-table {
   width: 100%;
   border-collapse: collapse;
@@ -1991,11 +1968,25 @@ button.annotating-on {
 }
 .drawer th,
 .drawer td,
+.spending-list th,
+.spending-list td,
 .export-table td {
   padding: var(--spacing-xs);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
+}
+.spending-list {
+  max-height: calc(var(--spacing-avatar) * 6);
+  overflow-y: auto;
+}
+.spending-list td {
+  font: var(--font-caption);
+}
+.spending-list .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .export-table .warn {
   color: var(--color-annotation);
@@ -2475,17 +2466,89 @@ input[aria-invalid='true'] {
 }
 }
 
-/* The agents beyond the first row, folded away. */
-.more-agents summary {
-  cursor: pointer;
+/* The agent that does the work: a field that opens the list of them all. */
+.agent-field {
+  justify-content: flex-start;
+  width: 100%;
+  background: var(--color-surface-control);
+}
+.agent-field > svg {
+  margin-left: auto;
+}
+.menu.agent-list {
+  position-area: block-end;
+  position-try-order: most-height;
+  width: anchor-size(width);
+  max-height: min(100%, calc(var(--spacing-avatar) * 12));
+  gap: var(--spacing-xs);
+  white-space: normal;
+}
+.agent-list > input {
+  flex: none;
+}
+.agent-list > ul {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+.agent-row + .agent-row {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.agent-row-name {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+.agent-row-name > b {
   font: var(--font-body-strong);
 }
-.more-agents .choice-cards {
-  margin-top: var(--spacing-sm);
-}
-.about-agent {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.agent-row-name > .hint {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-row button.on {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+/* Under the row: more ways to sign in, or what went wrong. */
+.agent-row-more {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  overflow-wrap: anywhere;
+}
+.agent-chosen {
+  display: flex;
+  gap: var(--spacing-xs);
+}
+/* A long model name is cut off; the open list shows it whole. */
+.agent-chosen select {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  padding-right: var(--spacing-2xl);
+  line-height: calc(var(--spacing-control) - 2px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-chosen select::picker-icon {
+  position: absolute;
+  right: var(--spacing-md);
+  top: 50%;
+  transform: translateY(-75%) rotate(45deg);
 }

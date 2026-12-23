@@ -2,8 +2,9 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, stopAgent, stopAgents } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
+import { loadSpending } from './spending.js'
 import { AnswerSchema } from './agent-tools.js'
-import { hasGatewayKey, loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { chatWithFiles, takeFile } from './given-files.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
@@ -76,8 +77,9 @@ void app.whenReady().then(() => {
   setAppMenu(loadSettings(dir).language)
   ipcMain.handle('settings:get', (): Settings => loadSettings(dir))
   ipcMain.handle('settings:set', (_event, next: unknown): Settings => {
-    // Which project is open is the main process's to record, never the renderer's copy.
-    saveSettings(dir, { ...SettingsSchema.parse(next), lastProject: loadSettings(dir).lastProject })
+    // The window sets these three; the rest is the main process's to record, never the window's copy.
+    const { language, theme, setupDone } = SettingsSchema.parse(next)
+    saveSettings(dir, { ...loadSettings(dir), language, theme, setupDone })
     const saved = loadSettings(dir)
     nativeTheme.themeSource = saved.theme
     setAppMenu(saved.language)
@@ -142,15 +144,28 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
+  ipcMain.handle('project:spending', (_event, root: unknown) => loadSpending(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
   ipcMain.handle('project:cover', (_event, root: unknown) => loadCover(z.string().parse(root)))
-  ipcMain.handle('project:getWorker', (_event, root: unknown) => loadProjectWorker(z.string().parse(root)))
-  ipcMain.handle('project:setWorker', (_event, root: unknown, worker: unknown) => saveProjectWorker(z.string().parse(root), WorkerSchema.parse(worker)))
+  // A project without an agent of its own (the sample just made into one, or a project from before they had one) takes
+  // the one picked last and keeps it.
+  ipcMain.handle('project:getWorker', (_event, rawRoot: unknown) => {
+    const root = z.string().parse(rawRoot)
+    const own = loadProjectWorker(root)
+    const last = loadSettings(dir).worker
+    if (!own && last) saveProjectWorker(root, last)
+    return own ?? last
+  })
+  ipcMain.handle('project:setWorker', (_event, root: unknown, rawWorker: unknown) => {
+    const worker = WorkerSchema.parse(rawWorker)
+    saveProjectWorker(z.string().parse(root), worker)
+    saveSettings(dir, { ...loadSettings(dir), worker })
+  })
   ipcMain.handle('agent:answer', (_event, callId: unknown, answers: unknown) => answerAsk(z.string().parse(callId), AnswerSchema.parse(answers)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
   // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program
-  // the system picks, and any other file is shown in Finder. Only what is in the project folder and what the user gave
+  // the system picks, the project folder itself opens in Finder, and any other file is shown there. Only what is in the project folder and what the user gave
   // the crew in the chat is opened. Resolves to why nothing opened, as an interface message key, or null.
   ipcMain.handle('link:open', async (_event, raw: unknown): Promise<string | null> => {
     const href = z.string().parse(raw)
@@ -164,7 +179,7 @@ void app.whenReady().then(() => {
     const path = given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
     if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
-    if (/\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
+    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
     shell.showItemInFolder(path)
     return null
   })
@@ -269,7 +284,7 @@ void app.whenReady().then(() => {
     for (const [name, bytes] of Object.entries(readingSample().audioFiles)) writeFileSync(join(root, 'audio', name), bytes)
     return result
   })
-  ipcMain.handle('gateway:has', () => hasGatewayKey(dir))
+  ipcMain.handle('gateway:end', () => loadGatewayKey(dir)?.slice(-4) ?? null)
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
   // A project from the home page's cards: a folder created or opened before, which may have moved since.
   ipcMain.handle('project:openAt', (_event, raw: unknown): ProjectOpenResult => {
@@ -279,7 +294,6 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('project:reopen', (_event, root: unknown): ProjectOpenResult => opened(host.reopen(z.string().parse(root))))
   ipcMain.handle('project:close', () => host.close())
-  ipcMain.handle('settings:pickProjectsDir', (event) => pickFolder(event.sender, ['openDirectory', 'createDirectory'], projectsBase(dir)))
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
   ipcMain.handle('export:save', async (event, root: unknown, rawSceneId: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')

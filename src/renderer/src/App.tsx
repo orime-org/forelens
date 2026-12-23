@@ -13,7 +13,7 @@ import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDia
 import { bridge, messageOf, type AppSettings } from './bridge.js'
 import { createTranslator, pickLocale } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
-import { withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
+import { nameOf, withFirstMessage, workspaceReducer, type Workspace, type WorkspaceAction } from './app/workspace.js'
 import type { Attachment } from '../../shared/workspace/records.js'
 import { ownProject, sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID, wantsAnswer } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
@@ -105,9 +105,12 @@ export function App(): JSX.Element {
     setProjectError(null)
     bridge
       .createFromSample(ws.project.title, ws.scenes.flatMap((s) => (s.files ? [s.files] : [])))
-      .then((result) => {
+      .then(async (result) => {
         if ('problem' in result) return setProjectError(result.problem)
-        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(p, result.root) : p)))
+        const { worker } = ws.project
+        if (worker) await bridge.setProjectWorker(result.root, worker)
+        const own = worker ?? (await bridge.getProjectWorker(result.root))
+        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(own ? { ...p, project: { ...p.project, worker: own } } : p, result.root) : p)))
         setCurrentId(result.root)
       })
       .catch((error: unknown) => setProjectError(messageOf(error)))
@@ -186,7 +189,7 @@ export function App(): JSX.Element {
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
     typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
-  useAgentRuns(ws, dispatchTo, ws?.project.worker ?? settings?.worker, t)
+  useAgentRuns(ws, dispatchTo, ws?.project.worker, t)
   useTakenFiles(ws, dispatchTo)
   useChatLog(ws)
   useRecordsLog(ws)
@@ -354,14 +357,15 @@ export function App(): JSX.Element {
       {projectSettingsOpen && ws && (
         <ProjectSettingsDialog
           t={t}
-          settings={ws.project.settings}
+          root={ws.project.root}
+          locale={locale}
+          nameOf={(id) => nameOf(ws, id)}
           world={ws.project.format.world}
-          worker={ws.project.worker ?? settings?.worker ?? null}
-          onSave={async (settings, world, worker) => {
+          worker={ws.project.worker ?? null}
+          onSave={async (world, worker) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)
             if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
-            dispatch({ type: 'projectSettings', settings })
             dispatch({ type: 'projectWorld', world })
             if (worker && worker !== ws.project.worker) {
               if (ws.project.root) await bridge.setProjectWorker(ws.project.root, worker)

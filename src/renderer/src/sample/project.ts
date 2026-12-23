@@ -203,7 +203,7 @@ export function ownProject(ws: Workspace, root: string): Workspace {
   const pages = ws.pages.filter((p) => annotations.some((a) => a.on.kind === 'page' && a.on.pageId === p.id))
   const own: Workspace = {
     ...ws,
-    project: { ...ws.project, id: root, root, source: 'folder', title: fileName(root), settings: { directGeneration: false, trialAllowanceUsd: 0 } },
+    project: { ...ws.project, id: root, root, source: 'folder', title: fileName(root) },
     agents: ws.agents.map((a) => ({ ...a, skills: [] })),
     tasks: ws.tasks.filter((k) => mine.has(k.id)),
     messages: ws.messages.filter((m) => m.taskId && mine.has(m.taskId)),
@@ -249,7 +249,7 @@ export function sampleWorkspace(text: Text): Workspace {
   })
   const names = { ...Object.fromEntries(Object.keys(FILM_NAMES).map((id) => [id, text(`sample.entity.${id}`)])), [SET_ID]: text('sample.agent.room') }
   const records: WorkspaceRecords = {
-    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, settings: { directGeneration: false, trialAllowanceUsd: 2 }, style: text('sample.style'), music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
+    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, style: text('sample.style'), music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
     scenes,
     agents: agents(text, names),
     tasks: tasks(text),

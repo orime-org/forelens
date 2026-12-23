@@ -36,7 +36,7 @@ ForeLens 是一款开源的 AI 影视创作桌面应用。你带来一个想法�
 | 电脑 | 在 Apple 芯片的 Mac 上开发和使用；自动检查也会在 Windows 和 Linux 上启动应用 |
 | Node.js | 24 或更高版本 |
 | AI Agent | 剧组靠它干活，用你自己的：[Claude Code](https://code.claude.com/docs)、[Codex](https://developers.openai.com/codex)、[OpenCode](https://opencode.ai)，或 [Agent Client Protocol](https://agentclientprotocol.com) 名单里的其他 Agent。本机已经装了的，ForeLens 能认出来；没装的，点一下就能安装和登录。用谁家的账号或 key，在 Agent 自己里面设置 |
-| gateway key | 生成图片、声音和视频要用，做预演不需要 |
+| Orime Token API key | 生成图片、声音和视频要用，做预演不需要 |
 
 ### 运行
 
@@ -54,7 +54,7 @@ pnpm dev
 
 ## 文件都在你自己的电脑上
 
-每个项目就是电脑上的一个普通文件夹，场景、3D 模型、声音、对话和生成的视频都在里面。gateway key 加密保存在本机。会离开电脑的有两样：Agent 读到的内容，通过你给它的账号或 key 发给它背后的模型，自己没有搜索的 Agent 查网页时用 Bing 或 Google；你确认要生成的内容，发给 gateway。
+每个项目就是电脑上的一个普通文件夹，场景、3D 模型、声音、对话和生成的视频都在里面。Orime Token API key 加密保存在本机。会离开电脑的有两样：Agent 读到的内容，通过你给它的账号或 key 发给它背后的模型，自己没有搜索的 Agent 查网页时用 Bing 或 Google；你确认要生成的内容，发给 Orime Token。
 
 ## 语言
 
