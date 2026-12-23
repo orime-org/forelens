@@ -13,7 +13,7 @@ export function AskCard({ t, card, answers, markdown, onAnswer }: { t: Translate
   const send = (): void =>
     onAnswer(card.questions.flatMap((_, i) => (picked[i]!.length > 0 || other[i]!.trim() ? [{ index: i, selected: picked[i]!, ...(other[i]!.trim() ? { other: other[i]!.trim() } : {}) }] : [])))
   return (
-    <div className="ask-card" data-testid="ask-card">
+    <div className="ask-card" data-testid="ask-card" data-waiting={answers ? undefined : true}>
       {card.questions.map((q, i) => {
         const given = answers?.find((a) => a.index === i)
         return (

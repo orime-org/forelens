@@ -58,6 +58,8 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
                 ].join(' · ')}
                 onClick={() => {
                   dispatch({ type: 'selectAgent', agentId: a.id, ...(asking || finished ? { tab: 'chat' as const } : {}) })
+                  // The question may be far above the newest message.
+                  if (asking) requestAnimationFrame(() => void document.querySelector('.agent-body [data-waiting]')?.scrollIntoView({ block: 'center' }))
                 }}
               >
                 <span className="rail-face">
@@ -71,7 +73,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
                   ) : (
                     playing && a.boundEntityId !== undefined && !away && <span className="rail-live" />
                   )}
-                  {tasks.length > 0 && <span className="count-badge rail-count">{tasks.length}</span>}
+                  {tasks.length > 0 && <span className={`count-badge rail-count${working > 0 ? ' turning' : ''}`}>{tasks.length}</span>}
                   {jobs > 0 && <span className="rail-jobs" data-testid="rail-jobs">{jobs}</span>}
                   {unread > 0 && <span className="unread-badge">{unread}</span>}
                 </span>

@@ -709,7 +709,8 @@ button.danger {
   color: var(--color-on-surface);
   font: var(--font-caption);
 }
-.rail-jobs::after {
+.rail-jobs::after,
+.rail-count.turning::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -721,6 +722,15 @@ button.danger {
 }
 @keyframes turn {
   to { transform: rotate(1turn); }
+}
+/* The number of an agent at work: round, with a ring around it that turns. */
+.rail-count.turning {
+  width: var(--spacing-xl);
+  padding: 0;
+  border-radius: var(--rounded-full);
+}
+.rail-count.turning::after {
+  inset: -3px;
 }
 .rail-live {
   position: absolute;
@@ -2521,6 +2531,7 @@ input[aria-invalid='true'] {
   }
   .shimmer,
   .rail-jobs::after,
+  .rail-count.turning::after,
   .writing ::after {
     animation: none;
   }

@@ -216,16 +216,9 @@ export function withFirstMessage(ws: Workspace, idea: string, files: Attachment[
 
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
-// Whether the agent has a question on a card and waits for the user's answer. A generation to confirm waits after the
-// turn is over too, until the user says something else to the agent.
-export const isAsking = (ws: Workspace, agentId: string): boolean =>
-  ws.messages.some(
-    (m, i) =>
-      m.agentId === agentId &&
-      m.ask &&
-      !m.ask.answers &&
-      (ws.tasks.some((k) => k.id === m.taskId && k.status === 'in_progress') || (!!m.ask.generation && !ws.messages.slice(i + 1).some((x) => x.agentId === agentId && x.from === 'user'))),
-  )
+// Whether a question the agent put on a card has no answer yet, however long ago it was asked and whatever was said since.
+export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers)
+
 // The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
 export interface HandedOut {
   agentId: string
