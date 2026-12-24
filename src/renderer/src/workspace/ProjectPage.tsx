@@ -268,8 +268,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
   const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] } = {}): void => {
     stopPlay()
-    setNote({ on, screen, ...extra })
+    setNote({ on, screen, ...('quote' in on && on.quote ? { quote: on.quote } : {}), ...extra })
   }
+  // The words a note is being written on stay marked in the text until the box closes.
+  useEffect(() => {
+    if (!note) CSS.highlights.delete('noting')
+  }, [note])
   const pickOnStage = (p: Pick): void => {
     if (!sceneId) return
     const at = lastPointer.current

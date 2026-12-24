@@ -462,8 +462,14 @@ test('words of any film document take a note, which names the document and leads
   })).trim()
   expect(quote).toContain('\n')
   await win.getByTestId('selection-annotate').click()
+  // While the note is written, the box says all of what it is about, and the words stay marked in the text.
+  const flat = (words: string): string => words.replace(/\s/g, '')
+  const noting = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('noting') ?? [])].map(String))
   await win.getByTestId('annotation-text').fill('Quieter here')
+  expect(flat((await win.getByTestId('annotation-box').locator('.task-quote').textContent())!)).toBe(flat(quote))
+  expect((await noting()).map(flat)).toEqual([flat(quote)])
   await win.getByTestId('annotation-send').click()
+  await expect.poll(noting).toEqual([])
   const marked = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('script-note') ?? [])].map((r) => (r as Range).startContainer.parentElement!.closest('section')!.dataset['scene']!))
   await expect.poll(marked).toEqual(['reading'])
 

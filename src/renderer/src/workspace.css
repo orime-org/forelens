@@ -2180,6 +2180,10 @@ button.annotating-on {
   color: var(--color-on-track);
   background-color: var(--color-track-light);
 }
+::highlight(noting) {
+  color: var(--color-on-primary);
+  background-color: var(--color-primary-fill);
+}
 ::highlight(script-note-done) {
   color: var(--color-on-track);
   background-color: var(--color-track-music);
@@ -2371,6 +2375,14 @@ button.annotating-on {
 }
 .annotation-box.dropping {
   border-color: var(--color-primary);
+}
+/* All of what was selected, in its own lines; a long passage scrolls, and what is written below it stays in sight. */
+.annotation-box .task-quote {
+  flex-shrink: 0;
+  max-height: 24vh;
+  overflow-y: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .annotation-box textarea {
   field-sizing: content;
