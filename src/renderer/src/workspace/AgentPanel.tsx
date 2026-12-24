@@ -302,8 +302,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         const thinkingNow = running && !m.text && !tool
         // A reply that ended, or that the user spoke into, before a word of it was written.
         if (m.from === agent.id && !running && !m.text && !m.thinking && !m.ask && !m.note && !m.job && !m.action && m.attachments.length === 0) return null
-        return (
-          <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
+        const body = (
+          <>
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
@@ -322,8 +322,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.attachments.map((a) => (
               <SentFile key={a.id} file={a} t={t} />
             ))}
-            <time className="at" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
-            {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
             {m.action === 'look' && task && (
               <button className="look" onClick={() => actions.look(task)}>
                 {t('notification.look')}
@@ -333,6 +331,18 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
               <button className="look" onClick={() => actions.confirm(task)}>
                 {t('task.confirm')}
               </button>
+            )}
+          </>
+        )
+        return (
+          <div key={m.id} className={`message${m.from === 'user' ? ' message-sent' : ''}`} data-testid="message">
+            {m.from === 'user' ? <div className="message message-user">{body}</div> : body}
+            {/* A reply gets its time once it is finished. */}
+            {!running && (
+              <div className="message-foot">
+                {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
+                <time className="at" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
+              </div>
             )}
           </div>
         )

@@ -514,8 +514,10 @@ test('the tasks and the output open on their newest, and once scrolled down an a
   const body = win.getByTestId('agent-body')
   const top = (): Promise<number> => body.evaluate((el) => el.scrollTop)
   await expect.poll(top).toBeGreaterThan(300)
-  // Every message says when it was sent.
-  await expect(win.getByTestId('message-time').first()).toHaveText(/\d+:\d+/)
+  // Every message says when it was sent, below its bubble.
+  const said = win.getByTestId('message').filter({ hasText: 'First' })
+  await expect(said.getByTestId('message-time')).toHaveText(/\d+:\d+/)
+  await expect(said.locator('.message-user').getByTestId('message-time')).toHaveCount(0)
   await win.getByTestId('tab-tasks').click()
   await expect(body.locator('.task')).toHaveCount(32)
   expect(await top()).toBe(0)

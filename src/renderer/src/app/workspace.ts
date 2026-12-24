@@ -599,7 +599,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     {
       const patch = (m: Workspace['messages'][number]): Workspace['messages'][number] => {
         const { tool: _tool, ...rest } = m
-        return { ...rest, text: action.text, ...(action.thinking ? { thinking: action.thinking } : {}), ...(action.tool ? { tool: action.tool } : {}) }
+        // Its time is that of the last thing written into it: when it is over, that is when it ended.
+        return { ...rest, at: now(), text: action.text, ...(action.thinking ? { thinking: action.thinking } : {}), ...(action.tool ? { tool: action.tool } : {}) }
       }
       return ws.messages.some((m) => m.id === action.id)
         ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? patch(m) : m)) }

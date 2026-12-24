@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import type { PhysicsProblem } from '../../../../shared/physics.js'
@@ -181,6 +181,17 @@ describe('agents', () => {
     // One that plays no character yet is an actor all the same.
     const unbound = { ...base.agents[0]!, id: 'actor-new', template: 'actor' as const }
     expect(railOf({ ...ws, agents: [unbound, ...ws.agents] }).slice(-3)).toEqual([unbound, ...actors])
+  })
+})
+
+describe('the time of a message', () => {
+  it('is, of a reply, when its last word was written', () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T10:00:00Z') })
+    const write = (ws: Workspace, text: string): Workspace => workspaceReducer(ws, { type: 'agentStream', id: 'reply', agentId: 'director', taskId: 'x', text })
+    const begun = write(sample(), '')
+    vi.setSystemTime(new Date('2026-01-01T10:05:00Z'))
+    expect(write(begun, 'Done.').messages.at(-1)).toMatchObject({ text: 'Done.', at: '2026-01-01T10:05:00.000Z' })
+    vi.useRealTimers()
   })
 })
 

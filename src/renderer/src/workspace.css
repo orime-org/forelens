@@ -965,9 +965,17 @@ button.danger {
   align-self: stretch;
   min-width: 0;
 }
-.message-user {
+.message-sent {
   align-self: flex-end;
   max-width: 85%;
+}
+.message-foot {
+  display: flex;
+  gap: var(--spacing-md);
+}
+.message-user {
+  align-self: flex-end;
+  max-width: 100%;
   padding: var(--spacing-md) var(--spacing-lg);
   border-radius: var(--rounded-lg);
   background: var(--color-message-user);
