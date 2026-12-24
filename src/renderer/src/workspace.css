@@ -1068,6 +1068,7 @@ button.danger {
   border-top: 1px solid var(--color-border);
 }
 .message-note {
+  overflow-wrap: anywhere;
   font: var(--font-caption);
   color: var(--color-on-surface-muted);
 }
@@ -1136,12 +1137,8 @@ button.danger {
 .task-status-verifying { color: var(--color-primary); }
 .task-status-done { color: var(--color-success); }
 .task-status-failed { color: var(--color-error); }
-.task-status-undone { color: var(--color-on-surface-muted); }
-.task-x {
-  width: var(--spacing-target);
-  height: var(--spacing-target);
-  margin: calc(-1 * var(--spacing-xs)) calc(-1 * var(--spacing-sm)) calc(-1 * var(--spacing-xs)) 0;
-}
+.task-status-undone,
+.task-status-stopped { color: var(--color-on-surface-muted); }
 .task-quote {
   padding-left: var(--spacing-sm);
   border-left: 2px solid var(--color-border);
@@ -1854,9 +1851,17 @@ button.annotating-on {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.paper-page > section + section,
-.paper-page section > div {
+.paper-page section + section,
+.paper-page .plan-rows + section {
   margin-top: calc(var(--spacing-xl) * 1.5);
+}
+.paper-page [contenteditable] {
+  outline: none;
+  cursor: text;
+}
+.paper-page [contenteditable]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-on-surface-muted);
 }
 .paper-page ol {
   margin-top: var(--spacing-lg);
@@ -2134,9 +2139,11 @@ button.annotating-on {
   clear: none;
 }
 ::highlight(script-note) {
+  color: var(--color-on-track);
   background-color: var(--color-track-light);
 }
 ::highlight(script-note-done) {
+  color: var(--color-on-track);
   background-color: var(--color-track-music);
 }
 .selection-note {

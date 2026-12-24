@@ -1,18 +1,21 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { bridge } from '../bridge.js'
 import type { Workspace, WorkspaceAction } from '../app/workspace.js'
-import { decodeText, PAPERS, paperName, plannedShots, type Paper } from './papers.js'
-import { ScriptDocument, type ScriptMark } from './ScriptDocument.js'
+import { decodeText, PAPERS, paperName, plannedShots, withShots, type Paper } from './papers.js'
+import { Notable, type TextMark, type TextNote } from './Notable.js'
+import { ScriptDocument } from './ScriptDocument.js'
 
-export function scriptMarks(ws: Workspace, dispatch: (a: WorkspaceAction) => void): ScriptMark[] {
+export function paperMarks(ws: Workspace, paper: Paper, dispatch: (a: WorkspaceAction) => void): TextMark[] {
   return ws.annotations.flatMap((a) => {
-    if (a.on.kind !== 'script') return []
+    if (a.on.kind !== 'script' || (a.on.paper ?? 'script') !== paper) return []
     const task = ws.tasks.find((k) => k.id === a.taskId)
     return [
       {
+        id: a.id,
         quote: a.on.quote,
+        ...(a.on.sceneId ? { sceneId: a.on.sceneId } : {}),
         done: task?.status === 'done',
         onOpen: () => {
           if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
@@ -22,42 +25,84 @@ export function scriptMarks(ws: Workspace, dispatch: (a: WorkspaceAction) => voi
   })
 }
 
-// The film's plan the user agreed on with the director: the whole film, then what each scene adds.
-function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
-  const { style, music, format } = ws.project
-  const rows = (items: [string, string][]): JSX.Element => (
-    <dl className="plan-rows">
-      {items.filter(([, words]) => words).map(([name, words]) => (
-        <div key={name}>
-          <dt>{t(name)}</dt>
-          <dd>{words}</dd>
-        </div>
-      ))}
-    </dl>
-  )
+// Words of a document the user writes in on the spot. The browser owns the text while they type; it is replaced only
+// when it changed elsewhere.
+function Editable({ value, onChange, onDone, t }: { value: string; onChange(value: string): void; onDone?(): void; t: Translate }): JSX.Element {
+  const el = useRef<HTMLDivElement>(null)
+  const written = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    // A new line at the end is not kept in the document, and must not be taken from under the caret either.
+    if (written.current !== null && value.replace(/\s/g, '') === written.current.replace(/\s/g, '')) return
+    written.current = value
+    el.current!.textContent = value
+  }, [value])
   return (
-    <section data-testid="film-plan">
-      {rows([['plan.style', style], ['plan.aspect', aspectOf(format)], ['plan.music', music]])}
-      {ws.scenes.map((s, i) => (s.light || s.music) && (
-        <div key={s.id}>
-          <h4>{sceneLabel(t, i, s.title)}</h4>
-          {rows([['plan.light', s.light], ['plan.music', s.music]])}
-        </div>
-      ))}
-    </section>
+    <div
+      ref={el}
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      spellCheck={false}
+      data-placeholder={t('paper.write')}
+      onInput={(e) => {
+        written.current = e.currentTarget.textContent ?? ''
+        onChange(written.current)
+      }}
+      onBlur={onDone}
+    />
   )
 }
 
-function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
+type Writing = { ws: Workspace; dispatch(a: WorkspaceAction): void; t: Translate }
+
+// The film's plan the user agreed on with the director: the whole film, then what each scene adds. The shape of the
+// picture is changed through the director, since every camera is placed for it.
+function FilmPlan({ ws, dispatch, t }: Writing): JSX.Element {
+  const { style, music, format } = ws.project
+  const row = (name: string, words: JSX.Element | string): JSX.Element => (
+    <div>
+      <dt>{t(name)}</dt>
+      <dd>{words}</dd>
+    </div>
+  )
+  return (
+    <div data-testid="film-plan">
+      {!style && <p className="none">{t('paper.noPlanHint')}</p>}
+      <dl className="plan-rows">
+        {row('plan.style', <Editable value={style} onChange={(words) => dispatch({ type: 'editPlan', style: words })} t={t} />)}
+        {row('plan.aspect', aspectOf(format))}
+        {row('plan.music', <Editable value={music} onChange={(words) => dispatch({ type: 'editPlan', music: words })} t={t} />)}
+      </dl>
+      {ws.scenes.map((s, i) => (
+        <section key={s.id} data-scene={s.id}>
+          <h4>{sceneLabel(t, i, s.title)}</h4>
+          <dl className="plan-rows">
+            {row('plan.light', <Editable value={s.light} onChange={(light) => dispatch({ type: 'editScene', sceneId: s.id, light })} t={t} />)}
+            {row('plan.music', <Editable value={s.music} onChange={(words) => dispatch({ type: 'editScene', sceneId: s.id, music: words })} t={t} />)}
+          </dl>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function Shots({ ws, dispatch, t }: Writing): JSX.Element {
   return (
     <>
       {ws.scenes.map((s, i) => {
         const { about, shots } = plannedShots(s.summary)
+        const write = (words: string, all: string[]): void => dispatch({ type: 'editScene', sceneId: s.id, summary: withShots(words, all) })
         return (
-          <section key={s.id}>
+          <section key={s.id} data-scene={s.id}>
             <h4>{sceneLabel(t, i, s.title)}</h4>
-            {about && <p>{about}</p>}
-            <ol>{shots.map((shot, n) => <li key={n}>{shot}</li>)}</ol>
+            <Editable value={about} onChange={(words) => write(words, shots)} t={t} />
+            <ol>
+              {shots.map((shot, n) => (
+                <li key={n}>
+                  {/* A shot is one line; one left empty is taken out. */}
+                  <Editable value={shot} onChange={(words) => write(about, shots.with(n, words.replaceAll('\n', ' ')))} onDone={() => shots.some((x) => !x.trim()) && write(about, shots.filter((x) => x.trim()))} t={t} />
+                </li>
+              ))}
+            </ol>
           </section>
         )
       })}
@@ -95,8 +140,9 @@ function Original({ root, path, t }: { root: string; path: string; t: Translate 
 }
 
 // One of the film's papers across the main area, like an agent's page.
-export function ScriptView({ ws, paper, onPaper, dispatch, t, onClose, onAnnotate }: { ws: Workspace; paper: Paper; onPaper(paper: Paper): void; dispatch(a: WorkspaceAction): void; t: Translate; onClose(): void; onAnnotate(quote: string, at: { x: number; y: number }): void }): JSX.Element {
+export function ScriptView({ ws, paper, shown, onPaper, dispatch, t, onClose, onAnnotate }: { ws: Workspace; paper: Paper; shown: ReadonlySet<string>; onPaper(paper: Paper): void; dispatch(a: WorkspaceAction): void; t: Translate; onClose(): void; onAnnotate(note: TextNote, at: { x: number; y: number }): void }): JSX.Element {
   const { original, style } = ws.project
+  const marks = useMemo(() => paperMarks(ws, paper, dispatch), [ws.annotations, ws.tasks, paper, dispatch])
   const empty = (key: string): JSX.Element => <p className="none">{t(key)}</p>
   return (
     <>
@@ -109,20 +155,20 @@ export function ScriptView({ ws, paper, onPaper, dispatch, t, onClose, onAnnotat
           ))}
         </div>
         <span className="sp" />
-        {paper === 'script' && <span className="hint">{t('script.maintainedBy')}</span>}
+        {paper !== 'original' && <span className="hint">{t('script.maintainedBy')}</span>}
         <button data-testid="script-close" onClick={onClose}>
           {t('dialog.close')}
         </button>
       </div>
       <div className="script-view" data-testid="script-view">
         {paper === 'script' ? (
-          <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotate} marks={scriptMarks(ws, dispatch)} t={t} />
+          <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotate} marks={marks} shown={shown} t={t} />
         ) : (
-          <div className="paper-page" key={paper}>
+          <Notable className="paper-page" key={paper} marks={marks} shown={shown} onAnnotate={onAnnotate} t={t}>
             {paper === 'original' && (original && ws.project.root ? <Original root={ws.project.root} path={original} t={t} /> : empty('paper.noOriginalHint'))}
-            {paper === 'plan' && (style ? <FilmPlan ws={ws} t={t} /> : empty('paper.noPlanHint'))}
-            {paper === 'shots' && (ws.scenes.some((s) => plannedShots(s.summary).shots.length > 0) ? <Shots ws={ws} t={t} /> : empty('paper.noShotsHint'))}
-          </div>
+            {paper === 'plan' && (style || ws.scenes.length > 0 ? <FilmPlan ws={ws} dispatch={dispatch} t={t} /> : empty('paper.noPlanHint'))}
+            {paper === 'shots' && (ws.scenes.some((s) => plannedShots(s.summary).shots.length > 0) ? <Shots ws={ws} dispatch={dispatch} t={t} /> : empty('paper.noShotsHint'))}
+          </Notable>
         )}
       </div>
     </>

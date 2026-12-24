@@ -271,6 +271,48 @@ test('the director takes an agent in and lets one go, the two the project starte
   await again.app.close()
 })
 
+test('what is going on stands first in the task list, and the director stops it and what waits when asked to', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  const director = async (calls: unknown[]): Promise<string> => {
+    rmSync(join(root, 'e2e-answers.json'), { force: true })
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
+    await win.getByTestId('rail-director').click()
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+    await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+    return readFileSync(join(root, 'e2e-answers.json'), 'utf8')
+  }
+  // The filming agent's turn goes on until its question is answered, so what the director hands it waits.
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]))
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('Build the pier')
+  await win.getByTestId('send').click()
+  await expect(win.getByTestId('ask-card')).toBeVisible({ timeout: 30_000 })
+  const agent = t('template.filming')
+  await director([['assign_task', { agent, title: 'Harbour', task: 'Light the harbour' }], ['assign_task', { agent, title: 'Street', task: 'Dress the street' }]])
+
+  await win.getByTestId('tab-tasks').click()
+  const groups = win.locator('.task-group')
+  await expect(groups.locator('h4')).toContainText([t('task.group.working'), t('task.group.done')])
+  await expect(groups.first().locator('.task')).toContainText(['Build the pier', 'Light the harbour', 'Dress the street'])
+
+  const records = join(root, '.forelens/records.json')
+  await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8')).toContain('Dress the street')
+  const list = await director([['stop_work', {}]])
+  const id = (what: string): string => new RegExp(`- (\\S+): [^\\n]*?${what}`).exec(list.replaceAll('\\n', '\n'))![1]!
+  await director([['stop_work', { ids: [id('Build the pier'), id('Dress the street')] }]])
+  await expect(groups.nth(1).locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))
+  await expect(groups.nth(1).locator('.task', { hasText: 'Dress the street' })).toContainText(t('task.status.stopped'))
+  // What was stopped is no longer among what the director handed out.
+  await expect(win.getByTestId('crew-open').filter({ hasText: 'Street' })).toHaveCount(0)
+  await app.close()
+})
+
 test('what the user says to an agent at work reaches it in the same turn, and stopping it leaves nothing unsaid', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
@@ -349,4 +391,104 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await win.waitForTimeout(100)
   await expect(box).toHaveValue('')
   await app.close()
+})
+
+test('words of any film document take a note, which names the document and leads back to the words in their scene', async () => {
+  const { win } = await launch()
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-plan').click()
+  // From a scene's title into its first line: two elements, so the words selected hold a line break.
+  const section = win.locator('.paper-page section[data-scene="reading"]')
+  const quote = (await section.evaluate((el) => {
+    const [title, words] = [el.querySelector('h4')!.firstChild!, el.querySelector('dd')!.firstChild!]
+    window.getSelection()!.setBaseAndExtent(title, 0, words, words.textContent!.length)
+    return window.getSelection()!.toString()
+  })).trim()
+  expect(quote).toContain('\n')
+  await win.getByTestId('selection-annotate').click()
+  await win.getByTestId('annotation-text').fill('Quieter here')
+  await win.getByTestId('annotation-send').click()
+  const marked = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('script-note') ?? [])].map((r) => (r as Range).startContainer.parentElement!.closest('section')!.dataset['scene']!))
+  await expect.poll(marked).toEqual(['reading'])
+
+  // On the other documents it is not marked; from the chat the way back opens the plan again.
+  await win.getByTestId('paper-tab-shots').click()
+  await expect.poll(marked).toEqual([])
+  await win.getByTestId('note-source').filter({ hasText: t('paper.plan') }).click()
+  await expect(win.getByTestId('paper-tab-plan')).toHaveClass('on')
+  await expect.poll(marked).toEqual(['reading'])
+})
+
+test('what the user writes in the plan and the shots is kept, and the director hears of it once, each document as it was and as it is', async () => {
+  test.setTimeout(60_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: 'They meet.\n1. Wide: the hall\n2. Close: her hand', music: '', light: 'Morning sun', set: null, lightCues: [] }],
+    script: { sections: [{ sceneId: scene, blocks: [{ type: 'sceneHeading', text: 'INT. HALL - DAY' }] }] },
+    assets: [],
+    agents: [],
+    tasks: [],
+  })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-plan').click()
+  const field = win.locator('.paper-page [contenteditable]')
+  await field.filter({ hasText: 'Morning sun' }).fill('Moonlight')
+  await win.getByTestId('paper-tab-shots').click()
+  // A new line typed in what happens stays, and a shot emptied is taken out.
+  await field.first().click()
+  await win.keyboard.press('ControlOrMeta+ArrowDown')
+  await win.keyboard.press('End')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('She waits.')
+  await field.filter({ hasText: 'the hall' }).fill('')
+  await field.first().click()
+  await expect(win.locator('.paper-page li')).toHaveText(['Close: her hand'])
+
+  const kept = (): { scenes: { summary: string; light: string }[]; messages?: unknown } => JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as never
+  await expect.poll(() => kept().scenes[0]).toMatchObject({ light: 'Moonlight', summary: 'They meet.\nShe waits.\n1. Close: her hand' })
+  await win.getByTestId('tab-chat').click()
+  const told = win.getByTestId('message').filter({ hasText: t('agent.papersChanged') })
+  await expect(told).toHaveCount(1, { timeout: 15_000 })
+  await expect(told).toContainText('Morning sun')
+  await expect(told).toContainText('Moonlight')
+  await expect(told).toContainText('Wide: the hall')
+  await expect(told).not.toContainText('INT. HALL')
+})
+
+test('the tasks and the output open on their newest, and once scrolled down an arrow leads back up', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }],
+    script: { sections: [] },
+    assets: [],
+    agents: [],
+    tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, source: 'delegation', assignedBy: 'director', agentId: 'filming', content: `Work ${i}`, status: 'done', undoable: false, seen: false, needsConfirm: false, createdAt: `2026-01-01T00:00:${10 + i}.000Z`, updatedAt: `2026-01-01T00:00:${10 + i}.000Z` })),
+  })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  for (const words of ['First', 'Second']) {
+    await win.getByTestId('composer').fill(`${words}\n${'line\n\n'.repeat(60)}`)
+    await win.getByTestId('send').click()
+  }
+  const body = win.getByTestId('agent-body')
+  const top = (): Promise<number> => body.evaluate((el) => el.scrollTop)
+  await expect.poll(top).toBeGreaterThan(300)
+  await win.getByTestId('tab-tasks').click()
+  await expect(body.locator('.task')).toHaveCount(32)
+  expect(await top()).toBe(0)
+  await expect(win.getByTestId('to-top')).toHaveCount(0)
+  await body.evaluate((el) => el.scrollTo(0, 900))
+  await win.getByTestId('to-top').click()
+  await expect.poll(top).toBe(0)
+  await expect(win.getByTestId('to-top')).toHaveCount(0)
+  // The chat still opens at its end.
+  await win.getByTestId('tab-chat').click()
+  await expect.poll(top).toBeGreaterThan(300)
 })

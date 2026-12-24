@@ -49,7 +49,7 @@ export interface WorkspaceUi {
   // The walk whose path is drawn on the free view to be dragged.
   pathOpId: string | null
   // The script as it was before the user's edits that the director has not been told about yet.
-  scriptBefore?: Script
+  papersBefore?: Papers
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -69,6 +69,7 @@ export interface NewAgent {
 
 import { isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import type { Breakdown } from './breakdown.js'
+import type { Paper } from '../script/papers.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
 export type WorkspaceAction =
@@ -89,7 +90,10 @@ export type WorkspaceAction =
   // What a background job last said and is doing now, shown above the message box.
   | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
   // The user stopped editing the script: the director hears what changed and brings the work in line.
-  | { type: 'scriptChanged' }
+  // The user wrote in the film's plan or a scene's shots.
+  | { type: 'editPlan'; style?: string; music?: string }
+  | { type: 'editScene'; sceneId: string; light?: string; music?: string; summary?: string }
+  | { type: 'papersChanged' }
   // A scene's real video an agent put together: the scene's newest finished version.
   | { type: 'addRealVideo'; sceneId: string; url: string | null }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser; generation?: GenerationRequest }
@@ -130,7 +134,8 @@ export type WorkspaceAction =
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
-  | { type: 'deleteTask'; taskId: string }
+  // Work still waiting that an agent took back as the user asked; who handed it out hears of it.
+  | { type: 'withdrawTask'; taskId: string; by: string; said: string }
   | { type: 'undoTask'; taskId: string }
   | { type: 'setUi'; ui: Partial<WorkspaceUi> }
   | { type: 'editScript'; script: WorkspaceRecords['script'] }
@@ -253,7 +258,7 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
     const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job ? [m.job] : []))
     // Work sent to the background, or waiting for the user to confirm it, goes on after the task that started it is done.
     const asking = isAsking(ws, agentId)
-    if (!same.some(isOpen) && (back || (jobs.length === 0 && !asking))) continue
+    if (!same.some(isOpen) && (back || (jobs.length === 0 && (!asking || same.every((x) => x.status === 'stopped'))))) continue
     const job = jobs.at(-1)
     const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
     out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking, doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
@@ -261,7 +266,7 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
   return [...out.values()]
 }
 
-export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
+export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone', 'stopped'].includes(task.status)
 
 // The words of a message as the chat shows them.
 const saidOf = (ws: Workspace, text: string, attachments: Attachment[]): string => (text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text)
@@ -574,8 +579,12 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'keepTrial':
       return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
-    case 'deleteTask':
-      return { ...ws, tasks: ws.tasks.filter((t) => t.id !== action.taskId) }
+    case 'withdrawTask': {
+      const task = ws.tasks.find((k) => k.id === action.taskId && k.status === 'queued')
+      if (!task) return ws
+      const next: Workspace = { ...ws, tasks: ws.tasks.map((k) => (k === task ? { ...k, status: 'stopped', updatedAt: now() } : k)) }
+      return task.reportTo && task.reportTo.agentId !== action.by ? workspaceReducer(next, { type: 'reportBack', from: task.agentId, to: task.reportTo, text: action.said }) : next
+    }
     case 'agentReply':
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'agentStream':
@@ -615,7 +624,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'projectWorker':
       return { ...ws, project: { ...ws.project, worker: action.worker } }
     case 'applyBreakdown':
-      return applyBreakdown(ws, action.breakdown)
+      // It replaces the documents whole, so what the user wrote meanwhile is told first and can be put back.
+      return applyBreakdown(tellPapers(ws), action.breakdown)
     case 'assign': {
       const agent = ws.agents.find((a) => a.name === action.agentName)
       return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content, title: action.title }) : ws
@@ -660,15 +670,17 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'setUi':
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
     case 'editScript':
-      return { ...ws, script: { ...ws.script, sections: action.script.sections }, ui: { ...ws.ui, scriptBefore: ws.ui.scriptBefore ?? ws.script } }
-    case 'scriptChanged': {
-      const before = ws.ui.scriptBefore
-      const { scriptBefore: _told, ...ui } = ws.ui
-      if (!before) return ws
-      const told = { ...ws, ui }
-      if (scriptText(before) === scriptText(ws.script)) return told
-      return handOver(told, defaultDirector(ws).id, 'user', ws.text('agent.scriptChanged', { before: scriptText(before), after: scriptText(ws.script) }))
+      return { ...ws, script: { ...ws.script, sections: action.script.sections }, ui: beforeEdit(ws) }
+    case 'editPlan': {
+      const { type: _type, ...plan } = action
+      return { ...ws, project: { ...ws.project, ...plan }, ui: beforeEdit(ws) }
     }
+    case 'editScene': {
+      const { type: _type, sceneId, ...words } = action
+      return { ...ws, scenes: ws.scenes.map((s) => (s.id === sceneId ? { ...s, ...words } : s)), ui: beforeEdit(ws) }
+    }
+    case 'papersChanged':
+      return tellPapers(ws)
     case 'confirmReferences':
       return {
         ...ws,
@@ -732,6 +744,26 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
   const size = b.aspect && PICTURE_SIZES[b.aspect]
   const project = { ...ws.project, style: b.style ?? ws.project.style, music: b.music ?? ws.project.music, ...(size ? { format: { ...ws.project.format, width: size[0], height: size[1] } } : {}) }
   return { ...ws, project, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
+}
+
+// The documents the user can write in, as they stood before the edits the director has not been told of.
+type Papers = Pick<Workspace, 'project' | 'scenes' | 'script'>
+const beforeEdit = (ws: Workspace): Workspace['ui'] => ({ ...ws.ui, papersBefore: ws.ui.papersBefore ?? { project: ws.project, scenes: ws.scenes, script: ws.script } })
+
+const PAPER_TEXT: [Paper, (p: Papers) => string][] = [
+  ['script', (p) => scriptText(p.script)],
+  ['plan', (p) => JSON.stringify({ style: p.project.style, music: p.project.music, scenes: p.scenes.map(({ title, light, music }) => ({ title, light, music })) }, null, 1)],
+  ['shots', (p) => p.scenes.map((s) => `${s.title}\n${s.summary}`).join('\n\n')],
+]
+
+// Tells the director which documents the user changed, each as it was and as it is.
+function tellPapers(ws: Workspace): Workspace {
+  const { papersBefore: before, ...ui } = ws.ui
+  if (!before) return ws
+  const changed = PAPER_TEXT.map(([paper, text]) => ({ paper, before: text(before), after: text(ws) })).filter((c) => c.before !== c.after)
+  if (changed.length === 0) return { ...ws, ui }
+  const words = changed.map((c) => ws.text('agent.paperChanged', { paper: ws.text(`paper.${c.paper}`), before: c.before, after: c.after }))
+  return handOver({ ...ws, ui }, defaultDirector(ws).id, 'user', [ws.text('agent.papersChanged'), ...words].join('\n\n'))
 }
 
 // The script as plain text, one block a line, scenes apart.

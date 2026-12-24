@@ -47,7 +47,7 @@ export type Attachment = z.infer<typeof AttachmentSchema>
 
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content, status, created_at and
 // updated_at; the other fields come from section 8.2 and are added to the table by a migration when tasks are wired up.
-export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone'] as const
+export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone', 'stopped'] as const
 export const ReportToSchema = z.object({ agentId: Id, brief: z.string(), title: z.string().optional() })
 
 export const TaskSchema = z.object({
@@ -126,7 +126,8 @@ export type PictureView = z.infer<typeof PictureViewSchema>
 export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
-  z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
+  // On a film document: the script, unless `paper` names another.
+  z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({

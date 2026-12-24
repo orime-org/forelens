@@ -13,7 +13,8 @@ import { sceneLabel, type Translate } from '../i18n.js'
 import { sceneBundle } from '../app/media.js'
 import { versionInUse, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { ScriptDocument } from '../script/ScriptDocument.js'
-import { scriptMarks } from '../script/ScriptView.js'
+import type { TextNote } from '../script/Notable.js'
+import { paperMarks } from '../script/ScriptView.js'
 
 interface Props {
   ws: Workspace
@@ -22,7 +23,7 @@ interface Props {
   onJump(target: { sceneId: string; frame: number; final: boolean }): void
   onExport(): void
   onMaker(sceneId: string, cutId: string, shotId: string, maker: Maker): void
-  onAnnotateScript(quote: string, at: { x: number; y: number }): void
+  onAnnotateScript(note: TextNote, at: { x: number; y: number }): void
 }
 
 interface Shot {
@@ -150,7 +151,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onMaker, onAnnotat
       <div className={`film-body${showScript ? '' : ' no-script'}`}>
         {showScript && (
           <div className="film-script">
-            <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotateScript} marks={scriptMarks(ws, dispatch)} focus={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
+            <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotateScript} marks={paperMarks(ws, 'script', dispatch)} focus={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
           </div>
         )}
         <div className="film-map-view">

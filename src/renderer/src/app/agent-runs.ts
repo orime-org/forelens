@@ -37,6 +37,13 @@ const PLAN = [
   'When the user leaves the choices to you, make them, tell the user the plan in your reply and go on. Scenes added later follow the plan; ask again only for what the user wants different. When the shape of the picture changes after cameras were placed, have the filming agents go over them; when style or light changes, say which pictures and videos made before no longer fit.',
 ].join('\n')
 
+const IN_LINE = [
+  'The screenplay, the plan and the shots tell one film and always agree with each other. The user writes in them too, and pins notes on their words. Whenever anything in one of them changes, whoever changed it and however (an edit, a note, a wish said to any agent, your own rewrite), go through the other two for everything that rests on it, and bring them in line in the same breakdown. A line cut changes the shot it was said in; a scene moved to the night changes its heading, its light and every shot that shows the sky; a new shot can need words, a prop or a place. The original alone is never changed.',
+  'Then look at what was made from them: have the agents responsible change the sets, the performance, the lines on the timeline and the cameras that no longer fit, naming the scenes and what is different. For pictures and videos that no longer fit, name them and what is wrong, and let the user say whether to make them again, since that costs money.',
+  'What the user changed stands as they wrote it. When it goes against something else they agreed to, ask which holds. Tell them in a few sentences what else you changed because of it.',
+  'Your breakdown replaces all of it, so before you send one, read how it stands now in .forelens/records.json ("project", "scenes" with "summary" holding the shots, "script"), and carry over every word you do not mean to change. Never write in that file.',
+].join('\n')
+
 const TABLE = [
   'The film has one task table, which you write with the task_table tool and which stands above your chat for the user to see: all the work from here to the finished film, in the order it is done, each row something whose result can be looked at. It comes from your own reading of the project and what this film needs, not from the list of things the user happened to ask for.',
   'Write it as soon as you have read what the user brought and know what film it is, before you settle the plan with them. Before the script is broken down a few rows can be enough; once the scenes, people and places are known, write out what each needs. When a film was begun without a table, write it first, with what is already there marked as such, after looking at what there is.',
@@ -105,7 +112,7 @@ export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scen
     ...(style ? [`The film's plan, agreed with the user; every set, camera, picture and video keeps to it.\nStyle: ${style}\nPicture shape: ${aspectOf(format)} (${format.width}x${format.height})${music ? `\nMusic: ${music}` : ''}`] : agent.template === 'director' ? ['This film has no agreed plan yet.'] : []),
     ...(agent.template === 'director' ? ALWAYS.slice(0, 4) : ALWAYS),
     agent.id === defaultDirector(ws).id ? CREW : PASS_ON,
-    ...(agent.template === 'director' ? [TABLE, SCREENPLAY, PLAN, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), ws.project.original ? `This film's original: ${ws.project.original}` : 'This film has no original yet; when the user has brought one, name it.', BREAKDOWN] : []),
+    ...(agent.template === 'director' ? [TABLE, SCREENPLAY, PLAN, IN_LINE, ...(ws.script.format ? [`This project's script format is ${ws.script.format}.`] : []), ws.project.original ? `This film's original: ${ws.project.original}` : 'This film has no original yet; when the user has brought one, name it.', BREAKDOWN] : []),
     ...(agent.template !== 'director' ? [SET_BUILDING] : []),
     ...(agent.template === 'filming' || agent.template === 'general' ? [FILMING] : []),
   ].join('\n\n')
@@ -120,10 +127,12 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   const task = ws.tasks.find((k) => k.id === taskId)
   if (!said) return task?.content ?? ''
+  // Which job it was stands in the note; several can come back one after another.
+  const about = said.from === 'background' && said.note ? `${said.note}\n\n` : ''
   const note = ws.annotations.find((a) => a.taskId === taskId)
-  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : task?.source === 'delegation' && said.from !== 'background' && ws.agents.find((a) => a.id === said.agentId)?.template === 'director' ? `From ${ws.agents.find((a) => a.id === said.from)?.name ?? said.from}, of the crew:\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
+  const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : task?.source === 'delegation' && said.from !== 'background' && said.from !== 'user' && ws.agents.find((a) => a.id === said.agentId)?.template === 'director' ? `From ${ws.agents.find((a) => a.id === said.from)?.name ?? said.from}, of the crew:\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's; paper is the film document the words stand in, the script when it is left out): ${JSON.stringify(note.on)}` : said.text
   const table = ws.agents.find((a) => a.id === said.agentId)?.template !== 'director' ? '' : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
-  return withFiles(text, said.attachments) + table
+  return about + withFiles(text, said.attachments) + table
 }
 
 // The part of a reply still being written that the user reads: the breakdown block is cut off as soon as it starts.
@@ -200,6 +209,18 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           dispatchTo(run.projectId, { type: 'changeCrew', add: e.add, remove: e.remove })
           return
         }
+        if (e.kind === 'stopWork') {
+          for (const taskId of e.taskIds) {
+            const going = [...running.current].find(([, r]) => r.projectId === run.projectId && r.taskId === taskId)
+            if (going) {
+              going[1].stopped = true
+              // Who stopped the work it handed out need not be told.
+              if (going[1].reportTo?.agentId === run.agentId) delete going[1].reportTo
+              void bridge.stopAgent(going[0])
+            } else dispatchTo(run.projectId, { type: 'withdrawTask', taskId, by: run.agentId, said: t('agent.stopped') })
+          }
+          return
+        }
         if (e.kind === 'steps') {
           dispatchTo(run.projectId, { type: 'setSteps', steps: e.steps })
           return
@@ -273,7 +294,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
         }
         for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
-        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: done ? 'done' : 'failed', ...(done ? {} : { result: said }) })
+        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: done ? 'done' : run.stopped ? 'stopped' : 'failed', ...(done || run.stopped ? {} : { result: said }) })
       }),
     [dispatchTo, t, stop],
   )
@@ -347,17 +368,17 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
   return useCallback((agentId) => stop(projectId, agentId), [stop, projectId])
 }
 
-// Tells the director about the user's script edits once they stop editing for a few seconds.
-const SCRIPT_SETTLE_MS = 4000
-export function useScriptFollow(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
+// Tells the director what the user wrote in the film's documents once they stop for a few seconds.
+const PAPERS_SETTLE_MS = 4000
+export function usePapersFollow(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void): void {
   const projectId = ws?.project.id
-  const pending = ws?.ui.scriptBefore !== undefined && ws.project.source !== 'sample'
-  const script = ws?.script
+  const pending = ws?.ui.papersBefore !== undefined && ws.project.source !== 'sample'
+  const { script, project, scenes } = ws ?? {}
   useEffect(() => {
     if (!projectId || !pending) return
-    const timer = setTimeout(() => dispatchTo(projectId, { type: 'scriptChanged' }), SCRIPT_SETTLE_MS)
+    const timer = setTimeout(() => dispatchTo(projectId, { type: 'papersChanged' }), PAPERS_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [projectId, pending, script, dispatchTo])
+  }, [projectId, pending, script, project, scenes, dispatchTo])
 }
 
 type Given = { url?: string | null; path?: string | undefined; original?: string | undefined }

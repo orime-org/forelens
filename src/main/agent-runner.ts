@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, STOP_TOOL, StopSchema, stoppable, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
 import { claudeLimits, codexLimits } from './agent-limits.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
@@ -13,6 +13,7 @@ import { noteMaker } from './made-by.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
+import { loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -37,6 +38,8 @@ export type AgentEvent =
   | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
   // The project's director took agents into the crew, or let some go, by id.
   | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] }
+  // An agent stopped work, by task id, as the user asked it to.
+  | { runId: string; kind: 'stopWork'; taskIds: string[] }
   // The director wrote the film's task table.
   | { runId: string; kind: 'steps'; steps: Step[] }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
@@ -220,6 +223,32 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           },
         ]),
+    ...(run.background
+      ? []
+      : [
+          {
+            ...STOP_TOOL,
+            run: async (raw: unknown) => {
+              const args = StopSchema.safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              // The window writes the file half a second after a change; work that ended meanwhile is left as it is.
+              const tasks = stoppable((loadRecords(run.cwd) as { tasks?: Task[] } | null)?.tasks ?? [], run)
+              const own = [...jobs].filter(([, job]) => job.projectId === run.projectId && (run.director || job.agentId === run.agentId))
+              const list = [
+                ...tasks.map((k) => ({ id: k.id, line: `${crew.find((a) => a.id === k.agentId)?.name ?? k.agentId}, ${k.status === 'queued' ? 'waiting' : 'going on'}: ${k.content.slice(0, 160)}` })),
+                ...own.map(([id, job]) => ({ id, line: `${crew.find((a) => a.id === job.agentId)?.name ?? job.agentId}, in the background: ${job.title}` })),
+              ]
+              const now = list.map((x) => `- ${x.id}: ${x.line}`).join('\n') || 'Nothing is going on or waiting.'
+              if (args.data.ids.length === 0) return { text: now }
+              const strange = args.data.ids.filter((id) => !list.some((x) => x.id === id))
+              if (strange.length > 0) return { text: `There is no such work now: ${strange.join(', ')}. What there is:\n${now}`, error: true }
+              const taskIds = args.data.ids.filter((id) => !jobs.has(id))
+              if (taskIds.length > 0) emit({ runId: run.runId, kind: 'stopWork', taskIds })
+              for (const id of args.data.ids) if (jobs.has(id)) stopAgent(id)
+              return { text: 'Stopped. Tell the user what was stopped.' }
+            },
+          },
+        ]),
     ...(run.director && !run.background
       ? [
           {
@@ -342,7 +371,7 @@ export function submitConfirmed(run: Project, key: string | null, card: { callId
     let id: string
     try {
       if (!key) throw new Error(studio.text('gen.noKey'))
-      id = await submitTask(run.cwd, key, model, input)
+      id = await submitTask(run.cwd, key, model, input, studio.text)
     } catch (error) {
       if (scene) studio.realVideo(run.cwd, scene, null)
       throw error
@@ -352,10 +381,13 @@ export function submitConfirmed(run: Project, key: string | null, card: { callId
   inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
 }
 
+// The background jobs going on, by id.
+const jobs = new Map<string, { projectId: string; agentId: string; title: string }>()
 // A job runs as a session of its own with the agent's role.
 function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
   inBackground(parent, title, (jobId) =>
     new Promise<string>((resolve, reject) => {
+      jobs.set(jobId, { projectId: parent.projectId, agentId: parent.agentId, title })
       let said = ''
       let tool: AgentTool | null = null
       const progress = (): void => {
@@ -374,7 +406,7 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
         if (e.kind === 'done') resolve(e.text)
         if (e.kind === 'error') reject(new Error(e.message))
       })
-    }), emit)
+    }).finally(() => jobs.delete(jobId)), emit)
 }
 
 export function stopAgent(runId: string): void {
@@ -410,9 +442,9 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__stop_work: 'stopWork', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
 // ForeLens's own tools, by the name an agent of the registry shows them under, whatever it puts around it.
-const TOOL_NAMES = ['ask_user', 'ask_director', 'assign_task', 'change_crew', 'task_table', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
+const TOOL_NAMES = ['ask_user', 'ask_director', 'assign_task', 'change_crew', 'stop_work', 'task_table', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {

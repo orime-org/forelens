@@ -1,5 +1,5 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
 import type { MadeFile } from '../../../shared/made-files.js'
@@ -22,7 +22,7 @@ import { PanelEdge } from './PanelEdge.js'
 import { TaskTable } from './TaskTable.js'
 
 // Order of the task list: working first, finished last with the newest on top.
-const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued', 'done', 'failed', 'undone']
+const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued']
 
 export interface PanelActions {
   look(task: Task): void
@@ -116,10 +116,12 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         ))}
       </div>
       {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
-      <div className="agent-body" data-testid="agent-body">
+      {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
+      <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
+        {tab !== 'chat' && <ToTop t={t} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
@@ -218,6 +220,27 @@ function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translat
         {quote && <span className="task-quote">{quote}</span>}
       </span>
     </button>
+  )
+}
+
+// The way back to the newest of a list, which stands at its top, once the user has scrolled down.
+function ToTop({ t }: { t: Translate }): JSX.Element {
+  const mark = useRef<HTMLDivElement>(null)
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    const box = mark.current!.parentElement!
+    const onScroll = (): void => setAway(box.scrollTop > 40)
+    box.addEventListener('scroll', onScroll)
+    return () => box.removeEventListener('scroll', onScroll)
+  }, [])
+  return (
+    <div ref={mark} className="chat-end">
+      {away && (
+        <button className="to-end" data-testid="to-top" title={t('chat.toTop')} onClick={() => mark.current!.parentElement!.scrollTo(0, 0)}>
+          <ArrowUp />
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -352,9 +375,12 @@ function TaskWords({ t, text, result }: { t: Translate; text: string; result?: b
 
 function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; who(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions; highlight: ReadonlySet<string> }): JSX.Element {
   if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
-  const sorted = [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? b.updatedAt.localeCompare(a.updatedAt) : 0))
+  // What waits for the user, then what is going on, then what waits its turn; what is over comes last, the newest first.
+  const open = tasks.filter(isOpen).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))
+  const over = tasks.filter((k) => !isOpen(k)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const card = (k: Task): JSX.Element => {
     const owner = ws.agents.find((a) => a.id === k.agentId)
+    const note = ws.messages.find((m) => m.taskId === k.id && m.from === 'background')?.note
     const annotation = k.annotationId ? ws.annotations.find((a) => a.id === k.annotationId) : undefined
     return (
       <div
@@ -372,21 +398,12 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
             {k.status === 'done' && ws.agents.find((a) => a.id === k.agentId)?.template !== 'director' && ` · ${t('task.verified')}`}
           </span>
           <span className="hint">
-            {t(`task.source.${k.source}`, { who: who(k.assignedBy) })}
+            {t(`task.source.${k.assignedBy === 'background' ? 'report' : k.source}`, { who: who(k.assignedBy) })}
             {director && ` → ${who(k.agentId)}`}
             {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
           </span>
-          <button
-            className="icon-button task-x"
-            title={k.status === 'in_progress' ? t('task.stopAndDelete') : t('task.delete')}
-            onClick={(e) => {
-              e.stopPropagation()
-              dispatch({ type: 'deleteTask', taskId: k.id })
-            }}
-          >
-            <X />
-          </button>
         </div>
+        {note && <div>{note}</div>}
         {k.quote && <div className="task-quote">{k.quote}</div>}
         <TaskWords t={t} text={k.content} />
         {k.status === 'in_progress' && k.progress && (
@@ -434,15 +451,15 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
       </div>
     )
   }
-  if (!director) return <>{sorted.map(card)}</>
+  if (!director) return <>{[...open, ...over].map(card)}</>
   const groups: [string, Task[]][] = [
-    ['task.group.forYou', sorted.filter((k) => k.status === 'awaiting_user' || (k.status === 'done' && !k.seen))],
-    ['task.group.working', sorted.filter((k) => isOpen(k) && k.status !== 'awaiting_user')],
-    ['task.group.done', sorted.filter((k) => !isOpen(k) && !(k.status === 'done' && !k.seen))],
+    ['task.group.forYou', open.filter((k) => k.status === 'awaiting_user')],
+    ['task.group.working', open.filter((k) => k.status !== 'awaiting_user')],
+    ['task.group.done', over],
   ]
   return (
     <>
-      {groups.map(([key, list]) => (
+      {groups.filter(([, list]) => list.length > 0).map(([key, list]) => (
         <section key={key} className="task-group">
           <h4>
             {t(key)} <span className="hint">{list.length}</span>
@@ -467,7 +484,7 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
     case 'page':
       return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
     case 'script':
-      return t('annotation.onScript')
+      return t(`paper.${on.paper ?? 'script'}`)
     case 'timeline':
       return t('annotation.at', { scene: scene(on.sceneId), seconds: (on.startFrame / ws.project.format.fps).toFixed(1) })
   }
