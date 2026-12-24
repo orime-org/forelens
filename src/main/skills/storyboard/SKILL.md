@@ -1,0 +1,52 @@
+---
+name: storyboard
+description: How to decide the shots of a scene in a ForeLens film - why each shot is there, where the camera stands, how close it is, how shots join and how long they last. Use it before you write a scene's shots in the film's plan, before you place cameras and cut a previz, and when the user says a scene feels flat, confusing, slow or rushed.
+---
+
+# Storyboard
+
+A shot is there because the viewer needs something at that moment: to know, to feel, to find their way, to be surprised. You cut when they need something this shot cannot give. The rest is judgement, and it is yours: no scene has a set number of shots or a standard order of them.
+
+## Before any camera
+
+- **Where does the scene turn?** Find the one moment that changes it. The shots before build up to it, and it gets what no other shot has: the closest, the widest, the longest, the first still one, whatever sets it apart.
+- **Whose scene is it?** We see most of it with one person: near them, at the height of their eyes, knowing what they know. That can pass to someone else at the turn.
+- **Stage it first.** Who comes nearer, who turns away, who stands while the other sits, what is between them. When people move well in the space, one shot can hold several beats, and you need fewer.
+
+## Choosing a shot
+
+Ask what must be seen, how close we should be to this person now, and what they are up against. Then:
+
+- **Size** is how much of the world is let in. Wide: a person in their place, alone, small, free. Close: what a face or a hand gives away. A small thing the story turns on (a letter, a ring, a name) needs a shot in which it can be read.
+- **Height and angle** say how we stand to someone. Eye level is with them. Higher or lower says something only when it differs from the shots around it; it is not a code.
+- **Distance and lens.** Near with a short focal length puts us in the room and stretches the space. Far with a long one watches, and presses things together.
+- **What is in front, behind and left empty.** A doorway, a window, a back in the foreground, the empty chair can say what no line does.
+- **Movement** has a cause: someone moves, something is found, a feeling closes in. It begins on one picture and ends on another that means more. Everything else stands still, and stillness is strong.
+
+Do not spend the closest shot early, or on everything. When all is close, nothing is.
+
+## Joining shots
+
+- The viewer has to know where people are to one another. Show the space once clearly, at the start or as the reveal, and again when it has changed.
+- Keep the camera on one side of the line between two people, so that each keeps looking the same way; someone who leaves to the right comes in from the left. Cross that line where the viewer should lose their footing, with a move, or by way of a shot on the line itself.
+- From one shot of a person to the next, change the size or the angle clearly (thirty degrees round them at the least). A small change looks like a mistake.
+- Cut on something: a movement that goes on across the cut, a look and then what is seen, a sound that starts before its picture.
+- Think of where the eye is as the shot ends; what matters next should be close to it, or far from it on purpose.
+- In a conversation the one who listens is often the one to watch. Decide for each line whose face it belongs to.
+- The last picture of a scene and the first of the next one meet. Let them say something together: alike, opposite, or an answer.
+
+## Time
+
+A shot lasts until it has been read and felt. A wide one needs longer than a close one; a face that is deciding needs longer than a face that knows. Lengths that are all alike are dull. Shorten towards pressure, and hold where it hurts. Cut the scene to its length: dialogue at its spoken speed, actions at their real speed, and a moment left after what matters.
+
+## Writing a shot down
+
+Someone else should be able to place the camera from your words without asking, and the user should see it as they read: how close, where the camera stands and which way it looks (from behind the counter, over her shoulder, at the height of the table), how it moves if it does, what happens in it from beginning to end, about how long. Put in what this shot gives that the ones beside it do not; when you cannot say it, leave the shot out.
+
+## Before you show it
+
+- Play the scene without its sound. Is it clear what happens, and who it happens to?
+- Take out each shot in turn. If nothing is lost, it goes.
+- Look at the sizes in a row, and at the lengths. Is there a shape, with the turn standing out?
+- Would the film's first shot make someone want the second?
+- Has this scene its own way of being seen, or could these shots be from any film?

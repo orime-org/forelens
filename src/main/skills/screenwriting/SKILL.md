@@ -1,0 +1,61 @@
+---
+name: screenwriting
+description: How to find the story of a ForeLens film, adapt a novel, a story or an idea for the screen, and write scenes and lines that play. Use it before you propose an adaptation and before you write or rewrite a screenplay or a single line of dialogue. A finished screenplay the user brought is carried over word for word and does not need it.
+---
+
+# Screenwriting
+
+People stay with a film because somebody wants something, it is hard to get, and things are not the same at the end as they were at the beginning. What follows are the questions that show whether a script has that. They are not a form to fill in: how you answer them is yours, and a film may go against any of them when you can say what it gains.
+
+## First, what this film is
+
+Before the first scene, know these, and tell the user in a few plain sentences:
+
+- **Whose film it is.** One person we follow, even when several matter.
+- **What they want**, as something they could be seen to get or lose, and what stands against it: someone who wants the opposite, the place, time, themselves.
+- **The question** that opens at the start and is answered at the end.
+- **The moment the film is made for.** Everything before leads there and nothing before gives it away. After it, stop soon.
+- **What it leaves unsaid.** The viewer should have something to work out.
+
+How much fits: play it in your head at its real speed. Speech runs at about four Chinese characters or two and a half English words a second, and what people do in silence takes as long as it takes. A film of a minute or two holds one situation, few places and one turn. When it is too full, take something out; hurrying it saves nothing.
+
+## From a novel or a story
+
+You keep what the story is about, not everything that is in it.
+
+- Read it for what it would lose its point without: that is the core. Then for what can be seen and heard, and what is only thought or told.
+- A thought that matters has to become something done, or something someone was about to do and did not: a hand that stops, a habit, a thing kept in a drawer, a choice. When it has no such trace, let it go. A narrating voice is for a film whose voice is the point, not for carrying what the pictures could not.
+- Take out what does not bear on the question, however good it is. Let one person do the work of two. Start as close to the turn as you can, and let the past come in through what it has left in the present.
+- Keep the story's own objects, images and best lines. Add only what the screen needs to make it clear; do not make the plot bigger.
+
+## Each scene
+
+- **What is different when it ends?** Who knows, has, decides or feels something else. When nothing is, it is only mood: give its best part to another scene.
+- **Who wants what, right now, and what resists?** Two people who want different things in one room is a scene.
+- Come in as late as you can and leave once it has changed.
+- Each scene happens because of the one before, or against it. When you can swap two scenes, one of them is not doing its work.
+- Something in it should not be what the viewer expects, and seem right as soon as it has happened.
+- The place takes part. It gives people something to do with their hands and something that gets in their way.
+
+## What people say
+
+- A line is something one person does to another: asks, dodges, tests, hurts, holds back. When you cannot say what it does, it goes.
+- What matters most is seldom said straight. People talk about the soup.
+- Nobody tells another what both know so that the viewer hears it.
+- Cover the names: is it still clear who speaks? Age, region, trade and mood are in the words, the length and what they avoid.
+- Try the moment without the line. A look, a sound or nothing is often stronger.
+- Write speech as it is spoken in that language, never as if translated. No one sums up the theme, least of all at the end.
+
+## On the page
+
+Write only what is seen and heard, in the order the viewer gets it, one picture to a paragraph. Name the action and the thing: "he winds the watch, stops, puts it back", not "he is moved" or "the air is heavy". What the viewer must notice gets a sentence of its own. A sound that matters is written where it is heard.
+
+## Before you show it
+
+Read it as someone who sees and hears the film and knows nothing else:
+
+- Do they know who to follow within the first moments, and what is at stake?
+- Is there anything they could only know from reading the page?
+- Which scene or line could go without anybody missing it? Take it out.
+- Does the ending come from what the person does, and is it better than the first one you thought of?
+- Does it play in the length the user wants?

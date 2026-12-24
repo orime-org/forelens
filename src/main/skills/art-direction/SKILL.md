@@ -1,0 +1,49 @@
+---
+name: art-direction
+description: How to decide what a ForeLens film looks like and keep it that way - its style, colours, light, places, clothes and things, all drawn from its story. Use it before you offer the user visual styles, before you write the film's "style" and each scene's "light" and place, when you dress a set, and when pictures of one film do not look like one film.
+---
+
+# Art direction
+
+The look tells the story before anyone speaks. It is right when it could not be swapped with that of another film, and when everything in it looks as if it belongs to one world.
+
+## Start from the story
+
+Say in one sentence what it is like to be in this world and what happens to that feeling, for example: "a warm, crowded shop that is running out of time, while the street outside has already gone cold." Every choice below comes from that sentence. A label ("cyberpunk", "Nordic", "like that director") is not a look: say what can be seen in it that this story needs, and leave out the name.
+
+When you offer the user styles, offer different readings of the story, not entries of a catalogue: for each, what one would see, and what it would make the film about.
+
+## What you decide for the whole film
+
+- **Medium and surface.** Live action, drawn, modelled, paper, clay; clean or grainy, sharp or soft. One for the whole film, unless the change is part of the story.
+- **Colours, few of them, each with a job.** One that most of the picture is made of, one beside it, and one that is rare. The rare one belongs to what the story turns on and appears nowhere else by accident. Think of skin too: faces must live in this palette.
+- **How the colours move.** Put the scenes in a row: where is it warm, pale, dark, full, empty? The row should follow what the person goes through, and its biggest change should fall where the story's does.
+- **Light with a reason.** Where it comes from in that place at that hour, how hard it is, what it leaves dark. It leads the eye to the face or thing that matters and lifts people off what is behind them.
+- **What this world does not have.** A colour, a material, a kind of light or object that would break it.
+
+## Places
+
+- **Who lives or works here?** For how long, with how much money, with what habits? What do they mend rather than throw away, what do they show, what do they hide? A few exact things tell it better than many general ones. Wear is where hands and feet go.
+- **When and where, exactly.** Look up what was built, sold, worn and written on signs in that town in those years, and mix nothing in from elsewhere. Say what you are not sure of.
+- **Each place is known at first sight.** Let them differ in colour, height, light, order or emptiness, and let the difference mean something.
+- **Room for the scene.** The things people use are where they need them, there is depth to look into, and the picture has somewhere to rest.
+
+## People
+
+Clothes say who someone is, what they can afford, what they want to be taken for and how they are today. Give each main person a shape and colour that is theirs and that stands out from the places they are in; let two people who belong together, or do not, show it. When someone changes, something they wear or carry changes.
+
+## Writing it down
+
+The film's "style" goes word for word into the prompt of every picture and video, so:
+
+- Put in only what can be seen in a single picture of any scene: medium, time and country, the main colours, surface, the kind of light, the lens. The film's title, its length, the picture's shape, the story and how the camera moves or cuts are kept elsewhere; here they would end up in every picture's prompt.
+- Write what a camera would see, in plain words and numbers. "Moving", "cinematic", "high quality" and "8K" show nothing.
+- The rare colour is named with the thing it belongs to, in that person's, place's or thing's own description. Named in the style, it would be painted over everything.
+- What belongs to one scene goes into its "light" or into its place; what belongs to one person into theirs.
+- Read it for words that fight each other.
+
+Describe each place and person so that two people would draw the same one: shape, material, colour, wear, where things stand. Add the few things that are theirs alone.
+
+## Keeping it
+
+Whenever a picture comes back, hold it beside the ones already agreed: same surface, same palette, same light for the same hour, same world? A picture that is beautiful and does not belong is wrong. Change the picture; do not let the film drift towards it. When the look itself should change, change its words first, with the user, and say which pictures no longer fit.
