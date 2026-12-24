@@ -595,7 +595,7 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await win.keyboard.press('Escape')
 
   await message.getByText('the picture').click()
-  await dialog.locator('img').click()
+  await dialog.getByTestId('picture-points').click()
   await note('Brighter')
   await expect(dialog.locator('.pin')).toHaveCount(1)
   await win.keyboard.press('Escape')
@@ -642,7 +642,7 @@ test('a row of the task table that waits for the user shows what to look at, and
   await expect(win.getByTestId('rail-director')).not.toContainText('?')
 })
 
-test('a video takes a note on a point of its picture, which goes out with that moment, and can be wound with notes under it', async () => {
+test('a video takes a note on a point of its picture, which goes out with that moment, and keeps its size and its bar however many notes there are', async () => {
   test.setTimeout(60_000)
   const root = seededProject()
   mkdirSync(join(root, 'renders'), { recursive: true })
@@ -655,19 +655,18 @@ test('a video takes a note on a point of its picture, which goes out with that m
   const player = dialog.locator('video')
   await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(2)
   const time = (): Promise<number> => player.evaluate((v: HTMLVideoElement) => v.currentTime)
-  // The bar along the bottom of the player, which no picture covers and no note pushes out of sight.
+  // The bar along the bottom of the player, which no picture covers.
   const wind = async (share: number): Promise<void> => {
     const all = (await player.boundingBox())!
-    const picture = (await dialog.getByTestId('video-points').boundingBox())!
+    const picture = (await dialog.getByTestId('picture-points').boundingBox())!
     expect(all.y + all.height).toBeGreaterThan(picture.y + picture.height + 40)
-    expect(all.y + all.height).toBeLessThanOrEqual((await dialog.getByTestId('image-say').boundingBox())!.y)
     await win.mouse.click(all.x + all.width * share, all.y + all.height - 21)
   }
   const length = await player.evaluate((v: HTMLVideoElement) => v.duration)
   await wind(0.5)
   await expect.poll(async () => Math.abs((await time()) / length - 0.5)).toBeLessThan(0.05)
 
-  const points = dialog.getByTestId('video-points')
+  const points = dialog.getByTestId('picture-points')
   const picture = (await points.boundingBox())!
   await points.click({ position: { x: picture.width * 0.9, y: picture.height * 0.95 } })
   await win.getByTestId('annotation-text').fill('This hand is wrong')
@@ -687,6 +686,9 @@ test('a video takes a note on a point of its picture, which goes out with that m
     await dialog.getByTestId('image-say').press('Enter')
   }
   await expect(dialog.getByTestId('file-note')).toHaveCount(7)
+  // Notes leave the picture as large as it was.
+  expect(await points.boundingBox()).toEqual(picture)
+  await expect(dialog.getByTestId('file-note').last()).toBeInViewport({ ratio: 0.9 })
   await wind(0.1)
   await expect.poll(async () => (await time()) / length).toBeLessThan(0.2)
   // The pin belongs to its own moment.
