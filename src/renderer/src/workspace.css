@@ -860,6 +860,14 @@ button.danger {
   align-items: flex-end;
   justify-content: center;
 }
+.list-top {
+  top: 0;
+  bottom: auto;
+  align-items: flex-start;
+  justify-content: flex-end;
+  margin-top: 0;
+  margin-bottom: calc(-1 * (var(--spacing-xl) + var(--spacing-xs)));
+}
 .to-end {
   flex-shrink: 0;
   display: grid;
@@ -1860,15 +1868,13 @@ button.annotating-on {
   overflow-wrap: anywhere;
 }
 .paper-page section + section,
+.script-page section + section,
 .paper-page .plan-rows + section {
   margin-top: calc(var(--spacing-xl) * 1.5);
 }
-.paper-page [contenteditable] {
-  outline: none;
-  cursor: text;
-}
-.paper-page [contenteditable]:empty::before {
-  content: attr(data-placeholder);
+/* What names a part stands back; the words of the film stand out. */
+.paper-page h4,
+.sp-sceneHeading {
   color: var(--color-on-surface-muted);
 }
 .paper-page ol {
@@ -1881,7 +1887,7 @@ button.annotating-on {
   max-width: var(--spacing-script-dialog-width);
   margin: 0 auto;
 }
-.film-script .bn-editor {
+.film-script .script-page {
   padding-inline: var(--spacing-xl);
   font: var(--font-body);
 }
@@ -2100,9 +2106,8 @@ button.annotating-on {
   color: var(--color-on-paper);
   border-radius: var(--rounded-md);
 }
-.script-page .bn-container {
-  --bn-colors-editor-background: var(--color-paper);
-  --bn-colors-editor-text: var(--color-on-paper);
+.script-page section > * {
+  padding: 3px 0;
 }
 .sp-sceneHeading {
   font: var(--font-title);
@@ -2130,19 +2135,19 @@ button.annotating-on {
   font: inherit;
   font-weight: 600;
 }
-.script-page.mainland [data-content-type='character']::after {
+.script-page.mainland .sp-character::after {
   content: '：';
 }
 .script-page.mainland .sp-dialogue {
   margin: 0;
 }
-.script-page.mainland .bn-block-outer {
+.script-page.mainland section > * {
   clear: left;
 }
-.script-page.mainland .bn-block-outer:has(.sp-character) {
+.script-page.mainland .sp-character {
   float: left;
 }
-.script-page.mainland .bn-block-outer:has(.sp-dialogue) {
+.script-page.mainland .sp-dialogue {
   display: flow-root;
   clear: none;
 }
@@ -2381,30 +2386,78 @@ button.annotating-on {
 }
 .picture-dialog {
   width: min(88vw, var(--spacing-picture-dialog-width));
+  max-height: 96vh;
 }
+.picture-dialog.with-side {
+  width: min(94vw, calc(var(--spacing-picture-dialog-width) + var(--spacing-annotation-box-width)));
+}
+.picture-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--spacing-annotation-box-width);
+  gap: var(--spacing-xl);
+}
+/* Its size comes from the window alone: the title, the footer and the player's controls take the rest of the height. */
 .picture {
   position: relative;
+  container-type: size;
   aspect-ratio: 16 / 9;
+  width: 100%;
+  max-height: calc(96vh - 220px);
   border-radius: var(--rounded-lg);
   background: var(--color-viewport);
   overflow: hidden;
   display: grid;
   place-items: center;
-  cursor: crosshair;
 }
 .picture-fit {
   position: relative;
 }
-.picture-video,
-.picture-audio {
-  cursor: default;
+.picture-video {
+  overflow: visible;
+  background: none;
+  margin-bottom: var(--spacing-player-controls);
 }
-.picture-audio {
-  aspect-ratio: auto;
-  padding: var(--spacing-xl);
+.picture-points {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
 }
-.picture audio {
+/* As high as the picture, whatever is in it: the notes scroll. */
+.picture-side {
+  position: relative;
+}
+.picture-side > div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+.picture-side .file-notes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.picture-side .file-note {
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+  height: auto;
+  gap: var(--spacing-2xs);
+  padding: var(--spacing-sm) var(--spacing-md);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.picture-side .picture-say {
+  flex-shrink: 0;
+  field-sizing: content;
+  min-height: calc(var(--spacing-avatar) * 2);
+  max-height: 30%;
+  resize: none;
+}
+.file-sound {
   width: 100%;
+  flex-shrink: 0;
 }
 .file-text {
   max-height: 60vh;
@@ -2418,10 +2471,12 @@ button.annotating-on {
 .file-notes {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: var(--spacing-xs);
 }
 .file-note {
   display: flex;
+  flex-shrink: 0;
   gap: var(--spacing-sm);
   justify-content: flex-start;
   text-align: start;
@@ -2432,7 +2487,17 @@ button.annotating-on {
   height: 100%;
   object-fit: contain;
 }
-
+.picture video {
+  position: absolute;
+  inset: 0;
+  height: calc(100% + var(--spacing-player-controls));
+  object-position: top;
+  border-radius: var(--rounded-lg);
+  background: var(--color-viewport);
+}
+.picture video:fullscreen {
+  object-position: center;
+}
 
 /* Where a prop with states moves: a band along the bottom of its row, so the states above it can be read. */
 .timeline-block.under {

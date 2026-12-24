@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
+import { timeFormat } from '../app/time-format.js'
 import type { Spending } from '../../../shared/workspace/records.js'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
@@ -60,7 +61,7 @@ interface DialogProps extends Omit<Props, 'root'> {
 // Every agent call with its tokens and every generation with its cost, newest first, on a tab each.
 function SpendingDialog({ t, locale, nameOf, calls, callTotals, made, madeTotals, number, usd, onClose }: DialogProps): JSX.Element {
   const [tab, setTab] = useState<'calls' | 'generations'>(calls.length > 0 ? 'calls' : 'generations')
-  const time = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const time = timeFormat()
   return (
     <Dialog title={t('spending.title')} className="spending-dialog" testId="spending-details" onClose={onClose}>
       <div className="agent-tabs" role="tablist">

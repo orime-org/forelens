@@ -90,7 +90,7 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
       scroller.scrollBy({ top: asked.range.getBoundingClientRect().top - view.top - view.height / 3 })
     }
     draw()
-    // The text can come later than the page, and the script is written in.
+    // The text can come later than the page, and the director rewrites it.
     const watch = new MutationObserver(draw)
     watch.observe(el, { childList: true, characterData: true, subtree: true })
     const click = (e: MouseEvent): void => {

@@ -9,8 +9,8 @@ import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
-import { fileOf, isCharacter, isPlace, pictureProblem, readLibrary, seenIn, subjectOf, type Library } from '../shared/workspace/pictures.js'
-import { noteMaker } from './made-by.js'
+import { fileOf, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, subjectOf, type Library } from '../shared/workspace/pictures.js'
+import { madeFiles, noteMaker } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -223,6 +223,8 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
 
 // The tools of an agent that shoots and makes: `offer` puts a card to the user that generates once they confirm it, and
 // is left out for a background job, which has no chat to show it in.
+const FILE_INPUTS = ['images', 'image', 'end_image', 'videos', 'video', 'audios', 'audio', 'max_images']
+
 export function filmTools(root: string, studio: Studio, agentId: string, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
   const keep = (file: string, bytes: Uint8Array): string => {
     noteMaker(root, file, agentId)
@@ -302,7 +304,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ),
     tool(
       'list_models',
-      'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Pick the model that fits the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.',
+      'The image, video and audio models available through the gateway, with their prices. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); it is what the user is shown when generate asks them to confirm, and the user decides with it. Which way of generating fits which job is in the ways-to-generate skill: read it before you choose. Each model is listed with the files it takes: `images` are references, `image` is the first frame of a video or the picture worked on, `end_image` the last frame, `max_images` a set of related pictures in one call; one that takes none works from words alone. Pick the model that fits the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.',
       z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional(), model: z.string().optional().describe('One model id: the answer is its parameters and rules') }),
       async ({ modality, model }) => {
         const models = await listModels()
@@ -310,7 +312,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
         if (model) return one ? `${one.id} (${one.modality}): ${priceText(one)}\nParameters:\n${JSON.stringify(one.input_schema ?? 'not published')}` : `There is no model ${model}; call list_models without it to see them all.`
         return models
           .filter((m) => m.modality !== 'chat' && (!modality || m.modality === modality))
-          .map((m) => `${m.id} (${m.modality}): ${priceText(m)}`)
+          .map((m) => `${m.id} (${m.modality}; takes ${FILE_INPUTS.filter((name) => m.input_schema?.properties?.[name]).join(', ') || 'words only'}): ${priceText(m)}`)
           .join('\n')
       },
     ),
@@ -331,7 +333,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look (the reference-pictures skill, "The words settle it"). Follow the reference-pictures skill for a picture of a character, place or thing. A video needs the picture of everyone and every place seen in it, agreed by the user, and is turned down without. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look (the reference-pictures skill, "The words settle it"). The ways-to-generate skill says which way of generating fits: a video from references, from a first frame or from words, a picture from words or from pictures, a set in one call. Follow the reference-pictures skill for a picture of a character, place or thing. A video needs the picture of everyone and every place seen in it, agreed by the user, and is turned down without; so is one that starts or ends on a frame generated by itself. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
         'This returns as soon as the card is shown. Once the user confirms, the task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), shows: z.string().optional().describe('For a picture: the one character, place or thing it is of, named exactly as `library` has it'), scenes: z.array(z.string()).optional().describe('For a video, always: the ids of all the scenes it shows any part of. Empty only for a clip outside the story, or a try-out for which the user themself said no pictures are needed'), not_seen: z.array(z.string()).optional().describe('For a video: characters or places of those scenes that are not to be seen in this clip'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       async ({ title, model, input, seconds, scene, shows, scenes = scene ? [scene] : undefined, not_seen = [] }) => {
@@ -344,8 +346,11 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
         if (listed?.modality === 'video') {
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
           const library = readLibrary(loadRecords(root))
-          const problem = pictureProblem(library, [...new Set(scenes.flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))))].filter((name) => !not_seen.includes(name)), input)
+          const seen = [...new Set(scenes.flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))))].filter((name) => !not_seen.includes(name))
+          const problem = pictureProblem(library, seen, input)
           if (problem) throw new Error(problem)
+          const lone = seen.length > 0 ? loneFrames(library, madeFiles(root), input) : []
+          if (lone.length > 0) throw new Error(`${lone.join(', ')} was generated by itself. Shots whose frames are made one by one each show another room and other things, and cannot be cut together. Make the first frames of all shots in this place in one call of a model for sets (seedream-v5.0-lite-edit-sequential), or this one from a frame of such a set, as the ways-to-generate skill says; or make the shot from reference pictures, which needs no first frame.`)
         }
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
         offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: [...(listed?.modality === 'video' ? pictureNotes(input, not_seen, studio.text) : []), generationDetail(input, studio.text)].join('\n\n').slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, { title, model, input, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}) })

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Settings2 } from 'lucide-react'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
-import { useAgentRuns, useChatLog, useRecordsLog, usePapersFollow, useTakenFiles } from './app/agent-runs.js'
+import { useAgentRuns, useChatLog, useRecordsLog, useTakenFiles } from './app/agent-runs.js'
 import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { encodePictures } from './engine/encode-pictures.js'
@@ -194,7 +194,6 @@ export function App(): JSX.Element {
   useTakenFiles(ws, dispatchTo)
   useChatLog(ws)
   useRecordsLog(ws)
-  usePapersFollow(ws, dispatchTo)
   // Recording and joining video for the agents: only the window renders and encodes.
   useEffect(
     () =>

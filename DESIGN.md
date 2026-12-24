@@ -189,6 +189,7 @@ spacing:
   settings-dialog-width: 400px
   script-dialog-width: 760px
   picture-dialog-width: 960px
+  player-controls: 64px
   avatar: 42px
   avatar-small: 34px
   pin: 22px

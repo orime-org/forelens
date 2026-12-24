@@ -136,6 +136,19 @@ test('a note on the picture goes to the agent pointed at and shows as a pin and 
   await app.close()
 })
 
+test('a note on the real video goes out with the moment it is on', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('look-final').click()
+  await expect.poll(() => win.getByTestId('final-video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  await win.getByTestId('annotate').click()
+  const at = await viewerPoint(win, 0.3, 0.6)
+  await win.mouse.click(at.x, at.y)
+  await win.getByTestId('annotation-text').fill('This hand is wrong')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.getByTestId('message').filter({ hasText: 'This hand is wrong' }).locator('.file-chip img')).toHaveCount(1)
+  await app.close()
+})
+
 test('in annotation mode the buttons over the picture still do their own job and open no note', async () => {
   test.setTimeout(90_000)
   const final = await launch({ scene: 'receiving' })
@@ -645,20 +658,14 @@ test('Take a look clears the notice, and opening a note lights its pin', async (
   await app.close()
 })
 
-test('the script edited on its own page shows in the whole film, and a scene node finds its heading again', async () => {
+test('a scene node of the whole film finds its heading in the script again', async () => {
   const { app, win } = await launch()
   // Short enough that the last scene's heading is out of the script column at its top.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 360))
   await win.getByTestId('scene-film').click()
-  await openScript(win)
-  await win.getByTestId('script-view').locator('.bn-editor').click()
-  await win.keyboard.press('ControlOrMeta+End')
-  await win.keyboard.type(' Rain falls.')
-  await win.getByTestId('script-close').click()
   const film = win.getByTestId('film').getByTestId('script-document')
-  await expect(film).toContainText('Rain falls.')
   await win.getByTestId('film-scene-visitor').click()
-  const heading = film.locator('[data-scene="visitor"]')
+  const heading = film.locator('[data-scene="visitor"] h2')
   await expect(heading).toBeInViewport()
   await film.locator('..').evaluate((el) => el.scrollTo(0, 0))
   await expect(heading).not.toBeInViewport()

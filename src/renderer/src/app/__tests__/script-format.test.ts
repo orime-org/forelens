@@ -17,13 +17,11 @@ describe('the script format', () => {
     expect(scriptFormat({ ...script('达里奥看着屏幕。'), format: 'hollywood' })).toBe('hollywood')
   })
 
-  it('stays with the project when the user edits the script or a breakdown names none', () => {
+  it('stays with the project when a breakdown names none', () => {
     const set = apply(sampleWorkspace((key) => key), 'hollywood')
     expect(set.script.format).toBe('hollywood')
-    const edited = workspaceReducer(set, { type: 'editScript', script: script('达里奥看着屏幕。') })
-    expect(edited.script.format).toBe('hollywood')
-    expect(apply(edited).script.format).toBe('hollywood')
-    expect(apply(edited, 'mainland').script.format).toBe('mainland')
+    expect(apply(set).script.format).toBe('hollywood')
+    expect(apply(set, 'mainland').script.format).toBe('mainland')
   })
 
   it('does not cost the breakdown when the name of the format is unknown', () => {

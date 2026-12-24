@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
 import { viewedAs, type LinkedFile } from '../../../shared/made-files.js'
 import { fileAddress, fileOf } from '../../../shared/workspace/pictures.js'
-import type { Annotation, AnnotationOn, Asset } from '../../../shared/workspace/records.js'
+import type { Annotation, AnnotationOn, Asset, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
+import { shownMoment } from '../app/shown-moment.js'
 import { nameOf, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
@@ -19,7 +20,7 @@ interface Props {
   viewed: Viewed
   t: Translate
   onClose(): void
-  onAnnotate(on: AnnotationOn, at: { x: number; y: number }, quote?: string): void
+  onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; redraw?: boolean; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
   onPin(annotation: Annotation): void
   // Annotation ids lit for a few seconds after Take a look.
@@ -29,7 +30,7 @@ interface Props {
 const projectFile = (a: Asset | undefined): string | undefined => (a?.url?.startsWith('forelens-file:') ? fileOf(a.url).normalize() : undefined)
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
-// video or sound to a moment, in a text to words. The line below the file takes a note on all of it.
+// video to a point at a moment, in a sound to a moment, in a text to words. The line under the notes takes one on all of it.
 export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
   const asset = 'assetId' in viewed ? ws.assets.find((a) => a.id === viewed.assetId)! : ws.assets.find((a) => projectFile(a) === viewed.path.normalize())
   const path = 'assetId' in viewed ? projectFile(asset) : viewed.path
@@ -55,21 +56,68 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
   }
 
   const notes = ws.annotations.filter((a) => (a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && a.on.path.normalize() === path?.normalize()))
-  const pins = notes.filter((a) => media === 'image' && 'x' in a.on && a.on.x !== undefined)
-  // Notes with no point or words to show them at stand under the file.
-  const listed = notes.filter((a) => !pins.includes(a) && !(a.on.kind === 'file' && a.on.quote))
+  // A pin on a video stands there around its moment only.
+  const pins = notes.filter((a) => 'x' in a.on && a.on.x !== undefined && (media === 'image' || (a.on.kind === 'file' && Math.abs((a.on.seconds ?? 0) - now) < 0.5)))
+  // Notes on words of a text show at the words.
+  const listed = notes.filter((a) => !(a.on.kind === 'file' && a.on.quote))
+  // The newest note comes into view.
+  const noteList = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    noteList.current?.scrollTo({ top: noteList.current.scrollHeight })
+  }, [listed.length])
   useEffect(() => {
     const asked = notes.find((a) => highlight.has(a.id))?.on
     if (asked?.kind === 'file' && asked.seconds !== undefined && player.current) player.current.currentTime = asked.seconds
   }, [highlight])
 
-  const placeholder = plays ? t('file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : 'file.sayText')
+  const point = async (e: MouseEvent<HTMLElement>): Promise<void> => {
+    const at = { x: e.clientX, y: e.clientY }
+    const b = e.currentTarget.getBoundingClientRect()
+    player.current?.pause()
+    const place = on({ x: (at.x - b.left) / b.width, y: (at.y - b.top) / b.height })
+    const shown = media === 'video' ? await shownMoment(e.currentTarget, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
+    onAnnotate(place, at, media === 'image' ? { redraw: true } : { shown })
+  }
+
+  const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : 'file.sayText')
   const clock = { onTimeUpdate: () => setNow(player.current?.currentTime ?? 0), onSeeked: () => setNow(player.current?.currentTime ?? 0) }
+  const list = (
+    <div className="file-notes" ref={noteList}>
+      {listed.map((a) => (
+        <button
+          key={a.id}
+          className={`file-note${highlight.has(a.id) ? ' highlighted' : ''}`}
+          data-testid="file-note"
+          onClick={() => {
+            if (a.on.kind === 'file' && a.on.seconds !== undefined && player.current) player.current.currentTime = a.on.seconds
+            onPin(a)
+          }}
+        >
+          {a.on.kind === 'file' && a.on.seconds !== undefined && <span className="hint">{t('file.seconds', { seconds: a.on.seconds.toFixed(1) })}</span>}
+          <span>{a.text}</span>
+        </button>
+      ))}
+    </div>
+  )
+  // The note on all of it. Writing one holds the moment it is about.
+  const line = {
+    className: 'picture-say',
+    'data-testid': 'image-say',
+    value: text,
+    placeholder,
+    onFocus: () => player.current?.pause(),
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(e.target.value),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+      e.preventDefault()
+      say()
+    },
+  }
   return (
     <Dialog
       title={title}
       testId="file-dialog"
-      className="picture-dialog"
+      className={media === 'image' || media === 'video' ? 'picture-dialog with-side' : 'picture-dialog'}
       onClose={onClose}
       footer={
         <>
@@ -84,41 +132,42 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     >
       {problem ? (
         <p>{t(problem)}</p>
-      ) : media === 'text' ? (
-        <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, quote)} onPin={onPin} />
-      ) : (
-        <div className={`picture${media === 'image' ? '' : ` picture-${media}`}`}>
-          {media === 'image' && (
-            <div
-              className="picture-fit"
-              style={{ aspectRatio: ratio, [ratio >= 16 / 9 ? 'width' : 'height']: '100%' }}
-              onClick={(e) => {
-                const b = e.currentTarget.getBoundingClientRect()
-                onAnnotate(on({ x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height }), { x: e.clientX, y: e.clientY })
-              }}
-            >
-              <img src={url} alt={title} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 16 / 9)} />
-              {pins.map((a) => (
-                <Pin key={a.id} pin={pinOf(ws, a)} lit={highlight.has(a.id)} onOpen={onPin} />
-              ))}
+      ) : media === 'image' || media === 'video' ? (
+        <div className="picture-review">
+          <div className={`picture${media === 'video' ? ' picture-video' : ''}`}>
+            <div className="picture-fit" style={{ aspectRatio: ratio, width: `min(100cqw, 100cqh * ${ratio})` }}>
+              {media === 'image' ? (
+                <img src={url} alt={title} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 16 / 9)} />
+              ) : (
+                // Taller than its picture, so that its controls stand below it and all of the picture can be pointed at.
+                <video ref={player} src={url} controls onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} {...clock} />
+              )}
+              <div className="picture-points" data-testid="picture-points" onClick={(e) => void point(e)}>
+                {pins.map((a) => (
+                  <Pin key={a.id} pin={pinOf(ws, a)} lit={highlight.has(a.id)} onOpen={onPin} />
+                ))}
+              </div>
             </div>
+          </div>
+          {/* Beside the picture, so that its size does not change with the notes. */}
+          <div className="picture-side">
+            <div>
+              {list}
+              <textarea {...line} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {media === 'text' ? (
+            <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })} onPin={onPin} />
+          ) : (
+            <audio className="file-sound" ref={player} src={url} controls {...clock} />
           )}
-          {media === 'video' && <video ref={player} src={url} controls {...clock} />}
-          {media === 'audio' && <audio ref={player} src={url} controls {...clock} />}
-        </div>
+          {listed.length > 0 && list}
+          <input {...line} />
+        </>
       )}
-      {listed.length > 0 && (
-        <div className="file-notes">
-          {listed.map((a) => (
-            <button key={a.id} className={`file-note${highlight.has(a.id) ? ' highlighted' : ''}`} data-testid="file-note" onClick={() => onPin(a)}>
-              {a.on.kind === 'file' && a.on.seconds !== undefined && <span className="hint">{t('file.seconds', { seconds: a.on.seconds.toFixed(1) })}</span>}
-              <span>{a.text}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {/* Writing a note holds the moment it is about. */}
-      {!problem && <input className="picture-say" data-testid="image-say" value={text} placeholder={placeholder} onFocus={() => player.current?.pause()} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && say()} />}
     </Dialog>
   )
 }

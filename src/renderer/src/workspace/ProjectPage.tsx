@@ -8,6 +8,7 @@ import { editTracks, withShotMaker } from '../../../shared/scene-file.js'
 import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
 import { sceneLabel, type Locale, type Translate } from '../i18n.js'
 import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { shownMoment } from '../app/shown-moment.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
 import type { Anchor } from '../dialogs/pointed-dialog.js'
@@ -265,13 +266,17 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
 
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
-  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; redraw?: boolean } = {}): void => {
+  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; redraw?: boolean; shown?: Attachment[] } = {}): void => {
     stopPlay()
     setNote({ on, screen, ...extra })
   }
   const pickOnStage = (p: Pick): void => {
     if (!sceneId) return
-    annotateAt({ kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.view ? { view: p.view } : {}), ...(p.look === 'final' && final ? { generationId: final.id } : {}) }, lastPointer.current)
+    const at = lastPointer.current
+    const on: AnnotationOn = { kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.view ? { view: p.view } : {}), ...(p.look === 'final' && final ? { generationId: final.id } : {}) }
+    if (p.look !== 'final') return annotateAt(on, at)
+    stopPlay()
+    void shownMoment(document.querySelector('.final-video'), at, `${scene?.title ?? sceneId} ${(frame / ws.project.format.fps).toFixed(1)}s`).then((shown) => annotateAt(on, at, { shown }))
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {
@@ -646,7 +651,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       {/* The sample's pictures are gone once it becomes a project of the user's own, which a note on one makes it. */}
       {viewed && (!('assetId' in viewed) || ws.assets.some((a) => a.id === viewed.assetId)) && (
         <FileOpening value={setViewed}>
-          <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onAnnotate={(on, at, quote) => annotateAt(on, at, quote ? { quote } : { redraw: true })} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
+          <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onAnnotate={annotateAt} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
         </FileOpening>
       )}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
@@ -658,7 +663,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           dropping={dropZone === 'note'}
           onCancel={() => setNote(null)}
           onSend={(text, files) => {
-            dispatch({ type: 'annotate', on: note.on, text, attachments: files })
+            dispatch({ type: 'annotate', on: note.on, text, attachments: [...(note.shown ?? []), ...files] })
             setNote(null)
           }}
         />

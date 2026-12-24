@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type JSX } from 'react'
+import { timeFormat } from '../app/time-format.js'
 import { madeOf, mediaOf, type LinkedFile, type MadeFile } from '../../../shared/made-files.js'
 import type { Agent } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
@@ -58,7 +59,7 @@ export function madeName(t: Translate, path: string): string {
 
 export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; t: Translate }): JSX.Element {
   const openFile = useContext(FileOpening)
-  const time = new Intl.DateTimeFormat(document.documentElement.lang, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const time = timeFormat()
   const aboutOf = (f: MadeFile): string => {
     const { kind, scene } = madeOf(f.path)
     const n = ws.scenes.findIndex((s) => s.id === scene)

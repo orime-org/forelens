@@ -16,6 +16,8 @@ export interface NoteDraft {
   quote?: string
   // Annotating a picture asks for it to be drawn again, which has a price.
   redraw?: boolean
+  // The moment of the video that was pointed at, which goes along with the note.
+  shown?: Attachment[]
 }
 
 interface Props {
