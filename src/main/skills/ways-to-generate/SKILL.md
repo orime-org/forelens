@@ -1,46 +1,68 @@
 ---
 name: ways-to-generate
-description: Which way of generating fits which job in a ForeLens film - a picture from words, a picture from pictures, a set of related pictures in one go, a video from reference pictures, from a first frame, or from words alone - and how a clip made from a first frame keeps the proportions, the place and the movement of the white model. Use it before you plan how a scene is generated, and before you choose a model for any picture or video.
+description: The one way a ForeLens film is generated - the 3D set and performance, the white model the user agrees to, the pictures and voices, one 480p sample for a whole scene, its check against the white model, its full size - with the few clips that are made without the white model, the model for each job, and what to do when a clip comes out wrong. Use it before you plan how a scene is generated, before you choose a model, and before you generate a scene again.
 ---
 
 # Ways to generate
 
-A model remembers nothing from one call to the next. What two results have in common comes from only two things: they were made in the same call, or they were made from the same picture. Words alone never do it: "the same office" written twice gives two offices. So ask of every picture and every clip: **what must be the same here as elsewhere in the film, and which picture carries it?**
+The film is settled in 3D, where changing it costs nothing, and generated once. The video model is given the white-model video for the camera, the cuts, the paths, the turns and the timing, the agreed pictures for what everyone and everything looks like, the agreed voices, and words for the performance. It copies all of it, mistakes included, so a mistake found late has been paid for.
 
-## What each way holds
+## The steps
 
-| Way | What it holds | What it makes up | Fits |
-|---|---|---|---|
-| Picture from words (`…-text-to-image`) | nothing you have already | everything the words leave open | the first picture of someone or something, when there is nothing yet to go by |
-| Picture from pictures (`…-edit`, takes `images`) | what the given pictures show, as far as the prompt says to keep it | what they do not show: the other side of a room, a hidden hand | a frame of a shot, painted over its own still; a change to a picture; another view or moment of what a picture shows |
-| A set in one call (`seedream-v5.0-lite-edit-sequential`, `max_images`) | people, place, things and light from picture to picture of the set | where everything stands, how large it is and from where it is seen, even with a still for each picture | looks tried out together; never the frames of shots, whose camera and proportions are settled |
-| Video from references (takes `images`, often `videos` and `audios`; `…-reference-to-video`, and Seedance's `…-text-to-video`) | likeness, place and things from the pictures; camera, cuts and paths from the white-model video; each character's voice from `audios` | the exact composition of a frame | scenes and shots with people and places that come back. This is the usual way in ForeLens |
-| Video from a first frame (`…-image-to-video`, takes `image`, often `end_image`) | that one frame, exactly, with what is wrong in it | everything the frame does not show, every voice, and the whole movement: it never sees the white model | a shot whose opening or closing picture must be exactly this one; a picture that comes to life |
-| Video from words (no input for pictures) | nothing | everything | a clip outside the story, with no one and no place that is seen again |
+No step begins before the one above it has passed. generate checks this and turns a clip down that skips one.
 
-list_models says beside each model what it takes; that, and not its name, tells which way it is.
+| Step | Passed when |
+|---|---|
+| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot |
+| 2. The white model | `record_video`, kind white, the whole final cut; the user has agreed to that recording on a card. Any change to the scene afterwards asks for a new recording and a new agreement |
+| 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, all agreed (the reference-pictures and voices-and-sound skills) |
+| 4. The sample | the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once the user has agreed to its clip |
+| 5. The check | the clip held against its white model (below), then agreed by the user on a card with the clip in `files` |
+| 6. The full size | only when the user wants more than 480p |
 
-## Choosing for a shot
+Going back is part of it: what is wrong in a later step is mended in the step it comes from, and everything after it is done again.
 
-- Is anyone or any place in it seen in another clip? Then words alone are out.
-- Does anyone say a line in it? Then it needs a model that takes `audios`, so that they sound as in every other clip (the voices-and-sound skill).
-- Does the shot have to open or end on one exact picture? If not, make it from references: the white model says how it is shot, and the same agreed pictures go into every clip.
-- If it does, a first frame is right, and the next part is what it takes.
-- Does it go straight on from a finished clip? An extend model carries on from that clip.
+## With the white model, or without
 
-## A frame is painted over its own still
+| What is seen | White model | Made with |
+|---|---|---|
+| Anyone or any place of the film, however short the shot | always | `seedance-2.5-text-to-video`: it takes the white model in `videos`, the pictures in `images`, the voices in `audios` |
+| Words, charts, maps, screens, abstract effects, flat 2D animation when that is the film's style | none; code has the exact camera of the scene | `render_shot`, at no cost |
+| Nobody, no place and no line of the film: a sky, a city from above, a texture behind a title | none | `kling-v4.5-preview-text-to-video`, `scenes` empty |
+| Whatever the user themself asked for without the white model, such as a whole short from words alone in one clip | none | `kling-v4.5-preview-text-to-video`, or `kling-v4.5-preview-image-to-video` from a first frame, with what they said in `without_white_model` |
 
-A clip made from a first frame copies that frame: a table too large in it is too large to the end, someone turned to the wall walks out of the wall. So a frame has two things to get right, and each comes from a picture of its own:
+The last row is never your choice, not for the price, not for the length, not since a clip failed. A model that takes no `videos` never sees the white model: everything settled in 3D is lost, and so are the pictures and voices when it takes no `images` and no `audios`. **When the user names such a model or way, say so before anything is made**: what the film loses with it, in a sentence, and what you would do instead. Do not take the name of a model for a wish to give up the white model; they may not know that the two do not go together. Kling 4.5 makes a clip of up to 45 seconds that is of one piece and lively, and decides the camera by itself; it cannot be joined to clips made any other way, for people, places and voices differ.
 
-- **Where everything is, how large, seen from where**: from the still of that very shot. `photograph_shot` takes it through the shot's camera at the frame the clip starts on.
-- **What everything looks like**: from a finished frame of another shot in the same place, or, for the first one, from the agreed views of the place. The sheets of the people and things go in too.
+Which model does which job is in list_models. There are no others.
 
-One call of an edit model for each frame, with the still as the first of `images`. In a trial with one room and four shots, nano-banana-3-edit kept the camera, every size and the look of the room in all of them; seedream-v5.5-edit kept the camera and the sizes too, but put in a table the still did not have; a set made in one call kept the look and lost the camera in every picture.
+## One clip for a scene
 
-1. Start with the frame that shows most of the place. Hold it against the white model (below) and get it right: the others take their look from it.
-2. Every other frame goes over its own still, with that finished frame beside it.
-3. When a frame comes out wrong, go back to its still and say in the prompt what went wrong. A change made on a change drifts: after three rounds the things in it have another size.
-4. Another day or light in the same place: the same way, saying what has changed.
+People, light and movement hold together inside one clip and drift apart between clips. So a scene that lasts up to 30 seconds is made whole, with the cuts of its final cut inside it. A longer one, or one with shots made by code, is made in as few stretches as it allows, cut where the final cut cuts, each from its own stretch of the white model (`from`, `to`), and the last picture of the clip before (`take_frame`) goes into `images` of the next: the hands, the things held and the light go on from there.
+
+## Hold it against the white model
+
+When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot. Is each person in their place, at their size next to the table and the door, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Hands, cloth and faces may leave the outline; a table edge may not. Only what passes goes to the user, with what you found.
+
+## When a clip is wrong
+
+Never send the same input again. Say what is wrong, find the step it comes from, mend it there, then generate with `again`:
+
+| Wrong | Comes from |
+|---|---|
+| Someone in the wrong place, turned or walking the wrong way, a thing too large, a cut too late | the white model when it shows the same; else the prompt, which does not say which pillar is who or tells another movement |
+| A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
+| Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
+| A strange voice, music that should not be there | the voice file, or the words on sound |
+
+When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When two tries have not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not.
+
+## The full size
+
+A sample is 480p. Once the user has agreed to it and wants it larger, `seedance-2.5-draft-final` (for a Kling clip `kling-v4.5-preview-draft-final`) with `draft`, the file of the sample, and `resolution` makes its full size from the same files, words and settings. It costs several times the sample and has to be done within 7 days, so say both when the user agrees to the last scene. When 480p is enough for them, the sample is the finished clip.
+
+## A clip from a first frame
+
+Only where the user asked for one. It copies its frame, with what is wrong in it, and makes up the rest. Paint the frame over the shot's own still from `photograph_shot`, with a finished frame of the same place beside it for the looks; hold it against the white model before the user sees it; tell the movement, with directions and seconds, in the prompt. When a frame comes out wrong, go back to its still: a change made on a change drifts.
 
 A prompt that has worked:
 
@@ -50,25 +72,3 @@ Paint over {{ref:images:1}}, a plain 3D model of the shot, and make it a finishe
 <Who is who, by colour or place, with what each does here: hands, eyes, which way they face. {{ref:images:3}} is …>
 <the film's style> No text.
 ```
-
-## Hold it against the white model
-
-Before the user sees a frame, and before any video is paid for, call `photograph_shot` with the picture as `over`: it comes back with the outlines of the white model in red. Go through them one by one. Is each person in their place, at their size next to the table and the door, facing where the white model has them face? Does each thing have its size, and is nothing there that the white model does not have? Hands, cloth and faces may leave the outline; a table edge may not. generate turns a video down whose generated frame has not been through this.
-
-Then open the frames of the place side by side: the same door, the same drawers, the same things on the desk, the light from the same side.
-
-When a clip is back, do the same with it, giving `over` the clip and a second of it: its beginning, its middle and its end.
-
-## What a first frame does not tell
-
-A model that starts from a frame never sees the white model, so what the white model settled about the movement has to reach it another way:
-
-- Does the path, a turn or the timing matter? Then a model that takes the white-model video is the better choice, with the frame among its `images`.
-- Must something end in one exact state, such as a lid lying open, a hand on the switch, someone at the door? Make that last frame too, over the still of the last moment, and give it as `end_image`. The model invents only the way between.
-- Everything else stands in the prompt: from where to where, which way someone turns and how far, how quickly it is done, and how it looks when it is over. "Presses the button" can take four seconds; "presses the button once, quickly, and the hand is back on the desk within a second" cannot. Take directions and seconds from the white model instead of making them up.
-
-## From one clip to the next
-
-- An action seen in two shots goes into one clip when the model can cut inside a clip. Two clips play it twice, and never alike.
-- When the next shot goes on from the same moment, take that moment with `take_frame` from the finished clip, not from the frame you planned: the clip has moved on from it. Then paint the next shot's still with it as the picture for the looks, hands and what they hold described as they are in it.
-- A grip, a pose or an open lid at the end of one clip is the same at the start of the next. Look at both pictures beside each other before you generate.

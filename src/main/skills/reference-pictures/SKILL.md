@@ -109,7 +109,7 @@ A place outdoors is made the same way; say what is far off in place of walls and
 
 ## One moment of a shot
 
-Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is made by an edit model that paints over the still of that shot (`photograph_shot`), which settles who and what stands where and how large; the sheets of the people and things in it, and a finished picture of the place, go into `images` after it. How, and how it is held against the white model afterwards, is in the ways-to-generate skill: read it first. Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
+Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is made by an edit model that paints over the still of that shot (`photograph_shot`), which settles who and what stands where and how large; the sheets of the people and things in it, and a finished picture of the place, go into `images` after it. How, and how it is held against the white model afterwards, is in the ways-to-generate skill, under "A clip from a first frame". Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
 
 Describe each body part by part, as above. The white model settles only where someone stands and how large they are: say that its pillars are not a pose. A picture of a pose is followed with its mistakes, so give one only when the user has given it, with "take only the pose of {{ref:images:n}}, nothing of its looks", and let the words settle what is stiff or wrong in it.
 
@@ -119,4 +119,4 @@ Open each picture when it comes back and hold it against your list: everything t
 
 ## Then the video
 
-Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. Use a model that takes several `images`. One that takes only a first frame keeps no more than that frame shows, and words alone keep nothing; when a shot needs a first frame, or the user asks for such a model by name, the ways-to-generate skill says what it takes.
+Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.

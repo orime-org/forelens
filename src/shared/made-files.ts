@@ -40,7 +40,7 @@ export function madeOf(path: string): { kind: MadeKind; title?: string; scene?: 
   const media = mediaOf(path) ?? 'image'
   const [, scene, name] = /^renders\/([^/]+)\/(?:.*\/)?([^/]+)\.[^.]+$/.exec(path) ?? []
   if (!scene || !name) return { kind: media, title: titleOf(path) }
-  const recorded = media === 'video' && /^(.+?)-(white|depth)(?:-(\d+-\d+))?$/.exec(name)
+  const recorded = media === 'video' && /^(.+?)-(white|depth)(?:-(\d+-\d+))?(?:-[0-9a-f]{8})?$/.exec(name)
   if (recorded) {
     const title = [recorded[1] === 'cut' ? '' : recorded[1], recorded[3]].filter(Boolean).join(' ')
     return { kind: recorded[2] as 'white' | 'depth', scene, ...(title ? { title } : {}) }

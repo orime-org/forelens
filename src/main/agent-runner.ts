@@ -346,9 +346,9 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
   following.add(task.id)
   setWaiting(run.cwd, task, true)
   try {
-    const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
+    const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
     for (const file of files) {
-      noteMaker(run.cwd, file, task.agentId, task.from)
+      noteMaker(run.cwd, file, task.agentId, task.from, sample)
       studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
     }
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.

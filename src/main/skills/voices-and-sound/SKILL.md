@@ -25,7 +25,7 @@ Where the voice comes from, the first that is there:
 1. A recording the user gave.
 2. A clip the video model made in which the character speaks alone and which the user likes.
 3. A clip made for this: the agreed picture of the character in `images`, the model the film is made with, its lowest resolution, 8 to 10 seconds, `scenes` empty. They look a little past the camera and say two or three sentences that suit them, in the film's language, steady and unhurried, in their everyday voice; say in the prompt what the voice is like (age, pitch, rough or clear, slow or quick, accent), that the room is quiet, and no music. This is the voice as the model itself plays this person, so it fits the face and the acting.
-4. A voice from words (a voice design model): only when the user wants to choose among voices before there is a picture.
+4. A voice from words (`qwen3-tts-voice-design`): only when the user wants to choose among voices before there is a picture.
 
 Then:
 
@@ -37,7 +37,7 @@ Then:
 
 `audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. Before each line comes how it is said: loudness, pace, what the voice does ("almost in a whisper, the voice breaking on the last word"). Name the language when it is not the prompt's own. The words stay exactly as in the script.
 
-A model that takes no `audios` cannot keep a voice. Most models that start from a first frame are such: make a shot with a line from references, and give the frame as one of its `images`. A clip that goes on from a finished one (an extend model) takes the sound over from it.
+A model that takes no `audios`, such as Kling 4.5, cannot keep a voice.
 
 The stand-in voice of the previz only shows when a line is said and how long it takes. It is never a reference and never in the film.
 
@@ -46,12 +46,12 @@ The stand-in voice of the previz only shows when a line is said and how long it 
 Ask first: does this music go on after this clip ends?
 
 - **No**, it belongs to this clip: write it into the prompt, in the words of the plan: instruments, mood, tempo, where it comes in, how loud beside the voices, where it stops.
-- **Yes**: clips made apart each make up a piece of their own, and at the cut one breaks off and another begins. Say in each of these prompts that no music is heard (no BGM, no score, no instruments, no melody), at the beginning and at the end, make one piece for the whole stretch with a music model, and lay it under with `place_real_video` and its `sounds`, quieter where someone speaks.
+- **Yes**: clips made apart each make up a piece of their own, and at the cut one breaks off and another begins. Say in each of these prompts that no music is heard (no BGM, no score, no instruments, no melody), at the beginning and at the end, make one piece for the whole stretch with `lyria-3-pro-music`, and lay it under with `place_real_video` and its `sounds`, quieter where someone speaks.
 
 ## Filling a gap, taking apart
 
-`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks.
+`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks (`sfx-1.6-text-to-audio`).
 
-A clip whose picture and acting are right but whose sound is not: do not throw it away. `take_sound` gets its whole sound; a model for stem separation (`list_models` for audio: names with "stem" or "separation") takes it apart into voices, effects and music; then `place_real_video` with `own_sound` false and, in `sounds`, the parts that stay together with what replaces the rest. That is how music which came uninvited is removed, or changed, without touching a word. Do this only with a clip that has music: where there is none, the part named music can be a second copy of the voice, so leave it out.
+A clip whose picture and acting are right but whose sound is not: do not throw it away. `take_sound` gets its whole sound; `seed-audio-1.5-stem-separation` takes it apart into voices, effects and music; then `place_real_video` with `own_sound` false and, in `sounds`, the parts that stay together with what replaces the rest. That is how music which came uninvited is removed, or changed, without touching a word. Do this only with a clip that has music: where there is none, the part named music can be a second copy of the voice, so leave it out.
 
 When the voice itself is wrong, make the clip again; a line dubbed over it is the last resort, and only when the user asks for it.

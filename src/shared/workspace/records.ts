@@ -290,6 +290,8 @@ export const WorkspaceSchema = z.object({
   agents: z.array(AgentSchema),
   // Characters whose actor was removed; a later breakdown does not bring the actor back.
   withoutActor: z.array(z.string()).optional(),
+  // The files the user agreed to with the button on a card of the task table, by path in the project folder.
+  agreed: z.array(z.string()).optional(),
   tasks: z.array(TaskSchema),
   steps: z.array(StepSchema),
   messages: z.array(ChatMessageSchema),

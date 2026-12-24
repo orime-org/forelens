@@ -609,7 +609,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const shown = change === undefined ? ws.assets.filter((a) => a.name && a.url?.startsWith('forelens-file:') && step.files?.includes(fileOf(a.url))) : []
       const next = shown.reduce((w, a) => putInLibrary(w, { url: a.url!, title: a.label, agreed: true }), ws)
       const steps = ws.steps.map((s) => (s === step ? { ...s, state: change === undefined ? ('done' as const) : ('in_progress' as const) } : s))
-      return workspaceReducer({ ...next, steps }, { type: 'send', agentId: defaultDirector(ws).id, text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }), attachments: [] })
+      const agreed = change === undefined && step.files ? { agreed: [...new Set([...(ws.agreed ?? []), ...step.files])] } : {}
+      return workspaceReducer({ ...next, steps, ...agreed }, { type: 'send', agentId: defaultDirector(ws).id, text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }), attachments: [] })
     }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)

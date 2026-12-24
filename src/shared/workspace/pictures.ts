@@ -66,6 +66,8 @@ export function seenIn(library: Library, sceneId: string, inSet: string[]): stri
 export interface Made {
   file: string
   from?: string[]
+  // The gateway's name for the sample this clip is, which its full size is made from.
+  sample?: string
 }
 
 // The first and last frames given for a clip that a model made.

@@ -12,12 +12,13 @@ One sentence to hold on to: the white-model video decides how it is shot, the pi
 | Job | Model |
 |---|---|
 | A scene or a shot from the white-model video and reference pictures | `seedance-2.5-text-to-video`; in spite of its name it takes `images` (30), `videos` (10) and `audios` (10) |
-| Going on from a finished clip | `seedance-2.5-video-extend` |
+| The full size of a clip the user agreed to | `seedance-2.5-draft-final` with `draft`, the file of that clip |
 
 Read its parameters with list_models and its `model` argument before you fill in the input. For every scene:
 
 - `aspect_ratio`: the film's picture shape. `duration`: a whole number of seconds from 4 to 30, as long as the white-model video.
-- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made shot by shot: record each stretch with `from` and `to`.
+- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made in as few stretches as it allows, cut where the final cut cuts: record each with `from` and `to`.
+- Every clip is a 480p sample: ForeLens sets `draft` and `resolution` by itself.
 - `generate_audio` stays on: dialogue, the sounds of the scene and its music come with the picture. `audios` hold the agreed voice of everyone who speaks in the clip, each at least 2 seconds and all together at most 30 (the voices-and-sound skill).
 
 ## What to collect
