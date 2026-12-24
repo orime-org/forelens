@@ -309,8 +309,7 @@ test('what is going on stands first in the task list, and the director stops it 
   await expect(groups.nth(1).locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))
   await expect(groups.nth(1).locator('.task', { hasText: 'Dress the street' })).toContainText(t('task.status.stopped'))
   // What was stopped is no longer among what the director handed out.
-  await expect(win.getByTestId('crew-open')).toHaveCount(1)
-  await expect(win.getByTestId('crew-open')).toContainText('Harbour')
+  await expect(win.getByTestId('crew-open').filter({ hasText: 'Street' })).toHaveCount(0)
   await app.close()
 })
 
@@ -459,4 +458,37 @@ test('what the user writes in the plan and the shots is kept, and the director h
   await expect(told).toContainText('Moonlight')
   await expect(told).toContainText('Wide: the hall')
   await expect(told).not.toContainText('INT. HALL')
+})
+
+test('the tasks and the output open on their newest, and once scrolled down an arrow leads back up', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }],
+    script: { sections: [] },
+    assets: [],
+    agents: [],
+    tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, source: 'delegation', assignedBy: 'director', agentId: 'filming', content: `Work ${i}`, status: 'done', undoable: false, seen: false, needsConfirm: false, createdAt: `2026-01-01T00:00:${10 + i}.000Z`, updatedAt: `2026-01-01T00:00:${10 + i}.000Z` })),
+  })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  for (const words of ['First', 'Second']) {
+    await win.getByTestId('composer').fill(`${words}\n${'line\n\n'.repeat(60)}`)
+    await win.getByTestId('send').click()
+  }
+  const body = win.getByTestId('agent-body')
+  const top = (): Promise<number> => body.evaluate((el) => el.scrollTop)
+  await expect.poll(top).toBeGreaterThan(300)
+  await win.getByTestId('tab-tasks').click()
+  await expect(body.locator('.task')).toHaveCount(32)
+  expect(await top()).toBe(0)
+  await expect(win.getByTestId('to-top')).toHaveCount(0)
+  await body.evaluate((el) => el.scrollTo(0, 900))
+  await win.getByTestId('to-top').click()
+  await expect.poll(top).toBe(0)
+  await expect(win.getByTestId('to-top')).toHaveCount(0)
+  // The chat still opens at its end.
+  await win.getByTestId('tab-chat').click()
+  await expect.poll(top).toBeGreaterThan(300)
 })

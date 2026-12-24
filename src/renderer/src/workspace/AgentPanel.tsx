@@ -116,10 +116,12 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         ))}
       </div>
       {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
-      <div className="agent-body" data-testid="agent-body">
+      {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
+      <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
+        {tab !== 'chat' && <ToTop t={t} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
@@ -218,6 +220,27 @@ function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translat
         {quote && <span className="task-quote">{quote}</span>}
       </span>
     </button>
+  )
+}
+
+// The way back to the newest of a list, which stands at its top, once the user has scrolled down.
+function ToTop({ t }: { t: Translate }): JSX.Element {
+  const mark = useRef<HTMLDivElement>(null)
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    const box = mark.current!.parentElement!
+    const onScroll = (): void => setAway(box.scrollTop > 40)
+    box.addEventListener('scroll', onScroll)
+    return () => box.removeEventListener('scroll', onScroll)
+  }, [])
+  return (
+    <div ref={mark} className="chat-end">
+      {away && (
+        <button className="to-end" data-testid="to-top" title={t('chat.toTop')} onClick={() => mark.current!.parentElement!.scrollTo(0, 0)}>
+          <ArrowUp />
+        </button>
+      )}
+    </div>
   )
 }
 
