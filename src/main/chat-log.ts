@@ -97,7 +97,9 @@ export function saveProjectName(root: string, typed: string): string {
 
 // The project's records the window keeps (scenes, script, asset list, crew, tasks), as one JSON file it rewrites whole.
 const recordsFile = (root: string): string => join(root, '.forelens', 'records.json')
+// Nothing is kept of a project whose folder the user removed: writing would bring the folder back.
 export function saveRecords(root: string, records: unknown): void {
+  if (!existsSync(root)) return
   mkdirSync(join(root, '.forelens'), { recursive: true })
   writeFileSync(recordsFile(root), JSON.stringify(records))
 }
@@ -123,6 +125,7 @@ export function loadChat(root: string): ChatMessage[] {
 // The picture of the project's first shot on its home page card, drawn by the window; null before one was drawn.
 const coverFile = (root: string): string => join(root, '.forelens', 'cover.jpg')
 export function saveCover(root: string, bytes: Uint8Array): void {
+  if (!existsSync(root)) return
   mkdirSync(join(root, '.forelens'), { recursive: true })
   writeFileSync(coverFile(root), bytes)
 }
