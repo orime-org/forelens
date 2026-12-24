@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { z } from 'zod'
 import { ChatMessageSchema, type Attachment, type ChatMessage } from '../shared/workspace/records.js'
 
 // The chat with each agent of a project, kept in the project folder as one JSONL file per agent: one message per
@@ -69,19 +70,29 @@ function rewrite(root: string, change: (m: ChatMessage) => ChatMessage): void {
 }
 
 // Every agent's chat in the project, oldest first.
-// Who does the project's work, kept beside the chat in .forelens/project.json.
+// Who does the project's work and what the user calls it, kept beside the chat in .forelens/project.json. A project
+// without a name of its own goes by its folder's.
 const projectFile = (root: string): string => join(root, '.forelens', 'project.json')
-export function loadProjectWorker(root: string): string | null {
+const OwnSchema = z.object({ worker: z.string().optional().catch(undefined), name: z.string().optional().catch(undefined) })
+function loadOwn(root: string): z.infer<typeof OwnSchema> {
   try {
-    const worker = (JSON.parse(readFileSync(projectFile(root), 'utf8')) as { worker?: unknown }).worker
-    return typeof worker === 'string' ? worker : null
+    return OwnSchema.parse(JSON.parse(readFileSync(projectFile(root), 'utf8')))
   } catch {
-    return null
+    return {}
   }
 }
-export function saveProjectWorker(root: string, worker: string): void {
+function saveOwn(root: string, own: z.infer<typeof OwnSchema>): void {
   mkdirSync(join(root, '.forelens'), { recursive: true })
-  writeFileSync(projectFile(root), JSON.stringify({ worker }))
+  writeFileSync(projectFile(root), JSON.stringify(own))
+}
+export const loadProjectWorker = (root: string): string | null => loadOwn(root).worker ?? null
+export const saveProjectWorker = (root: string, worker: string): void => saveOwn(root, { ...loadOwn(root), worker })
+export const loadProjectName = (root: string): string => loadOwn(root).name ?? basename(root)
+export function saveProjectName(root: string, typed: string): string {
+  const name = typed.trim()
+  const { name: _before, ...own } = loadOwn(root)
+  saveOwn(root, name === '' || name === basename(root) ? own : { ...own, name })
+  return name || basename(root)
 }
 
 // The project's records the window keeps (scenes, script, asset list, crew, tasks), as one JSON file it rewrites whole.

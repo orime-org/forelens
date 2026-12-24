@@ -105,6 +105,7 @@ export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scen
   const { style, music, format } = ws.project
   return [
     `You are ${agent.name}, an agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
+    `The project is called "${ws.project.title}". That is the name the user gave it; the name of its folder can be another and says nothing about the film.`,
     ROLE[agent.template],
     ...(agent.template === 'actor' && agent.boundEntityId ? [`The character you play: ${agent.boundEntityId}.`] : []),
     `What the user made you responsible for: ${agent.description}`,

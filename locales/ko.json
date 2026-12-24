@@ -606,6 +606,8 @@
   "newProject.noDir": "선택하지 않음",
   "newProject.pickDir": "폴더 선택",
   "newProject.gatewayKey.hint": "이미지, 소리, 동영상을 생성할 때 사용합니다. 나중에 설정에서 입력해도 됩니다.",
+  "project.name": "프로젝트 이름",
+  "project.name.hint": "처음에는 폴더 이름입니다. 바꿔도 폴더 이름은 그대로입니다.",
   "newProject.folder": "프로젝트 폴더",
   "newProject.dir.hint": "프로젝트마다 폴더 하나를 씁니다. 빈 폴더를 고르거나 선택 창에서 새로 만드세요.",
   "newProject.dir.notEmpty": "이 폴더에는 이미 파일이 있습니다. 빈 폴더를 고르거나 새로 만드세요.",

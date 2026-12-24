@@ -20,7 +20,7 @@ import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
-import { appendChat, loadChat, loadCover, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectWorker, saveRecords } from './chat-log.js'
+import { appendChat, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -168,6 +168,9 @@ void app.whenReady().then(() => {
     if (!own && last) saveProjectWorker(root, last)
     return own ?? last
   })
+  ipcMain.handle('project:name', (_event, root: unknown) => loadProjectName(z.string().parse(root)))
+  // Resolves to the name the project goes by from now on: its folder's when none was typed.
+  ipcMain.handle('project:setName', (_event, root: unknown, name: unknown) => saveProjectName(z.string().parse(root), z.string().parse(name)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, rawWorker: unknown) => {
     const worker = WorkerSchema.parse(rawWorker)
     saveProjectWorker(z.string().parse(root), worker)

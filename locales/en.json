@@ -606,6 +606,8 @@
   "newProject.noDir": "Not chosen yet",
   "newProject.pickDir": "Choose folder",
   "newProject.gatewayKey.hint": "Used to generate images, sound and video. You can add it later in settings.",
+  "project.name": "Project name",
+  "project.name.hint": "The name of the folder until you change it. Changing it leaves the folder as it is.",
   "newProject.folder": "Project folder",
   "newProject.dir.hint": "Each project has a folder of its own: choose an empty one, or make one in the chooser.",
   "newProject.dir.notEmpty": "This folder already holds files. Choose an empty folder, or make a new one.",

@@ -45,6 +45,12 @@ function ProjectCover({ root, empty }: { root: string | null; empty: string }): 
   return <span className="project-cover">{url ? <img src={url} alt="" /> : empty}</span>
 }
 
+function RecentName({ root }: { root: string }): JSX.Element {
+  const [name, setName] = useState(fileName(root))
+  useEffect(() => void bridge.projectName(root).then(setName), [root])
+  return <b>{name}</b>
+}
+
 export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, recent, onOpenRecent }: Props): JSX.Element {
   const [idea, setIdea] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
@@ -110,7 +116,7 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, rece
         {recent.map((root) => (
           <button key={root} className="project-card" data-testid="project-card-recent" title={root} onClick={() => onOpenRecent(root)}>
             <ProjectCover root={root} empty="" />
-            <b>{fileName(root)}</b>
+            <RecentName root={root} />
             <span className="hint">{folderOf(root)}</span>
           </button>
         ))}

@@ -23,7 +23,7 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
   const first = scene && fromSample(scene)
   const ws = makeWorkspace(
     {
-      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), style: records?.look?.style ?? '', music: records?.look?.music ?? '', ...(records?.look?.original ? { original: records.look.original } : {}), format },
+      project: { id: root, title: await bridge.projectName(root), source: 'folder', root, ...(worker ? { worker } : {}), style: records?.look?.style ?? '', music: records?.look?.music ?? '', ...(records?.look?.original ? { original: records.look.original } : {}), format },
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : !first ? [] : [{ id: first.file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: first.file, prefabs: first.prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       ...(records?.withoutActor ? { withoutActor: records.withoutActor } : {}),

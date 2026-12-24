@@ -70,6 +70,10 @@ interface ForeLensBridge {
   // The picture on the project's home page card.
   saveCover(root: string, bytes: Uint8Array): Promise<void>
   loadCover(root: string): Promise<Uint8Array | null>
+  // What the user calls the project; its folder's name until they change it, which leaves the folder as it is. Setting it
+  // resolves to the name it goes by from then on.
+  projectName(root: string): Promise<string>
+  setProjectName(root: string, name: string): Promise<string>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
   // Opens a link from the chat outside the app window.
   takeFile(root: string, name: string, from: string | Uint8Array): Promise<{ path: string; url: string }>

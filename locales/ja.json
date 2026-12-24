@@ -606,6 +606,8 @@
   "newProject.noDir": "未選択",
   "newProject.pickDir": "フォルダを選択",
   "newProject.gatewayKey.hint": "画像・音声・動画の生成に使います。あとから設定で入力できます。",
+  "project.name": "プロジェクト名",
+  "project.name.hint": "最初はフォルダの名前です。変更してもフォルダの名前は変わりません。",
   "newProject.folder": "プロジェクトフォルダ",
   "newProject.dir.hint": "プロジェクトごとにフォルダを1つ使います。空のフォルダを選ぶか、選択画面で新しく作ってください。",
   "newProject.dir.notEmpty": "このフォルダにはすでにファイルがあります。空のフォルダを選ぶか、新しく作ってください。",

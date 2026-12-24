@@ -97,6 +97,7 @@ export type WorkspaceAction =
   // Nobody was waiting for the answer to a card any more: it goes to the agent as a message.
   | { type: 'answerLate'; message: ChatMessage }
   | { type: 'loadSceneFiles'; sceneId: string; files: NonNullable<Workspace['scenes'][number]['files']> }
+  | { type: 'projectName'; name: string }
   | { type: 'projectWorker'; worker: NonNullable<Workspace['project']['worker']> }
   | { type: 'removeQueued'; queueId: string }
   // A waiting message goes to the agent in the middle of its turn, the one of `taskId`.
@@ -673,6 +674,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'loadSceneFiles':
       return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }
+    case 'projectName':
+      return { ...ws, project: { ...ws.project, title: action.name } }
     case 'projectWorker':
       return { ...ws, project: { ...ws.project, worker: action.worker } }
     case 'applyBreakdown':

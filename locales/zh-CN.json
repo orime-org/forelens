@@ -606,6 +606,8 @@
   "newProject.noDir": "还没选",
   "newProject.pickDir": "选择文件夹",
   "newProject.gatewayKey.hint": "生成图片、声音和视频时要用，可以以后再到设置里填。",
+  "project.name": "项目名称",
+  "project.name.hint": "默认是文件夹的名字，可以改；改了以后文件夹的名字不变。",
   "newProject.folder": "项目文件夹",
   "newProject.dir.hint": "每个项目一个文件夹，选一个空文件夹，或在选择窗口里新建一个。",
   "newProject.dir.notEmpty": "这个文件夹里已经有东西了，请选一个空文件夹，或新建一个。",

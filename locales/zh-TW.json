@@ -606,6 +606,8 @@
   "newProject.noDir": "還沒選",
   "newProject.pickDir": "選擇資料夾",
   "newProject.gatewayKey.hint": "生成圖片、聲音和影片時要用，可以之後再到設定裡填。",
+  "project.name": "專案名稱",
+  "project.name.hint": "預設是資料夾的名稱，可以修改；修改後資料夾的名稱不變。",
   "newProject.folder": "專案資料夾",
   "newProject.dir.hint": "每個專案一個資料夾，選一個空資料夾，或在選擇視窗裡新建一個。",
   "newProject.dir.notEmpty": "這個資料夾裡已經有東西了，請選一個空資料夾，或新建一個。",

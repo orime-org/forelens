@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld('forelens', {
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   madeFiles: (root: string) => ipcRenderer.invoke('project:madeFiles', root),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
+  projectName: (root: string) => ipcRenderer.invoke('project:name', root),
+  setProjectName: (root: string, name: string) => ipcRenderer.invoke('project:setName', root, name),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
   pictureOf: (box: unknown) => ipcRenderer.invoke('window:picture', box),
   openLink: (href: string, here = false) => ipcRenderer.invoke('link:open', href, here),

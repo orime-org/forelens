@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -82,6 +82,9 @@ test('an agent of the registry found on this computer signs in, takes the model 
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
   }, join(userData, 'film'))
   await win.getByTestId('new-project-dir-pick').click()
+  // The name is the folder's until the user types another.
+  await expect(win.getByTestId('new-project-name')).toHaveValue('film')
+  await win.getByTestId('new-project-name').fill('The Letter')
   await win.getByTestId('new-project-create').click()
   // Running a command is the user's to allow.
   await expect(win.getByTestId('ask-detail')).toContainText('make it so')
@@ -91,6 +94,12 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await app.evaluate(({ shell }) => {
     shell.openPath = async (path) => ((globalThis as { openedPath?: string }).openedPath = path) && ''
   })
+  await expect(win.getByTestId('topbar-name')).toHaveText('The Letter')
+  await win.getByTestId('topbar-name').click()
+  await win.getByTestId('project-name').fill('The Unsigned Letter')
+  await win.getByTestId('project-settings-save').click()
+  await expect(win.getByTestId('topbar-name')).toHaveText('The Unsigned Letter')
+  expect(JSON.parse(readFileSync(join(userData, 'film/.forelens/project.json'), 'utf8'))).toMatchObject({ name: 'The Unsigned Letter', worker: expect.any(String) })
   await win.getByTestId('topbar-name').click()
   await expect(win.getByTestId('project-dir')).toHaveText(join(userData, 'film'))
   await expect(win.getByTestId('worker-pick')).toContainText('Stand-in')
