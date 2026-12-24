@@ -448,14 +448,13 @@ test('words of any film document take a note, which names the document and leads
   await expect.poll(marked).toEqual(['reading'])
 })
 
-test('what the user writes in the plan and the shots is kept, and the director hears of it once, each document as it was and as it is', async () => {
-  test.setTimeout(60_000)
+test('the script, the plan and the shots are read and noted, never written in', async () => {
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
   saveRecords(root, {
     scenes: [{ id: scene, title: 'One', summary: 'They meet.\n1. Wide: the hall\n2. Close: her hand', music: '', light: 'Morning sun', set: null, lightCues: [] }],
-    script: { sections: [{ sceneId: scene, blocks: [{ type: 'sceneHeading', text: 'INT. HALL - DAY' }] }] },
+    script: { sections: [{ sceneId: scene, blocks: [{ type: 'sceneHeading', text: 'INT. HALL - DAY' }, { type: 'action', text: 'She stops.' }] }] },
     assets: [],
     agents: [],
     tasks: [],
@@ -464,28 +463,16 @@ test('what the user writes in the plan and the shots is kept, and the director h
   await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-output').click()
   await win.getByTestId('paper-plan').click()
-  const field = win.locator('.paper-page [contenteditable]')
-  await field.filter({ hasText: 'Morning sun' }).fill('Moonlight')
-  await win.getByTestId('paper-tab-shots').click()
-  // A new line typed in what happens stays, and a shot emptied is taken out.
-  await field.first().click()
-  await win.keyboard.press('ControlOrMeta+ArrowDown')
-  await win.keyboard.press('End')
-  await win.keyboard.press('Enter')
-  await win.keyboard.type('She waits.')
-  await field.filter({ hasText: 'the hall' }).fill('')
-  await field.first().click()
-  await expect(win.locator('.paper-page li')).toHaveText(['Close: her hand'])
-
-  const kept = (): { scenes: { summary: string; light: string }[]; messages?: unknown } => JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as never
-  await expect.poll(() => kept().scenes[0]).toMatchObject({ light: 'Moonlight', summary: 'They meet.\nShe waits.\n1. Close: her hand' })
-  await win.getByTestId('tab-chat').click()
-  const told = win.getByTestId('message').filter({ hasText: t('agent.papersChanged') })
-  await expect(told).toHaveCount(1, { timeout: 15_000 })
-  await expect(told).toContainText('Morning sun')
-  await expect(told).toContainText('Moonlight')
-  await expect(told).toContainText('Wide: the hall')
-  await expect(told).not.toContainText('INT. HALL')
+  const page = win.getByTestId('script-view')
+  for (const [paper, words] of [['script', 'She stops.'], ['plan', 'Morning sun'], ['shots', 'Wide: the hall']] as const) {
+    await win.getByTestId(`paper-tab-${paper}`).click()
+    const line = page.getByText(words, { exact: true })
+    await line.click({ clickCount: 3 })
+    await win.keyboard.type('changed')
+    await expect(line).toHaveText(words)
+    await line.click({ clickCount: 3 })
+    await expect(win.getByTestId('selection-annotate')).toBeVisible()
+  }
 })
 
 test('the tasks and the output open on their newest, and once scrolled down an arrow leads back up', async () => {

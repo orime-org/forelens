@@ -48,8 +48,6 @@ export interface WorkspaceUi {
   pageId: string | null
   // The walk whose path is drawn on the free view to be dragged.
   pathOpId: string | null
-  // The script as it was before the user's edits that the director has not been told about yet.
-  papersBefore?: Papers
   // The last time ForeLens had the director go on with the task table: how the table stood, how much the user had
   // said by then, and how many times in a row since they last said something.
   wentOn?: { taskId: string; table: string; said: number; times: number }
@@ -72,7 +70,6 @@ export interface NewAgent {
 
 import { fileOf, isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import type { Breakdown } from './breakdown.js'
-import type { Paper } from '../script/papers.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
 export type WorkspaceAction =
@@ -93,10 +90,6 @@ export type WorkspaceAction =
   // What a background job last said and is doing now, shown above the message box.
   | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
   // The user stopped editing the script: the director hears what changed and brings the work in line.
-  // The user wrote in the film's plan or a scene's shots.
-  | { type: 'editPlan'; style?: string; music?: string }
-  | { type: 'editScene'; sceneId: string; light?: string; music?: string; summary?: string }
-  | { type: 'papersChanged' }
   // A scene's real video an agent put together: the scene's newest finished version.
   | { type: 'addRealVideo'; sceneId: string; url: string | null }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser; generation?: GenerationRequest }
@@ -143,7 +136,6 @@ export type WorkspaceAction =
   | { type: 'withdrawTask'; taskId: string; by: string; said: string }
   | { type: 'undoTask'; taskId: string }
   | { type: 'setUi'; ui: Partial<WorkspaceUi> }
-  | { type: 'editScript'; script: WorkspaceRecords['script'] }
   | { type: 'confirmGeneration'; target: Generation['target']; mode: Generation['mode']; costUsd: number }
   | { type: 'confirmReferences'; costUsd: number }
 
@@ -641,7 +633,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, project: { ...ws.project, worker: action.worker } }
     case 'applyBreakdown':
       // It replaces the documents whole, so what the user wrote meanwhile is told first and can be put back.
-      return applyBreakdown(tellPapers(ws), action.breakdown)
+      return applyBreakdown(ws, action.breakdown)
     case 'assign': {
       const agent = ws.agents.find((a) => a.name === action.agentName)
       return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content, title: action.title }) : ws
@@ -685,18 +677,6 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
-    case 'editScript':
-      return { ...ws, script: { ...ws.script, sections: action.script.sections }, ui: beforeEdit(ws) }
-    case 'editPlan': {
-      const { type: _type, ...plan } = action
-      return { ...ws, project: { ...ws.project, ...plan }, ui: beforeEdit(ws) }
-    }
-    case 'editScene': {
-      const { type: _type, sceneId, ...words } = action
-      return { ...ws, scenes: ws.scenes.map((s) => (s.id === sceneId ? { ...s, ...words } : s)), ui: beforeEdit(ws) }
-    }
-    case 'papersChanged':
-      return tellPapers(ws)
     case 'confirmReferences':
       return {
         ...ws,
@@ -762,26 +742,6 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
   return { ...ws, project, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
 }
 
-// The documents the user can write in, as they stood before the edits the director has not been told of.
-type Papers = Pick<Workspace, 'project' | 'scenes' | 'script'>
-const beforeEdit = (ws: Workspace): Workspace['ui'] => ({ ...ws.ui, papersBefore: ws.ui.papersBefore ?? { project: ws.project, scenes: ws.scenes, script: ws.script } })
-
-const PAPER_TEXT: [Paper, (p: Papers) => string][] = [
-  ['script', (p) => scriptText(p.script)],
-  ['plan', (p) => JSON.stringify({ style: p.project.style, music: p.project.music, scenes: p.scenes.map(({ title, light, music }) => ({ title, light, music })) }, null, 1)],
-  ['shots', (p) => p.scenes.map((s) => `${s.title}\n${s.summary}`).join('\n\n')],
-]
-
-// Tells the director which documents the user changed, each as it was and as it is.
-function tellPapers(ws: Workspace): Workspace {
-  const { papersBefore: before, ...ui } = ws.ui
-  if (!before) return ws
-  const changed = PAPER_TEXT.map(([paper, text]) => ({ paper, before: text(before), after: text(ws) })).filter((c) => c.before !== c.after)
-  if (changed.length === 0) return { ...ws, ui }
-  const words = changed.map((c) => ws.text('agent.paperChanged', { paper: ws.text(`paper.${c.paper}`), before: c.before, after: c.after }))
-  return handOver({ ...ws, ui }, defaultDirector(ws).id, 'user', [ws.text('agent.papersChanged'), ...words].join('\n\n'))
-}
-
 // Rounds in a row the director is sent on without a word from the user, so that agents cannot keep each other busy.
 const GO_ON_LIMIT = 5
 
@@ -803,9 +763,6 @@ function goOn(ws: Workspace, endedId: string): Workspace {
   const next = handOver(ws, lead.id, 'background', ws.text('agent.goOn'), ws.text('agent.tableOpen', { count: left }))
   return { ...next, ui: { ...next.ui, wentOn: { taskId: next.tasks.at(-1)!.id, table, said, times } } }
 }
-
-// The script as plain text, one block a line, scenes apart.
-const scriptText = (script: Script): string => script.sections.map((sec) => sec.blocks.map((b) => (b.type === 'dialogue' ? `  ${b.text}` : b.text)).join('\n')).join('\n\n')
 
 // A piece of work for an agent, said to it in its chat: queued as its task so it runs like a message from the user.
 function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string, reportTo?: Task['reportTo']): Workspace {

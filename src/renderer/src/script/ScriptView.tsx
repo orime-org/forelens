@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { useEffect, useMemo, useState, type JSX } from 'react'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { bridge } from '../bridge.js'
 import type { Workspace, WorkspaceAction } from '../app/workspace.js'
-import { decodeText, PAPERS, paperName, plannedShots, withShots, type Paper } from './papers.js'
+import { decodeText, PAPERS, paperName, plannedShots, type Paper } from './papers.js'
 import { Notable, type TextMark, type TextNote } from './Notable.js'
 import { ScriptDocument } from './ScriptDocument.js'
 
@@ -25,82 +25,45 @@ export function paperMarks(ws: Workspace, paper: Paper, dispatch: (a: WorkspaceA
   })
 }
 
-// Words of a document the user writes in on the spot. The browser owns the text while they type; it is replaced only
-// when it changed elsewhere.
-function Editable({ value, onChange, onDone, t }: { value: string; onChange(value: string): void; onDone?(): void; t: Translate }): JSX.Element {
-  const el = useRef<HTMLDivElement>(null)
-  const written = useRef<string | null>(null)
-  useLayoutEffect(() => {
-    // A new line at the end is not kept in the document, and must not be taken from under the caret either.
-    if (written.current !== null && value.replace(/\s/g, '') === written.current.replace(/\s/g, '')) return
-    written.current = value
-    el.current!.textContent = value
-  }, [value])
-  return (
-    <div
-      ref={el}
-      contentEditable="plaintext-only"
-      suppressContentEditableWarning
-      spellCheck={false}
-      data-placeholder={t('paper.write')}
-      onInput={(e) => {
-        written.current = e.currentTarget.textContent ?? ''
-        onChange(written.current)
-      }}
-      onBlur={onDone}
-    />
-  )
-}
-
-type Writing = { ws: Workspace; dispatch(a: WorkspaceAction): void; t: Translate }
-
-// The film's plan the user agreed on with the director: the whole film, then what each scene adds. The shape of the
-// picture is changed through the director, since every camera is placed for it.
-function FilmPlan({ ws, dispatch, t }: Writing): JSX.Element {
+// The film's plan the user agreed on with the director: the whole film, then what each scene adds.
+function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   const { style, music, format } = ws.project
-  const row = (name: string, words: JSX.Element | string): JSX.Element => (
-    <div>
-      <dt>{t(name)}</dt>
-      <dd>{words}</dd>
-    </div>
+  const rows = (words: Record<string, string>): JSX.Element => (
+    <dl className="plan-rows">
+      {Object.entries(words).map(([name, text]) => text && (
+        <div key={name}>
+          <dt>{t(`plan.${name}`)}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
   )
   return (
     <div data-testid="film-plan">
       {!style && <p className="none">{t('paper.noPlanHint')}</p>}
-      <dl className="plan-rows">
-        {row('plan.style', <Editable value={style} onChange={(words) => dispatch({ type: 'editPlan', style: words })} t={t} />)}
-        {row('plan.aspect', aspectOf(format))}
-        {row('plan.music', <Editable value={music} onChange={(words) => dispatch({ type: 'editPlan', music: words })} t={t} />)}
-      </dl>
+      {rows({ style, aspect: aspectOf(format), music })}
       {ws.scenes.map((s, i) => (
         <section key={s.id} data-scene={s.id}>
           <h4>{sceneLabel(t, i, s.title)}</h4>
-          <dl className="plan-rows">
-            {row('plan.light', <Editable value={s.light} onChange={(light) => dispatch({ type: 'editScene', sceneId: s.id, light })} t={t} />)}
-            {row('plan.music', <Editable value={s.music} onChange={(words) => dispatch({ type: 'editScene', sceneId: s.id, music: words })} t={t} />)}
-          </dl>
+          {rows({ light: s.light, music: s.music })}
         </section>
       ))}
     </div>
   )
 }
 
-function Shots({ ws, dispatch, t }: Writing): JSX.Element {
+function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   return (
     <>
       {ws.scenes.map((s, i) => {
         const { about, shots } = plannedShots(s.summary)
-        const write = (words: string, all: string[]): void => dispatch({ type: 'editScene', sceneId: s.id, summary: withShots(words, all) })
         return (
           <section key={s.id} data-scene={s.id}>
             <h4>{sceneLabel(t, i, s.title)}</h4>
-            <Editable value={about} onChange={(words) => write(words, shots)} t={t} />
+            {about && <div>{about}</div>}
             <ol>
               {shots.map((shot, n) => (
-                <li key={n}>
-                  {/* A shot is one line; one left empty is taken out. */}
-                  <Editable value={shot} onChange={(words) => write(about, shots.with(n, words.replaceAll('\n', ' ')))} onDone={() => shots.some((x) => !x.trim()) && write(about, shots.filter((x) => x.trim()))} t={t} />
-                </li>
+                <li key={n}>{shot}</li>
               ))}
             </ol>
           </section>
@@ -162,12 +125,12 @@ export function ScriptView({ ws, paper, shown, onPaper, dispatch, t, onClose, on
       </div>
       <div className="script-view" data-testid="script-view">
         {paper === 'script' ? (
-          <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotate} marks={marks} shown={shown} t={t} />
+          <ScriptDocument script={ws.script} onAnnotate={onAnnotate} marks={marks} shown={shown} t={t} />
         ) : (
           <Notable className="paper-page" key={paper} marks={marks} shown={shown} onAnnotate={onAnnotate} t={t}>
             {paper === 'original' && (original && ws.project.root ? <Original root={ws.project.root} path={original} t={t} /> : empty('paper.noOriginalHint'))}
-            {paper === 'plan' && (style || ws.scenes.length > 0 ? <FilmPlan ws={ws} dispatch={dispatch} t={t} /> : empty('paper.noPlanHint'))}
-            {paper === 'shots' && (ws.scenes.some((s) => plannedShots(s.summary).shots.length > 0) ? <Shots ws={ws} dispatch={dispatch} t={t} /> : empty('paper.noShotsHint'))}
+            {paper === 'plan' && (style || ws.scenes.length > 0 ? <FilmPlan ws={ws} t={t} /> : empty('paper.noPlanHint'))}
+            {paper === 'shots' && (ws.scenes.some((s) => plannedShots(s.summary).shots.length > 0) ? <Shots ws={ws} t={t} /> : empty('paper.noShotsHint'))}
           </Notable>
         )}
       </div>

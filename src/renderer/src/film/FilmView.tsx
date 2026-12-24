@@ -151,7 +151,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onMaker, onAnnotat
       <div className={`film-body${showScript ? '' : ' no-script'}`}>
         {showScript && (
           <div className="film-script">
-            <ScriptDocument script={ws.script} onChange={(script) => dispatch({ type: 'editScript', script })} onAnnotate={onAnnotateScript} marks={paperMarks(ws, 'script', dispatch)} focus={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
+            <ScriptDocument script={ws.script} onAnnotate={onAnnotateScript} marks={paperMarks(ws, 'script', dispatch)} focus={focusScene} onSceneHeading={(id) => document.querySelector(`[data-scene-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} t={t} />
           </div>
         )}
         <div className="film-map-view">

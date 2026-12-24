@@ -12,8 +12,6 @@ export function plannedShots(summary: string): { about: string; shots: string[] 
   return { about: lines.filter((l) => !/^\d+\. /.test(l)).join('\n'), shots: lines.filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, '')) }
 }
 
-export const withShots = (about: string, shots: string[]): string => [about, ...shots.map((shot, i) => `${i + 1}. ${shot}`)].filter(Boolean).join('\n')
-
 // The words of a text file, also of one in the older Chinese encoding many novels are passed around in.
 export function decodeText(bytes: Uint8Array): string {
   try {

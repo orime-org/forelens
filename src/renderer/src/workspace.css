@@ -1868,15 +1868,13 @@ button.annotating-on {
   overflow-wrap: anywhere;
 }
 .paper-page section + section,
+.script-page section + section,
 .paper-page .plan-rows + section {
   margin-top: calc(var(--spacing-xl) * 1.5);
 }
-.paper-page [contenteditable] {
-  outline: none;
-  cursor: text;
-}
-.paper-page [contenteditable]:empty::before {
-  content: attr(data-placeholder);
+/* What names a part stands back; the words of the film stand out. */
+.paper-page h4,
+.sp-sceneHeading {
   color: var(--color-on-surface-muted);
 }
 .paper-page ol {
@@ -1889,7 +1887,7 @@ button.annotating-on {
   max-width: var(--spacing-script-dialog-width);
   margin: 0 auto;
 }
-.film-script .bn-editor {
+.film-script .script-page {
   padding-inline: var(--spacing-xl);
   font: var(--font-body);
 }
@@ -2108,9 +2106,8 @@ button.annotating-on {
   color: var(--color-on-paper);
   border-radius: var(--rounded-md);
 }
-.script-page .bn-container {
-  --bn-colors-editor-background: var(--color-paper);
-  --bn-colors-editor-text: var(--color-on-paper);
+.script-page section > * {
+  padding: 3px 0;
 }
 .sp-sceneHeading {
   font: var(--font-title);
@@ -2138,19 +2135,19 @@ button.annotating-on {
   font: inherit;
   font-weight: 600;
 }
-.script-page.mainland [data-content-type='character']::after {
+.script-page.mainland .sp-character::after {
   content: '：';
 }
 .script-page.mainland .sp-dialogue {
   margin: 0;
 }
-.script-page.mainland .bn-block-outer {
+.script-page.mainland section > * {
   clear: left;
 }
-.script-page.mainland .bn-block-outer:has(.sp-character) {
+.script-page.mainland .sp-character {
   float: left;
 }
-.script-page.mainland .bn-block-outer:has(.sp-dialogue) {
+.script-page.mainland .sp-dialogue {
   display: flow-root;
   clear: none;
 }
