@@ -26,6 +26,28 @@ Open every prompt with the film's style, word for word from your instructions, s
 
 A picture the user gave of the person, thing or place always goes into `images` of an edit model, with "keep the face, hair and glasses of {{ref:images:1}}" or what else it settles.
 
+## The words settle it
+
+What the prompt leaves open, the model fills in by itself, and differently every time. So before you write, see the finished picture in your mind, and write down everything in it that matters: read your prompt back and ask of each part "could this come out another way that I would not accept?" Where it could, the words are not exact enough yet. Say what is seen, in plain words and where it is; a feeling alone ("tired", "elegant") leaves the body to chance.
+
+A body needs the most words, since "she sits, tired" can be drawn in a hundred ways. Go through it, and say what matters for this moment:
+
+- What she is doing and why, at which instant of it: "someone has just called her name: she has stopped in mid-step and looks back".
+- Where the camera is: from which side of her, how high, how much of her is in the picture.
+- What carries the weight: which foot, the seat, the forearms on the thighs.
+- The feet and legs: how far apart, which is in front, which way they point, heels up or down, knees straight or bent.
+- The hips, the back and the shoulders: which way each faces, bent, rounded, dropped, raised.
+- Each arm by itself: where the upper arm goes, how far the elbow is bent, where the forearm rests.
+- Each hand: what it touches or holds and how, which way the palm faces, whether the fingers are spread, curled or limp.
+- The head and the eyes: tipped, turned, and what exactly the eyes are on. The look on the face.
+
+"Both hands open in front of her knees" comes out as two stiff hands held out flat. "Each forearm lies along its own thigh; from the knees on the wrists have gone limp and both hands hang between her knees, backs outward, fingers pointing to the floor, slightly curled" comes out as a tired person.
+
+- Models mix up left and right. Say it by the picture too: "the arm nearer the camera", "the foot at the left edge of the picture".
+- A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. Describe only what a body can do.
+- Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it.
+- Say "one single picture of one moment" when you describe someone from more than one side, or you may get two pictures in one.
+
 ## A character
 
 First list what this character is recognised by, from the script, the plan and what the user said: face, build, hair, clothes, and whatever is theirs alone. Then plan one picture that shows each of these clearly:
@@ -87,7 +109,7 @@ A place outdoors is made the same way; say what is far off in place of walls and
 
 Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is one picture made in one go by an edit model, from these `images`: the still of the white model from that shot's camera, for who and what stands where and how large; the sheets of the people and things in it; a view of the place. Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
 
-Say how each body is turned, part by part, since that is where models go wrong: which way the feet, hips, shoulders and head face, where the eyes look, what carries the weight and what each hand does. A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. When the user gives a picture of a pose, a mannequin or a line drawing, it goes into `images` as well, with "take only the pose of {{ref:images:n}}, nothing of its looks".
+Describe each body part by part, as above. The white model settles only where someone stands and how large they are: say that its pillars are not a pose. A picture of a pose is followed with its mistakes, so give one only when the user has given it, with "take only the pose of {{ref:images:n}}, nothing of its looks", and let the words settle what is stiff or wrong in it.
 
 ## Look before you hand it over
 
