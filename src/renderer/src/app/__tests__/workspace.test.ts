@@ -178,6 +178,9 @@ describe('agents', () => {
     expect(railOf(ws).slice(-2)).toEqual(actors)
     expect(actors.map((a) => isAway(ws, a))).toEqual([false, true])
     expect(isAway(ws, railOf(ws)[0]!)).toBe(false)
+    // One that plays no character yet is an actor all the same.
+    const unbound = { ...base.agents[0]!, id: 'actor-new', template: 'actor' as const }
+    expect(railOf({ ...ws, agents: [unbound, ...ws.agents] }).slice(-3)).toEqual([unbound, ...actors])
   })
 })
 

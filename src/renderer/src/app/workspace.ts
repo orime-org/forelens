@@ -303,7 +303,7 @@ export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | n
 
 const toAgent = (ws: Workspace, agent: NewAgent, id: string, addedBy: Agent['addedBy'], skills: Agent['skills']): Agent => ({
   id,
-  name: agent.name.trim() || ws.text(`template.${agent.template}`),
+  name: agent.name.trim() || agent.boundEntityId || ws.text(`template.${agent.template}`),
   avatar: agent.avatar,
   template: agent.template,
   description: agent.description,
@@ -400,7 +400,7 @@ export function nameOf(ws: Workspace, id: string): string {
 }
 
 // The crew first, then every actor: actors belong to the film, so they keep their place whichever scene is open.
-export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.boundEntityId === undefined), ...ws.agents.filter((a) => a.boundEntityId !== undefined)]
+export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.template !== 'actor'), ...ws.agents.filter((a) => a.template === 'actor')]
 
 // Whether an actor plays this person of a scene. An actor is bound to its character by name, and the character's entity
 // in the scene carries that name; the sample binds by entity id.

@@ -4,8 +4,6 @@ import type { Translate } from '../i18n.js'
 import { isAsking, isAway, isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { Avatar } from './Avatar.js'
 
-const GROUP = { actor: 'rail.group.actors' } as const
-
 interface Props {
   ws: Workspace
   dispatch(action: WorkspaceAction): void
@@ -26,7 +24,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
       </div>
       <div className="rail-list">
         {agents.map((a) => {
-          const group = a.boundEntityId === undefined ? 'rail.group.crew' : GROUP[a.template as keyof typeof GROUP] ?? 'rail.group.crew'
+          const group = a.template === 'actor' ? 'rail.group.actors' : 'rail.group.crew'
           const header = group !== lastGroup
           lastGroup = group
           const tasks = ws.tasks.filter((k) => k.agentId === a.id && isOpen(k))
