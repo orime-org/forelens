@@ -141,10 +141,10 @@ describe('sending a message', () => {
 })
 
 describe('agents', () => {
-  it('adds any kind of agent more than once', () => {
+  it('adds another agent of a kind that is there', () => {
     let ws = sample()
     const before = ws.agents.length
-    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: 'Tony', template: 'director', description: 'x', avatar: { kind: 'color', value: 'blue' } } })
+    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: 'Tony', template: 'filming', description: 'x', avatar: { kind: 'color', value: 'blue' } } })
     expect(ws.agents).toHaveLength(before + 1)
   })
 
@@ -497,6 +497,42 @@ describe('adjusting a walk path', () => {
     const editing = workspaceReducer(sample(), { type: 'setUi', ui: { pathOpId: 'meiEnter', preview: { kind: 'free' } } })
     expect(workspaceReducer(editing, { type: 'openScene', sceneId: 'visitor' }).ui.pathOpId).toBeNull()
     expect(workspaceReducer(editing, { type: 'openFilm' }).ui.pathOpId).toBeNull()
+  })
+})
+
+describe('a task table with work left when the director is through', () => {
+  type Step = Workspace['steps'][number]
+  const step = (title: string, state: Step['state'] = 'todo'): Step => ({ title, state })
+  const start = (): Workspace => workspaceReducer(newProjectWorkspace('A girl reads a letter', text), { type: 'setSteps', steps: [step('Pictures', 'awaiting_user'), step('Videos')] })
+  const end = (ws: Workspace, status: 'done' | 'failed' | 'stopped' = 'done'): Workspace => workspaceReducer(ws, { type: 'taskStatus', taskId: ws.tasks.at(-1)!.id, status })
+  const wentOn = (ws: Workspace): number => ws.messages.filter((m) => m.note === 'agent.tableOpen').length
+
+  it('is gone on with, once for a table that does not change, and again after the user has spoken', () => {
+    const once = end(start())
+    expect(once.tasks.at(-1)).toMatchObject({ agentId: 'director', status: 'queued', content: 'agent.goOn' })
+    const twice = end(once)
+    expect(wentOn(twice)).toBe(1)
+    expect(wentOn(end(workspaceReducer(twice, { type: 'send', agentId: 'director', text: 'Why did you stop?', attachments: [] })))).toBe(2)
+  })
+
+  it('is gone on with as long as it changes, up to five times without a word from the user', () => {
+    let ws = start()
+    for (let i = 0; i < 8; i++) ws = workspaceReducer(end(ws), { type: 'setSteps', steps: [step(`Videos ${i}`)] })
+    expect(wentOn(ws)).toBe(5)
+  })
+
+  it('is left alone while somebody works or a question is open, when the turn was stopped or failed, and when all is done', () => {
+    const ws = start()
+    const taskId = ws.tasks.at(-1)!.id
+    expect(wentOn(end(ws, 'stopped'))).toBe(0)
+    expect(wentOn(end(ws, 'failed'))).toBe(0)
+    expect(wentOn(end(workspaceReducer(ws, { type: 'setSteps', steps: [step('Videos', 'done')] })))).toBe(0)
+    const busy = workspaceReducer(ws, { type: 'assign', from: 'director', agentName: byTemplate(ws, 'filming')!.name, title: 'Scene 1', content: 'Make scene 1' })
+    expect(wentOn(workspaceReducer(busy, { type: 'taskStatus', taskId, status: 'done' }))).toBe(0)
+    const card = { questions: [{ header: 'Q', question: 'Right?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }
+    expect(wentOn(end(workspaceReducer(ws, { type: 'agentAsk', agentId: 'director', taskId, callId: 'c1', card })))).toBe(0)
+    const running = workspaceReducer(ws, { type: 'backgroundStarted', jobId: 'j1', agentId: 'director', title: 'Set' })
+    expect(wentOn(end(running))).toBe(0)
   })
 })
 

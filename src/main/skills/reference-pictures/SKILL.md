@@ -15,7 +15,7 @@ What no picture shows, the video model makes up, differently in every clip. That
 2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so offer them together.
 3. The places, two pictures each, from the set as it is built (below), with `shows` set to the place's name.
 4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip.
-5. Ask the user, naming each picture and where it is in the asset library: is it right, or what should change? When they say it is right, call add_to_library with `agreed`. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
+5. Ask the user with ask_user, naming each picture and where it is in the asset library: is it right, or what should change? When they say it is right, call add_to_library with `agreed`. When the user has left such choices to the crew, look at each picture closely instead, hold it against the script and the style, and note the right ones as agreed. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
 6. Changing one: an edit model with the picture itself in `images`, saying only what changes and that all the rest stays.
 
 One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.

@@ -492,3 +492,34 @@ test('the tasks and the output open on their newest, and once scrolled down an a
   await win.getByTestId('tab-chat').click()
   await expect.poll(top).toBeGreaterThan(300)
 })
+
+test('the director goes on by itself when it ends with work left, and work it handed out starts while its question waits', async () => {
+  test.setTimeout(60_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const { win } = await launch({ project: root })
+  const table = ['task_table', { rows: [{ title: 'Pictures', state: 'todo' }] }]
+  const go = async (calls: unknown[]): Promise<void> => {
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+  }
+  await win.getByTestId('rail-director').click()
+  await go([table])
+  const wentOn = win.getByTestId('message').filter({ hasText: t('agent.tableOpen', { count: 1 }) })
+  await expect(wentOn).toHaveCount(1, { timeout: 30_000 })
+  await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
+  await expect(wentOn).toHaveCount(1)
+
+  await go([['assign_task', { agent: t('template.filming'), title: 'Harbour', task: 'Light the harbour' }], ['ask_user', { questions: [{ header: 'Q', question: 'Right?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }]])
+  await expect(win.getByTestId('ask-card')).toBeVisible({ timeout: 30_000 })
+  await win.getByTestId('rail-filming').click()
+  await expect(win.getByTestId('message').filter({ hasText: 'Light the harbour' })).toHaveCount(1)
+})
+
+test('a crew has one director: another cannot be added', async () => {
+  const { win } = await launch({ project: seededProject() })
+  await win.getByTestId('add-agent').click()
+  await expect(win.getByTestId('template-filming')).toBeVisible()
+  await expect(win.getByTestId('template-director')).toHaveCount(0)
+})

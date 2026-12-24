@@ -623,6 +623,8 @@
   "chat.crewDoing": "{name}: {title}",
   "chat.backgroundRunning": "백그라운드에서 {count}건을 진행 중입니다. 끝나면 알려 드립니다",
   "agent.papersChanged": "작품 문서를 고쳤습니다. 다른 문서도 고친 내용에 맞춘 뒤, 영향을 받는 장면, 인물, 숏을 확인해 담당 Agent에게 수정 작업을 맡겨 주세요.",
+  "agent.tableOpen": "작업표에 아직 {count}개가 남아 있습니다",
+  "agent.goOn": "지금은 아무도 작업하지 않고, 제가 답할 질문도 없습니다. 남은 항목을 이어서 진행하세요. 바로 할 수 있는 일은 맡기고, 돌아온 결과는 확인하세요. 저만 정할 수 있는 것은 일을 맡긴 뒤 카드로 물어보세요. 맡긴 것은 직접 정하고 계속 진행하세요. 제가 기다리라고 했다면 기다리면서 무엇을 기다리는지 한 문장으로 알려 주세요.",
   "agent.paperChanged": "{paper}, 고치기 전:\n{before}\n\n{paper}, 고친 후:\n{after}",
   "gen.noKey": "Orime Token API key가 아직 없어 생성할 수 없습니다. 설정에서 입력한 뒤 다시 시도하세요.",
   "plan.style": "비주얼 스타일",

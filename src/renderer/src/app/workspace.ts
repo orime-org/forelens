@@ -50,6 +50,9 @@ export interface WorkspaceUi {
   pathOpId: string | null
   // The script as it was before the user's edits that the director has not been told about yet.
   papersBefore?: Papers
+  // The last time ForeLens had the director go on with the task table: how the table stood, how much the user had
+  // said by then, and how many times in a row since they last said something.
+  wentOn?: { taskId: string; table: string; said: number; times: number }
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -607,7 +610,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       }
       // The turn is over: the first message the user queued for this agent goes out now, the rest after its turn.
       const queued = agentId && !isBusy(next, agentId) ? next.queue.find((q) => q.agentId === agentId) : undefined
-      return queued ? deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments) : next
+      if (queued) return deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments)
+      return action.status === 'done' ? goOn(next, action.taskId) : next
     }
     case 'agentAsk':
       return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card, ...(action.generation ? { generation: action.generation } : {}) }, at: now() }] }
@@ -764,6 +768,27 @@ function tellPapers(ws: Workspace): Workspace {
   if (changed.length === 0) return { ...ws, ui }
   const words = changed.map((c) => ws.text('agent.paperChanged', { paper: ws.text(`paper.${c.paper}`), before: c.before, after: c.after }))
   return handOver({ ...ws, ui }, defaultDirector(ws).id, 'user', [ws.text('agent.papersChanged'), ...words].join('\n\n'))
+}
+
+// Rounds in a row the director is sent on without a word from the user, so that agents cannot keep each other busy.
+const GO_ON_LIMIT = 5
+
+// A turn ended with rows of the task table open while nobody works and nothing is asked of the user: the director goes
+// on by itself. A round that changed nothing in the table is not followed by another.
+function goOn(ws: Workspace, endedId: string): Workspace {
+  const lead = defaultDirector(ws)
+  const ended = ws.tasks.find((k) => k.id === endedId)
+  const left = ws.steps.filter((s) => s.state !== 'done').length
+  const going = ws.tasks.some(isOpen) || ws.queue.length > 0 || ws.messages.some((m) => m.job || (m.ask && !m.ask.answers))
+  // A result nobody waits for ends with the agent that had it made; what an agent talks about with the user does not count.
+  if (left === 0 || going || (ended?.agentId !== lead.id && ended?.assignedBy !== 'background')) return ws
+  const last = ws.ui.wentOn
+  const table = JSON.stringify(ws.steps)
+  const said = ws.messages.filter((m) => m.from === 'user' || m.ask).length
+  const times = last?.said === said ? last.times + 1 : 1
+  if (times > GO_ON_LIMIT || (last?.taskId === endedId && last.table === table)) return ws
+  const next = handOver(ws, lead.id, 'background', ws.text('agent.goOn'), ws.text('agent.tableOpen', { count: left }))
+  return { ...next, ui: { ...next.ui, wentOn: { taskId: next.tasks.at(-1)!.id, table, said, times } } }
 }
 
 // The script as plain text, one block a line, scenes apart.

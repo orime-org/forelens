@@ -160,7 +160,7 @@ export interface AgentRun {
   // Where the run's program reaches ForeLens's tools over MCP; set when the run starts.
   tools?: string
   projectId: string
-  // The project's agents, in the order of the rail; a director can hand work to them, and the first director, which the
+  // The project's agents, in the order of the rail; the director can hand work to them, and the one director, which the
   // project started with, takes agents in and lets them go.
   crew: CrewMember[]
   director: boolean

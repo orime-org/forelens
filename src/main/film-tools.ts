@@ -163,7 +163,7 @@ export function libraryText(library: Library): string {
       continue
     }
     const lines = groups.get(name) ?? [`${name} (${isPlace(library, name) ? 'place' : isCharacter(library, name) ? 'character' : 'thing'})${a.label === name ? '' : `: ${a.label.replace(`${name}: `, '')}`}`]
-    if (file) lines.push(`  - ${file}: ${a.step === 'ready' ? 'agreed, use it' : 'the user has not agreed to it yet'}`)
+    if (file) lines.push(`  - ${file}: ${a.step === 'ready' ? 'agreed, use it' : 'not agreed yet'}`)
     groups.set(name, lines)
   }
   const named = [...groups.values()].map((lines) => (lines.length > 1 ? lines : [...lines, '  - no picture yet']).join('\n'))
@@ -291,7 +291,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     tool(
       'add_to_library',
       'Keeps the asset library in order, which is your work and not the user\'s: puts a file of the project folder into it, says who or what a picture shows, corrects that when it is wrong, and notes what the user has said of it. Pictures and clips made with generate are there by themselves.',
-      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), agreed: z.boolean().optional().describe('true once the user has said this picture is right, and only then; false when they no longer want it') }),
+      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), agreed: z.boolean().optional().describe('true once the user has said this picture is right, or once the director has, when the user left such choices to the crew; only then. false when it is no longer wanted') }),
       ({ file, ...rest }) => {
         const path = relative(root, resolve(root, file))
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
