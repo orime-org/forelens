@@ -62,9 +62,8 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
   const openFile = useContext(FileOpening)
   const time = timeFormat()
   const aboutOf = (f: MadeFile): string => {
-    const { kind, scene } = madeOf(f.path)
-    const n = ws.scenes.findIndex((s) => s.id === scene)
-    return [kind === mediaOf(f.path) && t(`made.${kind}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
+    const n = ws.scenes.findIndex((s) => s.id === madeOf(f.path).scene)
+    return [t(`made.${mediaOf(f.path)!}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
   }
   // Written over, a file has the same address: the time makes the window read it again.
   const src = (f: MadeFile): string => `${f.url}?at=${f.at}`
@@ -81,7 +80,7 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
           const Icon = FILE_ICON[media]
           return (
             <button key={f.path} className="made-row" title={f.path} onClick={() => look(f)}>
-              <span className="file-thumb">{media === 'image' ? <img src={src(f)} loading="lazy" alt="" /> : media === 'video' ? <video src={src(f)} preload="metadata" muted /> : <Icon />}</span>
+              <span className="file-thumb">{media === 'image' ? <img src={src(f)} loading="lazy" alt="" /> : media === 'video' ? <><video src={src(f)} preload="metadata" muted /><span className="file-thumb-kind"><Icon /></span></> : <Icon />}</span>
               <span className="made-words">
                 <span className="made-title">
                   <span className="made-line">{madeName(t, f.path)}</span>

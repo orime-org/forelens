@@ -1266,6 +1266,20 @@ button.danger {
   width: calc(var(--spacing-xl) * 4);
   height: calc(var(--spacing-xl) * 2.25);
 }
+.made-row .file-thumb > * {
+  grid-area: 1 / 1;
+}
+.file-thumb-kind {
+  place-self: end start;
+  display: flex;
+  padding: var(--spacing-xs);
+  border-radius: var(--rounded-sm);
+  background: var(--color-viewport-scrim);
+}
+.file-thumb-kind svg {
+  width: var(--spacing-lg);
+  height: var(--spacing-lg);
+}
 .made-words {
   display: flex;
   flex-direction: column;
