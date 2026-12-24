@@ -160,6 +160,22 @@ describe('which way people face', () => {
   })
 })
 
+describe('how far apart people stand', () => {
+  const two = (apart: number, yawDeg = 180): Record<string, Placed> => ({ ann: person([0, 0, 0]), ben: { ...person([0, 0, apart]), yawDeg } })
+  it('reports two people who face each other nearer than people stand, unless there is a reason', () => {
+    const near = check(two(0.67))
+    expect(near.problems).toEqual([expect.objectContaining({ rule: 'distance', detail: 'tooClose', entityId: 'ann', otherId: 'ben', startFrame: 0, endFrame: 119, limit: 0.9 })])
+    expect(near.problems[0]!.measured).toBeCloseTo(0.67)
+    expect(check(two(0.67), [], { waivers: [{ id: 'w', rule: 'distance', entityId: 'ann', startFrame: 0, endFrame: 119, reason: 'They embrace' }] }).problems[0]!.waiver).toBeDefined()
+  })
+  it('leaves alone those who stand at arm\'s length, side by side, one behind the other, or pass by', () => {
+    expect(details(check(two(1.1)))).toEqual([])
+    expect(details(check({ ann: person([0, 0, 0]), ben: person([0.6, 0, 0]) }))).toEqual([])
+    expect(details(check(two(0.7, 0)))).toEqual([])
+    expect(details(check({ ann: person([0, 0, 0]), ben: { ...person([0.6, 0, 3]), yawDeg: 180 } }, [move('ben', [0, [0.6, 0, 3], 180], [100, [0.6, 0, -3], 180])]))).toEqual([])
+  })
+})
+
 describe('things moving with nobody touching them', () => {
   const cupOnFloor = { cup: { shape: CUP, at: [1, 0, 0] as Vec3 } }
 

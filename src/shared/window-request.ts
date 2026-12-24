@@ -26,5 +26,7 @@ export type WindowRequest =
   | { kind: 'joinVideos'; root: string; clips: string[]; ownSound: boolean; sounds: LaidSound[] }
   // A WAV file of what is heard in a sound or video file from one second to another.
   | { kind: 'takeSound'; root: string; file: string; from: number; to: number | null }
+  // One JPEG with these JPEG pictures side by side, in rows of three.
+  | { kind: 'sheetOf'; root: string; pictures: Uint8Array[] }
   // `pictures` are JPEG files, one a frame; `sound` is a sound or video file of the project heard with them.
   | { kind: 'encodePictures'; root: string; pictures: Uint8Array[]; fps: number; sound: string | null }

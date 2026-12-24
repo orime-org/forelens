@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { AskUser } from '../shared/ask-user.js'
+import { resolveSegments } from '../shared/edit-version.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
@@ -13,7 +14,7 @@ import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
 import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library } from '../shared/workspace/pictures.js'
-import { recordingFile, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
+import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, fileSeconds, listModels, priceOf, priceText, usd, waitingTasks, type GatewayModel } from './gateway.js'
@@ -174,6 +175,18 @@ function finalInput(root: string, model: string, input: Record<string, unknown>,
   return { ...input, draft: file, duration: Math.round(fileSeconds(root, file)), ...(model === FINAL_OF[STORY_VIDEO] ? { video_seconds: Math.ceil(read) } : {}) }
 }
 
+// Why a clip cannot be put before the user yet: shots of it nobody held against the white model. Null for any other file.
+export function notHeldYet(studio: Studio, root: string, file: string): string | null {
+  const stretch = madeOfStretch(madeFrom(root, file))
+  if (!stretch) return null
+  const stem = `${basename(file).replace(/\.\w+$/, '')}-`
+  const folder = join(root, 'renders/compared')
+  const at = (existsSync(folder) ? readdirSync(folder) : []).filter((f) => f.startsWith(stem)).map((f) => Number(f.slice(stem.length).replace(/\.jpg$/, ''))).filter(Number.isFinite)
+  const b = studio.bundle(root, stretch.scene)
+  const open = shotsNotHeld(resolveSegments(b.cut, b.scene.lengthFrames), stretch, at, b.fps)
+  return open.length > 0 ? `${file} has not been held against its white model in ${open.join(', ')}. Have the one who made it call photograph_shot for each of these shots, with the clip as \`over\` and \`at\` a second inside the shot, open every picture and look whether people stand where the red lines are, at that distance and size, seen from that side. What does not is mended before the user sees the clip.` : null
+}
+
 // The files the user agreed to on a card of the task table.
 const agreedFiles = (records: unknown): string[] => z.object({ agreed: z.array(z.string()) }).catch({ agreed: [] }).parse(records).agreed
 
@@ -305,19 +318,25 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ),
     tool(
       'render_shot',
-      'Renders one shot of the final cut to video from a web page you write, at the film\'s picture size and frame rate and exactly as long as the shot, into renders/<scene>/<shot>-code.mp4. It costs nothing, so render, look at the stills it saves, and improve it until it is right. For shots whose "madeBy" is "code": titles and credits, data and maps, screens of phones and computers, a product turning, abstract effects, flat 2D animation when that is the film\'s style; also words or graphics over a generated clip.\n' +
+      'Renders one shot of the final cut to video from a web page you write, at the film\'s picture size and frame rate and exactly as long as the shot, into renders/<scene>/<shot>-code.mp4. It costs nothing. First give 6 to 8 seconds of the shot in `at`, among them the first and last picture and every moment something appears, changes or is gone: they come back together on one sheet, without a video. Look at it, mend the page, and look again until it is right; then render the shot. For shots whose "madeBy" is "code": titles and credits, data and maps, screens of phones and computers, a product turning, abstract effects, flat 2D animation when that is the film\'s style; also words or graphics over a generated clip.\n' +
         'The page is one .html file in the project folder (shots/<scene>/<shot>.html) that fills the whole picture. It defines window.renderFrame = async (at) => {…}, which ForeLens calls once for every frame and waits for; the picture is taken when it returns. Everything drawn has to follow from `at`, never from a clock, a timer or Math.random. `at` is { frame, frames, seconds, fps, width, height, sceneFrame, camera: { position, target, fov (vertical, degrees) }, things: { <entity id>: { position, quaternion } } }: the scene\'s camera and the places of its people and things on that frame, in metres, y up; use that camera when the shot has to line up with the scene. CSS animations and <video> elements are set to the shot\'s time by themselves.\n' +
-        'Three.js comes with ForeLens: import * as THREE from "three", and "three/addons/…" for its loaders and effects; make its renderer with preserveDrawingBuffer: true. Pictures, fonts, models and clips are loaded from the project folder by path (/models/cup.glb, /generated/a.mp4); nothing can be loaded from the network, so save what is needed in the project first. To put words over a generated clip, make that clip a full-picture <video muted> behind them and give it as `sound` too.',
-      z.object({ scene: z.string(), shot: z.string().describe('The shot id in the final cut'), page: z.string().describe('The .html file in the project folder'), sound: z.string().optional().describe('A sound or video file in the project folder that is heard with the shot from its first frame on; left out, the shot is silent') }),
-      async ({ scene, shot, page, sound }) => {
+        'Three.js comes with ForeLens: import * as THREE from "three", and "three/addons/…" for its loaders and effects; make its renderer with preserveDrawingBuffer: true. Pictures, fonts, models and clips are loaded from the project folder by path (/models/cup.glb, /generated/a.mp4); nothing can be loaded from the network, so save what is needed in the project first. Words are read in passing: at least 5.5% of the picture\'s height tall (60 px at 1080p), a title larger, in a strong contrast to what is behind them, clear of the outer 5% of the picture, and still long enough to be read twice. To put words over a generated clip, make that clip a full-picture <video muted> behind them and give it as `sound` too.',
+      z.object({ scene: z.string(), shot: z.string().describe('The shot id in the final cut'), page: z.string().describe('The .html file in the project folder'), sound: z.string().optional().describe('A sound or video file in the project folder that is heard with the shot from its first frame on; left out, the shot is silent'), at: z.array(z.number().nonnegative()).min(1).max(12).optional().describe('Seconds of the shot to look at on one sheet, before it is rendered; left out, the whole shot is rendered to video') }),
+      async ({ scene, shot, page, sound, at }) => {
         const b = studio.bundle(root, scene)
         if (!/\.html?$/i.test(page) || !existsSync(join(root, page))) throw new Error(`there is no page ${page} in the project folder`)
         const frames = shotFrames(b, shotOf(b, shot))
-        const { pictures, problems } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
         const name = `renders/${scene}/${shot.replace(/[^\w-]/g, '_')}-code`
+        const logged = (problems: string[]): string => (problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : '')
+        if (at) {
+          const wanted = [...new Set(at.map((s) => Math.min(Math.round(s * b.fps), frames.length - 1)))].sort((x, y) => x - y)
+          const { pictures, problems } = await studio.photographPage(page, wanted.map((f) => frames[f]!), { width: b.width, height: b.height })
+          return `Took ${keep(`${name}-sheet.jpg`, await studio.window({ kind: 'sheetOf', root, pictures }))}: seconds ${wanted.map((f) => (f / b.fps).toFixed(2)).join(', ')} of ${(frames.length / b.fps).toFixed(1)}, left to right, then down.${logged(problems)}`
+        }
+        const { pictures, problems } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
         const file = keep(`${name}.mp4`, await studio.window({ kind: 'encodePictures', root, pictures, fps: b.fps, sound: sound ?? null }))
         const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => keep(`${name}-${n + 1}.jpg`, pictures[i]!))
-        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : ''}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${logged(problems)}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
     tool(

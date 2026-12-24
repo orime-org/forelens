@@ -8,7 +8,7 @@ import { claudeLimits, codexLimits } from './agent-limits.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
 import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
-import { filmTools, type Studio } from './film-tools.js'
+import { filmTools, notHeldYet, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
@@ -272,6 +272,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names().join(', ')}.`, error: true }
               const missing = args.data.rows.flatMap((r) => r.files ?? []).find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
               if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
+              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'awaiting_user').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
+              if (unheld) return { text: unheld, error: true }
               emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
               return { text: 'The user sees the table now.' }
             },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../film-models.js'
-import { recordingFile, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
+import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
 
 const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({ id, mark: 'aaaaaaaa', problems: 0, seconds: 12, mixed: false, ...more })
 const whole = (id: string, mark = 'aaaaaaaa'): string => recordingFile(id, undefined, 'white', '', mark)
@@ -31,6 +31,17 @@ describe('the white model before a clip', () => {
     expect(ask('s2', ['generated/s1.mp4'])).toBeNull()
     expect(ask('s1', [])).toContain('Say in `again`')
     expect(ask('s1', [], 'He turned the wrong way')).toBeNull()
+  })
+  it('knows which shots of a clip nobody held against the white model', () => {
+    const shots = [{ shotId: 'r1', startFrame: 0, endFrame: 48 }, { shotId: 'r2', startFrame: 48, endFrame: 96 }, { shotId: 'r3', startFrame: 96, endFrame: 120 }]
+    const all = madeOfStretch(['generated/mei.png', whole('s1')])!
+    expect(all).toEqual({ scene: 's1', from: 0, to: Infinity })
+    expect(shotsNotHeld(shots, all, [1.9, 4.5], 24)).toEqual(['r2'])
+    expect(shotsNotHeld(shots, all, [0, 2, 4], 24)).toEqual([])
+    const part = madeOfStretch([recordingFile('s1', undefined, 'white', '-48-96', 'aaaaaaaa')])!
+    expect(shotsNotHeld(shots, part, [], 24)).toEqual(['r2'])
+    expect(shotsNotHeld(shots, part, [0.5], 24)).toEqual([])
+    expect(madeOfStretch(['generated/mei.png'])).toBeNull()
   })
   it('takes the models of the film only', () => {
     expect(modelProblem(STORY_VIDEO)).toBeNull()

@@ -41,7 +41,7 @@ People, light and movement hold together inside one clip and drift apart between
 
 ## Hold it against the white model
 
-When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot. Is each person in their place, at their size next to the table and the door, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Hands, cloth and faces may leave the outline; a table edge may not. Only what passes goes to the user, with what you found.
+When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot; a clip with a shot nobody looked at is turned down when it is put before the user. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Hands, cloth and faces may leave the outline; a table edge may not. Only what passes goes to the user, with what you found.
 
 ## When a clip is wrong
 
@@ -50,6 +50,7 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 | Wrong | Comes from |
 |---|---|
 | Someone in the wrong place, turned or walking the wrong way, a thing too large, a cut too late | the white model when it shows the same; else the prompt, which does not say which pillar is who or tells another movement |
+| Two people further apart than in the white model, or the camera gone round to the front | the white model when it has them closer than people stand: the model moves them to where they would. About an arm's length and a half (1 to 1.2 m) between two who talk or hand something over. Else the prompt, which does not say from which side the shot is seen |
 | A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
 | Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |

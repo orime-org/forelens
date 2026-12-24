@@ -48,3 +48,19 @@ export function whiteModelProblem(scenes: StagedScene[], input: Record<string, u
   if (before.length > 0 && !again?.trim()) return `${before.map((s) => s.id).join(', ')} has been generated before. Say in \`again\` what is wrong with that clip, which step it comes from (the white model, a picture, a voice, the words) and what you changed there. The same input again is only another throw of the dice, paid for by the user.`
   return null
 }
+
+// The frames of its scene a clip was made of, read from the recording it was made from; null for a clip made without one.
+export function madeOfStretch(from: string[]): { scene: string; from: number; to: number } | null {
+  for (const file of from) {
+    const found = /^renders\/([^/]+)\/[^/]*-white(?:-(\d+)-(\d+))?-[^/-]+\.mp4$/.exec(file)
+    if (found) return { scene: found[1]!, from: Number(found[2] ?? 0), to: Number(found[3] ?? Infinity) }
+  }
+  return null
+}
+
+// The shots of a clip that no picture of it was held against the white model in. `at`: the seconds of the clip that
+// were held.
+export function shotsNotHeld(shots: { shotId: string; startFrame: number; endFrame: number }[], stretch: { from: number; to: number }, at: number[], fps: number): string[] {
+  const held = at.map((s) => stretch.from + Math.floor(s * fps + 1e-6))
+  return shots.filter((s) => s.startFrame < stretch.to && s.endFrame > stretch.from && !held.some((f) => f >= s.startFrame && f < s.endFrame)).map((s) => s.shotId)
+}

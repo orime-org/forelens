@@ -15,6 +15,7 @@ import type { Anchor } from '../dialogs/pointed-dialog.js'
 import { bridge, messageOf } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
+import { drawShotEnds, type ShotEnds } from '../engine/cover.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { ProblemBox } from './ProblemBox.js'
@@ -121,6 +122,20 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const job = sceneId ? activeJob(ws, { kind: 'scene', sceneId }) : null
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
+
+  // The pictures each shot begins and ends on, drawn a moment after the last change; the old ones stay until then.
+  const [shotEnds, setShotEnds] = useState<ShotEnds[]>([])
+  const filmShown = finalPlays ? final!.videoUrl : null
+  useEffect(() => setShotEnds([]), [sceneId])
+  useEffect(() => {
+    if (!bundle) return
+    let gone = false
+    const timer = setTimeout(() => void drawShotEnds(bundle, filmShown).then((ends) => gone || setShotEnds(ends), () => undefined), 300)
+    return () => {
+      gone = true
+      clearTimeout(timer)
+    }
+  }, [bundle, filmShown])
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
@@ -615,6 +630,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               lightCues={scene.lightCues}
               marks={sceneAnnotations.map((a) => pinOf(ws, a))}
               highlight={highlight}
+              shotEnds={shotEnds}
               onFrame={(f) => {
                 stopPlay()
                 setFrame(f)

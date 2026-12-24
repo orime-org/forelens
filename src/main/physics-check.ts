@@ -22,6 +22,12 @@ const FALL_KEY_SECONDS = 0.25
 const ASIDE = 60
 const STEP_ASIDE = 1
 
+// How far apart, in metres from the middle of one body to the middle of the other, two people stand who face each other.
+// Where acquaintances stand closest it is about 0.6 m between them (Argentina, in Sorokowska et al., 2017);
+// the rest is their bodies. A second of it is only passing by.
+const FACE_TO_FACE = 0.9
+const PASSING_SECONDS = 1
+
 interface Span {
   start: number
   end: number
@@ -51,6 +57,7 @@ export function checkPhysics(input: PhysicsInput): PhysicsReport {
   const airborne = checkSupport(input, s, report)
   checkPeople(input, s, airborne, report)
   checkFacing(input, s, report)
+  checkDistance(input, s, report)
   checkLeaps(input, s, report)
   checkUntouched(input, s, airborne, report)
   checkChangesOfState(input, s, report)
@@ -169,6 +176,26 @@ function checkFacing({ fps }: PhysicsInput, s: PhysicsScene, report: Report): vo
     settle(s.everyFrame.length - 1)
     arrive(s.everyFrame.length - 1)
   }
+}
+
+// People who face each other nearer than people stand. The pillars of the white model hide it, since they have no arms
+// and shoulders, and a video model then moves the two apart, and the camera with them.
+function checkDistance({ fps }: PhysicsInput, s: PhysicsScene, report: Report): void {
+  const people = s.ids.filter(s.isPerson)
+  const facesTo = (a: string, b: string, f: number): boolean => {
+    const way = s.at(b, f).clone().sub(s.at(a, f))
+    return Math.abs(wrap((Math.atan2(way.x, way.z) * 180) / Math.PI - s.yaw(a, f))) <= ASIDE
+  }
+  for (const [i, a] of people.entries())
+    for (const b of people.slice(i + 1)) {
+      const near = s.everyFrame.map((f) => {
+        const way = s.at(b, f).clone().sub(s.at(a, f))
+        const apart = Math.hypot(way.x, way.z)
+        // One on the other's back or in their arms, or on another floor, is no pair that stands face to face.
+        return apart < FACE_TO_FACE - KEY_SLIP && Math.abs(way.y) < 1 && !s.heldBy(a, f) && !s.heldBy(b, f) && facesTo(a, b, f) && facesTo(b, a, f) ? -apart : null
+      })
+      for (const r of runs(near)) if (r.end - r.start >= PASSING_SECONDS * fps) report('tooClose', a, { otherId: b, startFrame: r.start, endFrame: r.end, measured: -r.worst, limit: FACE_TO_FACE })
+    }
 }
 
 // Things that are somewhere else from one frame to the next: taken or put down from afar, people suddenly on or off

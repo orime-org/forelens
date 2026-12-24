@@ -9,8 +9,6 @@ interface Row {
   id: string
   name: string
   hint: string
-  // Said in the row of an agent nobody has tried with ForeLens, unless it stands among others like it.
-  untried: boolean
 }
 
 // Which of the user's agents does the work: a field naming the chosen one, which opens a list of them all. A row says
@@ -84,15 +82,13 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
   }, [signedOut])
 
   const first = (a: ListedAgent): boolean => a.tried || a.found || a.id === chosen.current
-  const row = (a: ListedAgent): Row => ({ id: a.id, name: a.name, hint: a.description, untried: !a.tried && first(a) })
-  const front: Row[] = [
-    { id: 'claude', name: 'Claude Code', hint: t('setup.worker.claude.hint'), untried: false },
-    { id: 'chatgpt', name: 'Codex', hint: t('setup.worker.chatgpt.hint'), untried: false },
-    ...agents.filter(first).sort((a, b) => Number(b.tried) - Number(a.tried)).map(row),
+  const rows: Row[] = [
+    { id: 'claude', name: 'Claude Code', hint: t('setup.worker.claude.hint') },
+    { id: 'chatgpt', name: 'Codex', hint: t('setup.worker.chatgpt.hint') },
+    ...agents.toSorted((a, b) => Number(first(b)) - Number(first(a)) || Number(b.tried) - Number(a.tried)).map((a) => ({ id: a.id, name: a.name, hint: a.description })),
   ]
-  const rest = agents.filter((a) => !first(a)).map(row)
   const matches = (r: Row): boolean => r.name.toLowerCase().includes(search.trim().toLowerCase())
-  const nameOf = (id: string): string => [...front, ...rest].find((r) => r.id === id)?.name ?? id
+  const nameOf = (id: string): string => rows.find((r) => r.id === id)?.name ?? id
 
   const stateOf = (id: string): string => {
     const s = statuses[id]
@@ -108,7 +104,7 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
       {t('setup.openTerminal')}
     </button>
   )
-  const show = ({ id, name, hint, untried }: Row): JSX.Element => {
+  const show = ({ id, name, hint }: Row): JSX.Element => {
     const s = statuses[id]
     const maker = id === 'claude' || id === 'chatgpt'
     const step = (key: string, label: string, act: () => void): JSX.Element => (
@@ -122,7 +118,7 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
       <li key={id} className="agent-row">
         <span className="agent-row-name">
           <b>{name}</b>
-          <span className="hint" title={hint}>{untried ? `${t('setup.untried')} · ${hint}` : hint}</span>
+          <span className="hint" title={hint}>{hint}</span>
         </span>
         {!(worker === id && usable(s)) && <span className="hint" data-testid={`worker-state-${id}`}>{stateOf(id)}</span>}
         {s && (!s.installed || s.problem) && step('install', t('setup.install'), () => void prepare(id, 'install'))}
@@ -149,7 +145,6 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
   }
 
   const now = worker ? statuses[worker] : undefined
-  const shownRest = rest.filter(matches)
   return (
     <>
       <button className={`agent-field${open ? ' open' : ''}`} data-testid="worker-pick" popoverTarget="worker-list">
@@ -160,9 +155,7 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
       <div ref={list} id="worker-list" popover="auto" className="menu agent-list" data-testid="worker-list" onToggle={(e) => setOpen(e.newState === 'open')}>
         <input data-testid="worker-search" type="search" value={search} placeholder={t('setup.search')} onChange={(e) => setSearch(e.target.value)} />
         <ul>
-          {front.filter(matches).map(show)}
-          {shownRest.length > 0 && <li className="menu-caption">{t('setup.untried')}</li>}
-          {shownRest.map(show)}
+          {rows.filter(matches).map(show)}
           {listError && <li className="hint error" data-testid="agents-error">{t('setup.agentsFailed', { reason: listError })}</li>}
         </ul>
       </div>

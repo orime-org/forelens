@@ -487,6 +487,22 @@ button,
   --track: var(--color-track-camera);
   --fill: 55%;
 }
+/* A shot's name with the pictures it begins and ends on below it, one at each end. */
+.timeline-block.track-camera {
+  height: calc(var(--spacing-timeline-row) * 3 - var(--spacing-2xs) * 2);
+}
+.shot-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-2xs);
+  height: calc(var(--spacing-timeline-row) * 2 - var(--spacing-2xs));
+}
+.shot-ends img {
+  height: 100%;
+  min-width: 0;
+  object-fit: cover;
+  border-radius: var(--rounded-sm);
+}
 .track-character {
   --track: var(--color-track-character);
 }

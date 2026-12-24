@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // The rules the physics check reports by (design 6.3).
-export const PHYSICS_RULES = ['speed', 'acceleration', 'untouched', 'state-actor', 'state-duration', 'state-reach', 'overlap', 'support', 'facing'] as const
+export const PHYSICS_RULES = ['speed', 'acceleration', 'untouched', 'state-actor', 'state-duration', 'state-reach', 'overlap', 'support', 'facing', 'distance'] as const
 export type PhysicsRule = (typeof PHYSICS_RULES)[number]
 
 // A story reason that keeps something the world's rules would report.
@@ -39,6 +39,7 @@ export const PROBLEM_DETAILS = {
   sinks: 'support',
   turnsRound: 'facing',
   walksAside: 'facing',
+  tooClose: 'distance',
 } as const satisfies Record<string, PhysicsRule>
 export type ProblemDetail = keyof typeof PROBLEM_DETAILS
 

@@ -59,3 +59,19 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
   sample.close()
   return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer())
 }
+
+// Small pictures of a video at these seconds, as data URLs; null past its end.
+export async function filmFrames(url: string, seconds: number[], width: number): Promise<(string | null)[]> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(await (await fetch(url)).arrayBuffer()) })
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) return seconds.map(() => null)
+  const length = await track.computeDuration()
+  const canvas = Object.assign(document.createElement('canvas'), { width, height: Math.round((width * track.displayHeight) / track.displayWidth) })
+  const pictures: (string | null)[] = []
+  for await (const sample of new VideoSampleSink(track).samplesAtTimestamps(seconds.filter((s) => s < length))) {
+    if (sample) sample.draw(canvas.getContext('2d')!, 0, 0, canvas.width, canvas.height)
+    sample?.close()
+    pictures.push(sample ? canvas.toDataURL('image/jpeg', 0.8) : null)
+  }
+  return seconds.map((s, i) => (s < length ? (pictures[i] ?? null) : null))
+}

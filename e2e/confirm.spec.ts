@@ -1,8 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
+import { readingSample } from '../src/shared/samples/reading.js'
 import { encodeWav } from '../src/shared/sound.js'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
@@ -755,6 +756,16 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   }
   await win.getByTestId('rail-director').click()
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/no.png'] }])).toContain('no file generated/no.png')
+  // A clip made from the white model is shown to the user once every shot of it was held against it.
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(join(root, 'generated', 'clip-1.mp4'), 'clip')
+  appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/clip-1.mp4', by: 'filming', from: ['renders/reading/cut-white-0a1b2c3d.mp4'] })}\n`)
+  const clip = [{ title: 'Clip', state: 'awaiting_user', files: ['./generated/clip-1.mp4'] }]
+  const { shots } = readingSample().cut
+  expect(await go(clip)).toContain(`has not been held against its white model in ${shots.map((s) => s.shotId).join(', ')}`)
+  mkdirSync(join(root, 'renders/compared'), { recursive: true })
+  for (const s of shots) writeFileSync(join(root, `renders/compared/clip-1-${(s.startFrame ?? 0) / 24 + 0.1}.jpg`), 'picture')
+  expect(await go(clip)).not.toContain('held against')
   await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
   // It is there as soon as the director is open, whichever tab is, one row at a time.
