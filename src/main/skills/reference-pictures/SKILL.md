@@ -85,7 +85,7 @@ A place outdoors is made the same way; say what is far off in place of walls and
 
 ## One moment of a shot
 
-Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is one picture made in one go by an edit model, from these `images`: the still of the white model from that shot's camera, for who and what stands where and how large; the sheets of the people and things in it; a view of the place. Say in the prompt which picture gives what. Cutting people out and pasting them in, or drawing them with code, always gives bodies that cannot be: that is never a way to make it.
+Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is one picture made in one go by an edit model, from these `images`: the still of the white model from that shot's camera, for who and what stands where and how large; the sheets of the people and things in it; a view of the place. Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
 
 Say how each body is turned, part by part, since that is where models go wrong: which way the feet, hips, shoulders and head face, where the eyes look, what carries the weight and what each hand does. A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. When the user gives a picture of a pose, a mannequin or a line drawing, it goes into `images` as well, with "take only the pose of {{ref:images:n}}, nothing of its looks".
 
