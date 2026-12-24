@@ -4,9 +4,11 @@ import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
+import { madeFrom } from './made-by.js'
+import { ownRecord } from './own-records.js'
 import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
-import { viewedAs, type LinkedFile } from '../shared/made-files.js'
+import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
 import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
 import { photographPage, serveShotPages } from './shot-pages.js'
@@ -200,7 +202,7 @@ void app.whenReady().then(() => {
     const picture = await event.sender.capturePage({ x: Math.round(box.x * zoom), y: Math.round(box.y * zoom), width: Math.round(box.width * zoom), height: Math.round(box.height * zoom) })
     return picture.toJPEG(95)
   })
-  ipcMain.handle('link:open', async (_event, raw: unknown, here: unknown): Promise<string | LinkedFile | null> => {
+  ipcMain.handle('link:open', async (_event, raw: unknown, here: unknown): Promise<string | LinkedFile | OwnRecord | null> => {
     const href = z.string().parse(raw)
     if (/^https?:\/\//i.test(href)) return shell.openExternal(href).then(() => null)
     const root = host.state().root
@@ -213,7 +215,9 @@ void app.whenReady().then(() => {
     const line = Number(named?.[1] ?? /#L(\d+)/.exec(href)?.[1] ?? 0)
     // A link to where a given file was opens the one kept in the project.
     const given = loadChat(root).flatMap((m) => m.attachments)
-    const path = given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
+    const own = here === true && ownRecord(root, relative(root.normalize(), asked), line)
+    if (own && typeof own !== 'string') return own
+    const path = own ? resolve(root, own).normalize() : given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
     if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
     const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(path)
@@ -235,6 +239,7 @@ void app.whenReady().then(() => {
     mkdirSync(dirname(file), { recursive: true })
     writeJsonAtomic(file, { ...fromSample(emptySample()).file, id })
   })
+  ipcMain.handle('project:madeFrom', (_event, root: unknown, file: unknown) => madeFrom(z.string().parse(root), z.string().parse(file)))
   ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
   // A file of the open project folder, such as a model an agent made; nothing outside the folder is read.
   ipcMain.handle('project:readFile', (_event, rawRoot: unknown, rawFile: unknown): Uint8Array => {

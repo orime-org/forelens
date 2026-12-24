@@ -7,7 +7,9 @@ import { shownMoment } from '../app/shown-moment.js'
 import { nameOf, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
-import { madeName } from '../workspace/MadeFiles.js'
+import { madeName, useOpenLink } from '../workspace/MadeFiles.js'
+import { FileChip } from '../app/files.js'
+import { bridge } from '../bridge.js'
 import { Pin } from '../workspace/Pin.js'
 import { Dialog } from './Dialog.js'
 
@@ -39,6 +41,14 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
   const url = path ? `${fileAddress(path)}?at=${opened}` : (asset?.url ?? '')
   const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : madeName(t, path!)
   const problem = 'problem' in viewed ? viewed.problem : undefined
+
+  // What it was generated from.
+  const [from, setFrom] = useState<string[]>([])
+  const [notOpened, open] = useOpenLink()
+  const root = ws.project.root
+  useEffect(() => {
+    if (root && path) void bridge.madeFrom(root, path).then(setFrom)
+  }, [root, path])
 
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const [now, setNow] = useState(0)
@@ -147,6 +157,16 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
           {/* Beside the file, so that its size does not change with the notes. */}
           <div className="picture-side">
             <div>
+              {from.length > 0 && (
+                <div className="made-from" data-testid="made-from">
+                  <b>{t('file.madeFrom')}</b>
+                  {from.map((source) => {
+                    const kind = viewedAs(source)
+                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
+                  })}
+                  {notOpened && <span className="hint">{t(notOpened)}</span>}
+                </div>
+              )}
               {list}
               <textarea {...line} />
               <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>

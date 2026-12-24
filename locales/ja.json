@@ -347,6 +347,7 @@
   "asset.step.verifying": "脚本・監督が確認中",
   "asset.step.ready": "完成",
   "image.sayPlaceholder": "画像をクリックして場所を指すか、画像全体についての質問や直したいところをここに書いてください",
+  "file.madeFrom": "もとにしたファイル",
   "file.sayAt": "{seconds}秒のところへの質問や直したいこと",
   "file.pointAt": "画面をクリックして場所を指すか、{seconds} 秒についての質問や直したいところをここに書いてください",
   "file.sayText": "文字を選ぶとコメントできます。ファイル全体への質問や指示はここに書いてください",

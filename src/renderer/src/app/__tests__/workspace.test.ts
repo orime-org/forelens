@@ -21,6 +21,7 @@ import {
   isOpen,
   isAsking,
   handedOut,
+  workBounds,
   missingReferences,
   pinOf,
   shownCutId,
@@ -191,6 +192,68 @@ describe('the time of a message', () => {
     const begun = write(sample(), '')
     vi.setSystemTime(new Date('2026-01-01T10:05:00Z'))
     expect(write(begun, 'Done.').messages.at(-1)).toMatchObject({ text: 'Done.', at: '2026-01-01T10:05:00.000Z' })
+    vi.useRealTimers()
+  })
+})
+
+describe('the bounds of a piece of work in a chat', () => {
+  type Action = Parameters<typeof workspaceReducer>[1]
+  const run = () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T10:00:00Z') })
+    const base = sample()
+    let ws: Workspace = { ...base, messages: [], tasks: [], steps: [], queue: [] }
+    const [director, filming] = [byTemplate(ws, 'director')!, byTemplate(ws, 'filming')!]
+    const act = (action: Action): void => {
+      vi.advanceTimersByTime(1000)
+      ws = workspaceReducer(ws, action)
+    }
+    let replies = 0
+    // An agent's whole turn on its oldest open task.
+    const turn = (agentId: string, text: string, during: Action[] = []): void => {
+      const taskId = ws.tasks.find((k) => k.agentId === agentId && k.status === 'queued')!.id
+      act({ type: 'taskStatus', taskId, status: 'in_progress' })
+      during.forEach(act)
+      act({ type: 'agentStream', id: `reply-${++replies}`, agentId, taskId, text })
+      act({ type: 'taskStatus', taskId, status: 'done' })
+    }
+    const say = (agentId: string, words: string): void => act({ type: 'send', agentId, text: words, attachments: [] })
+    const done = (agentId: string): string[] => [...workBounds(ws, agentId)].flatMap(([id, bound]) => (bound === 'done' ? [ws.messages.find((m) => m.id === id)!.text] : []))
+    return { act, turn, say, done, director, filming, ws: () => ws }
+  }
+
+  it('ends with the reply after the last background job, also when the user spoke in between', () => {
+    const { act, turn, say, done, filming } = run()
+    say(filming.id, 'Make it')
+    turn(filming.id, 'Started', [{ type: 'backgroundStarted', jobId: 'j', agentId: filming.id, title: 'Picture' }])
+    expect(done(filming.id)).toEqual([])
+    say(filming.id, 'How is it going?')
+    turn(filming.id, 'Still working')
+    expect(done(filming.id)).toEqual([])
+    act({ type: 'backgroundDone', jobId: 'j', agentId: filming.id, title: 'Picture', report: 'Ready', failed: false })
+    expect(done(filming.id)).toEqual([])
+    turn(filming.id, 'It is right')
+    expect(done(filming.id)).toEqual(['It is right'])
+    say(filming.id, 'Another')
+    expect(done(filming.id)).toEqual(['It is right'])
+    turn(filming.id, 'There')
+    expect(done(filming.id)).toEqual(['It is right', 'There'])
+    vi.useRealTimers()
+  })
+
+  it('ends for who handed work out once it is back and checked', () => {
+    const { act, turn, say, done, director, filming, ws } = run()
+    say(director.id, 'Scene 1')
+    turn(director.id, 'Handed out')
+    act({ type: 'assign', from: director.id, agentName: filming.name, title: 'Scene 1', content: 'Build it' })
+    expect(done(director.id)).toEqual([])
+    turn(filming.id, 'Built')
+    expect(done(filming.id)).toEqual(['Built'])
+    act({ type: 'reportBack', from: filming.id, to: ws().tasks.find((k) => k.agentId === filming.id)!.reportTo!, text: 'Built' })
+    turn(director.id, 'All good')
+    expect(done(director.id)).toEqual(['All good'])
+    // What was handed over is where the work begins; the report is on the way.
+    expect([...workBounds(ws(), director.id).values()]).toEqual(['asked', 'done'])
+    expect([...workBounds(ws(), filming.id).values()]).toEqual(['asked', 'done'])
     vi.useRealTimers()
   })
 })

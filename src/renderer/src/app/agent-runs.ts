@@ -147,7 +147,7 @@ const shownWhileWriting = (raw: string): string => {
 // What the user says to an agent at work reaches it at its next step, and its reply goes on below it.
 // Gives back how to stop what an agent is doing: what it has written stays, and its next message goes out.
 export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
-  const running = useRef(new Map<string, { stopped?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
+  const running = useRef(new Map<string, { stopped?: true; asked?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
   const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
@@ -235,6 +235,17 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           const thinking = thought()
           dispatchTo(run.projectId, { type: 'agentStream', id: run.part === 0 ? e.runId : `${e.runId}-${run.part}`, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
         }
+        // What comes from here on is a message of its own.
+        const nextPart = (): void => {
+          delete run.asked
+          if (run.part > 0 && !run.raw.trim() && !run.thinking) return
+          run.tool = null
+          reply(shownWhileWriting(run.raw))
+          Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
+          delete run.thoughtMs
+        }
+        // What is written after a question stands below it.
+        if ((e.kind === 'thinking' || e.kind === 'delta') && run.asked) nextPart()
         if (e.kind === 'thinking') {
           run.thinking += e.text
           reply(shownWhileWriting(run.raw))
@@ -244,12 +255,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           const messageId = run.unread.shift()
           if (messageId) dispatchTo(run.projectId, { type: 'messageRead', messageId })
           // Several read at one step share the reply that follows them.
-          if (run.part === 0 || run.raw.trim() || run.thinking) {
-            run.tool = null
-            reply(shownWhileWriting(run.raw))
-            Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
-            delete run.thoughtMs
-          }
+          nextPart()
           reply('')
           return
         }
@@ -268,6 +274,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (e.generation) run.jobs += 1
           // The answer can take long: what was handed out before the question does not wait for it.
           handOut(run)
+          run.asked = true
           dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card, ...(e.generation ? { generation: e.generation } : {}) })
           return
         }

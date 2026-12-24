@@ -1,14 +1,15 @@
 import { createContext, useContext, useEffect, useState, type JSX } from 'react'
 import { timeFormat } from '../app/time-format.js'
-import { madeOf, mediaOf, type LinkedFile, type MadeFile } from '../../../shared/made-files.js'
+import { madeOf, mediaOf, type LinkedFile, type MadeFile, type OwnRecord } from '../../../shared/made-files.js'
 import type { Agent } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { byTemplate, type Workspace } from '../app/workspace.js'
 import { FILE_ICON } from '../app/files.js'
 import { bridge } from '../bridge.js'
 
-// Shows a file of the project in the window, where notes can be made on it; null where there is no project.
-export const FileOpening = createContext<((file: LinkedFile) => void) | null>(null)
+// Shows a file of the project in the window, where notes can be made on it, or the place that shows one of ForeLens's own
+// records; null where there is no project.
+export const FileOpening = createContext<((file: LinkedFile | OwnRecord) => void) | null>(null)
 
 // Opens a link: a picture, video, sound or text of the project in ForeLens, anything else outside. With it, why the last
 // one did not open.

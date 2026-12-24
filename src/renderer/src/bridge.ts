@@ -9,7 +9,7 @@ import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
-import type { LinkedFile, MadeFile } from '../../shared/made-files.js'
+import type { LinkedFile, MadeFile, OwnRecord } from '../../shared/made-files.js'
 import type { Sound } from '../../shared/sound.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
@@ -77,7 +77,9 @@ interface ForeLensBridge {
   // What the window shows inside a box of it, as a JPEG.
   pictureOf(box: { x: number; y: number; width: number; height: number }): Promise<Uint8Array<ArrayBuffer>>
   openLink(href: string): Promise<string | null>
-  openLink(href: string, here: boolean): Promise<string | LinkedFile | null>
+  openLink(href: string, here: boolean): Promise<string | LinkedFile | OwnRecord | null>
+  // The files of the project a generated file is made from.
+  madeFrom(root: string, file: string): Promise<string[]>
   onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'heard' } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] } | { runId: string; kind: 'stopWork'; taskIds: string[] } | { runId: string; kind: 'steps'; steps: Step[] } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'library'; root: string; url: string; title: string; shows?: string; agreed?: boolean } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
   onWindowRequest(listener: (id: string, request: WindowRequest) => void): () => void

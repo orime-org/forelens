@@ -404,6 +404,9 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await expect(panel.getByTestId('message').last()).toContainText('E2E_DIRECTOR_REPLY')
   await expect(win.getByTestId('stop')).toHaveCount(0)
   await expect(replies).toHaveCount(1)
+  // The work has one end, below its last reply; the replies on the way to it have no time.
+  await expect(panel.getByTestId('work-done')).toHaveCount(1)
+  await expect(panel.getByTestId('message').last().getByTestId('work-done')).toHaveText(/\d+:\d+/)
 
   await say('again')
   await expect(card).toContainText('Which?')
@@ -663,6 +666,47 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await message.getByText('gone').click()
   await expect(message).toContainText(t('link.missing'))
   await expect(dialog).toHaveCount(0)
+  expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
+})
+
+test("links to ForeLens's own records open where the window shows them", async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  mkdirSync(join(root, 'generated'))
+  for (const name of ['last.png', 'first.png']) writeFileSync(join(root, 'generated', name), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  const own = join(root, '.forelens')
+  mkdirSync(own, { recursive: true })
+  const spent = (n: number): string => JSON.stringify({ kind: 'generation', id: `g${n}`, at: `2026-01-01T00:${10 + n}:00.000Z`, agentId: 'filming', title: `Picture ${n}`, costUsd: 0.05, failed: false })
+  writeFileSync(join(own, 'spending.jsonl'), `${[JSON.stringify({ kind: 'agent', id: 'c', at: '2026-01-01T00:00:00.000Z', agentId: 'filming', program: 'codex', tokens: null }), ...Array.from({ length: 49 }, (_, i) => spent(i))].join('\n')}\n`)
+  writeFileSync(join(own, 'made-by.jsonl'), `${JSON.stringify({ file: 'generated/first.png', by: 'filming' })}\n${JSON.stringify({ file: 'generated/last.png', by: 'filming', from: ['generated/first.png'] })}\n`)
+  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: `[the bill](${own}/spending.jsonl:4) · [the source](.forelens/made-by.jsonl:2) · [their chat](.forelens/agents/filming.jsonl:1)`, attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  const { app, win } = await launch({ project: root })
+  await app.evaluate(({ shell }) => {
+    const left: string[] = []
+    ;(globalThis as unknown as { left: string[] }).left = left
+    shell.openPath = async (path) => (left.push(path), '')
+    shell.showItemInFolder = (path) => void left.push(path)
+  })
+  await win.getByTestId('rail-director').click()
+  const message = win.getByTestId('message').first()
+  await message.getByText('the bill').click()
+  const named = win.getByTestId('spending-named')
+  await expect(named).toContainText('Picture 2')
+  await expect(named).toBeInViewport()
+  await win.keyboard.press('Escape')
+  await expect(named).toHaveCount(0)
+
+  // The picture the line is about, with what it was made from beside it.
+  await message.getByText('the source').click()
+  const dialog = win.getByTestId('file-dialog')
+  await expect(dialog.getByRole('heading')).toHaveText('last')
+  await dialog.getByTestId('made-from').getByText('first').click()
+  await expect(dialog.getByRole('heading')).toHaveText('first')
+  await expect(dialog.getByTestId('made-from')).toHaveCount(0)
+  await win.keyboard.press('Escape')
+
+  await message.getByText('their chat').click()
+  await expect(win.locator('.agent-head')).toContainText(t('template.filming'))
   expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
 })
 

@@ -347,6 +347,7 @@
   "asset.step.verifying": "Director checking",
   "asset.step.ready": "Ready",
   "image.sayPlaceholder": "Click the picture to point at something, or ask or say here what to change in the whole picture",
+  "file.madeFrom": "Made from",
   "file.sayAt": "Ask, or say what should change at {seconds} s",
   "file.pointAt": "Click the picture to point at something, or ask or say here what should change at {seconds} s",
   "file.sayText": "Select words to note them, or ask or say here what should change in the whole file",

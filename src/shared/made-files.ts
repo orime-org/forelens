@@ -21,6 +21,9 @@ export interface LinkedFile {
   line?: number
   text?: string
 }
+// One of ForeLens's own records of the project, which a place in the window shows: what was spent (at one record, by its
+// id), what the agents made, an agent's chat.
+export type OwnRecord = { record: 'spending'; id?: string } | { record: 'made' } | { record: 'chat'; agentId: string }
 export const viewedAs = (path: string): 'image' | 'video' | 'audio' | 'text' | null =>
   /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path) ? 'image' : /\.(mp4|webm|mov|m4v)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path) ? 'audio' : /\.(md|txt)$/i.test(path) ? 'text' : null
 

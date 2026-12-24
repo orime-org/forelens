@@ -7,7 +7,7 @@ import { viewedAs, type MadeFile } from '../../../shared/made-files.js'
 import { fileAddress, subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
-import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { avatarColor, givenFiles, handedOut, isBlank, isOpen, nameOf, workBounds, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components, type Options } from 'react-markdown'
@@ -291,6 +291,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
   }, [ws.messages])
   if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
   const time = timeFormat()
+  const bounds = workBounds(ws, agent.id)
   return (
     <>
       {messages.map((m) => {
@@ -300,8 +301,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         // One thing moves while the agent works: the tool it uses, that it is thinking, or the end of what it writes.
         const tool = running && m.tool !== 'ask' ? m.tool : undefined
         const thinkingNow = running && !m.text && !tool
-        // A reply that ended, or that the user spoke into, before a word of it was written.
-        if (m.from === agent.id && !running && !m.text && !m.thinking && !m.ask && !m.note && !m.job && !m.action && m.attachments.length === 0) return null
+        if (!running && isBlank(m)) return null
+        const bound = bounds.get(m.id)
         const body = (
           <>
             {m.note && <span className="message-note">{m.note}</span>}
@@ -337,11 +338,14 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         return (
           <div key={m.id} className={`message${m.from === 'user' ? ' message-sent' : ''}`} data-testid="message">
             {m.from === 'user' ? <div className="message message-user">{body}</div> : body}
-            {/* A reply gets its time once it is finished. */}
-            {!running && (
+            {/* When work was asked for, and when all of it was done; nothing in between has a time. */}
+            {(bound || m.from === 'user') && (
               <div className="message-foot">
                 {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
-                <time className="at" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
+                <time className="at" data-testid={bound === 'done' ? 'work-done' : 'message-time'} dateTime={m.at}>
+                  {bound === 'done' && <Check className="task-status-done" />}
+                  {time.format(new Date(m.at))}
+                </time>
               </div>
             )}
           </div>

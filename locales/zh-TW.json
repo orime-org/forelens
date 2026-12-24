@@ -347,6 +347,7 @@
   "asset.step.verifying": "編導核實中",
   "asset.step.ready": "好了",
   "image.sayPlaceholder": "在圖上點一下指著說，或者在這裡對整張圖提問、說要改什麼",
+  "file.madeFrom": "用到的檔案",
   "file.sayAt": "對 {seconds} 秒這裡提問，或者說說要改什麼",
   "file.pointAt": "在畫面上點一下指著說，或者在這裡對 {seconds} 秒提問、說要改什麼",
   "file.sayText": "選中文字可以批註，或者在這裡對整份檔案提問、說要改什麼",

@@ -7,7 +7,7 @@ import type { Maker } from '../../../shared/edit-version.js'
 import { editTracks, withShotMaker } from '../../../shared/scene-file.js'
 import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
 import { sceneLabel, type Locale, type Translate } from '../i18n.js'
-import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, defaultDirector, nameOf, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { shownMoment } from '../app/shown-moment.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
@@ -33,6 +33,8 @@ import { FileOpening } from './MadeFiles.js'
 import type { Paper } from '../script/papers.js'
 import { ScriptView } from '../script/ScriptView.js'
 import { FilmExportDialog } from '../dialogs/FilmExportDialog.js'
+import { SpendingRecords } from '../dialogs/SpendingSection.js'
+import type { LinkedFile, OwnRecord } from '../../../shared/made-files.js'
 
 export type Drawer = 'assets' | 'inspector' | null
 
@@ -92,7 +94,16 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const openAsset = (assetId: string): void => setViewed({ assetId })
   // Read again each time, so a text shows what it says now.
   const openFile = (path: string): void =>
-    void bridge.openLink(path.split('/').map(encodeURIComponent).join('/'), true).then((said) => setViewed(said && typeof said !== 'string' ? said : { path, problem: said ?? 'link.missing' }))
+    void bridge.openLink(path.split('/').map(encodeURIComponent).join('/'), true).then((said) => showLinked(said && typeof said !== 'string' ? said : { path, problem: said ?? 'link.missing' }))
+  const [spending, setSpending] = useState<{ id?: string } | null>(null)
+  const showLinked = (to: (LinkedFile & { problem?: string }) | OwnRecord): void => {
+    if (!('record' in to)) return setViewed(to)
+    setViewed(null)
+    if (to.record === 'spending') return setSpending(to)
+    if (to.record === 'made') return dispatch({ type: 'selectAgent', agentId: ws.ui.selectedAgentId, tab: 'output' })
+    // An agent that was removed has no chat to open; the director answers for its work.
+    dispatch({ type: 'selectAgent', agentId: (ws.agents.find((a) => a.id === to.agentId) ?? defaultDirector(ws)).id, tab: 'chat' })
+  }
   const [filmExport, setFilmExport] = useState(false)
   const [note, setNote] = useState<NoteDraft | null>(null)
   const [highlight, setHighlight] = useState<ReadonlySet<string>>(NO_HIGHLIGHT)
@@ -437,7 +448,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       onDrop={onDrop}
     >
       <Rail ws={ws} dispatch={dispatch} t={t} playing={playing} onAdd={() => setAgentDialog({ agent: null })} />
-      <FileOpening value={setViewed}>
+      <FileOpening value={showLinked}>
         <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} highlight={highlight} />
       </FileOpening>
       <main className="main">
@@ -654,10 +665,11 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
       {/* The sample's pictures are gone once it becomes a project of the user's own, which a note on one makes it. */}
       {viewed && (!('assetId' in viewed) || ws.assets.some((a) => a.id === viewed.assetId)) && (
-        <FileOpening value={setViewed}>
+        <FileOpening value={showLinked}>
           <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onAnnotate={annotateAt} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
         </FileOpening>
       )}
+      {spending && ws.project.root && <SpendingRecords t={t} locale={locale} root={ws.project.root} nameOf={(id) => nameOf(ws, id)} shown={spending.id} onClose={() => setSpending(null)} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

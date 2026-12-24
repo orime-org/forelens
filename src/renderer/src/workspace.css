@@ -969,6 +969,11 @@ button.danger {
   display: flex;
   gap: var(--spacing-md);
 }
+.message-foot .at {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
 .message-user {
   align-self: flex-end;
   max-width: 100%;
@@ -2302,6 +2307,10 @@ button.annotating-on {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+/* The record a link led to. */
+.spending-list .named td {
+  background: var(--color-surface-selected);
+}
 /* The tabs line up with the dialog's text, and the head of a long list stays in sight. */
 .spending-dialog .agent-tabs {
   padding: 0;
@@ -2471,6 +2480,15 @@ button.annotating-on {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
+}
+.made-from {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+  gap: var(--spacing-xs);
+  max-height: 40%;
+  overflow-y: auto;
 }
 .picture-side .file-notes {
   flex: 1;

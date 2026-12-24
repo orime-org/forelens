@@ -239,6 +239,7 @@ export const isAsking = (ws: Workspace, agentId: string): boolean => (agentId ==
 // The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
 export interface HandedOut {
   agentId: string
+  brief: string
   title: string
   asking: boolean
   doing: string
@@ -258,9 +259,49 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
     if (!same.some(isOpen) && (back || (jobs.length === 0 && (!asking || same.every((x) => x.status === 'stopped'))))) continue
     const job = jobs.at(-1)
     const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
-    out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking, doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
+    out.set(key, { agentId, brief: k.reportTo.brief, title: k.reportTo.title ?? k.content, asking, doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
   }
   return [...out.values()]
+}
+
+// A reply that ended, or that the user spoke into, before a word of it was written: the chat does not show it.
+export const isBlank = (m: ChatMessage): boolean => m.from === m.agentId && !m.text && !m.thinking && !m.ask && !m.note && !m.job && !m.action && m.attachments.length === 0
+
+// Where a piece of work begins and ends in an agent's chat, by message. It begins with what the user or another agent
+// asks for, and goes on through every reply, background job and report, to the reply after which nothing of it is left
+// to do: no job still running, no work handed out that has not come back, no question without an answer.
+export function workBounds(ws: Workspace, agentId: string): Map<string, 'asked' | 'done'> {
+  const said = ws.messages.filter((m) => m.agentId === agentId && !isBlank(m))
+  const tasks = new Map(ws.tasks.map((k) => [k.id, k]))
+  const place = new Map(said.map((m, i) => [m.id, i]))
+  const out = new Set(handedOut(ws, agentId).map((h) => `${h.agentId}\n${h.brief}`))
+  const handouts = ws.tasks.filter((k) => k.reportTo?.agentId === agentId).map((k) => ({
+    from: k.createdAt,
+    to: ws.tasks.find((x) => x.source === 'report' && x.agentId === agentId && x.assignedBy === k.agentId && x.content === k.reportTo!.brief && x.createdAt >= k.createdAt)?.createdAt ?? (out.has(`${k.agentId}\n${k.reportTo!.brief}`) ? '~' : ''),
+  }))
+  const bounds = new Map<string, 'asked' | 'done'>()
+  let going = new Set<string | undefined>()
+  let open: ChatMessage[] = []
+  // `next`: where the following piece of work begins; the end of the chat for the last one.
+  const end = (next: number): void => {
+    const last = said.slice(0, next).findLast((m) => !m.ask)
+    const before = said[next]?.at ?? '~'
+    if (last?.from !== agentId || tasks.get(last.taskId ?? '')?.status !== 'done') return
+    open = open.filter((m) => m.job || (m.ask ? !m.ask.answers : (place.get(m.id.replace(/^job-/, 'done-')) ?? -1) >= next))
+    if (open.length === 0 && !handouts.some((h) => h.from < before && h.to >= before)) bounds.set(last.id, 'done')
+  }
+  said.forEach((m, i) => {
+    // What is said into a turn, and an answer to an earlier question, belong to the work that is going on.
+    if (m.from !== agentId && m.from !== 'background' && tasks.get(m.taskId ?? '')?.source !== 'report' && !going.has(m.taskId) && !m.id.endsWith('-answer')) {
+      end(i)
+      going = new Set()
+      bounds.set(m.id, 'asked')
+    }
+    going.add(m.taskId)
+    if (m.ask || m.id.startsWith('job-')) open.push(m)
+  })
+  end(said.length)
+  return bounds
 }
 
 export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone', 'stopped'].includes(task.status)
@@ -627,7 +668,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const { agentId, taskId, ask } = action.message
       const text = ask!.answers!.map((a) => `${ask!.card.questions[a.index]!.question}\n→ ${[...a.selected, ...(a.other ? [a.other] : [])].join(' · ')}`).join('\n\n')
       const next = ask!.generation?.scene ? workspaceReducer(ws, { type: 'addRealVideo', sceneId: ask!.generation.scene, url: null }) : ws
-      return handOver(next, agentId, 'user', text, undefined, ws.tasks.find((k) => k.id === taskId)?.reportTo)
+      return handOver(next, agentId, 'user', text, undefined, ws.tasks.find((k) => k.id === taskId)?.reportTo, `${ask!.callId}-answer`)
     }
     case 'loadSceneFiles':
       return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }
@@ -666,7 +707,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       })
       // What a removed agent had running is the director's to look at.
       const agentId = ws.agents.some((a) => a.id === action.agentId) ? action.agentId : defaultDirector(ws).id
-      return handOver({ ...ws, messages }, agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+      return handOver({ ...ws, messages }, agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo, `done-${action.jobId}`)
     }
     case 'reportBack': {
       if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws
@@ -767,9 +808,9 @@ function goOn(ws: Workspace, endedId: string): Workspace {
 }
 
 // A piece of work for an agent, said to it in its chat: queued as its task so it runs like a message from the user.
-function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string, reportTo?: Task['reportTo']): Workspace {
+function handOver(ws: Workspace, agentId: string, from: string, content: string, note?: string, reportTo?: Task['reportTo'], id = newId('m')): Workspace {
   const at = now()
   const taskId = newId('t')
   const task: Task = { id: taskId, source: 'delegation', assignedBy: from, agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at, ...(reportTo ? { reportTo } : {}) }
-  return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id: newId('m'), agentId, from, text: content, attachments: [], taskId, at, ...(note ? { note } : {}) }] }
+  return { ...ws, tasks: [...ws.tasks, task], messages: [...ws.messages, { id, agentId, from, text: content, attachments: [], taskId, at, ...(note ? { note } : {}) }] }
 }

@@ -20,4 +20,6 @@ export function madeFiles(root: string): (Made & { by: string })[] {
     }
   })
 }
+// The files of the project a generated file is made from, by its last record.
+export const madeFrom = (root: string, file: string): string[] => madeFiles(root).findLast((m) => m.file.normalize() === file.normalize())?.from ?? []
 export const makers = (root: string): Map<string, string> => new Map(madeFiles(root).map(({ file, by }) => [file, by]))
