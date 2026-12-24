@@ -1,4 +1,5 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { timeFormat } from '../app/time-format.js'
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
@@ -119,10 +120,10 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
       {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} asking={questions > 0} t={t} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
+        {tab !== 'chat' && <ToTop t={t} />}
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
         {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
-        {tab !== 'chat' && <ToTop t={t} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
@@ -224,7 +225,8 @@ function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translat
   )
 }
 
-// The way back to the newest of a list, which stands at its top, once the user has scrolled down.
+// The way back to the newest of a list, which is its first, once the user has scrolled down: it stands where it leads,
+// at the top.
 function ToTop({ t }: { t: Translate }): JSX.Element {
   const mark = useRef<HTMLDivElement>(null)
   const [away, setAway] = useState(false)
@@ -235,7 +237,7 @@ function ToTop({ t }: { t: Translate }): JSX.Element {
     return () => box.removeEventListener('scroll', onScroll)
   }, [])
   return (
-    <div ref={mark} className="chat-end">
+    <div ref={mark} className="chat-end list-top">
       {away && (
         <button className="to-end" data-testid="to-top" title={t('chat.toTop')} onClick={() => mark.current!.parentElement!.scrollTo(0, 0)}>
           <ArrowUp />
@@ -288,6 +290,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
     if (following.current) end.current?.scrollIntoView({ block: 'end' })
   }, [ws.messages])
   if (messages.length === 0) return <p className="none">{t('chat.empty')}</p>
+  const time = timeFormat()
   return (
     <>
       {messages.map((m) => {
@@ -319,6 +322,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.attachments.map((a) => (
               <SentFile key={a.id} file={a} t={t} />
             ))}
+            <time className="message-note" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
             {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
             {m.action === 'look' && task && (
               <button className="look" onClick={() => actions.look(task)}>
@@ -379,6 +383,7 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
   // What waits for the user, then what is going on, then what waits its turn; what is over comes last, the newest first.
   const open = tasks.filter(isOpen).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))
   const over = tasks.filter((k) => !isOpen(k)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const time = timeFormat()
   const card = (k: Task): JSX.Element => {
     const owner = ws.agents.find((a) => a.id === k.agentId)
     const note = ws.messages.find((m) => m.taskId === k.id && m.from === 'background')?.note
@@ -404,6 +409,8 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
             {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
           </span>
         </div>
+        {/* When it was given, and when it ended. */}
+        <span className="hint" data-testid="task-time">{isOpen(k) ? time.format(new Date(k.createdAt)) : time.formatRange(new Date(k.createdAt), new Date(k.updatedAt))}</span>
         {note && <div>{note}</div>}
         {k.quote && <div className="task-quote">{k.quote}</div>}
         <TaskWords t={t} text={k.content} />

@@ -860,6 +860,14 @@ button.danger {
   align-items: flex-end;
   justify-content: center;
 }
+.list-top {
+  top: 0;
+  bottom: auto;
+  align-items: flex-start;
+  justify-content: flex-end;
+  margin-top: 0;
+  margin-bottom: calc(-1 * (var(--spacing-xl) + var(--spacing-xs)));
+}
 .to-end {
   flex-shrink: 0;
   display: grid;
