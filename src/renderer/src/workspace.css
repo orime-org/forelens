@@ -942,13 +942,9 @@ button.danger {
   flex-shrink: 0;
   gap: var(--spacing-sm);
 }
-.step-waiting {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  margin-top: var(--spacing-sm);
-}
-.step-files {
+.agree-files {
+  max-height: 24vh;
+  overflow-y: auto;
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-xs);

@@ -13,7 +13,7 @@ import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkGfm from 'remark-gfm'
-import { AskCard, AskedLine, type Asked } from './AskCard.js'
+import { AgreeCard, AskCard, AskedLine, type Asked } from './AskCard.js'
 import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
@@ -117,7 +117,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
           </button>
         ))}
       </div>
-      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} asking={questions > 0} t={t} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
+      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}
@@ -711,6 +711,8 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
         </div>
       )}
       <AskCard t={t} asks={asks} markdown={(text) => <ChatMarkdown links={links} text={text} />} onAnswer={answer} />
+      {/* A question of the director comes first. */}
+      {agent.template === 'director' && asks.length === 0 && <AgreeCard t={t} steps={ws.steps.filter((s) => s.state === 'awaiting_user')} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
       {files.length > 0 && (
         <div className="attachments">
           {files.map((f) => (

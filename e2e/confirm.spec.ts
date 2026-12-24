@@ -649,7 +649,7 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
 })
 
-test('a row of the task table that waits for the user shows what to look at, and is agreed to or sent back on the row', async () => {
+test('a row of the task table that waits for the user is agreed to or sent back above the message box', async () => {
   test.setTimeout(60_000)
   const root = seededProject()
   saveProjectWorker(root, 'claude')
@@ -670,12 +670,20 @@ test('a row of the task table that waits for the user shows what to look at, and
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/no.png'] }])).toContain('no file generated/no.png')
   await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
-  await win.locator('.task-table-head').click()
-  const steps = win.getByTestId('step')
-  await steps.first().locator('.file-chip').click()
+  // It is there as soon as the director is open, whichever tab is and with the table folded, one row at a time.
+  await expect(win.getByTestId('step')).toHaveCount(0)
+  const card = win.getByTestId('agree-card')
+  await win.getByTestId('tab-output').click()
+  await expect(card).toContainText('Pictures')
+  await card.getByTestId('ask-next').click()
+  await expect(card).toContainText('Sound')
+  await card.getByTestId('ask-previous').click()
+  await card.locator('.file-chip').click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
-  await steps.first().getByTestId('step-agree').click()
+  // A double click agrees to the one row.
+  await card.getByTestId('step-agree').dblclick()
+  await win.getByTestId('tab-chat').click()
   await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Pictures' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(1)
   await win.getByTestId('step-change').fill('Softer')

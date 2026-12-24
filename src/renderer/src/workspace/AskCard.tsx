@@ -1,8 +1,12 @@
 import { useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
-import type { ChatMessage } from '../../../shared/workspace/records.js'
+import { viewedAs } from '../../../shared/made-files.js'
+import { fileAddress } from '../../../shared/workspace/pictures.js'
+import type { ChatMessage, Step } from '../../../shared/workspace/records.js'
+import { FileChip } from '../app/files.js'
 import type { Translate } from '../i18n.js'
+import { madeName, useOpenLink } from './MadeFiles.js'
 
 export type Asked = ChatMessage & { ask: NonNullable<ChatMessage['ask']> }
 type Question = AskUser['questions'][number]
@@ -13,6 +17,24 @@ interface Given {
 }
 const NOTHING: Given = { selected: [], other: '', done: false }
 const isEmpty = (g: Given): boolean => g.selected.length === 0 && !g.other.trim()
+
+// Which one of several is shown, and the way to the others.
+function Places({ t, place, count, onGo }: { t: Translate; place: number; count: number; onGo(to: number): void }): JSX.Element | null {
+  if (count < 2) return null
+  return (
+    <>
+      <button type="button" className="icon-button" data-testid="ask-previous" title={t('ask.previous')} disabled={place === 0} onClick={() => onGo(place - 1)}>
+        <ChevronLeft />
+      </button>
+      <span className="hint" data-testid="ask-place">
+        {place + 1} / {count}
+      </span>
+      <button type="button" className="icon-button" data-testid="ask-next" title={t('ask.next')} disabled={place === count - 1} onClick={() => onGo(place + 1)}>
+        <ChevronRight />
+      </button>
+    </>
+  )
+}
 
 // The questions an agent waits on, above the message box, one at a time: answering one brings up the next. The answers
 // to one card go out together, once its last question is answered or skipped.
@@ -51,19 +73,7 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
     >
       <div className="ask-head">
         <b>{question.header}</b>
-        {steps.length > 1 && (
-          <>
-            <button type="button" className="icon-button" data-testid="ask-previous" title={t('ask.previous')} disabled={place === 0} onClick={() => setAt(steps[place - 1]!.key)}>
-              <ChevronLeft />
-            </button>
-            <span className="hint" data-testid="ask-place">
-              {place + 1} / {steps.length}
-            </span>
-            <button type="button" className="icon-button" data-testid="ask-next" title={t('ask.next')} disabled={place === steps.length - 1} onClick={() => setAt(steps[place + 1]!.key)}>
-              <ChevronRight />
-            </button>
-          </>
-        )}
+        <Places t={t} place={place} count={steps.length} onGo={(to) => setAt(steps[to]!.key)} />
       </div>
       <span>{question.question}</span>
       {question.detail && (
@@ -87,6 +97,54 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
       <div className="ask-other">
         <input value={now.other} placeholder={t('ask.other')} onChange={(e) => setGiven({ ...given, [key]: { ...now, other: e.target.value } })} />
         <button className="icon-button" data-testid="ask-send" title={t('ask.send')} disabled={isEmpty(now)}>
+          <ArrowUp />
+        </button>
+      </div>
+    </form>
+  )
+}
+
+// The rows of the task table that wait for the user, in the same place, one at a time: what to look at, and their answer.
+export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[]; onAnswer(title: string, change?: string): void }): JSX.Element | null {
+  const [changes, setChanges] = useState<Record<string, string>>({})
+  const [at, setAt] = useState<string | null>(null)
+  const [problem, open] = useOpenLink()
+  const step = steps.find((s) => s.title === at) ?? steps[0]
+  if (!step) return null
+  const { title, files = [] } = step
+  const change = changes[title] ?? ''
+  return (
+    <form
+      className="ask-card"
+      data-testid="agree-card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!change.trim()) return
+        setChanges({ ...changes, [title]: '' })
+        onAnswer(title, change.trim())
+      }}
+    >
+      <div className="ask-head">
+        <b>{t('task.status.awaiting_user')}</b>
+        <Places t={t} place={steps.indexOf(step)} count={steps.length} onGo={(to) => setAt(steps[to]!.title)} />
+      </div>
+      <span>{title}</span>
+      {files.length > 0 && (
+        <div className="agree-files">
+          {files.map((path) => {
+            const kind = viewedAs(path)
+            return <FileChip key={path} file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' ? 'file' : kind, url: fileAddress(path) }} onOpen={() => open(path.split('/').map(encodeURIComponent).join('/'))} />
+          })}
+        </div>
+      )}
+      {problem && <span className="hint">{t(problem)}</span>}
+      <div className="ask-other">
+        {/* The second click of a double click lands on the next row. */}
+        <button type="button" className="primary" data-testid="step-agree" onClick={(e) => e.detail < 2 && onAnswer(title)}>
+          {t('table.agree')}
+        </button>
+        <input data-testid="step-change" value={change} placeholder={t('table.change')} onChange={(e) => setChanges({ ...changes, [title]: e.target.value })} />
+        <button className="icon-button" data-testid="step-send" title={t('ask.send')} disabled={!change.trim()}>
           <ArrowUp />
         </button>
       </div>
