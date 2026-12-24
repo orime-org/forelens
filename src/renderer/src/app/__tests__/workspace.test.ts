@@ -628,6 +628,14 @@ describe('the asset library', () => {
     ws = add(add(start(), 'a1.png', 'Attic', true), 'a2.png', 'Attic', true)
     expect(states(ws).slice(1)).toEqual(['Attic a1.png ready', 'Attic a2.png ready'])
   })
+  it('keeps a voice beside the pictures of a character, one in use at a time', () => {
+    let ws = add(add(start(), 'bo1.wav', 'Bo', true), 'bo.png', 'Bo', true)
+    expect(states(ws)).toEqual(['Attic: as written - awaiting_confirm', 'Bo bo1.wav ready', 'Bo bo.png ready'])
+    expect(states(add(start(), 'bo1.wav', 'Bo', true))).toContain('Bo: as written - awaiting_confirm')
+    expect(ws.assets[1]).toMatchObject({ kind: 'sound', media: 'audio' })
+    ws = add(ws, 'bo2.wav', 'Bo', true)
+    expect(states(ws).slice(1)).toEqual(['Bo bo1.wav verifying', 'Bo bo.png ready', 'Bo bo2.wav ready'])
+  })
   it('puts a file of the user under the name the agent gives it', () => {
     let ws = workspaceReducer(start(), { type: 'addUploads', files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/generated/me.png' }] })
     ws = add(ws, 'me.png', 'Bo', true)

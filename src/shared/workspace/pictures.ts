@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { AssetSchema, ScriptSchema, type Asset } from './records.js'
 
-// The pictures that keep people and places the same from clip to clip: which there are, whom they show, and which the
-// user has agreed to. Read by the window for the library and by the main process before a video is generated.
+// The pictures and voices that keep people and places the same from clip to clip: which there are, whose they are, and
+// which the user has agreed to. Read by the window for the library and by the main process before a video is generated.
 
 // Who or what a picture is of, as the script names them; null for a file nobody has given a name.
 export const subjectOf = (a: Pick<Asset, 'name' | 'source' | 'owner' | 'label'>): string | null => a.name ?? (a.source === 'needed' && a.owner === null ? a.label.split(': ')[0]! : null)
@@ -30,10 +30,34 @@ export const isCharacter = (library: Pick<Library, 'agents'>, name: string): boo
 const picturesOf = (library: Library, name: string): Asset[] => library.assets.filter((a) => subjectOf(a) === name && a.url && a.media === 'image')
 export const agreedPictures = (library: Library, name: string): string[] => picturesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
 
+const voicesOf = (library: Library, name: string): Asset[] => library.assets.filter((a) => subjectOf(a) === name && a.url && a.media === 'audio')
+const agreedVoices = (library: Library, name: string): string[] => voicesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
+
+const nameIn = (block: string): string => block.replace(/[(（].*$/, '').trim()
+
+// The characters with a line in these scenes; with a prompt, only those of whose lines it holds a sentence.
+// ponytail: a line put in other words goes unseen; have the agent name the speakers when crews reword lines.
+export function speakersIn(library: Library, sceneIds: string[], prompt?: string): string[] {
+  const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
+  const said = prompt === undefined ? null : letters(prompt)
+  const speakers = new Set<string>()
+  for (const section of library.script.sections) {
+    if (section.sceneId === null || !sceneIds.includes(section.sceneId)) continue
+    let name = ''
+    for (const block of section.blocks) {
+      if (block.type === 'character') name = nameIn(block.text)
+      if (block.type !== 'dialogue' || !isCharacter(library, name)) continue
+      const sentences = block.text.replace(/^\s*[(（][^)）]*[)）]/, '').split(/[.!?。！？…\n]+/).map(letters).filter(Boolean)
+      if (said === null || sentences.some((sentence) => said.includes(sentence))) speakers.add(name)
+    }
+  }
+  return [...speakers]
+}
+
 // The characters who speak in a scene or stand in its set, and its place. A name in the script may carry a note in
 // brackets, such as (V.O.).
 export function seenIn(library: Library, sceneId: string, inSet: string[]): string[] {
-  const spoken = library.script.sections.filter((s) => s.sceneId === sceneId).flatMap((s) => s.blocks.flatMap((b) => (b.type === 'character' ? [b.text.replace(/[(（].*$/, '').trim()] : [])))
+  const spoken = library.script.sections.filter((s) => s.sceneId === sceneId).flatMap((s) => s.blocks.flatMap((b) => (b.type === 'character' ? [nameIn(b.text)] : [])))
   const place = library.scenes.find((s) => s.id === sceneId)?.set?.name
   return [...new Set([...[...spoken, ...inSet].filter((name) => isCharacter(library, name)), ...(place ? [place] : [])])]
 }
@@ -85,4 +109,24 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
   const left = seen.filter((name) => !agreedPictures(library, name).some((file) => given.includes(file)))
   if (left.length === 0) return null
   return `Put the agreed pictures into \`images\` and name each in the prompt; missing: ${left.map((name) => `${name} (${agreedPictures(library, name).join(', ')})`).join('; ')}. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
+}
+
+// Why a video in which these characters speak cannot be made yet; null when the input carries the agreed voice of each.
+// A clip that goes on from a finished one (`video`) has their voices from it, and a silent one needs none.
+export function voiceProblem(library: Library, speakers: string[], input: Record<string, unknown>, takesAudios: boolean): string | null {
+  if (typeof input['video'] === 'string' || input['generate_audio'] === false) return null
+  const without = speakers.filter((name) => agreedVoices(library, name).length === 0)
+  const waiting = without.filter((name) => voicesOf(library, name).length > 0)
+  const none = without.filter((name) => !waiting.includes(name))
+  if (without.length > 0)
+    return [
+      'No video with these lines yet: the model speaks them, and a character sounds the same from clip to clip only when each clip is given the same recording of their voice, which the user agrees to first.',
+      ...(none.length > 0 ? [`There is no voice of: ${none.join(', ')}. Make it as the voices-and-sound skill says.`] : []),
+      ...(waiting.length > 0 ? [`The user has not agreed yet to the voice of: ${waiting.map((name) => `${name} (${voicesOf(library, name).map((a) => fileOf(a.url!)).join(', ')})`).join('; ')}. Put it before them the way a picture is, to be listened to.`] : []),
+    ].join('\n')
+  const given = Array.isArray(input['audios']) ? input['audios'].map((x) => String(x).replace(/^\.?\//, '')) : []
+  const left = speakers.filter((name) => !agreedVoices(library, name).some((file) => given.includes(file)))
+  if (left.length === 0) return null
+  if (!takesAudios) return `${left.join(', ')} speak${left.length > 1 ? '' : 's'} in this clip, and this model takes no \`audios\`, so it would make up another voice. Make the clip with a model that takes them (list_models says which).`
+  return `Put the agreed voices into \`audios\` and say in the prompt whose each is; missing: ${left.map((name) => `${name} (${agreedVoices(library, name).join(', ')})`).join('; ')}.`
 }

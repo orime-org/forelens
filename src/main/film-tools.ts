@@ -9,7 +9,7 @@ import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
-import { fileOf, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, subjectOf, type Library } from '../shared/workspace/pictures.js'
+import { fileOf, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library } from '../shared/workspace/pictures.js'
 import { madeFiles, noteMaker } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
@@ -151,7 +151,7 @@ function peopleInSet(studio: Studio, root: string, sceneId: string): string[] {
   }
 }
 
-// The asset library in words: under each name its pictures and whether the user agreed to them.
+// The asset library in words: under each name its pictures and voice, and whether the user agreed to them.
 export function libraryText(library: Library): string {
   const groups = new Map<string, string[]>()
   const others: string[] = []
@@ -163,10 +163,12 @@ export function libraryText(library: Library): string {
       continue
     }
     const lines = groups.get(name) ?? [`${name} (${isPlace(library, name) ? 'place' : isCharacter(library, name) ? 'character' : 'thing'})${a.label === name ? '' : `: ${a.label.replace(`${name}: `, '')}`}`]
-    if (file) lines.push(`  - ${file}: ${a.step === 'ready' ? 'agreed, use it' : 'not agreed yet'}`)
+    if (file) lines.push(`  - ${file}${a.media === 'audio' ? ' (voice)' : ''}: ${a.step === 'ready' ? 'agreed, use it' : 'not agreed yet'}`)
     groups.set(name, lines)
   }
-  const named = [...groups.values()].map((lines) => (lines.length > 1 ? lines : [...lines, '  - no picture yet']).join('\n'))
+  const speakers = speakersIn(library, library.scenes.map((s) => s.id))
+  const has = (name: string, media: 'image' | 'audio'): boolean => library.assets.some((a) => a.url && a.media === media && subjectOf(a) === name)
+  const named = [...groups].map(([name, lines]) => [...lines, ...(has(name, 'image') ? [] : ['  - no picture yet']), ...(speakers.includes(name) && !has(name, 'audio') ? ['  - has lines in the script, no voice yet'] : [])].join('\n'))
   return [...(named.length > 0 ? named : ['The film has no characters, places or things yet.']), ...(others.length > 0 ? [`Other files:\n${others.join('\n')}`] : [])].join('\n')
 }
 
@@ -286,20 +288,20 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ),
     tool(
       'library',
-      'The asset library the user sees: every character, place and thing of the film with its pictures, which of them the user has agreed to, and the other files, those the user gave and those made here.',
+      'The asset library the user sees: every character, place and thing of the film with its pictures, the voice of each character, which of them the user has agreed to, and the other files, those the user gave and those made here.',
       z.object({}),
       () => libraryText(readLibrary(loadRecords(root))),
     ),
     tool(
       'add_to_library',
-      'Keeps the asset library in order, which is your work and not the user\'s: puts a file of the project folder into it, says who or what a picture shows, corrects that when it is wrong, and notes what the user has said of it. Pictures and clips made with generate are there by themselves.',
-      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), agreed: z.boolean().optional().describe('true once the user has said this picture is right, or once the director has, when the user left such choices to the crew; only then. false when it is no longer wanted') }),
+      'Keeps the asset library in order, which is your work and not the user\'s: puts a file of the project folder into it, says who or what a picture shows or whose voice a sound is, corrects that when it is wrong, and notes what the user has said of it. Pictures and clips made with generate are there by themselves.',
+      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, or the character whose voice it is, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), agreed: z.boolean().optional().describe('true once the user has said this picture or voice is right, or once the director has, when the user left such choices to the crew; only then. false when it is no longer wanted') }),
       ({ file, ...rest }) => {
         const path = relative(root, resolve(root, file))
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
         if (!path.startsWith(`assets${sep}`)) noteMaker(root, path.split(sep).join('/'), agentId)
         studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows === undefined ? {} : { shows: rest.shows }), ...(rest.agreed === undefined ? {} : { agreed: rest.agreed }) })
-        return `${path} is in the asset library${rest.shows ? ` as a picture of ${rest.shows}` : ''}${rest.agreed ? ', agreed by the user' : ''}.`
+        return `${path} is in the asset library${rest.shows ? ` as ${/\.(mp3|wav|m4a)$/i.test(path) ? 'the voice' : 'a picture'} of ${rest.shows}` : ''}${rest.agreed ? ', agreed by the user' : ''}.`
       },
     ),
     tool(
@@ -317,11 +319,25 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
       },
     ),
     tool(
+      'take_sound',
+      'Takes what is heard in a sound or video file of the project, from one second to another, into a WAV file in audio/: a stretch where a character speaks alone, to be their voice, or the whole sound of a clip, to have it taken apart. It costs nothing.',
+      z.object({ file: z.string().describe('A sound or video file in the project folder'), name: z.string().min(1).max(60).describe('What it is, in the user\'s language; the file is named after it'), from: z.number().nonnegative().default(0).describe('Seconds'), to: z.number().positive().optional().describe('Seconds; left out, to its end') }),
+      async ({ file, name, from, to }) => {
+        const out = keep(`audio/${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'sound'}-${Date.now()}.wav`, await studio.window({ kind: 'takeSound', root, file, from, to: to ?? null }))
+        return `Took ${out}.`
+      },
+    ),
+    tool(
       'place_real_video',
-      'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the finished view, 成品, and the film).',
-      z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
-      async ({ scene, clips }) => {
-        const bytes = await studio.window({ kind: 'joinVideos', root, clips })
+      'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. The voices-and-sound skill says when.',
+      z.object({
+        scene: z.string(),
+        clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order'),
+        sounds: z.array(z.object({ file: z.string().describe('A sound or video file in the project folder'), at: z.number().nonnegative().default(0).describe('The second of the finished video it starts at'), volume: z.number().min(0).max(4).default(1).describe('How loud: 1 as it is, 0.5 half') })).default([]),
+        own_sound: z.boolean().default(true).describe('false: the clips\' own sound is left out, when `sounds` holds the parts of it that stay (its voices and effects without its music)'),
+      }),
+      async ({ scene, clips, sounds, own_sound }) => {
+        const bytes = await studio.window({ kind: 'joinVideos', root, clips, ownSound: own_sound, sounds })
         const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes)
         studio.realVideo(root, scene, file)
         return `Placed ${file} as the real video of scene ${scene}.`
@@ -333,7 +349,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look (the reference-pictures skill, "The words settle it"). The ways-to-generate skill says which way of generating fits: a video from references, from a first frame or from words, a picture from words or from pictures, a set in one call. Follow the reference-pictures skill for a picture of a character, place or thing. A video needs the picture of everyone and every place seen in it, agreed by the user, and is turned down without; so is one that starts or ends on a frame generated by itself. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
+      'Generates with a model of the gateway: images, video, audio. The user is asked to confirm the model and its estimated price first (for the resolution and options in the input; per-second prices are multiplied by its duration, or by `seconds`); calling it is how the user gets to decide, so call it once the input is ready, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look (the reference-pictures skill, "The words settle it"). The ways-to-generate skill says which way of generating fits: a video from references, from a first frame or from words, a picture from words or from pictures, a set in one call. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture of everyone and every place seen in it, agreed by the user, and the agreed voice of everyone who has a line in it, and is turned down without; so is one that starts or ends on a frame generated by itself. Follow the seedance-video-prompt skill for a Seedance video. The user reads the whole prompt and the files on the card. ' +
         'This returns as soon as the card is shown. Once the user confirms, the task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), shows: z.string().optional().describe('For a picture: the one character, place or thing it is of, named exactly as `library` has it'), scenes: z.array(z.string()).optional().describe('For a video, always: the ids of all the scenes it shows any part of. Empty only for a clip outside the story, or a try-out for which the user themself said no pictures are needed'), not_seen: z.array(z.string()).optional().describe('For a video: characters or places of those scenes that are not to be seen in this clip'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       async ({ title, model, input, seconds, scene, shows, scenes = scene ? [scene] : undefined, not_seen = [] }) => {
@@ -349,6 +365,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
           const seen = [...new Set(scenes.flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))))].filter((name) => !not_seen.includes(name))
           const problem = pictureProblem(library, seen, input)
           if (problem) throw new Error(problem)
+          const silent = voiceProblem(library, speakersIn(library, scenes, String(input['prompt'] ?? '')), input, !!listed.input_schema?.properties?.['audios'])
+          if (silent) throw new Error(silent)
           const lone = seen.length > 0 ? loneFrames(library, madeFiles(root), input) : []
           if (lone.length > 0) throw new Error(`${lone.join(', ')} was generated by itself. Shots whose frames are made one by one each show another room and other things, and cannot be cut together. Make the first frames of all shots in this place in one call of a model for sets (seedream-v5.0-lite-edit-sequential), or this one from a frame of such a set, as the ways-to-generate skill says; or make the shot from reference pictures, which needs no first frame.`)
         }

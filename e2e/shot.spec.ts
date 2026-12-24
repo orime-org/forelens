@@ -68,6 +68,7 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
       render(page('network.html', '<script>window.renderFrame = async () => { await fetch("https://example.com/") }</script>')),
       render('shots/none.html'),
       ['render_shot', { scene: 'reading', shot: 'nope', page: 'shots/still.html' }],
+      ['place_real_video', { scene: 'reading', clips: ['renders/reading/s3-code.mp4', 'shots/clip.mp4'], sounds: [{ file: 'shots/clip.mp4', at: 0, volume: 0.5 }], own_sound: false }],
     ]),
   )
   await win.getByTestId('scene-reading').click()
@@ -94,6 +95,10 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
   expect(answers[6]).toContain('Content Security Policy')
   expect(answers[7]).toContain('there is no page')
   expect(answers[8]).toContain('has no shot nope')
+  // A sound laid under it is heard from its own second on, half as loud, without the clips' own.
+  const laid = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[9]!)![0])
+  expect(loudness(laid, 0.5) - loudness(join(root, 'shots/clip.mp4'), 0.5)).toBeCloseTo(-6, 0)
+  expect(loudness(laid, 3.2)).toBeLessThan(-60)
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')

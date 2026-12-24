@@ -18,14 +18,15 @@ Read its parameters with list_models and its `model` argument before you fill in
 
 - `aspect_ratio`: the film's picture shape. `duration`: a whole number of seconds from 4 to 30, as long as the white-model video.
 - All reference videos together last at most 30 seconds, each at least 2. A longer scene is made shot by shot: record each stretch with `from` and `to`.
-- `generate_audio` stays on: dialogue and the sounds of the scene come with the picture.
+- `generate_audio` stays on: dialogue, the sounds of the scene and its music come with the picture. `audios` hold the agreed voice of everyone who speaks in the clip, each at least 2 seconds and all together at most 30 (the voices-and-sound skill).
 
 ## What to collect
 
 1. The film's style and the scene's light, from your instructions, word for word.
 2. The scene's script: actions and lines.
 3. The white-model video of the final cut (record_video). Its answer says which colour each person and thing is.
-4. One picture for each person and each thing that matters and is seen in this clip, and one or two of the place. Leave out what is not seen. Up to 5 people hold best; past 8 likenesses start to slip.
+4. The agreed voice of each character who has a line in this clip.
+5. One picture for each person and each thing that matters and is seen in this clip, and one or two of the place. Leave out what is not seen. Up to 5 people hold best; past 8 likenesses start to slip.
 
 The order in the input is the number in the prompt: the first of `images` is `{{ref:images:1}}`, the first of `videos` is `{{ref:videos:1}}`, the first of `audios` is `{{ref:audios:1}}`. ForeLens turns down an input with a file the prompt does not name.
 
@@ -37,7 +38,7 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 2. **One sentence for the whole clip**: who, where, what happens, style, how the camera moves.
 3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, the look on their faces, the line spoken and who says it, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
 4. **What holds throughout**: style, light (where it comes from, brightness, warmth, how it changes), the place, the likeness and clothes of the people.
-5. **Sound**: dialogue, ambience and effects only. The film's music is made once for the whole film, so write that no music is to be heard, in every form: no BGM, no score, no instruments, no melody. Say it once at the beginning of the prompt and again at the end. Also: no subtitles.
+5. **Sound**: whose voice each of `audios` is, the ambience, the effects, and the music. Music that starts and ends inside this clip is written out: instruments, mood, tempo, where it comes in, how loud beside the voices. When it runs on into another clip, or the plan has none here, write that no music is to be heard, in every form: no BGM, no score, no instruments, no melody, once at the beginning of the prompt and again at the end. Also: no subtitles.
 
 ## How to put it
 
@@ -55,10 +56,11 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 Only dialogue and natural sounds; no BGM, no score, no instruments, no melody.
 {{ref:videos:1}} is a white model: take from it only the camera, the cuts, where people stand, how they move and when. Do not take its grey look.
 The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}. The red box is the letter in {{ref:images:2}}. The place is the living room in {{ref:images:3}}.
+{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood.
 At dusk in an old living room, Lin opens a letter and learns that her husband is dead; live-action film, muted greens and browns, fine grain; the camera pushes in slowly.
 0-4s: Wide shot. Lin sits down in the armchair and turns the letter over in her hands. Paper rustles, a clock ticks.
 4-9s: Medium shot. She tears it open and reads. Her eyes stop halfway down the page.
-9-12s: Close-up. Her lips part; the paper begins to tremble. She says very quietly: "He promised."
+9-12s: Close-up. Her lips part; the paper begins to tremble. She says almost without voice, the last word breaking off: "He promised."
 Throughout: one warm table lamp from the left, blue dusk through the window behind her, the rest of the room nearly dark. Lin's face, hair and grey cardigan stay as in {{ref:images:1}}.
 Only dialogue and natural sounds; no BGM, no score, no instruments, no melody. No subtitles.
 ```
@@ -69,6 +71,6 @@ Only dialogue and natural sounds; no BGM, no score, no instruments, no melody. N
 - Read the prompt as someone who knows nothing of the film: every body that matters can be played in only one way.
 - The seconds add up to `duration`, and the cuts sit where the white model cuts.
 - Style and light are in, in the words of the film's plan.
-- Every line of the script that falls in this clip is there word for word, with who says it.
+- Every line of the script that falls in this clip is there word for word, with who says it and how, and the voice of each speaker is in `audios`.
 
 The user reads the whole prompt on the card before paying. When they want it changed, change it and call generate again.

@@ -159,6 +159,8 @@ export interface AgentRun {
   history: string
   // Where the run's program reaches ForeLens's tools over MCP; set when the run starts.
   tools?: string
+  // Their names, by which an agent of the registry shows them, whatever it puts around them.
+  toolNames?: string[]
   projectId: string
   // The project's agents, in the order of the rail; the director can hand work to them, and the one director, which the
   // project started with, takes agents in and lets them go.
@@ -309,7 +311,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
-  run = { ...run, tools: await toolsAddress(run.runId, tools) }
+  run = { ...run, tools: await toolsAddress(run.runId, tools), toolNames: tools.map((t) => t.name) }
   if (stopped) {
     running.delete(run.runId)
     forgetRun(run.runId)
@@ -445,8 +447,6 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | string
 const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__stop_work: 'stopWork', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
-// ForeLens's own tools, by the name an agent of the registry shows them under, whatever it puts around it.
-const TOOL_NAMES = ['ask_user', 'ask_director', 'assign_task', 'change_crew', 'stop_work', 'task_table', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
@@ -579,7 +579,7 @@ async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((c
   // What an agent plays back of a session it takes up is not part of this turn.
   let listening = false
   const calls = new Map<string, AcpTool>()
-  const own = (call: AcpTool): string | null => TOOL_NAMES.find((name) => call.kind !== 'execute' && new RegExp(`(^|[^a-z])${name}([^a-z]|$)`).test(call.title ?? '')) ?? null
+  const own = (call: AcpTool): string | null => run.toolNames?.find((name) => call.kind !== 'execute' && new RegExp(`(^|[^a-z])${name}([^a-z]|$)`).test(call.title ?? '')) ?? null
   const say = (chunk: string): void => {
     text += chunk
     emit({ runId: run.runId, kind: 'delta', text: chunk })

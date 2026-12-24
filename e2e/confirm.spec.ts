@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
+import { encodeWav } from '../src/shared/sound.js'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
 
@@ -13,7 +14,7 @@ const standInGateway = (app: ElectronApplication): Promise<void> =>
     ;(globalThis as unknown as { submitted: string[] }).submitted = seen
     globalThis.fetch = async (url, init) => {
       const { pathname } = new URL(String(url))
-      if (pathname === '/v1/models') return Response.json([{ id: 'picture-1', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'video-1', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 } }])
+      if (pathname === '/v1/models') return Response.json([{ id: 'picture-1', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'video-1', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { images: {}, audios: {} } } }])
       if (pathname === '/v1/files') return Response.json({ url: 'https://files.test/up.png' })
       if (pathname === '/v1/tasks' && init?.method === 'POST') return Response.json({ id: `task-${seen.push(String(init.body))}` })
       if (pathname.startsWith('/v1/tasks/')) return Response.json({ status: 'succeeded', cost: 0.04, outputs: [{ type: 'file', url: 'https://files.test/a.png', content_type: 'image/png' }] })
@@ -98,7 +99,7 @@ test('a video waits for the pictures of its people and places, which the user fi
   const missing = (name: string, kind: string): unknown => ({ id: `need-${name}`, kind, owner: null, name, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
   saveRecords(root, {
     scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: { id: 'attic', name: 'Attic' }, lightCues: [] }],
-    script: { sections: [{ sceneId: scene, blocks: [{ type: 'character', text: 'Mei' }] }] },
+    script: { sections: [{ sceneId: scene, blocks: [{ type: 'character', text: 'Mei' }, { type: 'dialogue', text: 'He promised.' }] }] },
     assets: [missing('Mei', 'reference'), missing('Attic', 'location')],
     agents: [{ id: 'actor-mei', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: '', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
     tasks: [],
@@ -166,9 +167,26 @@ test('a video waits for the pictures of its people and places, which the user fi
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
   await expect(win.getByTestId('ask-card')).toContainText(t('gen.notSeen', { names: 'Attic' }))
+  await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
+
+  // A clip with her line in it waits for her voice, a stretch of a sound in the project that is hers in every clip.
+  const spoken = (audios: string[]): [string, unknown] => ['generate', { title: 'Clip', model: 'video-1', input: { prompt: `Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says: "He promised."`, images: [mei], ...(audios.length > 0 ? { audios } : {}) }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }]
+  mkdirSync(join(root, 'audio'), { recursive: true })
+  writeFileSync(join(root, 'audio/tone.wav'), encodeWav(new Float32Array(16_000 * 3).map((_, i) => Math.sin(i / 6) / 2), 16_000))
+  const [voiceless, listed, taken] = await call(spoken([]), ['library', {}], ['take_sound', { file: 'audio/tone.wav', name: 'Mei: voice', from: 0.5, to: 2.5 }])
+  expect(voiceless).toContain('There is no voice of: Mei')
+  expect(listed).toContain('has lines in the script, no voice yet')
+  const voice = /audio\/Mei-voice-\d+\.wav/.exec(taken!)![0]
+  expect(readFileSync(join(root, voice)).length).toBe(44 + 16_000 * 2 * 2)
+  await call(['add_to_library', { file: voice, title: 'Mei', shows: 'Mei', agreed: true }])
+  await expect.poll(() => stepOf('Mei')).toEqual(['ready', 'ready'])
+  await expect(win.getByTestId('asset-drawer').locator('.tile', { hasText: t('asset.voice', { name: 'Mei' }) })).toBeVisible()
+  const [mute, heard] = await call(spoken([]), spoken([voice]))
+  expect(mute).toContain(`missing: Mei (${voice})`)
+  expect(heard).toContain('The user now sees a card')
 
   // What is said about the picture says in the chat which picture it was, and leads back to it.
-  await tile.click()
+  await tile.first().click()
   await win.getByTestId('image-say').fill('Shorter hair')
   await win.getByTestId('image-say').press('Enter')
   await win.keyboard.press('Escape')
