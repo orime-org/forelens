@@ -107,16 +107,17 @@ test('a video waits for the pictures of its people and places, which the user fi
   const { app, win } = await launch({ project: root, userData })
   await standInGateway(app)
   await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
-  const spending = join(root, '.forelens/spending.jsonl')
-  const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
   // Has the filming agent make these calls and gives back what each answered.
   const call = async (...calls: [string, unknown][]): Promise<string[]> => {
-    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
-    const before = turns()
     await win.getByTestId('rail-filming').click()
+    // A finished picture gives it a turn of its own first.
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+    rmSync(join(root, 'e2e-answers.json'), { force: true })
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
     await win.getByTestId('composer').fill('go')
     await win.getByTestId('send').click()
-    await expect.poll(turns, { timeout: 30_000 }).toBeGreaterThan(before)
+    await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+    await expect(win.getByTestId('stop')).toHaveCount(0)
     rmSync(join(root, 'e2e-calls.json'))
     return (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
   }
@@ -523,6 +524,14 @@ test('the tasks and the output open on their newest, and once scrolled down an a
   await body.evaluate((el) => el.scrollTo(0, 900))
   // The button stands at the top, where it leads.
   expect((await win.getByTestId('to-top').boundingBox())!.y - (await body.boundingBox())!.y).toBeLessThan(60)
+  const list = (await body.boundingBox())!
+  const up = (await win.getByTestId('to-top').boundingBox())!
+  expect(Math.abs(up.x + up.width / 2 - (list.x + list.width / 2))).toBeLessThan(12)
+  // A time stands at the right edge, on the first line of its card.
+  const card = (await body.locator('.task').nth(20).boundingBox())!
+  const at = (await body.getByTestId('task-time').nth(20).boundingBox())!
+  expect(card.x + card.width - at.x - at.width).toBeLessThan(24)
+  expect(at.y - card.y).toBeLessThan(24)
   await win.getByTestId('to-top').click()
   await expect.poll(top).toBe(0)
   await expect(win.getByTestId('to-top')).toHaveCount(0)

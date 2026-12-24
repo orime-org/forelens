@@ -864,7 +864,6 @@ button.danger {
   top: 0;
   bottom: auto;
   align-items: flex-start;
-  justify-content: flex-end;
   margin-top: 0;
   margin-bottom: calc(-1 * (var(--spacing-xl) + var(--spacing-xs)));
 }
@@ -1091,6 +1090,15 @@ button.danger {
   font: var(--font-caption);
   color: var(--color-on-surface-muted);
 }
+/* When something was said, given or made: always at the right edge; the left is for what can be done with it. */
+.at {
+  align-self: flex-end;
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+  font: var(--font-caption);
+  color: var(--color-on-surface-muted);
+}
 .look {
   align-self: flex-start;
 }
@@ -1140,6 +1148,9 @@ button.danger {
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
+}
+.task-row > .at {
+  align-self: auto;
 }
 .task-row > .hint {
   flex: 1;
@@ -1249,9 +1260,19 @@ button.danger {
 .made-words {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
 }
-.made-words > * {
+.made-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-md);
+}
+.made-title > .at {
+  align-self: auto;
+}
+.made-line {
+  min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

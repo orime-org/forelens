@@ -63,7 +63,7 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
   const aboutOf = (f: MadeFile): string => {
     const { kind, scene } = madeOf(f.path)
     const n = ws.scenes.findIndex((s) => s.id === scene)
-    return [kind === mediaOf(f.path) && t(`made.${kind}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title), time.format(f.at)].filter(Boolean).join(' · ')
+    return [kind === mediaOf(f.path) && t(`made.${kind}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
   }
   // Written over, a file has the same address: the time makes the window read it again.
   const src = (f: MadeFile): string => `${f.url}?at=${f.at}`
@@ -82,8 +82,11 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
             <button key={f.path} className="made-row" title={f.path} onClick={() => look(f)}>
               <span className="file-thumb">{media === 'image' ? <img src={src(f)} loading="lazy" alt="" /> : media === 'video' ? <video src={src(f)} preload="metadata" muted /> : <Icon />}</span>
               <span className="made-words">
-                <span>{madeName(t, f.path)}</span>
-                <span className="hint">{aboutOf(f)}</span>
+                <span className="made-title">
+                  <span className="made-line">{madeName(t, f.path)}</span>
+                  <span className="at" data-testid="made-time">{time.format(f.at)}</span>
+                </span>
+                <span className="hint made-line">{aboutOf(f)}</span>
               </span>
             </button>
           )

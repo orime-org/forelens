@@ -322,7 +322,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.attachments.map((a) => (
               <SentFile key={a.id} file={a} t={t} />
             ))}
-            <time className="message-note" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
+            <time className="at" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
             {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
             {m.action === 'look' && task && (
               <button className="look" onClick={() => actions.look(task)}>
@@ -408,9 +408,11 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
             {director && ` → ${who(k.agentId)}`}
             {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
           </span>
+          {/* When it was given or, once it is over, when it ended; both on hover. */}
+          <span className="at" data-testid="task-time" title={isOpen(k) ? undefined : time.formatRange(new Date(k.createdAt), new Date(k.updatedAt))}>
+            {time.format(new Date(isOpen(k) ? k.createdAt : k.updatedAt))}
+          </span>
         </div>
-        {/* When it was given, and when it ended. */}
-        <span className="hint" data-testid="task-time">{isOpen(k) ? time.format(new Date(k.createdAt)) : time.formatRange(new Date(k.createdAt), new Date(k.updatedAt))}</span>
         {note && <div>{note}</div>}
         {k.quote && <div className="task-quote">{k.quote}</div>}
         <TaskWords t={t} text={k.content} />
