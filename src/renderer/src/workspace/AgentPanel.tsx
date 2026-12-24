@@ -1,7 +1,9 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
-import type { Agent, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
+import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
+import type { MadeFile } from '../../../shared/made-files.js'
+import { subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -14,7 +16,9 @@ import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
+import { MadeFiles, useMadeFiles } from './MadeFiles.js'
 import { PanelEdge } from './PanelEdge.js'
+import { TaskTable } from './TaskTable.js'
 
 // Order of the task list: working first, finished last with the newest on top.
 const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued', 'done', 'failed', 'undone']
@@ -23,6 +27,8 @@ export interface PanelActions {
   look(task: Task): void
   confirm(task: Task): void
   openTaskSource(task: Task): void
+  // The place a note was made on, with the chat staying open.
+  openNote(note: Annotation): void
   openScript(): void
   openAssets(): void
   openPage(pageId: string): void
@@ -46,8 +52,28 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const agent = ws.agents.find((a) => a.id === ws.ui.selectedAgentId) ?? ws.agents[0]!
   const isDirector = agent.template === 'director'
   const tasks = isDirector ? ws.tasks : ws.tasks.filter((k) => k.agentId === agent.id)
-  const openCount = tasks.filter(isOpen).length
+  const files = useMadeFiles(ws, agent)
   const tab = ws.ui.agentTab
+  // What each tab holds that is under way (`turning`: worked on at this moment) and finished. A chat is never finished:
+  // it counts what waits for the user, the questions and the replies that came while another tab was open.
+  const jobs = ws.messages.filter((m) => m.agentId === agent.id && m.job).length
+  const said = ws.messages.filter((m) => m.agentId === agent.id && m.from === agent.id && !m.ask && !m.job).length
+  const read = useRef(new Map<string, number>())
+  useEffect(() => {
+    if (tab === 'chat' || !read.current.has(agent.id)) read.current.set(agent.id, said)
+  }, [tab, agent.id, said])
+  const questions = ws.messages.flatMap((m) => (m.agentId === agent.id && m.ask && !m.ask.answers ? m.ask.card.questions : [])).length
+  const waiting = questions + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
+  const counts = {
+    tasks: {
+      // The director's tab is headed by the film's task table: the same numbers as there.
+      ...(agent.template === 'director' && ws.steps.length > 0
+        ? { doing: ws.steps.filter((s) => s.state !== 'done').length, done: ws.steps.filter((s) => s.state === 'done').length }
+        : { doing: tasks.filter(isOpen).length, done: tasks.filter((k) => k.status === 'done').length }),
+      turning: tasks.some((k) => k.status === 'in_progress'),
+    },
+    output: { doing: jobs, turning: true, done: (files?.length ?? 0) + ws.pages.filter((p) => p.agentId === agent.id).length },
+  }
   const setTab = (next: typeof tab): void => dispatch({ type: 'selectAgent', agentId: agent.id, tab: next })
   const who = (id: string): string => (id === 'user' ? t('agent.you') : id === 'background' ? t('agent.background') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
@@ -72,14 +98,27 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
         {(['chat', 'tasks', 'output'] as const).map((k) => (
           <button key={k} role="tab" data-testid={`tab-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
             {k === 'tasks' && isDirector ? t('agent.tab.allTasks') : t(`agent.tab.${k}`)}
-            {k === 'tasks' && openCount > 0 && <span className="tab-count">{openCount}</span>}
+            {k === 'chat' ? (
+              waiting > 0 && <span className="tab-count unread-badge" title={t('agent.tab.waiting', { count: waiting })}>{waiting}</span>
+            ) : (
+              <>
+                {counts[k].doing > 0 && <span className={`tab-count${counts[k].turning ? ' turning' : ''}`} title={t('agent.tab.doing', { count: counts[k].doing })}>{counts[k].doing}</span>}
+                {counts[k].done > 0 && (
+                  <span className="tab-done" title={t('agent.tab.done', { count: counts[k].done })}>
+                    <Check />
+                    {counts[k].done}
+                  </span>
+                )}
+              </>
+            )}
           </button>
         ))}
       </div>
+      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
       <div className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
         {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
-        {tab === 'output' && <Output ws={ws} agent={agent} t={t} actions={actions} />}
+        {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
@@ -166,6 +205,21 @@ function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element 
   )
 }
 
+// What a message was a note on: the words alone would not say, once the picture is closed.
+function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translate; note: Annotation; quote: string | undefined; onOpen(): void }): JSX.Element {
+  const { on } = note
+  const asset = on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId) : undefined
+  return (
+    <button className="note-source" data-testid="note-source" onClick={onOpen}>
+      {asset?.url && asset.media !== 'audio' && <span className="file-thumb">{asset.media === 'video' ? <video src={asset.url} muted /> : <img src={asset.url} alt="" />}</span>}
+      <span>
+        {t('annotation.selection')} · {annotationPlace(ws, on, t)}
+        {quote && <span className="task-quote">{quote}</span>}
+      </span>
+    </button>
+  )
+}
+
 function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
   const links = useLinks(t)
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
@@ -206,6 +260,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
     <>
       {messages.map((m) => {
         const task = m.taskId ? ws.tasks.find((k) => k.id === m.taskId) : undefined
+        const note = m.from === 'user' && m.taskId ? ws.annotations.find((a) => a.taskId === m.taskId) : undefined
         const running = task?.status === 'in_progress' && m.from === agent.id && !m.ask && ws.messages.filter((x) => x.taskId === m.taskId && x.from === agent.id).at(-1)?.id === m.id
         // One thing moves while the agent works: the tool it uses, that it is thinking, or the end of what it writes.
         const tool = running && m.tool !== 'ask' ? m.tool : undefined
@@ -217,6 +272,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
+            {note && <NoteSource ws={ws} t={t} note={note} quote={task?.quote} onOpen={() => actions.openNote(note)} />}
             {m.text && (m.from !== 'user' ? (
               <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
                 <ChatMarkdown links={links} text={m.text} />
@@ -391,7 +447,8 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
       return [t('annotation.at', { scene: scene(on.sceneId), seconds: (on.frame / ws.project.format.fps).toFixed(1) }), name].filter(Boolean).join(' · ')
     }
     case 'image':
-      return t('annotation.onImage', { name: ws.assets.find((a) => a.id === on.assetId)?.label ?? on.assetId })
+      const asset = ws.assets.find((a) => a.id === on.assetId)
+      return t('annotation.onImage', { name: asset ? (subjectOf(asset) ?? asset.label) : on.assetId })
     case 'page':
       return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
     case 'script':
@@ -428,12 +485,13 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   )
 }
 
-function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Translate; actions: PanelActions }): JSX.Element {
+function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent; files: MadeFile[] | null; t: Translate; actions: PanelActions }): JSX.Element {
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
   // The director keeps the script.
   const keepsScript = agent.template === 'director' && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
-  if (sections.length === 0 && pages.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
+  if (files === null) return <></>
+  if (sections.length === 0 && pages.length === 0 && files.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
   return (
     <>
       {pages.length > 0 && (
@@ -511,6 +569,7 @@ function Output({ ws, agent, t, actions }: { ws: Workspace; agent: Agent; t: Tra
           })}
         </section>
       ))}
+      {files.length > 0 && <MadeFiles files={files} ws={ws} t={t} openAsset={actions.openAsset} />}
     </>
   )
 }
@@ -532,6 +591,10 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
     setText('')
     setFiles([])
   }
+  // What was said to this agent from this box; a note is left out, its words are about the place it was made on.
+  const sent = [...ws.messages.filter((m) => m.agentId === agent.id && m.from === 'user' && !ws.annotations.some((a) => a.taskId === m.taskId)), ...queue]
+    .map((m) => ({ text: m.text === t('chat.filesOnly', { count: m.attachments.length }) ? '' : m.text, files: m.attachments }))
+    .reverse()
   const working = handedOut(ws, agent.id)
   const links = useLinks(t)
   const asks = ws.messages.filter((m): m is Asked => m.agentId === agent.id && m.ask !== undefined && !m.ask.answers)
@@ -613,7 +676,7 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
           setFiles(joinFiles(files, attachmentsFrom([...(e.target.files ?? [])])))
           e.target.value = ''
         }} />
-        <FileTextarea testId="composer" value={text} placeholder={t('chat.placeholder', { name: agent.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
+        <FileTextarea key={agent.id} testId="composer" sent={sent} value={text} placeholder={t('chat.placeholder', { name: agent.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
         <div className="composer-row">
           <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
             <Plus />

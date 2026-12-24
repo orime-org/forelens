@@ -1,12 +1,13 @@
 import { fromSample } from '../../../shared/scene-file.js'
 import { z } from 'zod'
 import { bridge } from '../bridge.js'
-import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchema, ScriptSchema, TaskSchema, WorkspaceSchema } from '../../../shared/workspace/records.js'
+import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchema, ScriptSchema, StepSchema, TaskSchema, WorkspaceSchema } from '../../../shared/workspace/records.js'
 
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
-const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, tasks: z.array(TaskSchema), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
+const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, withoutActor: z.array(z.string()).optional(), tasks: z.array(TaskSchema), steps: z.array(StepSchema).default([]), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
+import { titleOf } from '../../../shared/made-files.js'
 import { makeWorkspace, startingCrew, workspaceReducer, type Text, type Workspace } from './workspace.js'
 
 // The last part of a path, which names the file or folder.
@@ -25,6 +26,7 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
       project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), style: records?.look?.style ?? '', music: records?.look?.music ?? '', format },
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : !first ? [] : [{ id: first.file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: first.file, prefabs: first.prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
+      ...(records?.withoutActor ? { withoutActor: records.withoutActor } : {}),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when
       // ForeLens closed; it ends as failed, and its agent takes new messages again.
       tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'failed' as const, result: text('task.interrupted') } : k)) : [],
@@ -32,7 +34,9 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
       queue: [],
       annotations: records ? records.annotations : [],
       pages: records ? records.pages : [],
-      assets: records ? records.assets : [],
+      steps: records ? records.steps : [],
+      // A generated file used to be called by its whole file name.
+      assets: records ? records.assets.map((a) => (a.url && a.label === fileName(decodeURIComponent(a.url)) ? { ...a, label: titleOf(a.label) } : a)) : [],
       generations: records ? records.generations : [],
       outputs: {},
       script: records ? records.script : { sections: !first ? [] : [{ sceneId: first.file.id, blocks: [{ type: 'sceneHeading', text: text('scene.numbered', { n: 1 }) }] }] },
@@ -42,6 +46,6 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
     text,
   )
   // Files generated before the library kept them, or while no window was there to hear of them.
-  const files = (await bridge.generatedFiles(root)).map((url) => ({ url, title: fileName(decodeURIComponent(url)) }))
+  const files = (await bridge.madeFiles(root)).filter((f) => f.path.startsWith('generated/')).sort((a, b) => a.at - b.at).map(({ url, path }) => ({ url, title: titleOf(path) }))
   return workspaceReducer(ws, { type: 'addToLibrary', files })
 }

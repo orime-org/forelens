@@ -182,8 +182,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     if (a) openNote(a)
   }
   // Every way into a note (its pin, its mark, its task, Take a look, a notification) returns to the whole place it was
-  // made on and opens its agent's tasks.
-  function openNote(a: Annotation): void {
+  // made on and opens its agent's tasks, or its chat when the way in was there.
+  function openNote(a: Annotation, tab: 'tasks' | 'chat' = 'tasks'): void {
     const on = a.on
     if (on.kind === 'picture') {
       jumpTo({ sceneId: on.sceneId, frame: on.frame })
@@ -196,7 +196,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     else if (on.kind === 'page') openPage(on.pageId)
     else openScript()
     const task = ws.tasks.find((k) => k.id === a.taskId)
-    if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab: 'tasks' })
+    if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab })
     flash(a.id, a.taskId, on.kind === 'picture' ? on.entityId : null)
   }
   const openNotification = (n: Notification): void => {
@@ -249,6 +249,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     look: lookAtTask,
     confirm: () => setDrawer('inspector'),
     openTaskSource,
+    openNote: (note) => openNote(note, 'chat'),
     openScript,
     openAssets: () => setDrawer('assets'),
     openPage,

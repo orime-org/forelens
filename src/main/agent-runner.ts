@@ -2,15 +2,17 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { TOOLS_BRIDGE, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
+import { claudeLimits, codexLimits } from './agent-limits.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
 import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
+import { noteMaker } from './made-by.js'
 import { writeProjectRules } from './project-rules.js'
 import { setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
-import type { GenerationRequest, Task } from '../shared/workspace/records.js'
+import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -33,6 +35,10 @@ export type AgentEvent =
   | { runId: string; kind: 'heard' }
   // The director handed work to an agent of the crew.
   | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
+  // The project's director took agents into the crew, or let some go, by id.
+  | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] }
+  // The director wrote the film's task table.
+  | { runId: string; kind: 'steps'; steps: Step[] }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null.
   | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null }
@@ -150,11 +156,10 @@ export interface AgentRun {
   history: string
   // Where the run's program reaches ForeLens's tools over MCP; set when the run starts.
   tools?: string
-  // Folders holding the user's files; Claude Code reads outside its working folder only where it is allowed to.
-  dirs: string[]
   projectId: string
-  // The names of the project's agents; a director can hand work to them.
-  crew: string[]
+  // The project's agents, in the order of the rail; a director can hand work to them, and the first director, which the
+  // project started with, takes agents in and lets them go.
+  crew: CrewMember[]
   director: boolean
   // A job started with run_in_background: it has nobody to ask and hands out no work.
   background?: boolean
@@ -189,6 +194,10 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, answer }))
   }
   const offer = (card: AskUser, generation: GenerationRequest): void => emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
+  // Changed by the director as the turn goes on, so that an agent just taken in can be given work.
+  let crew = run.crew
+  const names = (): string[] => crew.map((a) => a.name)
+  const lead = crew.find((a) => a.template === 'director')
   const tools: Tool[] = [
     ...(run.background
       ? []
@@ -218,15 +227,54 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             run: async (raw: unknown) => {
               const args = z.object({ agent: z.string().min(1), title: z.string().min(1), task: z.string().min(1) }).safeParse(raw)
               if (!args.success) return { text: z.prettifyError(args.error), error: true }
-              if (!run.crew.includes(args.data.agent)) return { text: `There is no agent named ${args.data.agent}. The crew: ${run.crew.join(', ')}.`, error: true }
+              if (!names().includes(args.data.agent)) return { text: `There is no agent named ${args.data.agent}. The crew: ${names().join(', ')}.`, error: true }
               emit({ runId: run.runId, kind: 'assign', agent: args.data.agent, title: args.data.title, task: args.data.task })
               return { text: `Handed to ${args.data.agent}; it starts once your reply is finished. Tell the user what you gave ${args.data.agent} to do and that you will check it when it comes back.` }
             },
           },
+          {
+            ...TABLE_TOOL,
+            run: async (raw: unknown) => {
+              const args = TableSchema.safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              const stranger = args.data.rows.find((r) => r.who && !names().includes(r.who))
+              if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names().join(', ')}.`, error: true }
+              emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
+              return { text: 'The user sees the table now.' }
+            },
+          },
         ]
       : []),
+    ...(run.background || !lead
+      ? []
+      : lead.id === run.agentId
+        ? [
+            {
+              ...CREW_TOOL,
+              run: async (raw: unknown) => {
+                const args = CrewChangeSchema.safeParse(raw)
+                if (!args.success) return { text: z.prettifyError(args.error), error: true }
+                const change = changeCrew(crew, args.data)
+                if (typeof change === 'string') return { text: change, error: true }
+                crew = [...crew.filter((a) => !change.remove.includes(a.id)), ...change.add]
+                emit({ runId: run.runId, kind: 'crew', ...change })
+                return { text: `The crew is now: ${crew.map((a) => `${a.name} (${a.template})`).join(', ')}. Tell the user, and bring the task table in line where it names someone who left.` }
+              },
+            },
+          ]
+        : [
+            {
+              ...ASK_DIRECTOR_TOOL,
+              run: async (raw: unknown) => {
+                const args = z.object({ title: z.string().min(1), request: z.string().min(1) }).safeParse(raw)
+                if (!args.success) return { text: z.prettifyError(args.error), error: true }
+                emit({ runId: run.runId, kind: 'assign', agent: lead.name, title: args.data.title, task: args.data.request })
+                return { text: `Passed on to ${lead.name}, who takes it up once your reply is finished; the answer comes back to you as a message. Tell the user you passed it on.` }
+              },
+            },
+          ]),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -266,7 +314,10 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
   setWaiting(run.cwd, task, true)
   try {
     const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
-    for (const file of files) studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
+    for (const file of files) {
+      noteMaker(run.cwd, file, task.agentId)
+      studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
+    }
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
     const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
     if (!clip) return task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report
@@ -358,16 +409,16 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 }
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
-export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'background' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
+export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | string
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
 // ForeLens's own tools, by the name an agent of the registry shows them under, whatever it puts around it.
-const TOOL_NAMES = ['ask_user', 'assign_task', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
+const TOOL_NAMES = ['ask_user', 'ask_director', 'assign_task', 'change_crew', 'task_table', 'run_in_background', 'web_search', 'read_web_page', 'scene_format', 'check_scene', 'record_video', 'render_shot', 'place_real_video', 'list_models', 'generate']
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--replay-user-messages', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, ...(session ? ['--resume', session] : []), ...run.dirs.flatMap((d) => ['--add-dir', d])]
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--replay-user-messages', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', '--mcp-config', mcp, '--allowedTools', 'mcp__forelens', '--append-system-prompt', run.instructions, '--settings', claudeLimits(), ...(session ? ['--resume', session] : [])]
   // An answer can take as long as the user needs.
   const child = spawn('claude', args, { cwd: run.cwd, env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) }, stdio: ['pipe', 'pipe', 'pipe'], ...GROUP })
   child.stdin.on('error', () => undefined)
@@ -420,7 +471,7 @@ function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
 function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
-  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"'], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...GROUP })
+  const child = spawn('codex', ['app-server', '-c', `mcp_servers.forelens.url="${run.tools}"`, '-c', 'mcp_servers.forelens.tool_timeout_sec=86400', '-c', 'mcp_servers.forelens.default_tools_approval_mode="approve"', ...codexLimits(run.cwd)], { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...GROUP })
   let threadId = ''
   let turnId = ''
   let read = 0
@@ -465,7 +516,7 @@ function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
     await io.request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
     io.notify('initialized')
     const saved = loadSession(run.cwd, run.agentId, run.program)
-    const options = { cwd: run.cwd, approvalPolicy: 'never', sandbox: 'workspace-write', developerInstructions: run.instructions }
+    const options = { cwd: run.cwd, approvalPolicy: 'never', developerInstructions: run.instructions }
     const opened = saved ? await io.request('thread/resume', { threadId: saved, ...options }).catch(() => io.request('thread/start', options)) : await io.request('thread/start', options)
     threadId = (opened['thread'] as { id: string }).id
     if (typeof opened['model'] === 'string') tally.model = opened['model']
@@ -506,8 +557,7 @@ async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((c
       return { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } }
     }
     const places = (call.locations ?? []).map((l) => resolve(run.cwd, l.path))
-    const roots = [run.cwd, ...(call.kind === 'read' || call.kind === 'search' ? run.dirs : [])]
-    const inProject = places.length > 0 && places.every((p) => roots.some((root) => p === root || p.startsWith(root + sep)))
+    const inProject = places.length > 0 && places.every((p) => p === run.cwd || p.startsWith(run.cwd + sep))
     if (own(call) || (call.kind !== 'execute' && inProject)) return pick('allow_once', 'allow_always')
     if (!ask) return pick('reject_once', 'reject_always')
     const command = (call.rawInput as { command?: unknown } | undefined)?.command
@@ -558,7 +608,6 @@ async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((c
     const options = {
       cwd: run.cwd,
       mcpServers: [{ name: 'forelens', command: process.execPath, args: ['-e', TOOLS_BRIDGE], env: [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }, { name: 'FORELENS_TOOLS', value: run.tools! }] }],
-      ...(can.additionalDirectories && run.dirs.length > 0 ? { additionalDirectories: run.dirs } : {}),
       ...(can.systemPrompt ? { systemPrompt: { mode: 'append', content: [{ type: 'text', text: run.instructions }] } } : {}),
     }
     const saved = loadSession(run.cwd, run.agentId, run.program)

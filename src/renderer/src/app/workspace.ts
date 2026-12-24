@@ -9,11 +9,13 @@ import {
   type AnnotationOn,
   type Asset,
   type Attachment,
+  type CrewMember,
   type FreePose,
   type Notification,
   type Generation,
   type Page,
   type Script,
+  type Step,
   type Task,
   type WorkspaceRecords,
   type ChatMessage,
@@ -104,6 +106,7 @@ export type WorkspaceAction =
   | { type: 'sayAgain'; messageId: string }
   | { type: 'addAgent'; agent: NewAgent }
   | { type: 'editAgent'; agentId: string; agent: NewAgent }
+  | { type: 'changeCrew'; add: CrewMember[]; remove: string[] }
   | { type: 'removeAgent'; agentId: string }
   | { type: 'removeSkill'; agentId: string; name: string }
   | { type: 'selectAgent'; agentId: string; tab?: AgentTab }
@@ -123,6 +126,7 @@ export type WorkspaceAction =
   | { type: 'addUploads'; files: Attachment[] }
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
+  | { type: 'setSteps'; steps: Step[] }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
@@ -202,6 +206,7 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
       queue: [],
       annotations: [],
       pages: [],
+      steps: [],
       assets: [],
       generations: [],
       outputs: {},
@@ -268,6 +273,23 @@ function deliver(ws: Workspace, agentId: string, text: string, attachments: Atta
   const task: Task = { id: taskId, source: 'message', assignedBy: 'user', agentId, content: body, status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
   const message = { id: newId('m'), agentId, from: 'user' as const, text: body, attachments, taskId, at }
   return { ...ws, messages: [...ws.messages, message], tasks: [...ws.tasks, task] }
+}
+
+// The colour of the i-th agent about to join.
+const nextColor = (ws: Workspace, i: number): Agent['avatar'] => ({ kind: 'color', value: AVATAR_COLORS[(ws.agents.length + 1 + i) % AVATAR_COLORS.length]! })
+
+// The crew without an agent, with what was still waiting for it; the two the project started with stay.
+function withoutAgent(ws: Workspace, agentId: string): Workspace {
+  const agent = ws.agents.find((a) => a.id === agentId)
+  if (!agent || agent.addedBy === 'default') return ws
+  return {
+    ...ws,
+    agents: ws.agents.filter((a) => a !== agent),
+    tasks: ws.tasks.filter((k) => k.agentId !== agentId || k.status !== 'queued'),
+    queue: ws.queue.filter((q) => q.agentId !== agentId),
+    ...(agent.boundEntityId ? { withoutActor: [...(ws.withoutActor ?? []), agent.boundEntityId] } : {}),
+    ui: { ...ws.ui, selectedAgentId: ws.ui.selectedAgentId === agentId ? defaultDirector(ws).id : ws.ui.selectedAgentId },
+  }
 }
 
 // Why an agent cannot be added or saved as it stands, as a message key; null when it can.
@@ -469,11 +491,11 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       if (problem) return { ...ws, problem }
       return { ...ws, agents: ws.agents.map((a) => (a.id === old.id ? toAgent(ws, agent, old.id, old.addedBy, old.skills) : a)) }
     }
-    case 'removeAgent': {
-      const agent = ws.agents.find((a) => a.id === action.agentId)
-      if (!agent || agent.addedBy === 'default') return ws
-      const selected = ws.ui.selectedAgentId === agent.id ? defaultDirector(ws).id : ws.ui.selectedAgentId
-      return { ...ws, agents: ws.agents.filter((a) => a.id !== agent.id), ui: { ...ws.ui, selectedAgentId: selected } }
+    case 'removeAgent':
+      return withoutAgent(ws, action.agentId)
+    case 'changeCrew': {
+      const left = action.remove.reduce(withoutAgent, ws)
+      return { ...left, agents: [...left.agents, ...action.add.map((a, i): Agent => ({ ...a, avatar: nextColor(left, i), skills: [] }))] }
     }
     case 'removeSkill':
       return { ...ws, agents: ws.agents.map((a) => (a.id === action.agentId ? { ...a, skills: a.skills.filter((k) => k.name !== action.name) } : a)) }
@@ -533,6 +555,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const added = action.files.map((f): Asset => ({ id: newId('asset'), kind: 'upload', owner: null, label: f.name, url: f.url || null, media: media(f.kind), source: 'user', step: 'ready', trial: false, ...(f.path ? { path: f.path } : {}), ...(f.original ? { original: f.original } : {}) }))
       return { ...ws, assets: [...ws.assets, ...added] }
     }
+    case 'setSteps':
+      return { ...ws, steps: action.steps }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
@@ -620,7 +644,9 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         const { job: _over, ...rest } = m
         return rest
       })
-      return handOver({ ...ws, messages }, action.agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
+      // What a removed agent had running is the director's to look at.
+      const agentId = ws.agents.some((a) => a.id === action.agentId) ? action.agentId : defaultDirector(ws).id
+      return handOver({ ...ws, messages }, agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo)
     }
     case 'reportBack': {
       if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws
@@ -694,10 +720,10 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     items.filter((it) => !ws.assets.some((a) => a.url && subjectOf(a) === it.name)).map((it) => ({ id: newId('asset'), kind, owner: null, name: it.name, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
   const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
   const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
-  // Every character of the script gets an actor named after it, unless one already plays it.
+  // Every character of the script gets an actor named after it, unless one already plays it or the user had it removed.
   const actors = b.characters
-    .filter((c) => !ws.agents.some((a) => a.template === 'actor' && a.boundEntityId === c.name))
-    .map((c, i): Agent => ({ id: newId('agent'), name: c.name, avatar: { kind: 'color', value: AVATAR_COLORS[(i + 3) % AVATAR_COLORS.length]! }, template: 'actor', description: ws.text('templateDescription.actor'), boundEntityId: c.name, addedBy: 'director', skills: [] }))
+    .filter((c) => !ws.agents.some((a) => a.template === 'actor' && a.boundEntityId === c.name) && !ws.withoutActor?.includes(c.name))
+    .map((c, i): Agent => ({ id: newId('agent'), name: c.name, avatar: nextColor(ws, i), template: 'actor', description: ws.text('templateDescription.actor'), boundEntityId: c.name, addedBy: 'director', skills: [] }))
   const size = b.aspect && PICTURE_SIZES[b.aspect]
   const project = { ...ws.project, style: b.style ?? ws.project.style, music: b.music ?? ws.project.music, ...(size ? { format: { ...ws.project.format, width: size[0], height: size[1] } } : {}) }
   return { ...ws, project, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }

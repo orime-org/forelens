@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { AskUser } from '../shared/ask-user.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
@@ -10,6 +10,7 @@ import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
 import { fileOf, isCharacter, isPlace, pictureProblem, readLibrary, seenIn, subjectOf, type Library } from '../shared/workspace/pictures.js'
+import { noteMaker } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -222,7 +223,11 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
 
 // The tools of an agent that shoots and makes: `offer` puts a card to the user that generates once they confirm it, and
 // is left out for a background job, which has no chat to show it in.
-export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
+export function filmTools(root: string, studio: Studio, agentId: string, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
+  const keep = (file: string, bytes: Uint8Array): string => {
+    noteMaker(root, file, agentId)
+    return write(root, file, bytes)
+  }
   const tools: Tool[] = [
     tool('scene_format', 'How ForeLens draws a scene, every field a scene file and a prefab file may hold, and a complete scene file (a sample scene with people, props, actions on tracks, cameras and an edit version) to learn the format of scenes/<scene id>/scene.json from.', z.object({}), () => `${HOW_SCENES_ARE_DRAWN}\n\n${sceneFields()}\n\nA complete scene file:\n${studio.sceneExample()}`),
     tool(
@@ -245,7 +250,7 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
         if (from >= end || end > b.scene.lengthFrames) throw new Error(`frames ${from} to ${end} are not a stretch of this scene, which has ${b.scene.lengthFrames} frames`)
         const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth', from, to: end })
         const stretch = from > 0 || end < b.scene.lengthFrames ? `-${from}-${end}` : ''
-        const file = write(root, `renders/${scene}/${camera ?? 'cut'}-${kind}${stretch}.mp4`, bytes)
+        const file = keep(`renders/${scene}/${camera ?? 'cut'}-${kind}${stretch}.mp4`, bytes)
         return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${kind === 'white' ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.` : ''}`
       },
     ),
@@ -261,8 +266,8 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
         const frames = shotFrames(b, shotOf(b, shot))
         const { pictures, problems } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
         const name = `renders/${scene}/${shot.replace(/[^\w-]/g, '_')}-code`
-        const file = write(root, `${name}.mp4`, await studio.window({ kind: 'encodePictures', root, pictures, fps: b.fps, sound: sound ?? null }))
-        const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => write(root, `${name}-${n + 1}.jpg`, pictures[i]!))
+        const file = keep(`${name}.mp4`, await studio.window({ kind: 'encodePictures', root, pictures, fps: b.fps, sound: sound ?? null }))
+        const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => keep(`${name}-${n + 1}.jpg`, pictures[i]!))
         return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : ''}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
@@ -273,7 +278,7 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
       async ({ scene, views }) => {
         const b = studio.bundle(root, scene)
         const files: string[] = []
-        for (const corner of [0, 1] as const) files.push(write(root, `renders/${scene}/set-${corner + 1}.jpg`, await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) })))
+        for (const corner of [0, 1] as const) files.push(keep(`renders/${scene}/set-${corner + 1}.jpg`, await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) })))
         return `Took ${files.join(' and ')}. In them, those in the picture are: ${whoIsWhichColor(b, true) || 'nothing but the room'}.`
       },
     ),
@@ -290,6 +295,7 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
       ({ file, ...rest }) => {
         const path = relative(root, resolve(root, file))
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
+        if (!path.startsWith(`assets${sep}`)) noteMaker(root, path.split(sep).join('/'), agentId)
         studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows === undefined ? {} : { shows: rest.shows }), ...(rest.agreed === undefined ? {} : { agreed: rest.agreed }) })
         return `${path} is in the asset library${rest.shows ? ` as a picture of ${rest.shows}` : ''}${rest.agreed ? ', agreed by the user' : ''}.`
       },
@@ -314,7 +320,7 @@ export function filmTools(root: string, studio: Studio, offer?: (card: AskUser, 
       z.object({ scene: z.string(), clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order') }),
       async ({ scene, clips }) => {
         const bytes = await studio.window({ kind: 'joinVideos', root, clips })
-        const file = write(root, `renders/${scene}/real-${Date.now()}.mp4`, bytes)
+        const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes)
         studio.realVideo(root, scene, file)
         return `Placed ${file} as the real video of scene ${scene}.`
       },
