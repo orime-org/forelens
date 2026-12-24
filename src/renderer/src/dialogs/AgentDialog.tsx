@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from 'react'
-import { TEMPLATES, type Agent } from '../../../shared/workspace/records.js'
+import { JoiningSchema, type Agent, type Template } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { AvatarPicker } from './AvatarPicker.js'
@@ -36,7 +36,7 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
     dispatch(agent ? { type: 'editAgent', agentId: agent.id, agent: draft } : { type: 'addAgent', agent: draft })
     onClose()
   }
-  const templates = builtIn ? [agent.template] : TEMPLATES
+  const templates: readonly Template[] = builtIn ? [agent.template] : JoiningSchema.options
   return (
     <Dialog
       title={agent ? t('agent.editTitle') : t('agent.addTitle')}

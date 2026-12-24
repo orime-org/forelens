@@ -50,6 +50,9 @@ export interface WorkspaceUi {
   pathOpId: string | null
   // The script as it was before the user's edits that the director has not been told about yet.
   papersBefore?: Papers
+  // The last time ForeLens had the director go on with the task table: how the table stood, how much the user had
+  // said by then, and how many times in a row since they last said something.
+  wentOn?: { taskId: string; table: string; said: number; times: number }
 }
 
 export interface Workspace extends WorkspaceRecords {
@@ -67,7 +70,7 @@ export interface NewAgent {
   boundEntityId?: string
 }
 
-import { isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
+import { fileOf, isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import type { Breakdown } from './breakdown.js'
 import type { Paper } from '../script/papers.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
@@ -131,6 +134,8 @@ export type WorkspaceAction =
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
   | { type: 'setSteps'; steps: Step[] }
+  // The user agrees to a row that waits for them, or says what to change in it.
+  | { type: 'answerStep'; title: string; change?: string }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
@@ -237,7 +242,7 @@ const read = ({ unread: _unread, ...m }: ChatMessage): ChatMessage => m
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
 // Whether a question the agent put on a card has no answer yet, however long ago it was asked and whatever was said since.
-export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers)
+export const isAsking = (ws: Workspace, agentId: string): boolean => (agentId === defaultDirector(ws).id && ws.steps.some((s) => s.state === 'awaiting_user')) || ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers)
 
 // The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
 export interface HandedOut {
@@ -524,7 +529,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const taskId = newId('t')
       const at = now()
       const content = action.text.trim() === '' && action.attachments.length > 0 ? ws.text('annotation.filesOnly', { count: action.attachments.length }) : action.text
-      const task: Task = { id: taskId, source: 'annotation', assignedBy: 'user', agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, annotationId, createdAt: at, updatedAt: at, ...(action.on.kind === 'script' ? { quote: action.on.quote } : {}) }
+      const task: Task = { id: taskId, source: 'annotation', assignedBy: 'user', agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, annotationId, createdAt: at, updatedAt: at, ...('quote' in action.on && action.on.quote ? { quote: action.on.quote } : {}) }
       return {
         ...ws,
         annotations: [...ws.annotations, { id: annotationId, on: action.on, text: content, taskId }],
@@ -562,6 +567,16 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'setSteps':
       return { ...ws, steps: action.steps }
+    case 'answerStep': {
+      const step = ws.steps.find((s) => s.title === action.title && s.state === 'awaiting_user')
+      if (!step) return ws
+      const { change } = action
+      // What a row shows is agreed to with it, so nothing made from its pictures waits any longer.
+      const shown = change === undefined ? ws.assets.filter((a) => a.name && a.url?.startsWith('forelens-file:') && step.files?.includes(fileOf(a.url))) : []
+      const next = shown.reduce((w, a) => putInLibrary(w, { url: a.url!, title: a.label, agreed: true }), ws)
+      const steps = ws.steps.map((s) => (s === step ? { ...s, state: change === undefined ? ('done' as const) : ('in_progress' as const) } : s))
+      return workspaceReducer({ ...next, steps }, { type: 'send', agentId: defaultDirector(ws).id, text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }), attachments: [] })
+    }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
@@ -607,7 +622,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       }
       // The turn is over: the first message the user queued for this agent goes out now, the rest after its turn.
       const queued = agentId && !isBusy(next, agentId) ? next.queue.find((q) => q.agentId === agentId) : undefined
-      return queued ? deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments) : next
+      if (queued) return deliver({ ...next, queue: next.queue.filter((q) => q.id !== queued.id) }, queued.agentId, queued.text, queued.attachments)
+      return action.status === 'done' ? goOn(next, action.taskId) : next
     }
     case 'agentAsk':
       return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card, ...(action.generation ? { generation: action.generation } : {}) }, at: now() }] }
@@ -764,6 +780,28 @@ function tellPapers(ws: Workspace): Workspace {
   if (changed.length === 0) return { ...ws, ui }
   const words = changed.map((c) => ws.text('agent.paperChanged', { paper: ws.text(`paper.${c.paper}`), before: c.before, after: c.after }))
   return handOver({ ...ws, ui }, defaultDirector(ws).id, 'user', [ws.text('agent.papersChanged'), ...words].join('\n\n'))
+}
+
+// Rounds in a row the director is sent on without a word from the user, so that agents cannot keep each other busy.
+const GO_ON_LIMIT = 5
+
+// A turn ended with rows of the task table open while nobody works and nothing is asked of the user: the director goes
+// on by itself. A round that changed nothing in the table is not followed by another.
+function goOn(ws: Workspace, endedId: string): Workspace {
+  const lead = defaultDirector(ws)
+  const ended = ws.tasks.find((k) => k.id === endedId)
+  const left = ws.steps.filter((s) => s.state !== 'done').length
+  const going = ws.tasks.some(isOpen) || ws.queue.length > 0 || ws.messages.some((m) => m.job || (m.ask && !m.ask.answers))
+  // A result nobody waits for ends with the agent that had it made; what an agent talks about with the user does not count.
+  // A row that waits for the user has its own buttons.
+  if (!ws.steps.some((s) => s.state === 'todo' || s.state === 'in_progress') || going || (ended?.agentId !== lead.id && ended?.assignedBy !== 'background')) return ws
+  const last = ws.ui.wentOn
+  const table = JSON.stringify(ws.steps)
+  const said = ws.messages.filter((m) => m.from === 'user' || m.ask).length
+  const times = last?.said === said ? last.times + 1 : 1
+  if (times > GO_ON_LIMIT || (last?.taskId === endedId && last.table === table)) return ws
+  const next = handOver(ws, lead.id, 'background', ws.text('agent.goOn'), ws.text('agent.tableOpen', { count: left }))
+  return { ...next, ui: { ...next.ui, wentOn: { taskId: next.tasks.at(-1)!.id, table, said, times } } }
 }
 
 // The script as plain text, one block a line, scenes apart.

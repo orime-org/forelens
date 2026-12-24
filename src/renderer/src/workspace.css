@@ -935,6 +935,17 @@ button.danger {
   flex-shrink: 0;
   gap: var(--spacing-sm);
 }
+.step-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-sm);
+}
+.step-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
 .task-table :is(.step-done, .step-todo) > span:nth-child(2),
 .task-status-todo {
   color: var(--color-on-surface-muted);
@@ -1239,9 +1250,6 @@ button.danger {
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: normal;
-}
-.made-picture {
-  cursor: default;
 }
 .output-section p,
 .output-section ul {
@@ -2383,6 +2391,40 @@ button.annotating-on {
   display: grid;
   place-items: center;
   cursor: crosshair;
+}
+.picture-fit {
+  position: relative;
+}
+.picture-video,
+.picture-audio {
+  cursor: default;
+}
+.picture-audio {
+  aspect-ratio: auto;
+  padding: var(--spacing-xl);
+}
+.picture audio {
+  width: 100%;
+}
+.file-text {
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.file-text.plain {
+  white-space: pre-wrap;
+}
+.file-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.file-note {
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: flex-start;
+  text-align: start;
 }
 .picture img,
 .picture video {

@@ -10,6 +10,8 @@ export const subjectOf = (a: Pick<Asset, 'name' | 'source' | 'owner' | 'label'>)
 // The project file a media address stands for.
 export const fileOf = (url: string): string => decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '')
 
+export const fileAddress = (path: string): string => `forelens-file://project/${path.split('/').map(encodeURIComponent).join('/')}`
+
 const KeptSchema = z.object({
   scenes: z.array(z.object({ id: z.string(), title: z.string(), set: z.object({ name: z.string() }).nullable() })),
   script: ScriptSchema,
@@ -46,7 +48,7 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
     return [
       'No video yet: clips made apart show the same people and places only when each is made from the same pictures, and the user agrees to those first.',
       ...(none.length > 0 ? [`There is no picture of: ${none.join(', ')}. Make them as the reference-pictures skill says, one generate call each with \`shows\`.`] : []),
-      ...(waiting.length > 0 ? [`The user has not agreed yet to the picture of: ${waiting.map((name) => `${name} (${picturesOf(library, name).map((a) => fileOf(a.url!)).join(', ')})`).join('; ')}. Ask them, naming each and where it is in the asset library; when they say yes, call add_to_library with \`agreed\`.`] : []),
+      ...(waiting.length > 0 ? [`The user has not agreed yet to the picture of: ${waiting.map((name) => `${name} (${picturesOf(library, name).map((a) => fileOf(a.url!)).join(', ')})`).join('; ')}. When the director gave you this work, hand it back now with these paths, for the director to put before the user in the task table; else ask the user now with ask_user, naming each and where it is in the asset library, and when they say yes, call add_to_library with \`agreed\` and generate again. Has the user left such choices to the crew, look at each picture yourself, and when it is right note it as agreed and go on.`] : []),
       'Who is not to be seen in this clip goes into not_seen.',
     ].join('\n')
   if (typeof input['image'] === 'string' || typeof input['video'] === 'string') return null

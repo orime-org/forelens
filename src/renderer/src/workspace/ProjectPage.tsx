@@ -27,7 +27,8 @@ import { AssetDrawer } from '../drawers/AssetDrawer.js'
 import { InspectorDrawer } from '../drawers/InspectorDrawer.js'
 import { AgentDialog } from '../dialogs/AgentDialog.js'
 import { AnnotationBox, type NoteDraft } from '../dialogs/AnnotationBox.js'
-import { ImageDialog } from '../dialogs/ImageDialog.js'
+import { FileDialog, type Viewed } from '../dialogs/FileDialog.js'
+import { FileOpening } from './MadeFiles.js'
 import type { Paper } from '../script/papers.js'
 import { ScriptView } from '../script/ScriptView.js'
 import { FilmExportDialog } from '../dialogs/FilmExportDialog.js'
@@ -86,7 +87,11 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     stopPlay()
     setPaper(which)
   }
-  const [imageId, setImageId] = useState<string | null>(null)
+  const [viewed, setViewed] = useState<Viewed | null>(null)
+  const openAsset = (assetId: string): void => setViewed({ assetId })
+  // Read again each time, so a text shows what it says now.
+  const openFile = (path: string): void =>
+    void bridge.openLink(path.split('/').map(encodeURIComponent).join('/'), true).then((said) => setViewed(said && typeof said !== 'string' ? said : { path, problem: said ?? 'link.missing' }))
   const [filmExport, setFilmExport] = useState(false)
   const [note, setNote] = useState<NoteDraft | null>(null)
   const [highlight, setHighlight] = useState<ReadonlySet<string>>(NO_HIGHLIGHT)
@@ -193,7 +198,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       const preview: PreviewView | undefined = on.view && (on.view.kind === 'cut' ? { kind: 'cut' } : on.view)
       dispatch({ type: 'setUi', ui: { look: on.look, ...(preview ? { preview } : {}) } })
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
-    else if (on.kind === 'image') setImageId(on.assetId)
+    else if (on.kind === 'image') openAsset(on.assetId)
+    else if (on.kind === 'file') openFile(on.path)
     else if (on.kind === 'page') openPage(on.pageId)
     else openPaper(on.paper ?? 'script')
     const task = ws.tasks.find((k) => k.id === a.taskId)
@@ -215,7 +221,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       case 'page':
         return openPage(target.pageId)
       case 'asset':
-        return setImageId(target.assetId)
+        return openAsset(target.assetId)
       case 'script':
         return openPaper('script')
       case 'assets':
@@ -254,7 +260,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     openPaper,
     openAssets: () => setDrawer('assets'),
     openPage,
-    openAsset: setImageId,
+    openAsset,
     editAgent: (agent) => setAgentDialog({ agent }),
   }
 
@@ -422,7 +428,9 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       onDrop={onDrop}
     >
       <Rail ws={ws} dispatch={dispatch} t={t} playing={playing} onAdd={() => setAgentDialog({ agent: null })} />
-      <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} highlight={highlight} />
+      <FileOpening value={setViewed}>
+        <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} highlight={highlight} />
+      </FileOpening>
       <main className="main">
         <div className="scene-row">
           <div className="scene-strip" data-testid="scene-strip">
@@ -613,7 +621,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           </div>
         )}
       </main>
-      {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={setImageId} />}
+      {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={openAsset} />}
       {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} />}
       {problemBox && bundle && sceneId && (
         <ProblemBox
@@ -635,7 +643,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
         />
       )}
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
-      {imageId && <ImageDialog ws={ws} assetId={imageId} t={t} highlight={highlight} onClose={() => setImageId(null)} onAnnotate={(x, y, at) => annotateAt({ kind: 'image', assetId: imageId, x, y }, at, { redraw: true })} onSay={(text) => dispatch({ type: 'annotate', on: { kind: 'image', assetId: imageId, x: 0.5, y: 0.5 }, text, attachments: [] })} onPin={openNote} />}
+      {/* The sample's pictures are gone once it becomes a project of the user's own, which a note on one makes it. */}
+      {viewed && (!('assetId' in viewed) || ws.assets.some((a) => a.id === viewed.assetId)) && (
+        <FileOpening value={setViewed}>
+          <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onAnnotate={(on, at, quote) => annotateAt(on, at, quote ? { quote } : { redraw: true })} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
+        </FileOpening>
+      )}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

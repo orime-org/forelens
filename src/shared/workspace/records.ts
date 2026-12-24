@@ -22,6 +22,8 @@ export const AvatarSchema = z.discriminatedUnion('kind', [
 // plays one character of the script (boundEntityId holds the character's name).
 export const TEMPLATES = ['director', 'filming', 'actor', 'general'] as const
 export type Template = (typeof TEMPLATES)[number]
+// The kinds that can join a crew: a film has the one director its project started with.
+export const JoiningSchema = z.enum(TEMPLATES).exclude(['director'])
 
 export const SkillSchema = z.object({ name: z.string().min(1), scope: z.enum(['project', 'everyProject']) })
 
@@ -75,9 +77,10 @@ export const TaskSchema = z.object({
 export type Task = z.infer<typeof TaskSchema>
 
 // A row of the film's task table, which the director writes and keeps: a piece of work on the way to the finished film,
-// and the agent who does it. `awaiting_user`: made and checked, and the user has yet to agree to it.
+// and the agent who does it. `awaiting_user`: made and checked, and the user has yet to agree to it;
+// `files`: what they look at for that, by path in the project folder.
 export const STEP_STATES = ['todo', 'in_progress', 'awaiting_user', 'done'] as const
-export const StepSchema = z.object({ title: z.string().min(1), who: z.string().optional(), state: z.enum(STEP_STATES) })
+export const StepSchema = z.object({ title: z.string().min(1), who: z.string().optional(), state: z.enum(STEP_STATES), files: z.array(z.string().min(1)).optional() })
 export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
@@ -126,6 +129,8 @@ export type PictureView = z.infer<typeof PictureViewSchema>
 export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
+  // On a file of the project folder: a point of a picture, a moment of a video or sound, words of a text, or all of it.
+  z.object({ kind: z.literal('file'), path: z.string().min(1), x: z.number().optional(), y: z.number().optional(), seconds: z.number().nonnegative().optional(), quote: z.string().min(1).optional() }),
   // On a film document: the script, unless `paper` names another.
   z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),

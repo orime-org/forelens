@@ -14,6 +14,16 @@ export type MadeKind = 'white' | 'depth' | 'real' | 'code' | 'set' | 'image' | '
 export const mediaOf = (path: string): 'image' | 'video' | 'audio' | 'model' | null =>
   /\.(png|jpe?g|webp)$/i.test(path) ? 'image' : /\.(mp4|webm|mov)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a)$/i.test(path) ? 'audio' : /\.(glb|gltf)$/i.test(path) ? 'model' : null
 
+// A file ForeLens opens in its own window, by its path in the project folder: with the line a link names and, for a
+// text, its words.
+export interface LinkedFile {
+  path: string
+  line?: number
+  text?: string
+}
+export const viewedAs = (path: string): 'image' | 'video' | 'audio' | 'text' | null =>
+  /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path) ? 'image' : /\.(mp4|webm|mov|m4v)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path) ? 'audio' : /\.(md|txt)$/i.test(path) ? 'text' : null
+
 // A file name as a title: without the extension, and for a generated file without the task it came from
 // ("-Title-in-words-0d164292-4.png").
 export const titleOf = (path: string): string => {

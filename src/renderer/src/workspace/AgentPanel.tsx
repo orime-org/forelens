@@ -2,21 +2,22 @@ import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
-import type { MadeFile } from '../../../shared/made-files.js'
-import { subjectOf } from '../../../shared/workspace/pictures.js'
+import { viewedAs, type MadeFile } from '../../../shared/made-files.js'
+import { fileAddress, subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
 import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
-import Markdown, { type Components } from 'react-markdown'
+import Markdown, { type Components, type Options } from 'react-markdown'
+import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkGfm from 'remark-gfm'
 import { AskCard, AskedLine, type Asked } from './AskCard.js'
 import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
-import { MadeFiles, useMadeFiles } from './MadeFiles.js'
+import { madeName, MadeFiles, useMadeFiles, useOpenLink } from './MadeFiles.js'
 import { PAPERS, paperName, plannedShots, type Paper } from '../script/papers.js'
 import { PanelEdge } from './PanelEdge.js'
 import { TaskTable } from './TaskTable.js'
@@ -64,7 +65,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
     if (tab === 'chat' || !read.current.has(agent.id)) read.current.set(agent.id, said)
   }, [tab, agent.id, said])
   const questions = ws.messages.flatMap((m) => (m.agentId === agent.id && m.ask && !m.ask.answers ? m.ask.card.questions : [])).length
-  const waiting = questions + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
+  const waiting = questions + (isDirector ? ws.steps.filter((x) => x.state === 'awaiting_user').length : 0) + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
   const counts = {
     tasks: {
       // The director's tab is headed by the film's task table: the same numbers as there.
@@ -115,7 +116,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
           </button>
         ))}
       </div>
-      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
+      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} asking={questions > 0} t={t} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
@@ -128,17 +129,16 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   )
 }
 
-// Links in a reply point at the user's files or the web; they open outside the app window. One that cannot be opened
-// says why beside it.
+// Links in a reply point at files of the project or the web. One that cannot be opened says why beside it.
 function ChatLink({ href, children, t }: { href?: string | undefined; children?: ReactNode | undefined; t: Translate }): JSX.Element {
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, open] = useOpenLink()
   return (
     <>
       <a
         href={href}
         onClick={(event) => {
           event.preventDefault()
-          if (href) void bridge.openLink(href).then(setProblem)
+          if (href) open(href)
         }}
       >
         {children}
@@ -188,9 +188,10 @@ export const useLinks = (t: Translate): Components => useMemo(
     [t],
   )
 
-function ChatMarkdown({ links, text }: { links: Components; text: string }): JSX.Element {
+// Bold and italics are found beside Chinese, Japanese and Korean punctuation too, where plain Markdown shows the stars.
+export function ChatMarkdown({ links, text, rehypePlugins }: { links: Components; text: string } & Pick<Options, 'rehypePlugins'>): JSX.Element {
   return (
-    <Markdown remarkPlugins={[remarkGfm]} components={links}>
+    <Markdown remarkPlugins={[remarkGfm, remarkCjkFriendly]} rehypePlugins={rehypePlugins} components={links}>
       {text}
     </Markdown>
   )
@@ -198,11 +199,11 @@ function ChatMarkdown({ links, text }: { links: Components; text: string }): JSX
 
 // A file the user sent opens like a link to it.
 function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element {
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, open] = useOpenLink()
   const { path } = file
   return (
     <>
-      <FileChip file={file} {...(path ? { onOpen: () => void bridge.openLink(path.split('/').map(encodeURIComponent).join('/')).then(setProblem) } : {})} />
+      <FileChip file={file} {...(path ? { onOpen: () => open(path.split('/').map(encodeURIComponent).join('/')) } : {})} />
       {problem && <span className="hint">{t(problem)}</span>}
     </>
   )
@@ -211,10 +212,10 @@ function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element 
 // What a message was a note on: the words alone would not say, once the picture is closed.
 function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translate; note: Annotation; quote: string | undefined; onOpen(): void }): JSX.Element {
   const { on } = note
-  const asset = on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId) : undefined
+  const asset = on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId) : on.kind === 'file' ? { url: fileAddress(on.path), media: viewedAs(on.path) } : undefined
   return (
     <button className="note-source" data-testid="note-source" onClick={onOpen}>
-      {asset?.url && asset.media !== 'audio' && <span className="file-thumb">{asset.media === 'video' ? <video src={asset.url} muted /> : <img src={asset.url} alt="" />}</span>}
+      {asset?.url && (asset.media === 'video' || asset.media === 'image') && <span className="file-thumb">{asset.media === 'video' ? <video src={asset.url} muted /> : <img src={asset.url} alt="" />}</span>}
       <span>
         {t('annotation.selection')} · {annotationPlace(ws, on, t)}
         {quote && <span className="task-quote">{quote}</span>}
@@ -481,6 +482,8 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
     case 'image':
       const asset = ws.assets.find((a) => a.id === on.assetId)
       return t('annotation.onImage', { name: asset ? (subjectOf(asset) ?? asset.label) : on.assetId })
+    case 'file':
+      return on.seconds === undefined ? madeName(t, on.path) : t('annotation.at', { scene: madeName(t, on.path), seconds: on.seconds.toFixed(1) })
     case 'page':
       return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
     case 'script':
@@ -594,7 +597,7 @@ function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent;
           })}
         </section>
       ))}
-      {files.length > 0 && <MadeFiles files={files} ws={ws} t={t} openAsset={actions.openAsset} />}
+      {files.length > 0 && <MadeFiles files={files} ws={ws} t={t} />}
     </>
   )
 }

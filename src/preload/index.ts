@@ -69,7 +69,7 @@ contextBridge.exposeInMainWorld('forelens', {
   madeFiles: (root: string) => ipcRenderer.invoke('project:madeFiles', root),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   setProjectWorker: (root: string, worker: string) => ipcRenderer.invoke('project:setWorker', root, worker),
-  openLink: (href: string) => ipcRenderer.invoke('link:open', href),
+  openLink: (href: string, here = false) => ipcRenderer.invoke('link:open', href, here),
   onWindowRequest: (listener: (id: string, request: unknown) => void) => {
     const handler = (_event: unknown, id: string, request: unknown): void => listener(id, request)
     ipcRenderer.on('window:request', handler)

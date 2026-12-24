@@ -14,6 +14,7 @@ export const THIRD_PARTY = [
   { name: 'react', license: 'MIT', source: 'https://github.com/facebook/react' },
   { name: 'react-dom', license: 'MIT', source: 'https://github.com/facebook/react' },
   { name: 'react-markdown', license: 'MIT', source: 'https://github.com/remarkjs/react-markdown' },
+  { name: 'remark-cjk-friendly', license: 'MIT', source: 'https://github.com/tats-u/markdown-cjk-friendly' },
   { name: 'remark-gfm', license: 'MIT', source: 'https://github.com/remarkjs/remark-gfm' },
   { name: 'three', license: 'MIT', source: 'https://github.com/mrdoob/three.js' },
   { name: 'zod', license: 'MIT', source: 'https://github.com/colinhacks/zod' },

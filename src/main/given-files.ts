@@ -7,10 +7,10 @@ import { SAMPLE_SOUNDS } from '../shared/samples/reading.js'
 import type { Attachment, ChatMessage } from '../shared/workspace/records.js'
 import { loadChat, rewriteAttachments } from './chat-log.js'
 import { makers } from './made-by.js'
-import { MEDIA_SCHEME } from './project-media.js'
+import { fileAddress } from '../shared/workspace/pictures.js'
 
 const FOLDER = join('assets', 'originals')
-export const addressOf = (root: string, path: string): string => `${MEDIA_SCHEME}://project/${relative(root, path).split(sep).map(encodeURIComponent).join('/')}`
+export const addressOf = (root: string, path: string): string => fileAddress(relative(root, path).split(sep).join('/'))
 
 // Every picture, video, sound and 3D model the agents made in the project, the newest first: what is in the folders
 // they make things in, whichever way it was written, and what they put into the library from elsewhere. The sounds that

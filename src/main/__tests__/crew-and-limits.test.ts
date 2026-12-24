@@ -27,6 +27,7 @@ describe('a change of the crew', () => {
     expect(change({ add: [{ name: 'Mei 2', template: 'actor', responsibility: 'x', plays: 'Mei' }] })).toContain('Mei already plays Mei')
     expect(change({ add: [{ name: 'Lin', template: 'actor', responsibility: 'x' }] })).toContain('which character')
     expect(change({})).toContain('whom')
+    expect(() => change({ add: [{ name: 'Second', template: 'director', responsibility: 'x' }] })).toThrow()
   })
 })
 

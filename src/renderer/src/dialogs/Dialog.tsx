@@ -1,4 +1,4 @@
-import { useEffect, useRef, type JSX, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type JSX, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 interface Props {
@@ -14,7 +14,8 @@ interface Props {
 // A modal over the window: the platform <dialog> gives the top layer, Esc, the backdrop and focus return.
 export function Dialog({ title, className, testId, onClose, footer, children }: Props): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Before the effects of what is inside, which measure and scroll it.
+  useLayoutEffect(() => {
     const d = ref.current!
     if (!d.open) d.showModal()
     return () => d.close()

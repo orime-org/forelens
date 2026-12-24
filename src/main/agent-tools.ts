@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { STEP_STATES, TEMPLATES, type CrewMember, type Task } from '../shared/workspace/records.js'
+import { JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -21,7 +21,7 @@ export const ASK_USER_TOOL = {
 export const ASSIGN_TOOL = {
   name: 'assign_task',
   description:
-    'Hand a piece of work to an agent of the crew, by its name. It goes into that agent\'s chat as a task from you and starts once your reply is finished. ' +
+    'Hand a piece of work to an agent of the crew, by its name. It goes into that agent\'s chat as a task from you and starts once your reply is finished, or as soon as you ask the user something. ' +
     'Say everything the agent needs: what to do, for which scene or character, and what it should hand back. ' +
     'End your reply by telling the user who you have given what to do, and that you will check it when it comes back.',
   inputSchema: z.toJSONSchema(z.object({ agent: z.string().min(1).describe('The agent\'s name, as the crew list gives it'), title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language; the user sees them while the agent works'), task: z.string().min(1).describe('The work, in the user\'s language') })),
@@ -37,7 +37,7 @@ export const ASK_DIRECTOR_TOOL = {
 
 const NewMemberSchema = z.object({
   name: z.string().trim().min(1).max(40).describe('A name nobody in the crew has yet, in the user\'s language; an actor goes by the character\'s name'),
-  template: z.enum(TEMPLATES).describe('director; filming: builds sets, shoots and makes pictures, sound and video; actor: plays one character; general: whatever its responsibility says'),
+  template: JoiningSchema.describe('filming: builds sets, shoots and makes pictures, sound and video; actor: plays one character; general: whatever its responsibility says'),
   responsibility: z.string().min(1).describe('What it is responsible for, in the user\'s language, told apart from what others of its kind do, such as which scenes'),
   plays: z.string().min(1).optional().describe('For an actor: the character, named exactly as in the script'),
 })
@@ -91,7 +91,8 @@ export const TableSchema = z.object({
       z.object({
         title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
         who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
-        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user has yet to agree to it; done: checked by you, and agreed to by the user where that is needed'),
+        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user has yet to agree to it: the row shows them its files, a button to agree and a line for what to change, so it needs no card besides; done: checked by you, and agreed to by the user where that is needed'),
+        files: z.array(z.string().min(1)).optional().describe('For awaiting_user: everything the user looks at to agree, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. Left out only for the script, the plan and the shots, which the user reads in ForeLens'),
       }),
     )
     .min(1),
