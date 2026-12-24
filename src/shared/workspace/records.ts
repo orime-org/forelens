@@ -276,6 +276,8 @@ export const WorkspaceSchema = z.object({
     // What the user agreed on with the director before anything is built: how the film looks, and its music.
     style: z.string(),
     music: z.string().default(''),
+    // The novel, story or other source the film is made from, as its path in the project folder; none for an own idea.
+    original: z.string().optional(),
     format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive(), world: WorldSchema }),
   }),
   scenes: z.array(WorkspaceSceneSchema),

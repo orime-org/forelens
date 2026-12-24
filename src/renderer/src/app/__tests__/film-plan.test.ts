@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { instructionsFor, turnMessage } from '../agent-runs.js'
 import { BreakdownSchema } from '../breakdown.js'
 import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
+import { decodeText, paperName, plannedShots } from '../../script/papers.js'
 
 const text = (key: string): string => key
 const apply = (raw: object, ws = newProjectWorkspace('a story', text)): typeof ws => workspaceReducer(ws, { type: 'applyBreakdown', breakdown: BreakdownSchema.parse(raw) })
@@ -45,5 +46,21 @@ describe('the film plan', () => {
       return [a.template, turnMessage(said, said.messages.at(-1)!.taskId!).includes('- [awaiting_user] Pictures of Mei (Tony)')]
     })
     expect(told).toEqual(ws.agents.map((a) => [a.template, a.template === 'director']))
+  })
+  it('keeps the original by its place in the project, also before there are scenes', () => {
+    const start = newProjectWorkspace('a story', text)
+    const ws = { ...start, project: { ...start.project, root: '/films/watch' } }
+    const named = apply({ original: '/films/watch/assets/originals/Watch-0a1b2c3d.txt' }, ws)
+    expect(named.project.original).toBe('assets/originals/Watch-0a1b2c3d.txt')
+    expect(named.scenes).toBe(ws.scenes)
+    expect(apply({ ...planned, original: '' }, named).project.original).toBe('assets/originals/Watch-0a1b2c3d.txt')
+    expect(apply(planned, ws).project.original).toBeUndefined()
+    expect(paperName(named.project.original!)).toBe('Watch.txt')
+  })
+  it('reads the planned shots back, and a novel in the older Chinese encoding', () => {
+    const { summary } = apply({ scenes: [{ title: 'Letter', summary: 'She waits.', shots: [{ title: 'Wide', description: 'the room' }, { title: 'Hand' }] }] }).scenes[0]!
+    expect(plannedShots(summary)).toEqual({ about: 'She waits.', shots: ['Wide: the room', 'Hand'] })
+    expect(decodeText(new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]))).toBe('中文')
+    expect(decodeText(new TextEncoder().encode('中文'))).toBe('中文')
   })
 })

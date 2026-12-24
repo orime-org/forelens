@@ -155,7 +155,7 @@ function outputs(text: Text): Record<string, OutputSection[]> {
   const s = (key: string, ...parts: OutputSection['parts']): OutputSection => ({ key, title: text(`output.${key}`), parts })
   const say = (key: string): OutputSection['parts'][number] => ({ kind: 'text', text: text(`sample.output.${key}`) })
   return {
-    director: [s('sceneNote', say('director.note')), s('crew', { kind: 'derived', from: 'cut' }), s('script', { kind: 'button', action: 'openScript', label: text('output.openScript') })],
+    director: [s('sceneNote', say('director.note')), s('crew', { kind: 'derived', from: 'cut' })],
     filming: [
       s('missingReferences', { kind: 'references', assetIds: ['ref-mei'] }),
       s('style', say('art.style')),

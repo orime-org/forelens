@@ -850,6 +850,31 @@ button.danger {
   flex-direction: column;
   gap: calc(var(--spacing-xl) + var(--spacing-xs));
 }
+.chat-end {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  height: 0;
+  margin-top: calc(-1 * (var(--spacing-xl) + var(--spacing-xs)));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.to-end {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: calc(var(--spacing-xl) * 2);
+  height: calc(var(--spacing-xl) * 2);
+  padding: 0;
+  border-color: var(--color-border);
+  border-radius: var(--rounded-full);
+  background: var(--color-surface-panel);
+  box-shadow: 0 var(--spacing-shadow-offset) var(--spacing-shadow-blur) var(--color-shadow);
+}
+.to-end:hover:not(:disabled) {
+  background: var(--color-surface-control);
+}
 /* The film's task table stands above the director's chat. */
 .task-table {
   flex-shrink: 0;
@@ -1169,6 +1194,23 @@ button.danger {
 /* A second heading in one section starts a new part of it. */
 .drawer section > * + h4 {
   margin-top: var(--spacing-md);
+}
+.paper-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  border-color: transparent;
+  padding-inline: var(--spacing-xs);
+  text-align: left;
+}
+.paper-row .hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
 }
 .made-list {
   display: flex;
@@ -1802,7 +1844,27 @@ button.annotating-on {
   padding: calc(var(--spacing-xl) * 2) var(--spacing-xl);
   background: var(--color-paper);
 }
-.script-view > .script-page {
+.page-bar > .agent-tabs {
+  align-self: stretch;
+  height: auto;
+  padding: 0;
+  border: none;
+}
+.script-view > .paper-page {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.paper-page > section + section,
+.paper-page section > div {
+  margin-top: calc(var(--spacing-xl) * 1.5);
+}
+.paper-page ol {
+  margin-top: var(--spacing-lg);
+}
+.paper-page li {
+  margin-bottom: var(--spacing-md);
+}
+.script-view > :is(.script-page, .paper-page) {
   max-width: var(--spacing-script-dialog-width);
   margin: 0 auto;
 }

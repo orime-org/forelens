@@ -696,6 +696,11 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
 // The director's breakdown becomes the project's scenes, script and the assets still to be made. A scene keeps its id
 // and staging when one of the same title is already there; the assets the last breakdown asked for are replaced.
 function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
+  // Kept by its place in the project folder, so it is found again after the folder moves.
+  const path = b.original?.trim().replaceAll('\\', '/')
+  const root = ws.project.root && `${ws.project.root.replaceAll('\\', '/')}/`
+  const original = path && root && path.startsWith(root) ? path.slice(root.length) : path?.replace(/^\.\//, '')
+  if (original && original !== ws.project.original) ws = { ...ws, project: { ...ws.project, original } }
   if (b.scenes.length === 0) return ws
   const scenes = b.scenes.map((s, i): Workspace['scenes'][number] => {
     const same = ws.scenes.find((x) => x.title === s.title) ?? (i === 0 && ws.scenes.length === 1 ? ws.scenes[0] : undefined)
