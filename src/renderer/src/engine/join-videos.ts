@@ -44,3 +44,18 @@ export async function takeSound(bytes: Uint8Array, from: number, to: number | nu
   source.start(0, from)
   return encodeWav((await mono.startRendering()).getChannelData(0), sound.sampleRate)
 }
+
+// One picture of a clip, at a second of it or, left out, its last, as a JPEG file.
+export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<Uint8Array> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) throw new Error('the file has no video in it')
+  const seconds = await track.computeDuration()
+  if (at !== null && at >= seconds) throw new Error(`the clip is ${seconds.toFixed(1)} seconds long`)
+  const sample = await new VideoSampleSink(track).getSample(at ?? seconds)
+  if (!sample) throw new Error('the clip has no picture there')
+  const canvas = new OffscreenCanvas(track.displayWidth, track.displayHeight)
+  sample.draw(canvas.getContext('2d')!, 0, 0, canvas.width, canvas.height)
+  sample.close()
+  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer())
+}

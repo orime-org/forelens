@@ -30,7 +30,7 @@ Do not spend the closest shot early, or on everything. When all is close, nothin
 - The viewer has to know where people are to one another. Show the space once clearly, at the start or as the reveal, and again when it has changed.
 - Keep the camera on one side of the line between two people, so that each keeps looking the same way; someone who leaves to the right comes in from the left. Cross that line where the viewer should lose their footing, with a move, or by way of a shot on the line itself.
 - From one shot of a person to the next, change the size or the angle clearly (thirty degrees round them at the least). A small change looks like a mistake.
-- Cut on something: a movement that goes on across the cut, a look and then what is seen, a sound that starts before its picture.
+- Cut on something: a movement that goes on across the cut, a look and then what is seen, a sound that starts before its picture. Plan a movement that goes on across a cut to be generated in one clip: made in two, the hands and what they hold do not match.
 - Think of where the eye is as the shot ends; what matters next should be close to it, or far from it on purpose.
 - In a conversation the one who listens is often the one to watch. Decide for each line whose face it belongs to.
 - The last picture of a scene and the first of the next one meet. Let them say something together: alike, opposite, or an answer.

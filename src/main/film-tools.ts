@@ -1,15 +1,16 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { AskUser } from '../shared/ask-user.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
+import { mediaOf } from '../shared/made-files.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
-import { fileOf, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library } from '../shared/workspace/pictures.js'
+import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library } from '../shared/workspace/pictures.js'
 import { madeFiles, noteMaker } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { clipSeconds, listModels, priceOf, priceText, usd, type GatewayModel } from './gateway.js'
@@ -69,6 +70,10 @@ const write = (root: string, file: string, bytes: Uint8Array): string => {
   writeFileSync(join(root, file), bytes)
   return file
 }
+
+// Where a picture or clip with the white model's outlines on it is kept: named after it, so whether it has been held
+// against the white model can be told from its name.
+const comparedFile = (file: string, at?: number): string => `renders/compared/${basename(file).replace(/\.\w+$/, '')}${at === undefined ? '' : `-${at}`}.jpg`
 
 // What the white-model player shows, so an agent plans a scene for it without reading ForeLens's own program.
 const HOW_SCENES_ARE_DRAWN = [
@@ -148,6 +153,15 @@ function peopleInSet(studio: Studio, root: string, sceneId: string): string[] {
     return Object.keys(b.scene.entities).flatMap((id) => (b.scene.entities[id]!.kind === 'character' ? [b.names[id] ?? id] : []))
   } catch {
     return []
+  }
+}
+
+// Whether a scene has a set with cameras, which a picture of it can be held against.
+function hasCameras(studio: Studio, root: string, sceneId: string): boolean {
+  try {
+    return studio.bundle(root, sceneId).cameras.length > 0
+  } catch {
+    return false
   }
 }
 
@@ -287,6 +301,24 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
       },
     ),
     tool(
+      'photograph_shot',
+      'One still of a scene through a shot\'s camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. With `over`, a picture made of that moment, or a clip at second `at`, comes back with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.',
+      z.object({ scene: z.string(), frame: z.number().int().nonnegative(), camera: z.string().optional().describe('A camera id; left out, the one on air at that frame'), over: z.string().optional().describe('A picture or a clip in the project folder'), at: z.number().nonnegative().optional().describe('The second of the clip; left out, its last picture') }),
+      async ({ scene, frame, camera, over, at }) => {
+        const b = studio.bundle(root, scene)
+        if (frame >= b.scene.lengthFrames) throw new Error(`this scene has ${b.scene.lengthFrames} frames`)
+        const bytes = await studio.window({ kind: 'photographShot', root, sceneId: scene, camera: camera ?? null, frame, over: over ?? null, at: at ?? null })
+        const file = keep(over ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined) : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}.jpg`, bytes)
+        return over ? `Took ${file}. Open it and look: where the red lines and the picture part, it is the picture that is wrong.` : `Took ${file}.`
+      },
+    ),
+    tool(
+      'take_frame',
+      'Takes one picture out of a clip of the project, at a second of it or its last one, into renders/frames/: the moment a next shot goes on from. It costs nothing.',
+      z.object({ file: z.string().describe('A video file in the project folder'), at: z.number().nonnegative().optional().describe('Seconds; left out, its last picture') }),
+      async ({ file, at }) => `Took ${keep(`renders/frames/${basename(file).replace(/\.\w+$/, '')}-${at ?? 'last'}.jpg`, await studio.window({ kind: 'takeFrame', root, file, at: at ?? null }))}.`,
+    ),
+    tool(
       'library',
       'The asset library the user sees: every character, place and thing of the film with its pictures, the voice of each character, which of them the user has agreed to, and the other files, those the user gave and those made here.',
       z.object({}),
@@ -368,7 +400,10 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
           const silent = voiceProblem(library, speakersIn(library, scenes, String(input['prompt'] ?? '')), input, !!listed.input_schema?.properties?.['audios'])
           if (silent) throw new Error(silent)
           const lone = seen.length > 0 ? loneFrames(library, madeFiles(root), input) : []
-          if (lone.length > 0) throw new Error(`${lone.join(', ')} was generated by itself. Shots whose frames are made one by one each show another room and other things, and cannot be cut together. Make the first frames of all shots in this place in one call of a model for sets (seedream-v5.0-lite-edit-sequential), or this one from a frame of such a set, as the ways-to-generate skill says; or make the shot from reference pictures, which needs no first frame.`)
+          if (lone.length > 0) throw new Error(`${lone.join(', ')} was generated by itself. Shots whose frames know nothing of each other each show another room and other things, and cannot be cut together. Make it again over its own still from photograph_shot, with a finished frame of another shot in this place in \`images\` for what everything looks like, as the ways-to-generate skill says; or make the shot from reference pictures, which needs no first frame.`)
+          const compared = generatedFrames(madeFiles(root), input).map((file) => ({ file, on: comparedFile(file) }))
+          const unseen = compared.filter((f) => !existsSync(join(root, f.on)))
+          if (unseen.length > 0 && scenes.some((id) => hasCameras(studio, root, id))) throw new Error(`Not held against the white model yet: ${unseen.map((f) => f.file).join(', ')}. Call photograph_shot with the scene, the frame it shows and the picture as \`over\`, open what comes back, and look at every person and thing: in its place, at its size, turned the right way. A video copies what is wrong in its frame. Make a frame that does not fit again, then call generate.`)
         }
         const price = listed ? shownPrice(listed, input, clipSeconds(root, listed, input) || (seconds ?? 0), studio) : '?'
         offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: [...(listed?.modality === 'video' ? pictureNotes(input, not_seen, studio.text) : []), generationDetail(input, studio.text)].join('\n\n').slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, { title, model, input, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}) })

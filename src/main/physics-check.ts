@@ -3,7 +3,7 @@ import { PROBLEM_DETAILS, type PhysicsProblem, type PhysicsReport, type ProblemD
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { ceilingSolid, floorSolid, passesInto, wallSolids, type Solid } from './physics-geometry.js'
 import { physicsScene, type PhysicsScene } from './physics-scene.js'
-import { moverOf, startStopRates } from '../shared/timing.js'
+import { moverOf, startStopRates, wrap } from '../shared/timing.js'
 
 // Time a walker takes to reach their pace (Helbing's social force model, tau = 0.5 s): speeds are compared between
 // half seconds, because straight lines between keys change speed within one frame.
@@ -17,6 +17,10 @@ const KEY_SLIP = 0.03
 const KEY_TURN_SLIP = 2
 // The longest straight piece of a fall whose energy is evened out; longer ones float, which `support` reports.
 const FALL_KEY_SECONDS = 0.25
+
+// How far, in degrees, a person may walk from where they face, and for how many metres it is only a step aside.
+const ASIDE = 60
+const STEP_ASIDE = 1
 
 interface Span {
   start: number
@@ -46,6 +50,7 @@ export function checkPhysics(input: PhysicsInput): PhysicsReport {
   const s = physicsScene(input)
   const airborne = checkSupport(input, s, report)
   checkPeople(input, s, airborne, report)
+  checkFacing(input, s, report)
   checkLeaps(input, s, report)
   checkUntouched(input, s, airborne, report)
   checkChangesOfState(input, s, report)
@@ -130,6 +135,39 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
       return acceleration > maxAcceleration + 1e-6 ? acceleration : null
     })
     for (const r of runs(changes)) report('sudden', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: maxAcceleration })
+  }
+}
+
+// Which way people face. Between two keys the body turns through every degree written, so 180 after -148 is nearly a
+// full circle the wrong way; and people walk where they look, but for a step or two.
+function checkFacing({ fps }: PhysicsInput, s: PhysicsScene, report: Report): void {
+  for (const id of s.ids.filter(s.isPerson)) {
+    let turn = { from: 0, by: 0 }
+    let aside = { from: 0, metres: 0, worst: 0 }
+    const settle = (f: number): void => {
+      if (Math.abs(turn.by) > 180 + KEY_TURN_SLIP) report('turnsRound', id, { startFrame: turn.from, endFrame: f, measured: Math.abs(turn.by), limit: 180 })
+      turn = { from: f, by: 0 }
+    }
+    const arrive = (f: number): void => {
+      if (aside.metres > STEP_ASIDE) report('walksAside', id, { startFrame: aside.from, endFrame: f, measured: aside.worst, limit: ASIDE })
+      aside = { from: f, metres: 0, worst: 0 }
+    }
+    for (const f of s.everyStep) {
+      const held = s.heldBy(id, f) || s.heldBy(id, f + 1)
+      // Within one frame nothing is seen of the way round.
+      const by = wrap(s.yaw(id, f + 1) - s.yaw(id, f))
+      const way = s.at(id, f + 1).clone().sub(s.at(id, f))
+      const metres = Math.hypot(way.x, way.z)
+      // Going round something in a curve wider than their own body is walking, not turning.
+      const onTheSpot = metres < (Math.abs(by) * Math.PI) / 180 / 2
+      if (held || !onTheSpot || by * turn.by < 0) settle(f)
+      if (!held && onTheSpot) turn.by += by
+      const off = Math.abs(wrap((Math.atan2(way.x, way.z) * 180) / Math.PI - s.yaw(id, f) - by / 2))
+      if (held || metres * fps < 0.2 || off <= ASIDE) arrive(f + 1)
+      else Object.assign(aside, { metres: aside.metres + metres, worst: Math.max(aside.worst, off) })
+    }
+    settle(s.everyFrame.length - 1)
+    arrive(s.everyFrame.length - 1)
   }
 }
 

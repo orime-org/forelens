@@ -5,8 +5,8 @@ import { useAgentRuns, useChatLog, useRecordsLog, useTakenFiles } from './app/ag
 import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { encodePictures } from './engine/encode-pictures.js'
-import { joinVideos, takeSound } from './engine/join-videos.js'
-import { drawCover, photographSet } from './engine/cover.js'
+import { joinVideos, takeFrame, takeSound } from './engine/join-videos.js'
+import { drawCover, photographSet, photographShot } from './engine/cover.js'
 import { sceneBundle } from './app/media.js'
 import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
@@ -203,6 +203,10 @@ export function App(): JSX.Element {
             ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth, request.from, request.to ?? undefined))
             : request.kind === 'photographSet'
               ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
+            : request.kind === 'photographShot'
+              ? Promise.all([bridge.sceneBundle(request.sceneId), request.over ? bridge.readProjectFile(request.root, request.over).then((bytes) => (/\.(mp4|webm|mov)$/i.test(request.over!) ? takeFrame(bytes, request.at) : bytes)) : undefined]).then(([bundle, over]) => photographShot(bundle, request.camera, request.frame, over))
+            : request.kind === 'takeFrame'
+              ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeFrame(bytes, request.at))
             : request.kind === 'joinVideos'
               ? Promise.all([Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))), Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) })))]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds))
             : request.kind === 'takeSound'
