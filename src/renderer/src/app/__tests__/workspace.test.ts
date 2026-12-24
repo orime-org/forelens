@@ -356,10 +356,10 @@ describe('the sample shows every state', () => {
 })
 
 describe('open tasks', () => {
-  it('counts a task as open until it is done, failed or undone', () => {
+  it('counts a task as open until it is done, failed, undone or stopped', () => {
     const task = sample().tasks[0]!
     const open = Object.fromEntries(TASK_STATUSES.map((status) => [status, isOpen({ ...task, status })]))
-    expect(open).toEqual({ queued: true, awaiting_user: true, in_progress: true, verifying: true, delegated: true, done: false, failed: false, undone: false })
+    expect(open).toEqual({ queued: true, awaiting_user: true, in_progress: true, verifying: true, delegated: true, done: false, failed: false, undone: false, stopped: false })
   })
 })
 

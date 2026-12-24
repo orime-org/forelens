@@ -120,10 +120,12 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   const task = ws.tasks.find((k) => k.id === taskId)
   if (!said) return task?.content ?? ''
+  // Which job it was stands in the note; several can come back one after another.
+  const about = said.from === 'background' && said.note ? `${said.note}\n\n` : ''
   const note = ws.annotations.find((a) => a.taskId === taskId)
   const text = task?.source === 'report' ? `${ws.agents.find((a) => a.id === said.from)?.name ?? said.from} reports back on the work you handed over ("${task.content}"):\n\n${said.text}` : task?.source === 'delegation' && said.from !== 'background' && ws.agents.find((a) => a.id === said.agentId)?.template === 'director' ? `From ${ws.agents.find((a) => a.id === said.from)?.name ?? said.from}, of the crew:\n\n${said.text}` : note ? `${said.text}\n\nThe user pinned this note here (x and y are shares of the picture's width and height; frames are the scene's): ${JSON.stringify(note.on)}` : said.text
   const table = ws.agents.find((a) => a.id === said.agentId)?.template !== 'director' ? '' : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
-  return withFiles(text, said.attachments) + table
+  return about + withFiles(text, said.attachments) + table
 }
 
 // The part of a reply still being written that the user reads: the breakdown block is cut off as soon as it starts.
@@ -200,6 +202,18 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           dispatchTo(run.projectId, { type: 'changeCrew', add: e.add, remove: e.remove })
           return
         }
+        if (e.kind === 'stopWork') {
+          for (const taskId of e.taskIds) {
+            const going = [...running.current].find(([, r]) => r.projectId === run.projectId && r.taskId === taskId)
+            if (going) {
+              going[1].stopped = true
+              // Who stopped the work it handed out need not be told.
+              if (going[1].reportTo?.agentId === run.agentId) delete going[1].reportTo
+              void bridge.stopAgent(going[0])
+            } else dispatchTo(run.projectId, { type: 'withdrawTask', taskId, by: run.agentId, said: t('agent.stopped') })
+          }
+          return
+        }
         if (e.kind === 'steps') {
           dispatchTo(run.projectId, { type: 'setSteps', steps: e.steps })
           return
@@ -273,7 +287,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
         }
         for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
-        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: done ? 'done' : 'failed', ...(done ? {} : { result: said }) })
+        dispatchTo(run.projectId, { type: 'taskStatus', taskId: run.taskId, status: done ? 'done' : run.stopped ? 'stopped' : 'failed', ...(done || run.stopped ? {} : { result: said }) })
       }),
     [dispatchTo, t, stop],
   )

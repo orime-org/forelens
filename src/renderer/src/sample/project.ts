@@ -73,6 +73,7 @@ function tasks(text: Text): Task[] {
     task('k15', 'filming', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
     task('k16', 'filming', { status: 'queued', source: 'annotation', annotationId: 'p5' }),
     task('k17', 'filming', { status: 'done', source: 'annotation', annotationId: 'p6', result: text('sample.task.k17.result') }),
+    task('k18', 'filming', { status: 'stopped', source: 'delegation', assignedBy: 'director' }),
   ]
 }
 

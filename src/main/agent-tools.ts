@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { STEP_STATES, TEMPLATES, type CrewMember } from '../shared/workspace/records.js'
+import { STEP_STATES, TEMPLATES, type CrewMember, type Task } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -69,6 +69,20 @@ export function changeCrew(crew: CrewMember[], { add, remove }: z.infer<typeof C
     next.push({ id: `agent-${randomUUID()}`, name, template, description: responsibility, addedBy: 'director', ...(template === 'actor' ? { boundEntityId: plays! } : {}) })
   }
   return { add: next.filter((a) => !crew.includes(a)), remove: gone.map((a) => a.id) }
+}
+
+export const StopSchema = z.object({ ids: z.array(z.string()).default([]).describe('The ids of the work to stop; left out to see the list of what is going on and waiting') })
+export const STOP_TOOL = {
+  name: 'stop_work',
+  description:
+    'Stop work the user no longer wants: a turn an agent is in, work waiting for an agent, a background job. Call it without ids to see what there is, then with the ids to stop. ' +
+    'The director can stop anybody\'s work, every other agent its own. What was made so far stays. A generation the user already confirmed cannot be called back and is not listed.',
+  inputSchema: z.toJSONSchema(StopSchema, { io: 'input' }),
+}
+
+// The work that can be stopped: turns going on, and work waiting. A result waiting to be checked is not work to stop.
+export function stoppable(tasks: Task[], by: { agentId: string; director: boolean; runId: string }): Task[] {
+  return tasks.filter((k) => (by.director || k.agentId === by.agentId) && by.runId !== `run-${k.id}` && (k.status === 'in_progress' || (k.status === 'queued' && k.source !== 'report' && k.assignedBy !== 'background')))
 }
 
 export const TableSchema = z.object({

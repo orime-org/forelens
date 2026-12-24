@@ -61,7 +61,7 @@ async function uploadLocalFiles(root: string, key: string, value: unknown): Prom
     const file = resolve(root, value)
     if (!file.startsWith(resolve(root) + sep) || !existsSync(file) || !statSync(file).isFile()) return value
     const bytes = readFileSync(file)
-    const r = await fetch(`${GATEWAY}/v1/files`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'content-length': String(bytes.length) }, body: bytes })
+    const r = await send(`${GATEWAY}/v1/files`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'content-length': String(bytes.length) }, body: bytes }, () => true)
     if (!r.ok) throw new Error(`uploading ${value}: ${r.status} ${await r.text()}`)
     return ((await r.json()) as { url: string }).url
   }
@@ -70,12 +70,44 @@ async function uploadLocalFiles(root: string, key: string, value: unknown): Prom
   return value
 }
 
-export async function submitTask(root: string, key: string, model: string, input: unknown): Promise<string> {
-  const body = JSON.stringify({ model, input: await uploadLocalFiles(root, key, input) })
-  const r = await fetch(`${GATEWAY}/v1/tasks`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body })
-  const text = await r.text()
-  if (!r.ok) throw new Error(`the gateway refused the task (${r.status}): ${text}`)
-  return (JSON.parse(text) as { id: string }).id
+// Whether a request failed before any of it was sent: the network was away, or no connection came about.
+const NOT_CONNECTED = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'ENETDOWN', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']
+const causeOf = (error: unknown): { code?: string; syscall?: string; message?: string } => ((error as { cause?: unknown }).cause as object | undefined) ?? {}
+export function neverSent(error: unknown): boolean {
+  const { code, syscall, message } = causeOf(error)
+  // Node reports several addresses tried in vain as one error without a syscall.
+  return NOT_CONNECTED.includes(code ?? '') || (code === 'ETIMEDOUT' && syscall !== 'read' && syscall !== 'write') || /before secure TLS connection/.test(message ?? '')
+}
+export const networkReason = (error: unknown): string => [causeOf(error).code, causeOf(error).message].filter(Boolean).join(': ') || (error instanceof Error ? error.message : String(error))
+
+// Sends a request up to three times while the network fails it in a way `again` allows.
+export async function send(url: string, init: RequestInit, again: (error: unknown) => boolean, waits: number[] = [2_000, 10_000]): Promise<Response> {
+  for (const wait of waits) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (!again(error)) throw error
+      await new Promise((done) => setTimeout(done, wait))
+    }
+  }
+  return fetch(url, init)
+}
+
+// A submission is paid for, so one that may have reached the gateway is never sent twice.
+export async function submitTask(root: string, key: string, model: string, input: unknown, text: (key: string, values?: Record<string, string | number>) => string): Promise<string> {
+  const body = JSON.stringify({
+    model,
+    input: await uploadLocalFiles(root, key, input).catch((error: unknown) => {
+      throw error instanceof TypeError ? new Error(text('gen.notSent', { reason: networkReason(error) })) : error
+    }),
+  })
+  const { r, answer } = await send(`${GATEWAY}/v1/tasks`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body }, neverSent)
+    .then(async (r) => ({ r, answer: await r.text() }))
+    .catch((error: unknown) => {
+      throw new Error(text(neverSent(error) ? 'gen.notSent' : 'gen.maybeSent', { reason: networkReason(error) }))
+    })
+  if (!r.ok) throw new Error(`the gateway refused the task (${r.status}): ${answer}`)
+  return (JSON.parse(answer) as { id: string }).id
 }
 
 interface TaskState {

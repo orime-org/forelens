@@ -47,7 +47,7 @@ export type Attachment = z.infer<typeof AttachmentSchema>
 
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content, status, created_at and
 // updated_at; the other fields come from section 8.2 and are added to the table by a migration when tasks are wired up.
-export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone'] as const
+export const TASK_STATUSES = ['queued', 'awaiting_user', 'in_progress', 'verifying', 'delegated', 'done', 'failed', 'undone', 'stopped'] as const
 export const ReportToSchema = z.object({ agentId: Id, brief: z.string(), title: z.string().optional() })
 
 export const TaskSchema = z.object({

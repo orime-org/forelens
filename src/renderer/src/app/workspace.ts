@@ -130,7 +130,8 @@ export type WorkspaceAction =
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
-  | { type: 'deleteTask'; taskId: string }
+  // Work still waiting that an agent took back as the user asked; who handed it out hears of it.
+  | { type: 'withdrawTask'; taskId: string; by: string; said: string }
   | { type: 'undoTask'; taskId: string }
   | { type: 'setUi'; ui: Partial<WorkspaceUi> }
   | { type: 'editScript'; script: WorkspaceRecords['script'] }
@@ -253,7 +254,7 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
     const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job ? [m.job] : []))
     // Work sent to the background, or waiting for the user to confirm it, goes on after the task that started it is done.
     const asking = isAsking(ws, agentId)
-    if (!same.some(isOpen) && (back || (jobs.length === 0 && !asking))) continue
+    if (!same.some(isOpen) && (back || (jobs.length === 0 && (!asking || same.every((x) => x.status === 'stopped'))))) continue
     const job = jobs.at(-1)
     const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
     out.set(key, { agentId, title: k.reportTo.title ?? k.content, asking, doing: job ? [job.title, job.doing || job.said].filter(Boolean).join(' · ') : '', tool })
@@ -261,7 +262,7 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
   return [...out.values()]
 }
 
-export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone'].includes(task.status)
+export const isOpen = (task: Task): boolean => !['done', 'failed', 'undone', 'stopped'].includes(task.status)
 
 // The words of a message as the chat shows them.
 const saidOf = (ws: Workspace, text: string, attachments: Attachment[]): string => (text.trim() === '' && attachments.length > 0 ? ws.text('chat.filesOnly', { count: attachments.length }) : text)
@@ -574,8 +575,12 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'keepTrial':
       return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
-    case 'deleteTask':
-      return { ...ws, tasks: ws.tasks.filter((t) => t.id !== action.taskId) }
+    case 'withdrawTask': {
+      const task = ws.tasks.find((k) => k.id === action.taskId && k.status === 'queued')
+      if (!task) return ws
+      const next: Workspace = { ...ws, tasks: ws.tasks.map((k) => (k === task ? { ...k, status: 'stopped', updatedAt: now() } : k)) }
+      return task.reportTo && task.reportTo.agentId !== action.by ? workspaceReducer(next, { type: 'reportBack', from: task.agentId, to: task.reportTo, text: action.said }) : next
+    }
     case 'agentReply':
       return { ...ws, messages: [...ws.messages, { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() }] }
     case 'agentStream':

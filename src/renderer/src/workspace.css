@@ -1136,12 +1136,8 @@ button.danger {
 .task-status-verifying { color: var(--color-primary); }
 .task-status-done { color: var(--color-success); }
 .task-status-failed { color: var(--color-error); }
-.task-status-undone { color: var(--color-on-surface-muted); }
-.task-x {
-  width: var(--spacing-target);
-  height: var(--spacing-target);
-  margin: calc(-1 * var(--spacing-xs)) calc(-1 * var(--spacing-sm)) calc(-1 * var(--spacing-xs)) 0;
-}
+.task-status-undone,
+.task-status-stopped { color: var(--color-on-surface-muted); }
 .task-quote {
   padding-left: var(--spacing-sm);
   border-left: 2px solid var(--color-border);

@@ -271,6 +271,49 @@ test('the director takes an agent in and lets one go, the two the project starte
   await again.app.close()
 })
 
+test('what is going on stands first in the task list, and the director stops it and what waits when asked to', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  const director = async (calls: unknown[]): Promise<string> => {
+    rmSync(join(root, 'e2e-answers.json'), { force: true })
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
+    await win.getByTestId('rail-director').click()
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+    await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+    return readFileSync(join(root, 'e2e-answers.json'), 'utf8')
+  }
+  // The filming agent's turn goes on until its question is answered, so what the director hands it waits.
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]))
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('Build the pier')
+  await win.getByTestId('send').click()
+  await expect(win.getByTestId('ask-card')).toBeVisible({ timeout: 30_000 })
+  const agent = t('template.filming')
+  await director([['assign_task', { agent, title: 'Harbour', task: 'Light the harbour' }], ['assign_task', { agent, title: 'Street', task: 'Dress the street' }]])
+
+  await win.getByTestId('tab-tasks').click()
+  const groups = win.locator('.task-group')
+  await expect(groups.locator('h4')).toContainText([t('task.group.working'), t('task.group.done')])
+  await expect(groups.first().locator('.task')).toContainText(['Build the pier', 'Light the harbour', 'Dress the street'])
+
+  const records = join(root, '.forelens/records.json')
+  await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8')).toContain('Dress the street')
+  const list = await director([['stop_work', {}]])
+  const id = (what: string): string => new RegExp(`- (\\S+): [^\\n]*?${what}`).exec(list.replaceAll('\\n', '\n'))![1]!
+  await director([['stop_work', { ids: [id('Build the pier'), id('Dress the street')] }]])
+  await expect(groups.nth(1).locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))
+  await expect(groups.nth(1).locator('.task', { hasText: 'Dress the street' })).toContainText(t('task.status.stopped'))
+  // What was stopped is no longer among what the director handed out.
+  await expect(win.getByTestId('crew-open')).toHaveCount(1)
+  await expect(win.getByTestId('crew-open')).toContainText('Harbour')
+  await app.close()
+})
+
 test('what the user says to an agent at work reaches it in the same turn, and stopping it leaves nothing unsaid', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
