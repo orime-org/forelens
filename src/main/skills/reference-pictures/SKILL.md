@@ -89,19 +89,19 @@ The same <thing> shown side by side at the same scale on a plain pale background
 
 The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
 
-1. `photograph_set` gives two grey stills from high in the two corners that see the most, and says what each coloured box is. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that show different walls are worth more than two alike; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
+1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that show different walls are worth more than two alike; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
 2. First view: an edit model with `images: [set-1.jpg]`:
 
 ```
-Turn {{ref:images:1}}, a grey 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
-Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each box by its colour and what it is>.
-The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model is plain light grey with no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
+Turn {{ref:images:1}}, a rough 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
+Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each thing in it and what it is in the film: material, colour, wear>. Nothing keeps the plain colours of the model.
+The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model has no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
 ```
 
 3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, set-2.jpg]`:
 
 ```
-{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a grey 3D model of it seen from another corner. <each box by its colour and what it is>.
+{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a rough 3D model of it seen from another corner: it settles only where everything stands and how large it is, and none of its colours is to be seen. <each thing in it, looking as in {{ref:images:1}}>.
 The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
 ```
 

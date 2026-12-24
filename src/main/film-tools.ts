@@ -114,13 +114,13 @@ export function actionFrames(b: SceneBundle): string {
 const Point = z.tuple([z.number(), z.number(), z.number()])
 
 // The people and things of a scene by the colour they have in its white-model video, for the prompt to say who is who.
-export function whoIsWhichColor(b: SceneBundle, thingsOnly = false): string {
+export function whoIsWhichColor(b: SceneBundle): string {
   const ids = Object.keys(b.scene.entities)
   const colors = entityColors(ids.length)
   return ids
-    .flatMap((id, i) => {
+    .map((id, i) => {
       const person = b.scene.entities[id]!.kind === 'character'
-      return person && thingsOnly ? [] : [`${colorName(colors[i]!)} ${person ? 'pillar' : 'box'}: ${b.names[id] ?? id}`]
+      return `${colorName(colors[i]!)} ${person ? 'pillar' : 'box'}: ${b.names[id] ?? id}`
     })
     .join('; ')
 }
@@ -322,13 +322,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ),
     tool(
       'photograph_set',
-      'Two grey stills of a scene\'s set without its people, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill). The answer says what each coloured box is.',
+      'Two stills of a scene\'s set without its people, as the preview shows it, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).',
       z.object({ scene: z.string(), views: z.array(z.object({ from: Point, at: Point })).length(2).optional().describe('Where to stand and look, in metres as in the scene file, when the corners chosen by themselves do not show the place well') }),
       async ({ scene, views }) => {
         const b = studio.bundle(root, scene)
         const files: string[] = []
         for (const corner of [0, 1] as const) files.push(keep(`renders/${scene}/set-${corner + 1}.jpg`, await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) })))
-        return `Took ${files.join(' and ')}. In them, those in the picture are: ${whoIsWhichColor(b, true) || 'nothing but the room'}.`
+        return `Took ${files.join(' and ')}. The things of this set, as far as they are in the picture: ${Object.entries(b.scene.entities).flatMap(([id, e]) => (e.kind === 'character' ? [] : [b.names[id] ?? id])).join(', ') || 'none'}.`
       },
     ),
     tool(

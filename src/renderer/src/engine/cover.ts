@@ -27,14 +27,15 @@ export async function drawCover(bundle: SceneBundle): Promise<Uint8Array | null>
   }
 }
 
-// The white-model set at its first frame without its people, for the pictures of the place to be painted over: from
+// The set at its first frame without its people, for the pictures of the place to be painted over: as the preview shows
+// it, since a model that is given coloured boxes leaves some of them in the finished room, in even daylight, from
 // high in the two corners that see the most of it, or from where the caller says. A set often has walls on one side
 // only, and the corner behind them shows nothing but their backs.
 export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: SetView): Promise<Uint8Array> {
-  const world = buildWorld(bundle, { grid: false, as: 'white' })
+  const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: 'preview' })
   await world.ready
   const canvas = document.createElement('canvas')
-  const renderer = createExportRenderer(canvas, bundle.width, bundle.height)
+  const renderer = forPreview(createExportRenderer(canvas, bundle.width, bundle.height))
   try {
     world.show(0)
     // Where the set has no wall or ceiling the picture stays light, not black.
