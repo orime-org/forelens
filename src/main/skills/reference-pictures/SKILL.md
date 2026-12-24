@@ -26,6 +26,30 @@ Open every prompt with the film's style, word for word from your instructions, s
 
 A picture the user gave of the person, thing or place always goes into `images` of an edit model, with "keep the face, hair and glasses of {{ref:images:1}}" or what else it settles.
 
+## The words settle it
+
+What the prompt leaves open, the model fills in by itself, and differently every time. So before you write, see the finished picture in your mind, and write down everything in it that matters: read your prompt back and ask of each part "could this come out another way that I would not accept?" Where it could, the words are not exact enough yet. Say what is seen, in plain words and where it is; a feeling alone ("tired", "elegant") leaves the body to chance.
+
+A body needs the most words, since "she sits, tired" can be drawn in a hundred ways. Go through it, and say what matters for this moment:
+
+- First of all the one thing the picture is about, with its direction, in the first sentence: "Seen from behind, she looks back over her right shoulder; her face is on the right side of her head as the picture shows it, her nose points to the right edge of the picture". The model settles the whole body by what it reads first: "she stops and looks back", with the right shoulder named only further down, came out over the left one as often as not.
+- Then why, and at which instant of it: "someone has just called her name: she has stopped in mid-step".
+- Where the camera is: from which side of her, how high, how much of her is in the picture.
+- What carries the weight: which foot, the seat, the forearms on the thighs.
+- The feet and legs: how far apart, which is in front, which way they point, heels up or down, knees straight or bent.
+- The hips, the back and the shoulders: which way each faces, bent, rounded, dropped, raised.
+- Each arm by itself: where the upper arm goes, how far the elbow is bent, where the forearm rests.
+- Each hand: what it touches or holds and how, which way the palm faces, whether the fingers are spread, curled or limp.
+- The head and the eyes: tipped or turned to which side and how far, and what exactly the eyes are on, or that they are not on the camera. The look on the face.
+
+"Both hands open in front of her knees" comes out as two stiff hands held out flat. "Each forearm lies along its own thigh; from the knees on the wrists have gone limp and both hands hang between her knees, backs outward, fingers pointing to the floor, slightly curled" comes out as a tired person.
+
+- Every turn, look, lean, step and reach goes one of several ways. Go through your verbs, and give each its direction: to which side, over which shoulder, with which hand or foot, towards what, how far. A verb without one is left to chance.
+- Models mix up left and right. Say both the person's own side and the side of the picture: "her right arm, at the right of the picture", "the foot at the left edge of the picture".
+- A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. Describe only what a body can do.
+- Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it.
+- Say "one single picture of one moment" when you describe someone from more than one side, or you may get two pictures in one.
+
 ## A character
 
 First list what this character is recognised by, from the script, the plan and what the user said: face, build, hair, clothes, and whatever is theirs alone. Then plan one picture that shows each of these clearly:
@@ -87,7 +111,7 @@ A place outdoors is made the same way; say what is far off in place of walls and
 
 Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is one picture made in one go by an edit model, from these `images`: the still of the white model from that shot's camera, for who and what stands where and how large; the sheets of the people and things in it; a view of the place. Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
 
-Say how each body is turned, part by part, since that is where models go wrong: which way the feet, hips, shoulders and head face, where the eyes look, what carries the weight and what each hand does. A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. When the user gives a picture of a pose, a mannequin or a line drawing, it goes into `images` as well, with "take only the pose of {{ref:images:n}}, nothing of its looks".
+Describe each body part by part, as above. The white model settles only where someone stands and how large they are: say that its pillars are not a pose. A picture of a pose is followed with its mistakes, so give one only when the user has given it, with "take only the pose of {{ref:images:n}}, nothing of its looks", and let the words settle what is stiff or wrong in it.
 
 ## Look before you hand it over
 
