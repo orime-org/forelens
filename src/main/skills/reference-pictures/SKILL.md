@@ -32,18 +32,20 @@ What the prompt leaves open, the model fills in by itself, and differently every
 
 A body needs the most words, since "she sits, tired" can be drawn in a hundred ways. Go through it, and say what matters for this moment:
 
-- What she is doing and why, at which instant of it: "someone has just called her name: she has stopped in mid-step and looks back".
+- First of all the one thing the picture is about, with its direction, in the first sentence: "Seen from behind, she looks back over her right shoulder; her face is on the right side of her head as the picture shows it, her nose points to the right edge of the picture". The model settles the whole body by what it reads first: "she stops and looks back", with the right shoulder named only further down, came out over the left one as often as not.
+- Then why, and at which instant of it: "someone has just called her name: she has stopped in mid-step".
 - Where the camera is: from which side of her, how high, how much of her is in the picture.
 - What carries the weight: which foot, the seat, the forearms on the thighs.
 - The feet and legs: how far apart, which is in front, which way they point, heels up or down, knees straight or bent.
 - The hips, the back and the shoulders: which way each faces, bent, rounded, dropped, raised.
 - Each arm by itself: where the upper arm goes, how far the elbow is bent, where the forearm rests.
 - Each hand: what it touches or holds and how, which way the palm faces, whether the fingers are spread, curled or limp.
-- The head and the eyes: tipped, turned, and what exactly the eyes are on. The look on the face.
+- The head and the eyes: tipped or turned to which side and how far, and what exactly the eyes are on, or that they are not on the camera. The look on the face.
 
 "Both hands open in front of her knees" comes out as two stiff hands held out flat. "Each forearm lies along its own thigh; from the knees on the wrists have gone limp and both hands hang between her knees, backs outward, fingers pointing to the floor, slightly curled" comes out as a tired person.
 
-- Models mix up left and right. Say it by the picture too: "the arm nearer the camera", "the foot at the left edge of the picture".
+- Every turn, look, lean, step and reach goes one of several ways. Go through your verbs, and give each its direction: to which side, over which shoulder, with which hand or foot, towards what, how far. A verb without one is left to chance.
+- Models mix up left and right. Say both the person's own side and the side of the picture: "her right arm, at the right of the picture", "the foot at the left edge of the picture".
 - A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. Describe only what a body can do.
 - Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it.
 - Say "one single picture of one moment" when you describe someone from more than one side, or you may get two pictures in one.
