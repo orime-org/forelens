@@ -231,7 +231,7 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await app.close()
 })
 
-test('the task table the director writes stands above its chat, changes with the next one, and is there again after a restart', async () => {
+test('the task table the director writes stands in its tasks tab, changes with the next one, and is there again after a restart', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
   saveProjectWorker(root, 'claude')
@@ -253,6 +253,7 @@ test('the task table the director writes stands above its chat, changes with the
     await expect(win.getByTestId('stop')).toHaveCount(0)
   }
   await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-tasks').click()
   await expect(win.getByTestId('task-table')).toHaveCount(0)
   await write([{ title: 'Script', state: 'in_progress' }, { title: 'Pictures', state: 'todo' }], 'Script')
   await expect(steps).toHaveCount(2)
@@ -261,6 +262,11 @@ test('the task table the director writes stands above its chat, changes with the
   await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
   // The tab counts what the table does: two to go, one done.
   await expect(win.getByTestId('tab-tasks')).toHaveText(`${t('agent.tab.allTasks')}21`)
+  // The chat does not hold the table.
+  await win.getByTestId('tab-chat').click()
+  await expect(win.getByTestId('task-table')).toHaveCount(0)
+  await expect(win.getByTestId('agree-card')).toContainText('Script')
+  await win.getByTestId('tab-tasks').click()
   await head.click()
   await expect(steps).toHaveCount(0)
   await expect(win.getByTestId('task-table')).toContainText(t('table.progress', { done: 1, all: 3 }))
@@ -271,11 +277,13 @@ test('the task table the director writes stands above its chat, changes with the
 
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
+  await again.win.getByTestId('tab-tasks').click()
   await expect(again.win.getByTestId('step')).toHaveCount(3)
   await again.win.locator('.task-table-head').click()
   await again.win.getByTestId('rail-filming').click()
   await expect(again.win.getByTestId('task-table')).toHaveCount(0)
   await again.win.getByTestId('rail-director').click()
+  await again.win.getByTestId('tab-tasks').click()
   await expect(again.win.getByTestId('task-table')).toBeVisible()
   await expect(again.win.getByTestId('step')).toHaveCount(0)
   await again.app.close()
@@ -670,8 +678,7 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/no.png'] }])).toContain('no file generated/no.png')
   await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
-  // It is there as soon as the director is open, whichever tab is and with the table folded, one row at a time.
-  await expect(win.getByTestId('step')).toHaveCount(0)
+  // It is there as soon as the director is open, whichever tab is, one row at a time.
   const card = win.getByTestId('agree-card')
   await win.getByTestId('tab-output').click()
   await expect(card).toContainText('Pictures')

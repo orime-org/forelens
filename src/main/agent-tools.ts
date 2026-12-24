@@ -100,7 +100,7 @@ export const TableSchema = z.object({
 export const TABLE_TOOL = {
   name: 'task_table',
   description:
-    'Writes the film\'s task table, which stands above your chat for the user to see: all the work from here to the finished film, in the order it is done. ' +
+    'Writes the film\'s task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. ' +
     'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
   inputSchema: z.toJSONSchema(TableSchema),
 }
