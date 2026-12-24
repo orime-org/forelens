@@ -1,11 +1,11 @@
 import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square, X } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
 import type { MadeFile } from '../../../shared/made-files.js'
 import { subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
-import { sceneLabel, type Translate } from '../i18n.js'
+import type { Translate } from '../i18n.js'
 import { avatarColor, givenFiles, handedOut, isOpen, nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
@@ -17,6 +17,7 @@ import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
 import { MadeFiles, useMadeFiles } from './MadeFiles.js'
+import { PAPERS, paperName, plannedShots, type Paper } from '../script/papers.js'
 import { PanelEdge } from './PanelEdge.js'
 import { TaskTable } from './TaskTable.js'
 
@@ -29,7 +30,7 @@ export interface PanelActions {
   openTaskSource(task: Task): void
   // The place a note was made on, with the chat staying open.
   openNote(note: Annotation): void
-  openScript(): void
+  openPaper(paper: Paper): void
   openAssets(): void
   openPage(pageId: string): void
   openAsset(assetId: string): void
@@ -226,6 +227,12 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
   const end = useRef<HTMLDivElement>(null)
   // The chat follows its newest line until the user scrolls up to read, and again once they are back at the end.
   const following = useRef(true)
+  const [away, setAway] = useState(false)
+  const toEnd = (): void => {
+    following.current = true
+    setAway(false)
+    end.current?.scrollIntoView({ block: 'end' })
+  }
   useEffect(() => {
     const box = end.current?.parentElement
     if (!box) return
@@ -234,6 +241,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
       if (box.scrollHeight - box.scrollTop - box.clientHeight < 40) following.current = true
       else if (box.scrollTop < top) following.current = false
       top = box.scrollTop
+      setAway(!following.current)
     }
     // The strips above the message box come and go and change how much of the chat shows.
     const resized = new ResizeObserver(() => {
@@ -247,10 +255,10 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
     }
   }, [messages.length === 0])
   // Block bodies: scrollIntoView returns a promise in this Chromium, which React would take for the effect's cleanup.
+  // What the user says themselves, and another agent's chat, start at the end again.
   useEffect(() => {
-    following.current = true
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length, agent.id])
+    toEnd()
+  }, [messages.filter((m) => m.from === 'user').length, agent.id])
   // Any message may grow: a job's card can follow a reply that is still being written.
   useEffect(() => {
     if (following.current) end.current?.scrollIntoView({ block: 'end' })
@@ -302,6 +310,13 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         )
       })}
       <div ref={end} />
+      {away && (
+        <div className="chat-end">
+          <button className="to-end" data-testid="chat-to-end" title={t('chat.toEnd')} onClick={toEnd}>
+            <ArrowDown />
+          </button>
+        </div>
+      )}
     </>
   )
 }
@@ -458,29 +473,27 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
   }
 }
 
-// The film's plan the user agreed on with the director: the whole film, then what each scene adds.
-function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
-  const { style, music, format } = ws.project
-  const rows = (items: [string, string][]): JSX.Element => (
-    <dl className="plan-rows">
-      {items.filter(([, words]) => words).map(([name, words]) => (
-        <div key={name}>
-          <dt>{t(name)}</dt>
-          <dd>{words}</dd>
-        </div>
-      ))}
-    </dl>
-  )
+// The film's papers in the order they are made, each opened across the main area.
+function Papers({ ws, t, open }: { ws: Workspace; t: Translate; open(paper: Paper): void }): JSX.Element {
+  const shots = ws.scenes.reduce((n, s) => n + plannedShots(s.summary).shots.length, 0)
+  const now: Record<Paper, string> = {
+    original: ws.project.original ? paperName(ws.project.original) : t('paper.noOriginal'),
+    script: ws.script.sections.length > 0 ? t('paper.scenes', { count: ws.script.sections.length }) : t('paper.none'),
+    plan: ws.project.style ? aspectOf(ws.project.format) : t('paper.none'),
+    shots: shots > 0 ? t('paper.shotCount', { count: shots }) : t('paper.none'),
+  }
   return (
-    <section className="output-section" data-testid="film-plan">
-      <h4>{t('plan.heading')}</h4>
-      {rows([['plan.style', style], ['plan.aspect', aspectOf(format)], ['plan.music', music]])}
-      {ws.scenes.map((s, i) => (s.light || s.music) && (
-        <div key={s.id}>
-          <b>{sceneLabel(t, i, s.title)}</b>
-          {rows([['plan.light', s.light], ['plan.music', s.music]])}
-        </div>
-      ))}
+    <section className="output-section" data-testid="papers">
+      <h4>{t('paper.heading')}</h4>
+      <div>
+        {PAPERS.map((k) => (
+          <button key={k} className="paper-row" data-testid={`paper-${k}`} onClick={() => open(k)}>
+            <span>{t(`paper.${k}`)}</span>
+            <span className="hint" title={now[k]}>{now[k]}</span>
+            <ChevronRight />
+          </button>
+        ))}
+      </div>
     </section>
   )
 }
@@ -488,12 +501,13 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
 function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent; files: MadeFile[] | null; t: Translate; actions: PanelActions }): JSX.Element {
   const sections: OutputSection[] = ws.outputs[agent.id] ?? []
   const pages = ws.pages.filter((p) => p.agentId === agent.id)
-  // The director keeps the script.
-  const keepsScript = agent.template === 'director' && !sections.some((s) => s.parts.some((p) => p.kind === 'button' && p.action === 'openScript'))
+  // The director keeps the film's papers.
+  const director = agent.template === 'director'
   if (files === null) return <></>
-  if (sections.length === 0 && pages.length === 0 && files.length === 0 && !keepsScript) return <p className="none">{t('output.empty')}</p>
+  if (sections.length === 0 && pages.length === 0 && files.length === 0 && !director) return <p className="none">{t('output.empty')}</p>
   return (
     <>
+      {director && <Papers ws={ws} t={t} open={actions.openPaper} />}
       {pages.length > 0 && (
         <section className="output-section">
           <h4>{t('output.pages')}</h4>
@@ -503,12 +517,6 @@ function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent;
             </button>
           ))}
         </section>
-      )}
-      {agent.template === 'director' && ws.project.style && <FilmPlan ws={ws} t={t} />}
-      {keepsScript && (
-        <button className="look" onClick={actions.openScript}>
-          {t('output.openScript')}
-        </button>
       )}
       {sections.map((s) => (
         <section key={s.title} className="output-section" data-testid="output-section">
@@ -559,7 +567,7 @@ function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent;
                 )
               case 'button':
                 return (
-                  <button key={i} onClick={() => (p.action === 'openScript' ? actions.openScript() : p.action === 'openAssets' ? actions.openAssets() : p.pageId && actions.openPage(p.pageId))}>
+                  <button key={i} onClick={() => (p.action === 'openScript' ? actions.openPaper('script') : p.action === 'openAssets' ? actions.openAssets() : p.pageId && actions.openPage(p.pageId))}>
                     {p.label}
                   </button>
                 )

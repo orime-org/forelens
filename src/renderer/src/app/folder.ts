@@ -6,7 +6,7 @@ import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchem
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
-const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, withoutActor: z.array(z.string()).optional(), tasks: z.array(TaskSchema), steps: z.array(StepSchema).default([]), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
+const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string(), original: z.string().optional() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, withoutActor: z.array(z.string()).optional(), tasks: z.array(TaskSchema), steps: z.array(StepSchema).default([]), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
 import { titleOf } from '../../../shared/made-files.js'
 import { makeWorkspace, startingCrew, workspaceReducer, type Text, type Workspace } from './workspace.js'
 
@@ -23,7 +23,7 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
   const first = scene && fromSample(scene)
   const ws = makeWorkspace(
     {
-      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), style: records?.look?.style ?? '', music: records?.look?.music ?? '', format },
+      project: { id: root, title: fileName(root), source: 'folder', root, ...(worker ? { worker } : {}), style: records?.look?.style ?? '', music: records?.look?.music ?? '', ...(records?.look?.original ? { original: records.look.original } : {}), format },
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : !first ? [] : [{ id: first.file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: first.file, prefabs: first.prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       ...(records?.withoutActor ? { withoutActor: records.withoutActor } : {}),

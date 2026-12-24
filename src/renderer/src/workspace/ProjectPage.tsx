@@ -28,6 +28,7 @@ import { InspectorDrawer } from '../drawers/InspectorDrawer.js'
 import { AgentDialog } from '../dialogs/AgentDialog.js'
 import { AnnotationBox, type NoteDraft } from '../dialogs/AnnotationBox.js'
 import { ImageDialog } from '../dialogs/ImageDialog.js'
+import type { Paper } from '../script/papers.js'
 import { ScriptView } from '../script/ScriptView.js'
 import { FilmExportDialog } from '../dialogs/FilmExportDialog.js'
 
@@ -79,11 +80,11 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const [filmEnded, setFilmEnded] = useState(false)
   const [compare, setCompare] = useState(false)
   const [agentDialog, setAgentDialog] = useState<{ agent: Agent | null } | null>(null)
-  // The script takes the main area until something else is opened there.
-  const [scriptOpen, setScriptOpen] = useState(false)
-  const openScript = (): void => {
+  // One of the film's papers takes the main area until something else is opened there.
+  const [paper, setPaper] = useState<Paper | null>(null)
+  const openPaper = (which: Paper): void => {
     stopPlay()
-    setScriptOpen(true)
+    setPaper(which)
   }
   const [imageId, setImageId] = useState<string | null>(null)
   const [filmExport, setFilmExport] = useState(false)
@@ -156,7 +157,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // Goes to a moment of a scene and shows the stage, leaving the whole film or an agent page.
   const jumpTo = (target: { sceneId: string; frame: number }): void => {
     stopPlay()
-    setScriptOpen(false)
+    setPaper(null)
     dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
     if (target.sceneId === sceneId) setFrame(target.frame)
     else {
@@ -167,7 +168,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const flash = (...ids: (string | null | undefined)[]): void => setHighlight(new Set(ids.filter((id): id is string => !!id)))
 
   const openPage = (pageId: string): void => {
-    setScriptOpen(false)
+    setPaper(null)
     dispatch({ type: 'setUi', ui: { pageId, film: false } })
   }
   const lookAtTask = (task: Task): void => {
@@ -194,7 +195,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
-    else openScript()
+    else openPaper('script')
     const task = ws.tasks.find((k) => k.id === a.taskId)
     if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab })
     flash(a.id, a.taskId, on.kind === 'picture' ? on.entityId : null)
@@ -216,7 +217,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       case 'asset':
         return setImageId(target.assetId)
       case 'script':
-        return openScript()
+        return openPaper('script')
       case 'assets':
         return setDrawer('assets')
       case 'inspector':
@@ -250,7 +251,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     confirm: () => setDrawer('inspector'),
     openTaskSource,
     openNote: (note) => openNote(note, 'chat'),
-    openScript,
+    openPaper,
     openAssets: () => setDrawer('assets'),
     openPage,
     openAsset: setImageId,
@@ -425,9 +426,9 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       <main className="main">
         <div className="scene-row">
           <div className="scene-strip" data-testid="scene-strip">
-            <button data-testid="scene-film" className={`scene-chip${ws.ui.film && !scriptOpen ? ' on' : ''}`} onClick={() => {
+            <button data-testid="scene-film" className={`scene-chip${ws.ui.film && !paper ? ' on' : ''}`} onClick={() => {
               stopPlay()
-              setScriptOpen(false)
+              setPaper(null)
               dispatch({ type: 'openFilm' })
             }}>
               {t('film.title')}
@@ -438,10 +439,10 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
                 <button
                   key={s.id}
                   data-testid={`scene-${s.id}`}
-                  className={`scene-chip${!scriptOpen && !ws.ui.film && !page && s.id === sceneId ? ' on' : ''}`}
+                  className={`scene-chip${!paper && !ws.ui.film && !page && s.id === sceneId ? ' on' : ''}`}
                   onClick={() => {
                     stopPlay()
-                    setScriptOpen(false)
+                    setPaper(null)
                     dispatch({ type: 'setUi', ui: { pageId: null } })
                     dispatch({ type: 'openScene', sceneId: s.id })
                   }}
@@ -470,8 +471,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             </div>
           )}
         </div>
-        {scriptOpen ? (
-          <ScriptView ws={ws} dispatch={dispatch} t={t} onClose={() => setScriptOpen(false)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
+        {paper ? (
+          <ScriptView ws={ws} paper={paper} onPaper={setPaper} dispatch={dispatch} t={t} onClose={() => setPaper(null)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
         ) : ws.ui.film ? (
           <FilmView ws={ws} dispatch={dispatch} t={t} onJump={(target) => {
             dispatch({ type: 'setUi', ui: { look: target.final ? 'final' : 'preview' } })
