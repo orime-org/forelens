@@ -203,11 +203,18 @@ test('the task table the director writes stands above its chat, changes with the
   saveProjectWorker(root, 'claude')
   const { app, win } = await launch({ project: root, userData })
   const steps = win.getByTestId('step')
+  const head = win.locator('.task-table-head')
   const records = join(root, '.forelens/records.json')
   const write = async (rows: object[], first: string): Promise<void> => {
     writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['task_table', { rows }]]))
     await win.getByTestId('composer').fill('go')
     await win.getByTestId('send').click()
+    await expect(win.getByTestId('task-table')).toBeVisible({ timeout: 30_000 })
+    // Folded until the user opens it, and open from then on.
+    if (rows.length === 2) {
+      await expect(steps).toHaveCount(0)
+      await head.click()
+    }
     await expect(steps.first()).toContainText(first, { timeout: 30_000 })
     await expect(win.getByTestId('stop')).toHaveCount(0)
   }
@@ -220,18 +227,23 @@ test('the task table the director writes stands above its chat, changes with the
   await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
   // The tab counts what the table does: two to go, one done.
   await expect(win.getByTestId('tab-tasks')).toHaveText(`${t('agent.tab.allTasks')}21`)
-  await win.locator('.task-table-head').click()
+  await head.click()
   await expect(steps).toHaveCount(0)
   await expect(win.getByTestId('task-table')).toContainText(t('table.progress', { done: 1, all: 3 }))
   await expect(win.getByTestId('task-table')).toContainText('Script')
+  await head.click()
   await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8')).toContain('Story outline')
   await app.close()
 
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
   await expect(again.win.getByTestId('step')).toHaveCount(3)
+  await again.win.locator('.task-table-head').click()
   await again.win.getByTestId('rail-filming').click()
   await expect(again.win.getByTestId('task-table')).toHaveCount(0)
+  await again.win.getByTestId('rail-director').click()
+  await expect(again.win.getByTestId('task-table')).toBeVisible()
+  await expect(again.win.getByTestId('step')).toHaveCount(0)
   await again.app.close()
 })
 
@@ -615,6 +627,7 @@ test('a row of the task table that waits for the user shows what to look at, and
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/no.png'] }])).toContain('no file generated/no.png')
   await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
+  await win.locator('.task-table-head').click()
   const steps = win.getByTestId('step')
   await steps.first().locator('.file-chip').click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()

@@ -7,13 +7,15 @@ import { FileChip } from '../app/files.js'
 import type { Translate } from '../i18n.js'
 import { madeName, useOpenLink } from './MadeFiles.js'
 
+// Where this computer keeps whether the user has the table open; folded until they open it.
+const OPEN = 'task-table-open'
 const ICON = { todo: Circle, in_progress: CircleDot, awaiting_user: CircleDot, done: Check }
 
 // The film's task table, which the director keeps: all the work to the finished film, and how far it is. Folded, it
 // says what is going on now. A row that waits for the user is answered on the row, unless the director is asking them
 // something at the moment (`asking`): that comes first.
 export function TaskTable({ steps, asking, t, onAnswer }: { steps: Step[]; asking: boolean; t: Translate; onAnswer(title: string, change?: string): void }): JSX.Element | null {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(() => localStorage.getItem(OPEN) === 'true')
   const list = useRef<HTMLOListElement>(null)
   const now = steps.find((s) => s.state === 'awaiting_user') ?? steps.find((s) => s.state === 'in_progress')
   const waits = steps.findIndex((s) => s.state === 'awaiting_user')
@@ -26,7 +28,10 @@ export function TaskTable({ steps, asking, t, onAnswer }: { steps: Step[]; askin
   if (steps.length === 0) return null
   return (
     <section className="task-table" data-testid="task-table">
-      <button className="task-table-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="task-table-head" aria-expanded={open} onClick={() => {
+        localStorage.setItem(OPEN, String(!open))
+        setOpen(!open)
+      }}>
         <b>{t('table.title')}</b>
         <span>{t('table.progress', { done: steps.filter((s) => s.state === 'done').length, all: steps.length })}</span>
         {!open && now && (
