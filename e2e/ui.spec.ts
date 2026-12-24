@@ -136,6 +136,19 @@ test('a note on the picture goes to the agent pointed at and shows as a pin and 
   await app.close()
 })
 
+test('a note on the real video goes out with the moment it is on', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('look-final').click()
+  await expect.poll(() => win.getByTestId('final-video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  await win.getByTestId('annotate').click()
+  const at = await viewerPoint(win, 0.3, 0.6)
+  await win.mouse.click(at.x, at.y)
+  await win.getByTestId('annotation-text').fill('This hand is wrong')
+  await win.getByTestId('annotation-send').click()
+  await expect(win.getByTestId('message').filter({ hasText: 'This hand is wrong' }).locator('.file-chip img')).toHaveCount(1)
+  await app.close()
+})
+
 test('in annotation mode the buttons over the picture still do their own job and open no note', async () => {
   test.setTimeout(90_000)
   const final = await launch({ scene: 'receiving' })

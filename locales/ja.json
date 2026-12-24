@@ -350,6 +350,7 @@
   "image.sayPlaceholder": "画像をクリックして場所を指すか、画像全体で直したいところをここに書いてください",
   "image.redraw": "描き直し",
   "file.sayAt": "{seconds}秒のところで直したいこと",
+  "file.pointAt": "画面をクリックして場所を指すか、{seconds} 秒の直したいところをここに書いてください",
   "file.sayText": "文字を選ぶとコメントできます。ファイル全体への指示はここに書いてください",
   "file.seconds": "{seconds}秒",
   "money.usd": "${amount}",

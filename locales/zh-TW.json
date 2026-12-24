@@ -350,6 +350,7 @@
   "image.sayPlaceholder": "在圖上點一下指著說，或者在這裡說整張圖要改什麼",
   "image.redraw": "重畫",
   "file.sayAt": "說說 {seconds} 秒這裡要改什麼",
+  "file.pointAt": "在畫面上點一下指著說，或者在這裡說 {seconds} 秒要改什麼",
   "file.sayText": "選中文字可以批註，或者在這裡說整份檔案要改什麼",
   "file.seconds": "{seconds} 秒",
   "money.usd": "${amount}",

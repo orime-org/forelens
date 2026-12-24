@@ -2381,9 +2381,13 @@ button.annotating-on {
 }
 .picture-dialog {
   width: min(88vw, var(--spacing-picture-dialog-width));
+  max-height: 96vh;
 }
+/* It gives way to the notes and the line under it, and what it shows is fitted into what is left. */
 .picture {
   position: relative;
+  container-type: size;
+  min-height: 30vh;
   aspect-ratio: 16 / 9;
   border-radius: var(--rounded-lg);
   background: var(--color-viewport);
@@ -2395,11 +2399,23 @@ button.annotating-on {
 .picture-fit {
   position: relative;
 }
-.picture-video,
 .picture-audio {
   cursor: default;
 }
+.picture-video {
+  overflow: visible;
+  background: none;
+  margin-bottom: var(--spacing-player-controls);
+}
+.picture-points {
+  position: absolute;
+  inset: 0;
+}
+/* A sound has the height of its player. */
 .picture-audio {
+  container-type: normal;
+  min-height: auto;
+  flex-shrink: 0;
   aspect-ratio: auto;
   padding: var(--spacing-xl);
 }
@@ -2418,10 +2434,14 @@ button.annotating-on {
 .file-notes {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: var(--spacing-xs);
+  max-height: 20vh;
+  overflow-y: auto;
 }
 .file-note {
   display: flex;
+  flex-shrink: 0;
   gap: var(--spacing-sm);
   justify-content: flex-start;
   text-align: start;
@@ -2432,7 +2452,17 @@ button.annotating-on {
   height: 100%;
   object-fit: contain;
 }
-
+.picture video {
+  position: absolute;
+  inset: 0;
+  height: calc(100% + var(--spacing-player-controls));
+  object-position: top;
+  border-radius: var(--rounded-lg);
+  background: var(--color-viewport);
+}
+.picture video:fullscreen {
+  object-position: center;
+}
 
 /* Where a prop with states moves: a band along the bottom of its row, so the states above it can be read. */
 .timeline-block.under {

@@ -194,6 +194,12 @@ void app.whenReady().then(() => {
   // on it. Any other document opens in the program the system picks, and any other file is shown in Finder. Only what is
   // in the project folder and what the user gave the crew in the chat is opened. Resolves to why nothing opened, as an
   // interface message key, or null.
+  ipcMain.handle('window:picture', async (event, raw: unknown): Promise<Uint8Array> => {
+    const box = z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }).parse(raw)
+    const zoom = event.sender.getZoomFactor()
+    const picture = await event.sender.capturePage({ x: Math.round(box.x * zoom), y: Math.round(box.y * zoom), width: Math.round(box.width * zoom), height: Math.round(box.height * zoom) })
+    return picture.toJPEG(95)
+  })
   ipcMain.handle('link:open', async (_event, raw: unknown, here: unknown): Promise<string | LinkedFile | null> => {
     const href = z.string().parse(raw)
     if (/^https?:\/\//i.test(href)) return shell.openExternal(href).then(() => null)

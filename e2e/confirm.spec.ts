@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
@@ -640,4 +640,58 @@ test('a row of the task table that waits for the user shows what to look at, and
   await expect(win.getByTestId('message').filter({ hasText: t('table.toChange', { title: 'Sound', change: 'Softer' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(0)
   await expect(win.getByTestId('rail-director')).not.toContainText('?')
+})
+
+test('a video takes a note on a point of its picture, which goes out with that moment, and can be wound with notes under it', async () => {
+  test.setTimeout(60_000)
+  const root = seededProject()
+  mkdirSync(join(root, 'renders'), { recursive: true })
+  copyFileSync('src/renderer/src/sample/media/reading-v1.mp4', join(root, 'renders', 'film.mp4'))
+  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: '[the film](renders/film.mp4)', attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('rail-director').click()
+  await win.getByText('the film').click()
+  const dialog = win.getByTestId('file-dialog')
+  const player = dialog.locator('video')
+  await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(2)
+  const time = (): Promise<number> => player.evaluate((v: HTMLVideoElement) => v.currentTime)
+  // The bar along the bottom of the player, which no picture covers and no note pushes out of sight.
+  const wind = async (share: number): Promise<void> => {
+    const all = (await player.boundingBox())!
+    const picture = (await dialog.getByTestId('video-points').boundingBox())!
+    expect(all.y + all.height).toBeGreaterThan(picture.y + picture.height + 40)
+    expect(all.y + all.height).toBeLessThanOrEqual((await dialog.getByTestId('image-say').boundingBox())!.y)
+    await win.mouse.click(all.x + all.width * share, all.y + all.height - 21)
+  }
+  const length = await player.evaluate((v: HTMLVideoElement) => v.duration)
+  await wind(0.5)
+  await expect.poll(async () => Math.abs((await time()) / length - 0.5)).toBeLessThan(0.05)
+
+  const points = dialog.getByTestId('video-points')
+  const picture = (await points.boundingBox())!
+  await points.click({ position: { x: picture.width * 0.9, y: picture.height * 0.95 } })
+  await win.getByTestId('annotation-text').fill('This hand is wrong')
+  await win.getByTestId('annotation-send').click()
+  await expect(dialog.locator('.pin')).toHaveCount(1)
+  await expect(dialog.getByTestId('file-note')).toContainText('This hand is wrong')
+  const saved = (): { on: { x: number; y: number; seconds: number } } | undefined => {
+    const file = join(root, '.forelens/records.json')
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).annotations.at(-1) : undefined
+  }
+  await expect.poll(() => saved()?.on.x).toBeCloseTo(0.9, 1)
+  expect(saved()!.on.y).toBeCloseTo(0.95, 1)
+  expect(saved()!.on.seconds).toBeCloseTo(await time(), 0)
+
+  for (const words of ['one', 'two', 'three', 'four', 'five', 'six']) {
+    await dialog.getByTestId('image-say').fill(words)
+    await dialog.getByTestId('image-say').press('Enter')
+  }
+  await expect(dialog.getByTestId('file-note')).toHaveCount(7)
+  await wind(0.1)
+  await expect.poll(async () => (await time()) / length).toBeLessThan(0.2)
+  // The pin belongs to its own moment.
+  await expect(dialog.locator('.pin')).toHaveCount(0)
+  await win.keyboard.press('Escape')
+  const message = win.getByTestId('message').filter({ hasText: 'This hand is wrong' })
+  await expect(message.locator('.file-chip img')).toHaveCount(1)
 })

@@ -350,6 +350,7 @@
   "image.sayPlaceholder": "Click the picture to point at something, or say here what to change in the whole picture",
   "image.redraw": "Redraw",
   "file.sayAt": "What should change at {seconds} s?",
+  "file.pointAt": "Click the picture to point at something, or say here what should change at {seconds} s",
   "file.sayText": "Select words to note them, or say here what should change in the whole file",
   "file.seconds": "{seconds} s",
   "money.usd": "${amount}",
