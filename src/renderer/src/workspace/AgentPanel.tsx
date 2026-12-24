@@ -461,7 +461,7 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
     case 'page':
       return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
     case 'script':
-      return t('annotation.onScript')
+      return t(`paper.${on.paper ?? 'script'}`)
     case 'timeline':
       return t('annotation.at', { scene: scene(on.sceneId), seconds: (on.startFrame / ws.project.format.fps).toFixed(1) })
   }

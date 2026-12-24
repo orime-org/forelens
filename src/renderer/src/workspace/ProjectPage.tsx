@@ -195,7 +195,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
     else if (on.kind === 'image') setImageId(on.assetId)
     else if (on.kind === 'page') openPage(on.pageId)
-    else openPaper('script')
+    else openPaper(on.paper ?? 'script')
     const task = ws.tasks.find((k) => k.id === a.taskId)
     if (task) dispatch({ type: 'selectAgent', agentId: task.agentId, tab })
     flash(a.id, a.taskId, on.kind === 'picture' ? on.entityId : null)
@@ -472,12 +472,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           )}
         </div>
         {paper ? (
-          <ScriptView ws={ws} paper={paper} onPaper={setPaper} dispatch={dispatch} t={t} onClose={() => setPaper(null)} onAnnotate={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
+          <ScriptView ws={ws} paper={paper} shown={highlight} onPaper={setPaper} dispatch={dispatch} t={t} onClose={() => setPaper(null)} onAnnotate={(note, at) => annotateAt({ kind: 'script', ...(paper === 'script' ? {} : { paper }), ...note }, at)} />
         ) : ws.ui.film ? (
           <FilmView ws={ws} dispatch={dispatch} t={t} onJump={(target) => {
             dispatch({ type: 'setUi', ui: { look: target.final ? 'final' : 'preview' } })
             jumpTo(target)
-          }} onExport={() => setFilmExport(true)} onMaker={(...shot) => void setShotMaker(...shot)} onAnnotateScript={(quote, at) => annotateAt({ kind: 'script', quote }, at)} />
+          }} onExport={() => setFilmExport(true)} onMaker={(...shot) => void setShotMaker(...shot)} onAnnotateScript={(note, at) => annotateAt({ kind: 'script', ...note }, at)} />
         ) : page ? (
           <PageView ws={ws} page={page} t={t} highlight={highlight} onFiles={(files) => take(attachmentsFrom(files), 'assets')} filesDragged={dropZone !== null} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(note, at) => annotateAt({ kind: 'page', pageId: page.id, ...note }, at, note.elementText ? { quote: note.elementText } : {})} onPin={openNote} />
         ) : !scene || !scene.files ? (

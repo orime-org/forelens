@@ -579,3 +579,19 @@ describe('the asset library', () => {
     expect(states(add(add(start(), 'a.png', 'Bo', true), 'a.png', undefined, false))).toContain('Bo a.png verifying')
   })
 })
+
+describe('what the user writes in the film documents', () => {
+  it('reaches the director before a breakdown written without it takes its place', () => {
+    const ws = sample()
+    const words = (key: string, params?: Record<string, unknown>): string => `${key} ${params ? JSON.stringify(params) : ''}`
+    const edited = workspaceReducer({ ...ws, text: words }, { type: 'editPlan', style: 'Ink on paper' })
+    const next = workspaceReducer(edited, { type: 'applyBreakdown', breakdown: { style: 'Oil paint', scenes: [{ title: ws.scenes[0]!.title, summary: '', place: '', shots: [], script: [] }], characters: [], places: [], props: [], missing: [] } })
+    expect(next.project.style).toBe('Oil paint')
+    const told = next.messages.at(-1)!
+    expect(told.text).toContain('Ink on paper')
+    expect(told.text).toContain(ws.project.style)
+    expect(told.text).not.toContain('Oil paint')
+    // Told once.
+    expect(workspaceReducer(next, { type: 'papersChanged' }).messages).toHaveLength(next.messages.length)
+  })
+})

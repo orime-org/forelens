@@ -126,7 +126,8 @@ export type PictureView = z.infer<typeof PictureViewSchema>
 export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
-  z.object({ kind: z.literal('script'), quote: z.string().min(1), sceneId: Id.optional() }),
+  // On a film document: the script, unless `paper` names another.
+  z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({

@@ -1068,6 +1068,7 @@ button.danger {
   border-top: 1px solid var(--color-border);
 }
 .message-note {
+  overflow-wrap: anywhere;
   font: var(--font-caption);
   color: var(--color-on-surface-muted);
 }
@@ -1850,9 +1851,17 @@ button.annotating-on {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.paper-page > section + section,
-.paper-page section > div {
+.paper-page section + section,
+.paper-page .plan-rows + section {
   margin-top: calc(var(--spacing-xl) * 1.5);
+}
+.paper-page [contenteditable] {
+  outline: none;
+  cursor: text;
+}
+.paper-page [contenteditable]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-on-surface-muted);
 }
 .paper-page ol {
   margin-top: var(--spacing-lg);
@@ -2130,9 +2139,11 @@ button.annotating-on {
   clear: none;
 }
 ::highlight(script-note) {
+  color: var(--color-on-track);
   background-color: var(--color-track-light);
 }
 ::highlight(script-note-done) {
+  color: var(--color-on-track);
   background-color: var(--color-track-music);
 }
 .selection-note {

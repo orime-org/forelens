@@ -393,3 +393,70 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await expect(box).toHaveValue('')
   await app.close()
 })
+
+test('words of any film document take a note, which names the document and leads back to the words in their scene', async () => {
+  const { win } = await launch()
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-plan').click()
+  // From a scene's title into its first line: two elements, so the words selected hold a line break.
+  const section = win.locator('.paper-page section[data-scene="reading"]')
+  const quote = (await section.evaluate((el) => {
+    const [title, words] = [el.querySelector('h4')!.firstChild!, el.querySelector('dd')!.firstChild!]
+    window.getSelection()!.setBaseAndExtent(title, 0, words, words.textContent!.length)
+    return window.getSelection()!.toString()
+  })).trim()
+  expect(quote).toContain('\n')
+  await win.getByTestId('selection-annotate').click()
+  await win.getByTestId('annotation-text').fill('Quieter here')
+  await win.getByTestId('annotation-send').click()
+  const marked = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('script-note') ?? [])].map((r) => (r as Range).startContainer.parentElement!.closest('section')!.dataset['scene']!))
+  await expect.poll(marked).toEqual(['reading'])
+
+  // On the other documents it is not marked; from the chat the way back opens the plan again.
+  await win.getByTestId('paper-tab-shots').click()
+  await expect.poll(marked).toEqual([])
+  await win.getByTestId('note-source').filter({ hasText: t('paper.plan') }).click()
+  await expect(win.getByTestId('paper-tab-plan')).toHaveClass('on')
+  await expect.poll(marked).toEqual(['reading'])
+})
+
+test('what the user writes in the plan and the shots is kept, and the director hears of it once, each document as it was and as it is', async () => {
+  test.setTimeout(60_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: 'They meet.\n1. Wide: the hall\n2. Close: her hand', music: '', light: 'Morning sun', set: null, lightCues: [] }],
+    script: { sections: [{ sceneId: scene, blocks: [{ type: 'sceneHeading', text: 'INT. HALL - DAY' }] }] },
+    assets: [],
+    agents: [],
+    tasks: [],
+  })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-plan').click()
+  const field = win.locator('.paper-page [contenteditable]')
+  await field.filter({ hasText: 'Morning sun' }).fill('Moonlight')
+  await win.getByTestId('paper-tab-shots').click()
+  // A new line typed in what happens stays, and a shot emptied is taken out.
+  await field.first().click()
+  await win.keyboard.press('ControlOrMeta+ArrowDown')
+  await win.keyboard.press('End')
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('She waits.')
+  await field.filter({ hasText: 'the hall' }).fill('')
+  await field.first().click()
+  await expect(win.locator('.paper-page li')).toHaveText(['Close: her hand'])
+
+  const kept = (): { scenes: { summary: string; light: string }[]; messages?: unknown } => JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as never
+  await expect.poll(() => kept().scenes[0]).toMatchObject({ light: 'Moonlight', summary: 'They meet.\nShe waits.\n1. Close: her hand' })
+  await win.getByTestId('tab-chat').click()
+  const told = win.getByTestId('message').filter({ hasText: t('agent.papersChanged') })
+  await expect(told).toHaveCount(1, { timeout: 15_000 })
+  await expect(told).toContainText('Morning sun')
+  await expect(told).toContainText('Moonlight')
+  await expect(told).toContainText('Wide: the hall')
+  await expect(told).not.toContainText('INT. HALL')
+})

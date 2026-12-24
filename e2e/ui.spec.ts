@@ -96,9 +96,15 @@ test('the user adds an agent from the rail, edits it and deletes it; the directo
   await app.close()
 })
 
-test('the writer opens the whole script, which can be edited', async () => {
+const openScript = async (win: Page): Promise<void> => {
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-script').click()
+}
+
+test("the director's output opens the whole script", async () => {
   const { app, win } = await launch()
-  await win.getByTestId('rail-writer').click()
+  await openScript(win)
   await expect(win.getByTestId('script-document')).toBeVisible()
   await expect(win.getByTestId('script-document')).toContainText(t('sample.script.reading.line'))
   await app.close()
@@ -639,17 +645,16 @@ test('Take a look clears the notice, and opening a note lights its pin', async (
   await app.close()
 })
 
-test('the script edited in its dialog shows in the whole film, and a scene node finds its heading again', async () => {
+test('the script edited on its own page shows in the whole film, and a scene node finds its heading again', async () => {
   const { app, win } = await launch()
   // Short enough that the last scene's heading is out of the script column at its top.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 440))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 360))
   await win.getByTestId('scene-film').click()
-  await win.getByTestId('rail-writer').click()
-  const dialog = win.getByTestId('script-dialog')
-  await dialog.locator('.bn-editor').click()
+  await openScript(win)
+  await win.getByTestId('script-view').locator('.bn-editor').click()
   await win.keyboard.press('ControlOrMeta+End')
   await win.keyboard.type(' Rain falls.')
-  await dialog.getByTestId('script-close').click()
+  await win.getByTestId('script-close').click()
   const film = win.getByTestId('film').getByTestId('script-document')
   await expect(film).toContainText('Rain falls.')
   await win.getByTestId('film-scene-visitor').click()

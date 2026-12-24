@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { useEffect, useMemo, useRef, type JSX } from 'react'
 import { BlockNoteSchema, type PartialBlock } from '@blocknote/core'
 import { createReactBlockSpec, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
@@ -6,6 +6,7 @@ import { useColorScheme } from '@mantine/hooks'
 import '@blocknote/mantine/style.css'
 import { scriptFormat, type Script } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
+import { Notable, type TextMark, type TextNote } from './Notable.js'
 
 // The screenplay as a BlockNote document (research doc 8.2 Script): one block type per screenplay element, the scene
 // heading carrying the scene it opens.
@@ -39,24 +40,19 @@ function toScript(blocks: { type: string; props: Record<string, unknown>; conten
   return { sections }
 }
 
-export interface ScriptMark {
-  quote: string
-  done: boolean
-  onOpen(): void
-}
-
 interface Props {
   script: Script
   onChange(script: Script): void
-  onAnnotate(quote: string, at: { x: number; y: number }): void
-  marks: ScriptMark[]
+  onAnnotate(note: TextNote, at: { x: number; y: number }): void
+  marks: TextMark[]
+  shown?: ReadonlySet<string>
   // Scrolls the heading of this scene into view and lights it; a new token asks again for the same scene.
   focus?: { sceneId: string; token: number } | null
   onSceneHeading?(sceneId: string): void
   t: Translate
 }
 
-export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onSceneHeading, t }: Props): JSX.Element {
+export function ScriptDocument({ script, onChange, onAnnotate, marks, shown, focus, onSceneHeading, t }: Props): JSX.Element {
   const initial = useMemo(() => toBlocks(script), [])
   const editor = useCreateBlockNote({ schema, ...(initial.length ? { initialContent: initial } : {}) })
   const host = useRef<HTMLDivElement>(null)
@@ -70,52 +66,6 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
     written.current = next
     editor.replaceBlocks(editor.document, toBlocks(script))
   }, [script, editor])
-  const [selection, setSelection] = useState<{ quote: string; x: number; y: number } | null>(null)
-
-  useEffect(() => {
-    const update = (): void => {
-      const s = window.getSelection()
-      if (!s || s.isCollapsed || !host.current?.contains(s.anchorNode)) return setSelection(null)
-      const rect = s.getRangeAt(0).getBoundingClientRect()
-      setSelection({ quote: s.toString().trim(), x: rect.right, y: rect.top })
-    }
-    document.addEventListener('selectionchange', update)
-    return () => document.removeEventListener('selectionchange', update)
-  }, [])
-
-  // Annotations on the script are drawn as highlights over the text, so the document itself never changes.
-  useEffect(() => {
-    if (!host.current || !('highlights' in CSS)) return
-    const open = new Highlight()
-    const done = new Highlight()
-    const ranges: { range: Range; mark: ScriptMark }[] = []
-    const walker = document.createTreeWalker(host.current, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      for (const mark of marks) {
-        const at = node.textContent?.indexOf(mark.quote) ?? -1
-        if (at < 0 || !mark.quote) continue
-        const range = new Range()
-        range.setStart(node, at)
-        range.setEnd(node, at + mark.quote.length)
-        ;(mark.done ? done : open).add(range)
-        ranges.push({ range, mark })
-      }
-    }
-    CSS.highlights.set('script-note', open)
-    CSS.highlights.set('script-note-done', done)
-    const click = (e: MouseEvent): void => {
-      const hit = ranges.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom))
-      if (hit && window.getSelection()?.isCollapsed) hit.mark.onOpen()
-    }
-    const el = host.current
-    el.addEventListener('click', click)
-    return () => {
-      el.removeEventListener('click', click)
-      CSS.highlights.delete('script-note')
-      CSS.highlights.delete('script-note-done')
-    }
-  }, [marks, script])
-
   useEffect(() => {
     if (!focus || !host.current) return
     const h = host.current.querySelector<HTMLElement>(`[data-scene="${focus.sceneId}"]`)
@@ -125,9 +75,13 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
   }, [focus])
 
   return (
-    <div
+    <Notable
       className={`script-page ${scriptFormat(script)}`}
-      ref={host}
+      host={host}
+      marks={marks}
+      {...(shown ? { shown } : {})}
+      onAnnotate={onAnnotate}
+      t={t}
       data-testid="script-document"
       onClick={(e) => {
         const h = (e.target as HTMLElement).closest<HTMLElement>('.sp-sceneHeading')
@@ -141,20 +95,6 @@ export function ScriptDocument({ script, onChange, onAnnotate, marks, focus, onS
           written.current = json
           onChange(next)
         }} />
-      {selection && selection.quote && (
-        <button
-          className="selection-note primary"
-          data-testid="selection-annotate"
-          style={{ left: selection.x, top: selection.y }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onAnnotate(selection.quote, { x: selection.x, y: selection.y + 24 })
-            setSelection(null)
-          }}
-        >
-          {t('annotation.selection')}
-        </button>
-      )}
-    </div>
+    </Notable>
   )
 }
