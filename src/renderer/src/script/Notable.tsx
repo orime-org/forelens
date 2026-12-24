@@ -37,8 +37,8 @@ export function rangesOf(root: Node, quote: string): Range[] {
   return found
 }
 
-// Text of a film document the user can pin notes on: a button beside what they select, and the noted words marked. The
-// marks are drawn over the text, so the document itself never changes. An element with `data-scene` holds one scene.
+// Text the user can pin notes on: a button beside what they select, and the noted words marked. The marks are drawn
+// over the text, so the document itself never changes. An element with `data-scene` holds one scene.
 export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children, ...rest }: { marks: TextMark[]; shown?: ReadonlySet<string>; onAnnotate(note: TextNote, at: { x: number; y: number }): void; host?: RefObject<HTMLDivElement | null>; t: Translate } & HTMLAttributes<HTMLDivElement>): JSX.Element {
   const own = useRef<HTMLDivElement>(null)
   const box = host ?? own
@@ -68,16 +68,22 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
     const el = box.current
     if (!el || marks.length === 0) return
     let ranges: { range: Range; mark: TextMark }[] = []
+    // Two texts can be on show, one in a dialog over the other: each adds and takes away its own.
+    const drawn = (done: boolean): Highlight => {
+      const name = done ? 'script-note-done' : 'script-note'
+      if (!CSS.highlights.has(name)) CSS.highlights.set(name, new Highlight())
+      return CSS.highlights.get(name)!
+    }
+    const wipe = (): void => ranges.forEach((r) => drawn(r.mark.done).delete(r.range))
     const draw = (): void => {
+      wipe()
       ranges = marks.flatMap((mark) => {
         const scene = mark.sceneId && el.querySelector(`section[data-scene="${CSS.escape(mark.sceneId)}"]`)
         return rangesOf(scene || el, mark.quote).map((range) => ({ range, mark }))
       })
-      const of = (done: boolean): Highlight => new Highlight(...ranges.filter((r) => r.mark.done === done).map((r) => r.range))
-      CSS.highlights.set('script-note', of(false))
-      CSS.highlights.set('script-note-done', of(true))
+      ranges.forEach((r) => drawn(r.mark.done).add(r.range))
       const asked = shown.size > 0 && scrolledFor.current !== shown && ranges.find((r) => shown.has(r.mark.id))
-      const scroller = asked && el.closest('.script-view')
+      const scroller = asked && el.closest('.script-view, .file-text')
       if (!asked || !scroller) return
       scrolledFor.current = shown
       const view = scroller.getBoundingClientRect()
@@ -95,8 +101,7 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
     return () => {
       watch.disconnect()
       el.removeEventListener('click', click)
-      CSS.highlights.delete('script-note')
-      CSS.highlights.delete('script-note-done')
+      wipe()
     }
   }, [marks, shown, box])
 

@@ -10,6 +10,8 @@ export const subjectOf = (a: Pick<Asset, 'name' | 'source' | 'owner' | 'label'>)
 // The project file a media address stands for.
 export const fileOf = (url: string): string => decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '')
 
+export const fileAddress = (path: string): string => `forelens-file://project/${path.split('/').map(encodeURIComponent).join('/')}`
+
 const KeptSchema = z.object({
   scenes: z.array(z.object({ id: z.string(), title: z.string(), set: z.object({ name: z.string() }).nullable() })),
   script: ScriptSchema,

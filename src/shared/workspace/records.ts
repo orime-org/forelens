@@ -128,6 +128,8 @@ export type PictureView = z.infer<typeof PictureViewSchema>
 export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
+  // On a file of the project folder: a point of a picture, a moment of a video or sound, words of a text, or all of it.
+  z.object({ kind: z.literal('file'), path: z.string().min(1), x: z.number().optional(), y: z.number().optional(), seconds: z.number().nonnegative().optional(), quote: z.string().min(1).optional() }),
   // On a film document: the script, unless `paper` names another.
   z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),

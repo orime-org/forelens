@@ -527,7 +527,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const taskId = newId('t')
       const at = now()
       const content = action.text.trim() === '' && action.attachments.length > 0 ? ws.text('annotation.filesOnly', { count: action.attachments.length }) : action.text
-      const task: Task = { id: taskId, source: 'annotation', assignedBy: 'user', agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, annotationId, createdAt: at, updatedAt: at, ...(action.on.kind === 'script' ? { quote: action.on.quote } : {}) }
+      const task: Task = { id: taskId, source: 'annotation', assignedBy: 'user', agentId, content, status: 'queued', undoable: false, seen: false, needsConfirm: false, annotationId, createdAt: at, updatedAt: at, ...('quote' in action.on && action.on.quote ? { quote: action.on.quote } : {}) }
       return {
         ...ws,
         annotations: [...ws.annotations, { id: annotationId, on: action.on, text: content, taskId }],

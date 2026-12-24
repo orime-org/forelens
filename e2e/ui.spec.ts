@@ -700,17 +700,19 @@ test('a note names a whole agent name with spaces', async () => {
   await app.close()
 })
 
-test('a note on a picture in the asset library opens above the picture dialog and keeps the agent colour', async () => {
+test('a note on a picture of the sample opens above the picture, and reaches the director in the project the sample becomes', async () => {
   const { app, win } = await launch()
   await win.getByTestId('open-assets').click()
   await win.getByTestId('asset-room-1').click()
-  await expect(win.getByTestId('image-dialog')).toBeVisible()
+  await expect(win.getByTestId('file-dialog')).toBeVisible()
   await expect(win.getByTestId('pin-p5')).toHaveClass(/avatar-/)
-  const picture = (await win.getByTestId('image-dialog').locator('.picture').boundingBox())!
+  const picture = (await win.getByTestId('file-dialog').locator('.picture').boundingBox())!
   await win.mouse.click(picture.x + picture.width * 0.7, picture.y + picture.height * 0.3)
   await win.getByTestId('annotation-text').fill('Darker corner')
   await win.getByTestId('annotation-send').click()
-  await expect(win.getByTestId('image-dialog').locator('.pin')).toHaveCount(2)
+  // The sample's pictures stay behind.
+  await expect(win.getByTestId('file-dialog')).toHaveCount(0)
+  await expect(win.getByTestId('agent-panel')).toContainText('Darker corner')
   await app.close()
 })
 
@@ -760,7 +762,7 @@ test('the asset library says who an upload is for and how it is used, and names 
   await win.getByTestId('open-assets').click()
   await expect(win.getByTestId('asset-upload-coat')).toContainText(`${t('sample.entity.lin')} · ${t('asset.usage.reference')}`)
   await win.getByTestId('asset-sfx-steps').click()
-  await expect(win.getByTestId('image-dialog')).toContainText(`${t('template.sound')} · ${t('sample.asset.sfx-steps')}`)
+  await expect(win.getByTestId('file-dialog')).toContainText(`${t('template.sound')} · ${t('sample.asset.sfx-steps')}`)
   await app.close()
 })
 

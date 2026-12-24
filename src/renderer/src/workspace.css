@@ -1240,9 +1240,6 @@ button.danger {
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.made-picture {
-  cursor: default;
-}
 .output-section p,
 .output-section ul {
   margin: 0;
@@ -2383,6 +2380,40 @@ button.annotating-on {
   display: grid;
   place-items: center;
   cursor: crosshair;
+}
+.picture-fit {
+  position: relative;
+}
+.picture-video,
+.picture-audio {
+  cursor: default;
+}
+.picture-audio {
+  aspect-ratio: auto;
+  padding: var(--spacing-xl);
+}
+.picture audio {
+  width: 100%;
+}
+.file-text {
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.file-text.plain {
+  white-space: pre-wrap;
+}
+.file-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.file-note {
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: flex-start;
+  text-align: start;
 }
 .picture img,
 .picture video {

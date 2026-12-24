@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
-import { saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
+import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
 
@@ -140,7 +140,7 @@ test('a video waits for the pictures of its people and places, which the user fi
   await win.getByRole('button', { name: t('assets.title'), exact: true }).click()
   const tile = win.getByTestId('asset-drawer').locator('.tile', { hasText: 'Mei' })
   await tile.click()
-  await expect(win.getByTestId('image-dialog').locator('img')).toBeVisible()
+  await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
 
   // With its picture agreed and given, the clip is offered to the user.
@@ -157,11 +157,11 @@ test('a video waits for the pictures of its people and places, which the user fi
   await win.getByTestId('image-say').fill('Shorter hair')
   await win.getByTestId('image-say').press('Enter')
   await win.keyboard.press('Escape')
-  await expect(win.getByTestId('image-dialog')).toHaveCount(0)
+  await expect(win.getByTestId('file-dialog')).toHaveCount(0)
   const source = win.getByTestId('message').filter({ hasText: 'Shorter hair' }).getByTestId('note-source')
   await expect(source).toContainText(t('annotation.onImage', { name: 'Mei' }))
   await source.click()
-  await expect(win.getByTestId('image-dialog')).toBeVisible()
+  await expect(win.getByTestId('file-dialog')).toBeVisible()
   await app.close()
 })
 
@@ -189,7 +189,7 @@ test('the output of the filming agent lists what it made, the newest first, as s
   // A file an agent wrote by itself is there too, and opens.
   writeFileSync(join(root, 'renders', 'poster.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await rows.filter({ hasText: 'poster' }).click()
-  await expect(win.getByTestId('made-dialog').locator('img')).toBeVisible()
+  await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
   await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-output').click()
@@ -306,8 +306,9 @@ test('what is going on stands first in the task list, and the director stops it 
   const list = await director([['stop_work', {}]])
   const id = (what: string): string => new RegExp(`- (\\S+): [^\\n]*?${what}`).exec(list.replaceAll('\\n', '\n'))![1]!
   await director([['stop_work', { ids: [id('Build the pier'), id('Dress the street')] }]])
-  await expect(groups.nth(1).locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))
-  await expect(groups.nth(1).locator('.task', { hasText: 'Dress the street' })).toContainText(t('task.status.stopped'))
+  // The work left may be over by now too, and then the group of what is done is the only one.
+  await expect(groups.last().locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))
+  await expect(groups.last().locator('.task', { hasText: 'Dress the street' })).toContainText(t('task.status.stopped'))
   // What was stopped is no longer among what the director handed out.
   await expect(win.getByTestId('crew-open').filter({ hasText: 'Street' })).toHaveCount(0)
   await app.close()
@@ -522,4 +523,73 @@ test('a crew has one director: another cannot be added', async () => {
   await win.getByTestId('add-agent').click()
   await expect(win.getByTestId('template-filming')).toBeVisible()
   await expect(win.getByTestId('template-director')).toHaveCount(0)
+})
+
+test('files named in the chat open in ForeLens, where words, a moment and a point of them take a note', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  mkdirSync(join(root, 'notes'))
+  writeFileSync(join(root, 'notes', 'plan one.md'), `# Plan\n\n${'Filler.\n\n'.repeat(80)}The harbour is **dark**.\n`)
+  writeFileSync(join(root, 'notes', 'wide.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  const sound = `audio/${readdirSync(join(root, 'audio'))[0]!}`
+  const text = `**第 1 场「早餐」**只差两项：[the plan](<${root}/notes/plan one.md:163>) · [the sound](${sound}) · [the picture](notes/wide.png) · [gone](notes/gone.png)`
+  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text, attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  const { app, win } = await launch({ project: root })
+  // Nothing may leave for another program.
+  await app.evaluate(({ shell }) => {
+    const left: string[] = []
+    ;(globalThis as unknown as { left: string[] }).left = left
+    shell.openPath = async (path) => (left.push(path), '')
+    shell.showItemInFolder = (path) => void left.push(path)
+  })
+  await win.getByTestId('rail-director').click()
+  const message = win.getByTestId('message').first()
+  await expect(message.locator('strong')).toHaveText('第 1 场「早餐」')
+  const dialog = win.getByTestId('file-dialog')
+  const note = async (words: string): Promise<void> => {
+    await win.getByTestId('annotation-text').fill(words)
+    await win.getByTestId('annotation-send').click()
+  }
+  const wayBack = (words: string) => win.getByTestId('message').filter({ hasText: words }).getByTestId('note-source')
+
+  // A text opens at the line the link names, and words of it take a note.
+  await message.getByText('the plan').click()
+  const words = dialog.getByText('The harbour is')
+  await expect(words).toBeInViewport()
+  await words.evaluate((el) => window.getSelection()!.selectAllChildren(el))
+  await win.getByTestId('selection-annotate').click()
+  await note('Not so dark')
+  const marked = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('script-note') ?? [])].map(String))
+  await expect.poll(marked).toEqual(['The harbour is dark.'])
+  await win.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(marked).toEqual([])
+  await expect(wayBack('Not so dark')).toContainText('plan one.md')
+
+  // A sound takes a note at the moment it stands at, and the way back returns to that moment.
+  await message.getByText('the sound').click()
+  const player = dialog.locator('audio')
+  await player.evaluate(async (el: HTMLAudioElement) => {
+    if (el.readyState < 1) await new Promise((done) => el.addEventListener('loadedmetadata', done))
+    el.currentTime = 0.5
+  })
+  await expect(dialog.getByTestId('image-say')).toHaveAttribute('placeholder', t('file.sayAt', { seconds: '0.5' }))
+  await dialog.getByTestId('image-say').fill('Softer here')
+  await dialog.getByTestId('image-say').press('Enter')
+  await expect(dialog.getByTestId('file-note')).toContainText('Softer here')
+  await win.keyboard.press('Escape')
+  await wayBack('Softer here').click()
+  await expect.poll(() => player.evaluate((el: HTMLAudioElement) => el.currentTime)).toBe(0.5)
+  await win.keyboard.press('Escape')
+
+  await message.getByText('the picture').click()
+  await dialog.locator('img').click()
+  await note('Brighter')
+  await expect(dialog.locator('.pin')).toHaveCount(1)
+  await win.keyboard.press('Escape')
+
+  await message.getByText('gone').click()
+  await expect(message).toContainText(t('link.missing'))
+  await expect(dialog).toHaveCount(0)
+  expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
 })

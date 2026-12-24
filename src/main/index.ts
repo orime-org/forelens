@@ -1,4 +1,4 @@
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
@@ -6,6 +6,7 @@ import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
 import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { viewedAs, type LinkedFile } from '../shared/made-files.js'
 import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
 import { photographPage, serveShotPages } from './shot-pages.js'
@@ -188,21 +189,31 @@ void app.whenReady().then(() => {
   ipcMain.handle('agent:say', (_event, runId: unknown, text: unknown) => sayToAgent(z.string().parse(runId), z.string().parse(text)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))
   ipcMain.handle('project:state', () => host.state())
-  // A link in the chat: web pages open in the user's browser; a picture, video, sound or document opens in the program
-  // the system picks, the project folder itself opens in Finder, and any other file is shown there. Only what is in the project folder and what the user gave
-  // the crew in the chat is opened. Resolves to why nothing opened, as an interface message key, or null.
-  ipcMain.handle('link:open', async (_event, raw: unknown): Promise<string | null> => {
+  // A link in the chat: web pages open in the user's browser; the project folder itself opens in Finder. With
+  // `here`, a picture, video, sound or text of the project is handed back for the window to show, where notes can be made
+  // on it. Any other document opens in the program the system picks, and any other file is shown in Finder. Only what is
+  // in the project folder and what the user gave the crew in the chat is opened. Resolves to why nothing opened, as an
+  // interface message key, or null.
+  ipcMain.handle('link:open', async (_event, raw: unknown, here: unknown): Promise<string | LinkedFile | null> => {
     const href = z.string().parse(raw)
     if (/^https?:\/\//i.test(href)) return shell.openExternal(href).then(() => null)
     const root = host.state().root
     if (!root) return 'link.outside'
     // The same name can be written with composed or decomposed characters.
-    const asked = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, ''))).normalize()
+    const full = resolve(root, decodeURIComponent(href.replace(/^file:\/\//i, '').replace(/#.*$/, ''))).normalize()
+    // Agents name a line after the path: notes.md:63 or notes.md#L63.
+    const named = existsSync(full) ? null : /:(\d+)(?::\d+)?$/.exec(full)
+    const asked = named ? full.slice(0, named.index) : full
+    const line = Number(named?.[1] ?? /#L(\d+)/.exec(href)?.[1] ?? 0)
     // A link to where a given file was opens the one kept in the project.
     const given = loadChat(root).flatMap((m) => m.attachments)
     const path = given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
     if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
+    const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(path)
+    if (here === true && shown && (shown !== 'text' || statSync(path).size < 2_000_000)) {
+      return { path: relative(root.normalize(), path).split(sep).join('/'), ...(line ? { line } : {}), ...(shown === 'text' ? { text: readFileSync(path, 'utf8') } : {}) }
+    }
     if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
     shell.showItemInFolder(path)
     return null
