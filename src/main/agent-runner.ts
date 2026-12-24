@@ -17,7 +17,7 @@ import { loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 // The coding agents ForeLens drives, all of them the user's own: Claude Code and Codex, which it speaks to directly, and
 // the agents of the Agent Client Protocol registry (acp-agents.ts). ForeLens never handles their credentials.
@@ -268,6 +268,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (!args.success) return { text: z.prettifyError(args.error), error: true }
               const stranger = args.data.rows.find((r) => r.who && !names().includes(r.who))
               if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names().join(', ')}.`, error: true }
+              const missing = args.data.rows.flatMap((r) => r.files ?? []).find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
+              if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
               emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
               return { text: 'The user sees the table now.' }
             },

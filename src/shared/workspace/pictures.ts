@@ -48,7 +48,7 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
     return [
       'No video yet: clips made apart show the same people and places only when each is made from the same pictures, and the user agrees to those first.',
       ...(none.length > 0 ? [`There is no picture of: ${none.join(', ')}. Make them as the reference-pictures skill says, one generate call each with \`shows\`.`] : []),
-      ...(waiting.length > 0 ? [`The user has not agreed yet to the picture of: ${waiting.map((name) => `${name} (${picturesOf(library, name).map((a) => fileOf(a.url!)).join(', ')})`).join('; ')}. Ask them now with ask_user, naming each and where it is in the asset library; when they say yes, call add_to_library with \`agreed\` and generate again. Has the user left such choices to the crew, look at each picture yourself, and when it is right note it as agreed and go on.`] : []),
+      ...(waiting.length > 0 ? [`The user has not agreed yet to the picture of: ${waiting.map((name) => `${name} (${picturesOf(library, name).map((a) => fileOf(a.url!)).join(', ')})`).join('; ')}. When the director gave you this work, hand it back now with these paths, for the director to put before the user in the task table; else ask the user now with ask_user, naming each and where it is in the asset library, and when they say yes, call add_to_library with \`agreed\` and generate again. Has the user left such choices to the crew, look at each picture yourself, and when it is right note it as agreed and go on.`] : []),
       'Who is not to be seen in this clip goes into not_seen.',
     ].join('\n')
   if (typeof input['image'] === 'string' || typeof input['video'] === 'string') return null

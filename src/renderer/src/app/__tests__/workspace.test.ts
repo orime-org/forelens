@@ -536,6 +536,34 @@ describe('a task table with work left when the director is through', () => {
   })
 })
 
+describe('a row of the task table that waits for the user', () => {
+  const rows = [{ title: 'Pictures of Mei', state: 'awaiting_user' as const, files: ['generated/mei one.png'] }, { title: 'Videos', state: 'todo' as const }]
+  const url = 'forelens-file://project/generated/mei%20one.png'
+  const start = (): Workspace => {
+    const ws = workspaceReducer(newProjectWorkspace('A girl reads a letter', text), { type: 'setSteps', steps: rows })
+    return workspaceReducer(ws, { type: 'addToLibrary', files: [{ url, title: 'Mei', shows: 'Mei' }, { url: 'forelens-file://project/generated/tom.png', title: 'Tom', shows: 'Tom' }] })
+  }
+
+  it('marks the director as asking until it is answered', () => {
+    expect(isAsking(start(), 'director')).toBe(true)
+    expect(isAsking(workspaceReducer(start(), { type: 'answerStep', title: 'Pictures of Mei' }), 'director')).toBe(false)
+  })
+
+  it('is done once agreed to, with the pictures it shows and no others agreed to, and the director is told', () => {
+    const ws = workspaceReducer(start(), { type: 'answerStep', title: 'Pictures of Mei' })
+    expect(ws.steps.map((s) => s.state)).toEqual(['done', 'todo'])
+    expect(ws.assets.map((a) => [a.name, a.step])).toEqual([['Mei', 'ready'], ['Tom', 'verifying']])
+    expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.agreed' })
+  })
+
+  it('goes back to work with what the user wants changed, and agrees to nothing', () => {
+    const ws = workspaceReducer(start(), { type: 'answerStep', title: 'Pictures of Mei', change: 'Shorter hair' })
+    expect(ws.steps[0]!.state).toBe('in_progress')
+    expect(ws.assets[0]!.step).toBe('verifying')
+    expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.toChange' })
+  })
+})
+
 describe('a generation waiting for the user to confirm it', () => {
   const card = { questions: [{ header: 'Confirm', question: 'Generate it?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }
   const asked = (): Workspace => {

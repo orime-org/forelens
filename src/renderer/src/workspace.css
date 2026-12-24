@@ -935,6 +935,17 @@ button.danger {
   flex-shrink: 0;
   gap: var(--spacing-sm);
 }
+.step-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-sm);
+}
+.step-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
 .task-table :is(.step-done, .step-todo) > span:nth-child(2),
 .task-status-todo {
   color: var(--color-on-surface-muted);

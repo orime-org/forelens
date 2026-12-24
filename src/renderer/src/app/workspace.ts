@@ -70,7 +70,7 @@ export interface NewAgent {
   boundEntityId?: string
 }
 
-import { isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
+import { fileOf, isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import type { Breakdown } from './breakdown.js'
 import type { Paper } from '../script/papers.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
@@ -134,6 +134,8 @@ export type WorkspaceAction =
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
   | { type: 'setSteps'; steps: Step[] }
+  // The user agrees to a row that waits for them, or says what to change in it.
+  | { type: 'answerStep'; title: string; change?: string }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
   | { type: 'keepTrial'; assetId: string }
@@ -240,7 +242,7 @@ const read = ({ unread: _unread, ...m }: ChatMessage): ChatMessage => m
 const isBusy = (ws: Workspace, agentId: string): boolean => ws.tasks.some((t) => t.agentId === agentId && t.status === 'in_progress')
 
 // Whether a question the agent put on a card has no answer yet, however long ago it was asked and whatever was said since.
-export const isAsking = (ws: Workspace, agentId: string): boolean => ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers)
+export const isAsking = (ws: Workspace, agentId: string): boolean => (agentId === defaultDirector(ws).id && ws.steps.some((s) => s.state === 'awaiting_user')) || ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers)
 
 // The work an agent handed to others that has not come back to it: who does it, its name and what they are doing now.
 export interface HandedOut {
@@ -565,6 +567,16 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'setSteps':
       return { ...ws, steps: action.steps }
+    case 'answerStep': {
+      const step = ws.steps.find((s) => s.title === action.title && s.state === 'awaiting_user')
+      if (!step) return ws
+      const { change } = action
+      // What a row shows is agreed to with it, so nothing made from its pictures waits any longer.
+      const shown = change === undefined ? ws.assets.filter((a) => a.name && a.url?.startsWith('forelens-file:') && step.files?.includes(fileOf(a.url))) : []
+      const next = shown.reduce((w, a) => putInLibrary(w, { url: a.url!, title: a.label, agreed: true }), ws)
+      const steps = ws.steps.map((s) => (s === step ? { ...s, state: change === undefined ? ('done' as const) : ('in_progress' as const) } : s))
+      return workspaceReducer({ ...next, steps }, { type: 'send', agentId: defaultDirector(ws).id, text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }), attachments: [] })
+    }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
@@ -781,7 +793,8 @@ function goOn(ws: Workspace, endedId: string): Workspace {
   const left = ws.steps.filter((s) => s.state !== 'done').length
   const going = ws.tasks.some(isOpen) || ws.queue.length > 0 || ws.messages.some((m) => m.job || (m.ask && !m.ask.answers))
   // A result nobody waits for ends with the agent that had it made; what an agent talks about with the user does not count.
-  if (left === 0 || going || (ended?.agentId !== lead.id && ended?.assignedBy !== 'background')) return ws
+  // A row that waits for the user has its own buttons.
+  if (!ws.steps.some((s) => s.state === 'todo' || s.state === 'in_progress') || going || (ended?.agentId !== lead.id && ended?.assignedBy !== 'background')) return ws
   const last = ws.ui.wentOn
   const table = JSON.stringify(ws.steps)
   const said = ws.messages.filter((m) => m.from === 'user' || m.ask).length

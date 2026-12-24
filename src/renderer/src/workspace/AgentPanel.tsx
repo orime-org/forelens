@@ -1,4 +1,4 @@
-import { isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
@@ -17,7 +17,7 @@ import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
-import { FileOpening, madeName, MadeFiles, useMadeFiles } from './MadeFiles.js'
+import { madeName, MadeFiles, useMadeFiles, useOpenLink } from './MadeFiles.js'
 import { PAPERS, paperName, plannedShots, type Paper } from '../script/papers.js'
 import { PanelEdge } from './PanelEdge.js'
 import { TaskTable } from './TaskTable.js'
@@ -65,7 +65,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
     if (tab === 'chat' || !read.current.has(agent.id)) read.current.set(agent.id, said)
   }, [tab, agent.id, said])
   const questions = ws.messages.flatMap((m) => (m.agentId === agent.id && m.ask && !m.ask.answers ? m.ask.card.questions : [])).length
-  const waiting = questions + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
+  const waiting = questions + (isDirector ? ws.steps.filter((x) => x.state === 'awaiting_user').length : 0) + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
   const counts = {
     tasks: {
       // The director's tab is headed by the film's task table: the same numbers as there.
@@ -116,7 +116,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
           </button>
         ))}
       </div>
-      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
+      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} asking={questions > 0} t={t} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
@@ -127,19 +127,6 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
   )
-}
-
-// Opens a link: a picture, video, sound or text of the project in ForeLens, anything else outside. With it, why the last
-// one did not open.
-function useOpenLink(): [string | null, (href: string) => void] {
-  const openFile = useContext(FileOpening)
-  const [problem, setProblem] = useState<string | null>(null)
-  const open = (href: string): void =>
-    void bridge.openLink(href, openFile !== null).then((said) => {
-      setProblem(typeof said === 'string' ? said : null)
-      if (said && typeof said !== 'string') openFile?.(said)
-    })
-  return [problem, open]
 }
 
 // Links in a reply point at files of the project or the web. One that cannot be opened says why beside it.

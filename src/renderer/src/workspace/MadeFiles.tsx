@@ -9,6 +9,19 @@ import { bridge } from '../bridge.js'
 // Shows a file of the project in the window, where notes can be made on it; null where there is no project.
 export const FileOpening = createContext<((file: LinkedFile) => void) | null>(null)
 
+// Opens a link: a picture, video, sound or text of the project in ForeLens, anything else outside. With it, why the last
+// one did not open.
+export function useOpenLink(): [string | null, (href: string) => void] {
+  const openFile = useContext(FileOpening)
+  const [problem, setProblem] = useState<string | null>(null)
+  const open = (href: string): void =>
+    void bridge.openLink(href, openFile !== null).then((said) => {
+      setProblem(typeof said === 'string' ? said : null)
+      if (said && typeof said !== 'string') openFile?.(said)
+    })
+  return [problem, open]
+}
+
 // What the agent made in the project, read from the folder again every other second while it is on show, so a file is
 // there as soon as it is written. A file nobody is on record for is the filming agent's, whose work making things is.
 export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {

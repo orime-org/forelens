@@ -91,7 +91,8 @@ export const TableSchema = z.object({
       z.object({
         title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
         who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
-        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user, whom you have asked with ask_user, has yet to agree to it; done: checked by you, and agreed to by the user where that is needed'),
+        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user has yet to agree to it: the row shows them its files, a button to agree and a line for what to change, so it needs no card besides; done: checked by you, and agreed to by the user where that is needed'),
+        files: z.array(z.string().min(1)).optional().describe('For awaiting_user: everything the user looks at to agree, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. Left out only for the script, the plan and the shots, which the user reads in ForeLens'),
       }),
     )
     .min(1),
