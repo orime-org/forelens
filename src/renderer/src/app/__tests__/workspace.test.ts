@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import type { PhysicsProblem } from '../../../../shared/physics.js'
@@ -178,6 +178,20 @@ describe('agents', () => {
     expect(railOf(ws).slice(-2)).toEqual(actors)
     expect(actors.map((a) => isAway(ws, a))).toEqual([false, true])
     expect(isAway(ws, railOf(ws)[0]!)).toBe(false)
+    // One that plays no character yet is an actor all the same.
+    const unbound = { ...base.agents[0]!, id: 'actor-new', template: 'actor' as const }
+    expect(railOf({ ...ws, agents: [unbound, ...ws.agents] }).slice(-3)).toEqual([unbound, ...actors])
+  })
+})
+
+describe('the time of a message', () => {
+  it('is, of a reply, when its last word was written', () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T10:00:00Z') })
+    const write = (ws: Workspace, text: string): Workspace => workspaceReducer(ws, { type: 'agentStream', id: 'reply', agentId: 'director', taskId: 'x', text })
+    const begun = write(sample(), '')
+    vi.setSystemTime(new Date('2026-01-01T10:05:00Z'))
+    expect(write(begun, 'Done.').messages.at(-1)).toMatchObject({ text: 'Done.', at: '2026-01-01T10:05:00.000Z' })
+    vi.useRealTimers()
   })
 })
 
@@ -624,6 +638,14 @@ describe('the asset library', () => {
     expect(states(ws).slice(1)).toEqual(['Bo bo1.png verifying', 'Bo bo2.png ready'])
     ws = add(add(start(), 'a1.png', 'Attic', true), 'a2.png', 'Attic', true)
     expect(states(ws).slice(1)).toEqual(['Attic a1.png ready', 'Attic a2.png ready'])
+  })
+  it('keeps a voice beside the pictures of a character, one in use at a time', () => {
+    let ws = add(add(start(), 'bo1.wav', 'Bo', true), 'bo.png', 'Bo', true)
+    expect(states(ws)).toEqual(['Attic: as written - awaiting_confirm', 'Bo bo1.wav ready', 'Bo bo.png ready'])
+    expect(states(add(start(), 'bo1.wav', 'Bo', true))).toContain('Bo: as written - awaiting_confirm')
+    expect(ws.assets[1]).toMatchObject({ kind: 'sound', media: 'audio' })
+    ws = add(ws, 'bo2.wav', 'Bo', true)
+    expect(states(ws).slice(1)).toEqual(['Bo bo1.wav verifying', 'Bo bo.png ready', 'Bo bo2.wav ready'])
   })
   it('puts a file of the user under the name the agent gives it', () => {
     let ws = workspaceReducer(start(), { type: 'addUploads', files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/generated/me.png' }] })

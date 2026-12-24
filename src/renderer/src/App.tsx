@@ -5,7 +5,7 @@ import { useAgentRuns, useChatLog, useRecordsLog, useTakenFiles } from './app/ag
 import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { encodePictures } from './engine/encode-pictures.js'
-import { joinVideos } from './engine/join-videos.js'
+import { joinVideos, takeSound } from './engine/join-videos.js'
 import { drawCover, photographSet } from './engine/cover.js'
 import { sceneBundle } from './app/media.js'
 import { fromSample } from '../../shared/scene-file.js'
@@ -204,7 +204,9 @@ export function App(): JSX.Element {
             : request.kind === 'photographSet'
               ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
             : request.kind === 'joinVideos'
-              ? Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))).then(joinVideos)
+              ? Promise.all([Promise.all(request.clips.map((clip) => bridge.readProjectFile(request.root, clip))), Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) })))]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds))
+            : request.kind === 'takeSound'
+              ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
               : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) => encodePictures(request.pictures, request.fps, sound || null))
         work.then(
           (bytes) => void bridge.replyWindow(id, bytes, null),

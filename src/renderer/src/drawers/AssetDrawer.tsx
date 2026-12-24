@@ -31,7 +31,7 @@ export function AssetDrawer({ ws, dispatch, t, dropping, onClose, onOpen }: Prop
     return (
       <button key={a.id} className={`tile${a.url ? '' : ' tile-needed'}${a.trial ? ' tile-trial' : ''}`} data-testid={`asset-${a.id}`} title={a.label} onClick={() => a.url && onOpen(a.id)}>
         <span className="tile-picture">{a.source === 'needed' ? t(a.step === 'awaiting_confirm' ? 'asset.noPicture' : `asset.step.${a.step}`) : !a.url || a.media === 'audio' || a.media === 'model' ? <Icon /> : a.media === 'video' ? <video src={a.url} muted /> : <img src={a.url} alt="" />}</span>
-        <span className="tile-caption">{a.name ?? a.label}</span>
+        <span className="tile-caption">{a.name && a.media === 'audio' ? t('asset.voice', { name: a.name }) : (a.name ?? a.label)}</span>
         {a.kind !== 'upload' && a.owner && <span className="hint">{[nameOf(ws, a.owner), a.source === 'generated' && t('asset.generated')].filter(Boolean).join(' · ')}</span>}
         {a.kind === 'upload' && (a.owner || a.usage) && <span className="hint">{[a.owner && nameOf(ws, a.owner), a.usage && t(`asset.usage.${a.usage}`)].filter(Boolean).join(' · ')}</span>}
         {a.trial && (

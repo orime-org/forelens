@@ -27,7 +27,7 @@ export function FilmExportDialog({ ws, t, onClose }: { ws: Workspace; t: Transla
           })}
           <tr>
             <td>{t('filmExport.music')}</td>
-            <td className={music ? '' : 'warn'}>{music ? t('filmExport.musicReady') : t('filmExport.noMusic')}</td>
+            <td>{music ? t('filmExport.musicReady') : t('filmExport.noMusic')}</td>
           </tr>
           <tr>
             <td>{t('filmExport.format')}</td>

@@ -5,11 +5,12 @@ import referencePictures from './skills/reference-pictures/SKILL.md?raw'
 import screenwriting from './skills/screenwriting/SKILL.md?raw'
 import seedancePrompt from './skills/seedance-video-prompt/SKILL.md?raw'
 import storyboard from './skills/storyboard/SKILL.md?raw'
+import voicesAndSound from './skills/voices-and-sound/SKILL.md?raw'
 import waysToGenerate from './skills/ways-to-generate/SKILL.md?raw'
 
 // The skills that come with ForeLens, written where each program looks for a project's own: Claude Code reads
 // .claude/skills, Codex reads .agents/skills.
-const SKILLS = { 'art-direction': artDirection, 'reference-pictures': referencePictures, screenwriting, 'seedance-video-prompt': seedancePrompt, storyboard, 'ways-to-generate': waysToGenerate }
+const SKILLS = { 'art-direction': artDirection, 'reference-pictures': referencePictures, screenwriting, 'seedance-video-prompt': seedancePrompt, storyboard, 'voices-and-sound': voicesAndSound, 'ways-to-generate': waysToGenerate }
 const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads

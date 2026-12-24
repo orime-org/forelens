@@ -14,8 +14,8 @@ A model remembers nothing from one call to the next. What two results have in co
 | Picture from words (`…-text-to-image`) | nothing you have already | everything the words leave open | the first picture of someone or something, when there is nothing yet to go by |
 | Picture from pictures (`…-edit`, takes `images`) | what the given pictures show, as far as the prompt says to keep it | what they do not show: the other side of a room, a hidden hand | the finished look of a grey still; a change to a picture; another view or moment of what a picture shows |
 | A set in one call (`seedream-v5.0-lite-edit-sequential`, `max_images`) | people, place, things and light from picture to picture of the set, best of all the ways | as above, but once for the whole set | several pictures that belong together: the first frames of a scene's shots, a first and a last frame, views of one place |
-| Video from references (takes `images`, often `videos` and `audios`; `…-reference-to-video`, and Seedance's `…-text-to-video`) | likeness, place and things from the pictures; camera, cuts and paths from the white-model video | the exact composition of a frame | scenes and shots with people and places that come back. This is the usual way in ForeLens |
-| Video from a first frame (`…-image-to-video`, takes `image`, often `end_image`) | that one frame, exactly | everything the frame does not show, new in every clip | a shot whose opening or closing picture must be exactly this one; a picture that comes to life |
+| Video from references (takes `images`, often `videos` and `audios`; `…-reference-to-video`, and Seedance's `…-text-to-video`) | likeness, place and things from the pictures; camera, cuts and paths from the white-model video; each character's voice from `audios` | the exact composition of a frame | scenes and shots with people and places that come back. This is the usual way in ForeLens |
+| Video from a first frame (`…-image-to-video`, takes `image`, often `end_image`) | that one frame, exactly | everything the frame does not show, and every voice, new in every clip | a shot whose opening or closing picture must be exactly this one; a picture that comes to life |
 | Video from words (no input for pictures) | nothing | everything | a clip outside the story, with no one and no place that is seen again |
 
 list_models says beside each model what it takes; that, and not its name, tells which way it is.
@@ -23,6 +23,7 @@ list_models says beside each model what it takes; that, and not its name, tells 
 ## Choosing for a shot
 
 - Is anyone or any place in it seen in another clip? Then words alone are out.
+- Does anyone say a line in it? Then it needs a model that takes `audios`, so that they sound as in every other clip (the voices-and-sound skill).
 - Does the shot have to open or end on one exact picture? If not, make it from references: the white model says how it is shot, and the same agreed pictures go into every clip.
 - If it does, a first frame is right, and the next part is what it takes.
 - Does it go straight on from a finished clip? An extend model carries on from that clip.

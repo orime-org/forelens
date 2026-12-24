@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
+import { encodeWav } from '../src/shared/sound.js'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
 
@@ -13,7 +14,7 @@ const standInGateway = (app: ElectronApplication): Promise<void> =>
     ;(globalThis as unknown as { submitted: string[] }).submitted = seen
     globalThis.fetch = async (url, init) => {
       const { pathname } = new URL(String(url))
-      if (pathname === '/v1/models') return Response.json([{ id: 'picture-1', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'video-1', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 } }])
+      if (pathname === '/v1/models') return Response.json([{ id: 'picture-1', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'video-1', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { images: {}, audios: {} } } }])
       if (pathname === '/v1/files') return Response.json({ url: 'https://files.test/up.png' })
       if (pathname === '/v1/tasks' && init?.method === 'POST') return Response.json({ id: `task-${seen.push(String(init.body))}` })
       if (pathname.startsWith('/v1/tasks/')) return Response.json({ status: 'succeeded', cost: 0.04, outputs: [{ type: 'file', url: 'https://files.test/a.png', content_type: 'image/png' }] })
@@ -98,7 +99,7 @@ test('a video waits for the pictures of its people and places, which the user fi
   const missing = (name: string, kind: string): unknown => ({ id: `need-${name}`, kind, owner: null, name, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
   saveRecords(root, {
     scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: { id: 'attic', name: 'Attic' }, lightCues: [] }],
-    script: { sections: [{ sceneId: scene, blocks: [{ type: 'character', text: 'Mei' }] }] },
+    script: { sections: [{ sceneId: scene, blocks: [{ type: 'character', text: 'Mei' }, { type: 'dialogue', text: 'He promised.' }] }] },
     assets: [missing('Mei', 'reference'), missing('Attic', 'location')],
     agents: [{ id: 'actor-mei', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: '', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
     tasks: [],
@@ -106,16 +107,17 @@ test('a video waits for the pictures of its people and places, which the user fi
   const { app, win } = await launch({ project: root, userData })
   await standInGateway(app)
   await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
-  const spending = join(root, '.forelens/spending.jsonl')
-  const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
   // Has the filming agent make these calls and gives back what each answered.
   const call = async (...calls: [string, unknown][]): Promise<string[]> => {
-    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
-    const before = turns()
     await win.getByTestId('rail-filming').click()
+    // A finished picture gives it a turn of its own first.
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+    rmSync(join(root, 'e2e-answers.json'), { force: true })
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
     await win.getByTestId('composer').fill('go')
     await win.getByTestId('send').click()
-    await expect.poll(turns, { timeout: 30_000 }).toBeGreaterThan(before)
+    await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+    await expect(win.getByTestId('stop')).toHaveCount(0)
     rmSync(join(root, 'e2e-calls.json'))
     return (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
   }
@@ -166,9 +168,26 @@ test('a video waits for the pictures of its people and places, which the user fi
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
   await expect(win.getByTestId('ask-card')).toContainText(t('gen.notSeen', { names: 'Attic' }))
+  await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
+
+  // A clip with her line in it waits for her voice, a stretch of a sound in the project that is hers in every clip.
+  const spoken = (audios: string[]): [string, unknown] => ['generate', { title: 'Clip', model: 'video-1', input: { prompt: `Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says: "He promised."`, images: [mei], ...(audios.length > 0 ? { audios } : {}) }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }]
+  mkdirSync(join(root, 'audio'), { recursive: true })
+  writeFileSync(join(root, 'audio/tone.wav'), encodeWav(new Float32Array(16_000 * 3).map((_, i) => Math.sin(i / 6) / 2), 16_000))
+  const [voiceless, listed, taken] = await call(spoken([]), ['library', {}], ['take_sound', { file: 'audio/tone.wav', name: 'Mei: voice', from: 0.5, to: 2.5 }])
+  expect(voiceless).toContain('There is no voice of: Mei')
+  expect(listed).toContain('has lines in the script, no voice yet')
+  const voice = /audio\/Mei-voice-\d+\.wav/.exec(taken!)![0]
+  expect(readFileSync(join(root, voice)).length).toBe(44 + 16_000 * 2 * 2)
+  await call(['add_to_library', { file: voice, title: 'Mei', shows: 'Mei', agreed: true }])
+  await expect.poll(() => stepOf('Mei')).toEqual(['ready', 'ready'])
+  await expect(win.getByTestId('asset-drawer').locator('.tile', { hasText: t('asset.voice', { name: 'Mei' }) })).toBeVisible()
+  const [mute, heard] = await call(spoken([]), spoken([voice]))
+  expect(mute).toContain(`missing: Mei (${voice})`)
+  expect(heard).toContain('The user now sees a card')
 
   // What is said about the picture says in the chat which picture it was, and leads back to it.
-  await tile.click()
+  await tile.first().click()
   await win.getByTestId('image-say').fill('Shorter hair')
   await win.getByTestId('image-say').press('Enter')
   await win.keyboard.press('Escape')
@@ -495,8 +514,10 @@ test('the tasks and the output open on their newest, and once scrolled down an a
   const body = win.getByTestId('agent-body')
   const top = (): Promise<number> => body.evaluate((el) => el.scrollTop)
   await expect.poll(top).toBeGreaterThan(300)
-  // Every message says when it was sent.
-  await expect(win.getByTestId('message-time').first()).toHaveText(/\d+:\d+/)
+  // Every message says when it was sent, below its bubble.
+  const said = win.getByTestId('message').filter({ hasText: 'First' })
+  await expect(said.getByTestId('message-time')).toHaveText(/\d+:\d+/)
+  await expect(said.locator('.message-user').getByTestId('message-time')).toHaveCount(0)
   await win.getByTestId('tab-tasks').click()
   await expect(body.locator('.task')).toHaveCount(32)
   expect(await top()).toBe(0)
@@ -505,6 +526,14 @@ test('the tasks and the output open on their newest, and once scrolled down an a
   await body.evaluate((el) => el.scrollTo(0, 900))
   // The button stands at the top, where it leads.
   expect((await win.getByTestId('to-top').boundingBox())!.y - (await body.boundingBox())!.y).toBeLessThan(60)
+  const list = (await body.boundingBox())!
+  const up = (await win.getByTestId('to-top').boundingBox())!
+  expect(Math.abs(up.x + up.width / 2 - (list.x + list.width / 2))).toBeLessThan(12)
+  // A time stands at the right edge, on the first line of its card.
+  const card = (await body.locator('.task').nth(20).boundingBox())!
+  const at = (await body.getByTestId('task-time').nth(20).boundingBox())!
+  expect(card.x + card.width - at.x - at.width).toBeLessThan(24)
+  expect(at.y - card.y).toBeLessThan(24)
   await win.getByTestId('to-top').click()
   await expect.poll(top).toBe(0)
   await expect(win.getByTestId('to-top')).toHaveCount(0)
@@ -596,6 +625,13 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await dialog.getByTestId('image-say').fill('Softer here')
   await dialog.getByTestId('image-say').press('Enter')
   await expect(dialog.getByTestId('file-note')).toContainText('Softer here')
+  // The notes stand beside the sound.
+  const [sounds, notes] = [(await player.boundingBox())!, (await dialog.getByTestId('image-say').boundingBox())!]
+  expect(notes.x).toBeGreaterThan(sounds.x + sounds.width)
+  // What sends the words stands right below them.
+  const send = (await dialog.getByTestId('file-send').boundingBox())!
+  expect(send.y).toBeGreaterThan(notes.y + notes.height)
+  expect(send.x + send.width).toBeCloseTo(notes.x + notes.width, 0)
   await win.keyboard.press('Escape')
   await wayBack('Softer here').click()
   await expect.poll(() => player.evaluate((el: HTMLAudioElement) => el.currentTime)).toBe(0.5)
@@ -613,7 +649,7 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
 })
 
-test('a row of the task table that waits for the user shows what to look at, and is agreed to or sent back on the row', async () => {
+test('a row of the task table that waits for the user is agreed to or sent back above the message box', async () => {
   test.setTimeout(60_000)
   const root = seededProject()
   saveProjectWorker(root, 'claude')
@@ -634,12 +670,20 @@ test('a row of the task table that waits for the user shows what to look at, and
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/no.png'] }])).toContain('no file generated/no.png')
   await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
-  await win.locator('.task-table-head').click()
-  const steps = win.getByTestId('step')
-  await steps.first().locator('.file-chip').click()
+  // It is there as soon as the director is open, whichever tab is and with the table folded, one row at a time.
+  await expect(win.getByTestId('step')).toHaveCount(0)
+  const card = win.getByTestId('agree-card')
+  await win.getByTestId('tab-output').click()
+  await expect(card).toContainText('Pictures')
+  await card.getByTestId('ask-next').click()
+  await expect(card).toContainText('Sound')
+  await card.getByTestId('ask-previous').click()
+  await card.locator('.file-chip').click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
-  await steps.first().getByTestId('step-agree').click()
+  // A double click agrees to the one row.
+  await card.getByTestId('step-agree').dblclick()
+  await win.getByTestId('tab-chat').click()
   await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Pictures' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(1)
   await win.getByTestId('step-change').fill('Softer')

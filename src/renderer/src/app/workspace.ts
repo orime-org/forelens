@@ -303,7 +303,7 @@ export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | n
 
 const toAgent = (ws: Workspace, agent: NewAgent, id: string, addedBy: Agent['addedBy'], skills: Agent['skills']): Agent => ({
   id,
-  name: agent.name.trim() || ws.text(`template.${agent.template}`),
+  name: agent.name.trim() || agent.boundEntityId || ws.text(`template.${agent.template}`),
   avatar: agent.avatar,
   template: agent.template,
   description: agent.description,
@@ -400,7 +400,7 @@ export function nameOf(ws: Workspace, id: string): string {
 }
 
 // The crew first, then every actor: actors belong to the film, so they keep their place whichever scene is open.
-export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.boundEntityId === undefined), ...ws.agents.filter((a) => a.boundEntityId !== undefined)]
+export const railOf = (ws: Workspace): Agent[] => [...ws.agents.filter((a) => a.template !== 'actor'), ...ws.agents.filter((a) => a.template === 'actor')]
 
 // Whether an actor plays this person of a scene. An actor is bound to its character by name, and the character's entity
 // in the scene carries that name; the sample binds by entity id.
@@ -443,14 +443,15 @@ function putInLibrary(ws: Workspace, { url, title, shows, agreed }: LibraryFile)
     ...rest,
     ...(name ? { name } : {}),
     ...(moved ? { label: name ? (described?.label ?? name) : title } : {}),
-    ...(moved && there?.kind !== 'upload' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
+    ...(moved && there?.kind !== 'upload' && media !== 'audio' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
     step: !name || (agreed ?? (!moved && rest.step === 'ready')) ? 'ready' : 'verifying',
   }
-  // A place has a picture from each side; of a character or thing one is used, so another takes its turn away.
+  // A place has a picture from each side; of a character or thing one is used, so another takes its turn away. The same
+  // goes for a voice, which takes the place of no picture.
   const instead = name !== undefined && agreed === true && !isPlace(ws, name)
-  const others = ws.assets.flatMap((a) => (a === there || (name !== undefined && a.source === 'needed' && a.owner === null && subjectOf(a) === name) ? [] : [instead && a.url && subjectOf(a) === name ? { ...a, step: 'verifying' as const } : a]))
+  const others = ws.assets.flatMap((a) => (a === there || (name !== undefined && media === 'image' && a.source === 'needed' && a.owner === null && subjectOf(a) === name) ? [] : [instead && a.url && a.media === media && subjectOf(a) === name ? { ...a, step: 'verifying' as const } : a]))
   // Whom the file showed until now still needs a picture.
-  const left = moved && there && before && !others.some((a) => subjectOf(a) === before) ? [{ id: newId('asset'), kind: isPlace(ws, before) ? ('location' as const) : ('reference' as const), owner: null, name: before, label: there.label, url: null, media: 'image' as const, source: 'needed' as const, step: 'awaiting_confirm' as const, trial: false }] : []
+  const left = moved && there && before && media === 'image' && !others.some((a) => a.media === 'image' && subjectOf(a) === before) ? [{ id: newId('asset'), kind: isPlace(ws, before) ? ('location' as const) : ('reference' as const), owner: null, name: before, label: there.label, url: null, media: 'image' as const, source: 'needed' as const, step: 'awaiting_confirm' as const, trial: false }] : []
   return { ...ws, assets: there ? [...ws.assets.flatMap((a) => (a === there ? [asset] : others.filter((o) => o.id === a.id))), ...left] : [...others, asset] }
 }
 
@@ -598,7 +599,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     {
       const patch = (m: Workspace['messages'][number]): Workspace['messages'][number] => {
         const { tool: _tool, ...rest } = m
-        return { ...rest, text: action.text, ...(action.thinking ? { thinking: action.thinking } : {}), ...(action.tool ? { tool: action.tool } : {}) }
+        // Its time is that of the last thing written into it: when it is over, that is when it ended.
+        return { ...rest, at: now(), text: action.text, ...(action.thinking ? { thinking: action.thinking } : {}), ...(action.tool ? { tool: action.tool } : {}) }
       }
       return ws.messages.some((m) => m.id === action.id)
         ? { ...ws, messages: ws.messages.map((m) => (m.id === action.id ? patch(m) : m)) }
@@ -730,7 +732,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     sections: b.scenes.map((s, i) => ({ sceneId: scenes[i]!.id, blocks: s.script.length > 0 ? s.script : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])] })),
   }
   const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>
-    items.filter((it) => !ws.assets.some((a) => a.url && subjectOf(a) === it.name)).map((it) => ({ id: newId('asset'), kind, owner: null, name: it.name, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
+    items.filter((it) => !ws.assets.some((a) => a.url && a.media === 'image' && subjectOf(a) === it.name)).map((it) => ({ id: newId('asset'), kind, owner: null, name: it.name, label: it.description ? `${it.name}: ${it.description}` : it.name, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false }))
   const assets = [...ws.assets.filter((a) => a.source !== 'needed'), ...needed('reference', b.characters), ...needed('location', b.places), ...needed('reference', b.props)]
   const sceneId = scenes.some((x) => x.id === ws.ui.sceneId) ? ws.ui.sceneId : scenes[0]!.id
   // Every character of the script gets an actor named after it, unless one already plays it or the user had it removed.

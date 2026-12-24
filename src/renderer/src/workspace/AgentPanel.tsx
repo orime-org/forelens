@@ -13,7 +13,7 @@ import { FileTextarea } from '../app/FileTextarea.js'
 import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkGfm from 'remark-gfm'
-import { AskCard, AskedLine, type Asked } from './AskCard.js'
+import { AgreeCard, AskCard, AskedLine, type Asked } from './AskCard.js'
 import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
@@ -117,7 +117,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
           </button>
         ))}
       </div>
-      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} asking={questions > 0} t={t} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
+      {isDirector && tab !== 'output' && <TaskTable steps={ws.steps} t={t} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}
@@ -302,8 +302,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         const thinkingNow = running && !m.text && !tool
         // A reply that ended, or that the user spoke into, before a word of it was written.
         if (m.from === agent.id && !running && !m.text && !m.thinking && !m.ask && !m.note && !m.job && !m.action && m.attachments.length === 0) return null
-        return (
-          <div key={m.id} className={`message${m.from === 'user' ? ' message-user' : ''}`} data-testid="message">
+        const body = (
+          <>
             {m.note && <span className="message-note">{m.note}</span>}
             {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}</span>}
             {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
@@ -322,8 +322,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {m.attachments.map((a) => (
               <SentFile key={a.id} file={a} t={t} />
             ))}
-            <time className="message-note" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
-            {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
             {m.action === 'look' && task && (
               <button className="look" onClick={() => actions.look(task)}>
                 {t('notification.look')}
@@ -333,6 +331,18 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
               <button className="look" onClick={() => actions.confirm(task)}>
                 {t('task.confirm')}
               </button>
+            )}
+          </>
+        )
+        return (
+          <div key={m.id} className={`message${m.from === 'user' ? ' message-sent' : ''}`} data-testid="message">
+            {m.from === 'user' ? <div className="message message-user">{body}</div> : body}
+            {/* A reply gets its time once it is finished. */}
+            {!running && (
+              <div className="message-foot">
+                {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
+                <time className="at" data-testid="message-time" dateTime={m.at}>{time.format(new Date(m.at))}</time>
+              </div>
             )}
           </div>
         )
@@ -408,9 +418,11 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
             {director && ` → ${who(k.agentId)}`}
             {annotation && ` · ${annotationPlace(ws, annotation.on, t)}`}
           </span>
+          {/* When it was given or, once it is over, when it ended; both on hover. */}
+          <span className="at" data-testid="task-time" title={isOpen(k) ? undefined : time.formatRange(new Date(k.createdAt), new Date(k.updatedAt))}>
+            {time.format(new Date(isOpen(k) ? k.createdAt : k.updatedAt))}
+          </span>
         </div>
-        {/* When it was given, and when it ended. */}
-        <span className="hint" data-testid="task-time">{isOpen(k) ? time.format(new Date(k.createdAt)) : time.formatRange(new Date(k.createdAt), new Date(k.updatedAt))}</span>
         {note && <div>{note}</div>}
         {k.quote && <div className="task-quote">{k.quote}</div>}
         <TaskWords t={t} text={k.content} />
@@ -699,6 +711,8 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
         </div>
       )}
       <AskCard t={t} asks={asks} markdown={(text) => <ChatMarkdown links={links} text={text} />} onAnswer={answer} />
+      {/* A question of the director comes first. */}
+      {agent.template === 'director' && asks.length === 0 && <AgreeCard t={t} steps={ws.steps.filter((s) => s.state === 'awaiting_user')} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
       {files.length > 0 && (
         <div className="attachments">
           {files.map((f) => (
