@@ -9,7 +9,6 @@ import { Notable, type TextMark } from '../script/Notable.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
 import { madeName } from '../workspace/MadeFiles.js'
 import { Pin } from '../workspace/Pin.js'
-import { SAMPLE_ESTIMATES } from '../sample/project.js'
 import { Dialog } from './Dialog.js'
 
 // What is open: a file of the library, or any other file of the project folder. One that is gone says so.
@@ -20,7 +19,7 @@ interface Props {
   viewed: Viewed
   t: Translate
   onClose(): void
-  onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; redraw?: boolean; shown?: Attachment[] }): void
+  onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
   onPin(annotation: Annotation): void
   // Annotation ids lit for a few seconds after Take a look.
@@ -76,7 +75,7 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     player.current?.pause()
     const place = on({ x: (at.x - b.left) / b.width, y: (at.y - b.top) / b.height })
     const shown = media === 'video' ? await shownMoment(e.currentTarget, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
-    onAnnotate(place, at, media === 'image' ? { redraw: true } : { shown })
+    onAnnotate(place, at, { shown })
   }
 
   const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : 'file.sayText')
@@ -151,7 +150,7 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
               {list}
               <textarea {...line} />
               <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>
-                {t(media === 'image' ? 'image.redraw' : 'annotation.send')}{media === 'image' && ws.project.source === 'sample' && ` · ${t('inspector.about', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}`}
+                {t('annotation.send')}
               </button>
             </div>
           </div>

@@ -646,7 +646,10 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await win.keyboard.press('Escape')
 
   await message.getByText('the picture').click()
+  // What is written on a picture can be a question as well.
+  await expect(dialog.getByTestId('file-send')).toHaveText(t('annotation.send'))
   await dialog.getByTestId('picture-points').click()
+  await expect(win.getByTestId('annotation-send')).toHaveText(t('annotation.send'))
   await note('Brighter')
   await expect(dialog.locator('.pin')).toHaveCount(1)
   await win.keyboard.press('Escape')

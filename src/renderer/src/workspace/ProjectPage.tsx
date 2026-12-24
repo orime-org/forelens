@@ -266,7 +266,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
 
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
-  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; redraw?: boolean; shown?: Attachment[] } = {}): void => {
+  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] } = {}): void => {
     stopPlay()
     setNote({ on, screen, ...extra })
   }
