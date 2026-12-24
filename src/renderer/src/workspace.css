@@ -2424,14 +2424,16 @@ button.annotating-on {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--spacing-annotation-box-width);
   gap: var(--spacing-xl);
+  /* Room for the notes beside a sound or a few words. */
+  min-height: calc(var(--spacing-avatar) * 7);
 }
-/* Its size comes from the window alone: the title, the footer and the player's controls take the rest of the height. */
+/* Its size comes from the window alone: the title and the player's controls take the rest of the height. */
 .picture {
   position: relative;
   container-type: size;
   aspect-ratio: 16 / 9;
   width: 100%;
-  max-height: calc(96vh - 220px);
+  max-height: calc(96vh - 160px);
   border-radius: var(--rounded-lg);
   background: var(--color-viewport);
   overflow: hidden;
@@ -2451,7 +2453,7 @@ button.annotating-on {
   inset: 0;
   cursor: crosshair;
 }
-/* As high as the picture, whatever is in it: the notes scroll. */
+/* As high as the file beside it, whatever is in it: the notes scroll. */
 .picture-side {
   position: relative;
 }
@@ -2484,9 +2486,13 @@ button.annotating-on {
   max-height: 30%;
   resize: none;
 }
+.picture-side .primary {
+  flex-shrink: 0;
+  align-self: flex-end;
+}
 .file-sound {
   width: 100%;
-  flex-shrink: 0;
+  align-self: center;
 }
 .file-text {
   max-height: 60vh;

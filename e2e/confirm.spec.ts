@@ -625,6 +625,13 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await dialog.getByTestId('image-say').fill('Softer here')
   await dialog.getByTestId('image-say').press('Enter')
   await expect(dialog.getByTestId('file-note')).toContainText('Softer here')
+  // The notes stand beside the sound.
+  const [sounds, notes] = [(await player.boundingBox())!, (await dialog.getByTestId('image-say').boundingBox())!]
+  expect(notes.x).toBeGreaterThan(sounds.x + sounds.width)
+  // What sends the words stands right below them.
+  const send = (await dialog.getByTestId('file-send').boundingBox())!
+  expect(send.y).toBeGreaterThan(notes.y + notes.height)
+  expect(send.x + send.width).toBeCloseTo(notes.x + notes.width, 0)
   await win.keyboard.press('Escape')
   await wayBack('Softer here').click()
   await expect.poll(() => player.evaluate((el: HTMLAudioElement) => el.currentTime)).toBe(0.5)

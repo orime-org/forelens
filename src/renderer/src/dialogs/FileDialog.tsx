@@ -30,7 +30,7 @@ interface Props {
 const projectFile = (a: Asset | undefined): string | undefined => (a?.url?.startsWith('forelens-file:') ? fileOf(a.url).normalize() : undefined)
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
-// video to a point at a moment, in a sound to a moment, in a text to words. The line under the notes takes one on all of it.
+// video to a point at a moment, in a sound to a moment, in a text to words. The box beside it takes one on all of it.
 export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
   const asset = 'assetId' in viewed ? ws.assets.find((a) => a.id === viewed.assetId)! : ws.assets.find((a) => projectFile(a) === viewed.path.normalize())
   const path = 'assetId' in viewed ? projectFile(asset) : viewed.path
@@ -106,7 +106,7 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     value: text,
     placeholder,
     onFocus: () => player.current?.pause(),
-    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(e.target.value),
+    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => setText(e.target.value),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
       e.preventDefault()
@@ -117,56 +117,45 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     <Dialog
       title={title}
       testId="file-dialog"
-      className={media === 'image' || media === 'video' ? 'picture-dialog with-side' : 'picture-dialog'}
+      className={media === 'audio' ? 'picture-dialog' : 'picture-dialog with-side'}
       onClose={onClose}
-      footer={
-        <>
-          <button onClick={onClose}>{t('dialog.close')}</button>
-          {!problem && (
-            <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>
-              {t(media === 'image' ? 'image.redraw' : 'annotation.send')}{media === 'image' && ws.project.source === 'sample' && ` · ${t('inspector.about', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}`}
-            </button>
-          )}
-        </>
-      }
     >
       {problem ? (
         <p>{t(problem)}</p>
-      ) : media === 'image' || media === 'video' ? (
+      ) : (
         <div className="picture-review">
-          <div className={`picture${media === 'video' ? ' picture-video' : ''}`}>
-            <div className="picture-fit" style={{ aspectRatio: ratio, width: `min(100cqw, 100cqh * ${ratio})` }}>
-              {media === 'image' ? (
-                <img src={url} alt={title} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 16 / 9)} />
-              ) : (
-                // Taller than its picture, so that its controls stand below it and all of the picture can be pointed at.
-                <video ref={player} src={url} controls onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} {...clock} />
-              )}
-              <div className="picture-points" data-testid="picture-points" onClick={(e) => void point(e)}>
-                {pins.map((a) => (
-                  <Pin key={a.id} pin={pinOf(ws, a)} lit={highlight.has(a.id)} onOpen={onPin} />
-                ))}
+          {media === 'text' ? (
+            <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })} onPin={onPin} />
+          ) : media === 'audio' ? (
+            <audio className="file-sound" ref={player} src={url} controls {...clock} />
+          ) : (
+            <div className={`picture${media === 'video' ? ' picture-video' : ''}`}>
+              <div className="picture-fit" style={{ aspectRatio: ratio, width: `min(100cqw, 100cqh * ${ratio})` }}>
+                {media === 'image' ? (
+                  <img src={url} alt={title} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 16 / 9)} />
+                ) : (
+                  // Taller than its picture, so that its controls stand below it and all of the picture can be pointed at.
+                  <video ref={player} src={url} controls onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} {...clock} />
+                )}
+                <div className="picture-points" data-testid="picture-points" onClick={(e) => void point(e)}>
+                  {pins.map((a) => (
+                    <Pin key={a.id} pin={pinOf(ws, a)} lit={highlight.has(a.id)} onOpen={onPin} />
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-          {/* Beside the picture, so that its size does not change with the notes. */}
+          )}
+          {/* Beside the file, so that its size does not change with the notes. */}
           <div className="picture-side">
             <div>
               {list}
               <textarea {...line} />
+              <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>
+                {t(media === 'image' ? 'image.redraw' : 'annotation.send')}{media === 'image' && ws.project.source === 'sample' && ` · ${t('inspector.about', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}`}
+              </button>
             </div>
           </div>
         </div>
-      ) : (
-        <>
-          {media === 'text' ? (
-            <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })} onPin={onPin} />
-          ) : (
-            <audio className="file-sound" ref={player} src={url} controls {...clock} />
-          )}
-          {listed.length > 0 && list}
-          <input {...line} />
-        </>
       )}
     </Dialog>
   )
