@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
-import { extname, join, resolve, sep } from 'node:path'
+import { extname, join, relative, resolve, sep } from 'node:path'
 import { ReportToSchema } from '../shared/workspace/records.js'
 import { recordSpending } from './spending.js'
 
@@ -120,6 +120,13 @@ interface TaskState {
 const TASK_LIMIT_MS = 2 * 3600 * 1000
 const POLL_MS = 15_000
 
+// The files of the project folder an input names.
+export const filesIn = (root: string, input: Record<string, unknown>): string[] =>
+  Object.values(input).flat().flatMap((v) => {
+    const file = typeof v === 'string' && !/^[a-z]+:/i.test(v) ? relative(root, resolve(root, v)) : '..'
+    return file && !file.startsWith('..') && existsSync(join(root, file)) ? [file.split(sep).join('/')] : []
+  })
+
 // How long the clip will be: the duration asked for, or the model's own when left out; a model without that parameter
 // follows its reference video, so that video's length.
 export function clipSeconds(root: string, m: GatewayModel, input: Record<string, unknown>): number {
@@ -161,8 +168,8 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
 // `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `job`: the background job the chat shows it as, when it is not
-// the task's own id. `reportTo`: who handed out the work it belongs to.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), model: z.string().optional(), job: z.string().optional(), reportTo: ReportToSchema.optional() }))
+// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to.
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), reportTo: ReportToSchema.optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {

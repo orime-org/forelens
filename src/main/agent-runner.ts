@@ -11,7 +11,7 @@ import { WEB_TOOLS } from './web.js'
 import { filmTools, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
 import { writeProjectRules } from './project-rules.js'
-import { setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
+import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
 import { loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
@@ -346,7 +346,7 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
   try {
     const { report, files } = await waitForTask(run.cwd, key, task, studio.text)
     for (const file of files) {
-      noteMaker(run.cwd, file, task.agentId)
+      noteMaker(run.cwd, file, task.agentId, task.from)
       studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
     }
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
@@ -378,7 +378,7 @@ export function submitConfirmed(run: Project, key: string | null, card: { callId
       if (scene) studio.realVideo(run.cwd, scene, null)
       throw error
     }
-    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
+    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
   }
   inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
 }
