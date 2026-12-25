@@ -6,6 +6,7 @@ import type { SceneBundle, SceneFile } from '../../../shared/scene-file.js'
 import type { EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
+import type { ShotEnds } from '../engine/cover.js'
 import type { PhysicsMark } from '../app/physics-marks.js'
 import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { blockText } from './block-text.js'
@@ -32,6 +33,8 @@ interface Props {
   lightCues: LightCue[]
   marks: { annotation: Annotation; color: string; letter: string }[]
   highlight: ReadonlySet<string>
+  // The first and last picture of each shot, once they are drawn.
+  shotEnds: ShotEnds[]
   onFrame(frame: number): void
   onTogglePlay(): void
   onRestart(): void
@@ -50,6 +53,9 @@ interface Props {
 }
 
 const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', narration: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
+
+// The cut's row is as tall as this many others: its shots show their first and last picture.
+const CUT_LINES = 3
 
 // Blocks of a row that overlap in time each take a line of their own, the first one free. A thin band under a clip is
 // not counted: it shares the clip's line.
@@ -100,7 +106,7 @@ export function Timeline(props: Props): JSX.Element {
   ]
     // Light and sounds have a row once there is something in it.
     .filter((r) => 'entityId' in r || r.blocks.length > 0)
-    .map((r) => ({ ...r, ...linesOf(r.blocks) }))
+    .map((r) => ({ ...r, ...linesOf(r.blocks), ...(r.kind === 'cut' ? { lines: CUT_LINES } : {}) }))
   const tall = (row: { lines: number }): CSSProperties => ({ '--lanes': row.lines }) as CSSProperties
   return (
     <div className="timeline">
@@ -182,6 +188,7 @@ export function Timeline(props: Props): JSX.Element {
                 const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
                 const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
                 const pace = first && action ? paceText(action, bundle, t) : null
+                const ends = row.kind === 'cut' ? props.shotEnds.find((s) => s.startFrame === b.startFrame) : undefined
                 const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
@@ -202,6 +209,11 @@ export function Timeline(props: Props): JSX.Element {
                       {text}
                       {pace && <span className="block-pace">{pace}</span>}
                     </span>
+                    {ends && (
+                      <span className="shot-ends" data-testid="shot-ends">
+                        {[ends.first, ends.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
+                      </span>
+                    )}
                     {first && action && durationOf(action) !== null && (
                       <i
                         className="block-grip"

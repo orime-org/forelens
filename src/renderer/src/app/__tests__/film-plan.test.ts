@@ -32,6 +32,7 @@ describe('the film plan', () => {
     const ws = apply(planned)
     for (const a of ws.agents) {
       const told = instructionsFor(ws, a.id)
+      expect(told).toContain(`The project is called "${ws.project.title}"`)
       expect(told).toContain('Style: live action, muted greens')
       expect(told).toContain('Picture shape: 9:16 (1080x1920)')
       expect(told).toContain('Light: one warm lamp')

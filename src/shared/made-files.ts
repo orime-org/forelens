@@ -21,6 +21,9 @@ export interface LinkedFile {
   line?: number
   text?: string
 }
+// One of ForeLens's own records of the project, which a place in the window shows: what was spent (at one record, by its
+// id), what the agents made, an agent's chat.
+export type OwnRecord = { record: 'spending'; id?: string } | { record: 'made' } | { record: 'chat'; agentId: string }
 export const viewedAs = (path: string): 'image' | 'video' | 'audio' | 'text' | null =>
   /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path) ? 'image' : /\.(mp4|webm|mov|m4v)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path) ? 'audio' : /\.(md|txt)$/i.test(path) ? 'text' : null
 
@@ -37,7 +40,7 @@ export function madeOf(path: string): { kind: MadeKind; title?: string; scene?: 
   const media = mediaOf(path) ?? 'image'
   const [, scene, name] = /^renders\/([^/]+)\/(?:.*\/)?([^/]+)\.[^.]+$/.exec(path) ?? []
   if (!scene || !name) return { kind: media, title: titleOf(path) }
-  const recorded = media === 'video' && /^(.+?)-(white|depth)(?:-(\d+-\d+))?$/.exec(name)
+  const recorded = media === 'video' && /^(.+?)-(white|depth)(?:-(\d+-\d+))?(?:-[0-9a-f]{8})?$/.exec(name)
   if (recorded) {
     const title = [recorded[1] === 'cut' ? '' : recorded[1], recorded[3]].filter(Boolean).join(' ')
     return { kind: recorded[2] as 'white' | 'depth', scene, ...(title ? { title } : {}) }

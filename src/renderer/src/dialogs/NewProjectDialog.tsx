@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
+import { fileName } from '../app/folder.js'
 import { bridge, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
@@ -7,6 +8,7 @@ import { WorkerPicker } from './WorkerPicker.js'
 
 export interface NewProjectChoice {
   folder: string
+  name: string
   worker: string
 }
 
@@ -21,6 +23,8 @@ interface Props {
 // until one is saved, and can wait until something is generated.
 export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element {
   const [folder, setFolder] = useState<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>(null)
+  // Null until the user types one: it follows the folder picked.
+  const [name, setName] = useState<string | null>(null)
   const [worker, setWorker] = useState<AppSettings['worker']>(null)
   const [key, setKey] = useState('')
   const [keyError, setKeyError] = useState<string | null>(null)
@@ -39,7 +43,7 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
         return
       }
     }
-    onCreate({ folder: folder.path, worker })
+    onCreate({ folder: folder.path, name: name ?? '', worker })
   }
   const footer = (
     <>
@@ -67,6 +71,11 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
           {folder?.problem ? t(`newProject.dir.${folder.problem}`) : t('newProject.dir.hint')}
         </span>
       </section>
+      <label className="field">
+        <h3>{t('project.name')}</h3>
+        <input data-testid="new-project-name" value={name ?? (folder ? fileName(folder.path) : '')} onChange={(e) => setName(e.target.value)} />
+        <span className="hint">{t('project.name.hint')}</span>
+      </label>
       <section className="field">
         <h3>{t('setup.worker')}</h3>
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />

@@ -12,12 +12,13 @@ One sentence to hold on to: the white-model video decides how it is shot, the pi
 | Job | Model |
 |---|---|
 | A scene or a shot from the white-model video and reference pictures | `seedance-2.5-text-to-video`; in spite of its name it takes `images` (30), `videos` (10) and `audios` (10) |
-| Going on from a finished clip | `seedance-2.5-video-extend` |
+| The full size of a clip the user agreed to | `seedance-2.5-draft-final` with `draft`, the file of that clip |
 
 Read its parameters with list_models and its `model` argument before you fill in the input. For every scene:
 
 - `aspect_ratio`: the film's picture shape. `duration`: a whole number of seconds from 4 to 30, as long as the white-model video.
-- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made shot by shot: record each stretch with `from` and `to`.
+- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made in as few stretches as it allows, cut where the final cut cuts: record each with `from` and `to`.
+- Every clip is a 480p sample: ForeLens sets `draft` and `resolution` by itself.
 - `generate_audio` stays on: dialogue, the sounds of the scene and its music come with the picture. `audios` hold the agreed voice of everyone who speaks in the clip, each at least 2 seconds and all together at most 30 (the voices-and-sound skill).
 
 ## What to collect
@@ -43,10 +44,11 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 ## How to put it
 
 - Say what is seen, not what is meant: "her hand stops on the envelope, she breathes in and does not breathe out", not "she is devastated".
+- What the camera cannot see is told by what comes through: "the closed door is pushed open from the other side; no hand is seen before he steps in". Told as an action ("he presses the door with his left hand"), it is drawn on this side.
 - What the words leave open, the model makes up. For each stretch ask whether it could be played another way that you would not accept, and settle that in words.
-- A movement that matters is told by the body: how it starts (what carries the weight, where each hand is), what moves first and what follows, where the hands go and what they touch, how it ends, where the eyes are all along, how fast and how heavy it is. "She lays both palms on her knees, draws her feet back under her and pushes herself up slowly, the back still rounded, the head coming up last" is played as written; "she gets up, tired" is played by chance. Every turn, look, step and reach also has a direction: "she looks back over her right shoulder, towards the right edge of the picture", never only "she looks back". Say the direction where the movement is first named, by the person's side and by the picture's, since left and right are often mixed up.
+- A movement that matters is told by the body: how it starts (what carries the weight, where each hand is), what moves first and what follows, where the hands go and what they touch, how it ends, where the eyes are all along, how fast and how heavy it is. "She lays both palms on her knees, draws her feet back under her and pushes herself up slowly, the back still rounded, the head coming up last" is played as written; "she gets up, tired" is played by chance. Every turn, look, step and reach also has a direction: "she looks back over her right shoulder, towards the right edge of the picture", never only "she looks back". Say the direction where the movement is first named, by the person's side and by the picture's, since left and right are often mixed up. A turn says which way round and how far ("turns left, away from the window, a quarter turn"), and anything done quickly says when it is over ("one short press, the hand back on the desk within a second"): without that it is stretched over the whole clip.
 - An action is told as a whole ("she sits down and opens the letter"); only the few moments that matter get this detail, as much as fits in their seconds. No counting ("shakes three times a second").
-- The camera follows the white model, so name it only where words help: the size of the shot at a cut, "seen from behind, the face is not shown". A rare term gets a few words of explanation.
+- The camera follows the white model, so name it only where words help: the size of the shot at a cut, "seen from behind, the face is not shown", and from which side a wide shot looks, by what it shows ("into the corner of the room, both walls slanting away"): without that a room is easily drawn from the front. A rare term gets a few words of explanation.
 - Say what should be there. Use "no …" only for subtitles, music and a face that must not be shown.
 - Light and colour in words anyone can see: "warm lamp from the left, the rest of the room nearly dark, blue dusk through the window". No f-numbers, ISO or Kelvin.
 

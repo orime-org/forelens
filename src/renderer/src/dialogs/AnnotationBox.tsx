@@ -5,7 +5,6 @@ import type { Translate } from '../i18n.js'
 import { annotationTarget, avatarColor, defaultDirector, givenFiles, mentionedAgent, withoutFileNames, type Workspace } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
-import { SAMPLE_ESTIMATES } from '../sample/project.js'
 import { usePointedDialog } from './pointed-dialog.js'
 
 export interface NoteDraft {
@@ -14,8 +13,6 @@ export interface NoteDraft {
   screen: { x: number; y: number }
   // What the annotation is about, quoted above the box (a timeline block, a script passage).
   quote?: string
-  // Annotating a picture asks for it to be drawn again, which has a price.
-  redraw?: boolean
   // The moment of the video that was pointed at, which goes along with the note.
   shown?: Attachment[]
 }
@@ -93,7 +90,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
         <span className="sp" />
         <button onClick={onCancel}>{t('dialog.cancel')}</button>
         <button className="primary" data-testid="annotation-send" disabled={!text.trim() && files.length === 0} onClick={send}>
-          {draft.redraw && ws.project.source === 'sample' ? t('annotation.sendRedraw', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) }) : t('annotation.send')}
+          {t('annotation.send')}
         </button>
       </div>
     </dialog>

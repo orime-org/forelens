@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
+import { fileName } from '../app/folder.js'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { SpendingSection } from './SpendingSection.js'
 import { WorkerPicker } from './WorkerPicker.js'
@@ -10,13 +11,15 @@ interface Props {
   t: Translate
   // The project's folder, picked when it was created; the sample has none.
   root: string | null
+  // What the user calls the project.
+  name: string
   locale: string
   // An agent's name on screen.
   nameOf(agentId: string): string
   world: World
   // Who does the project's work; switching keeps the conversation, which the new program is given to start from.
   worker: AppSettings['worker']
-  onSave(world: World, worker: AppSettings['worker']): Promise<void>
+  onSave(world: World, worker: AppSettings['worker'], name: string): Promise<void>
   onClose(): void
 }
 
@@ -54,7 +57,8 @@ const speedsFrom = (typed: Record<string, string>): Speeds => {
   }
 }
 
-export function ProjectSettingsDialog({ t, locale, root, nameOf, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
+export function ProjectSettingsDialog({ t, locale, root, name: initialName, nameOf, world, worker: initialWorker, onSave, onClose }: Props): JSX.Element {
+  const [name, setName] = useState(initialName)
   const [worker, setWorker] = useState(initialWorker)
   // Kept as typed, so a number can be cleared and written again; saved only when every one is valid.
   const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
@@ -86,13 +90,20 @@ export function ProjectSettingsDialog({ t, locale, root, nameOf, world, worker: 
             data-testid="project-settings-save"
             disabled={!parsed.success}
             // The dialog stays open when saving fails, so nothing typed is lost.
-            onClick={() => parsed.success && void onSave(parsed.data, worker).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
+            onClick={() => parsed.success && void onSave(parsed.data, worker, name).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
           >
             {t('dialog.save')}
           </button>
         </>
       }
     >
+      {root && (
+        <label className="field">
+          <h3>{t('project.name')}</h3>
+          <input data-testid="project-name" value={name} placeholder={fileName(root)} onChange={(e) => setName(e.target.value)} />
+          <span className="hint">{t('project.name.hint')}</span>
+        </label>
+      )}
       {root && (
         <section className="field">
           <h3>{t('newProject.folder')}</h3>

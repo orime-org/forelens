@@ -26,7 +26,7 @@ export function receivingSample(): Sample {
     'receiving',
     ['mei'],
     {
-      transforms: { lin: { position: [0.5, 0, 1.5], yawDeg: 180 }, tao: { position: [-1.5, 0, -1.8], yawDeg: 0 }, letter: { position: [-1.5, 0.9, -1.6], yawDeg: 0 } },
+      transforms: { lin: { position: [0.68, 0, 1.86], yawDeg: 207 }, tao: { position: [-1.5, 0, -1.8], yawDeg: 0 }, letter: { position: [-1.5, 0.9, -1.6], yawDeg: 0 } },
       letter: 'folded',
       attachments: { letter: { entityId: 'tao', point: 'hand_r' } },
     },

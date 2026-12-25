@@ -42,11 +42,22 @@ function sceneOf(placed: Record<string, Placed>, frames: number): SceneData {
   }
 }
 
+// Where a move says nothing of it, a person faces the way they go and a thing does not turn.
+function facingTheirWay(o: Operation, person: boolean): Operation {
+  if (o.op !== 'move') return o
+  let yaw = 0
+  return { ...o, keys: o.keys.map((k, i) => {
+    const [a, b] = [o.keys[i]!, o.keys[i + 1] ?? k].map((x) => x.position) as [Vec3, Vec3]
+    if (person && Math.hypot(b[0] - a[0], b[2] - a[2]) > 0.01) yaw = (Math.atan2(b[0] - a[0], b[2] - a[2]) * 180) / Math.PI
+    return Number.isNaN(k.yawDeg) ? { ...k, yawDeg: yaw } : k
+  }) }
+}
+
 function check(placed: Record<string, Placed>, operations: Operation[] = [], options: { world?: Partial<World>; waivers?: Waiver[]; room?: RoomBounds; frames?: number } = {}) {
   const base = sceneOf(placed, options.frames ?? 120)
   return checkPhysics({
     fps: FPS,
-    scene: operations.reduce(applyOperation, base),
+    scene: operations.map((o) => facingTheirWay(o, !!placed[o.entityId]?.shape.clipSpeeds)).reduce(applyOperation, base),
     shapes: Object.fromEntries(Object.entries(placed).map(([id, p]) => [id, p.shape])),
     room: options.room ?? ROOM,
     world: { ...REAL_WORLD, ...options.world },
@@ -55,7 +66,7 @@ function check(placed: Record<string, Placed>, operations: Operation[] = [], opt
 }
 
 const details = (r: { problems: PhysicsProblem[] }): string[] => r.problems.map((p) => `${p.entityId} ${p.detail}`)
-const move = (entityId: string, ...keys: [number, Vec3, number?][]): Operation => ({ op: 'move', entityId, keys: keys.map(([frame, position, yawDeg]) => ({ frame, position, yawDeg: yawDeg ?? 0 })) })
+const move = (entityId: string, ...keys: [number, Vec3, number?][]): Operation => ({ op: 'move', entityId, keys: keys.map(([frame, position, yawDeg]) => ({ frame, position, yawDeg: yawDeg ?? NaN })) })
 // A path sampled the way the fix text asks for: a key every 0.2 s (5 frames), the last one on the last frame.
 function keyed(entityId: string, from: number, to: number, at: (seconds: number) => Vec3): Operation {
   const frames = [...Array.from({ length: Math.ceil((to - from) / 5) }, (_, i) => from + i * 5), to]
@@ -125,6 +136,43 @@ describe('how fast people move', () => {
 
   it('counts a person already moving when the scene begins as under way', () => {
     expect(details(check({ ann: person([-4, 0, 0]) }, [move('ann', [0, [-4, 0, 0]], [47, [4, 0, 0]])], { frames: 48 }))).toEqual([])
+  })
+})
+
+describe('which way people face', () => {
+  const at = (z: number): Vec3 => [0, 0, z]
+  it('reports a turn the long way round, however many keys it is written in', () => {
+    const ann = { ann: person(at(0)) }
+    const long = check(ann, [move('ann', [0, at(0), -148], [40, at(0), 180])])
+    expect(long.problems).toEqual([expect.objectContaining({ rule: 'facing', detail: 'turnsRound', entityId: 'ann', startFrame: 0, limit: 180 })])
+    expect(long.problems[0]!.measured).toBeCloseTo(328)
+    expect(details(check(ann, [move('ann', [0, at(0), 0], [30, at(0), 100], [60, at(0), 200], [90, at(0), 300])]))).toEqual(['ann turnsRound'])
+    expect(details(check(ann, [move('ann', [0, at(0), -148], [40, at(0), -180])]))).toEqual([])
+    // Half round and back again, and a walk round a table.
+    expect(details(check(ann, [move('ann', [0, at(0), 0], [40, at(0), 180], [80, at(0), 0])]))).toEqual([])
+    const round = Array.from({ length: 25 }, (_, i): [number, Vec3, number] => [i * 10, [Math.sin((i * Math.PI) / 12) * 2, 0, Math.cos((i * Math.PI) / 12) * 2], 90 + i * 15])
+    expect(details(check({ ann: person([0, 0, 2]) }, [move('ann', ...round)], { frames: 260 }))).toEqual([])
+  })
+  it('reports a walk that goes another way than the walker faces, but not a step aside', () => {
+    expect(details(check({ ann: person(at(0)) }, [move('ann', [0, at(0), 90], [72, at(3), 90])]))).toContain('ann walksAside')
+    expect(details(check({ ann: person(at(0)) }, [move('ann', [0, at(0), 90], [24, at(0.6), 90])]))).toEqual([])
+    expect(details(check({ ann: person(at(0)) }, [move('ann', [0, at(0), 360], [72, at(3), 360])]))).toEqual([])
+  })
+})
+
+describe('how far apart people stand', () => {
+  const two = (apart: number, yawDeg = 180): Record<string, Placed> => ({ ann: person([0, 0, 0]), ben: { ...person([0, 0, apart]), yawDeg } })
+  it('reports two people who face each other nearer than people stand, unless there is a reason', () => {
+    const near = check(two(0.67))
+    expect(near.problems).toEqual([expect.objectContaining({ rule: 'distance', detail: 'tooClose', entityId: 'ann', otherId: 'ben', startFrame: 0, endFrame: 119, limit: 0.9 })])
+    expect(near.problems[0]!.measured).toBeCloseTo(0.67)
+    expect(check(two(0.67), [], { waivers: [{ id: 'w', rule: 'distance', entityId: 'ann', startFrame: 0, endFrame: 119, reason: 'They embrace' }] }).problems[0]!.waiver).toBeDefined()
+  })
+  it('leaves alone those who stand at arm\'s length, side by side, one behind the other, or pass by', () => {
+    expect(details(check(two(1.1)))).toEqual([])
+    expect(details(check({ ann: person([0, 0, 0]), ben: person([0.6, 0, 0]) }))).toEqual([])
+    expect(details(check(two(0.7, 0)))).toEqual([])
+    expect(details(check({ ann: person([0, 0, 0]), ben: { ...person([0.6, 0, 3]), yawDeg: 180 } }, [move('ben', [0, [0.6, 0, 3], 180], [100, [0.6, 0, -3], 180])]))).toEqual([])
   })
 })
 
@@ -560,7 +608,7 @@ describe('things moving freely, keyed on every frame', () => {
         const keys = [...Array.from({ length: Math.ceil(landing / every) }, (_, i) => i * every), landing].map((f): [number, Vec3] => [10 + f, [cm(-4 + (vx * f) / fps), f === landing ? 0 : cm(Math.max(0, 0.9 + (vy * f) / fps - (g * (f / fps) ** 2) / 2)), 0.2]])
         const ball: Placed = { shape: CUP, at: [-4, 0.9, 0.2], on: { entityId: 'ann', point: 'hand_r' } }
         const hand: Placed = { ...person([-3.75, 0, 0]), shape: { ...PERSON, attachPoints: { hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } } }
-        const r = checkPhysics({ fps, scene: [{ op: 'attach', entityId: 'ball', to: { entityId: 'ann', point: 'hand_r' }, startFrame: 0, endFrame: 10 } as Operation, move('ball', ...keys)].reduce(applyOperation, sceneOf({ ann: hand, ball }, 600)), shapes: { ann: hand.shape, ball: CUP }, room: { ...ROOM, max: [5, 12, 5] }, world: { ...REAL_WORLD, gravity: g }, waivers: [] })
+        const r = checkPhysics({ fps, scene: [{ op: 'attach', entityId: 'ball', to: { entityId: 'ann', point: 'hand_r' }, startFrame: 0, endFrame: 10 } as Operation, facingTheirWay(move('ball', ...keys), false)].reduce(applyOperation, sceneOf({ ann: hand, ball }, 600)), shapes: { ann: hand.shape, ball: CUP }, room: { ...ROOM, max: [5, 12, 5] }, world: { ...REAL_WORLD, gravity: g }, waivers: [] })
         return r.problems.filter((p) => p.entityId === 'ball').map((p) => `vx ${vx} vy ${vy}: ${p.detail}`)
       }),
     )
@@ -633,7 +681,7 @@ describe('third review', () => {
 
   it('reports a box easing to half a metre a second by itself, keyed to the centimetre at 60 fps', () => {
     const keys: [number, Vec3][] = [[0, [0, 0, 0]], ...Array.from({ length: 61 }, (_, f): [number, Vec3] => [60 + f, [Math.round(25 * (f / 60) ** 2) / 100, 0, 0]])]
-    const r = checkPhysics({ fps: 60, scene: applyOperation(sceneOf({ box: { shape: CUP, at: [0, 0, 0] } }, 150), move('box', ...keys)), shapes: { box: CUP }, room: ROOM, world: REAL_WORLD, waivers: [] })
+    const r = checkPhysics({ fps: 60, scene: applyOperation(sceneOf({ box: { shape: CUP, at: [0, 0, 0] } }, 150), facingTheirWay(move('box', ...keys), false)), shapes: { box: CUP }, room: ROOM, world: REAL_WORLD, waivers: [] })
     expect(r.problems.map((p) => p.detail)).toEqual(['speedsUp'])
   })
 

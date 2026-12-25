@@ -7,9 +7,10 @@ import { shownMoment } from '../app/shown-moment.js'
 import { nameOf, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
-import { madeName } from '../workspace/MadeFiles.js'
+import { madeName, useOpenLink } from '../workspace/MadeFiles.js'
+import { FileChip } from '../app/files.js'
+import { bridge } from '../bridge.js'
 import { Pin } from '../workspace/Pin.js'
-import { SAMPLE_ESTIMATES } from '../sample/project.js'
 import { Dialog } from './Dialog.js'
 
 // What is open: a file of the library, or any other file of the project folder. One that is gone says so.
@@ -20,7 +21,7 @@ interface Props {
   viewed: Viewed
   t: Translate
   onClose(): void
-  onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; redraw?: boolean; shown?: Attachment[] }): void
+  onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
   onPin(annotation: Annotation): void
   // Annotation ids lit for a few seconds after Take a look.
@@ -40,6 +41,14 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
   const url = path ? `${fileAddress(path)}?at=${opened}` : (asset?.url ?? '')
   const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : madeName(t, path!)
   const problem = 'problem' in viewed ? viewed.problem : undefined
+
+  // What it was generated from.
+  const [from, setFrom] = useState<string[]>([])
+  const [notOpened, open] = useOpenLink()
+  const root = ws.project.root
+  useEffect(() => {
+    if (root && path) void bridge.madeFrom(root, path).then(setFrom)
+  }, [root, path])
 
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const [now, setNow] = useState(0)
@@ -76,7 +85,7 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     player.current?.pause()
     const place = on({ x: (at.x - b.left) / b.width, y: (at.y - b.top) / b.height })
     const shown = media === 'video' ? await shownMoment(e.currentTarget, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
-    onAnnotate(place, at, media === 'image' ? { redraw: true } : { shown })
+    onAnnotate(place, at, { shown })
   }
 
   const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : 'file.sayText')
@@ -148,10 +157,20 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
           {/* Beside the file, so that its size does not change with the notes. */}
           <div className="picture-side">
             <div>
+              {from.length > 0 && (
+                <div className="made-from" data-testid="made-from">
+                  <b>{t('file.madeFrom')}</b>
+                  {from.map((source) => {
+                    const kind = viewedAs(source)
+                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
+                  })}
+                  {notOpened && <span className="hint">{t(notOpened)}</span>}
+                </div>
+              )}
               {list}
               <textarea {...line} />
               <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>
-                {t(media === 'image' ? 'image.redraw' : 'annotation.send')}{media === 'image' && ws.project.source === 'sample' && ` · ${t('inspector.about', { amount: t('money.usd', { amount: SAMPLE_ESTIMATES.imageUsd.toFixed(2) }) })}`}
+                {t('annotation.send')}
               </button>
             </div>
           </div>

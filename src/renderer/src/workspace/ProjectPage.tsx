@@ -7,7 +7,7 @@ import type { Maker } from '../../../shared/edit-version.js'
 import { editTracks, withShotMaker } from '../../../shared/scene-file.js'
 import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
 import { sceneLabel, type Locale, type Translate } from '../i18n.js'
-import { activeJob, defaultDirector, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { activeJob, defaultDirector, nameOf, pinOf, resultPage, sceneVersions, shownCutId, versionInUse, type PreviewView, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { shownMoment } from '../app/shown-moment.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
@@ -15,6 +15,7 @@ import type { Anchor } from '../dialogs/pointed-dialog.js'
 import { bridge, messageOf } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
+import { drawShotEnds, type ShotEnds } from '../engine/cover.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { ProblemBox } from './ProblemBox.js'
@@ -33,6 +34,8 @@ import { FileOpening } from './MadeFiles.js'
 import type { Paper } from '../script/papers.js'
 import { ScriptView } from '../script/ScriptView.js'
 import { FilmExportDialog } from '../dialogs/FilmExportDialog.js'
+import { SpendingRecords } from '../dialogs/SpendingSection.js'
+import type { LinkedFile, OwnRecord } from '../../../shared/made-files.js'
 
 export type Drawer = 'assets' | 'inspector' | null
 
@@ -92,7 +95,16 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const openAsset = (assetId: string): void => setViewed({ assetId })
   // Read again each time, so a text shows what it says now.
   const openFile = (path: string): void =>
-    void bridge.openLink(path.split('/').map(encodeURIComponent).join('/'), true).then((said) => setViewed(said && typeof said !== 'string' ? said : { path, problem: said ?? 'link.missing' }))
+    void bridge.openLink(path.split('/').map(encodeURIComponent).join('/'), true).then((said) => showLinked(said && typeof said !== 'string' ? said : { path, problem: said ?? 'link.missing' }))
+  const [spending, setSpending] = useState<{ id?: string } | null>(null)
+  const showLinked = (to: (LinkedFile & { problem?: string }) | OwnRecord): void => {
+    if (!('record' in to)) return setViewed(to)
+    setViewed(null)
+    if (to.record === 'spending') return setSpending(to)
+    if (to.record === 'made') return dispatch({ type: 'selectAgent', agentId: ws.ui.selectedAgentId, tab: 'output' })
+    // An agent that was removed has no chat to open; the director answers for its work.
+    dispatch({ type: 'selectAgent', agentId: (ws.agents.find((a) => a.id === to.agentId) ?? defaultDirector(ws)).id, tab: 'chat' })
+  }
   const [filmExport, setFilmExport] = useState(false)
   const [note, setNote] = useState<NoteDraft | null>(null)
   const [highlight, setHighlight] = useState<ReadonlySet<string>>(NO_HIGHLIGHT)
@@ -110,6 +122,20 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const job = sceneId ? activeJob(ws, { kind: 'scene', sceneId }) : null
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
+
+  // The pictures each shot begins and ends on, drawn a moment after the last change; the old ones stay until then.
+  const [shotEnds, setShotEnds] = useState<ShotEnds[]>([])
+  const filmShown = finalPlays ? final!.videoUrl : null
+  useEffect(() => setShotEnds([]), [sceneId])
+  useEffect(() => {
+    if (!bundle) return
+    let gone = false
+    const timer = setTimeout(() => void drawShotEnds(bundle, filmShown).then((ends) => gone || setShotEnds(ends), () => undefined), 300)
+    return () => {
+      gone = true
+      clearTimeout(timer)
+    }
+  }, [bundle, filmShown])
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
@@ -266,10 +292,14 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   }
 
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
-  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; redraw?: boolean; shown?: Attachment[] } = {}): void => {
+  const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] } = {}): void => {
     stopPlay()
-    setNote({ on, screen, ...extra })
+    setNote({ on, screen, ...('quote' in on && on.quote ? { quote: on.quote } : {}), ...extra })
   }
+  // The words a note is being written on stay marked in the text until the box closes.
+  useEffect(() => {
+    if (!note) CSS.highlights.delete('noting')
+  }, [note])
   const pickOnStage = (p: Pick): void => {
     if (!sceneId) return
     const at = lastPointer.current
@@ -433,7 +463,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       onDrop={onDrop}
     >
       <Rail ws={ws} dispatch={dispatch} t={t} playing={playing} onAdd={() => setAgentDialog({ agent: null })} />
-      <FileOpening value={setViewed}>
+      <FileOpening value={showLinked}>
         <AgentPanel ws={ws} dispatch={dispatch} t={t} actions={actions} dropping={dropZone === 'chat'} highlight={highlight} />
       </FileOpening>
       <main className="main">
@@ -600,6 +630,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               lightCues={scene.lightCues}
               marks={sceneAnnotations.map((a) => pinOf(ws, a))}
               highlight={highlight}
+              shotEnds={shotEnds}
               onFrame={(f) => {
                 stopPlay()
                 setFrame(f)
@@ -650,10 +681,11 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       {agentDialog && <AgentDialog ws={ws} dispatch={dispatch} t={t} agent={agentDialog.agent} onClose={() => setAgentDialog(null)} />}
       {/* The sample's pictures are gone once it becomes a project of the user's own, which a note on one makes it. */}
       {viewed && (!('assetId' in viewed) || ws.assets.some((a) => a.id === viewed.assetId)) && (
-        <FileOpening value={setViewed}>
+        <FileOpening value={showLinked}>
           <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onAnnotate={annotateAt} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
         </FileOpening>
       )}
+      {spending && ws.project.root && <SpendingRecords t={t} locale={locale} root={ws.project.root} nameOf={(id) => nameOf(ws, id)} shown={spending.id} onClose={() => setSpending(null)} />}
       {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox

@@ -1,14 +1,15 @@
 import { createContext, useContext, useEffect, useState, type JSX } from 'react'
 import { timeFormat } from '../app/time-format.js'
-import { madeOf, mediaOf, type LinkedFile, type MadeFile } from '../../../shared/made-files.js'
+import { madeOf, mediaOf, type LinkedFile, type MadeFile, type OwnRecord } from '../../../shared/made-files.js'
 import type { Agent } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { byTemplate, type Workspace } from '../app/workspace.js'
 import { FILE_ICON } from '../app/files.js'
 import { bridge } from '../bridge.js'
 
-// Shows a file of the project in the window, where notes can be made on it; null where there is no project.
-export const FileOpening = createContext<((file: LinkedFile) => void) | null>(null)
+// Shows a file of the project in the window, where notes can be made on it, or the place that shows one of ForeLens's own
+// records; null where there is no project.
+export const FileOpening = createContext<((file: LinkedFile | OwnRecord) => void) | null>(null)
 
 // Opens a link: a picture, video, sound or text of the project in ForeLens, anything else outside. With it, why the last
 // one did not open.
@@ -61,9 +62,8 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
   const openFile = useContext(FileOpening)
   const time = timeFormat()
   const aboutOf = (f: MadeFile): string => {
-    const { kind, scene } = madeOf(f.path)
-    const n = ws.scenes.findIndex((s) => s.id === scene)
-    return [kind === mediaOf(f.path) && t(`made.${kind}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
+    const n = ws.scenes.findIndex((s) => s.id === madeOf(f.path).scene)
+    return [t(`made.${mediaOf(f.path)!}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
   }
   // Written over, a file has the same address: the time makes the window read it again.
   const src = (f: MadeFile): string => `${f.url}?at=${f.at}`
@@ -80,7 +80,7 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
           const Icon = FILE_ICON[media]
           return (
             <button key={f.path} className="made-row" title={f.path} onClick={() => look(f)}>
-              <span className="file-thumb">{media === 'image' ? <img src={src(f)} loading="lazy" alt="" /> : media === 'video' ? <video src={src(f)} preload="metadata" muted /> : <Icon />}</span>
+              <span className="file-thumb">{media === 'image' ? <img src={src(f)} loading="lazy" alt="" /> : media === 'video' ? <><video src={src(f)} preload="metadata" muted /><span className="file-thumb-kind"><Icon /></span></> : <Icon />}</span>
               <span className="made-words">
                 <span className="made-title">
                   <span className="made-line">{madeName(t, f.path)}</span>

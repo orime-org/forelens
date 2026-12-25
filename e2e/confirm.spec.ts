@@ -1,24 +1,25 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
+import { readingSample } from '../src/shared/samples/reading.js'
 import { encodeWav } from '../src/shared/sound.js'
 import { launch, seededProject } from './launch.js'
 import { t } from './text.js'
 
-// Stands in for the gateway: one model, and a task that is done at once. Nothing leaves this computer.
+// Stands in for the gateway: the models a film is made with, and a task that is done at once. Nothing leaves this computer.
 const standInGateway = (app: ElectronApplication): Promise<void> =>
   app.evaluate(() => {
     const seen: string[] = []
     ;(globalThis as unknown as { submitted: string[] }).submitted = seen
     globalThis.fetch = async (url, init) => {
       const { pathname } = new URL(String(url))
-      if (pathname === '/v1/models') return Response.json([{ id: 'picture-1', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'video-1', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { images: {}, audios: {} } } }])
+      if (pathname === '/v1/models') return Response.json([{ id: 'seedream-v5.5-edit', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'seedance-2.5-text-to-video', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { images: {}, videos: {}, audios: {} } } }, { id: 'kling-v4.5-preview-image-to-video', name: 'Frames', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { image: {}, end_image: {} } } }])
       if (pathname === '/v1/files') return Response.json({ url: 'https://files.test/up.png' })
       if (pathname === '/v1/tasks' && init?.method === 'POST') return Response.json({ id: `task-${seen.push(String(init.body))}` })
       if (pathname.startsWith('/v1/tasks/')) return Response.json({ status: 'succeeded', cost: 0.04, outputs: [{ type: 'file', url: 'https://files.test/a.png', content_type: 'image/png' }] })
-      if (pathname === '/a.png') return new Response(new Uint8Array([1, 2, 3]))
+      if (pathname === '/a.png') return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0)))
       throw new Error(`no network in this case: ${String(url)}`)
     }
   })
@@ -29,7 +30,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
   saveProjectWorker(root, 'claude')
-  const ask = (title: string): unknown => ['generate', { title, model: 'picture-1', input: { prompt: title } }]
+  const ask = (title: string): unknown => ['generate', { title, model: 'seedream-v5.5-edit', input: { prompt: title } }]
   writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([ask('Harbour'), ask('Street')]))
 
   const first = await launch({ project: root, userData })
@@ -73,7 +74,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await expect(win.getByTestId('asked').nth(0)).toContainText(t('gen.confirm.yes'))
   await expect(win.getByTestId('asked').nth(1)).toContainText(t('ask.waiting'))
   await expect(win.getByText(t('agent.backgroundDone', { title: 'Harbour' }))).toBeVisible()
-  expect((await submitted(app)).map((body) => JSON.parse(body) as unknown)).toEqual([{ model: 'picture-1', input: { prompt: 'Harbour' } }])
+  expect((await submitted(app)).map((body) => JSON.parse(body) as unknown)).toEqual([{ model: 'seedream-v5.5-edit', input: { prompt: 'Harbour' } }])
   expect(readdirSync(join(root, 'generated'))).toHaveLength(1)
 
   await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
@@ -107,9 +108,9 @@ test('a video waits for the pictures of its people and places, which the user fi
   const { app, win } = await launch({ project: root, userData })
   await standInGateway(app)
   await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
-  // Has the filming agent make these calls and gives back what each answered.
-  const call = async (...calls: [string, unknown][]): Promise<string[]> => {
-    await win.getByTestId('rail-filming').click()
+  // Has an agent make these calls and gives back what each answered.
+  const callAs = async (agent: string, ...calls: [string, unknown][]): Promise<string[]> => {
+    await win.getByTestId(`rail-${agent}`).click()
     // A finished picture gives it a turn of its own first.
     await expect(win.getByTestId('stop')).toHaveCount(0)
     rmSync(join(root, 'e2e-answers.json'), { force: true })
@@ -121,21 +122,35 @@ test('a video waits for the pictures of its people and places, which the user fi
     rmSync(join(root, 'e2e-calls.json'))
     return (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
   }
+  const call = (...calls: [string, unknown][]): Promise<string[]> => callAs('filming', ...calls)
   const assets = (): { name?: string; step: string }[] => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { assets: { name?: string; step: string }[] }).assets : [])
   const stepOf = (name: string): string[] => assets().flatMap((a) => (a.name === name ? [a.step] : []))
-  const video = (input: unknown): [string, unknown] => ['generate', { title: 'Clip', model: 'video-1', input, scenes: [scene], seconds: 4 }]
+  const model = 'seedance-2.5-text-to-video'
+  // No other model, no clip before its scene's white model is agreed to, and none that is not given it.
+  const [other, notYet, recorded] = await call(['generate', { title: 'Clip', model: 'wan-3.0-reference-to-video', input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['record_video', { scene, kind: 'white' }])
+  expect(other).toContain('is none of them')
+  const white = /renders\/\S+\/cut-white-[0-9a-f]{8}\.mp4/.exec(recorded!)![0]
+  expect(notYet).toContain(`has not agreed to the white model of ${scene}`)
+  expect(notYet).toContain(white)
+  await callAs('director', ['task_table', { rows: [{ title: 'White model', state: 'awaiting_user', files: [white] }] }])
+  await win.getByTestId('step-agree').click()
+  await expect.poll(() => (JSON.parse(readFileSync(file, 'utf8')) as { agreed?: string[] }).agreed).toEqual([white])
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+  const withWhite = (input: { prompt: string }): object => ({ ...input, prompt: `{{ref:videos:1}} ${input.prompt}`, videos: [white] })
+  const video = (input: { prompt: string }): [string, unknown] => ['generate', { title: 'Clip', model, input: withWhite(input), scenes: [scene], seconds: 4 }]
 
-  const [stills, noPictures, noScenes] = await call(['photograph_set', { scene }], video({ prompt: 'x' }), ['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'x' }, seconds: 4 }])
+  const [stills, noPictures, noScenes, blind] = await call(['photograph_set', { scene }], video({ prompt: 'x' }), ['generate', { title: 'Clip', model, input: { prompt: 'x' }, seconds: 4 }], ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }])
+  expect(blind).toContain(`missing: ${white}`)
   expect(stills).toContain('set-1.jpg')
   expect(noPictures).toContain('There is no picture of: Mei, Attic')
   expect(noScenes).toContain('which scenes')
   for (const n of [1, 2]) expect(readFileSync(join(root, `renders/${scene}/set-${n}.jpg`)).length).toBeGreaterThan(5000)
 
-  await call(['generate', { title: 'Mei', model: 'picture-1', input: { prompt: 'Mei' }, shows: 'Mei' }])
+  await call(['generate', { title: 'Mei', model: 'seedream-v5.5-edit', input: { prompt: 'Mei' }, shows: 'Mei' }])
   await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.yes'), exact: true }).click()
   await expect(win.getByText(t('agent.backgroundDone', { title: 'Mei' }))).toBeVisible()
   await expect.poll(() => stepOf('Mei')).toEqual(['verifying'])
-  const [library, unseen] = await call(['library', {}], ['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'x' }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
+  const [library, unseen] = await call(['library', {}], ['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
   expect(library).toMatch(/Mei \(character\): as written\n {2}- generated\/.*not agreed/)
   expect(library).toMatch(/Attic \(place\).*\n {2}- no picture yet/)
   expect(unseen).toContain('The user has not agreed yet to the picture of: Mei')
@@ -152,26 +167,36 @@ test('a video waits for the pictures of its people and places, which the user fi
   await expect.poll(() => stepOf('Mei')).toEqual(['ready'])
   // A first frame generated by itself is turned down, until another picture is made from it.
   const frame = async (title: string, images: string[]): Promise<string> => {
-    await call(['generate', { title, model: 'picture-1', input: { prompt: images.map((_, i) => `{{ref:images:${i + 1}}}`).join(' '), images } }])
+    await call(['generate', { title, model: 'seedream-v5.5-edit', input: { prompt: images.map((_, i) => `{{ref:images:${i + 1}}}`).join(' '), images } }])
     await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.yes'), exact: true }).click()
     await expect(win.getByText(t('agent.backgroundDone', { title }))).toBeVisible()
     return `generated/${readdirSync(join(root, 'generated')).find((f) => f.startsWith(`${title}-`))!}`
   }
   const first = await frame('Frame', [mei])
-  const [lone] = await call(['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'x', image: first }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
+  const [lone] = await call(['generate', { title: 'Clip', model: 'kling-v4.5-preview-image-to-video', input: { prompt: 'x', image: first }, scenes: [scene], not_seen: ['Attic'], without_white_model: 'From this frame, please', seconds: 4 }])
   expect(lone).toContain(`${first} was generated by itself`)
   await frame('Second', [first])
-  const [paired] = await call(['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'x', image: first }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
+  // And until it has been held against the white model of its shot.
+  const fromFrame: [string, unknown] = ['generate', { title: 'Clip', model: 'kling-v4.5-preview-image-to-video', input: { prompt: 'x', image: first }, scenes: [scene], not_seen: ['Attic'], without_white_model: 'From this frame, please', seconds: 4 }]
+  const clip = white.replace('cut-white-', 'cut-white-0-12-')
+  const name = clip.split('/').pop()!.replace('.mp4', '')
+  const [notHeld, still, over, , , last, paired] = await call(fromFrame, ['photograph_shot', { scene, frame: 10 }], ['photograph_shot', { scene, frame: 10, over: first }], ['record_video', { scene, kind: 'white', from: 0, to: 12 }], ['photograph_shot', { scene, frame: 6, over: clip, at: 0.25 }], ['take_frame', { file: clip }], fromFrame)
+  expect(notHeld).toContain(`Not held against the white model yet: ${first}`)
+  expect(still).toContain(`renders/${scene}/cut-frame-10.jpg`)
+  expect(over).toContain('renders/compared/Frame-')
+  expect(last).toContain(`renders/frames/${name}-last.jpg`)
+  for (const file of [`renders/${scene}/cut-frame-10.jpg`, `renders/compared/${name}-0.25.jpg`, `renders/frames/${name}-last.jpg`]) expect(readFileSync(join(root, file)).length).toBeGreaterThan(5000)
   expect(paired).toContain('The user now sees a card')
+  await expect(win.getByTestId('ask-card')).toContainText('From this frame, please')
   await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
-  const [without, offered] = await call(['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'x' }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }], ['generate', { title: 'Clip', model: 'video-1', input: { prompt: 'Mei is {{ref:images:1}}', images: [mei] }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
+  const [without, offered] = await call(['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }], ['generate', { title: 'Clip', model, input: { ...withWhite({ prompt: 'Mei is {{ref:images:1}}' }), images: [mei] }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
   await expect(win.getByTestId('ask-card')).toContainText(t('gen.notSeen', { names: 'Attic' }))
   await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
 
   // A clip with her line in it waits for her voice, a stretch of a sound in the project that is hers in every clip.
-  const spoken = (audios: string[]): [string, unknown] => ['generate', { title: 'Clip', model: 'video-1', input: { prompt: `Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says: "He promised."`, images: [mei], ...(audios.length > 0 ? { audios } : {}) }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }]
+  const spoken = (audios: string[]): [string, unknown] => ['generate', { title: 'Clip', model, input: { videos: [white], prompt: `{{ref:videos:1}} Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says: "He promised."`, images: [mei], ...(audios.length > 0 ? { audios } : {}) }, scenes: [scene], not_seen: ['Attic'], seconds: 4 }]
   mkdirSync(join(root, 'audio'), { recursive: true })
   writeFileSync(join(root, 'audio/tone.wav'), encodeWav(new Float32Array(16_000 * 3).map((_, i) => Math.sin(i / 6) / 2), 16_000))
   const [voiceless, listed, taken] = await call(spoken([]), ['library', {}], ['take_sound', { file: 'audio/tone.wav', name: 'Mei: voice', from: 0.5, to: 2.5 }])
@@ -220,6 +245,8 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await expect(rows.nth(0)).toContainText(t('made.depth'))
   await expect(win.getByTestId('tab-output')).toHaveText(`${t('agent.tab.output')}2`)
   await expect(rows.nth(1)).toContainText(t('made.white'))
+  // Whatever it is called, each says that it is a video.
+  await expect(rows.locator('.hint')).toHaveText([/./, /./].map(() => new RegExp(`^${t('made.video')}( ·|$)`)))
   // A file an agent wrote by itself is there too, and opens.
   writeFileSync(join(root, 'renders', 'poster.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await rows.filter({ hasText: 'poster' }).click()
@@ -404,6 +431,9 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await expect(panel.getByTestId('message').last()).toContainText('E2E_DIRECTOR_REPLY')
   await expect(win.getByTestId('stop')).toHaveCount(0)
   await expect(replies).toHaveCount(1)
+  // The work has one end, below its last reply; the replies on the way to it have no time.
+  await expect(panel.getByTestId('work-done')).toHaveCount(1)
+  await expect(panel.getByTestId('message').last().getByTestId('work-done')).toHaveText(/\d+:\d+/)
 
   await say('again')
   await expect(card).toContainText('Which?')
@@ -462,8 +492,14 @@ test('words of any film document take a note, which names the document and leads
   })).trim()
   expect(quote).toContain('\n')
   await win.getByTestId('selection-annotate').click()
+  // While the note is written, the box says all of what it is about, and the words stay marked in the text.
+  const flat = (words: string): string => words.replace(/\s/g, '')
+  const noting = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('noting') ?? [])].map(String))
   await win.getByTestId('annotation-text').fill('Quieter here')
+  expect(flat((await win.getByTestId('annotation-box').locator('.task-quote').textContent())!)).toBe(flat(quote))
+  expect((await noting()).map(flat)).toEqual([flat(quote)])
   await win.getByTestId('annotation-send').click()
+  await expect.poll(noting).toEqual([])
   const marked = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('script-note') ?? [])].map((r) => (r as Range).startContainer.parentElement!.closest('section')!.dataset['scene']!))
   await expect.poll(marked).toEqual(['reading'])
 
@@ -646,7 +682,10 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await win.keyboard.press('Escape')
 
   await message.getByText('the picture').click()
+  // What is written on a picture can be a question as well.
+  await expect(dialog.getByTestId('file-send')).toHaveText(t('annotation.send'))
   await dialog.getByTestId('picture-points').click()
+  await expect(win.getByTestId('annotation-send')).toHaveText(t('annotation.send'))
   await note('Brighter')
   await expect(dialog.locator('.pin')).toHaveCount(1)
   await win.keyboard.press('Escape')
@@ -654,6 +693,47 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   await message.getByText('gone').click()
   await expect(message).toContainText(t('link.missing'))
   await expect(dialog).toHaveCount(0)
+  expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
+})
+
+test("links to ForeLens's own records open where the window shows them", async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  mkdirSync(join(root, 'generated'))
+  for (const name of ['last.png', 'first.png']) writeFileSync(join(root, 'generated', name), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  const own = join(root, '.forelens')
+  mkdirSync(own, { recursive: true })
+  const spent = (n: number): string => JSON.stringify({ kind: 'generation', id: `g${n}`, at: `2026-01-01T00:${10 + n}:00.000Z`, agentId: 'filming', title: `Picture ${n}`, costUsd: 0.05, failed: false })
+  writeFileSync(join(own, 'spending.jsonl'), `${[JSON.stringify({ kind: 'agent', id: 'c', at: '2026-01-01T00:00:00.000Z', agentId: 'filming', program: 'codex', tokens: null }), ...Array.from({ length: 49 }, (_, i) => spent(i))].join('\n')}\n`)
+  writeFileSync(join(own, 'made-by.jsonl'), `${JSON.stringify({ file: 'generated/first.png', by: 'filming' })}\n${JSON.stringify({ file: 'generated/last.png', by: 'filming', from: ['generated/first.png'] })}\n`)
+  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: `[the bill](${own}/spending.jsonl:4) · [the source](.forelens/made-by.jsonl:2) · [their chat](.forelens/agents/filming.jsonl:1)`, attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  const { app, win } = await launch({ project: root })
+  await app.evaluate(({ shell }) => {
+    const left: string[] = []
+    ;(globalThis as unknown as { left: string[] }).left = left
+    shell.openPath = async (path) => (left.push(path), '')
+    shell.showItemInFolder = (path) => void left.push(path)
+  })
+  await win.getByTestId('rail-director').click()
+  const message = win.getByTestId('message').first()
+  await message.getByText('the bill').click()
+  const named = win.getByTestId('spending-named')
+  await expect(named).toContainText('Picture 2')
+  await expect(named).toBeInViewport()
+  await win.keyboard.press('Escape')
+  await expect(named).toHaveCount(0)
+
+  // The picture the line is about, with what it was made from beside it.
+  await message.getByText('the source').click()
+  const dialog = win.getByTestId('file-dialog')
+  await expect(dialog.getByRole('heading')).toHaveText('last')
+  await dialog.getByTestId('made-from').getByText('first').click()
+  await expect(dialog.getByRole('heading')).toHaveText('first')
+  await expect(dialog.getByTestId('made-from')).toHaveCount(0)
+  await win.keyboard.press('Escape')
+
+  await message.getByText('their chat').click()
+  await expect(win.locator('.agent-head')).toContainText(t('template.filming'))
   expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
 })
 
@@ -676,6 +756,16 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   }
   await win.getByTestId('rail-director').click()
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/no.png'] }])).toContain('no file generated/no.png')
+  // A clip made from the white model is shown to the user once every shot of it was held against it.
+  mkdirSync(join(root, '.forelens'), { recursive: true })
+  writeFileSync(join(root, 'generated', 'clip-1.mp4'), 'clip')
+  appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/clip-1.mp4', by: 'filming', from: ['renders/reading/cut-white-0a1b2c3d.mp4'] })}\n`)
+  const clip = [{ title: 'Clip', state: 'awaiting_user', files: ['./generated/clip-1.mp4'] }]
+  const { shots } = readingSample().cut
+  expect(await go(clip)).toContain(`has not been held against its white model in ${shots.map((s) => s.shotId).join(', ')}`)
+  mkdirSync(join(root, 'renders/compared'), { recursive: true })
+  for (const s of shots) writeFileSync(join(root, `renders/compared/clip-1-${(s.startFrame ?? 0) / 24 + 0.1}.jpg`), 'picture')
+  expect(await go(clip)).not.toContain('held against')
   await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
   // It is there as soon as the director is open, whichever tab is, one row at a time.

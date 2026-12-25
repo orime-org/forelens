@@ -89,19 +89,19 @@ The same <thing> shown side by side at the same scale on a plain pale background
 
 The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
 
-1. `photograph_set` gives two grey stills from high in the two corners that see the most, and says what each coloured box is. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that show different walls are worth more than two alike; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
+1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that show different walls are worth more than two alike; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
 2. First view: an edit model with `images: [set-1.jpg]`:
 
 ```
-Turn {{ref:images:1}}, a grey 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
-Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each box by its colour and what it is>.
-The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model is plain light grey with no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
+Turn {{ref:images:1}}, a rough 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
+Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each thing in it and what it is in the film: material, colour, wear>. Nothing keeps the plain colours of the model.
+The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model has no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
 ```
 
 3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, set-2.jpg]`:
 
 ```
-{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a grey 3D model of it seen from another corner. <each box by its colour and what it is>.
+{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a rough 3D model of it seen from another corner: it settles only where everything stands and how large it is, and none of its colours is to be seen. <each thing in it, looking as in {{ref:images:1}}>.
 The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
 ```
 
@@ -109,7 +109,7 @@ A place outdoors is made the same way; say what is far off in place of walls and
 
 ## One moment of a shot
 
-Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. The first frames of all shots in one place are made together as a set, so that they show one and the same room: how is in the ways-to-generate skill, read it first. A picture that stands alone, such as a key pose, is made in one go by an edit model. Either way these go into `images`: the still of the white model from that shot's camera, for who and what stands where and how large; the sheets of the people and things in it; a view of the place. Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
+Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is made by an edit model that paints over the still of that shot (`photograph_shot`), which settles who and what stands where and how large; the sheets of the people and things in it, and a finished picture of the place, go into `images` after it. How, and how it is held against the white model afterwards, is in the ways-to-generate skill, under "A clip from a first frame". Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
 
 Describe each body part by part, as above. The white model settles only where someone stands and how large they are: say that its pillars are not a pose. A picture of a pose is followed with its mistakes, so give one only when the user has given it, with "take only the pose of {{ref:images:n}}, nothing of its looks", and let the words settle what is stiff or wrong in it.
 
@@ -119,4 +119,4 @@ Open each picture when it comes back and hold it against your list: everything t
 
 ## Then the video
 
-Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. Use a model that takes several `images`. One that takes only a first frame keeps no more than that frame shows, and words alone keep nothing; when a shot needs a first frame, or the user asks for such a model by name, the ways-to-generate skill says what it takes.
+Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.

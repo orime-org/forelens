@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { z } from 'zod'
 import { extname, join, relative, resolve, sep } from 'node:path'
 import { ReportToSchema } from '../shared/workspace/records.js'
+import { sampleOf } from './made-by.js'
 import { recordSpending } from './spending.js'
 
 // Our model gateway: one key for every image, video and audio model. A task is submitted, then read until it ends;
@@ -93,11 +94,18 @@ export async function send(url: string, init: RequestInit, again: (error: unknow
   return fetch(url, init)
 }
 
+// The clip a full size is made from is named by its file; the gateway knows it by the name it gave the sample.
+const withSample = (root: string, input: unknown): unknown => {
+  const draft = (input as { draft?: unknown } | null)?.draft
+  const sample = typeof draft === 'string' ? sampleOf(root, draft) : undefined
+  return sample ? { ...(input as object), draft: sample } : input
+}
+
 // A submission is paid for, so one that may have reached the gateway is never sent twice.
 export async function submitTask(root: string, key: string, model: string, input: unknown, text: (key: string, values?: Record<string, string | number>) => string): Promise<string> {
   const body = JSON.stringify({
     model,
-    input: await uploadLocalFiles(root, key, input).catch((error: unknown) => {
+    input: await uploadLocalFiles(root, key, withSample(root, input)).catch((error: unknown) => {
       throw error instanceof TypeError ? new Error(text('gen.notSent', { reason: networkReason(error) })) : error
     }),
   })
@@ -138,6 +146,8 @@ export function clipSeconds(root: string, m: GatewayModel, input: Record<string,
     return file.startsWith(resolve(root) + sep) && existsSync(file) ? Math.max(longest, movieSeconds(readFileSync(file))) : longest
   }, 0)
 }
+
+export const fileSeconds = (root: string, file: string): number => (existsSync(join(root, file)) ? movieSeconds(readFileSync(join(root, file))) : 0)
 
 // The length an MP4 or MOV file states in its movie header; 0 when it states none.
 function movieSeconds(bytes: Buffer): number {
@@ -184,7 +194,7 @@ export function setWaiting(root: string, task: WaitingTask, waiting: boolean): v
 }
 
 // Reads the task until it ends and keeps its files in the project's generated/ folder; the report names them.
-export async function waitForTask(root: string, key: string, { id, title, agentId, model }: WaitingTask, text: (key: string, values?: Record<string, string | number>) => string): Promise<{ report: string; files: string[] }> {
+export async function waitForTask(root: string, key: string, { id, title, agentId, model }: WaitingTask, text: (key: string, values?: Record<string, string | number>) => string): Promise<{ report: string; files: string[]; sample?: string }> {
   const end = Date.now() + TASK_LIMIT_MS
   let recorded = false
   for (;;) {
@@ -206,8 +216,13 @@ export async function waitForTask(root: string, key: string, { id, title, agentI
       const lines: string[] = []
       const saved: string[] = []
       let n = 0
+      let sample: string | undefined
       for (const out of files) {
         if ('value' in out) {
+          if (typeof out.value === 'string' && out.value.startsWith('orf_')) {
+            sample = out.value
+            continue
+          }
           lines.push(`value: ${JSON.stringify(out.value)}`)
           continue
         }
@@ -217,7 +232,7 @@ export async function waitForTask(root: string, key: string, { id, title, agentI
         saved.push(`generated/${name}`)
       }
       const report = `${[...(task.cost !== undefined ? [text('gen.done.cost', { cost: usd(task.cost) })] : []), text('gen.done')].join('\n\n')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
-      return { report, files: saved }
+      return { report, files: saved, ...(sample ? { sample } : {}) }
     }
     if (Date.now() > end) throw new Error(`task ${id} did not finish within two hours`)
     await new Promise((done) => setTimeout(done, POLL_MS))

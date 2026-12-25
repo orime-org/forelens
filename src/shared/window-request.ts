@@ -17,9 +17,16 @@ export type WindowRequest =
   | { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean; from: number; to: number | null }
   // A JPEG of the set without its people, from high in one of the two corners that see the most of it, or from `view`.
   | { kind: 'photographSet'; root: string; sceneId: string; corner: 0 | 1; view?: SetView }
+  // A JPEG of one frame of a scene, through one camera or the final cut's; with `over`, that picture of the project, or
+  // the clip at second `at`, with the white model's outlines on it.
+  | { kind: 'photographShot'; root: string; sceneId: string; camera: string | null; frame: number; over: string | null; at: number | null }
+  // A JPEG of a clip at a second of it, or its last picture.
+  | { kind: 'takeFrame'; root: string; file: string; at: number | null }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept.
   | { kind: 'joinVideos'; root: string; clips: string[]; ownSound: boolean; sounds: LaidSound[] }
   // A WAV file of what is heard in a sound or video file from one second to another.
   | { kind: 'takeSound'; root: string; file: string; from: number; to: number | null }
+  // One JPEG with these JPEG pictures side by side, in rows of three.
+  | { kind: 'sheetOf'; root: string; pictures: Uint8Array[] }
   // `pictures` are JPEG files, one a frame; `sound` is a sound or video file of the project heard with them.
   | { kind: 'encodePictures'; root: string; pictures: Uint8Array[]; fps: number; sound: string | null }

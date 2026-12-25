@@ -58,6 +58,10 @@ describe('the pictures a video is made from', () => {
     expect(lone(`./${set[0]!.file}`, other.file)).toEqual([other.file])
     expect(lone(set[0]!.file, later.file)).toEqual([])
     expect(lone('assets/given.png')).toEqual([])
+    // The first one made of an agreed place has no other to go by.
+    const atPlace = { ...kept, scenes: [{ id: 's1', title: '', set: { name: 'Office' } }] }
+    expect(loneFrames(atPlace, [{ file: place, from: [] }, alone], { image: alone.file })).toEqual([])
+    expect(loneFrames(atPlace, made, { image: alone.file })).toEqual([alone.file])
     expect(loneFrames(kept, [{ file: alone.file }], { image: alone.file })).toEqual([alone.file])
   })
   it('reads the file out of an address, and an unreadable record as an empty library', () => {

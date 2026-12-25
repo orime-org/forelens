@@ -27,11 +27,11 @@ export function serveShotPages(root: () => string | null): void {
 
 // Runs in the page for every frame. CSS animations and videos stand where the shot's time says; `window.renderFrame`
 // does the rest, and may be async. Two animation frames later the page has been painted.
-async function drawFrame(at: { frame: number; seconds: number; fps: number }): Promise<string | null> {
+async function drawFrame(at: { frame: number; seconds: number; fps: number }, first: boolean): Promise<string | null> {
   try {
     const page = window as unknown as { renderFrame?: (at: unknown) => unknown }
     const videos = [...document.querySelectorAll('video')]
-    if (at.frame === 0) {
+    if (first) {
       await document.fonts.ready
       if (!page.renderFrame && videos.length === 0 && document.getAnimations().length === 0) return 'the page has nothing that moves: define window.renderFrame, which ForeLens calls for every frame'
     }
@@ -89,7 +89,7 @@ export async function photographPage(page: string, frames: { frame: number; seco
     await inTime(win.loadURL(`${SCHEME}://shot/${page.split('/').map(encodeURIComponent).join('/')}`), 'loading the page')
     const pictures: Uint8Array[] = []
     for (const at of frames) {
-      const wrong = (await inTime(win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)})`), `frame ${at.frame}`)) as string | null
+      const wrong = (await inTime(win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)}, ${at === frames[0]})`), `frame ${at.frame}`)) as string | null
       if (wrong) throw new Error(`frame ${at.frame}: ${wrong}${said()}`)
       const picture = await win.webContents.capturePage()
       pictures.push(new Uint8Array(picture.toJPEG(95)))

@@ -42,7 +42,7 @@ export function rangesOf(root: Node, quote: string): Range[] {
 export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children, ...rest }: { marks: TextMark[]; shown?: ReadonlySet<string>; onAnnotate(note: TextNote, at: { x: number; y: number }): void; host?: RefObject<HTMLDivElement | null>; t: Translate } & HTMLAttributes<HTMLDivElement>): JSX.Element {
   const own = useRef<HTMLDivElement>(null)
   const box = host ?? own
-  const [selection, setSelection] = useState<{ note: TextNote; x: number; y: number } | null>(null)
+  const [selection, setSelection] = useState<{ note: TextNote; range: Range; x: number; y: number; bottom: number } | null>(null)
 
   useEffect(() => {
     const update = (): void => {
@@ -52,7 +52,7 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
       const rect = range.getBoundingClientRect()
       const sceneId = range.startContainer.parentElement?.closest<HTMLElement>('section[data-scene]')?.dataset['scene']
       const quote = s.toString().trim()
-      setSelection(quote ? { note: { quote, ...(sceneId ? { sceneId } : {}) }, x: rect.right, y: rect.top } : null)
+      setSelection(quote ? { note: { quote, ...(sceneId ? { sceneId } : {}) }, range: range.cloneRange(), x: rect.right, y: rect.top, bottom: rect.bottom } : null)
     }
     document.addEventListener('selectionchange', update)
     // The button stays beside the words when the page scrolls under it.
@@ -115,7 +115,8 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
           style={{ left: selection.x, top: selection.y }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            onAnnotate(selection.note, { x: selection.x, y: selection.y + 24 })
+            CSS.highlights.set('noting', new Highlight(selection.range))
+            onAnnotate(selection.note, { x: selection.x, y: selection.bottom })
             setSelection(null)
           }}
         >

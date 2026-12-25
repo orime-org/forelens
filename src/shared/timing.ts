@@ -71,7 +71,8 @@ export function paceSpeed(mover: Mover, shape: Shape | undefined, pace: string |
 }
 
 const round = (v: number): number => Math.round(v * 10000) / 10000 || 0
-const wrap = (deg: number): number => ((((deg + 180) % 360) + 360) % 360) - 180
+// The same facing, within half a turn either way.
+export const wrap = (deg: number): number => ((((deg + 180) % 360) + 360) % 360) - 180
 const framesFor = (seconds: number, fps: number): number => Math.max(1, Math.ceil(seconds * fps - 1e-9))
 
 // Corners cut by Chaikin's method, the ends kept, so a bend is a curve rather than a point.

@@ -969,6 +969,11 @@ button.danger {
   display: flex;
   gap: var(--spacing-md);
 }
+.message-foot .at {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
 .message-user {
   align-self: flex-end;
   max-width: 100%;
@@ -1260,6 +1265,20 @@ button.danger {
 .made-row .file-thumb {
   width: calc(var(--spacing-xl) * 4);
   height: calc(var(--spacing-xl) * 2.25);
+}
+.made-row .file-thumb > * {
+  grid-area: 1 / 1;
+}
+.file-thumb-kind {
+  place-self: end start;
+  display: flex;
+  padding: var(--spacing-xs);
+  border-radius: var(--rounded-sm);
+  background: var(--color-viewport-scrim);
+}
+.file-thumb-kind svg {
+  width: var(--spacing-lg);
+  height: var(--spacing-lg);
 }
 .made-words {
   display: flex;
@@ -2180,6 +2199,10 @@ button.annotating-on {
   color: var(--color-on-track);
   background-color: var(--color-track-light);
 }
+::highlight(noting) {
+  color: var(--color-on-primary);
+  background-color: var(--color-primary-fill);
+}
 ::highlight(script-note-done) {
   color: var(--color-on-track);
   background-color: var(--color-track-music);
@@ -2298,6 +2321,10 @@ button.annotating-on {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+/* The record a link led to. */
+.spending-list .named td {
+  background: var(--color-surface-selected);
+}
 /* The tabs line up with the dialog's text, and the head of a long list stays in sight. */
 .spending-dialog .agent-tabs {
   padding: 0;
@@ -2371,6 +2398,14 @@ button.annotating-on {
 }
 .annotation-box.dropping {
   border-color: var(--color-primary);
+}
+/* All of what was selected, in its own lines; a long passage scrolls, and what is written below it stays in sight. */
+.annotation-box .task-quote {
+  flex-shrink: 0;
+  max-height: 24vh;
+  overflow-y: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .annotation-box textarea {
   field-sizing: content;
@@ -2459,6 +2494,15 @@ button.annotating-on {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
+}
+.made-from {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+  gap: var(--spacing-xs);
+  max-height: 40%;
+  overflow-y: auto;
 }
 .picture-side .file-notes {
   flex: 1;
