@@ -788,28 +788,31 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   mkdirSync(join(root, '.forelens'), { recursive: true })
   writeFileSync(join(root, 'generated', 'clip-1.mp4'), 'clip')
   appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/clip-1.mp4', by: 'filming', from: ['renders/reading/cut-white-0a1b2c3d.mp4'] })}\n`)
-  const clip = [{ title: 'Clip', state: 'awaiting_user', files: ['./generated/clip-1.mp4'] }]
+  const clip = [{ title: 'Clip', state: 'done', files: ['./generated/clip-1.mp4'] }]
   const { shots } = readingSample().cut
   expect(await go(clip)).toContain(`has not been held against its white model in ${shots.map((s) => s.shotId).join(', ')}`)
   mkdirSync(join(root, 'renders/compared'), { recursive: true })
   for (const s of shots) writeFileSync(join(root, `renders/compared/clip-1-${(s.startFrame ?? 0) / 24 + 0.1}.jpg`), 'picture')
   expect(await go(clip)).not.toContain('held against')
-  await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }, { title: 'Sound', state: 'awaiting_user' }])
+  // What is made never waits for the user; the words of the film do.
+  expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }])).toContain('does not wait for the user')
+  writeFileSync(join(root, 'story.md'), 'She reads the letter.')
+  await go([{ title: 'Story', state: 'awaiting_user', files: ['story.md'] }, { title: 'Sound', state: 'awaiting_user' }])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
   // It is there as soon as the director is open, whichever tab is, one row at a time.
   const card = win.getByTestId('agree-card')
   await win.getByTestId('tab-output').click()
-  await expect(card).toContainText('Pictures')
+  await expect(card).toContainText('Story')
   await card.getByTestId('ask-next').click()
   await expect(card).toContainText('Sound')
   await card.getByTestId('ask-previous').click()
   await card.locator('.file-chip').click()
-  await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
+  await expect(win.getByTestId('file-dialog')).toContainText('She reads the letter.')
   await win.keyboard.press('Escape')
   // A double click agrees to the one row.
   await card.getByTestId('step-agree').dblclick()
   await win.getByTestId('tab-chat').click()
-  await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Pictures' }) })).toHaveCount(1)
+  await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Story' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(1)
   await win.getByTestId('step-change').fill('Softer')
   await win.getByTestId('step-change').press('Enter')

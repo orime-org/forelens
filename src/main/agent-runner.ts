@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
+import { mediaOf } from '../shared/made-files.js'
 import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, STOP_TOOL, StopSchema, stoppable, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, PLAN_TOOL, PlanSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
 import { claudeLimits, codexLimits } from './agent-limits.js'
@@ -311,7 +312,10 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names().join(', ')}.`, error: true }
               const missing = args.data.rows.flatMap((r) => r.files ?? []).find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
               if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
-              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'awaiting_user' || r.state === 'done').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
+              // The user judges what is made by looking at it and pinning notes on it, and is never kept waiting with it.
+              const waits = args.data.rows.find((r) => r.state === 'awaiting_user' && r.files?.some(mediaOf))
+              if (waits) return { text: `"${waits.title}" does not wait for the user: only the script and the film's plan do. They see what is made in ForeLens and pin notes on it. When it is right by your own look, mark it done and go on at once with what comes next; when not, send it back.`, error: true }
+              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'done').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
               if (unheld) return { text: unheld, error: true }
               emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
               return { text: 'The user sees the table now.' }
