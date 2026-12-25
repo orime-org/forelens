@@ -266,6 +266,8 @@ export const WorkspaceSceneSchema = z.object({
   title: z.string().min(1),
   summary: z.string(),
   acting: z.array(ActingSchema).optional(),
+  // The planned shots, counted from 1, of which it is said that nobody is seen in them.
+  nobodyIn: z.array(z.number().int().positive()).optional(),
   music: z.string(),
   // The scene's light as the director's plan puts it: where it comes from, how bright and warm it is, how it changes.
   light: z.string().default(''),

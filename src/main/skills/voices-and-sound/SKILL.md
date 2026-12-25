@@ -24,7 +24,7 @@ Where the voice comes from, the first that is there:
 
 1. A recording the user gave.
 2. A clip the video model made in which the character speaks alone and which the user likes.
-3. A clip made for this: the agreed picture of the character in `images`, the model the film is made with, its lowest resolution, 8 to 10 seconds, `scenes` empty. They look a little past the camera and say two or three sentences that suit them, in the film's language, steady and unhurried, in their everyday voice; say in the prompt what the voice is like (age, pitch, rough or clear, slow or quick, accent), that the room is quiet, and no music. This is the voice as the model itself plays this person, so it fits the face and the acting.
+3. A clip made for this: the agreed picture of the character in `images`, the model the film is made with, its lowest resolution, 8 to 10 seconds, `scenes` empty. They look a little past the camera and say two or three sentences that suit them, in the film's language, calm, steady and unhurried, in their everyday voice; say in the prompt what the voice is like (age, pitch, rough or clear, slow or quick, accent), that the room is quiet, and no music. This is the voice as the model itself plays this person, so it fits the face and the acting.
 4. A voice from words (`qwen3-tts-voice-design`): only when the user wants to choose among voices before there is a picture.
 
 Then:
@@ -35,7 +35,7 @@ Then:
 
 ## In the prompt
 
-`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. Before each line comes how it is said: loudness, pace, what the voice does ("almost in a whisper, the voice breaking on the last word"). Name the language when it is not the prompt's own. The words stay exactly as in the script.
+`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. Before each line comes what the speaker feels and how it is said: loudness, pace, what the voice does ("ashamed, almost in a whisper, the voice breaking on the last word"). A line without it is read out in any mood, so a calm one says so too: "calm and friendly, at an even pace". Name the language when it is not the prompt's own. The words stay exactly as in the script.
 
 A model that takes no `audios`, such as Kling 4.5, cannot keep a voice.
 

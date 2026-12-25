@@ -28,7 +28,7 @@ A picture the user gave of the person, thing or place always goes into `images` 
 
 ## The words settle it
 
-What the prompt leaves open, the model fills in by itself, and differently every time. So before you write, see the finished picture in your mind, and write down everything in it that matters: read your prompt back and ask of each part "could this come out another way that I would not accept?" Where it could, the words are not exact enough yet. Say what is seen, in plain words and where it is; a feeling alone ("tired", "elegant") leaves the body to chance.
+What the prompt leaves open, the model fills in by itself, and differently every time. So before you write, see the finished picture in your mind, and write down everything in it that matters: read your prompt back and ask of each part "could this come out another way that I would not accept?" Where it could, the words are not exact enough yet. Say what is seen, in plain words and where it is; a feeling alone ("tired", "elegant") leaves the body to chance, and a body without one is given any mood the model likes.
 
 A body needs the most words, since "she sits, tired" can be drawn in a hundred ways. Go through it, and say what matters for this moment:
 
@@ -40,7 +40,8 @@ A body needs the most words, since "she sits, tired" can be drawn in a hundred w
 - The hips, the back and the shoulders: which way each faces, bent, rounded, dropped, raised.
 - Each arm by itself: where the upper arm goes, how far the elbow is bent, where the forearm rests.
 - Each hand: what it touches or holds and how, which way the palm faces, whether the fingers are spread, curled or limp.
-- The head and the eyes: tipped or turned to which side and how far, and what exactly the eyes are on, or that they are not on the camera. The look on the face.
+- The head and the eyes: tipped or turned to which side and how far, and what exactly the eyes are on, or that they are not on the camera.
+- What they feel, how strongly, and what shows it: brow, lids, mouth, jaw, shoulders, breath. Everyone in a picture feels something, calm is one: "calm, brow smooth, lips closed without pressing, the look steady". For a moment of the film it is what the shot's `acting` says (.forelens/records.json); give the same words to `feelings` of generate.
 
 "Both hands open in front of her knees" comes out as two stiff hands held out flat. "Each forearm lies along its own thigh; from the knees on the wrists have gone limp and both hands hang between her knees, backs outward, fingers pointing to the floor, slightly curled" comes out as a tired person.
 
@@ -65,7 +66,7 @@ All of it goes on one picture, so that every clip gets the whole person. Give th
 Character reference sheet of one single person. <the film's style>
 Wide picture on a plain pale background, <how many> parts with clear space between them.
 Left: the same outfit on the same body three times side by side at the same height, from the front, from the right side and from the back, full length from the collar down to the shoes, standing upright with arms relaxed and empty hands. No head and no neck in these three: the outfit ends at its collar like an invisible mannequin.
-Right: the head of this one person, large, <from the front looking straight at the viewer, calm; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
+Right: the head of this one person, large, <from the front looking straight at the viewer, calm, brow smooth, lips closed without pressing; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
 <One line for each close-up: where it is, what is cropped, what it shows: "Right, lower: one close-up of the mouth alone, cropped from under the nose to the chin, lips open in a grin: the upper left canine is solid gold, all other teeth are natural.">
 The person: <age, build, face, hair, glasses, marks, each with its side and place>. The outfit: <every piece, its colour and cloth>.
 Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.

@@ -43,7 +43,7 @@ A shot lasts until it has been read and felt. A wide one needs longer than a clo
 
 Someone else should be able to place the camera from your words without asking, and the user should see it as they read: how close, where the camera stands and which way it looks (from behind the counter, over her shoulder, at the height of the table), how it moves if it does, what happens in it from beginning to end, about how long. Put in what this shot gives that the ones beside it do not; when you cannot say it, leave the shot out.
 
-For everyone seen in it, write apart what they do and what they feel. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and what gives it away: the eyes, the breath, the hands, the voice. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower, and does not look up" does.
+For everyone seen or heard in it, write apart what they do and what they feel, in every shot: nobody is without a feeling, and whoever is calm, waits or only listens has theirs written too. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and what gives it away: the eyes, the breath, the hands, the voice. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower, and does not look up" does.
 
 ## Before you show it
 

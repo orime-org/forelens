@@ -5,7 +5,7 @@ description: The one way a ForeLens film is generated - the 3D set and performan
 
 # Ways to generate
 
-The film is settled in 3D, where changing it costs nothing, and generated once. The video model is given the white-model video for the camera, the cuts, the paths, the turns and the timing, the agreed pictures for what everyone and everything looks like, the agreed voices, and words for the performance. It copies all of it, mistakes included, so a mistake found late has been paid for.
+The film is settled in 3D, where changing it costs nothing, and generated once. The video model is given the white-model video for the camera, the cuts, the paths, the turns and the timing, the agreed pictures for what everyone and everything looks like, the agreed voices, and words for the performance. It copies all of it, mistakes included, so a mistake found late has been paid for. Left to itself the model knows well how doors, chairs and bodies behave; what it is shown it believes, so a white model in which a door opens by itself gives a film in which a door opens by itself.
 
 ## The steps
 
@@ -13,7 +13,7 @@ No step begins before the one above it has passed. generate checks this and turn
 
 | Step | Passed when |
 |---|---|
-| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot |
+| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has found the cause of every change in it, and none is left that could not be filmed |
 | 2. The white model | `record_video`, kind white, the whole final cut; the user has agreed to that recording on a card. Any change to the scene afterwards asks for a new recording and a new agreement |
 | 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, all agreed (the reference-pictures and voices-and-sound skills) |
 | 4. The sample | the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once the user has agreed to its clip |
@@ -41,7 +41,7 @@ People, light and movement hold together inside one clip and drift apart between
 
 ## Hold it against the white model
 
-When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot; a clip with a shot nobody looked at is turned down when it is put before the user. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Hands, cloth and faces may leave the outline; a table edge may not. Only what passes goes to the user, with what you found.
+When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot; a clip with a shot nobody looked at is turned down when it is put before the user. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Go through the changes `review_scene` listed: does each happen in the clip at that moment, and is its cause there? Does each person feel in each shot what the `acting` says? Hands, cloth and faces may leave the outline; a table edge may not. Only what passes goes to the user, with what you found.
 
 ## When a clip is wrong
 

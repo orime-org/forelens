@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { instructionsFor, turnMessage } from '../agent-runs.js'
 import { BreakdownSchema } from '../breakdown.js'
 import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
-import { decodeText, paperName, plannedShots } from '../../script/papers.js'
+import { plannedShots } from '../../../../shared/workspace/acting.js'
+import { decodeText, paperName } from '../../script/papers.js'
 
 const text = (key: string): string => key
 const apply = (raw: object, ws = newProjectWorkspace('a story', text)): typeof ws => workspaceReducer(ws, { type: 'applyBreakdown', breakdown: BreakdownSchema.parse(raw) })

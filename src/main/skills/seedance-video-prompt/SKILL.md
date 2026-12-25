@@ -37,13 +37,14 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 
 1. **What each file is for.** One line a file. For the white model: take from it only the camera, the cuts, the positions, the paths and the timing, and none of its grey look. Then map every colour to its picture: "the red pillar in {{ref:videos:1}} is Wang in {{ref:images:1}}". A pillar is a whole person; its beak shows where they face.
 2. **One sentence for the whole clip**: who, where, what happens, style, how the camera moves.
-3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, what their faces and bodies give away (both from the shot's `acting`), the line spoken and who says it, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
+3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, what each of them feels and what shows it (both from the shot's `acting`), the line spoken, who says it and with which feeling, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
 4. **What holds throughout**: style, light (where it comes from, brightness, warmth, how it changes), the place, the likeness and clothes of the people.
 5. **Sound**: whose voice each of `audios` is, the ambience, the effects, and the music. Music that starts and ends inside this clip is written out: instruments, mood, tempo, where it comes in, how loud beside the voices. When it runs on into another clip, or the plan has none here, write that no music is to be heard, in every form: no BGM, no score, no instruments, no melody, once at the beginning of the prompt and again at the end. Also: no subtitles.
 
 ## How to put it
 
-- Say what is seen, not what is meant: "her hand stops on the envelope, she breathes in and does not breathe out", not "she is devastated".
+- **Everyone seen or heard feels something in every stretch, and the prompt says it**, calm included: the feeling by its name and how strong it is, then what shows it in the eyes, the brow, the mouth, the breath, the hands and the voice: "fear she will not show: her hand stops on the envelope, she breathes in and does not breathe out". The name alone ("she is devastated") is played as a grimace, the signs alone can mean something else, and without either the model makes up a mood of its own. When it changes, say from what to what, and at which moment. A line carries it too: "she says almost without voice, holding back tears: …". Take it from the shot's `acting`; what is missing there the director writes first. `feelings` of generate gives those words back, shot by shot and person by person.
+- Whatever moves is moved by someone or something, and the prompt says by what, in the order it happens: "his left hand takes the handle, and then the door swings outward with it". review_scene gives the cause of every change in the scene; tell those that are seen.
 - What the camera cannot see is told by what comes through: "the closed door is pushed open from the other side; no hand is seen before he steps in". Told as an action ("he presses the door with his left hand"), it is drawn on this side.
 - What the words leave open, the model makes up. For each stretch ask whether it could be played another way that you would not accept, and settle that in words.
 - A movement that matters is told by the body: how it starts (what carries the weight, where each hand is), what moves first and what follows, where the hands go and what they touch, how it ends, where the eyes are all along, how fast and how heavy it is. "She lays both palms on her knees, draws her feet back under her and pushes herself up slowly, the back still rounded, the head coming up last" is played as written; "she gets up, tired" is played by chance. Every turn, look, step and reach also has a direction: "she looks back over her right shoulder, towards the right edge of the picture", never only "she looks back". Say the direction where the movement is first named, by the person's side and by the picture's, since left and right are often mixed up. A turn says which way round and how far ("turns left, away from the window, a quarter turn"), and anything done quickly says when it is over ("one short press, the hand back on the desk within a second"): without that it is stretched over the whole clip.
@@ -60,9 +61,9 @@ Only dialogue and natural sounds; no BGM, no score, no instruments, no melody.
 The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}. The red shape is the letter in {{ref:images:2}}. The place is the living room in {{ref:images:3}}.
 {{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood.
 At dusk in an old living room, Lin opens a letter and learns that her husband is dead; live-action film, muted greens and browns, fine grain; the camera pushes in slowly.
-0-4s: Wide shot. Lin sits down in the armchair and turns the letter over in her hands. Paper rustles, a clock ticks.
-4-9s: Medium shot. She tears it open and reads. Her eyes stop halfway down the page.
-9-12s: Close-up. Her lips part; the paper begins to tremble. She says almost without voice, the last word breaking off: "He promised."
+0-4s: Wide shot. Lin, uneasy and putting it off, sits down in the armchair and turns the letter over in her hands without looking at it, her shoulders drawn up. Paper rustles, a clock ticks.
+4-9s: Medium shot. Dread gives way to shock: she tears it open and reads, her brow tight; halfway down the page her eyes stop and she no longer breathes.
+9-12s: Close-up. Grief she cannot let out: her lips part, her eyes fill and stay on the page, the paper begins to tremble. She says almost without voice, the last word breaking off: "He promised."
 Throughout: one warm table lamp from the left, blue dusk through the window behind her, the rest of the room nearly dark. Lin's face, hair and grey cardigan stay as in {{ref:images:1}}.
 Only dialogue and natural sounds; no BGM, no score, no instruments, no melody. No subtitles.
 ```
@@ -73,6 +74,7 @@ Only dialogue and natural sounds; no BGM, no score, no instruments, no melody. N
 - Read the prompt as someone who knows nothing of the film: every body that matters can be played in only one way.
 - The seconds add up to `duration`, and the cuts sit where the white model cuts.
 - Style and light are in, in the words of the film's plan.
+- In every stretch the prompt says what each person feels and what shows it, also for whoever only listens or waits.
 - Every line of the script that falls in this clip is there word for word, with who says it and how, and the voice of each speaker is in `audios`.
 
 The user reads the whole prompt on the card before paying. When they want it changed, change it and call generate again.

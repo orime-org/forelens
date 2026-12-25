@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AssetSchema, ScriptSchema, type Asset } from './records.js'
+import { ActingSchema, AssetSchema, ScriptSchema, type Asset } from './records.js'
 
 // The pictures and voices that keep people and places the same from clip to clip: which there are, whose they are, and
 // which the user has agreed to. Read by the window for the library and by the main process before a video is generated.
@@ -13,7 +13,7 @@ export const fileOf = (url: string): string => decodeURIComponent(new URL(url).p
 export const fileAddress = (path: string): string => `forelens-file://project/${path.split('/').map(encodeURIComponent).join('/')}`
 
 const KeptSchema = z.object({
-  scenes: z.array(z.object({ id: z.string(), title: z.string(), set: z.object({ name: z.string() }).nullable() })),
+  scenes: z.array(z.object({ id: z.string(), title: z.string(), set: z.object({ name: z.string() }).nullable(), acting: z.array(ActingSchema).optional().catch(undefined) })),
   script: ScriptSchema,
   assets: z.array(AssetSchema),
   agents: z.array(z.object({ boundEntityId: z.string().optional() })),
@@ -31,7 +31,7 @@ const picturesOf = (library: Library, name: string): Asset[] => library.assets.f
 export const agreedPictures = (library: Library, name: string): string[] => picturesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
 
 const voicesOf = (library: Library, name: string): Asset[] => library.assets.filter((a) => subjectOf(a) === name && a.url && a.media === 'audio')
-const agreedVoices = (library: Library, name: string): string[] => voicesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
+export const agreedVoices = (library: Library, name: string): string[] => voicesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
 
 const nameIn = (block: string): string => block.replace(/[(（].*$/, '').trim()
 

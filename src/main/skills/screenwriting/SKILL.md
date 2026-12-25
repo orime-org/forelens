@@ -37,6 +37,8 @@ You keep what the story is about, not everything that is in it.
 - Something in it should not be what the viewer expects, and seem right as soon as it has happened.
 - The place takes part. It gives people something to do with their hands and something that gets in their way.
 
+- **What does each person feel, moment by moment,** and what gives it away? Know it for everyone who is there, also the one who says nothing, and calm is an answer. The page shows it by what is done; the acting of the shots names it. Where a novel or the user's script leaves it out, find it in what has just happened to them and what they want.
+
 ## What people say
 
 - A line is something one person does to another: asks, dodges, tests, hurts, holds back. When you cannot say what it does, it goes.

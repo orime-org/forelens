@@ -6,12 +6,21 @@ const print = (event) => process.stdout.write(JSON.stringify(event) + '\n')
 let unread = ''
 process.stdin.setEncoding('utf8').on('data', (chunk) => (unread += chunk))
 
-if (existsSync('e2e-calls.json')) {
-  const { mcpServers } = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1])
+const { mcpServers } = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1])
+const callTool = async (id, name, args) => {
+  const reply = await fetch(mcpServers.forelens.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) })
+  return (await reply.json()).result
+}
+if (process.argv.some((a) => a.startsWith('You judge whether a scene'))) {
+  // Asked to judge a scene: every change holds.
+  while (!unread.includes('\n')) await new Promise((done) => setTimeout(done, 5))
+  const { message } = JSON.parse(unread.split('\n')[0])
+  const asked = typeof message.content === 'string' ? message.content : message.content.map((c) => c.text ?? '').join('\n')
+  await callTool(1, 'judge', { verdicts: [...asked.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), cause: 'as written', holds: true })) })
+} else if (existsSync('e2e-calls.json')) {
   const answers = []
   for (const [name, args] of JSON.parse(readFileSync('e2e-calls.json', 'utf8'))) {
-    const reply = await fetch(mcpServers.forelens.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: answers.length + 1, method: 'tools/call', params: { name, arguments: args } }) })
-    answers.push((await reply.json()).result)
+    answers.push(await callTool(answers.length + 1, name, args))
   }
   writeFileSync('e2e-answers.json', JSON.stringify(answers, null, 1))
 }
