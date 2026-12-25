@@ -672,7 +672,7 @@ button.danger {
   text-overflow: ellipsis;
   font: var(--font-caption);
 }
-.rail-agent.on .rail-name {
+.rail-agent.on .rail-name:not(.shimmer) {
   color: var(--color-on-surface);
 }
 .rail-count {

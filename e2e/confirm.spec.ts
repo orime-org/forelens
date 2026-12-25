@@ -1002,3 +1002,16 @@ test('a video takes a note on a point of its picture, which goes out with that m
   const message = win.getByTestId('message').filter({ hasText: 'This hand is wrong' })
   await expect(message.locator('.file-chip img')).toHaveCount(1)
 })
+
+test("the name of an agent at work moves, also while the agent is open and only its background work goes on", async () => {
+  const root = seededProject()
+  const { app, win } = await launch({ project: root })
+  const name = win.getByTestId('rail-filming').locator('.rail-name')
+  await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0]!.webContents.send('agent:event', event), { runId: 'job1', kind: 'background', projectId: root, agentId: 'filming', title: 'Build the set', state: 'started', report: '', reportTo: null })
+  for (const open of ['rail-filming', 'rail-director']) {
+    await win.getByTestId(open).click()
+    // The light runs behind letters that are see-through; a colour on them hides it.
+    await expect(name).toHaveCSS('animation-name', 'shimmer')
+    await expect(name).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+  }
+})
