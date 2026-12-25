@@ -780,7 +780,9 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
     await win.getByTestId('annotation-text').fill(words)
     await win.getByTestId('annotation-send').click()
   }
-  const kept = (): unknown[] => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on)
+  // The first note makes the file, a moment after it shows.
+  const records = join(root, '.forelens/records.json')
+  const kept = (): unknown[] => (existsSync(records) ? (JSON.parse(readFileSync(records, 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on) : [])
 
   await inside.locator('.lead').evaluate((el) => getSelection()!.selectAllChildren(el))
   await win.getByTestId('selection-annotate').click()
