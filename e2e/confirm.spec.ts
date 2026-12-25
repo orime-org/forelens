@@ -247,11 +247,13 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await expect(rows.nth(1)).toContainText(t('made.white'))
   // Whatever it is called, each says that it is a video.
   await expect(rows.locator('.hint')).toHaveText([/./, /./].map(() => new RegExp(`^${t('made.video')}( ·|$)`)))
-  // A file an agent wrote by itself is there too, and opens.
-  writeFileSync(join(root, 'renders', 'poster.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  // A file an agent wrote by itself is there too, and opens; a still it took to check its work is not.
+  mkdirSync(join(root, 'generated'), { recursive: true })
+  for (const file of ['renders/check.png', 'generated/poster.png']) writeFileSync(join(root, file), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await rows.filter({ hasText: 'poster' }).click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
+  await expect(rows).toHaveCount(3)
   await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-output').click()
   await expect(rows).toHaveCount(0)

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { madeOf, titleOf, viewedAs } from '../made-files.js'
+import { isCheck, madeOf, titleOf, viewedAs } from '../made-files.js'
 
 test('says what a file is by where the tools write it', () => {
   expect(madeOf('renders/s1/cut-white.mp4')).toEqual({ kind: 'white', scene: 's1' })
@@ -22,4 +22,11 @@ test('reads a generated file name as a title', () => {
 test('shows data and notes as text, and leaves what it cannot show to the system', () => {
   expect(['notes.md', 'check/result.json', 'spending.jsonl', 'lines.srt', 'check.py'].map(viewedAs)).toEqual(Array(5).fill('text'))
   expect(['script.docx', 'brief.pdf', 'chair.glb'].map(viewedAs)).toEqual([null, null, null])
+})
+
+test('tells the stills an agent checks its work with from what it made', () => {
+  const checks = ['renders/kitchen/cam-a-frame-12.jpg', 'renders/kitchen/review-stills/trial/3.png', 'renders/compared/a-0.5.jpg', 'renders/looked/film-1.jpg', 'renders/frames/a-last.jpg']
+  const made = ['renders/kitchen/set-1.jpg', 'renders/kitchen/storm-code.png', 'renders/kitchen/cut-white.mp4', 'renders/kitchen/mended.mp4', 'generated/Mei-0d164292-0.png', 'pages/plan.html']
+  expect(checks.filter((path) => !isCheck(path))).toEqual([])
+  expect(made.filter(isCheck)).toEqual([])
 })
