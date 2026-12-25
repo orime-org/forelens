@@ -118,7 +118,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
           </button>
         ))}
       </div>
-      {isDirector && tab === 'tasks' && <TaskTable steps={ws.steps} t={t} />}
+      {isDirector && tab === 'tasks' && <TaskTable root={ws.project.root} steps={ws.steps} t={t} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}

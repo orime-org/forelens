@@ -25,16 +25,16 @@ export function useOpenLink(): [string | null, (href: string) => void] {
   return [problem, open]
 }
 
-// Every file made in the project, read from the folder again every other second while it is on show, so a file is there
-// as soon as it is written; null until it is read.
-export function useProjectFiles(root: string | null): MadeFile[] | null {
-  const [files, setFiles] = useState<MadeFile[] | null>(null)
+// What stands in the project's folder, read again every other second while it is on show, so it is there as soon as it is
+// written; null until it is read. `load` is one of the bridge's own functions, which stay the same.
+export function useFromFolder<T>(root: string | null, load: (root: string) => Promise<T[]>): T[] | null {
+  const [files, setFiles] = useState<T[] | null>(null)
   useEffect(() => {
     if (!root) return
     let shown = ''
     let gone = false
     const read = async (): Promise<void> => {
-      const next = await bridge.madeFiles(root)
+      const next = await load(root)
       if (gone || JSON.stringify(next) === shown) return
       shown = JSON.stringify(next)
       setFiles(next)
@@ -45,10 +45,11 @@ export function useProjectFiles(root: string | null): MadeFile[] | null {
       gone = true
       clearInterval(timer)
     }
-  }, [root])
-  return root ? files : NO_FILES
+  }, [root, load])
+  return root ? files : NOTHING
 }
-const NO_FILES: MadeFile[] = []
+const NOTHING: never[] = []
+export const useProjectFiles = (root: string | null): MadeFile[] | null => useFromFolder(root, bridge.madeFiles)
 
 // What one agent made. A file nobody is on record for is the filming agent's, whose work making things is.
 export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {

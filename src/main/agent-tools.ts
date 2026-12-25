@@ -93,8 +93,8 @@ export const TableSchema = z.object({
       z.object({
         title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
         who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
-        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: only for the script and the film\'s plan, before the work begins: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them'),
-        files: z.array(z.string().min(1)).optional().describe('For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan and the shots, which they read in ForeLens'),
+        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: only for the script and the film\'s plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them'),
+        files: z.array(z.string().min(1)).optional().describe('For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens'),
       }),
     )
     .min(1),
@@ -109,14 +109,14 @@ export const TABLE_TOOL = {
 
 export const PlanSchema = z.object({
   plan: BreakdownSchema.describe('The whole of it, every scene, also what stays as it was; "original" can come alone, before there are scenes'),
-  meant: z.array(z.string().min(1)).default([]).describe('What is left open on purpose, each with the reason, such as what the user wants to see decided by chance'),
+  meant: z.array(z.string().min(1)).default([]).describe('What is so on purpose, each with the reason: lines and turns of the story that are the user\'s own, what they want decided by chance'),
 })
 export const PLAN_TOOL = {
   name: 'write_plan',
   description:
     'Writes the breakdown of the film into the project: its plan, the script, the scenes with their shots, the people, places and props. ' +
-    'First somebody who did not write it judges whether two people who cannot ask would make the same scenes from its words, shot by shot, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes, and judges only what is new since the last time. ' +
-    'While something is open, nothing is written: settle each point in the words, bring what rests on it in line, and call it again. What is still open after three rounds goes in as it is, for you to name to the user. ' +
+    'First somebody who did not write it judges it, one stage after the other: the script, whether the story works; the look and sound of the film; the shots, whether two people who cannot ask would make the same scenes from the words, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes, and judges only what is new since the last time. ' +
+    'What is found is severe, major or minor. While something severe or major is open, nothing is written, and the stage after it is not judged: settle each point in the words, bring what rests on it in line, and call it again. Minor things are noted and hold nothing up. After three rounds that did not settle it, ForeLens asks the user by itself. ' +
     'It takes the place of the breakdown before, so give the whole of it every time.',
   inputSchema: z.toJSONSchema(PlanSchema, { io: 'input' }),
 }

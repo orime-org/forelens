@@ -30,7 +30,7 @@ Where the voice comes from, the first that is there:
 Then:
 
 - Take the stretch in which the character speaks alone with `take_sound`: 5 to 10 seconds, one person, nothing else heard, no music, no shouting.
-- Put it into the library with `add_to_library`, `shows` the character's name. You cannot hear it: check with what you can, its length, that one person speaks alone in that stretch and what the words are, note it with `in_use` and tell the user whose voice is there to listen to. They pin a note when it is not right.
+- Put it into the library with `add_to_library`, `shows` the character's name. You cannot hear it: ForeLens listens and the report says who is heard, how old, with what kind of voice, saying what, and whether that fits the character and the words. Hold against it that one person speaks alone in that stretch, note it with `in_use` and tell the user whose voice is there to listen to. They pin a note when it is not right.
 - The file in use is never made anew for a later clip, also not when a line came out badly. Another voice means that every clip with that character is made again: say so before you change it.
 
 ## In the prompt

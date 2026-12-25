@@ -1,6 +1,7 @@
 import { WorkerSchema } from '../agents.js'
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
+import { mediaOf } from '../made-files.js'
 import { AnswerSchema, AskUserSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 
@@ -80,7 +81,10 @@ export type Task = z.infer<typeof TaskSchema>
 // and the agent who does it. `awaiting_user`: made and checked, and the user has yet to agree to it;
 // `files`: what they look at for that, by path in the project folder.
 export const STEP_STATES = ['todo', 'in_progress', 'awaiting_user', 'done'] as const
-export const StepSchema = z.object({ title: z.string().min(1), who: z.string().optional(), state: z.enum(STEP_STATES), files: z.array(z.string().min(1)).optional() })
+export const StepSchema = z
+  .object({ title: z.string().min(1), who: z.string().optional(), state: z.enum(STEP_STATES), files: z.array(z.string().min(1)).optional() })
+  // Projects from before made pictures and clips stopped waiting for a yes: the user pins notes on those instead.
+  .transform((s) => (s.state === 'awaiting_user' && s.files?.some(mediaOf) ? { ...s, state: 'in_progress' as const } : s))
 export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what

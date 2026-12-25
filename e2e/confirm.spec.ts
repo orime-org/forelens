@@ -320,10 +320,19 @@ test('the task table the director writes stands in its tasks tab, changes with t
   await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8')).toContain('Story outline')
   await app.close()
 
+  // What somebody who did not make it found stands under the table, each round of it.
+  mkdirSync(join(root, '.forelens/reviews'), { recursive: true })
+  const round = { at: '2026-01-01T00:00:00.000Z', severe: 0, major: 2, minor: 0 }
+  writeFileSync(join(root, '.forelens/reviews/plan-1.json'), JSON.stringify({ stage: 'shots', title: 'Kitchen', rounds: 2, history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', major: 1 }], left: [{ weight: 'major', mend: 'Which way does Mei turn?' }], verdicts: {} }))
+
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
   await again.win.getByTestId('tab-tasks').click()
   await expect(again.win.getByTestId('step')).toHaveCount(3)
+  const review = again.win.getByTestId('review')
+  await expect(review).toContainText(`${t('review.stage.shots')} · Kitchen`)
+  await expect(review).toContainText(t('review.in_progress', { count: 1 }))
+  await expect(review.getByText('Which way does Mei turn?')).toBeVisible()
   await again.win.locator('.task-table-head').click()
   await again.win.getByTestId('rail-filming').click()
   await expect(again.win.getByTestId('task-table')).toHaveCount(0)

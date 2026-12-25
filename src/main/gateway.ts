@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
-import { extname, join, relative, resolve, sep } from 'node:path'
+import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { ReportToSchema } from '../shared/workspace/records.js'
 import { sampleOf } from './made-by.js'
 import { recordSpending } from './spending.js'
@@ -116,6 +117,25 @@ export async function submitTask(root: string, key: string, model: string, input
     })
   if (!r.ok) throw new Error(`the gateway refused the task (${r.status}): ${answer}`)
   return (JSON.parse(answer) as { id: string }).id
+}
+
+// The agents' programs cannot hear, so what is heard in a sound is written down for them by a model that can. It is not
+// told what the sound should be, or it would hear that.
+const HEARS = 'google/gemini-3.8-flash'
+const LISTEN = 'Write down everything that is heard, in order, a line for each: from which second to which; for words spoken, every word exactly as it is said, in its language, then who speaks (man, woman or child, about what age, what the voice is like), with what feeling and how fast; for other sounds what makes them, how loud and how near; for music its instruments, mood and pace. Then say what is wrong with the sound itself, at which second: words cut off, swallowed or garbled, clicks, noise, drops, a sudden end; or that nothing is. Only what is heard, without guessing what it is for.'
+export async function hear(root: string, key: string, sound: { bytes: Uint8Array; format: 'wav' | 'mp3' }, by: { agentId: string; title: string }): Promise<string> {
+  const kept = join(root, '.forelens', 'heard', `${createHash('sha256').update(sound.bytes).digest('hex').slice(0, 16)}.txt`)
+  if (existsSync(kept)) return readFileSync(kept, 'utf8')
+  const body = JSON.stringify({ model: HEARS, messages: [{ role: 'user', content: [{ type: 'text', text: LISTEN }, { type: 'input_audio', input_audio: { data: Buffer.from(sound.bytes).toString('base64'), format: sound.format } }] }] })
+  const r = await send(`${GATEWAY}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body }, neverSent)
+  if (!r.ok) throw new Error(`the gateway could not listen (${r.status}): ${(await r.text()).slice(0, 300)}`)
+  const answer = (await r.json()) as { id: string; choices?: { message?: { content?: string } }[]; usage?: { cost?: number } }
+  recordSpending(root, { kind: 'generation', id: answer.id, at: new Date().toISOString(), agentId: by.agentId, title: by.title, model: HEARS, costUsd: answer.usage?.cost ?? null, failed: false })
+  const heard = answer.choices?.[0]?.message?.content?.trim()
+  if (!heard) throw new Error('the gateway heard nothing')
+  mkdirSync(dirname(kept), { recursive: true })
+  writeFileSync(kept, heard)
+  return heard
 }
 
 interface TaskState {

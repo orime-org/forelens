@@ -10,6 +10,7 @@ import { ownRecord } from './own-records.js'
 import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
+import { reviewsOf } from './film-review.js'
 import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
 import { photographPage, serveShotPages } from './shot-pages.js'
@@ -158,6 +159,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:madeFiles', (_event, root: unknown) => madeFiles(z.string().parse(root)))
+  ipcMain.handle('project:reviews', (_event, root: unknown) => reviewsOf(z.string().parse(root)))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:spending', (_event, root: unknown) => loadSpending(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))

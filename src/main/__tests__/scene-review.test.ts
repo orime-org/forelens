@@ -14,7 +14,7 @@ const numbers = (message: string): number[] => {
   const only = /new or different: ([\d, ]+)/.exec(message)?.[1]
   return only ? only.split(', ').map(Number) : [...message.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))
 }
-const work = (judge: Judge, mark = 'aaaaaaaa', bundle = readingSample()) => reviewScene({ root, sceneId: 'reading', mark, bundle, meant: [], planned: ['Lin reads'], judge, pictures: async (frames) => [`${frames.length}.jpg`] })
+const work = (judge: Judge, mark = 'aaaaaaaa', bundle = readingSample()) => reviewScene({ root, sceneId: 'reading', title: 'Reading', mark, bundle, meant: [], planned: ['Lin reads'], judge, pictures: async (frames) => [`${frames.length}.jpg`] })
 const everythingHolds: Judge = async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => ({ n, found: 'a hand', holds: true })) })
 
 describe('the changes of a scene', () => {
@@ -38,7 +38,7 @@ describe('reviewing a scene', () => {
   })
 
   it('counts what does not hold and has only that and what is new judged again', async () => {
-    const said = await work(async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => (n === 2 ? { n, found: 'nothing', holds: false, mend: 'principle 1: move it later' } : { n, found: 'a hand', holds: true })) }))
+    const said = await work(async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => (n === 2 ? { n, found: 'nothing', holds: false, weight: 'severe', mend: 'principle 1: move it later' } : { n, found: 'a hand', holds: true })) }))
     expect(said).toMatch(/^1 of the .*principle 1: move it later/s)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBe(1)
     let asked: number[] = []
@@ -56,5 +56,6 @@ describe('reviewing a scene', () => {
     expect(answer).toMatch(/^Not judged yet: 2, 3/)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBeNull()
     await expect(work(async (_, __, { take }) => void take({ verdicts: [{ n: 2, found: 'nothing', holds: false }] }))).rejects.toThrow(/say in mend/)
+    await expect(work(async (_, __, { take }) => void take({ verdicts: [{ n: 2, found: 'nothing', holds: false, mend: 'later' }] }))).rejects.toThrow(/say in weight/)
   })
 })

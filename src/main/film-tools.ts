@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { AskUser } from '../shared/ask-user.js'
@@ -7,20 +7,20 @@ import { resolveSegments } from '../shared/edit-version.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
-import { mediaOf } from '../shared/made-files.js'
+import { mediaOf, titleOf } from '../shared/made-files.js'
 import { FILM_MODELS, FINAL_OF, isFinal, modelProblem, SAMPLE_DAYS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { WindowRequest } from '../shared/window-request.js'
-import type { GenerationRequest } from '../shared/workspace/records.js'
+import { GenerationSchema, type GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
-import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library, type Made } from '../shared/workspace/pictures.js'
+import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, picturesInUse, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library, type Made } from '../shared/workspace/pictures.js'
 import { feelingProblem } from '../shared/workspace/acting.js'
 import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { brokenChanges, causesOf, changesOf, reviewScene } from './scene-review.js'
-import { lookAt, planIn, reviewPlan, reviewWords, shotText } from './film-review.js'
+import { askBeforeNext, filmHolds, letGo, lookAt, planIn, reviewFilm, reviewPlan, reviewWords, shotText, wrongWith, type FilmScene } from './film-review.js'
 import type { Judge } from './judging.js'
-import { clipSeconds, fileSeconds, listModels, priceOf, priceText, usd, waitingTasks, type GatewayModel } from './gateway.js'
+import { clipSeconds, fileSeconds, hear, listModels, priceOf, priceText, usd, waitingTasks, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { committedUsd, hasToAsk } from './allowance.js'
 import { loadAskEvery, loadRecords } from './chat-log.js'
@@ -352,17 +352,55 @@ async function givenFiles(root: string, studio: Studio, keep: (file: string, byt
   return { files, pictures }
 }
 
-// Has somebody who did not make it look at what came back, and says what they found, in the words of a report. Nothing
-// for a sound, which no agent can hear, and for the full size of a clip that was looked at as a sample.
-export async function lookAtMade(root: string, studio: Studio, judge: Judge, made: { title: string; prompt: string; from: string[]; scenes: string[] }, saved: string[]): Promise<string> {
-  const files = saved.filter((f) => mediaOf(f) === 'image' || mediaOf(f) === 'video')
-  if (files.length === 0 || !made.prompt) return ''
+// What is heard in a file; null when there is no sound in it.
+async function heardIn(root: string, studio: Studio, file: string, by: { key: string; agentId: string }): Promise<string | null> {
+  const own = mediaOf(file) === 'audio' && /\.(wav|mp3)$/i.exec(file)?.[1]?.toLowerCase()
+  const bytes = own ? readFileSync(join(root, file)) : await studio.window({ kind: 'takeSound', root, file, from: 0, to: null }).catch(() => null)
+  return bytes && (await hear(root, by.key, { bytes, format: own === 'mp3' ? 'mp3' : 'wav' }, { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) }))
+}
+
+// Sheets of a clip's pictures at these seconds.
+const clipSheets = (root: string, studio: Studio, keep: (file: string, bytes: Uint8Array) => string, stem: string, file: string, moments: number[]): Promise<string[]> =>
+  sheets(keep, stem, moments, async (nine) => {
+    const taken: Uint8Array[] = []
+    for (const at of nine) taken.push(await studio.window({ kind: 'takeFrame', root, file, at }))
+    return studio.window({ kind: 'sheetOf', root, pictures: taken })
+  }, (at) => `${at} s`)
+
+export interface MadeThing {
+  title: string
+  prompt: string
+  from: string[]
+  scenes: string[]
+  scene?: string | undefined
+  shows?: string | undefined
+}
+// What several tries are tries of.
+const subjectOfMade = (m: Pick<MadeThing, 'title' | 'scene' | 'shows'>, media: string): string => `${media} ${m.scene ?? m.shows ?? m.title}`
+
+// Has somebody who did not make it look at and read what is heard of what came back, and says what they found, in the
+// words of a report. Nothing for the full size of a clip that was looked at as a sample.
+export async function lookAtMade(root: string, studio: Studio, judge: Judge, made: MadeThing, saved: string[], by: { key: string; agentId: string }): Promise<string> {
+  const media = saved.map(mediaOf).find((m) => m === 'video' || m === 'image' || m === 'audio')
+  const files = saved.filter((f) => mediaOf(f) === media)
+  if (!media || !made.prompt) return ''
   const keep = (file: string, bytes: Uint8Array): string => write(root, file, bytes)
+  const text = (key: string): string => studio.text(key)
   try {
-    const pictures: string[] = files.filter((f) => mediaOf(f) === 'image')
+    const pictures: string[] = media === 'image' ? [...files] : []
     const shots: string[] = []
     const causes: string[] = []
-    for (const file of files.filter((f) => mediaOf(f) === 'video')) {
+    let unheard = ''
+    const heard: string[] = []
+    if (media !== 'image')
+      for (const file of files) {
+        const words = await heardIn(root, studio, file, by).catch((error: unknown) => {
+          unheard = `\n${studio.text('gen.looked.unheard', { reason: error instanceof Error ? error.message : String(error) })}`
+          return ''
+        })
+        if (words !== '') heard.push(words ?? 'Nothing: it has no sound.')
+      }
+    for (const file of media === 'video' ? files : []) {
       const stem = `renders/looked/${basename(file).replace(/\.\w+$/, '')}`
       const seconds = fileSeconds(root, file)
       const stretch = madeOfStretch(made.from)
@@ -376,12 +414,7 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
       const changes = same ? changesOf(b).changes.filter((c) => c.frames[0]! >= start && c.frames[0]! < stretch!.to) : []
       const half = Array.from({ length: Math.ceil(seconds * 2) }, (_, i) => i / 2)
       const moments = [...new Set([...half, ...changes.flatMap((c) => c.frames.map(second))].map((at) => Math.round(at * 100) / 100))].sort((x, y) => x - y).filter((at, i, all) => at < seconds && (i === 0 || at - all[i - 1]! > 0.08))
-      const still = async (at: number): Promise<Uint8Array> => studio.window({ kind: 'takeFrame', root, file, at })
-      pictures.push(...(await sheets(keep, stem, spread(moments, 63), async (nine) => {
-        const taken: Uint8Array[] = []
-        for (const at of nine) taken.push(await still(at))
-        return studio.window({ kind: 'sheetOf', root, pictures: taken })
-      }, (at) => `${at} s`)))
+      pictures.push(...(await clipSheets(root, studio, keep, stem, file, spread(moments, 63))))
       if (same) {
         for (const frame of edges(segments)) {
           const at = Math.round(second(frame) * 100) / 100
@@ -391,12 +424,35 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
       }
       shots.push(...(segments.length > 0 ? segments.map((x, i) => `Shot ${i + 1} of the clip, ${second(x.startFrame).toFixed(1)}-${second(x.endFrame).toFixed(1)} s.`) : ['The clip.']))
     }
-    const given = made.from.filter((f) => mediaOf(f) === 'image').map((file) => ({ mark: '', file }))
-    const wrong = await lookAt({ title: made.title, prompt: made.prompt, pictures, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
-    return wrong ? `${studio.text('gen.looked.wrong')}\n${wrong}` : studio.text('gen.looked.right')
+    // A sound nobody could listen to cannot be judged.
+    if (media === 'audio' && heard.length === 0) return unheard.trim()
+    // Every picture of one person or place shows the same one.
+    const beside = media === 'image' && made.shows ? picturesInUse(readLibrary(loadRecords(root)), made.shows).filter((f) => !files.includes(f) && !made.from.includes(f)) : []
+    const given = [...made.from.filter((f) => mediaOf(f) === 'image'), ...beside].map((file) => ({ mark: '', file }))
+    const called = made.scene && readLibrary(loadRecords(root)).scenes.find((s) => s.id === made.scene)?.title
+    const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
+    const weighed = (points: string): string => points.replace(/^- \[(severe|major|minor)\]/gm, (_, w: string) => `- ${text(`review.weight.${w}`)}`)
+    return `${open ? `${text('gen.looked.wrong')}\n${weighed(open)}` : text('gen.looked.right')}${left ? `\n\n${text('gen.looked.small')}\n${weighed(left)}` : ''}${unheard}`
   } catch (error) {
     return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })
   }
+}
+
+// The finished video each scene is seen with in the film, in order; `file` is null for one that has none yet.
+export function filmFiles(records: unknown): { id: string; title: string; file: string | null }[] {
+  const kept = z.object({ scenes: z.array(z.object({ id: z.string(), title: z.string() })), generations: z.array(GenerationSchema).default([]) }).safeParse(records)
+  if (!kept.success) return []
+  return kept.data.scenes.map(({ id, title }) => {
+    const delivered = kept.data.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === id && g.mode === 'delivery' && g.status === 'ready' && g.videoUrl)
+    const newest = delivered.reduce<(typeof delivered)[number] | null>((a, g) => (a && a.version > g.version ? a : g), null)
+    return { id, title, file: newest && fileOf(newest.videoUrl!) }
+  })
+}
+// Why the film cannot be called finished yet; null as long as scenes are still to be made, and once it was judged whole.
+export function filmNotJudged(root: string): string | null {
+  const files = filmFiles(loadRecords(root)).flatMap((s) => s.file ?? [])
+  if (files.length === 0 || files.length < filmFiles(loadRecords(root)).length || filmHolds(root, files)) return null
+  return 'Every scene has its video, and nobody has judged the film as a whole yet, or what they found is not mended. Call review_film, have what it finds mended, and then mark the last rows done.'
 }
 
 // The tools of an agent that shoots and makes. `make`: `submit` generates at once, and `offer` puts a card to the user
@@ -433,6 +489,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         return reviewScene({
           root,
           sceneId: scene,
+          title: planIn(loadRecords(root), [scene]).scenes[0]?.title ?? scene,
           mark: sceneMark(b),
           bundle: b,
           meant,
@@ -538,6 +595,35 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
     tool(
+      'accept_result',
+      'Puts down that the user takes a picture, clip or sound as it is, although the one who looked at it found something wrong with it: nothing holds it back any more. Only when the user has said so themself.',
+      z.object({ file: z.string().describe('Its path in the project folder'), user_said: z.string().min(1).describe('What the user said, in their own words') }),
+      ({ file }) => (letGo(root, file.replace(/^\.?\//, '')) ? `${file} is taken as it is.` : `Nothing holds ${file} back.`),
+    ),
+    tool(
+      'review_film',
+      'Has somebody who took no part in it judge the finished film as a whole, as its first viewer: the joins from scene to scene, whether people, voices, places and style stay the same, sound, music, pace, words on the screen, and whether the story is understood. It needs the finished video of every scene, and is called once they are all there and each is right by itself. It takes a few minutes and judges again when a scene has a new video.',
+      z.object({ meant: z.array(z.string().min(1)).default([]).describe('What is meant to be so, each with the reason, such as a character who looks different after ten years') }),
+      async ({ meant }, signal) => {
+        const scenes = filmFiles(loadRecords(root))
+        const without = scenes.filter((s) => !s.file)
+        if (scenes.length === 0 || without.length > 0) throw new Error(`There is no finished video yet of: ${without.map((s) => s.title).join(', ') || 'any scene'}.`)
+        const plan = planIn(loadRecords(root))
+        const key = studio.gatewayKey()
+        const film: FilmScene[] = []
+        for (const [i, s] of scenes.entries()) {
+          const file = s.file!
+          const seconds = fileSeconds(root, file)
+          const last = Math.max(0, seconds - 0.1)
+          const moments = [...new Set(Array.from({ length: 9 }, (_, n) => Math.round((last * n) / 8 * 100) / 100))]
+          film.push({ title: s.title, file, seconds, pictures: await clipSheets(root, studio, keep, `renders/looked/film-${i + 1}`, file, moments), heard: key ? await heardIn(root, studio, file, { key, agentId }) : null, script: plan.scenes[i]?.script ?? '' })
+        }
+        const { open, left } = await reviewFilm(root, plan, film, judge, meant, signal)
+        if (!open) return `The film holds together.${left ? ` Small things, for the user to know:\n${left}` : ''} Put it to the user as an awaiting_user row of the task table: they watch it whole in ForeLens and agree, or say what to change.`
+        return `The film does not hold together yet:\n${open}\nHave each mended where it comes from by the agent whose work it is, and call review_film again.`
+      },
+    ),
+    tool(
       'list_models',
       'The models ForeLens makes films with, each with its job and its price; there are no others to choose from. A price is the gateway\'s estimate (what is charged can differ with resolution or reference media); Which way of generating fits which job is in the ways-to-generate skill: read it before you choose. Each model is listed with the files it takes: `images` are references, `image` is the first frame of a video or the picture worked on, `end_image` the last frame, `max_images` a set of related pictures in one call; one that takes none works from words alone. Take the one for the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.',
       z.object({ modality: z.enum(['image', 'video', 'audio', 'three_d']).optional(), model: z.string().optional().describe('One model id: the answer is its parameters and rules') }),
@@ -599,6 +685,9 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const unnamed = unnamedReferences(input)
         if (unnamed.length > 0) throw new Error(`the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`)
         const gone = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string' && !/^[a-z]+:/i.test(f) && !existsSync(resolve(root, f)))
+        // A picture or clip found wrong is wrong in everything made from it.
+        const faulty = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string').map((f) => f.replace(/^\.?\//, '')).flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
+        if (faulty.length > 0) throw new Error(`Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first, or, when the user has said that one is good as it is, put that down with accept_result.`)
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
         const listed = (await listModels()).find((m) => m.id === model)
         if (listed?.modality === 'video' && !isFinal(model)) {
@@ -631,14 +720,16 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         }
         let left = ''
         if (!isFinal(model)) {
+          const stop = await askBeforeNext(root, subjectOfMade({ title, scene, shows }, listed?.modality ?? 'image'), judge, signal)
+          if (stop) throw new Error(stop)
           const plan = planIn(records, scenes ?? [])
           const unsettled = await planProblem(root, scenes ?? [], judge, signal)
           if (unsettled) throw new Error(unsettled)
           const single = ['image', 'end_image', 'video', 'audio'].flatMap((name) => (typeof input[name] === 'string' ? [{ mark: `\`${name}\``, file: input[name] }] : []))
           const given = await givenFiles(root, studio, keep, [...referenceFiles(input), ...single])
-          const seen = await reviewWords(root, { title: shows ?? scene ?? title, modality: listed?.modality ?? 'image', input, ...given, plan, whole: scene !== undefined, causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])) }, judge, signal)
+          const seen = await reviewWords(root, { title: shows ?? scene ?? title, called: shows ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title, modality: listed?.modality ?? 'image', input, ...given, plan, whole: scene !== undefined, causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])) }, judge, signal)
           if (seen.open) throw new Error(`Not generated: somebody who did not write the prompt found what it leaves to chance.\n${seen.open}\nWrite what settles each into the prompt itself, or mend the file it comes from, and call generate again; only what is open and what you changed is judged anew. What the plan does not settle either is the director's to write.`)
-          if (seen.left) left = `\nStill open in the prompt after three rounds; name it in your report:\n${seen.left}`
+          if (seen.left) left = `\nSmall things in the prompt, for when it is written again:\n${seen.left}`
         }
         const long = listed ? clipSeconds(root, listed, input) || (seconds ?? 0) : 0
         const costUsd = listed ? estimateUsd(listed, input, long) : null

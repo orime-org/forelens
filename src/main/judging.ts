@@ -1,29 +1,50 @@
 import { z } from 'zod'
+import { ReviewRecordSchema, ROUNDS, WEIGHTS, type Stage } from '../shared/review.js'
 
-// Who made something does not see what they left out, so every step of a film is judged by somebody new before the next
-// one builds on it: the plan, the white model, the words a model is given, and what comes back. The program lists the
-// questions, so that none is passed over; the judge has to answer every one of them.
+// Who made something does not see what they left out, so every stage of a film is judged by somebody new before the next
+// one builds on it: the script, the look, the shots, the white model, the words a model is given, and what comes back.
+// The program lists the questions, so that none is passed over; the judge has to answer every one of them.
 
 // A judge is given only what is here: the instructions, the question and the one tool to answer with, and ends when
-// they are through.
-export type Judge = (instructions: string, message: string, answer: { schema: z.ZodType; take: (raw: unknown) => string }, signal?: AbortSignal) => Promise<void>
+// they are through. `user` asks the user what is to be done with what is still wrong after three rounds; a job in the
+// background has no chat to ask in, and leaves it out.
+export interface Judge {
+  (instructions: string, message: string, answer: { schema: z.ZodType; take: (raw: unknown) => string }, signal?: AbortSignal): Promise<void>
+  user?: (about: { stage: Stage; title: string; left: Fault[] }, signal?: AbortSignal) => Promise<Decision>
+}
+// `goOn`: as it is; `said`: the user's own words, empty when they only want it mended further.
+export interface Decision {
+  goOn: boolean
+  said: string
+}
 
-const VerdictSchema = z.object({ found: z.string(), holds: z.boolean(), mend: z.string().optional(), words: z.array(z.string()).optional(), goesOn: z.boolean().optional() })
+const VerdictSchema = z.object({ found: z.string(), holds: z.boolean(), weight: z.enum(WEIGHTS).optional(), mend: z.string().optional(), words: z.array(z.string()).optional(), accepted: z.boolean().optional() })
 export type Verdict = z.infer<typeof VerdictSchema>
-// `verdicts` by the key of what was judged; `goesOn`: it does not hold, and the work went on with it. `rounds`: how
-// often the whole was turned down since it last went on.
-export const KeptSchema = z.object({ verdicts: z.record(z.string(), VerdictSchema), rounds: z.number().catch(0) })
+// `verdicts` by the key of what was judged; `accepted`: the user lets it go on as it is.
+export const KeptSchema = ReviewRecordSchema.extend({
+  stage: ReviewRecordSchema.shape.stage.catch('shots'),
+  title: z.string().catch(''),
+  history: ReviewRecordSchema.shape.history.catch([]),
+  left: ReviewRecordSchema.shape.left.catch([]),
+  rounds: z.number().catch(0),
+  verdicts: z.record(z.string(), VerdictSchema),
+})
 export type Kept = z.infer<typeof KeptSchema>
+export const unjudged = (stage: Stage, title: string): Kept => ({ stage, title, history: [], left: [], rounds: 0, verdicts: {} })
 
 export interface Question {
   // What is judged, as it is now: with the same key it needs no second judgement once it holds.
   key: string
   text: string
 }
+export type Fault = Question & Verdict
 
-// Two who only write to each other can go on for ever, each answer opening something else, so what is still open the
-// third time goes on, named to the user.
-export const ROUNDS = 3
+const WEIGHING = `For everything that does not hold, say how heavy it is:
+- severe: it could never happen in the real world, or somebody watching the film could no longer follow what happens or tell who is who.
+- major: somebody watching the film once, without looking for it, sees or hears that it is not what was asked for or does not go together; or an action, a direction, a feeling or a line that has to be there is missing.
+- minor: only somebody who looks closely, or lays two pictures side by side, would find it.
+Severe and major go back to whoever made it and are judged again; minor is noted and the work goes on. When you waver between two, take the lighter. No fault at all, so it holds: a detail nobody asked for, and whatever is a matter of taste.
+The user reads "mend": write it in the language the film is written in, in plain words.`
 
 const AnswerSchema = z.object({
   verdicts: z.array(
@@ -32,6 +53,7 @@ const AnswerSchema = z.object({
       found: z.string().min(1).describe('What you found, in a few words: the cause, what settles it, or what is seen'),
       words: z.array(z.string().min(1)).optional().describe('When you judge words: the pieces of them that settle it, exactly as they stand there'),
       holds: z.boolean(),
+      weight: z.enum(WEIGHTS).optional().describe('For one that does not hold: how heavy the fault is'),
       mend: z.string().optional().describe('For one that does not hold: what is wrong or left open, where, and the smallest change that settles it'),
     }),
   ),
@@ -48,35 +70,41 @@ export interface Judging {
   signal?: AbortSignal | undefined
   // The words that are judged: what a piece of them settled stays settled as long as the piece is still in them.
   words?: string
-  // Whether something can go on with a question open after three rounds; what could never happen cannot.
-  capped: boolean
 }
 
 const plain = (words: string): string => words.replace(/\s+/g, ' ').trim()
+const blocks = (v: Verdict): boolean => !v.holds && v.weight !== 'minor' && !v.accepted
 
-// Has every question judged that is still open. `open`: what keeps it from going on; `left`: what goes on as it is.
-export async function judgeOpen({ questions, known, keep, instructions, message, judge, signal, words, capped }: Judging): Promise<{ verdicts: Map<string, Verdict>; open: (Question & Verdict & { n: number })[]; left: (Question & Verdict & { n: number })[] }> {
+// Has every question judged that is still open. `open`: what keeps it from going on, and `note` what is to be done about
+// it besides mending; `left`: what goes on as it is, being small or let go by the user.
+export async function judgeOpen({ questions, known, keep, instructions, message, judge, signal, words }: Judging): Promise<{ verdicts: Map<string, Verdict>; open: (Fault & { n: number })[]; left: (Fault & { n: number })[]; note: string }> {
   const given = words === undefined ? null : plain(words)
-  const stands = (v: Verdict | undefined): boolean => !!v?.holds && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
+  const stands = (v: Verdict): boolean => !blocks(v) && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
   const numbered = questions.map((q, i) => ({ ...q, n: i + 1 }))
   const verdicts = new Map<string, Verdict>()
   for (const q of numbered) {
     const before = known.verdicts[q.key]
-    if (before && (stands(before) || (capped && before.goesOn))) verdicts.set(q.key, before)
+    if (before && stands(before)) verdicts.set(q.key, before)
   }
   const asked = numbered.filter((q) => !verdicts.has(q.key))
   const missing = (): number[] => asked.filter((q) => !verdicts.has(q.key)).map((q) => q.n)
-  const save = (rounds: number): void => keep({ verdicts: Object.fromEntries(verdicts), rounds }, missing().length === 0)
-  if (asked.length > 0) {
+  const not = (): (Fault & { n: number })[] => numbered.flatMap((q) => (verdicts.get(q.key)?.holds === false ? [{ ...q, ...verdicts.get(q.key)! }] : []))
+  let { history, rounds } = known
+  const save = (): void => keep({ stage: known.stage, title: known.title, history, rounds, left: not().map((q) => ({ weight: q.weight ?? 'major', mend: q.mend ?? q.found, accepted: q.accepted ?? false })), verdicts: Object.fromEntries(verdicts) }, missing().length === 0)
+  // Nothing was changed since the third round, and now there is a chat to ask the user in.
+  const waited = rounds >= ROUNDS && !!judge.user && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
+  if (waited) for (const q of asked) verdicts.set(q.key, known.verdicts[q.key]!)
+  else if (asked.length > 0) {
     const text = await message(asked)
     try {
-      await judge(instructions, text, {
+      await judge(`${instructions}\n\n${WEIGHING}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`, text, {
         schema: AnswerSchema,
         take: (raw) => {
           for (const { n, ...verdict } of AnswerSchema.parse(raw).verdicts) {
             const q = asked.find((x) => x.n === n)
             if (!q) throw new Error(`there is no question ${n} to answer`)
             if (!verdict.holds && !verdict.mend?.trim()) throw new Error(`${n} does not hold: say in mend what is wrong and what would settle it`)
+            if (!verdict.holds && !verdict.weight) throw new Error(`${n} does not hold: say in weight whether it is severe, major or minor`)
             const strange = given === null ? undefined : verdict.words?.find((w) => !given.includes(plain(w)))
             if (strange) throw new Error(`"${strange}", given for ${n}, does not stand in the words like this: copy the piece exactly`)
             verdicts.set(q.key, verdict)
@@ -85,14 +113,30 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
         },
       }, signal)
     } finally {
-      save(known.rounds)
+      if (missing().length > 0) save()
     }
     if (missing().length > 0) throw new Error(`the review ended with ${missing().length} of ${questions.length} questions not judged. Call the same tool again; what was judged is kept.`)
+    const count = (w: string): number => not().filter((q) => !q.accepted && (q.weight ?? 'major') === w).length
+    history = [...history, { at: new Date().toISOString(), severe: count('severe'), major: count('major'), minor: count('minor') }]
+    rounds += 1
   }
-  const not = numbered.flatMap((q) => (verdicts.get(q.key)!.holds ? [] : [{ ...q, ...verdicts.get(q.key)! }]))
-  const open = not.filter((q) => !q.goesOn)
-  const over = capped && known.rounds + 1 >= ROUNDS
-  if (over) for (const q of open) verdicts.set(q.key, { ...verdicts.get(q.key)!, goesOn: true })
-  save(open.length === 0 || over ? 0 : known.rounds + 1)
-  return { verdicts, open: over ? [] : open, left: over ? not : not.filter((q) => q.goesOn) }
+  let note = ''
+  const wrong = not().filter(blocks)
+  if (wrong.length === 0) rounds = 0
+  save()
+  if (wrong.length > 0 && rounds >= ROUNDS) {
+    if (judge.user) {
+      const { goOn, said } = await judge.user({ stage: known.stage, title: known.title, left: wrong }, signal)
+      rounds = 0
+      // Let go as it stands now: other words are judged anew.
+      if (goOn) for (const q of wrong) verdicts.set(q.key, { ...verdicts.get(q.key)!, accepted: true, ...(given === null ? {} : { words: [given] }) })
+      save()
+      note = said ? `The user was asked about these after ${ROUNDS} rounds and says: "${said}". Do that.` : goOn ? '' : `The user was asked about these after ${ROUNDS} rounds and wants them mended.`
+    } else note = `This was round ${rounds}, so the user is asked now, which cannot be done from the background: change nothing more, end, and report these points as they are. Whoever gave you the work calls this same tool again, and ForeLens asks the user.`
+  }
+  return { verdicts, open: not().filter(blocks), left: not().filter((q) => !blocks(q)), note }
 }
+
+// The faults as whoever has to mend them reads them.
+export const told = (faults: (Pick<Fault, 'text' | 'mend' | 'weight'> & { n?: number })[], note = ''): string =>
+  [...faults.map((p) => `- [${p.weight ?? 'major'}] ${p.text.split('\n')[0]!.slice(0, 160)}\n    ${p.mend}`), ...(note && faults.length > 0 ? [note] : [])].join('\n')

@@ -1,3 +1,4 @@
+import type { ReviewRecord } from '../../shared/review.js'
 import type { Maker } from '../../shared/edit-version.js'
 import type { WindowRequest } from '../../shared/window-request.js'
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
@@ -65,6 +66,8 @@ interface ForeLensBridge {
   saveRecords(root: string, records: unknown): Promise<void>
   // Every picture, video, sound and 3D model the agents made in the project, the newest first.
   madeFiles(root: string): Promise<MadeFile[]>
+  // How every review of the film stands, in the order of the stages.
+  reviews(root: string): Promise<ReviewRecord[]>
   loadRecords(root: string): Promise<unknown>
   // What the project used: every agent call and generation, newest first.
   loadSpending(root: string): Promise<Spending[]>

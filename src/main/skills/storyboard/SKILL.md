@@ -43,7 +43,7 @@ A shot lasts until it has been read and felt. A wide one needs longer than a clo
 
 The white model, the pictures and the clip are as good as these words and no better. Whoever builds from them cannot ask you, and what you leave open they make up. So for each shot imagine two people building it apart from each other, and write until both would build the same. Go through all that is seen and heard: where everyone and everything is, and how far from what; each body, from how it stands at the beginning to how it ends, with sides, directions, hands and what they touch; what everyone feels and what shows it; what things look like; the light; the camera; what comes first, next and last, in how many seconds; the words, the sounds, the music or none. What nobody would notice you leave out: exact metres, lens numbers, frames.
 
-`write_plan` has somebody who did not write it do just that, before the user sees the plan.
+`write_plan` has somebody who did not write it do just that, before the user sees the plan, after judging the script and the look.
 
 Someone else should be able to place the camera from your words without asking, and the user should see it as they read: how close, where the camera stands and which way it looks (from behind the counter, over her shoulder, at the height of the table), how it moves if it does, what happens in it from beginning to end, about how long. Put in what this shot gives that the ones beside it do not; when you cannot say it, leave the shot out.
 

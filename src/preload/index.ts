@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('forelens', {
   loadSpending: (root: string) => ipcRenderer.invoke('project:spending', root),
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   madeFiles: (root: string) => ipcRenderer.invoke('project:madeFiles', root),
+  reviews: (root: string) => ipcRenderer.invoke('project:reviews', root),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),
   projectName: (root: string) => ipcRenderer.invoke('project:name', root),
   setProjectName: (root: string, name: string) => ipcRenderer.invoke('project:setName', root, name),

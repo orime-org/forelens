@@ -11,7 +11,8 @@ import { poses, sizeAt } from '../shared/pose.js'
 import { wallAt, wallPieces, WALLS } from '../shared/room.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { verticalFov } from '../shared/vendor/blockout/camera.js'
-import { judgeOpen, KeptSchema, type Judge, type Kept, type Question } from './judging.js'
+import { blocksIn } from '../shared/review.js'
+import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
 import { distance } from './physics-geometry.js'
 import { physicsScene } from './physics-scene.js'
 
@@ -175,7 +176,7 @@ function readReview(root: string, sceneId: string): Review | null {
     return null // never reviewed
   }
 }
-// How many changes of the scene as it is now do not hold; null when it has not been judged as it is now.
+// How many changes of the scene as it is now have to be mended; null when it has not been judged as it is now.
 export function brokenChanges(root: string, sceneId: string, mark: string): number | null {
   const review = readReview(root, sceneId)
   return review?.mark === mark ? review.broken : null
@@ -192,11 +193,13 @@ Then the planned shots, each a question of its own: find the shot in the white m
 
 What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, so hands are only where the text says and a seated body overlaps its seat. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; things are in one colour each; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
 
-Answer with the judge tool: for every number the cause in "found", in a few words (for a planned shot, on which frames it is told), whether it holds, and, for one that does not, which principle or which words of the plan it breaks and the smallest change that mends it, with frames and places. When all are judged, end with one sentence.`
+Give the cause in "found", in a few words (for a planned shot, on which frames it is told), and for one that does not hold in "mend" which principle or which words of the plan it breaks and the smallest change that mends it, with frames and places. A change that could never happen is severe, since the video model copies it.`
 
 export interface ReviewWork {
   root: string
   sceneId: string
+  // What the user calls the scene.
+  title: string
   mark: string
   bundle: SceneBundle
   // What is meant to go against nature in this film, and why.
@@ -218,7 +221,7 @@ export function causesOf(root: string, sceneId: string, bundle: SceneBundle): st
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
-export async function reviewScene({ root, sceneId, mark, bundle, meant, planned, judge, pictures, signal }: ReviewWork): Promise<string> {
+export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, judge, pictures, signal }: ReviewWork): Promise<string> {
   const { setting, changes } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
@@ -229,14 +232,14 @@ export async function reviewScene({ root, sceneId, mark, bundle, meant, planned,
   }))
   const questions = [...changes, ...shots]
   const reasons = [...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`), ...meant]
-  const before = readReview(root, sceneId) ?? { verdicts: {}, rounds: 0 }
-  const { verdicts, open } = await judgeOpen({
+  const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
+  const { verdicts, open, left, note } = await judgeOpen({
     questions,
-    known: before,
+    known,
     keep: (kept, whole) => {
       const file = reviewFile(root, sceneId)
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: Object.values(kept.verdicts).filter((v) => !v.holds).length, ...kept } satisfies Review, null, 1))
+      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: blocksIn(kept), ...kept } satisfies Review, null, 1))
     },
     instructions: JUDGE,
     message: async (asked) => {
@@ -256,8 +259,7 @@ export async function reviewScene({ root, sceneId, mark, bundle, meant, planned,
     },
     judge,
     signal,
-    capped: false,
   })
-  if (open.length === 0) return `Every one of the ${changes.length} changes of scene ${sceneId} has a cause and could be filmed${planned.length > 0 ? `, and the ${planned.length} planned shots are all told by it` : ''}. What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)!.found}`).join('\n')}`
-  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${open.map((q) => `${q.n}. ${q.text.split('\n')[0]}\n    ${q.mend}`).join('\n')}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again; only what changed is judged anew.`
+  if (open.length === 0) return `Every one of the ${changes.length} changes of scene ${sceneId} has a cause and could be filmed${planned.length > 0 ? `, and the ${planned.length} planned shots are all told by it` : ''}.${left.length > 0 ? ` Small things, to be mended when you next change the scene and not before:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)!.found}`).join('\n')}`
+  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again; only what changed is judged anew.`
 }

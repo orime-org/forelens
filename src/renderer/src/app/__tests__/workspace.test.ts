@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
+import { StepSchema, WorkspaceSchema, TASK_STATUSES, GENERATION_STATUSES } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import type { PhysicsProblem } from '../../../../shared/physics.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
@@ -38,6 +38,13 @@ const sample = (): Workspace => sampleWorkspace(text)
 describe('the sample project', () => {
   it('passes the workspace schema', () => {
     expect(() => WorkspaceSchema.parse(sample())).not.toThrow()
+  })
+
+  it('asks nobody for a yes to pictures and clips a project from before still waits for', () => {
+    const state = (files?: string[]): string => StepSchema.parse({ title: 'Script', state: 'awaiting_user', ...(files ? { files } : {}) }).state
+    expect(state(['renders/one/cut-white-1.mp4'])).toBe('in_progress')
+    expect(state()).toBe('awaiting_user')
+    expect(state(['script.md'])).toBe('awaiting_user')
   })
 
   it('shows every task status and every generation status at least once', () => {
