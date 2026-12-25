@@ -304,7 +304,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
     ),
     tool(
       'record_video',
-      'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, whole or a stretch of it, into renders/<scene>/. These videos are what the real video is generated from. The answer says which colour each person and thing has in the white model. The file is named after the scene as it is now: after any change to the scene, record it again.',
+      'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, whole or a stretch of it, into renders/<scene>/. The white-model video is what the real video is generated from. A depth video is recorded only when the user asks for one: given to the video model it adds nothing to the white model, makes every second cost half as much again and can turn people into the bare shapes it shows. The answer says which colour each person and thing has in the white model. The file is named after the scene as it is now: after any change to the scene, record it again.',
       z.object({ scene: z.string(), camera: z.string().optional().describe('A camera id; left out, the final cut'), kind: z.enum(['white', 'depth']), from: z.number().int().nonnegative().optional().describe('The first frame, when only a stretch is wanted, such as one shot'), to: z.number().int().positive().optional().describe('The frame after the last one') }),
       async ({ scene, camera, kind, from = 0, to }) => {
         const b = studio.bundle(root, scene)

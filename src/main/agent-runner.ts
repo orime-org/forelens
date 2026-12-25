@@ -304,7 +304,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
                 const args = z.object({ title: z.string().min(1), request: z.string().min(1) }).safeParse(raw)
                 if (!args.success) return { text: z.prettifyError(args.error), error: true }
                 emit({ runId: run.runId, kind: 'assign', agent: lead.name, title: args.data.title, task: args.data.request })
-                return { text: `Passed on to ${lead.name}, who takes it up once your reply is finished; the answer comes back to you as a message. Tell the user you passed it on.` }
+                return { text: `Passed on to ${lead.name}, who takes it up once your reply is finished and answers the user in its own chat. Tell the user so; you are done with it.` }
               },
             },
           ]),
