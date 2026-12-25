@@ -23,7 +23,7 @@ import { physicsScene } from './physics-scene.js'
 export const PRINCIPLES = [
   '1. Nothing changes by itself. What makes a thing start, stop, turn, open or change is there, touching it (or is weight, wind, a motor), and at work the moment the change begins, for as long as it goes on.',
   '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, everything rests on something that carries it, and nothing is in another place, size or state after a cut than before it without the time and the way to get there.',
-  '3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it. One goes to a thing before using it, sits with one\'s back to the seat, sees or hears a thing before answering it.',
+  '3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it, and by the way that takes the least: nobody turns away and back, or steps to and fro, unless something seen makes them. One goes to a thing before using it, sits with one\'s back to the seat, sees or hears a thing before answering it.',
   '4. Whoever watches can tell why. The cause of every change that is seen is itself seen, or was seen or heard before, or is told by the picture; and what is seen stands where the eye needs it to understand the space.',
 ].join('\n')
 

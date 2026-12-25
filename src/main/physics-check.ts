@@ -148,7 +148,7 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
 
 // Which way people face. Between two keys the body turns through every degree written, so 180 after -148 is nearly a
 // full circle the wrong way; and people walk where they look, but for a step or two.
-function checkFacing({ fps }: PhysicsInput, s: PhysicsScene, report: Report): void {
+function checkFacing({ fps, world }: PhysicsInput, s: PhysicsScene, report: Report): void {
   for (const id of s.ids.filter(s.isPerson)) {
     let turn = { from: 0, by: 0 }
     let aside = { from: 0, metres: 0, worst: 0 }
@@ -174,6 +174,11 @@ function checkFacing({ fps }: PhysicsInput, s: PhysicsScene, report: Report): vo
       if (held || metres * fps < 0.2 || off <= ASIDE) arrive(f + 1)
       else Object.assign(aside, { metres: aside.metres + metres, worst: Math.max(aside.worst, off) })
     }
+    const rates = s.everyStep.map((f) => {
+      const rate = Math.abs(wrap(s.yaw(id, f + 1) - s.yaw(id, f))) * fps
+      return !s.heldBy(id, f) && !s.heldBy(id, f + 1) && rate > world.maxTurnSpeed + KEY_TURN_SLIP * fps ? rate : null
+    })
+    for (const r of runs(rates)) report('turnsFast', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: world.maxTurnSpeed })
     settle(s.everyFrame.length - 1)
     arrive(s.everyFrame.length - 1)
   }

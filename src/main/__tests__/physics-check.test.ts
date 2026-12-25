@@ -54,10 +54,14 @@ function facingTheirWay(o: Operation, person: boolean): Operation {
 }
 
 function check(placed: Record<string, Placed>, operations: Operation[] = [], options: { world?: Partial<World>; waivers?: Waiver[]; room?: RoomBounds; frames?: number } = {}) {
-  const base = sceneOf(placed, options.frames ?? 120)
+  const facing = operations.map((o) => facingTheirWay(o, !!placed[o.entityId]?.shape.clipSpeeds))
+  // Whoever says nothing of it stands turned the way they first go.
+  const firstYaw = (id: string): number | undefined => facing.flatMap((o) => (o.op === 'move' && o.entityId === id ? [o.keys[0]!.yawDeg] : []))[0]
+  const turned = Object.fromEntries(Object.entries(placed).map(([id, p]) => [id, p.shape.clipSpeeds ? { ...p, yawDeg: p.yawDeg ?? firstYaw(id) } : p]))
+  const base = sceneOf(turned as Record<string, Placed>, options.frames ?? 120)
   return checkPhysics({
     fps: FPS,
-    scene: operations.map((o) => facingTheirWay(o, !!placed[o.entityId]?.shape.clipSpeeds)).reduce(applyOperation, base),
+    scene: facing.reduce(applyOperation, base),
     shapes: Object.fromEntries(Object.entries(placed).map(([id, p]) => [id, p.shape])),
     room: options.room ?? ROOM,
     world: { ...REAL_WORLD, ...options.world },
@@ -141,6 +145,16 @@ describe('how fast people move', () => {
 
 describe('which way people face', () => {
   const at = (z: number): Vec3 => [0, 0, z]
+  it('reports a turn faster than a person can make, by the project\'s limit', () => {
+    const turn = (frames: number, world = {}) => check({ ann: person(at(0)) }, [move('ann', [24, at(0), 0], [24 + frames, at(0), 90])], { world })
+    expect(turn(4).problems).toEqual([expect.objectContaining({ rule: 'speed', detail: 'turnsFast', entityId: 'ann', startFrame: 24, endFrame: 28, limit: 400 })])
+    expect(turn(4).problems[0]!.measured).toBeCloseTo(540)
+    expect(details(turn(6))).toEqual([])
+    expect(details(turn(4, { maxTurnSpeed: 540 }))).toEqual([])
+    // Facing another way from one frame to the next is the fastest turn of all.
+    expect(details(turn(1))).toEqual(['ann turnsFast'])
+  })
+
   it('reports a turn the long way round, however many keys it is written in', () => {
     const ann = { ann: person(at(0)) }
     const long = check(ann, [move('ann', [0, at(0), -148], [40, at(0), 180])])

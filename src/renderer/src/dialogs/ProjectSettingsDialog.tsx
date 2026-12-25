@@ -29,6 +29,7 @@ const PRESETS: WorldPreset[] = [...(Object.keys(PRESET_GRAVITY) as (keyof typeof
 const LIMITS = [
   ['maxSpeed', 'projectSettings.maxSpeed', 0.5],
   ['maxAcceleration', 'projectSettings.maxAcceleration', 0.5],
+  ['maxTurnSpeed', 'projectSettings.maxTurnSpeed', 10],
   ['reach', 'projectSettings.reach', 0.1],
   ['minStateChangeSeconds', 'projectSettings.minStateChange', 0.1],
   ['tolerance', 'projectSettings.tolerance', 0.01],

@@ -22,6 +22,7 @@ export type Waiver = z.infer<typeof WaiverSchema>
 export const PROBLEM_DETAILS = {
   tooFast: 'speed',
   clipPace: 'speed',
+  turnsFast: 'speed',
   sudden: 'acceleration',
   speedsUp: 'untouched',
   spinsUp: 'untouched',
