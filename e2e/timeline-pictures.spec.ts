@@ -75,3 +75,35 @@ test('a note on a block is about the moment that was clicked, and who it goes to
   expect(Math.abs(m.x + m.width / 2 - x)).toBeLessThan(frame + 2)
   await win.screenshot({ path: test.info().outputPath('mark.png') })
 })
+
+test('a character in the library shows look, voice and what they do and feel in each shot, as the shots paper does', async () => {
+  const root = seededProject()
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  mkdirSync(join(root, 'generated'), { recursive: true })
+  copyFileSync('src/renderer/src/sample/media/ref-lin.png', join(root, 'generated', 'mei.png'))
+  copyFileSync('src/renderer/src/sample/media/steps.wav', join(root, 'generated', 'mei.wav'))
+  const file = { kind: 'reference', owner: null, name: 'Mei', source: 'generated', step: 'ready', trial: false }
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'Letter', summary: 'She waits.\n1. Wide: the room\n2. Hand: the cloth', acting: [{ shot: 2, name: 'Mei', does: 'folds the cloth, slower', feels: 'has understood, does not look up' }], music: '', light: '', set: null, lightCues: [] }],
+    script: { sections: [] },
+    assets: [{ ...file, id: 'look', label: 'Mei', media: 'image', url: 'forelens-file://project/generated/mei.png' }, { ...file, id: 'voice', label: 'voice of Mei', media: 'audio', url: 'forelens-file://project/generated/mei.wav' }],
+    agents: [{ id: 'a1', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: 'Mei', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
+    tasks: [],
+    generations: [],
+  })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('open-assets').click()
+  await win.getByTestId('assets-characters').locator('.library-card').click()
+  const character = win.getByTestId('character')
+  await expect(character.locator('audio')).toHaveAttribute('src', /mei\.wav/)
+  await expect(character.getByTestId('acting')).toContainText('folds the cloth, slower')
+  await expect(character.getByTestId('acting')).toContainText('has understood, does not look up')
+  await expect.poll(() => character.locator('audio').evaluate((el) => (el as HTMLAudioElement).duration)).toBeGreaterThan(0)
+  await win.screenshot({ path: test.info().outputPath('character.png') })
+  await win.keyboard.press('Escape')
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-shots').click()
+  await expect(win.locator('.paper-page li').nth(1).getByTestId('acting')).toContainText('Mei folds the cloth, slower')
+  await expect(win.locator('.paper-page li').nth(0).getByTestId('acting')).toHaveCount(0)
+  await win.screenshot({ path: test.info().outputPath('shots.png') })
+})

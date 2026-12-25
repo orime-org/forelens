@@ -741,5 +741,9 @@
   "chat.toTop": "回到最上面",
   "chat.toEnd": "回到最下面",
   "file.versions": "共 {n, number} 版，新的在前",
+  "file.voice": "音色",
+  "file.noVoice": "还没有音色",
+  "file.acting": "每个镜头里的动作和情绪",
+  "file.shot": "镜头 {n}",
   "file.usedIn": "用在 {scenes}"
 }

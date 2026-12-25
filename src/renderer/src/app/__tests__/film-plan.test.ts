@@ -19,6 +19,10 @@ describe('the film plan', () => {
     expect(ws.project).toMatchObject({ style: 'live action, muted greens', music: 'one cello', format: { width: 1080, height: 1920 } })
     expect(ws.scenes[0]).toMatchObject({ light: 'one warm lamp', music: 'silent' })
   })
+  it('keeps what each character does and feels in each shot', () => {
+    const ws = apply({ scenes: [{ title: 'Letter', shots: [{ title: 'Wide' }, { title: 'Hand', acting: [{ name: 'Mei', does: 'folds the cloth', feels: 'will not show it' }] }] }] })
+    expect(ws.scenes[0]!.acting).toEqual([{ shot: 2, name: 'Mei', does: 'folds the cloth', feels: 'will not show it' }])
+  })
   it('gives a character an actor, but not again once the user had the actor removed', () => {
     const cast = { ...planned, characters: [{ name: 'Mei' }, { name: 'Lin' }] }
     const actors = (ws: ReturnType<typeof apply>): string[] => ws.agents.filter((a) => a.template === 'actor').map((a) => a.name)

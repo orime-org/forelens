@@ -24,7 +24,7 @@ Read its parameters with list_models and its `model` argument before you fill in
 ## What to collect
 
 1. The film's style and the scene's light, from your instructions, word for word.
-2. The scene's script: actions and lines.
+2. The scene's script: actions and lines; and what each character does and feels in each shot, under `acting` of the scene in `.forelens/records.json`.
 3. The white-model video of the final cut (record_video). Its answer says which colour each person and thing is.
 4. The agreed voice of each character who has a line in this clip.
 5. One picture for each person and each thing that matters and is seen in this clip, and one or two of the place. Leave out what is not seen. Up to 5 people hold best; past 8 likenesses start to slip.
@@ -37,7 +37,7 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 
 1. **What each file is for.** One line a file. For the white model: take from it only the camera, the cuts, the positions, the paths and the timing, and none of its grey look. Then map every colour to its picture: "the red pillar in {{ref:videos:1}} is Wang in {{ref:images:1}}". A pillar is a whole person; its beak shows where they face.
 2. **One sentence for the whole clip**: who, where, what happens, style, how the camera moves.
-3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, the look on their faces, the line spoken and who says it, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
+3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, what their faces and bodies give away (both from the shot's `acting`), the line spoken and who says it, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
 4. **What holds throughout**: style, light (where it comes from, brightness, warmth, how it changes), the place, the likeness and clothes of the people.
 5. **Sound**: whose voice each of `audios` is, the ambience, the effects, and the music. Music that starts and ends inside this clip is written out: instruments, mood, tempo, where it comes in, how loud beside the voices. When it runs on into another clip, or the plan has none here, write that no music is to be heard, in every form: no BGM, no score, no instruments, no melody, once at the beginning of the prompt and again at the end. Also: no subtitles.
 

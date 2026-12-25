@@ -767,6 +767,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       id: same?.id ?? newId('scene'),
       title: s.title,
       summary: [s.summary, ...shots].filter(Boolean).join('\n'),
+      acting: s.shots.flatMap((shot, n) => (shot.acting ?? []).map((a) => ({ shot: n + 1, ...a }))),
       music: s.music ?? same?.music ?? '',
       light: s.light ?? same?.light ?? '',
       set: s.place ? { id: same?.set?.id ?? newId('set'), name: s.place } : (same?.set ?? null),

@@ -2395,6 +2395,27 @@ button.annotating-on {
   border-color: var(--color-primary);
 }
 
+/* A character's voice and what they do and feel, which scrolls so that the notes keep their room. */
+.character {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.character > audio {
+  width: 100%;
+}
+.character > div {
+  max-height: calc(var(--spacing-avatar) * 8);
+  overflow-y: auto;
+}
+.acting {
+  margin-top: var(--spacing-xs);
+}
+.acting .feels {
+  color: var(--color-on-surface-muted);
+}
+
 /* drawers */
 .drawer {
   min-height: 0;

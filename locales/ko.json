@@ -741,5 +741,9 @@
   "chat.toTop": "맨 위로",
   "chat.toEnd": "맨 아래로",
   "file.versions": "모두 {n, number}개 버전, 최신순",
+  "file.voice": "목소리",
+  "file.noVoice": "아직 목소리가 없습니다",
+  "file.acting": "샷별 동작과 감정",
+  "file.shot": "샷 {n}",
   "file.usedIn": "쓰인 장면: {scenes}"
 }

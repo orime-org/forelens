@@ -257,10 +257,15 @@ export type Spending = z.infer<typeof SpendingSchema>
 // A scene as it is stored (scenes/<id>/scene.json and world/prefabs), turned into a SceneBundle to be shown.
 export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })
 
+// What one character does and feels in one planned shot, counted from 1.
+export const ActingSchema = z.object({ shot: z.number().int().positive(), name: z.string().min(1), does: z.string().default(''), feels: z.string().default('') })
+export type Acting = z.infer<typeof ActingSchema>
+
 export const WorkspaceSceneSchema = z.object({
   id: Id,
   title: z.string().min(1),
   summary: z.string(),
+  acting: z.array(ActingSchema).optional(),
   music: z.string(),
   // The scene's light as the director's plan puts it: where it comes from, how bright and warm it is, how it changes.
   light: z.string().default(''),

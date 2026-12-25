@@ -741,5 +741,9 @@
   "chat.toTop": "いちばん上へ",
   "chat.toEnd": "いちばん下へ",
   "file.versions": "全 {n, number} 版、新しい順",
+  "file.voice": "声",
+  "file.noVoice": "まだ声がありません",
+  "file.acting": "カットごとの動きと感情",
+  "file.shot": "カット {n}",
   "file.usedIn": "使用シーン：{scenes}"
 }

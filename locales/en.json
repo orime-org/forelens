@@ -741,5 +741,9 @@
   "chat.toTop": "Go to the newest",
   "chat.toEnd": "Go to the latest message",
   "file.versions": "{n, plural, one {# version} other {All # versions}}, newest first",
+  "file.voice": "Voice",
+  "file.noVoice": "No voice yet",
+  "file.acting": "Actions and feelings, shot by shot",
+  "file.shot": "Shot {n}",
   "file.usedIn": "Used in {scenes}"
 }

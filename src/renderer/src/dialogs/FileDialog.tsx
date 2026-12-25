@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type 
 import { viewedAs, type LinkedFile } from '../../../shared/made-files.js'
 import { fileAddress, fileOf } from '../../../shared/workspace/pictures.js'
 import type { Annotation, AnnotationOn, Asset, Attachment } from '../../../shared/workspace/records.js'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { shownMoment } from '../app/shown-moment.js'
-import { nameOf, pinOf, type Workspace } from '../app/workspace.js'
+import { nameOf, pictured, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
+import { ActingLine } from '../script/ScriptView.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
 import { madeName, useOpenLink } from '../workspace/MadeFiles.js'
 import { FileChip } from '../app/files.js'
@@ -49,6 +50,11 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
   // The card of the library it is on, for its other versions and the scenes that use it.
   const card = useMemo(() => (asset ? libraryCards(ws, t).find((c) => c.versions.includes(asset)) : undefined), [ws.assets, asset])
   const usedIn = useMemo(() => (card ? sceneNames(ws, scenesOf(ws, card, t), t) : []), [card, ws.scenes])
+
+  // A character is their look, their voice and what they do and feel in each shot.
+  const voices = card?.kind === 'characters' ? ws.assets.filter((a) => a.media === 'audio' && a.url && pictured(ws, a) === card.name) : []
+  const voice = voices.findLast((a) => a.step === 'ready') ?? voices.at(-1)
+  const acting = card?.kind === 'characters' ? ws.scenes.flatMap((s, i) => (s.acting ?? []).filter((a) => a.name === card.name).map((a) => ({ scene: sceneLabel(t, i, s.title), a }))) : []
 
   // What it was generated from.
   const [from, setFrom] = useState<string[]>([])
@@ -174,6 +180,19 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                         <Cover asset={a} />
                       </button>
                     ))}
+                  </div>
+                </div>
+              )}
+              {card?.kind === 'characters' && (
+                <div className="character" data-testid="character">
+                  <b>{t('file.voice')}</b>
+                  {voice ? <audio src={voice.url!} controls preload="metadata" /> : <span className="hint">{t('file.noVoice')}</span>}
+                  <b>{t('file.acting')}</b>
+                  <div>
+                    {acting.map(({ scene, a }) => (
+                      <ActingLine key={`${scene}-${a.shot}`} who={`${scene} · ${t('file.shot', { n: a.shot })}`} acting={a} />
+                    ))}
+                    {acting.length === 0 && <span className="hint">{t('paper.none')}</span>}
                   </div>
                 </div>
               )}

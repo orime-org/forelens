@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ASPECTS } from '../../../shared/picture.js'
-import { ScriptFormatSchema } from '../../../shared/workspace/records.js'
+import { ActingSchema, ScriptFormatSchema } from '../../../shared/workspace/records.js'
 
 // What the director sends back after reading the user's material: the scenes with their shots and script, and the
 // people, places and props the film needs. It comes as a fenced block at the end of a reply.
@@ -21,7 +21,7 @@ export const BreakdownSchema = z.object({
         place: z.string().default(''),
         light: z.string().optional(),
         music: z.string().optional(),
-        shots: z.array(z.object({ title: z.string().min(1), description: z.string().default('') })).default([]),
+        shots: z.array(z.object({ title: z.string().min(1), description: z.string().default(''), acting: z.array(ActingSchema.omit({ shot: true })).optional().catch(undefined) })).default([]),
         script: z.array(z.object({ type: z.enum(['sceneHeading', 'action', 'character', 'dialogue']), text: z.string() })).default([]),
       }),
     )
