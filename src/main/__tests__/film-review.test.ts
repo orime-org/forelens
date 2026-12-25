@@ -34,13 +34,24 @@ describe('judging a plan', () => {
     await reviewPlan(root, plan(shot('Wide'), shot('Close', 'afraid')), judge(null))
     expect(asked[2]).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17])
   })
-  it('goes on after three rounds with what is still open, and names it', async () => {
-    const look = (n: number): ReturnType<typeof reviewPlan> => reviewPlan(root, plan(shot(`Wide ${n}`)), judge(/Camera/))
-    expect((await look(1)).open).not.toBe('')
-    expect((await look(2)).open).not.toBe('')
-    const last = await look(3)
+  it('goes on after three rounds, also when every round opened something else, and names what is still open', async () => {
+    const look = (title: string, by = judge(/Camera/)): ReturnType<typeof reviewPlan> => reviewPlan(root, plan(shot(title)), by)
+    expect((await look('Wide 1')).open).not.toBe('')
+    expect((await look('Wide 2', judge(/Light/))).open).not.toBe('')
+    const last = await look('Wide 3')
     expect(last.open).toBe('')
     expect(last.left).toContain('which hand')
+    // What went on is not asked about again, and what is written anew is.
+    expect(await look('Wide 3')).toEqual(last)
+    expect(asked).toHaveLength(3)
+    expect((await look('Wide 4')).open).not.toBe('')
+  })
+  it('asks what someone looks like only as long as there is no picture', async () => {
+    const mei = (picture?: string): Plan => ({ ...plan(), shared: [{ name: 'Mei', words: 'a cook', picture }] })
+    await reviewPlan(root, mei('generated/mei.png'), judge(null))
+    expect(asked).toHaveLength(0)
+    await reviewPlan(root, mei(), judge(null))
+    expect(asked).toHaveLength(1)
   })
 })
 

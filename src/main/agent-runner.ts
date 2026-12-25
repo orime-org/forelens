@@ -13,6 +13,7 @@ import { noteMaker } from './made-by.js'
 import { whileSending } from './allowance.js'
 import type { Judge } from './judging.js'
 import { planIn, planOf, reviewPlan } from './film-review.js'
+import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
@@ -279,7 +280,9 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (silent.length > 0) return { text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`, error: true }
               const now = planIn(loadRecords(run.cwd))
               const given = planOf(plan)
-              const { open, left } = await reviewPlan(run.cwd, { ...given, style: given.style || now.style, music: given.music || now.music, scenes: given.scenes.map((s) => { const same = now.scenes.find((x) => x.title === s.title); return { ...s, light: s.light || (same?.light ?? ''), music: s.music || (same?.music ?? ''), place: s.place || (same?.place ?? '') } }) }, judgeIn(run), meant, signal)
+              const { assets } = readLibrary(loadRecords(run.cwd))
+              const pictureOf = (name: string): string | undefined => assets.filter((a) => a.url && a.media === 'image' && subjectOf(a) === name).map((a) => fileOf(a.url!)).at(-1)
+              const { open, left } = await reviewPlan(run.cwd, { ...given, shared: given.shared.map((x) => ({ ...x, picture: pictureOf(x.name) })), style: given.style || now.style, music: given.music || now.music, scenes: given.scenes.map((s) => { const same = now.scenes.find((x) => x.title === s.title); return { ...s, light: s.light || (same?.light ?? ''), music: s.music || (same?.music ?? ''), place: s.place || (same?.place ?? '') } }) }, judgeIn(run), meant, signal)
               if (open) return { text: `Nothing was written yet. Somebody who did not write it found what it leaves open:\n${open}\nSettle each in the words themselves and call write_plan again. What only the user can decide, or what goes against something they asked for, you ask them.` }
               emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
               return { text: `It is in the project, and the user can read it there.${left ? ` Still not settled after three rounds; tell the user:\n${left}` : ' Nothing in it is open.'}` }
@@ -478,6 +481,8 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
           tool = e.tool
           progress()
         }
+        // What the director writes into the film is there whoever wrote it.
+        if (e.kind === 'plan') emit(e)
         if (e.kind === 'done') resolve(e.text)
         if (e.kind === 'error') reject(new Error(e.message))
       })

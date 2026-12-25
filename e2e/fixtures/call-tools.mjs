@@ -23,6 +23,11 @@ if (process.argv.some((a) => a.startsWith('You judge '))) {
   // Once: a turn of its own that follows, about something that was finished, makes them no second time.
   rmSync('e2e-calls.json')
   for (const [name, args] of calls) {
+    // `next`: the calls the run after this one makes, such as the job it starts in the background.
+    if (name === 'next') {
+      writeFileSync('e2e-calls.json', JSON.stringify(args))
+      continue
+    }
     answers.push(await callTool(answers.length + 1, name, args))
   }
   writeFileSync('e2e-answers.json', JSON.stringify(answers, null, 1))

@@ -190,7 +190,7 @@ For each change ask: what causes it, is that cause there and at work on the very
 
 Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound) is not asked here.
 
-What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, so hands are only where the text says and a seated body overlaps its seat; things are in one colour each; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
+What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, so hands are only where the text says and a seated body overlaps its seat. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; things are in one colour each; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
 
 Answer with the judge tool: for every number the cause in "found", in a few words (for a planned shot, on which frames it is told), whether it holds, and, for one that does not, which principle or which words of the plan it breaks and the smallest change that mends it, with frames and places. When all are judged, end with one sentence.`
 
@@ -222,15 +222,14 @@ export async function reviewScene({ root, sceneId, mark, bundle, meant, planned,
   const { setting, changes } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
-    id: `shot-${i + 1}`,
     // Whatever changes in the scene can change what a shot shows.
     key: createHash('sha256').update(`${mark}\n${words}`).digest('hex').slice(0, 16),
     text: `Planned shot ${i + 1}: ${words}`,
     frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
   }))
-  const questions = [...changes.map((c) => ({ ...c, id: c.key })), ...shots]
+  const questions = [...changes, ...shots]
   const reasons = [...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`), ...meant]
-  const before = readReview(root, sceneId) ?? { verdicts: {}, rounds: {} }
+  const before = readReview(root, sceneId) ?? { verdicts: {}, rounds: 0 }
   const { verdicts, open } = await judgeOpen({
     questions,
     known: before,

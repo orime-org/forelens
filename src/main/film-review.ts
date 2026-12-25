@@ -47,8 +47,9 @@ export interface Plan {
   style: string
   music: string
   scenes: PlannedScene[]
-  // People, places and things that the scenes share, each with its description.
-  shared: { name: string; words: string }[]
+  // People, places and things that the scenes share, each with its description, and its picture once there is one, which
+  // then settles what it looks like.
+  shared: { name: string; words: string; picture?: string | undefined }[]
 }
 
 const lines = (blocks: { type: string; text: string }[]): string => blocks.map((b) => (b.type === 'dialogue' ? `  "${b.text}"` : b.text)).join('\n')
@@ -96,7 +97,7 @@ const filmText = (p: Plan): string => [p.style && `Style of the film: ${p.style}
 const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
 const keptIn = (root: string, name: string): Pick<Judging, 'known' | 'keep'> => {
   const file = join(root, '.forelens', 'reviews', `${name}.json`)
-  let known: Kept = { verdicts: {}, rounds: {} }
+  let known: Kept = { verdicts: {}, rounds: 0 }
   try {
     known = KeptSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
   } catch {
@@ -157,8 +158,8 @@ const told = (points: Left[]): string => points.map((p) => `- ${p.text.split('\n
 function planQuestions(plan: Plan, s: PlannedScene): Question[] {
   const film = hash(filmText(plan), s.light, s.music, s.place)
   return [
-    ...s.shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ id: `${i + 1}-${a}`, key: hash(a, film, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` }))),
-    { id: 'whole', key: hash(film, sceneText(s)), text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; and it all fits in its seconds.' },
+    ...s.shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, film, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` }))),
+    { key: hash(film, sceneText(s)), text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; and it all fits in its seconds.' },
   ]
 }
 
@@ -166,10 +167,11 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
 // anything is built from it; `left`: what is still open after three rounds.
 export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: string[] = [], signal?: AbortSignal): Promise<{ open: string; left: string }> {
   const said = meant.length > 0 ? `\nLeft open on purpose, with the reason; judge whether it holds:\n${meant.map((m) => `- ${m}`).join('\n')}` : ''
-  const shared = plan.shared.map((x) => `- ${x.name}: ${x.words || '(nothing said)'}`).join('\n')
+  const shared = plan.shared.map((x) => `- ${x.name}: ${x.words || '(nothing said)'}${x.picture ? ` Its looks are settled by the picture ${x.picture}.` : ''}`).join('\n')
+  const unseen = plan.shared.filter((x) => !x.picture)
   const work = [
-    ...(plan.shared.length > 0
-      ? [{ title: '', name: 'plan-shared', questions: plan.shared.map((x) => ({ id: x.name, key: hash(filmText(plan), x.name, x.words), text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
+    ...(unseen.length > 0
+      ? [{ title: '', name: 'plan-shared', questions: unseen.map((x) => ({ key: hash(filmText(plan), x.name, x.words), text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
       : []),
     ...plan.scenes.filter((s) => s.shots.length > 0).map((s) => ({ title: s.title, name: `plan-${hash(s.title)}`, questions: planQuestions(plan, s), about: `${sceneText(s)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` })),
   ]
@@ -208,11 +210,11 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
   const shots = w.whole ? w.plan.scenes.flatMap((s) => s.shots) : []
   const parts: Question[] =
     w.modality === 'audio'
-      ? Object.entries(HEARD).map(([id, about]) => ({ id, key: hash(w.title, id), text: `${about}.` }))
+      ? Object.entries(HEARD).map(([id, about]) => ({ key: hash(w.title, id), text: `${about}.` }))
       : shots.length > 0
-        ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ id: `${i + 1}-${a}`, key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
-        : (w.modality === 'video' ? OF_CLIP : OF_PICTURE).map((a) => ({ id: a, key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
-  const questions = [...parts, { id: 'together', key: hash(text, ...w.files), text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.' }]
+        ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
+        : (w.modality === 'video' ? OF_CLIP : OF_PICTURE).map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
+  const questions = [...parts, { key: hash(text, ...w.files), text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.' }]
   const { open, left } = await judgeOpen({
     ...keptIn(root, `words-${hash(w.modality, w.title, ...w.plan.scenes.map((s) => s.title))}`),
     questions,
@@ -260,11 +262,11 @@ export interface Look {
 export async function lookAt(l: Look, judge: Judge): Promise<string> {
   const questions: Question[] =
     l.shots.length > 0
-      ? l.shots.flatMap((shot, i) => SEEN_IN_CLIP.map((a) => ({ id: `${i}-${a}`, key: `${i}-${a}`, text: `${shot} ${ASPECTS[a]}.` })))
-      : OF_PICTURE.map((a) => ({ id: a, key: a, text: `${ASPECTS[a]}.` }))
+      ? l.shots.flatMap((shot, i) => SEEN_IN_CLIP.map((a) => ({ key: `${i}-${a}`, text: `${shot} ${ASPECTS[a]}.` })))
+      : OF_PICTURE.map((a) => ({ key: a, text: `${ASPECTS[a]}.` }))
   const { open } = await judgeOpen({
     questions,
-    known: { verdicts: {}, rounds: {} },
+    known: { verdicts: {}, rounds: 0 },
     keep: () => undefined,
     instructions: LOOK_JUDGE,
     message: () =>

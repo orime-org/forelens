@@ -258,17 +258,17 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await app.close()
 })
 
-test('the plan the director writes is judged and then in the project, and one written in another shape is turned down', async () => {
+for (const background of [false, true]) test(`the plan the director writes${background ? ' in the background' : ''} is judged and then in the project, and one written in another shape is turned down`, async () => {
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   const shot = { title: 'Wide', description: 'Mei at the table', acting: [{ name: 'Mei', does: 'sits still', feels: 'calm' }] }
   const calls = [{ title: 'Kitchen', shots: [{ ...shot, acting: [{ who: 'Mei' }] }] }, { title: 'Kitchen', shots: [shot] }].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(background ? [['next', calls], ['run_in_background', { title: 'Plan', brief: 'Write it' }]] : calls))
   const { app, win } = await launch({ project: root, userData: mkdtempSync(join(tmpdir(), 'forelens-')) })
   await win.getByTestId('rail-director').click()
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
-  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+  await expect.poll(() => (existsSync(join(root, 'e2e-answers.json')) ? (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as unknown[]).length : 0), { timeout: 30_000 }).toBe(2)
   const [lost, written] = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
   expect(lost).toContain('scenes[0].shots[0].acting')
   expect(written).toContain('Nothing in it is open')
