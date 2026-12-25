@@ -1,7 +1,15 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stoppable } from '../agent-tools.js'
+import { outlasting, stopAgent, type AgentEvent } from '../agent-runner.js'
 import { submitTask } from '../gateway.js'
 import type { Task } from '../../shared/workspace/records.js'
+
+// The alpha of the one dot in the picture that is read.
+const alpha = vi.hoisted(() => ({ is: 255 }))
+vi.mock('electron', () => ({ nativeImage: { createFromPath: () => ({ isEmpty: () => false, toBitmap: () => Buffer.from([9, 9, 9, alpha.is]), toJPEG: () => Buffer.from('light') }) } }))
 
 const text = (key: string, values?: Record<string, string | number>): string => `${key} ${values?.['reason'] ?? ''}`
 const lost = (cause: object): TypeError => new TypeError('fetch failed', { cause })
@@ -31,9 +39,74 @@ it('never sends a paid submission twice when the first may have arrived', async 
   expect(fetched).toHaveBeenCalledTimes(1)
 })
 
+it('sends a heavy picture as a JPEG, and as it is when it is light or see-through', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'send-'))
+  writeFileSync(join(root, 'heavy.png'), Buffer.alloc(1_000_001))
+  writeFileSync(join(root, 'light.png'), 'png')
+  fetched.mockImplementation(() => Promise.resolve(new Response('{"id":"t","url":"u"}')))
+  const sentAs = async (file: string): Promise<unknown> => {
+    fetched.mockClear()
+    await submitTask(root, 'k', 'm', { image: file }, text)
+    return fetched.mock.calls[0]![1].headers['content-type']
+  }
+  expect(await sentAs('heavy.png')).toBe('image/jpeg')
+  expect(await sentAs('light.png')).toBe('image/png')
+  alpha.is = 0
+  expect(await sentAs('heavy.png')).toBe('image/png')
+})
+
 it('lets the director stop any work, another agent its own, and nobody the turn that asks', () => {
   const task = (id: string, agentId: string, status: Task['status'], rest: Partial<Task> = {}): Task => ({ id, agentId, status, source: 'delegation', assignedBy: 'director', content: id, undoable: false, seen: false, needsConfirm: false, createdAt: '', updatedAt: '', ...rest })
   const tasks = [task('ask', 'director', 'in_progress'), task('a', 'tony', 'in_progress'), task('b', 'tony', 'queued'), task('result', 'tony', 'queued', { assignedBy: 'background' }), task('c', 'ann', 'queued'), task('d', 'ann', 'done')]
   expect(stoppable(tasks, { agentId: 'director', director: true, runId: 'run-ask' }).map((k) => k.id)).toEqual(['a', 'b', 'c'])
   expect(stoppable(tasks, { agentId: 'ann', director: false, runId: 'run-x' }).map((k) => k.id)).toEqual(['c'])
+})
+
+describe('a call in which somebody judges', () => {
+  // The agent's program lets go of the call when `left` is aborted; `judged` is what the judging comes to.
+  const called = (name = 'generate') => {
+    const [events, left] = [[] as AgentEvent[], new AbortController()]
+    let resolve!: (answer: { text: string; error?: boolean }) => void
+    const judged = new Promise<{ text: string; error?: boolean }>((done) => (resolve = done))
+    const reportTo = { agentId: 'director', brief: 'Film it' }
+    const stopped = vi.fn()
+    const tool = outlasting({ runId: `run-${name}`, projectId: '/p', agentId: 'filming.job-1', reportTo, text }, { name, description: '', inputSchema: {}, run: (_raw, signal) => (signal.addEventListener('abort', stopped), judged) }, (e) => events.push(e))
+    return { events, left, judged: { resolve }, stopped, reportTo, answer: tool.run({ title: 'Paper', scenes: ['s1'] }, left.signal) }
+  }
+
+  it('answers the agent that waits for it, and nothing else', async () => {
+    const { events, left, judged, answer } = called()
+    judged.resolve({ text: 'being made' })
+    expect(await answer).toEqual({ text: 'being made' })
+    left.abort()
+    expect(events).toEqual([])
+  })
+
+  it('goes on when the agent has left, and its answer comes as a report to who handed the work out', async () => {
+    const { events, left, judged, stopped, reportTo } = called()
+    left.abort()
+    expect(events).toMatchObject([{ kind: 'background', state: 'started', title: 'Paper', agentId: 'filming', reportTo, for: { scenes: ['s1'] } }])
+    judged.resolve({ text: 'Not generated: the hand is open', error: true })
+    await vi.waitFor(() => expect(events[1]).toMatchObject({ state: 'failed', report: 'Not generated: the hand is open', reportTo }))
+    expect(stopped).not.toHaveBeenCalled()
+  })
+
+  it('ends when the user stops the turn, or later the job it became', () => {
+    const inTurn = called()
+    stopAgent('run-generate')
+    inTurn.left.abort()
+    expect(inTurn.stopped).toHaveBeenCalled()
+    expect(inTurn.events).toEqual([])
+    const after = called('review_scene')
+    after.left.abort()
+    stopAgent(after.events[0]!.runId)
+    expect(after.stopped).toHaveBeenCalled()
+  })
+
+  it('leaves other calls as they are', () => {
+    const { events, left, stopped } = called('ask_user')
+    left.abort()
+    expect(events).toEqual([])
+    expect(stopped).toHaveBeenCalled()
+  })
 })

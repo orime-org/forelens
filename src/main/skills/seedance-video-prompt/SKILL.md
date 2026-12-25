@@ -35,7 +35,7 @@ The order in the input is the number in the prompt: the first of `images` is `{{
 
 Write it in the user's language when that is Chinese or English, otherwise in English. Lines of dialogue stay in the language they are spoken in.
 
-1. **What each file is for.** One line a file. For the white model: take from it only the camera, the cuts, the positions, the paths and the timing, and none of its grey look. Then map every colour to its picture: "the red pillar in {{ref:videos:1}} is Wang in {{ref:images:1}}". A pillar is a whole person; its beak shows where they face.
+1. **What each file is for.** One line a file. For the white model: "Refer to {{ref:videos:1}} only for the camera, the cuts, the positions, the paths and the timing", and to none of its grey look. Then map every colour to its picture: "the red pillar in {{ref:videos:1}} is Wang in {{ref:images:1}}". A pillar is a whole person; its beak shows where they face.
 2. **One sentence for the whole clip**: who, where, what happens, style, how the camera moves.
 3. **What happens, by time or by shot.** `0-3s`, `3-7s` … in whole seconds with no gaps, or `Shot 1`, `Shot 2`, cut where the white model cuts. In each: what is seen, what people do, what each of them feels and what shows it (both from the shot's `acting`), the line spoken, who says it and with which feeling, the sounds. Give each stretch as much as fits in it: too little and the model makes things up, too much and it drops parts.
 4. **What holds throughout**: style, light (where it comes from, brightness, warmth, how it changes), the place, the likeness and clothes of the people.
@@ -50,6 +50,7 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 - A movement that matters is told by the body: how it starts (what carries the weight, where each hand is), what moves first and what follows, where the hands go and what they touch, how it ends, where the eyes are all along, how fast and how heavy it is. "She lays both palms on her knees, draws her feet back under her and pushes herself up slowly, the back still rounded, the head coming up last" is played as written; "she gets up, tired" is played by chance. Every turn, look, step and reach also has a direction: "she looks back over her right shoulder, towards the right edge of the picture", never only "she looks back". Say the direction where the movement is first named, by the person's side and by the picture's, since left and right are often mixed up. A turn says which way round and how far ("turns left, away from the window, a quarter turn"), and anything done quickly says when it is over ("one short press, the hand back on the desk within a second"): without that it is stretched over the whole clip.
 - An action is told as a whole ("she sits down and opens the letter"); only the few moments that matter get this detail, as much as fits in their seconds. No counting ("shakes three times a second").
 - The camera follows the white model, so name it only where words help: the size of the shot at a cut, "seen from behind, the face is not shown", and from which side a wide shot looks, by what it shows ("into the corner of the room, both walls slanting away"): without that a room is easily drawn from the front. A rare term gets a few words of explanation.
+- The clip is a new one made with references, and Seedance reads that from the words: a prompt that speaks of editing, adding, inserting, removing, modifying, replacing, changing to, extending or continuing a video (编辑、添加、删除、修改、替换、延长、续接、续拍) can be taken for an edit or an extension of the white model, and comes back failed because `aspect_ratio` and `duration` do not fit one. So keep such words off the files and the clip itself. For a clip that follows another, tell its first picture as it stands, "refer to {{ref:images:7}} for how he stands and what he wears at the start", and not that it goes on from the clip before.
 - Say what should be there. Use "no …" only for subtitles, music and a face that must not be shown.
 - Light and colour in words anyone can see: "warm lamp from the left, the rest of the room nearly dark, blue dusk through the window". No f-numbers, ISO or Kelvin.
 
@@ -57,7 +58,7 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 
 ```
 Only dialogue and natural sounds; no BGM, no score, no instruments, no melody.
-{{ref:videos:1}} is a white model: take from it only the camera, the cuts, where people stand, how they move and when. Do not take its grey look.
+{{ref:videos:1}} is a white model: refer to it only for the camera, the cuts, where people stand, how they move and when. Do not take its grey look.
 The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}. The red shape is the letter in {{ref:images:2}}. The place is the living room in {{ref:images:3}}.
 {{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood.
 At dusk in an old living room, Lin opens a letter and learns that her husband is dead; live-action film, muted greens and browns, fine grain; the camera pushes in slowly.

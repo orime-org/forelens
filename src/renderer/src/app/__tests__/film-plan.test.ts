@@ -4,6 +4,7 @@ import { BreakdownSchema } from '../../../../shared/workspace/breakdown.js'
 import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
 import { plannedShots } from '../../../../shared/workspace/acting.js'
 import { decodeText, paperName } from '../../script/papers.js'
+import { WHITE_MODEL } from '../../../../shared/white-model.js'
 
 const text = (key: string): string => key
 const apply = (raw: object, ws = newProjectWorkspace('a story', text)): typeof ws => workspaceReducer(ws, { type: 'applyBreakdown', breakdown: BreakdownSchema.parse(raw) })
@@ -38,6 +39,7 @@ describe('the film plan', () => {
     for (const a of ws.agents) {
       const told = instructionsFor(ws, a.id)
       expect(told).toContain(`The project is called "${ws.project.title}"`)
+      expect(told).toContain(WHITE_MODEL)
       expect(told).toContain('Style: live action, muted greens')
       expect(told).toContain('Picture shape: 9:16 (1080x1920)')
       expect(told).toContain('Light: one warm lamp')

@@ -8,6 +8,7 @@ import { ActingSchema, ScriptSchema, type Acting } from '../shared/workspace/rec
 import { blocksIn, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
+import { WHITE_MODEL } from '../shared/white-model.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
 // open is made up by whoever comes next: whoever builds the white model, the picture model, the video model. So the
@@ -153,15 +154,19 @@ What is settled elsewhere in what you are given counts for every shot: the style
 
 const WORDS_JUDGE = `You judge the words a model is about to be given to make a picture, a clip or a sound of a film. You did not write them. The model cannot ask: it makes exactly what the words and files say and makes up the rest, and each try is paid for.
 
+${WHITE_MODEL}
+
 ${TEST}
 
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file. What the plan says and the words leave out is open: the model never sees the plan.
+A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. What the plan says and the words leave out is open: the model never sees the plan.
 
 Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
 
 const LOOK_JUDGE = `You judge a picture or clip that a model made for a film. You did not make it, and the one who did wants to go on. Open every picture you are given first, and look for what is wrong in it before you look for what is right.
 
-For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Red lines in a picture are the outlines of the white model at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. And whatever was asked, it has to be possible. Everything follows from these principles:
+${WHITE_MODEL}
+
+For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Red lines in a picture are the outlines of the white model at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. And whatever was asked, it has to be possible. Everything follows from these principles:
 ${PRINCIPLES}
 Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck?
 

@@ -6,7 +6,8 @@ import { programOf } from '../../../shared/agents.js'
 import { actingGaps } from '../../../shared/workspace/acting.js'
 import { BREAKDOWN_FENCE, splitReply } from '../../../shared/workspace/breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
-import { defaultDirector, type Workspace, type WorkspaceAction } from './workspace.js'
+import { defaultDirector, isBlank, type Workspace, type WorkspaceAction } from './workspace.js'
+import { WHITE_MODEL } from '../../../shared/white-model.js'
 import { FILMING_MAX, type Agent, type Attachment, type Task } from '../../../shared/workspace/records.js'
 
 
@@ -58,7 +59,7 @@ const TABLE = [
 ].join('\n')
 
 const SHARING = [
-  'A scene is handed out whole: its set, performance, white model, prompt and sample are one piece of work, given once, with what the shots settle for it. Who has it goes through the stages alone, since each is judged by somebody else, and comes back when its sample holds or when something only you can settle stops it. What you or the user find wrong in a scene goes back the same way, all of it together, never one shot, one picture or one check after the other: handed out in small steps, a film stands still between them. Ask of the white model only what it shows: camera, places, paths, and who touches what when. How limbs bend, faces, light and what goes on within a thing you ask of the prompt and the sample.',
+  'A scene is handed out whole: its set, performance, white model, prompt and sample are one piece of work, given once, with what the shots settle for it. Who has it goes through the stages alone, since each is judged by somebody else, and comes back when its sample holds or when something only you can settle stops it. What you or the user find wrong in a scene goes back the same way, all of it together, never one shot, one picture or one check after the other: handed out in small steps, a film stands still between them. Ask of the white model only what it is for, and of the prompt and the sample the rest.',
   'How many filming agents there are and which scenes each of them has you settle yourself, without asking, once the shots are settled. Before that, and for the people, places and voices the scenes share, one is enough: those come in order, and more hands make none of it faster.',
   '1. Find what belongs together. Two scenes do when what is made for one holds for the other and the audience would see it if it did not: the same place dressed the same way, action or light that runs straight on from one into the next, a wound, clothes or a thing carried over. They go to one agent, wherever they stand in the film. A film that runs straight on is shared out in stretches, such as 1 to 3 and 4 to 6; one that goes back and forth between two places by place, such as 1, 3 and 5, and 2 and 4. When both hold, go by what would be seen at the cut.',
   '2. Weigh the groups by the work in them: length, sets to build, people and how much they move, not the number of scenes. Split one that is far bigger than the rest where it hangs together least, and give small ones that share nothing to the same agent.',
@@ -82,7 +83,7 @@ const FILMING = [
   'A scene handed to you is yours until its sample holds. Go from each step to the next by yourself as soon as nothing severe or major is open, and end a reply with the next step under way in the background: your report goes back once nothing you started for that scene is going on, so stop before the end only for what is not yours to settle. Several scenes go on at the same time, each as background work of its own.',
   'How a scene goes from script to real video, all in its scene file and with your tools:',
   `1. The set: entities, their start positions, models for what the built-in ones lack. What stands in it, and why, is in ${skill('art-direction')}.`,
-  '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script and the "acting" of its shots (.forelens/records.json, under "scenes": what each character does and feels, shot by shot; when it is missing for someone, have the director write it); lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there. Two who talk or hand something over stand 1 to 1.2 m apart, middle to middle; pillars closer than that look right and people do not, unless the story brings them close. Write every walk and every turn as a "go" action: it works out the pace, and which way they face along the path and by which side they turn. Keys of a "move" are taken at their word: 180 after -148 is nearly a full circle the wrong way. Movement and what causes it are written as one thing, so they cannot part: whoever moves a thing is named in its movement ("by"), and sitting down, lying down and getting up are one clip "on" the thing, whose whole way ForeLens works out (scene_format). The white model carries the camera, the places, the paths, and who touches what when. What goes on within a thing (paper unfolded, cloth, noodles, water) it does not show: leave the thing in one shape, or give it its new one on the frame the hand has done it, never stretch it bit by bit, and tell the change in the prompt. How arms, legs and feet bend is told there too: people are pillars, so a foot on a pedal or a leg over a saddle is no work for the white model, only where the body is, how high and which way it is turned. Where the plan leaves out time at a cut, the last frame before it has everyone where that shot ends and the first frame after it where the next one begins, with one key of a "move" on each. No shot is changed because of something only the white model cannot show. Before you go on to the cameras, follow each person from beginning to end: where do they come from, through which door, which way do they face at every stop, and is that where they would look? The pictures and the video copy whatever is wrong here.',
+  '2. The performance: put what each character and prop does on its track (walk, sit, pick up, look) so the scene plays the script and the "acting" of its shots (.forelens/records.json, under "scenes": what each character does and feels, shot by shot; when it is missing for someone, have the director write it); lengthFrames is the scene length. People walk the way people do, and the video model copies the path: straight towards where they are going, diagonally across a room or corridor, curving round what is in the way and turning as they walk; never two straight legs with a turn on the spot between them unless the story stops them there. Two who talk or hand something over stand 1 to 1.2 m apart, middle to middle; pillars closer than that look right and people do not, unless the story brings them close. Write every walk and every turn as a "go" action: it works out the pace, and which way they face along the path and by which side they turn. Keys of a "move" are taken at their word: 180 after -148 is nearly a full circle the wrong way. Movement and what causes it are written as one thing, so they cannot part: whoever moves a thing is named in its movement ("by"), and sitting down, lying down and getting up are one clip "on" the thing, whose whole way ForeLens works out (scene_format). A thing that changes within itself is left in one shape, or given its new one on the frame the hand has done it, never stretched bit by bit. A foot on a pedal, a leg over a saddle or fingers at the corner of a sheet are no work for the white model, only where the body is, how high and which way it is turned, and from when to when a hand is on a thing. Where the plan leaves out time at a cut, the last frame before it has everyone where that shot ends and the first frame after it where the next one begins, with one key of a "move" on each. Before you go on to the cameras, follow each person from beginning to end: where do they come from, through which door, which way do they face at every stop, and is that where they would look? The pictures and the video copy whatever is wrong here.',
   'Every line of dialogue and narration in the script goes on the timeline too, in the scene file\'s "sounds" with its words (without a note in brackets on how it is said), its speaker and the moment it is said (scene_format shows how): ForeLens reads it out in a stand-in voice, so the user hears the scene in the previz. check_scene says how long each line takes; make room for it in the performance, the shots and the scene length. It is only a stand-in: in the finished film the video model speaks the lines, with the performance.',
   `Before you place a camera, and when the user finds a scene flat, confusing or too slow, read ${skill('storyboard')}: the planned shots are where you start, and you improve them when the set and the performance show you something better.`,
   '3. The previz: place cameras (position, target, focal length) for the film\'s picture shape and the scene\'s planned shots, and write the shot list as an edit version, each shot naming its camera and where it starts (a frame or after an action); finalCutId names the cut that plays. Each shot also says how it is made for the finished film: "madeBy": "code" for titles, data, screens of phones and computers, a product turning, abstract effects, and flat 2D animation when that is the film\'s style, which code draws exactly and at no cost; left out for everything lifelike, which a video model makes. The user can change it on the storyboard, so leave what is there. When it is right to your own eye and check_scene has nothing open, call review_scene: someone who did not build the scene looks for the cause of every single change in it, says what could not be filmed that way, and holds each planned shot against what is seen. Mend that at its cause and call it again until everything holds, before you hand the scene back: ForeLens brings that person by itself, so neither the user nor the director has to find one. When it says that the words of the plan leave something open, pass that on to the director word for word. Then record the whole final cut as white-model video (record_video, kind white) and watch it: the finished film copies this video, so what is wrong here is wrong there. Any change to the scene afterwards needs a new review and a new recording.',
@@ -125,6 +126,7 @@ export function instructionsFor(ws: Pick<Workspace, 'project' | 'agents' | 'scen
   const { style, music, format } = ws.project
   return [
     `You are ${agent.name}, an agent of a film crew in ForeLens, a desktop app for film previsualization: scenes are blocked out in 3D with white models and camera moves before real video is generated with AI models.`,
+    WHITE_MODEL,
     `The project is called "${ws.project.title}". That is the name the user gave it; the name of its folder can be another and says nothing about the film.`,
     ROLE[agent.template],
     ...(agent.template === 'actor' && agent.boundEntityId ? [`The character you play: ${agent.boundEntityId}.`] : []),
@@ -172,8 +174,33 @@ const shownWhileWriting = (raw: string): string => {
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 // What the user says to an agent at work reaches it at its next step, and its reply goes on below it.
 // Gives back how to stop what an agent is doing: what it has written stays, and its next message goes out.
-export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
-  const running = useRef(new Map<string, { stopped?: true; asked?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
+interface Run { stopped?: true; behind?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }
+type Dispatch = (projectId: string, action: WorkspaceAction) => void
+
+const partId = (runId: string, run: Run): string => (run.part === 0 ? runId : `${runId}-${run.part}`)
+
+function reply(dispatchTo: Dispatch, runId: string, run: Run, text: string): void {
+  // Thinking stops when the reply starts to be written, or when the run ends.
+  const thinking = run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined
+  dispatchTo(run.projectId, { type: 'agentStream', id: partId(runId, run), agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
+}
+
+// What comes from here on is a message of its own, below everything said meanwhile.
+function nextPart(dispatchTo: Dispatch, runId: string, run: Run): void {
+  if (!run.behind && run.part > 0 && !run.raw.trim() && !run.thinking) return
+  delete run.behind
+  run.tool = null
+  if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
+  reply(dispatchTo, runId, run, shownWhileWriting(run.raw))
+  Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
+  delete run.thoughtMs
+}
+
+// Whether a reply can be parted here: not within a paragraph or a block of code.
+const atBreak = (run: Run): boolean => run.tool !== null || !run.raw.trim() || (/\n\s*\n\s*$/.test(run.raw) && (run.raw.match(/^```/gm) ?? []).length % 2 === 0)
+
+export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
+  const running = useRef(new Map<string, Run>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
   const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
@@ -259,39 +286,25 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           dispatchTo(run.projectId, { type: 'setSteps', steps: e.steps })
           return
         }
-        // Thinking stops when the reply starts to be written, or when the run ends.
-        const thought = (): { text: string; ms?: number } | undefined => (run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined)
-        const reply = (text: string): void => {
-          const thinking = thought()
-          dispatchTo(run.projectId, { type: 'agentStream', id: run.part === 0 ? e.runId : `${e.runId}-${run.part}`, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
-        }
-        // What comes from here on is a message of its own.
-        const nextPart = (): void => {
-          delete run.asked
-          if (run.part > 0 && !run.raw.trim() && !run.thinking) return
-          run.tool = null
-          reply(shownWhileWriting(run.raw))
-          Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
-          delete run.thoughtMs
-        }
-        // What is written after a question stands below it.
-        if ((e.kind === 'thinking' || e.kind === 'delta') && run.asked) nextPart()
+        const show = (text: string): void => reply(dispatchTo, e.runId, run, text)
+        // What is written after something else was said in the chat stands below it.
+        if (run.behind && (e.kind === 'thinking' || e.kind === 'tool' || (e.kind === 'delta' && atBreak(run)))) nextPart(dispatchTo, e.runId, run)
         if (e.kind === 'thinking') {
           run.thinking += e.text
-          reply(shownWhileWriting(run.raw))
+          show(shownWhileWriting(run.raw))
           return
         }
         if (e.kind === 'heard') {
           const messageId = run.unread.shift()
           if (messageId) dispatchTo(run.projectId, { type: 'messageRead', messageId })
           // Several read at one step share the reply that follows them.
-          nextPart()
-          reply('')
+          nextPart(dispatchTo, e.runId, run)
+          show('')
           return
         }
         if (e.kind === 'tool') {
           run.tool = e.tool
-          reply(shownWhileWriting(run.raw))
+          show(shownWhileWriting(run.raw))
           return
         }
         if (e.kind === 'delta' && run.thoughtMs === undefined && run.thinking) run.thoughtMs = Date.now() - run.startedAt
@@ -304,13 +317,13 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (e.generation) run.jobs += 1
           // The answer can take long: what was handed out before the question does not wait for it.
           handOut(run)
-          run.asked = true
+          run.behind = true
           dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card, ...(e.generation ? { generation: e.generation } : {}) })
           return
         }
         if (e.kind === 'delta') {
           run.raw += e.text
-          reply(shownWhileWriting(run.raw))
+          show(shownWhileWriting(run.raw))
           return
         }
         running.current.delete(e.runId)
@@ -319,7 +332,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         if (done) {
           const { text, breakdown } = splitReply(e.text)
           said = text
-          reply(run.part === 0 ? text : splitReply(run.raw).text)
+          show(run.part === 0 ? text : splitReply(run.raw).text)
           if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
           // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
           handOut(run)
@@ -341,6 +354,22 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       }),
     [dispatchTo, t, stop],
   )
+
+  // Something said in the chat of an agent at work: its reply goes on below it, at once when nothing is being written.
+  useEffect(() => {
+    for (const [runId, run] of running.current) {
+      if (run.projectId !== ws?.project.id) continue
+      const own = ws.messages.findIndex((m) => m.id === partId(runId, run))
+      if (own < 0 || !ws.messages.slice(own + 1).some((m) => m.agentId === run.agentId && !isBlank(m))) continue
+      run.behind = true
+      // While it waits for an answer nothing goes on.
+      if (!atBreak(run) || ws.messages.some((m) => m.taskId === run.taskId && m.ask && !m.ask.answers)) continue
+      const { tool } = run
+      nextPart(dispatchTo, runId, run)
+      run.tool = tool
+      reply(dispatchTo, runId, run, '')
+    }
+  }, [ws, dispatchTo])
 
   const root = ws?.project.root
   const projectId = ws?.project.id

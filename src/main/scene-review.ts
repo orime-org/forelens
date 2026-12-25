@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { z } from 'zod'
 import { cameraPose } from '../shared/camera.js'
 import { resolveSegments } from '../shared/edit-version.js'
+import { WHITE_MODEL } from '../shared/white-model.js'
 import { evaluateFrame } from '../shared/evaluate.js'
 import { HAND_FRAMES } from '../shared/operations.js'
 import { poses, sizeAt } from '../shared/pose.js'
@@ -184,7 +185,11 @@ export function brokenChanges(root: string, sceneId: string, mark: string): numb
   return review?.mark === mark ? review.broken : null
 }
 
-export const JUDGE = `You judge whether a scene staged in 3D for a film could really have been filmed that way. You did not build it, and nobody asks you to be kind: a video model copies this white model, with everything impossible in it. You get every change of the scene, with where everything is as each begins, in its middle and as it ends, and pictures of it.
+export const JUDGE = `You judge whether a scene staged in 3D for a film could really have been filmed that way. You did not build it, and nobody asks you to be kind: a video model copies this white model, with everything impossible in it.
+
+${WHITE_MODEL}
+
+You get every change of the scene, with where everything is as each begins, in its middle and as it ends, and pictures of it.
 
 Judge every single change by these principles, from which all the rest follows:
 ${PRINCIPLES}
@@ -193,9 +198,9 @@ For each change ask: what causes it, is that cause there and at work on the very
 
 Where a cut leaves out time, somebody or something is at once somewhere else, and nobody sees the way there: that holds when they can have got there in the time the story leaves out and nothing seen on either side speaks against it, and is broken when the plan has the movement go on over the cut.
 
-Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound, a change within a thing) is not asked here.
+Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound, what hands do, a change within a thing) is not asked here.
 
-What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, so hands are only where the text says and a seated body overlaps its seat. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; every thing is one solid shape in one colour: how paper, cloth, food, water or a bag folds, bends, opens, tears or pours is told to the video model in words, never by the white model. It holds when the thing keeps its shape through that, or has its new shape from one frame to the next, with the hand that does it there at that moment; it does not when the thing is stretched or squashed bit by bit to look like it. A planned shot with such a change is told as soon as the hands, the thing and the camera are where its words have them; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
+What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, and a seated body overlaps its seat. No hand is in the picture: the numbers give a point for one only to say who acts on a thing, and from when to when. Ask of it only that the body stands within reach, turned the right way, that it is at the thing by the time the thing begins to change, and that a thing it carries goes along with it. Which corner, edge or side it takes, how it grips, pinches or turns over a small thing, the way it takes through the air and where the other hand rests are told to the video model in words, and are no fault here, however exactly the plan has them. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; every thing is one solid shape in one colour: how paper, cloth, food, water or a bag folds, bends, opens, tears or pours is told to the video model in words, never by the white model. It holds when the thing keeps its shape through that, or has its new shape from one frame to the next, with the hand that does it there at that moment; it does not when the thing is stretched or squashed bit by bit to look like it. A planned shot with such a change is told as soon as the body, the thing and the camera are where its words have them; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
 
 Give the cause in "found", in a few words (for a planned shot, on which frames it is told), and for one that does not hold in "mend" which principle or which words of the plan it breaks and the smallest change that mends it, with frames and places. A change that could never happen is severe, since the video model copies it.`
 

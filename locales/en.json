@@ -166,6 +166,7 @@
   "chat.send": "Send",
   "chat.stop": "Stop",
   "chat.unread": "Not read yet. The agent reads it once the step it is on is done.",
+  "chat.unreadTurn": "Not read yet. The agent reads it once this turn is over.",
   "chat.filesOnly": "{count, plural, one {# file} other {# files}}",
   "chat.handedBackBy": "Handed back by {name}",
   "chat.assignedBy": "From {name}",

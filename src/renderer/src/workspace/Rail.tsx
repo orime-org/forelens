@@ -71,7 +71,7 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
                   {jobs > 0 && <span className="rail-jobs" data-testid="rail-jobs">{jobs}</span>}
                   {unread > 0 && <span className="unread-badge">{unread}</span>}
                 </span>
-                <span className={`rail-name${working > 0 ? ' shimmer' : ''}`}>{a.name}</span>
+                <span className={`rail-name${working > 0 || jobs > 0 ? ' shimmer' : ''}`}>{a.name}</span>
               </button>
             </Fragment>
           )

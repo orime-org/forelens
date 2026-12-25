@@ -55,3 +55,7 @@ export function madeOf(path: string): { kind: MadeKind; title?: string; scene?: 
   if (code) return { kind: 'code', scene, title: code[1]! }
   return { kind: media, scene, title: titleOf(path) }
 }
+
+// Whether a file is a still an agent took of its scenes and clips to check its own work, thousands of them in a film.
+// A picture for the user is generated, a set or a shot drawn by code, or put into the library.
+export const isCheck = (path: string): boolean => path.startsWith('renders/') && mediaOf(path) === 'image' && !['set', 'code'].includes(madeOf(path).kind)

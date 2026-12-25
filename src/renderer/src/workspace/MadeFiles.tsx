@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useState, type JSX } from 'react'
 import { timeFormat } from '../app/time-format.js'
-import { madeOf, mediaOf, type LinkedFile, type MadeFile, type OwnRecord } from '../../../shared/made-files.js'
+import { isCheck, madeOf, mediaOf, type LinkedFile, type MadeFile, type OwnRecord } from '../../../shared/made-files.js'
 import type { Agent } from '../../../shared/workspace/records.js'
+import { fileOf } from '../../../shared/workspace/pictures.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { madeName } from '../app/made-name.js'
 import { byTemplate, type Workspace } from '../app/workspace.js'
@@ -51,11 +52,12 @@ export function useFromFolder<T>(root: string | null, load: (root: string) => Pr
 const NOTHING: never[] = []
 export const useProjectFiles = (root: string | null): MadeFile[] | null => useFromFolder(root, bridge.madeFiles)
 
-// What one agent made. A file nobody is on record for is the filming agent's, whose work making things is.
+// What one agent made for the user to look at; what it took to check its own work is left out. A file nobody is on record for is the filming agent's, whose work making things is.
 export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {
   const files = useProjectFiles(ws.project.root)
   const filming = byTemplate(ws, 'filming')?.id
-  return files && files.filter((f) => (ws.agents.some((a) => a.id === f.by) ? f.by : filming) === agent.id)
+  const library = new Set(ws.assets.flatMap((a) => (a.url?.startsWith('forelens-file:') ? [fileOf(a.url).normalize()] : [])))
+  return files && files.filter((f) => (!isCheck(f.path) || library.has(f.path.normalize())) && (ws.agents.some((a) => a.id === f.by) ? f.by : filming) === agent.id)
 }
 
 // One file in a list: how it looks, what it is called and when it was made (`at` 0: not known).

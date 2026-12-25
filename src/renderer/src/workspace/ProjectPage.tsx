@@ -487,15 +487,15 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       </FileOpening>
       <main className="main">
         <div className="scene-row">
+          <button data-testid="scene-film" className={`scene-chip${ws.ui.film && !paper ? ' on' : ''}`} onClick={() => {
+            stopPlay()
+            setPaper(null)
+            dispatch({ type: 'openFilm' })
+          }}>
+            {t('film.title')}
+          </button>
+          <span className="strip-sep" />
           <div className="scene-strip" data-testid="scene-strip">
-            <button data-testid="scene-film" className={`scene-chip${ws.ui.film && !paper ? ' on' : ''}`} onClick={() => {
-              stopPlay()
-              setPaper(null)
-              dispatch({ type: 'openFilm' })
-            }}>
-              {t('film.title')}
-            </button>
-            <span className="strip-sep" />
             {ws.scenes.length === 0 && <span className="none">{t('scene.none')}</span>}
             {ws.scenes.map((s, i) => (
                 <button

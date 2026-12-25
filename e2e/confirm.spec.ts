@@ -247,11 +247,13 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await expect(rows.nth(1)).toContainText(t('made.white'))
   // Whatever it is called, each says that it is a video.
   await expect(rows.locator('.hint')).toHaveText([/./, /./].map(() => new RegExp(`^${t('made.video')}( ·|$)`)))
-  // A file an agent wrote by itself is there too, and opens.
-  writeFileSync(join(root, 'renders', 'poster.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  // A file an agent wrote by itself is there too, and opens; a still it took to check its work is not.
+  mkdirSync(join(root, 'generated'), { recursive: true })
+  for (const file of ['renders/check.png', 'generated/poster.png']) writeFileSync(join(root, file), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await rows.filter({ hasText: 'poster' }).click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
+  await expect(rows).toHaveCount(3)
   await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-output').click()
   await expect(rows).toHaveCount(0)
@@ -525,6 +527,43 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await app.close()
 })
 
+test('what an agent writes after an earlier question was answered stands below the answer, which says that it waits', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  saveAskEvery(root, 0)
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  const { app, win } = await launch({ project: root, userData })
+  await standInGateway(app)
+  await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  const panel = win.getByTestId('agent-panel')
+  const say = async (text: string): Promise<void> => {
+    await win.getByTestId('composer').fill(text)
+    await win.getByTestId('send').click()
+  }
+  await win.getByTestId('rail-filming').click()
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['generate', { title: 'Harbour', model: 'seedream-v5.5-edit', input: { prompt: 'Harbour' }, feelings: [] }]]))
+  await say('go')
+  const card = win.getByTestId('ask-card')
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['say', 'Before it.\n\n'], ['until', 'e2e-on'], ['say', 'After it.'], ['until', 'e2e-end']]))
+  await say('again')
+  await expect(panel).toContainText('Before it.')
+  await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
+  await expect(panel.getByTestId('unread')).toHaveText(t('chat.unreadTurn'))
+  // That it is at work shows below the answer at once.
+  await expect(panel.getByTestId('message').last()).toContainText(t('chat.thinkingNow'))
+  writeFileSync(join(root, 'e2e-on'), '')
+  await expect(panel.getByTestId('message').last()).toContainText('After it.')
+  const order = (await panel.getByTestId('message').allInnerTexts()).join('\n')
+  expect(order.indexOf('Before it.')).toBeLessThan(order.indexOf(t('chat.unreadTurn')))
+  expect(order.indexOf(t('chat.unreadTurn'))).toBeLessThan(order.indexOf('After it.'))
+  writeFileSync(join(root, 'e2e-end'), '')
+  await expect(panel.getByTestId('unread')).toHaveCount(0)
+  await app.close()
+})
+
 test('words of any film document take a note, which names the document and leads back to the words in their scene', async () => {
   const { win } = await launch()
   await win.getByTestId('rail-director').click()
@@ -780,7 +819,9 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
     await win.getByTestId('annotation-text').fill(words)
     await win.getByTestId('annotation-send').click()
   }
-  const kept = (): unknown[] => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on)
+  // The first note makes the file, a moment after it shows.
+  const records = join(root, '.forelens/records.json')
+  const kept = (): unknown[] => (existsSync(records) ? (JSON.parse(readFileSync(records, 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on) : [])
 
   await inside.locator('.lead').evaluate((el) => getSelection()!.selectAllChildren(el))
   await win.getByTestId('selection-annotate').click()
@@ -999,4 +1040,17 @@ test('a video takes a note on a point of its picture, which goes out with that m
   await win.keyboard.press('Escape')
   const message = win.getByTestId('message').filter({ hasText: 'This hand is wrong' })
   await expect(message.locator('.file-chip img')).toHaveCount(1)
+})
+
+test("the name of an agent at work moves, also while the agent is open and only its background work goes on", async () => {
+  const root = seededProject()
+  const { app, win } = await launch({ project: root })
+  const name = win.getByTestId('rail-filming').locator('.rail-name')
+  await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0]!.webContents.send('agent:event', event), { runId: 'job1', kind: 'background', projectId: root, agentId: 'filming', title: 'Build the set', state: 'started', report: '', reportTo: null })
+  for (const open of ['rail-filming', 'rail-director']) {
+    await win.getByTestId(open).click()
+    // The light runs behind letters that are see-through; a colour on them hides it.
+    await expect(name).toHaveCSS('animation-name', 'shimmer')
+    await expect(name).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+  }
 })

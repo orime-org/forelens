@@ -13,6 +13,7 @@ import { filmNotJudged, filmTools, lookAtMade, notHeldYet, type Studio } from '.
 import { noteMaker } from './made-by.js'
 import { whileSending } from './allowance.js'
 import type { Judge } from './judging.js'
+import type { Stage } from '../shared/review.js'
 import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
 import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
@@ -194,11 +195,12 @@ const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the 
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
 // The cards an agent is waiting at, by call id. Whether it still was says if the answer reached it.
-const asking = new Map<string, { runId: string; answer(answers: Answer): void }>()
+const asking = new Map<string, { runId: string; signal: AbortSignal | undefined; answer(answers: Answer): void }>()
 export function answerAsk(callId: string, answers: Answer): boolean {
   const card = asking.get(callId)
   asking.delete(callId)
-  if (!card || !running.has(card.runId)) return false
+  // What goes on after its turn still waits for its card.
+  if (!card || (card.signal ? card.signal.aborted : !running.has(card.runId))) return false
   card.answer(answers)
   return true
 }
@@ -212,30 +214,40 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     const callId = randomUUID()
     emit({ runId: run.runId, kind: 'ask', callId, card })
     signal?.addEventListener('abort', () => asking.delete(callId))
-    return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, answer }))
+    return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, signal, answer }))
   }
-  const offer = (card: AskUser, generation: GenerationRequest): void => emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
-  const submit = (generation: GenerationRequest): void => submitGeneration({ cwd: run.cwd, projectId: run.projectId }, run.studio!.gatewayKey(), { callId: randomUUID(), agentId: run.agentId, reportTo: run.reportTo, inTurn: true }, generation, run.studio!, emit)
+  const offer = (card: AskUser, generation: GenerationRequest): void => {
+    if (!running.has(run.runId)) throw new Error('The prompt holds, but the user has to be asked before this is paid for, and your reply had ended. Call generate again with the same input; it is not judged again.')
+    emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
+  }
+  const submit = (generation: GenerationRequest, signal: AbortSignal): Promise<string> | void => {
+    const project = { cwd: run.cwd, projectId: run.projectId }
+    const card = { agentId: run.agentId, reportTo: run.reportTo }
+    const key = run.studio!.gatewayKey()
+    if (running.has(run.runId)) return submitGeneration(project, key, { ...card, callId: randomUUID(), inTurn: true }, generation, run.studio!, emit)
+    const [callId] = [...calls].find(([, all]) => [...all].some((c) => c.stop.signal === signal))!
+    // What is paid for cannot be stopped any more.
+    jobs.delete(callId)
+    return generateNow(project, key, { ...card, callId }, generation, run.studio!)
+  }
   // Changed by the director as the turn goes on, so that an agent just taken in can be given work.
   let crew = run.crew
   const names = (): string[] => crew.map((a) => a.name)
   const lead = crew.find((a) => a.template === 'director')
   // One card after the other, when several scenes are judged at once.
   let before: Promise<unknown> = Promise.resolve()
-  const judge = run.background
-    ? judgeIn(run)
-    : Object.assign(judgeIn(run), {
-        user: ({ stage, title, left }, signal) => {
-          const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
-          const card: AskUser = { questions: [{ header: run.text('review.ask.header'), question: run.text('review.ask.question', { what: [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80) }), detail: left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`).join('\n').slice(0, 12_000), multiSelect: false, options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }] }] }
-          const answered = before.then(async () => {
-            const [answer] = await ask(card, signal)
-            return { goOn: !answer?.other && !!answer?.selected.includes(goOn), said: answer?.other ?? '' }
-          })
-          before = answered.catch(() => undefined)
-          return answered
-        },
-      } satisfies Pick<Judge, 'user'>)
+  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left }, signal) => {
+    const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
+    const card: AskUser = { questions: [{ header: run.text('review.ask.header'), question: run.text('review.ask.question', { what: [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80) }), detail: left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`).join('\n').slice(0, 12_000), multiSelect: false, options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }] }] }
+    const answered = before.then(async () => {
+      const [answer] = await ask(card, signal)
+      return { goOn: !answer?.other && !!answer?.selected.includes(goOn), said: answer?.other ?? '' }
+    })
+    before = answered.catch(() => undefined)
+    return answered
+  }
+  // The user is asked in the chat of a turn; what goes on after it reports instead.
+  const judge = Object.defineProperty(judgeIn(run), 'user', { get: () => (run.background || !running.has(run.runId) ? undefined : askWhetherGoodEnough) })
   const tools: Tool[] = run.only ?? [
     ...(run.background
       ? []
@@ -386,7 +398,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
-  run = { ...run, tools: await toolsAddress(run.runId, tools), toolNames: tools.map((t) => t.name) }
+  run = { ...run, tools: await toolsAddress(run.runId, run.only ? tools : tools.map((t) => outlasting(run, t, emit))), toolNames: tools.map((t) => t.name) }
   if (stopped) {
     running.delete(run.runId)
     forgetRun(run.runId)
@@ -459,19 +471,19 @@ export function followTask(run: Project, key: string, task: WaitingTask, studio:
 
 // Submits a generation, whether or not the agent that asked for it is still at work. `reportTo`: who handed out the work
 // it belongs to. `inTurn`: the agent asked for it just now, so the window counts it to the turn that is going on.
-export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
-  const work = async (): Promise<string> => {
-    let id: string
-    try {
-      if (!key) throw new Error(studio.text('gen.noKey'))
-      id = await whileSending(card.callId, run.cwd, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
-    } catch (error) {
-      if (scene) studio.realVideo(run.cwd, scene, null)
-      throw error
-    }
-    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
+export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, generation: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
+  inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio), emit, card.callId, card.inTurn ? undefined : (card.reportTo ?? null), madeFor(generation))
+}
+async function generateNow(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Studio): Promise<string> {
+  let id: string
+  try {
+    if (!key) throw new Error(studio.text('gen.noKey'))
+    id = await whileSending(card.callId, run.cwd, title, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
+  } catch (error) {
+    if (scene) studio.realVideo(run.cwd, scene, null)
+    throw error
   }
-  inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.inTurn ? undefined : (card.reportTo ?? null), madeFor({ scene, scenes }))
+  return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
 }
 
 // Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.
@@ -501,6 +513,58 @@ const judgeIn = (parent: Pick<AgentRun, 'cwd' | 'projectId' | 'program' | 'agent
 
 // The background jobs going on, by id.
 const jobs = new Map<string, { projectId: string; agentId: string; title: string }>()
+
+// Somebody judges in these, which takes minutes, and an agent can end its turn while they work: Codex lets go of a call
+// that is slow and does not wait for it. What was asked for then goes on as a background job, and what the agent would
+// have been answered comes to it as that job's report. Only the user, or an agent on their word, stops it.
+const OUTLASTING: Record<string, Stage> = { generate: 'words', review_scene: 'white', review_film: 'film', write_plan: 'script' }
+interface Call {
+  stop: AbortController
+  carryOn(): void
+}
+const calls = new Map<string, Set<Call>>()
+export function outlasting(run: Pick<AgentRun, 'runId' | 'projectId' | 'agentId' | 'reportTo' | 'text'>, tool: Tool, emit: (event: AgentEvent) => void): Tool {
+  const stage = OUTLASTING[tool.name]
+  if (!stage) return tool
+  return {
+    ...tool,
+    run: (raw, signal) => {
+      const stop = new AbortController()
+      const work = tool.run(raw, stop.signal)
+      let over = false
+      const call: Call = {
+        stop,
+        carryOn: () => {
+          if (over || stop.signal.aborted) return
+          end()
+          const { title, scene, scenes } = z.object({ title: z.string(), scene: z.string(), scenes: z.array(z.string()) }).partial().catch({}).parse(raw)
+          const job = { projectId: run.projectId, agentId: run.agentId.replace(/\.job-.*$/, ''), title: title ?? run.text(`review.stage.${stage}`) }
+          const jobId = randomUUID()
+          jobs.set(jobId, job)
+          calls.set(jobId, new Set([call]))
+          const answered = async (): Promise<string> => {
+            try {
+              const { text, error } = await work
+              if (error) throw new Error(text)
+              return text
+            } finally {
+              jobs.delete(jobId)
+              calls.delete(jobId)
+            }
+          }
+          inBackground(job, job.title, answered, emit, jobId, run.reportTo ?? null, stage === 'words' ? madeFor({ scene, scenes }) : undefined)
+        },
+      }
+      const end = (): void => {
+        over = true
+        calls.get(run.runId)?.delete(call)
+      }
+      calls.set(run.runId, (calls.get(run.runId) ?? new Set()).add(call))
+      signal.addEventListener('abort', call.carryOn)
+      return work.finally(end)
+    },
+  }
+}
 // A job runs as a session of its own with the agent's role.
 function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
   inBackground(parent, title, (jobId) =>
@@ -530,6 +594,7 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
 }
 
 export function stopAgent(runId: string): void {
+  for (const { stop } of calls.get(runId) ?? []) stop.abort()
   running.get(runId)?.kill()
 }
 
@@ -537,6 +602,7 @@ export const sayToAgent = async (runId: string, text: string): Promise<boolean> 
 
 // The agents' programs are processes of their own and go on by themselves once the app is gone.
 export function stopAgents(): void {
+  for (const { stop } of [...calls.values()].flatMap((c) => [...c])) stop.abort()
   for (const child of running.values()) child.kill()
   for (const { stop } of preparing.values()) stop.abort()
 }
@@ -548,6 +614,9 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
   return (event) => {
     if (ended) return
     ended = true
+    // Before the window hears that the turn is over, so that the work it belongs to is not taken for done.
+    for (const { carryOn } of [...(calls.get(runId) ?? [])]) carryOn()
+    calls.delete(runId)
     running.get(runId)?.kill()
     running.delete(runId)
     forgetRun(runId)

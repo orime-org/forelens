@@ -166,6 +166,7 @@
   "chat.send": "送信",
   "chat.stop": "停止",
   "chat.unread": "まだ読まれていません。今の手順が終わると読まれます",
+  "chat.unreadTurn": "まだ読まれていません。今の回が終わると読まれます",
   "chat.filesOnly": "ファイル {count} 件",
   "chat.handedBackBy": "{name}からの報告",
   "chat.assignedBy": "{name} からの依頼",

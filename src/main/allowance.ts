@@ -6,10 +6,24 @@ import { loadSpending } from './spending.js'
 // that they ask once, and a yes is good for as much again.
 
 // Generations on their way to the gateway, which the project's files do not show yet.
-const sending = new Map<string, { root: string; costUsd: number }>()
-export function whileSending<T>(callId: string, root: string, costUsd: number, send: () => Promise<T>): Promise<T> {
-  sending.set(callId, { root, costUsd })
+const sending = new Map<string, { root: string; title: string; costUsd: number }>()
+export function whileSending<T>(callId: string, root: string, title: string, costUsd: number, send: () => Promise<T>): Promise<T> {
+  sending.set(callId, { root, title, costUsd })
   return send().finally(() => sending.delete(callId))
+}
+
+// An agent that hears nothing while its prompt is judged asks for the same thing again, and both would be paid for.
+const asked = new Set<string>()
+export async function askedOnce<T>(root: string, title: string, ask: () => Promise<T>): Promise<T> {
+  const mark = JSON.stringify([root, title])
+  if (asked.has(mark) || [...sending.values()].some((s) => s.root === root && s.title === title) || waitingTasks(root).some((w) => !w.got && w.title === title))
+    throw new Error(`"${title}" is already being judged or made: you asked for it before, and that goes on although it has not answered yet. Its answer comes to you by itself; asking again would pay for it twice. End your reply, or go on with other work. Another try beside it needs a title of its own.`)
+  asked.add(mark)
+  try {
+    return await ask()
+  } finally {
+    asked.delete(mark)
+  }
 }
 
 // What the project has spent on generations and will have for those still going on, by their estimates.

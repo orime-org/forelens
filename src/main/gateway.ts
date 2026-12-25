@@ -56,14 +56,27 @@ export function priceOf(m: GatewayModel, input: Record<string, unknown>): { pric
   return { price: prices.length > 0 ? Math.max(...prices) : m.pricing.price, ...(resolution === undefined ? {} : { resolution }) }
 }
 
+// Whoever makes the picture fetches these files over the internet and gives up on a slow one. Half of what was made from
+// a picture of 6 MB failed that way, and nothing made from small ones. As a JPEG of the same size in pixels it is a
+// tenth of that; one with see-through parts goes as it is.
+const HEAVY = 1_000_000
+async function light(file: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }> {
+  const as = { bytes: new Uint8Array(readFileSync(file)), type: TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream' }
+  if (as.type !== 'image/png' || as.bytes.length < HEAVY) return as
+  const { nativeImage } = await import('electron')
+  const image = nativeImage.createFromPath(file)
+  if (image.isEmpty() || image.toBitmap().some((v, i) => i % 4 === 3 && v < 255)) return as
+  return { bytes: new Uint8Array(image.toJPEG(92)), type: 'image/jpeg' }
+}
+
 // A string in the input that names a file in the project folder goes up to the gateway and is replaced by its link.
 async function uploadLocalFiles(root: string, key: string, value: unknown): Promise<unknown> {
   if (typeof value === 'string') {
     if (/^[a-z]+:/i.test(value)) return value
     const file = resolve(root, value)
     if (!file.startsWith(resolve(root) + sep) || !existsSync(file) || !statSync(file).isFile()) return value
-    const bytes = readFileSync(file)
-    const r = await send(`${GATEWAY}/v1/files`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'content-length': String(bytes.length) }, body: bytes }, () => true)
+    const { bytes, type } = await light(file)
+    const r = await send(`${GATEWAY}/v1/files`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': type, 'content-length': String(bytes.length) }, body: bytes }, () => true)
     if (!r.ok) throw new Error(`uploading ${value}: ${r.status} ${await r.text()}`)
     return ((await r.json()) as { url: string }).url
   }
