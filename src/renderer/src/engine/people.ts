@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import type { EntityFrame } from '../../../shared/evaluate.js'
+import { evaluateFrame, POSTURE_FRAMES, type EntityFrame } from '../../../shared/evaluate.js'
 import { contactOf, type AttachTarget, type Hand, type Operation, type SceneData, type Vec3 } from '../../../shared/operations.js'
 import { sizeAt } from '../../../shared/pose.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
@@ -26,6 +26,13 @@ const PALM = 0.08
 const STRIDE = { walk: 1.32, run: 3.2 }
 const RUN_SPEEDS = [2.2, 2.9] as const
 const SEATED_HEIGHT = 0.73
+// Getting onto a seat, the feet step to where they rest one after the other, each over this part of the way down, and
+// carry the body from then on; it leans forward over them meanwhile, or it would fall onto the seat.
+const STEPS = [[0, 0.35], [0.2, 0.55]] as const
+const STEP_HEIGHT = 0.04
+const LEAN = THREE.MathUtils.degToRad(32)
+// The figure stands with its feet far apart, one before the other, which puts a leg into the seat behind it.
+const STANCE = 0.4
 const CLIPS = ['walk', 'run', 'stand', 'sit', 'talk', 'sit-talk', 'crouch', 'lie'] as const
 type Clip = (typeof CLIPS)[number]
 
@@ -190,11 +197,33 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
   const legs = [limb('thigh calf foot', 'l'), limb('thigh calf foot', 'r')]
   const hips = bone('pelvis')
   // The bones bent after the clips: the mixer writes a bone only when its clip moved it, so they are put back first.
-  const bent = [...Object.values(arms), ...legs].flatMap(([upper, lower]) => [upper, lower])
+  const back = bone('spine_01')
+  const bent = [...Object.values(arms).flatMap(([upper, lower]) => [upper, lower]), ...legs.flat(), back]
   const clipTurns = bent.map((b) => b.quaternion.clone())
 
   const mixer = new THREE.AnimationMixer(body)
   const actions = CLIPS.map((name) => [name, mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name)!).play()] as const)
+  // Where the feet rest and how they are turned in a clip, as seen from the person's place.
+  const restOf = (clip: Clip, behind: number): { place: THREE.Vector3; turn: THREE.Quaternion }[] => {
+    for (const [name, action] of actions) {
+      action.setEffectiveWeight(name === clip ? 1 : 0)
+      action.time = 0
+    }
+    mixer.update(0)
+    body.position.set(0, 0, behind)
+    node.updateWorldMatrix(true, true)
+    const here = node.matrixWorld.clone().invert()
+    const turned = node.getWorldQuaternion(new THREE.Quaternion()).invert()
+    return legs.map(([, , foot]) => ({ place: worldOf(foot).applyMatrix4(here), turn: turned.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion())) }))
+  }
+  const standing = restOf('stand', 0)
+  for (const { place } of standing) place.z *= STANCE
+  const seated = restOf('sit', HIPS_BEHIND * scale)
+  bent.forEach((b, i) => clipTurns[i]!.copy(b.quaternion))
+  const placeAt = (frame: number): { place: THREE.Vector3; turn: THREE.Quaternion } => {
+    const now = evaluateFrame(scene, clamp(frame, 0, scene.lengthFrames - 1))[id]!
+    return { place: new THREE.Vector3(...now.position), turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(now.yawDeg)) }
+  }
   const track = scene.tracks[id] ?? []
   const moves = track.filter((o) => o.op === 'move')
   const clips = track.filter((o) => o.op === 'play_clip')
@@ -230,7 +259,12 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
     const low = clamp((1 - height / h) / (kind === 'lie' ? Math.max(0.1, 1 - ratio) : 1 - SEATED_HEIGHT), 0, 1)
     const stride = strideAt(moves, frame)
     const speed = (Math.abs(strideAt(moves, frame + window) - strideAt(moves, frame - window)) * fps) / (2 * window)
-    const going = smoothstep(speed, 0.05, 0.5) * (1 - low)
+    // Getting onto a seat or off it: where it begins and ends. One who walks off at once steps out of it instead.
+    const change = f.clipFrom && kind === 'sit' && ratio < 0.9 ? clips.filter((o) => o.startFrame <= frame).at(-1) : undefined
+    const ends = change && ([placeAt(change.startFrame), placeAt(change.startFrame + Math.min(change.frames, POSTURE_FRAMES))] as const)
+    const planted = ends && ends[0].place.distanceTo(ends[1].place) < 0.8 ? ends : null
+    // The way back onto a seat and forward off it is no walk.
+    const going = planted ? 0 : smoothstep(speed, 0.05, 0.5) * (1 - low)
     const running = smoothstep(speed, ...RUN_SPEEDS)
     const talking = lines.reduce((n, [from, to]) => Math.max(n, smoothstep(frame, from - 4, from + 4) * (1 - smoothstep(frame, to, to + 8))), 0)
     const still = (1 - going) * (1 - low)
@@ -251,17 +285,54 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
     // Down on a seat: the hips over its middle at its height, the feet on the floor it stands on.
     body.position.set(0, 0, kind === 'sit' ? HIPS_BEHIND * scale * low : 0)
     body.updateMatrixWorld(true)
-    if (kind === 'sit' && low > 0) {
+    if (low === 0 && !planted && going < 1) for (const leg of legs) {
+      const place = node.worldToLocal(worldOf(leg[2]))
+      place.z *= THREE.MathUtils.lerp(STANCE, 1, going)
+      const turn = leg[2].getWorldQuaternion(new THREE.Quaternion())
+      bendLimb(leg, node.localToWorld(place), 1)
+      leg[2].quaternion.copy(leg[2].parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
+    }
+    if (kind === 'sit' && (low > 0 || planted)) {
       const on = clips.filter((o) => o.startFrame <= frame && o.clip === lowClip).at(-1)?.on
       const seat = on && graph.nodes[on.entityId]
       const seatTop = seat && seat.position.y + (bundle.shapes[on.entityId]!.attachPoints[on.point]?.position[1] ?? bundle.shapes[on.entityId]!.size[1])
       const floor = seat ? seat.position.y : node.position.y
       const goal = seatTop !== undefined ? seatTop + HIPS_ABOVE_SEAT * scale : node.position.y + ratio * h - HEAD_ABOVE_HIPS * scale
-      const feet = legs.map(([, , foot]) => worldOf(foot))
       body.position.y = (goal - worldOf(hips).y) * low
+      // On the way between standing and sitting, the feet are where they stood and where they will rest, not carried
+      // along with the body.
+      const here = { place: node.position.clone(), turn: node.quaternion.clone() }
+      let [stood, sits, down] = [here, here, planted ? 1 : low]
+      if (planted) {
+        const progress = smoothstep(f.clipFrom!.progress, 0, 1)
+        if (heightOf(f.lastClip) < h * 0.9) [stood, sits, down] = [planted[0], planted[1], progress]
+        else [stood, sits, down] = [planted[1], planted[0], 1 - progress]
+      }
       body.updateMatrixWorld(true)
+      const across = new THREE.Vector3(1, 0, 0).applyQuaternion(node.quaternion)
+      const lean = new THREE.Quaternion().setFromAxisAngle(across, LEAN * Math.sin(Math.PI * down))
+      turnBone(back, lean, 1)
+      // What is worn leans with the body.
+      const waist = worldOf(back)
+      for (const [worn, { attachedTo }] of Object.entries(at)) {
+        const thing = attachedTo?.entityId === id && !/hand/.test(attachedTo.point) ? graph.nodes[worn] : undefined
+        thing?.position.sub(waist).applyQuaternion(lean).add(waist)
+        thing?.quaternion.premultiply(lean)
+      }
       // Raised onto a seat nobody named, there is no telling where the floor is: the legs keep their bend.
-      if (seat || ratio > 0.6) legs.forEach((leg, i) => bendLimb(leg, feet[i]!.setY(feet[i]!.y + (floor - node.position.y) * low), low))
+      if (seat || ratio > 0.6) legs.forEach((leg, i) => {
+        const [lifts, lands] = STEPS[i as 0 | 1]
+        const step = smoothstep(down, lifts, lands)
+        const [from, to] = [[stood, standing[i]!] as const, [sits, seated[i]!] as const].map(([at, foot]) => foot.place.clone().applyQuaternion(at.turn).add(at.place)) as [THREE.Vector3, THREE.Vector3]
+        to.y += floor - sits.place.y
+        const lift = STEP_HEIGHT * scale * Math.sin(Math.PI * step) * Math.min(1, from.distanceTo(to) / 0.1)
+        const held = planted ? 1 : smoothstep(down, 0, 0.1)
+        const foot = leg[2]
+        const turn = foot.getWorldQuaternion(new THREE.Quaternion()).slerp(stood.turn.clone().multiply(standing[i]!.turn).slerp(sits.turn.clone().multiply(seated[i]!.turn), step), held)
+        bendLimb(leg, from.lerp(to, step).setY(from.y + lift), held)
+        foot.quaternion.copy(foot.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
+        foot.updateMatrixWorld(true)
+      })
     }
 
     for (const hand of ['hand_l', 'hand_r'] as const) {
