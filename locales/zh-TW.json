@@ -136,6 +136,7 @@
   "agent.template": "種類",
   "agent.templateTaken": "這個專案裡已經有了。",
   "agent.entityTaken": "已經有 Agent 綁定了它。",
+  "agent.tooManyFilming": "攝製最多 20 個。",
   "agent.bind": "演哪個角色",
   "agent.bindNone": "請選擇…",
   "agent.boundTo": "{name}（已綁給{agent}）",

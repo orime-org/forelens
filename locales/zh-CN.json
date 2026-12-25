@@ -136,6 +136,7 @@
   "agent.template": "种类",
   "agent.templateTaken": "这个项目里已经有了。",
   "agent.entityTaken": "已经有 Agent 绑定了它。",
+  "agent.tooManyFilming": "摄制最多 20 个。",
   "agent.bind": "演哪个角色",
   "agent.bindNone": "请选择…",
   "agent.boundTo": "{name}（已绑给{agent}）",

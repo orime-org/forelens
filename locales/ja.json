@@ -136,6 +136,7 @@
   "agent.template": "種類",
   "agent.templateTaken": "このプロジェクトにはすでにあります。",
   "agent.entityTaken": "すでに別の Agent が割り当てられています。",
+  "agent.tooManyFilming": "撮影制作は最大 20 人までです。",
   "agent.bind": "演じる役",
   "agent.bindNone": "選択…",
   "agent.boundTo": "{name}（{agent} が担当）",

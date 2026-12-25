@@ -136,6 +136,7 @@
   "agent.template": "종류",
   "agent.templateTaken": "이 프로젝트에 이미 있습니다.",
   "agent.entityTaken": "이미 다른 Agent가 연결되어 있습니다.",
+  "agent.tooManyFilming": "촬영 제작은 최대 20명까지 둘 수 있습니다.",
   "agent.bind": "맡은 배역",
   "agent.bindNone": "선택…",
   "agent.boundTo": "{name}({agent} 담당)",

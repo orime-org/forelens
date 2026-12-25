@@ -156,6 +156,13 @@ describe('agents', () => {
     expect(ws.agents).toHaveLength(before + 1)
   })
 
+  it('takes no more than 20 filming agents', () => {
+    let ws = sample()
+    for (let i = 0; i < 25; i++) ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: `F${i}`, template: 'filming', description: 'x', avatar: { kind: 'color', value: 'pink' } } })
+    expect(ws.agents.filter((a) => a.template === 'filming')).toHaveLength(20)
+    expect(ws.problem).toBe('agent.tooManyFilming')
+  })
+
   it('binds one entity to one agent only', () => {
     let ws = sample()
     const lin = ws.agents.find((a) => a.boundEntityId === 'lin')!

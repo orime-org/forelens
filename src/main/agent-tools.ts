@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
+import { FILMING_MAX, JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -70,6 +70,7 @@ export function changeCrew(crew: CrewMember[], { add, remove }: z.infer<typeof C
     if (template === 'actor' && !plays) return `Say which character ${name} plays.`
     next.push({ id: `agent-${randomUUID()}`, name, template, description: responsibility, addedBy: 'director', ...(template === 'actor' ? { boundEntityId: plays! } : {}) })
   }
+  if (add.some((a) => a.template === 'filming') && next.filter((a) => a.template === 'filming').length > FILMING_MAX) return `There can be ${FILMING_MAX} filming agents at most. Give the scenes to those there are.`
   return { add: next.filter((a) => !crew.includes(a)), remove: gone.map((a) => a.id) }
 }
 

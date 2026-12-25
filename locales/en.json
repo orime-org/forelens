@@ -136,6 +136,7 @@
   "agent.template": "Kind",
   "agent.templateTaken": "This project already has one.",
   "agent.entityTaken": "Another agent is already bound to this.",
+  "agent.tooManyFilming": "There can be 20 filming agents at most.",
   "agent.bind": "Plays",
   "agent.bindNone": "Choose…",
   "agent.boundTo": "{name} (with {agent})",

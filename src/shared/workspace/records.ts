@@ -25,6 +25,8 @@ export const TEMPLATES = ['director', 'filming', 'actor', 'general'] as const
 export type Template = (typeof TEMPLATES)[number]
 // The kinds that can join a crew: a film has the one director its project started with.
 export const JoiningSchema = z.enum(TEMPLATES).exclude(['director'])
+// So many filming agents a film can have; how many it needs, the director settles by its scenes.
+export const FILMING_MAX = 20
 
 export const SkillSchema = z.object({ name: z.string().min(1), scope: z.enum(['project', 'everyProject']) })
 

@@ -4,6 +4,7 @@ import { PICTURE_SIZES } from '../../../shared/picture.js'
 import { REAL_WORLD, type World } from '../../../shared/world.js'
 import {
   AVATAR_COLORS,
+  FILMING_MAX,
   type Agent,
   type Annotation,
   type AnnotationOn,
@@ -337,6 +338,7 @@ function withoutAgent(ws: Workspace, agentId: string): Workspace {
 export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | null): string | null {
   const others = ws.agents.filter((a) => a.id !== editing)
   if (agent.boundEntityId && others.some((a) => a.boundEntityId === agent.boundEntityId)) return 'agent.entityTaken'
+  if (agent.template === 'filming' && others.filter((a) => a.template === 'filming').length >= FILMING_MAX) return 'agent.tooManyFilming'
   return null
 }
 
