@@ -41,6 +41,13 @@ Which model does which job is in list_models. There are no others.
 
 People, light and movement hold together inside one clip and drift apart between clips. So a scene that lasts up to 30 seconds is made whole, with the cuts of its final cut inside it. A longer one, or one with shots made by code, is made in as few stretches as it allows, cut where the final cut cuts, each from its own stretch of the white model (`from`, `to`), and the last picture of the clip before (`take_frame`) goes into `images` of the next: the hands, the things held and the light go on from there.
 
+Settle each join before either side is made:
+
+- Cut where something carries the eye across: a look, a turn, a line that begins, a change of size. Put down for both sides where everyone is, how they stand, where they look, what is in which hand and which way things move.
+- A still has no speed. When a movement goes on over the join, say in the prompt of the second clip that it is already going on, which way and how fast, as in "he is in the middle of his second step to the left".
+- Record both stretches a little longer at the join than the final cut has them, half a second or more, so that each is a whole number of seconds. `place_real_video` takes a clip in part (`from`, `to`), so you choose the frame where the pose and the sound of both sides meet, and leave out a slow start or a movement made twice. The scene stays as long as its final cut.
+- Then look at both sides together, half a second of each: pose, eyes, hands, things, light, the sound of the room, how loud and from how near the voice is. Two stills that look alike do not prove it. What does not meet is made again; a dissolve does not hide it.
+
 ## Hold it against the white model
 
 When a clip is back, ForeLens has put the outlines of its white model over the beginning, the middle and the end of every shot, in renders/compared, and somebody who did not make it has looked at these and at two pictures a second, and has read what was heard in it: every line, who says it and how, the sounds, the music. The report says what they found. Open the places they name and look yourself: what is so, you mend; what is not so, you say why. For any other moment call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second. When the report says that nobody could look, do all of it yourself; a clip with a shot nobody looked at is turned down as a finished row of the task table. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Go through the changes `review_scene` listed: does each happen in the clip at that moment, and is its cause there? Does each person feel in each shot what the `acting` says? Hands, cloth and faces may leave the outline; a table edge may not. Report what you found with the clip, also what is not right.
@@ -62,6 +69,16 @@ When only one shot of a scene is wrong, make that shot again from its own stretc
 ## The full size
 
 A sample is 480p. Once the user wants it larger, `seedance-2.5-draft-final` (for a Kling clip `kling-v4.5-preview-draft-final`) with `draft`, the file of the sample, and `resolution` makes its full size from the same files, words and settings. It costs several times the sample and has to be done within 7 days, so say both when the last scene is there, and put what they answer in `full_size_wanted`. When 480p is enough for them, the sample is the finished clip.
+
+## Several shots from one picture
+
+When the user asked for a clip without the white model, `kling-v4.5-preview-image-to-video` takes one picture, and that one can be a storyboard: people, place and things then hold from shot to shot, which words alone do not give.
+
+1. The sheet: an edit model, with the pictures in use of everyone and of the place in `images`, makes one picture of the film's shape, "divided by thin white lines into exactly <four> equal panels, two rows of two, each panel a finished frame of the same film", then for each panel its size, who is where, what they do and feel. No text and no numbers. Four panels are what has been tried; the more there are, the smaller and vaguer each gets.
+2. Look at every panel as at a finished frame. What is wrong in it (a bowl on the wrong side, a boot seen from the wrong end) is filmed as it is.
+3. The clip: the sheet as `image`. The prompt begins "The first picture is a storyboard of <four> panels, not a frame of the film: read it left to right, top to bottom. Start full screen from the first panel. Never show the grid, a split screen or white dividing lines." Then second by second: "3-6 s, panel 2: hard cut to …", with what moves, which way, and what is felt. When the last moment matters, its picture goes into `end_image`.
+
+Where people stand and how the camera moves is still the model's to decide between the panels: it does not take the place of the white model.
 
 ## A clip from a first frame
 

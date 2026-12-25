@@ -17,7 +17,7 @@ One sentence to hold on to: the white-model video decides how it is shot, the pi
 Read its parameters with list_models and its `model` argument before you fill in the input. For every scene:
 
 - `aspect_ratio`: the film's picture shape. `duration`: a whole number of seconds from 4 to 30, as long as the white-model video.
-- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made in as few stretches as it allows, cut where the final cut cuts: record each with `from` and `to`.
+- All reference videos together last at most 30 seconds, each at least 2. A longer scene is made in as few stretches as it allows, cut where the final cut cuts: record each with `from` and `to`, a little longer at the join (the ways-to-generate skill, "One clip for a scene").
 - Every clip is a 480p sample: ForeLens sets `draft` and `resolution` by itself.
 - `generate_audio` stays on: dialogue, the sounds of the scene and its music come with the picture. `audios` hold the voice in use of everyone who speaks in the clip, each at least 2 seconds and all together at most 30 (the voices-and-sound skill).
 
