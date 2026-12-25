@@ -426,7 +426,7 @@ ForeLens/                 新建项目时选的位置
 
 ### 12.3 音乐
 
-对白、音效、环境音和只在一段视频里的配乐跟视频一起生成。要接过剪辑点的配乐另外生成一条，由 `place_real_video` 的 `sounds` 铺在接好的视频下面；改音乐只重新接一次，不用重新生成视频。`take_sound` 从视频或声音文件里取一段存成 WAV，用来做角色的音色文件，或者交给声部分离模型拆开；`own_sound` 为 false 时，接好的视频只用 `sounds` 里给的声音。角色的音色文件放在公共资产库里，`generate` 用 `voiceProblem`（`src/shared/workspace/pictures.ts`）检查：提示词里有谁的台词，`audios` 里就要有谁的文件。
+对白、音效、环境音和只在一段视频里的配乐跟视频一起生成。要接过剪辑点的配乐另外生成一条，由 `place_real_video` 的 `sounds` 铺在接好的视频下面；改音乐只重新接一次，不用重新生成视频。`take_sound` 从视频或声音文件里取一段存成 WAV，用来做角色的音色文件，或者交给声部分离模型拆开；`clips` 里的每一段可以写 `from`、`to`（秒），只接这一段的画面和声音。`own_sound` 为 false 时，接好的视频只用 `sounds` 里给的声音。角色的音色文件放在公共资产库里，`generate` 用 `voiceProblem`（`src/shared/workspace/pictures.ts`）检查：提示词里有谁的台词，`audios` 里就要有谁的文件。
 
 ### 12.4 延长
 

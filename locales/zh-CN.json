@@ -663,6 +663,8 @@
   "gen.done": "生成好了，文件在项目文件夹里：",
   "gen.done.placed": "已经放进这一场的「成品」，可以直接看。",
   "gen.done.cost": "花费 ${cost}",
+  "gen.words.wrong": "还没提交，也没有花费：没参与写提示词的 Agent 发现提示词里还有没写清楚的地方。",
+  "gen.words.next": "下一步：把每一处写进提示词，或者改它来自的文件，再提交；只重审没定的和改过的。分镜里也没定的，交给编导写清楚。",
   "gen.looked.right": "没参与制作的 Agent 看过了，没有发现问题。",
   "gen.looked.wrong": "没参与制作的 Agent 看过了，下面这些不对：",
   "gen.looked.failed": "还没能让别的 Agent 检查：{reason}",

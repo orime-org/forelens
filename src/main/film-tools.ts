@@ -315,7 +315,7 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
 // Why nothing can be built on the plan of these scenes yet; null when somebody has judged it as it stands, which is done
 // here when nobody has.
 async function planProblem(root: string, ids: string[], judge: Judge, signal: AbortSignal): Promise<string | null> {
-  const { open } = await reviewPlan(root, planIn(loadRecords(root), ids), judge, [], signal)
+  const { open } = await reviewPlan(root, planIn(loadRecords(root), ids), judge, [], signal, true)
   return open ? `The words of the plan leave open what this would be made from. Somebody who did not write it found:\n${open}\nThe plan is the director's to write: when you are not the director, pass this on word for word, with ask_director or in your report, and go on once it is settled.` : null
 }
 
@@ -433,13 +433,15 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
     const given = [...made.from.filter((f) => mediaOf(f) === 'image'), ...beside].map((file) => ({ mark: '', file }))
     const called = made.scene && readLibrary(loadRecords(root)).scenes.find((s) => s.id === made.scene)?.title
     const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
-    // The question it was found with is the judge's, in English; what was found names its place, in the user's language.
-    const weighed = (points: string): string => points.replace(/^- \[(severe|major|minor)\].*\n +/gm, (_, w: string) => `- **${text(`review.weight.${w}`)}** `)
-    return `${open ? `${text('gen.looked.wrong')}\n${weighed(open)}` : text('gen.looked.right')}${left ? `\n\n${text('gen.looked.small')}\n${weighed(left)}` : ''}${unheard}`
+    return `${open ? `${text('gen.looked.wrong')}\n${weighed(open, text)}` : text('gen.looked.right')}${left ? `\n\n${text('gen.looked.small')}\n${weighed(left, text)}` : ''}${unheard}`
   } catch (error) {
     return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })
   }
 }
+
+// Faults as the user reads them too. The question each was found with is the judge's, in English; what was found says
+// itself where it is, in the user's language.
+const weighed = (points: string, text: Studio['text']): string => points.replace(/^- \[(severe|major|minor)\].*\n +/gm, (_, w: string) => `- **${text(`review.weight.${w}`)}** `)
 
 // The finished video each scene is seen with in the film, in order; `file` is null for one that has none yet.
 export function filmFiles(records: unknown): { id: string; title: string; file: string | null }[] {
@@ -745,7 +747,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           const single = ['image', 'end_image', 'video', 'audio'].flatMap((name) => (typeof input[name] === 'string' ? [{ mark: `\`${name}\``, file: input[name] }] : []))
           const given = await givenFiles(root, studio, keep, [...referenceFiles(input), ...single])
           const seen = await reviewWords(root, { title: shows ?? scene ?? title, called: shows ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title, modality: listed?.modality ?? 'image', input, ...given, plan, whole: scene !== undefined, causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])) }, judge, signal)
-          if (seen.open) throw new Error(`Not generated: somebody who did not write the prompt found what it leaves to chance.\n${seen.open}\nWrite what settles each into the prompt itself, or mend the file it comes from, and call generate again; only what is open and what you changed is judged anew. What the plan does not settle either is the director's to write.`)
+          if (seen.open) throw new Error(`${studio.text('gen.words.wrong')}\n${weighed(seen.open, studio.text)}\n\n${studio.text('gen.words.next')}`)
           if (seen.left) left = `\nSmall things in the prompt, for when it is written again:\n${seen.left}`
         }
         const long = listed ? clipSeconds(root, listed, input) || (seconds ?? 0) : 0

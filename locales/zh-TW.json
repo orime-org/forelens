@@ -663,6 +663,8 @@
   "gen.done": "生成好了，檔案在專案資料夾裡：",
   "gen.done.placed": "已經放進這一場的「成品」，可以直接看。",
   "gen.done.cost": "花費 ${cost}",
+  "gen.words.wrong": "還沒提交，也沒有花費：沒參與寫提示詞的 Agent 發現提示詞裡還有沒寫清楚的地方。",
+  "gen.words.next": "下一步：把每一處寫進提示詞，或者改它來自的檔案，再提交；只重審沒定的和改過的。分鏡裡也沒定的，交給編導寫清楚。",
   "gen.looked.right": "沒參與製作的 Agent 看過了，沒有發現問題。",
   "gen.looked.wrong": "沒參與製作的 Agent 看過了，下面這些不對：",
   "gen.looked.failed": "還沒能讓別的 Agent 檢查：{reason}",

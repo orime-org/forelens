@@ -200,6 +200,10 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
   ]
 }
 
+// Each scene is planned and judged by itself, so nobody sees that two of them say something else about the same thing.
+const BETWEEN = 'From scene to scene: whatever is there in more than one of them is the same and works the same way in all: a door opens to the same side, a building, a street and the way from one place to another lie the same way, a thing is where it was left and as it was left, everyone wears and carries what they had on, unless the words say what changed it. Go through each thing, place and person that comes back, and put side by side what every scene says of it.'
+const everyScene = (scenes: PlannedScene[]): string => scenes.map(sceneText).join('\n\n')
+
 const saidOn = (meant: string[]): string => (meant.length > 0 ? `\nMeant so, or the user's own, with the reason; judge whether it holds:\n${meant.map((m) => `- ${m}`).join('\n')}` : '')
 const judged = (asked: (Question & { n: number })[], of: Question[]): string => [`Judge ${asked.length === of.length ? 'all of these' : 'these, which are new, different or were open before'}:`, ...asked.map((q) => `${q.n}. ${q.text}`)].join('\n')
 // `open`: what has to be settled before the next stage; `left`: small things that go on as they are, or what the user let go.
@@ -220,6 +224,7 @@ export async function reviewScript(root: string, plan: Plan, judge: Judge, meant
       { key: hash('lines', s.script), text: `Scene "${s.title}": every line is what this person, of this age, trade and mood, would say to this other one now, and can be said out loud; it does not explain to the viewer what both of them know.` },
     ]),
     { key: hash('story', ...whole), text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.' },
+    ...(scenes.length > 1 ? [{ key: hash('between', ...whole), text: BETWEEN }] : []),
     { key: hash('length', ...whole), text: 'Its length: what is done and said fits in the time the film or scene is meant to have, as far as one is named, with neither a rush nor an empty stretch.' },
     ...(plan.original ? [{ key: hash('original', plan.original, ...whole), text: 'What it is made from: the people, their relations and the events taken over from the original are as they are there, and what differs is meant.' }] : []),
   ]
@@ -267,29 +272,32 @@ export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: 
   return { open: told(open, note), left: told(left) }
 }
 
-// Judges the shots of a plan, scene by scene, each by somebody new, and what the scenes share.
-export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: string[] = [], signal?: AbortSignal): Promise<Found> {
+// Judges the shots of a plan, scene by scene, each by somebody new, and what the scenes share; `part`: these are only
+// some scenes of the film.
+export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: string[] = [], signal?: AbortSignal, part = false): Promise<Found> {
   const shared = plan.shared.map((x) => `- ${x.name}: ${x.words || '(nothing said)'}${x.picture ? ` Its looks are settled by the picture ${x.picture}.` : ''}`).join('\n')
   const unseen = plan.shared.filter((x) => !x.picture)
+  const planned = plan.scenes.filter((s) => s.shots.length > 0)
   const work = [
+    ...(planned.length > 1 && !part ? [{ title: '', said: 'From scene to scene', name: 'plan-between', stage: 'shots' as const, questions: [{ key: hash('between', everyScene(planned), shared), text: BETWEEN }], about: `${everyScene(planned)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` }] : []),
     ...(unseen.length > 0
-      ? [{ title: '', name: 'plan-shared', stage: 'cast' as const, questions: unseen.map((x) => ({ key: hash(filmText(plan), x.name, x.words), text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
+      ? [{ title: '', said: 'People, places and things', name: 'plan-shared', stage: 'cast' as const, questions: unseen.map((x) => ({ key: hash(filmText(plan), x.name, x.words), text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
       : []),
-    ...plan.scenes.filter((s) => s.shots.length > 0).map((s) => ({ title: s.title, name: `plan-${hash(s.title)}`, stage: 'shots' as const, questions: planQuestions(plan, s), about: `${sceneText(s)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` })),
+    ...planned.map((s) => ({ title: s.title, said: `Scene "${s.title}"`, name: `plan-${hash(s.title)}`, stage: 'shots' as const, questions: planQuestions(plan, s), about: `${sceneText(s)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` })),
   ]
-  const results: { title: string; open: string; left: string }[] = []
+  const results: { said: string; open: string; left: string }[] = []
   // ponytail: three at a time; more of them slow the user's computer down before they save time.
   const queue = [...work]
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let w = queue.shift(); w; w = queue.shift()) {
-        const { title, name, stage, questions, about } = w
+        const { title, said, name, stage, questions, about } = w
         const { open, left, note } = await judgeOpen({ ...keptIn(root, name, stage, title), questions, instructions: PLAN_JUDGE, message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'), judge, signal })
-        results.push({ title, open: told(open, note), left: told(left) })
+        results.push({ said, open: told(open, note), left: told(left) })
       }
     }),
   )
-  const say = (which: 'open' | 'left'): string => results.filter((r) => r[which]).map((r) => `${r.title ? `Scene "${r.title}"` : 'People, places and things'}:\n${r[which]}`).join('\n')
+  const say = (which: 'open' | 'left'): string => results.filter((r) => r[which]).map((r) => `${r.said}:\n${r[which]}`).join('\n')
   return { open: say('open'), left: say('left') }
 }
 

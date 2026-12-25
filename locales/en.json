@@ -663,6 +663,8 @@
   "gen.done": "Generated. The files are in the project folder:",
   "gen.done.placed": "It is in the scene under Final, ready to watch.",
   "gen.done.cost": "Cost ${cost}",
+  "gen.words.wrong": "Not submitted, and nothing was spent: an Agent that did not write the prompt found what it leaves to chance.",
+  "gen.words.next": "Next: settle each point in the prompt or in the file it comes from, then submit again; only what is open or changed is judged anew. What the film's plan does not settle either is the director's to write.",
   "gen.looked.right": "Someone who did not make it looked at it and found nothing wrong.",
   "gen.looked.wrong": "Someone who did not make it looked at it. This is not right:",
   "gen.looked.failed": "Nobody could look it over yet: {reason}",
