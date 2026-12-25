@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { madeOf, titleOf } from '../made-files.js'
+import { madeOf, titleOf, viewedAs } from '../made-files.js'
 
 test('says what a file is by where the tools write it', () => {
   expect(madeOf('renders/s1/cut-white.mp4')).toEqual({ kind: 'white', scene: 's1' })
@@ -17,4 +17,9 @@ test('reads a generated file name as a title', () => {
   expect(titleOf('generated/-Lighthouse-first-look-2K-0d164292-4.png')).toBe('Lighthouse-first-look-2K')
   expect(titleOf('generated/Lighthouse-8a1537cd.mp4')).toBe('Lighthouse')
   expect(titleOf('generated/0d164292-4.png')).toBe('0d164292-4')
+})
+
+test('shows data and notes as text, and leaves what it cannot show to the system', () => {
+  expect(['notes.md', 'check/result.json', 'spending.jsonl', 'lines.srt', 'check.py'].map(viewedAs)).toEqual(Array(5).fill('text'))
+  expect(['script.docx', 'brief.pdf', 'chair.glb'].map(viewedAs)).toEqual([null, null, null])
 })

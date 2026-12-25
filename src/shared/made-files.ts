@@ -25,7 +25,7 @@ export interface LinkedFile {
 // id), what the agents made, an agent's chat.
 export type OwnRecord = { record: 'spending'; id?: string } | { record: 'made' } | { record: 'chat'; agentId: string }
 export const viewedAs = (path: string): 'image' | 'video' | 'audio' | 'text' | null =>
-  /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path) ? 'image' : /\.(mp4|webm|mov|m4v)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path) ? 'audio' : /\.(md|txt)$/i.test(path) ? 'text' : null
+  /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path) ? 'image' : /\.(mp4|webm|mov|m4v)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path) ? 'audio' : /\.(md|markdown|txt|log|jsonl?|csv|tsv|srt|vtt|ass|fountain|ya?ml|toml|xml|edl|py|sh|[cm]?[jt]s|css|glsl)$/i.test(path) ? 'text' : null
 
 // A file name as a title: without the extension, and for a generated file without the task it came from
 // ("-Title-in-words-0d164292-4.png").

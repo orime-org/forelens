@@ -103,6 +103,8 @@ void app.whenReady().then(() => {
   const studio: Studio = {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
+      // A path would reach a copy in another folder, which would be read with this film's own prefabs, models and settings.
+      if (/[\\/]/.test(sceneId)) throw new Error(`${sceneId} is a path; give the id of a scene of this film, the name of its folder in scenes/. A copy kept anywhere else can be neither checked nor recorded: make the change in the scene itself, with its scene.json as it was kept in versions/<scene id>/ to go back to.`)
       return host.project().bundle(sceneId)
     },
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
@@ -227,7 +229,7 @@ void app.whenReady().then(() => {
     if (here === true && shown && (shown !== 'text' || statSync(path).size < 2_000_000)) {
       return { path: relative(root.normalize(), path).split(sep).join('/'), ...(line ? { line } : {}), ...(shown === 'text' ? { text: readFileSync(path, 'utf8') } : {}) }
     }
-    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
+    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
     shell.showItemInFolder(path)
     return null
   })
