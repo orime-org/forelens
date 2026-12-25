@@ -9,6 +9,8 @@ import { Notable, type TextMark } from '../script/Notable.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
 import { madeName, useOpenLink } from '../workspace/MadeFiles.js'
 import { FileChip } from '../app/files.js'
+import { libraryCards, sceneNames, scenesOf } from '../app/library.js'
+import { Cover } from '../library/AssetLibrary.js'
 import { bridge } from '../bridge.js'
 import { Pin } from '../workspace/Pin.js'
 import { Dialog } from './Dialog.js'
@@ -21,6 +23,8 @@ interface Props {
   viewed: Viewed
   t: Translate
   onClose(): void
+  // Another version of the same person, place or thing.
+  onOpen(assetId: string): void
   onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
   onPin(annotation: Annotation): void
@@ -32,7 +36,7 @@ const projectFile = (a: Asset | undefined): string | undefined => (a?.url?.start
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
 // video to a point at a moment, in a sound to a moment, in a text to words. The box beside it takes one on all of it.
-export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
+export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
   const asset = 'assetId' in viewed ? ws.assets.find((a) => a.id === viewed.assetId)! : ws.assets.find((a) => projectFile(a) === viewed.path.normalize())
   const path = 'assetId' in viewed ? projectFile(asset) : viewed.path
   const media = asset?.media ?? viewedAs(path!)
@@ -41,6 +45,10 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
   const url = path ? `${fileAddress(path)}?at=${opened}` : (asset?.url ?? '')
   const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : madeName(t, path!)
   const problem = 'problem' in viewed ? viewed.problem : undefined
+
+  // The card of the library it is on, for its other versions and the scenes that use it.
+  const card = useMemo(() => (asset ? libraryCards(ws, t).find((c) => c.versions.includes(asset)) : undefined), [ws.assets, asset])
+  const usedIn = useMemo(() => (card ? sceneNames(ws, scenesOf(ws, card, t), t) : []), [card, ws.scenes])
 
   // What it was generated from.
   const [from, setFrom] = useState<string[]>([])
@@ -157,6 +165,19 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
           {/* Beside the file, so that its size does not change with the notes. */}
           <div className="picture-side">
             <div>
+              {card && card.versions.length > 1 && (
+                <div className="file-versions" data-testid="file-versions">
+                  <span className="hint">{t('file.versions', { n: card.versions.length })}</span>
+                  <div>
+                    {card.versions.map((a) => (
+                      <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => onOpen(a.id)}>
+                        <Cover asset={a} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {usedIn.length > 0 && <span className="hint" data-testid="file-used-in">{t('file.usedIn', { scenes: usedIn.join(' · ') })}</span>}
               {from.length > 0 && (
                 <div className="made-from" data-testid="made-from">
                   <b>{t('file.madeFrom')}</b>

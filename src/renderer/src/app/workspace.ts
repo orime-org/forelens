@@ -132,7 +132,6 @@ export type WorkspaceAction =
   | { type: 'answerStep'; title: string; change?: string }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
-  | { type: 'keepTrial'; assetId: string }
   // Work still waiting that an agent took back as the user asked; who handed it out hears of it.
   | { type: 'withdrawTask'; taskId: string; by: string; said: string }
   | { type: 'undoTask'; taskId: string }
@@ -471,9 +470,11 @@ export interface LibraryFile {
   title: string
   shows?: string
   agreed?: boolean
+  // The scenes it was made for.
+  scenes?: string[]
 }
 
-function putInLibrary(ws: Workspace, { url, title, shows, agreed }: LibraryFile): Workspace {
+function putInLibrary(ws: Workspace, { url, title, shows, agreed, scenes }: LibraryFile): Workspace {
   const there = ws.assets.find((a) => a.url === url)
   const before = there?.name
   const name = shows === undefined ? before : shows || undefined
@@ -483,6 +484,7 @@ function putInLibrary(ws: Workspace, { url, title, shows, agreed }: LibraryFile)
   const described = ws.assets.find((a) => a.url !== url && subjectOf(a) === name)
   const asset: Asset = {
     ...rest,
+    ...(scenes ? { scenes } : {}),
     ...(name ? { name } : {}),
     ...(moved ? { label: name ? (described?.label ?? name) : title } : {}),
     ...(moved && there?.kind !== 'upload' && media !== 'audio' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
@@ -628,8 +630,6 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         agents: ws.agents.map((a) => (a.avatar.kind === 'image' && a.avatar.url === from ? { ...a, avatar: { ...a.avatar, url } } : a)),
       }
     }
-    case 'keepTrial':
-      return { ...ws, assets: ws.assets.map((a) => (a.id === action.assetId ? { ...a, trial: false } : a)) }
     case 'withdrawTask': {
       const task = ws.tasks.find((k) => k.id === action.taskId && k.status === 'queued')
       if (!task) return ws

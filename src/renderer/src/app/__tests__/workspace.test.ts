@@ -304,15 +304,6 @@ describe('notifications', () => {
   })
 })
 
-describe('a trial asset', () => {
-  it('is turned into a final one', () => {
-    let ws = sample()
-    const trial = ws.assets.find((a) => a.trial)!
-    ws = workspaceReducer(ws, { type: 'keepTrial', assetId: trial.id })
-    expect(ws.assets.find((a) => a.id === trial.id)!.trial).toBe(false)
-  })
-})
-
 describe('confirming a generation', () => {
   it('adds the next version as generating, gives the filming agent the task and counts trial and delivery apart', () => {
     let ws = sample()

@@ -168,7 +168,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
     () =>
       bridge.onAgentEvent((e) => {
         if (e.kind === 'library') {
-          dispatchTo(e.root, { type: 'addToLibrary', files: [{ url: e.url, title: e.title, ...(e.shows === undefined ? {} : { shows: e.shows }), ...(e.agreed === undefined ? {} : { agreed: e.agreed }) }] })
+          dispatchTo(e.root, { type: 'addToLibrary', files: [{ url: e.url, title: e.title, ...(e.shows === undefined ? {} : { shows: e.shows }), ...(e.agreed === undefined ? {} : { agreed: e.agreed }), ...(e.scenes ? { scenes: e.scenes } : {}) }] })
           return
         }
         if (e.kind === 'realVideo') {

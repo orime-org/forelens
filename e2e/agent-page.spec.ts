@@ -235,7 +235,7 @@ test('files that leave the page again, or are let go on it at once, leave the pa
     await expect(page.locator('#b')).not.toHaveText('0', { timeout: 500 })
   }).toPass({ timeout: 5000 })
   await drag('dragEnter', 'dragOver', 'drop')
-  await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
+  await expect(win.getByTestId('asset-library')).toContainText('ref-lin.png')
   await app.close()
 })
 
@@ -410,7 +410,7 @@ test('files over a page are taken, after a card was dragged on it, and over a fr
   const box = (await win.getByTestId('page-frame').boundingBox())!
   await at('dragOver', box.x + box.width / 2, box.y + box.height / 2)
   await at('drop', box.x + box.width / 2, box.y + box.height / 2)
-  await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
+  await expect(win.getByTestId('asset-library')).toContainText('ref-lin.png')
   inner.close()
   await app.close()
 })

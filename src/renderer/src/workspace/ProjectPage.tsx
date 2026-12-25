@@ -25,7 +25,7 @@ import { Timeline, type PlayState } from './Timeline.js'
 import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
 import { FilmView } from '../film/FilmView.js'
 import { PageView } from '../pages/PageView.js'
-import { AssetDrawer } from '../drawers/AssetDrawer.js'
+import { AssetLibrary } from '../library/AssetLibrary.js'
 import { InspectorDrawer } from '../drawers/InspectorDrawer.js'
 import { AgentDialog } from '../dialogs/AgentDialog.js'
 import { AnnotationBox, type NoteDraft } from '../dialogs/AnnotationBox.js'
@@ -72,6 +72,10 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // Why the last change to an action was not saved, shown in the inspector until the next change.
   const [actionRefused, setActionRefused] = useState<string | null>(null)
   useEffect(() => setActionRefused(null), [sceneId])
+  // The library covers the stage, so nothing goes on playing behind it.
+  useEffect(() => {
+    if (drawer === 'assets') setPlay(null)
+  }, [drawer])
   useEffect(() => {
     if (drawer !== 'inspector') setInspected(null)
   }, [drawer])
@@ -87,8 +91,13 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const [agentDialog, setAgentDialog] = useState<{ agent: Agent | null } | null>(null)
   // One of the film's papers takes the main area until something else is opened there.
   const [paper, setPaper] = useState<Paper | null>(null)
+  // The asset library covers the main area, so it goes when something is opened there.
+  const showMain = (): void => {
+    if (drawer === 'assets') setDrawer(null)
+  }
   const openPaper = (which: Paper): void => {
     stopPlay()
+    showMain()
     setPaper(which)
   }
   const [viewed, setViewed] = useState<Viewed | null>(null)
@@ -189,6 +198,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // Goes to a moment of a scene and shows the stage, leaving the whole film or an agent page.
   const jumpTo = (target: { sceneId: string; frame: number }): void => {
     stopPlay()
+    showMain()
     setPaper(null)
     dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
     if (target.sceneId === sceneId) setFrame(target.frame)
@@ -200,6 +210,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const flash = (...ids: (string | null | undefined)[]): void => setHighlight(new Set(ids.filter((id): id is string => !!id)))
 
   const openPage = (pageId: string): void => {
+    showMain()
     setPaper(null)
     dispatch({ type: 'setUi', ui: { pageId, film: false } })
   }
@@ -656,8 +667,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             />
           </div>
         )}
+        {drawer === 'assets' && <AssetLibrary ws={ws} t={t} dropping={dropZone === 'assets'} onAdd={(files) => dispatch({ type: 'addUploads', files })} onClose={() => setDrawer(null)} onOpen={openAsset} />}
       </main>
-      {drawer === 'assets' && <AssetDrawer ws={ws} dispatch={dispatch} t={t} dropping={dropZone === 'assets'} onClose={() => setDrawer(null)} onOpen={openAsset} />}
       {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} onAssets={() => setDrawer('assets')} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} />}
       {problemBox && bundle && sceneId && (
         <ProblemBox
@@ -682,7 +693,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       {/* The sample's pictures are gone once it becomes a project of the user's own, which a note on one makes it. */}
       {viewed && (!('assetId' in viewed) || ws.assets.some((a) => a.id === viewed.assetId)) && (
         <FileOpening value={showLinked}>
-          <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onAnnotate={annotateAt} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
+          <FileDialog key={'assetId' in viewed ? viewed.assetId : viewed.path} ws={ws} viewed={viewed} t={t} highlight={highlight} onClose={() => setViewed(null)} onOpen={openAsset} onAnnotate={annotateAt} onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })} onPin={openNote} />
         </FileOpening>
       )}
       {spending && ws.project.root && <SpendingRecords t={t} locale={locale} root={ws.project.root} nameOf={(id) => nameOf(ws, id)} shown={spending.id} onClose={() => setSpending(null)} />}

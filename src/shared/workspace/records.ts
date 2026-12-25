@@ -84,8 +84,8 @@ export const StepSchema = z.object({ title: z.string().min(1), who: z.string().o
 export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
-// a picture is of.
-export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional() })
+// a picture is of; `scenes`: the scenes it is made for.
+export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), scenes: z.array(Id).optional() })
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
@@ -167,6 +167,8 @@ export const AssetSchema = z.object({
   // Who or what it shows, as the script names them. A picture of a character, thing or place is `ready` once the user
   // agreed to it, and goes into every video they are seen in.
   name: z.string().min(1).optional(),
+  // The scenes it was made for, as the agent said when it had it made.
+  scenes: z.array(Id).optional(),
   url: z.string().nullable(),
   media: z.enum(['image', 'video', 'audio', 'model']),
   source: z.enum(['user', 'generated', 'needed']),

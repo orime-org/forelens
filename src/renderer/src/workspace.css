@@ -1330,6 +1330,7 @@ button.danger {
   white-space: pre;
   overflow-x: auto;
 }
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1380,15 +1381,6 @@ button.danger {
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-}
-.tile .chip {
-  align-self: flex-start;
-  margin: 0;
-}
-.tile-trial-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2xs);
 }
 
 .composer-area {
@@ -2244,6 +2236,160 @@ button.annotating-on {
   box-shadow: inset 0 0 0 2px var(--color-annotation);
 }
 
+/* the asset library: over the whole main area, the chat stays beside it */
+.library {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template: var(--spacing-header-row) minmax(0, 1fr) / calc(var(--spacing-rail-width) * 2.2) minmax(0, 1fr);
+  background: var(--color-surface);
+}
+.library.dropping {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+.library-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: 0 var(--spacing-xl);
+  border-bottom: 1px solid var(--color-border);
+}
+.library-bar input {
+  width: 30%;
+}
+.library-bar select {
+  max-width: 30%;
+}
+.library-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  overflow-y: auto;
+  padding: var(--spacing-lg) var(--spacing-md);
+  border-right: 1px solid var(--color-border);
+}
+.library-kinds button {
+  flex-shrink: 0;
+  justify-content: space-between;
+  border: none;
+  color: var(--color-on-surface-muted);
+}
+.library-kinds button.on {
+  color: var(--color-on-surface);
+  background: var(--color-surface-selected);
+}
+.library-body {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--spacing-xl);
+}
+.library-body section + section {
+  margin-top: calc(var(--spacing-xl) * 1.5);
+}
+.library-body h4 {
+  margin: 0 0 var(--spacing-md);
+}
+.library-body h4 small,
+.library-card small {
+  font: var(--font-caption);
+  color: var(--color-on-surface-muted);
+}
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-avatar) * 5), 1fr));
+  gap: var(--spacing-lg);
+  margin-bottom: var(--spacing-md);
+}
+/* Cards out of sight are not laid out or painted, so a library of hundreds scrolls as one of ten does. */
+.library-card {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 150px;
+  display: block;
+  height: auto;
+  min-width: 0;
+  padding: 0 0 var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--rounded-lg);
+  background: var(--color-surface-panel);
+  overflow: hidden;
+  text-align: left;
+}
+.library-card:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-surface-panel);
+}
+.library-card b,
+.library-card small {
+  display: block;
+  min-height: 1lh;
+  margin: var(--spacing-2xs) var(--spacing-md) 0;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library-picture {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--color-on-surface-muted);
+  background: var(--color-surface-control);
+}
+.library-picture > span,
+.library-picture :is(img, video),
+.file-versions button > span,
+.file-versions :is(img, video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+/* A sound has nothing to see, so its card is low. */
+.library-sounds .library-picture {
+  aspect-ratio: 5 / 1;
+}
+.library-missing {
+  padding: var(--spacing-sm) var(--spacing-lg);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--rounded-lg);
+  color: var(--color-on-surface-muted);
+}
+.library-missing summary {
+  cursor: pointer;
+}
+.library-missing p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs) var(--spacing-lg);
+  margin: var(--spacing-sm) 0 0;
+  color: var(--color-on-surface);
+}
+.file-versions {
+  flex-shrink: 0;
+}
+.file-versions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  max-height: calc(var(--spacing-avatar) * 5);
+  overflow-y: auto;
+  margin-top: var(--spacing-xs);
+}
+.file-versions button {
+  width: calc(var(--spacing-avatar) * 2);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+}
+.file-versions button.on {
+  border-color: var(--color-primary);
+}
+
 /* drawers */
 .drawer {
   min-height: 0;
@@ -2347,22 +2493,6 @@ button.annotating-on {
 }
 .export-table .warn {
   color: var(--color-annotation);
-}
-.drop-zone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-md);
-  padding: var(--spacing-xl);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--rounded-lg);
-  text-align: center;
-  color: var(--color-on-surface-muted);
-}
-.drop-zone.dropping {
-  border-color: var(--color-primary);
-  color: var(--color-on-surface);
 }
 .drawer-foot {
   margin-top: auto;

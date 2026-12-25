@@ -483,13 +483,23 @@ test('the inspector asks before generating reference sheets and the scene, with 
   await app.close()
 })
 
-test('the asset library lists assets and keeps a trial picture as final', async () => {
+test('the asset library shows each person once, finds by name and opens every version', async () => {
   const { app, win } = await launch()
   await win.getByTestId('open-assets').click()
-  await expect(win.getByTestId('asset-drawer')).toBeVisible()
-  const keep = win.locator('[data-testid^="keep-"]').first()
-  await keep.click()
-  await expect(win.locator('[data-testid^="keep-"]')).toHaveCount(0)
+  const library = win.getByTestId('asset-library')
+  const places = library.getByTestId('assets-places').locator('.library-card')
+  await expect(places).toHaveCount(1)
+  await library.getByTestId('assets-search').fill('no such thing')
+  await expect(library).toContainText(t('assets.notFound'))
+  await library.getByTestId('assets-search').fill('')
+  await places.click()
+  const versions = win.getByTestId('file-versions').locator('button')
+  await expect(versions).toHaveCount(2)
+  await versions.nth(1).click()
+  await expect(versions.nth(1)).toHaveClass(/on/)
+  await win.keyboard.press('Escape')
+  await library.getByTestId('assets-back').click()
+  await expect(library).toHaveCount(0)
   await app.close()
 })
 
@@ -710,7 +720,8 @@ test('a note names a whole agent name with spaces', async () => {
 test('a note on a picture of the sample opens above the picture, and reaches the director in the project the sample becomes', async () => {
   const { app, win } = await launch()
   await win.getByTestId('open-assets').click()
-  await win.getByTestId('asset-room-1').click()
+  await win.getByTestId('assets-places').locator('.library-card').click()
+  await win.getByTestId('file-versions').locator('button').nth(1).click()
   await expect(win.getByTestId('file-dialog')).toBeVisible()
   await expect(win.getByTestId('pin-p5')).toHaveClass(/avatar-/)
   const picture = (await win.getByTestId('file-dialog').locator('.picture').boundingBox())!
@@ -745,10 +756,10 @@ test('files dropped on the stage go into the asset library, which opens', async 
     data.items.add(new File(['x'], 'storyboard.png', { type: 'image/png' }))
     el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
   })
-  await expect(win.getByTestId('asset-drawer')).toContainText('storyboard.png')
+  await expect(win.getByTestId('asset-library')).toContainText('storyboard.png')
   await win.getByTestId('open-assets').click()
   await win.getByTestId('open-assets').click()
-  await expect(win.getByTestId('asset-drawer')).toContainText('storyboard.png')
+  await expect(win.getByTestId('asset-library')).toContainText('storyboard.png')
   await app.close()
 })
 
@@ -764,12 +775,11 @@ test('the window never leaves the app for a dropped file or link', async () => {
   await app.close()
 })
 
-test('the asset library says who an upload is for and how it is used, and names owners by name', async () => {
+test('a sound of the asset library opens', async () => {
   const { app, win } = await launch()
   await win.getByTestId('open-assets').click()
-  await expect(win.getByTestId('asset-upload-coat')).toContainText(`${t('sample.entity.lin')} · ${t('asset.usage.reference')}`)
   await win.getByTestId('asset-sfx-steps').click()
-  await expect(win.getByTestId('file-dialog')).toContainText(`${t('template.sound')} · ${t('sample.asset.sfx-steps')}`)
+  await expect(win.getByTestId('file-dialog')).toContainText(t('sample.asset.sfx-steps'))
   await app.close()
 })
 
@@ -944,7 +954,7 @@ test('a file dropped on an agent page goes into the asset library', async () => 
   await drag('dragEnter')
   await drag('dragOver')
   await drag('drop')
-  await expect(win.getByTestId('asset-drawer')).toContainText('ref-lin.png')
+  await expect(win.getByTestId('asset-library')).toContainText('ref-lin.png')
   await app.close()
 })
 

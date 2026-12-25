@@ -156,7 +156,7 @@ test('a video waits for the pictures of its people and places, which the user fi
   expect(unseen).toContain('The user has not agreed yet to the picture of: Mei')
 
   await win.getByRole('button', { name: t('assets.title'), exact: true }).click()
-  const tile = win.getByTestId('asset-drawer').locator('.tile', { hasText: 'Mei' })
+  const tile = win.getByTestId('asset-library').locator('.library-card', { hasText: 'Mei' })
   await tile.click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
@@ -206,7 +206,7 @@ test('a video waits for the pictures of its people and places, which the user fi
   expect(readFileSync(join(root, voice)).length).toBe(44 + 16_000 * 2 * 2)
   await call(['add_to_library', { file: voice, title: 'Mei', shows: 'Mei', agreed: true }])
   await expect.poll(() => stepOf('Mei')).toEqual(['ready', 'ready'])
-  await expect(win.getByTestId('asset-drawer').locator('.tile', { hasText: t('asset.voice', { name: 'Mei' }) })).toBeVisible()
+  await expect(win.getByTestId('asset-library').locator('.library-card', { hasText: t('asset.voice', { name: 'Mei' }) })).toBeVisible()
   const [mute, heard] = await call(spoken([]), spoken([voice]))
   expect(mute).toContain(`missing: Mei (${voice})`)
   expect(heard).toContain('The user now sees a card')
