@@ -776,6 +776,7 @@
   "review.ask.goOn": "このまま進める",
   "review.ask.again": "直し続ける",
   "gen.looked.small": "ほかに気づいた点です。作業は止めません。結果と見比べて、直したいところを伝えてください：",
+  "gen.looked.minor": "制作に関わっていないエージェントが、止めてよく見ないと分からない点を {count} 件記録しました。「すべてのタスク」にあります。",
   "gen.looked.before": "サンプルを作る前に記録した点です。サンプルと見比べてください：",
   "gen.looked.unheard": "音は確認できませんでした：{reason}",
   "gen.heard": "「{file}」の音を聞き取り",

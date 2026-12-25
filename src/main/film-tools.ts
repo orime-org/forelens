@@ -433,8 +433,11 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
     const given = [...made.from.filter((f) => mediaOf(f) === 'image'), ...beside].map((file) => ({ mark: '', file }))
     const called = made.scene && readLibrary(loadRecords(root)).scenes.find((s) => s.id === made.scene)?.title
     const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
+    const points = left ? left.split(/\n(?=- \[)/) : []
+    const major = points.filter((p) => !p.startsWith('- [minor]')).join('\n')
+    const minor = points.filter((p) => p.startsWith('- [minor]')).length
     const before = called ? notedBefore(root, called) : ''
-    const parts = [open ? `${text('gen.looked.wrong')}\n${weighed(open, text)}` : !left && text('gen.looked.right'), left && `${text('gen.looked.small')}\n${weighed(left, text)}`, before && `${text('gen.looked.before')}\n${weighed(before, text)}`].filter(Boolean)
+    const parts = [open ? `${text('gen.looked.wrong')}\n${weighed(open, text)}` : points.length === 0 && text('gen.looked.right'), major && `${text('gen.looked.small')}\n${weighed(major, text)}`, minor > 0 && studio.text('gen.looked.minor', { count: minor }), before && `${text('gen.looked.before')}\n${weighed(before, text)}`].filter(Boolean)
     return `${parts.join('\n\n')}${unheard}`
   } catch (error) {
     return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })

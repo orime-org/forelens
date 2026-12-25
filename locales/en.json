@@ -776,6 +776,7 @@
   "review.ask.goOn": "Go on with it as it is",
   "review.ask.again": "Keep mending",
   "gen.looked.small": "Also seen. The next step does not wait for it; look at it with the result and say what you want changed:",
+  "gen.looked.minor": "Someone who did not make it also noted {count, plural, one {# small point} other {# small points}} that only a close look finds, listed under All tasks.",
   "gen.looked.before": "Noted before the sample was made, to look at with it:",
   "gen.looked.unheard": "Nobody could listen to its sound: {reason}",
   "gen.heard": "Listening to “{file}”",

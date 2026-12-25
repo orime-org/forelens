@@ -776,6 +776,7 @@
   "review.ask.goOn": "就這樣，往下做",
   "review.ask.again": "繼續改",
   "gen.looked.small": "還看到這些，不耽誤往下做。你對著結果看，哪一處要改就說：",
+  "gen.looked.minor": "沒參與製作的 Agent 另外記下 {count} 處要停下畫面細看才看得出的，列在「總任務」裡。",
   "gen.looked.before": "做樣片之前記下的，可以對著樣片看：",
   "gen.looked.unheard": "聲音沒能審：{reason}",
   "gen.heard": "聽「{file}」的聲音",

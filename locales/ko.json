@@ -776,6 +776,7 @@
   "review.ask.goOn": "이대로 진행",
   "review.ask.again": "계속 고치기",
   "gen.looked.small": "이런 점도 보였습니다. 작업은 멈추지 않습니다. 결과와 함께 보고 고칠 곳을 말해 주세요:",
+  "gen.looked.minor": "제작에 참여하지 않은 에이전트가 멈춰서 자세히 봐야 보이는 점 {count}건을 적어 두었습니다. \"전체 작업\"에 있습니다.",
   "gen.looked.before": "샘플을 만들기 전에 적어 둔 점입니다. 샘플과 함께 보세요:",
   "gen.looked.unheard": "소리는 검토하지 못했습니다: {reason}",
   "gen.heard": "‘{file}’의 소리 듣기",
