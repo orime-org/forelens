@@ -113,7 +113,7 @@ export type WorkspaceAction =
   | { type: 'selectAgent'; agentId: string; tab?: AgentTab }
   | { type: 'openScene'; sceneId: string }
   | { type: 'openFilm' }
-  | { type: 'annotate'; on: AnnotationOn; text: string; attachments: Attachment[] }
+  | { type: 'annotate'; on: AnnotationOn; to?: string; text: string; attachments: Attachment[] }
   | { type: 'showCut'; sceneId: string; cutId: string }
   | { type: 'setFinalCut'; sceneId: string; cutId: string }
   | { type: 'addWaiver'; sceneId: string; waiver: Waiver }
@@ -561,7 +561,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'openFilm':
       return { ...ws, ui: { ...ws.ui, film: true, pathOpId: null } }
     case 'annotate': {
-      const agentId = annotationTarget(ws, action.on, action.text, action.attachments)
+      const agentId = ws.agents.find((a) => a.id === action.to)?.id ?? annotationTarget(ws, action.on, action.text, action.attachments)
       const annotationId = newId('a')
       const taskId = newId('t')
       const at = now()

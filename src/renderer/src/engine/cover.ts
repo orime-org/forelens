@@ -43,10 +43,10 @@ const END_WIDTH = 240
 
 // The first and last picture of every shot of the cut, for the timeline: of the preview or, where there is one, of the
 // finished film. A shot the film is too short for has none.
-export async function drawShotEnds(bundle: SceneBundle, filmUrl: string | null): Promise<ShotEnds[]> {
+export async function drawShotEnds(bundle: SceneBundle, film: (() => Promise<Uint8Array>) | null): Promise<ShotEnds[]> {
   const shots = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const frames = shots.flatMap((s) => [s.startFrame, s.endFrame - 1])
-  const pictures = filmUrl ? await filmFrames(filmUrl, frames.map((f) => (f + 0.5) / bundle.fps), END_WIDTH) : await drawFrames(bundle, frames, END_WIDTH, (canvas) => canvas.toDataURL('image/jpeg', 0.8))
+  const pictures = film ? await filmFrames(await film(), frames.map((f) => (f + 0.5) / bundle.fps), END_WIDTH) : await drawFrames(bundle, frames, END_WIDTH, (canvas) => canvas.toDataURL('image/jpeg', 0.8))
   return shots.map((s, i) => ({ startFrame: s.startFrame, first: pictures[2 * i]!, last: pictures[2 * i + 1]! }))
 }
 export interface ShotEnds {

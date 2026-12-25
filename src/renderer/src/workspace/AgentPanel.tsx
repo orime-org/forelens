@@ -512,7 +512,7 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
     case 'script':
       return t(`paper.${on.paper ?? 'script'}`)
     case 'timeline':
-      return t('annotation.at', { scene: scene(on.sceneId), seconds: (on.startFrame / ws.project.format.fps).toFixed(1) })
+      return t('annotation.at', { scene: scene(on.sceneId), seconds: ((on.frame ?? on.startFrame) / ws.project.format.fps).toFixed(1) })
   }
 }
 

@@ -133,7 +133,8 @@ export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('file'), path: z.string().min(1), x: z.number().optional(), y: z.number().optional(), seconds: z.number().nonnegative().optional(), quote: z.string().min(1).optional() }),
   // On a film document: the script, unless `paper` names another.
   z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
-  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, label: z.string().optional() }),
+  // On a block of the timeline; `frame` is the moment in it that was clicked.
+  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, frame: Frame.optional(), label: z.string().optional() }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({
     kind: z.literal('page'),

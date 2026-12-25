@@ -1845,8 +1845,12 @@ button.annotating-on {
 .track-light {
   --track: var(--color-track-light);
 }
+/* The notes stay in sight under the ruler while the rows scroll. */
 .row.marks {
-  position: relative;
+  position: sticky;
+  top: var(--spacing-timeline-row);
+  z-index: 1;
+  background: var(--color-surface-panel);
 }
 
 /* whole film */
@@ -2546,6 +2550,7 @@ button.annotating-on {
 }
 .annotation-who {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--spacing-xs);
   max-height: calc(var(--spacing-target) * 3 + var(--spacing-xs) * 2);

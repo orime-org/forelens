@@ -699,7 +699,7 @@ test('the whole-film canvas stays put while the shot map scrolls', async () => {
   await app.close()
 })
 
-test('a note names a whole agent name with spaces', async () => {
+test('a note goes to the agent picked under it, and its words stay as written', async () => {
   const { app, win } = await launch()
   await win.getByTestId('add-agent').click()
   await win.getByTestId('template-general').click()
@@ -708,8 +708,8 @@ test('a note names a whole agent name with spaces', async () => {
   await win.getByTestId('annotate').click()
   const at = await viewerPoint(win, 0.3, 0.6)
   await win.mouse.click(at.x, at.y)
-  await win.getByTestId('annotation-box').getByRole('button', { name: '@Art Lead' }).click()
-  await expect(win.getByTestId('annotation-text')).toHaveValue('@Art Lead ')
+  await win.getByTestId('annotation-box').getByRole('button', { name: 'Art Lead' }).click()
+  await expect(win.getByTestId('annotation-text')).toHaveValue('')
   await win.getByTestId('annotation-text').pressSequentially('softer')
   await win.getByTestId('annotation-send').click()
   await expect(win.getByTestId('agent-panel')).toContainText('Art Lead')

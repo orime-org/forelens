@@ -33,7 +33,7 @@ export function usePointedDialog(
     const place = (): void => {
       const b = box.current!.getBoundingClientRect()
       const above = 'left' in screen ? screen.top - b.height - GAP : 0
-      const want = 'left' in screen ? { x: screen.left, y: above >= GAP ? above : screen.bottom + GAP } : { x: screen.x + 12, y: screen.y + 12 }
+      const want = 'left' in screen ? { x: screen.left, y: above >= GAP ? above : screen.bottom + GAP } : { x: screen.x + 12 + b.width + GAP > window.innerWidth && screen.x - 12 - b.width >= GAP ? screen.x - 12 - b.width : screen.x + 12, y: screen.y + 12 }
       setPos({ x: Math.max(GAP, Math.min(want.x, window.innerWidth - b.width - GAP)), y: Math.max(GAP, Math.min(want.y, window.innerHeight - b.height - GAP)) })
     }
     place()

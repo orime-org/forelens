@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { Plus } from 'lucide-react'
 import type { AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { annotationTarget, avatarColor, defaultDirector, givenFiles, mentionedAgent, withoutFileNames, type Workspace } from '../app/workspace.js'
+import { annotationTarget, avatarColor, defaultDirector, givenFiles, mentionedAgent, type Workspace } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
 import { usePointedDialog } from './pointed-dialog.js'
@@ -23,23 +23,28 @@ interface Props {
   t: Translate
   dropping: boolean
   onCancel(): void
-  onSend(text: string, files: Attachment[]): void
+  onSend(text: string, files: Attachment[], to: string): void
 }
 
 export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Props): JSX.Element {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const { box, style, onPointerDown } = usePointedDialog(draft.screen, () => {
-    if (!withoutMention.trim() && files.length === 0) onCancel()
+    if (!text.trim() && files.length === 0) onCancel()
   })
   const director = defaultDirector(ws)
   // Whoever keeps what was pointed at first, then the director, then everyone else.
   const keeper = annotationTarget(ws, draft.on, '')
   const choices = [keeper, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i).flatMap((id) => ws.agents.filter((a) => a.id === id))
-  const named = mentionedAgent(ws, text, files)
-  const chosen = named?.id ?? keeper
-  const at = named ? withoutFileNames(text, files).indexOf(`@${named.name}`) : -1
-  const withoutMention = named ? (text.slice(0, at) + text.slice(at + named.name.length + 1)).trimStart() : text
+  // Who it goes to is picked below the text, and "@" in the text names a file. An agent's name typed after "@" picks
+  // that agent as well; whichever came last counts.
+  const [picked, setPicked] = useState<string | null>(null)
+  const chosen = picked ?? keeper
+  const write = (next: string): void => {
+    const named = mentionedAgent(ws, next, files)?.id
+    if (named && named !== mentionedAgent(ws, text, files)?.id) setPicked(named)
+    setText(next)
+  }
   useEffect(() => {
     const add = (e: Event): void => setFiles((f) => joinFiles(f, (e as CustomEvent<Attachment[]>).detail))
     window.addEventListener('forelens:note-files', add)
@@ -48,7 +53,7 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
   const picker = useRef<HTMLInputElement>(null)
   const send = (): void => {
     if (!text.trim() && files.length === 0) return
-    onSend(text, files)
+    onSend(text, files, chosen)
   }
   return (
     <dialog
@@ -64,11 +69,13 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
       onPointerDown={onPointerDown}
     >
       {draft.quote && <div className="task-quote">{draft.quote}</div>}
-      <FileTextarea autoFocus testId="annotation-text" value={text} placeholder={t('annotation.placeholder', { director: director.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
+      <FileTextarea autoFocus testId="annotation-text" value={text} placeholder={t('annotation.placeholder')} files={files} earlier={givenFiles(ws)} onValue={write} onFiles={setFiles} onSend={send} />
       <div className="annotation-who">
+        <span className="hint">{t('annotation.to')}</span>
         {choices.map((a) => (
-          <button key={a.id} data-testid={`annotation-to-${a.id}`} className={chosen === a.id ? 'on' : ''} onClick={() => setText(`@${a.name} ${withoutMention}`)}>
-            {avatarColor(a) && <span className={`who-dot avatar-${avatarColor(a)}`} />}@{a.name}
+          <button key={a.id} data-testid={`annotation-to-${a.id}`} className={chosen === a.id ? 'on' : ''} onClick={() => setPicked(a.id)}>
+            {avatarColor(a) && <span className={`who-dot avatar-${avatarColor(a)}`} />}
+            {a.name}
           </button>
         ))}
       </div>

@@ -13,6 +13,7 @@ import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
 import type { Anchor } from '../dialogs/pointed-dialog.js'
 import { bridge, messageOf } from '../bridge.js'
+import { fileOf } from '../../../shared/workspace/pictures.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
 import { drawShotEnds, type ShotEnds } from '../engine/cover.js'
@@ -132,14 +133,19 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
 
-  // The pictures each shot begins and ends on, drawn a moment after the last change; the old ones stay until then.
-  const [shotEnds, setShotEnds] = useState<ShotEnds[]>([])
+  // The pictures each shot begins and ends on, of the preview and of every finished film shown so far, drawn a moment
+  // after the last change; the old ones stay until then.
+  const [drawnEnds, setDrawnEnds] = useState<Record<string, ShotEnds[]>>({})
   const filmShown = finalPlays ? final!.videoUrl : null
-  useEffect(() => setShotEnds([]), [sceneId])
+  const shotEnds = drawnEnds[filmShown ?? 'preview'] ?? []
+  useEffect(() => setDrawnEnds({}), [sceneId])
   useEffect(() => {
     if (!bundle) return
     let gone = false
-    const timer = setTimeout(() => void drawShotEnds(bundle, filmShown).then((ends) => gone || setShotEnds(ends), () => undefined), 300)
+    const root = ws.project.root
+    // The window may play the project's videos by address, but reads their bytes through the app.
+    const film = filmShown === null ? null : () => (root && filmShown.startsWith('forelens-file:') ? bridge.readProjectFile(root, fileOf(filmShown)) : fetch(filmShown).then(async (r) => new Uint8Array(await r.arrayBuffer())))
+    const timer = setTimeout(() => void drawShotEnds(bundle, film).then((ends) => gone || setDrawnEnds((all) => ({ ...all, [filmShown ?? 'preview']: ends })), (error: unknown) => console.error('the pictures of the shots could not be drawn', error)), 300)
     return () => {
       gone = true
       clearTimeout(timer)
@@ -235,7 +241,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       if (on.view?.kind === 'cut') dispatch({ type: 'showCut', sceneId: on.sceneId, cutId: on.view.cutId })
       const preview: PreviewView | undefined = on.view && (on.view.kind === 'cut' ? { kind: 'cut' } : on.view)
       dispatch({ type: 'setUi', ui: { look: on.look, ...(preview ? { preview } : {}) } })
-    } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.startFrame })
+    } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.frame ?? on.startFrame })
     else if (on.kind === 'image') openAsset(on.assetId)
     else if (on.kind === 'file') openFile(on.path)
     else if (on.kind === 'page') openPage(on.pageId)
@@ -311,13 +317,14 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   useEffect(() => {
     if (!note) CSS.highlights.delete('noting')
   }, [note])
+  const moment = (at: number): string => t('annotation.moment', { seconds: seconds.format(at / ws.project.format.fps) })
   const pickOnStage = (p: Pick): void => {
     if (!sceneId) return
     const at = lastPointer.current
     const on: AnnotationOn = { kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.view ? { view: p.view } : {}), ...(p.look === 'final' && final ? { generationId: final.id } : {}) }
-    if (p.look !== 'final') return annotateAt(on, at)
+    if (p.look !== 'final') return annotateAt(on, at, { quote: moment(frame) })
     stopPlay()
-    void shownMoment(document.querySelector('.final-video'), at, `${scene?.title ?? sceneId} ${(frame / ws.project.format.fps).toFixed(1)}s`).then((shown) => annotateAt(on, at, { shown }))
+    void shownMoment(document.querySelector('.final-video'), at, `${scene?.title ?? sceneId} ${(frame / ws.project.format.fps).toFixed(1)}s`).then((shown) => annotateAt(on, at, { shown, quote: moment(frame) }))
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {
@@ -650,7 +657,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               onRestart={restart}
               onCut={(cutId) => dispatch({ type: 'showCut', sceneId: scene.id, cutId })}
               onSetFinal={(cutId) => dispatch({ type: 'setFinalCut', sceneId: scene.id, cutId })}
-              onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame, label: b.label }, at, { quote: `${b.rowName} · ${b.label}` })}
+              onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame, frame: b.frame, label: b.label }, at, { quote: `${moment(b.frame)} · ${b.rowName} · ${b.label}` })}
               onMark={openNote}
               physics={physics && 'report' in physics ? physicsMarks(physics.report) : []}
               onProblem={openProblem}
@@ -705,8 +712,8 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           t={t}
           dropping={dropZone === 'note'}
           onCancel={() => setNote(null)}
-          onSend={(text, files) => {
-            dispatch({ type: 'annotate', on: note.on, text, attachments: [...(note.shown ?? []), ...files] })
+          onSend={(text, files, to) => {
+            dispatch({ type: 'annotate', on: note.on, to, text, attachments: [...(note.shown ?? []), ...files] })
             setNote(null)
           }}
         />
