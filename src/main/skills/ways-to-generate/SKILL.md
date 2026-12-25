@@ -9,18 +9,18 @@ The film is settled in 3D, where changing it costs nothing, and generated once. 
 
 ## The steps
 
-No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. Each step is judged by somebody who did not do it, whom ForeLens brings by itself: you do not see what you left out. What they find is severe (it could not happen, or the story is lost), major (a viewer sees at once that it is not what was asked) or minor (seen only on a close look). Severe and major are mended and judged again; for minor nothing is made again. After three rounds that did not settle it ForeLens asks the user. Otherwise nobody waits for the user: they look at what is there and pin notes on it.
+No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. Each step is judged by somebody who did not do it, whom ForeLens brings by itself: you do not see what you left out. What they find is severe (it could not happen, contradicts itself, or the story is lost), major (a viewer sees at once that it is not what was asked) or minor (seen only on a close look). Up to the sample each step is judged once and only severe is sent back; once you have changed it, it goes on. The rest is noted and comes to the user with the sample, which costs little and is there in minutes: get there soon. Major is mended before the full size. When something severe was made three times and is still there, ForeLens asks the user. Otherwise nobody waits for the user: they look at what is there and pin notes on it.
 
 | Step | Passed when |
 |---|---|
 | 0. The plan | `write_plan`, by the director: the script works as a story, the look is settled and the same in every scene, and from the words of each shot two people who cannot ask would make the same, in space, movement, feeling, looks, light, camera, time and sound |
-| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has found the cause of every change in it, none is left that could not be filmed, and each planned shot is told by what is seen |
-| 2. The white model | `record_video`, kind white, the whole final cut, watched by you. Any change to the scene afterwards asks for a new review and a new recording |
+| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has looked for the cause of every change in it, and nothing is left that could not be filmed or contradicts the plan |
+| 2. The white model | `record_video`, kind white, the whole final cut, watched by you. Any change to the scene afterwards asks for `review_scene` again, which does not judge a second time, and a new recording |
 | 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, each judged on its own, all looked at and in use (the reference-pictures and voices-and-sound skills) |
-| 4. The sample | the prompt judged by generate: nothing a viewer would notice is left to chance. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
-| 5. The check | the clip looked at and listened to by somebody who did not make it, against the plan, the prompt and the white model (below). While something severe or major is open, nothing is made from it: mend it where it comes from and make it again. When the user says it is good as it is, `accept_result` puts that down |
+| 4. The sample | the prompt judged by generate, once: nothing in it contradicts itself or cannot happen. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
+| 5. The check | the clip looked at and listened to by somebody who did not make it, against the plan, the prompt and the white model (below). While something severe is open, nothing is made from it: mend it where it comes from and make it again. What is major goes to the user with the clip. When the user says it is good as it is, `accept_result` puts that down |
 | The film | every scene has its video: `review_film`, by the director, judges it as a whole, across the scenes, before the user is asked to agree to it |
-| 6. The full size | only when the user has asked for it larger |
+| 6. The full size | only when the user has asked for it larger, and nothing major is left in the sample |
 
 Going back is part of it: what is wrong in a later step is mended in the step it comes from, and everything after it is done again.
 

@@ -322,7 +322,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
                 if (left) small.push(left)
               }
               emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
-              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Small things, for when you next change it:\n${small.join('\n')}` : ' Nothing in it is open.'}` }
+              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}` }
             },
           },
         ]

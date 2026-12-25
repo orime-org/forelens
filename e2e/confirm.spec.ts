@@ -41,10 +41,10 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await first.win.getByTestId('rail-filming').click()
   await first.win.getByTestId('composer').fill('go')
   await first.win.getByTestId('send').click()
-  // The turns the agent has finished, and those of whoever judges the words before and the picture after a generation.
+  // The turns the agent has finished, and those of whoever looks at a picture once it is made; nobody judges its words.
   const spending = join(root, '.forelens/spending.jsonl')
   const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
-  await expect.poll(turns, { timeout: 20_000 }).toBe(3)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(1)
   await expect(first.win.getByTestId('ask-place')).toHaveText('1 / 2')
   await expect(first.win.getByTestId('ask-card')).toContainText(t('gen.confirm.reached', { spent: '0.00', every: '0' }).replaceAll('**', ''))
   await expect(first.win.getByTestId('tab-chat')).toHaveText(`${t('agent.tab.chat')}2`)
@@ -63,7 +63,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await expect(mark).toHaveText('?')
   await win.getByTestId('composer').fill(`${'line\n'.repeat(60)}Is it being made?`)
   await win.getByTestId('send').click()
-  await expect.poll(turns, { timeout: 20_000 }).toBe(4)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(2)
   await expect(mark).toHaveText('?')
   const card = win.getByTestId('ask-card')
   await expect(card).toBeInViewport()
@@ -83,8 +83,8 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
   await expect(card).toHaveCount(0)
   await expect(win.getByText(`→ ${t('gen.confirm.no')}`)).toBeVisible()
-  // The agent answered the report of the picture, and then the refusal.
-  await expect.poll(turns, { timeout: 20_000 }).toBe(7)
+  // Somebody looked at the picture; the agent answered the report of it, and then the refusal.
+  await expect.poll(turns, { timeout: 20_000 }).toBe(5)
   await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
   expect(await submitted(app)).toHaveLength(1)
   // Both answers are kept with their cards.
@@ -131,7 +131,7 @@ test('pictures and videos are made without a question once every step before the
   // No other model, no clip before its scene's white model was judged, and none that is not given it.
   const [other, notYet, unjudged, judged, recorded] = await call(['generate', { title: 'Clip', model: 'wan-3.0-reference-to-video', input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['record_video', { scene, kind: 'white' }], ['review_scene', { scene }], ['record_video', { scene, kind: 'white' }])
   expect(unjudged).toContain('Nobody has judged yet')
-  expect(judged).toContain('could be filmed')
+  expect(judged).toContain('Nothing keeps scene reading from going on')
   expect(other).toContain('is none of them')
   const white = /renders\/\S+\/cut-white-[0-9a-f]{8}\.mp4/.exec(recorded!)![0]
   expect(notYet).toContain('Nobody has judged yet')
@@ -344,8 +344,8 @@ test('the task table the director writes stands in its tasks tab, changes with t
 
   // What somebody who did not make it found stands under the table, each round of it.
   mkdirSync(join(root, '.forelens/reviews'), { recursive: true })
-  const round = { at: '2026-01-01T00:00:00.000Z', severe: 0, major: 2, minor: 0 }
-  writeFileSync(join(root, '.forelens/reviews/plan-1.json'), JSON.stringify({ stage: 'shots', title: 'Kitchen', rounds: 2, history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', major: 1 }], left: [{ weight: 'major', mend: 'Which way does Mei turn?' }], verdicts: {} }))
+  const round = { at: '2026-01-01T00:00:00.000Z', severe: 2, major: 1, minor: 0 }
+  writeFileSync(join(root, '.forelens/reviews/plan-1.json'), JSON.stringify({ stage: 'shots', title: 'Kitchen', rounds: 2, history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', severe: 1 }], left: [{ weight: 'severe', mend: 'Which way does Mei turn?' }, { weight: 'major', mend: 'What does Mei feel?' }], verdicts: {} }))
 
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
@@ -354,6 +354,7 @@ test('the task table the director writes stands in its tasks tab, changes with t
   const review = again.win.getByTestId('review')
   await expect(review).toContainText(`${t('review.stage.shots')} · Kitchen`)
   await expect(review).toContainText(t('review.in_progress', { count: 1 }))
+  await expect(review).toContainText(t('review.noted', { count: 1 }))
   await expect(review.getByText('Which way does Mei turn?')).toBeVisible()
   await again.win.locator('.task-table-head').click()
   await again.win.getByTestId('rail-filming').click()

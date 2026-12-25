@@ -43,12 +43,12 @@ describe('a cut that leaves out time', () => {
 describe('reviewing a scene', () => {
   it('says how it stands once every change is judged, for the scene as it is then', async () => {
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBeNull()
-    expect(await work(everythingHolds)).toMatch(/could be filmed/)
+    expect(await work(everythingHolds)).toMatch(/Nothing keeps scene reading from going on.*a hand/s)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBe(0)
     expect(brokenChanges(root, 'reading', 'bbbbbbbb')).toBeNull()
   })
 
-  it('counts what does not hold and has only that and what is new judged again', async () => {
+  it('counts what does not hold, and has it judged again only when it comes as it was', async () => {
     const said = await work(async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => (n === 2 ? { n, found: 'nothing', holds: false, weight: 'severe', noticed: 'It moves by itself.', mend: 'principle 1: move it later' } : { n, found: 'a hand', holds: true })) }))
     expect(said).toMatch(/^1 of the .*principle 1: move it later/s)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBe(1)

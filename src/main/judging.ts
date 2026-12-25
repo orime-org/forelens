@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ReviewRecordSchema, ROUNDS, WEIGHTS, type Stage } from '../shared/review.js'
+import { holdsBack, once, ReviewRecordSchema, ROUNDS, WEIGHTS, type Stage } from '../shared/review.js'
 
 // Who made something does not see what they left out, so every stage of a film is judged by somebody new before the next
 // one builds on it: the script, the look, the shots, the white model, the words a model is given, and what comes back.
@@ -28,25 +28,29 @@ export const KeptSchema = ReviewRecordSchema.extend({
   left: ReviewRecordSchema.shape.left.catch([]),
   rounds: z.number().catch(0),
   verdicts: z.record(z.string(), VerdictSchema),
+  // The places that were looked at, for the stages that are looked at once.
+  seen: z.array(z.string()).catch([]),
 })
 export type Kept = z.infer<typeof KeptSchema>
-export const unjudged = (stage: Stage, title: string): Kept => ({ stage, title, history: [], left: [], rounds: 0, verdicts: {} })
+export const unjudged = (stage: Stage, title: string): Kept => ({ stage, title, history: [], left: [], rounds: 0, verdicts: {}, seen: [] })
 
 export interface Question {
   // What is judged, as it is now: with the same key it needs no second judgement once it holds.
   key: string
   text: string
+  // The place that is asked about, whatever stands there now; left out, the text of the question.
+  place?: string
 }
 export type Fault = Question & Verdict
 
-const WEIGHING = `For everything that does not hold, say how heavy it is:
-- severe: it could never happen in the real world, or somebody watching the film could no longer follow what happens or tell who is who.
+const weighing = (stage: Stage): string => `For everything that does not hold, say how heavy it is:
+- severe: it could never happen in the real world, or ${once(stage) ? 'two things that are said or shown contradict each other, so that nobody could make a film that follows both' : 'somebody watching the film could no longer follow what happens or tell who is who'}.
 - major: somebody who knows the story and its shots, but has read no prompt and seen no list, watches it once at its own speed and would say by themselves that something is wrong: a person who should not be there, a line in the wrong shot, an action or a feeling that is missing, a camera so much nearer, further or to the side than its white model that it is another picture.
 - minor: it shows only on a stopped picture, against a stopwatch, or word by word against what was asked, however exactly that was asked for: a hand that lets go a beat late, a thing a little to the side, a light a little warmer, a small sound that cannot be made out.
-For severe and major say in "noticed" what that person would say, in one plain sentence without seconds or measures. It says what is wrong about it, not what happens: "he speaks while he still takes a step" and "the bell moves with the door" happen every day, and only the list wanted them otherwise. When that person would not mind it, or you cannot write that sentence, it is minor. Of words that are judged before anything is made from them, it is what they would say of the film made by somebody who knows the trade, wants the story to come out and takes the words as they most naturally read. What such a person would get right although the words leave it open, or could be read otherwise by somebody set on it, is minor: the white model and the next judge still see to it. Severe or major is what goes wrong by following the words: they contradict each other, the story or what is already made, ask for what cannot be done, or leave out what nobody could know, such as which way somebody goes or turns, what they feel, or what they say.
-Go through every question to its end and name in "mend" everything in it that does not hold, not only the first thing you see: what is left out comes to light a round later, when everybody waits again. The weight and "noticed" are those of the heaviest.
+For severe and major say in "noticed" what that person would say, in one plain sentence without seconds or measures. It says what is wrong about it, not what happens: "he speaks while he still takes a step" and "the bell moves with the door" happen every day, and only the list wanted them otherwise. When that person would not mind it, or you cannot write that sentence, it is minor. Of words that are judged before anything is made from them, it is what they would say of the film made by somebody who knows the trade, wants the story to come out and takes the words as they most naturally read. What such a person would get right although the words leave it open, or could be read otherwise by somebody set on it, is minor: the white model and the next judge still see to it. Severe is what goes wrong by following the words: they contradict each other or the story, or ask for what cannot be done. Major is what they leave out and nobody could know, such as which way somebody goes or turns, what they feel, or what they say.
+Go through every question to its end and name in "mend" everything in it that does not hold, not only the first thing you see: ${once(stage) ? 'nobody looks at it a second time before the sample' : 'what is left out comes to light a round later, when everybody waits again'}. The weight and "noticed" are those of the heaviest.
 One fault is named once, at the question it belongs to most. A question where nothing else is wrong holds; say in found where the fault stands.
-Severe and major go back to whoever made it and are judged again; minor is noted and the work goes on. When you waver between two, take the lighter. No fault at all, so it holds: a detail nobody asked for, and whatever is a matter of taste.
+${once(stage) ? 'Severe goes back to whoever made it. Everything else is noted and the work goes on: a cheap sample is made next, and the user sees it together with what you noted' : stage === 'film' ? 'Severe and major go back to whoever made it and are judged again; minor is noted' : 'Severe goes back to whoever made it and is judged again. Major is shown to the user with the sample, and has to be mended before the clip is made in its full size; minor is noted'}. When you waver between two, take the lighter. No fault at all, so it holds: a detail nobody asked for, and whatever is a matter of taste.
 The user reads "noticed" and "mend": write them in the language the film is written in, in plain words.`
 
 const AnswerSchema = z.object({
@@ -77,11 +81,11 @@ export interface Judging {
 }
 
 const plain = (words: string): string => words.replace(/\s+/g, ' ').trim()
-const blocks = (v: Verdict): boolean => !v.holds && v.weight !== 'minor' && !v.accepted
 
 // Has every question judged that is still open. `open`: what keeps it from going on, and `note` what is to be done about
 // it besides mending; `left`: what goes on as it is, being small or let go by the user.
 export async function judgeOpen({ questions, known, keep, instructions, message, judge, signal, words }: Judging): Promise<{ verdicts: Map<string, Verdict>; open: (Fault & { n: number })[]; left: (Fault & { n: number })[]; note: string }> {
+  const blocks = (v: Verdict): boolean => !v.holds && !v.accepted && holdsBack(known.stage, v.weight ?? 'major')
   const given = words === undefined ? null : plain(words)
   const stands = (v: Verdict): boolean => !blocks(v) && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
   const numbered = questions.map((q, i) => ({ ...q, n: i + 1 }))
@@ -90,20 +94,30 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
     const before = known.verdicts[q.key]
     if (before && stands(before)) verdicts.set(q.key, before)
   }
-  const asked = numbered.filter((q) => !verdicts.has(q.key))
+  // Looked at once: what was changed since goes on without a second look. What was held back and comes again as it was is
+  // disputed, and looked at again.
+  const place = (q: Question): string => q.place ?? q.text
+  const again = (v: Verdict | undefined): boolean => !!v && blocks(v) && (given === null || v.words?.[0] === given)
+  const passed = (q: Question): boolean => once(known.stage) && known.seen.includes(place(q)) && !again(known.verdicts[q.key])
+  const asked = numbered.filter((q) => !verdicts.has(q.key) && !passed(q))
+  // A place counts as looked at once everything asked about it is answered.
+  const seen = (): string[] => {
+    const waiting = new Set(asked.filter((q) => !verdicts.has(q.key)).map(place))
+    return [...new Set([...known.seen, ...numbered.map(place).filter((p) => !waiting.has(p))])]
+  }
   const missing = (): number[] => asked.filter((q) => !verdicts.has(q.key)).map((q) => q.n)
   const not = (): (Fault & { n: number })[] => numbered.flatMap((q) => (verdicts.get(q.key)?.holds === false ? [{ ...q, ...verdicts.get(q.key)! }] : []))
   let { history, rounds } = known
-  const save = (): void => keep({ stage: known.stage, title: known.title, history, rounds, left: not().map((q) => ({ weight: q.weight ?? 'major', mend: [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '), accepted: q.accepted ?? false })), verdicts: Object.fromEntries(verdicts) }, missing().length === 0)
+  const save = (): void => keep({ stage: known.stage, title: known.title, history, rounds, left: not().map((q) => ({ weight: q.weight ?? 'major', mend: [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '), accepted: q.accepted ?? false })), verdicts: Object.fromEntries(verdicts), seen: seen() }, missing().length === 0)
   // Nothing was changed since the third round, and now there is a chat to ask the user in.
   const waited = rounds >= ROUNDS && !!judge.user && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
   if (waited) for (const q of asked) verdicts.set(q.key, known.verdicts[q.key]!)
   else if (asked.length > 0) {
     // Whoever judges now did not judge the last time.
-    const last = known.left.filter((l) => l.weight !== 'minor' && !l.accepted)
+    const last = known.left.filter((l) => !l.accepted && holdsBack(known.stage, l.weight))
     const text = [await message(asked), ...(last.length > 0 ? [`This was judged before, and then these did not hold:\n${last.map((l) => `- [${l.weight}] ${l.mend}`).join('\n')}\nSee first whether each of them is settled now, and what the change brought with it; then judge the rest.`] : [])].join('\n\n')
     try {
-      await judge(`${instructions}\n\n${WEIGHING}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`, text, {
+      await judge(`${instructions}\n\n${weighing(known.stage)}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`, text, {
         schema: AnswerSchema,
         take: (raw) => {
           for (const { n, ...verdict } of AnswerSchema.parse(raw).verdicts) {
@@ -114,7 +128,8 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
             if (!verdict.holds && verdict.weight !== 'minor' && !verdict.noticed?.trim()) throw new Error(`${n}: say in noticed what somebody watching once would say is wrong, or weigh it minor`)
             const strange = given === null ? undefined : verdict.words?.find((w) => !given.includes(plain(w)))
             if (strange) throw new Error(`"${strange}", given for ${n}, does not stand in the words like this: copy the piece exactly`)
-            verdicts.set(q.key, verdict)
+            // Of words that are held back, all of them are kept: with any other they are not the same.
+            verdicts.set(q.key, given !== null && blocks(verdict) ? { ...verdict, words: [given] } : verdict)
           }
           return missing().length > 0 ? `Not judged yet: ${missing().join(', ')}.` : 'Everything is judged. End now.'
         },

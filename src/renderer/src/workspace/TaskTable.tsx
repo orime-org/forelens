@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { Check, ChevronDown, ChevronRight, Circle, CircleDot } from 'lucide-react'
 import type { Step } from '../../../shared/workspace/records.js'
-import { blocksIn, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
+import { heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { useFromFolder } from './MadeFiles.js'
@@ -72,7 +72,8 @@ export function TaskTable({ root, steps, t }: { root: string | null; steps: Step
 // How one thing was judged by somebody who did not make it: in a line how it stands, and opened every round with what it
 // found and what is left.
 function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.Element {
-  const open = blocksIn(r)
+  const open = heldBackBy(r).length
+  const noted = r.left.filter((x) => x.weight !== 'minor' && !x.accepted).length - open
   const now = open === 0 ? 'done' : r.rounds >= ROUNDS ? 'awaiting_user' : 'in_progress'
   return (
     <details data-testid="review" open={open > 0}>
@@ -80,6 +81,7 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
         <span>{[t(`review.stage.${r.stage}`), r.title].filter(Boolean).join(' · ')}</span>
         <span className="hint">
           <span className={`task-status-${now}`}>{t(`review.${now}`, { count: open })}</span>
+          {noted > 0 && t('review.noted', { count: noted })}
           {t('review.round', { round: r.history.length })}
         </span>
       </summary>

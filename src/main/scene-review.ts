@@ -12,7 +12,7 @@ import { poses, sizeAt } from '../shared/pose.js'
 import { wallAt, wallPieces, WALLS } from '../shared/room.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { verticalFov } from '../shared/vendor/blockout/camera.js'
-import { blocksIn } from '../shared/review.js'
+import { heldBackBy } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
 import { distance } from './physics-geometry.js'
 import { physicsScene } from './physics-scene.js'
@@ -237,9 +237,10 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     // Whatever changes in the scene can change what a shot shows.
     key: createHash('sha256').update(`${mark}\n${words}`).digest('hex').slice(0, 16),
     text: `Planned shot ${i + 1}: ${words}`,
+    place: `shot ${i + 1}`,
     frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
   }))
-  const questions = [...changes, ...shots]
+  const questions = [...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
   const reasons = [...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`), ...meant]
   const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
   const { verdicts, open, left, note } = await judgeOpen({
@@ -248,7 +249,7 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     keep: (kept, whole) => {
       const file = reviewFile(root, sceneId)
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: blocksIn(kept), ...kept } satisfies Review, null, 1))
+      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: heldBackBy(kept).length, ...kept } satisfies Review, null, 1))
     },
     instructions: JUDGE,
     message: async (asked) => {
@@ -269,6 +270,6 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     judge,
     signal,
   })
-  if (open.length === 0) return `Every one of the ${changes.length} changes of scene ${sceneId} has a cause and could be filmed${planned.length > 0 ? `, and the ${planned.length} planned shots are all told by it` : ''}.${left.length > 0 ? ` Small things, to be mended when you next change the scene and not before:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)!.found}`).join('\n')}`
-  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again; only what changed is judged anew.`
+  if (open.length === 0) return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}`
+  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again: what you changed goes on without a second look, so be sure of it yourself, and what you left as it was is judged again.`
 }

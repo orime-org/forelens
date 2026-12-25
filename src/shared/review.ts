@@ -5,10 +5,17 @@ import { z } from 'zod'
 export const STAGES = ['script', 'look', 'shots', 'cast', 'white', 'words', 'sample', 'film'] as const
 export type Stage = (typeof STAGES)[number]
 
-// How heavy a fault is. `severe` and `major` go back to whoever made it and are judged again; `minor` is noted, and the
-// work goes on.
+// Words and white models are looked at once: the sample that comes after them is made in minutes and costs little, and
+// shows the user more than another round of judging would. A picture, voice or clip is looked at each time it is made.
+const ONCE: readonly Stage[] = ['script', 'look', 'shots', 'white', 'words']
+export const once = (stage: Stage): boolean => ONCE.includes(stage)
+
+// How heavy a fault is.
 export const WEIGHTS = ['severe', 'major', 'minor'] as const
 export type Weight = (typeof WEIGHTS)[number]
+// Whether a fault keeps the work from going on. Up to the sample only `severe` does, and the rest goes to the user with
+// the sample; the full size of a clip and the film as a whole (`strict`) wait for `major` too.
+export const holdsBack = (stage: Stage, weight: Weight, strict = stage === 'film'): boolean => weight === 'severe' || (strict && weight === 'major')
 
 // A thing turned down this often is not sent back once more: the user is asked.
 export const ROUNDS = 3
@@ -25,4 +32,4 @@ export const ReviewRecordSchema = z.object({
   rounds: z.number(),
 })
 export type ReviewRecord = z.infer<typeof ReviewRecordSchema>
-export const blocksIn = (r: Pick<ReviewRecord, 'left'>): number => r.left.filter((x) => x.weight !== 'minor' && !x.accepted).length
+export const heldBackBy = (r: Pick<ReviewRecord, 'stage' | 'left'>, strict?: boolean): ReviewRecord['left'] => r.left.filter((x) => !x.accepted && holdsBack(r.stage, x.weight, strict))
