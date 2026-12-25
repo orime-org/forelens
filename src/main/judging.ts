@@ -18,7 +18,7 @@ export interface Decision {
   said: string
 }
 
-const VerdictSchema = z.object({ found: z.string(), holds: z.boolean(), weight: z.enum(WEIGHTS).optional(), mend: z.string().optional(), words: z.array(z.string()).optional(), accepted: z.boolean().optional() })
+const VerdictSchema = z.object({ found: z.string(), holds: z.boolean(), weight: z.enum(WEIGHTS).optional(), noticed: z.string().optional(), mend: z.string().optional(), words: z.array(z.string()).optional(), accepted: z.boolean().optional() })
 export type Verdict = z.infer<typeof VerdictSchema>
 // `verdicts` by the key of what was judged; `accepted`: the user lets it go on as it is.
 export const KeptSchema = ReviewRecordSchema.extend({
@@ -41,10 +41,12 @@ export type Fault = Question & Verdict
 
 const WEIGHING = `For everything that does not hold, say how heavy it is:
 - severe: it could never happen in the real world, or somebody watching the film could no longer follow what happens or tell who is who.
-- major: somebody watching the film once, without looking for it, sees or hears that it is not what was asked for or does not go together; or an action, a direction, a feeling or a line that has to be there is missing.
-- minor: only somebody who looks closely, or lays two pictures side by side, would find it.
+- major: somebody who knows the story and its shots, but has read no prompt and seen no list, watches it once at its own speed and would say by themselves that something is wrong: a person who should not be there, a line in the wrong shot, an action or a feeling that is missing, a camera so much nearer, further or to the side than its white model that it is another picture.
+- minor: it shows only on a stopped picture, against a stopwatch, or word by word against what was asked, however exactly that was asked for: a hand that lets go a beat late, a thing a little to the side, a light a little warmer, a small sound that cannot be made out.
+For severe and major say in "noticed" what that person would say, in one plain sentence without seconds or measures. When you cannot write that sentence, it is minor. Of words that are judged before anything is made from them, it is what they would say of the film if whoever makes it took the words in the most likely wrong way.
+One fault is named once, at the question it belongs to most. A question where nothing else is wrong holds; say in found where the fault stands.
 Severe and major go back to whoever made it and are judged again; minor is noted and the work goes on. When you waver between two, take the lighter. No fault at all, so it holds: a detail nobody asked for, and whatever is a matter of taste.
-The user reads "mend": write it in the language the film is written in, in plain words.`
+The user reads "noticed" and "mend": write them in the language the film is written in, in plain words.`
 
 const AnswerSchema = z.object({
   verdicts: z.array(
@@ -54,6 +56,7 @@ const AnswerSchema = z.object({
       words: z.array(z.string().min(1)).optional().describe('When you judge words: the pieces of them that settle it, exactly as they stand there'),
       holds: z.boolean(),
       weight: z.enum(WEIGHTS).optional().describe('For one that does not hold: how heavy the fault is'),
+      noticed: z.string().optional().describe('For a severe or major one: what somebody watching once would say is wrong'),
       mend: z.string().optional().describe('For one that does not hold: what is wrong or left open, where, and the smallest change that settles it'),
     }),
   ),
@@ -90,7 +93,7 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
   const missing = (): number[] => asked.filter((q) => !verdicts.has(q.key)).map((q) => q.n)
   const not = (): (Fault & { n: number })[] => numbered.flatMap((q) => (verdicts.get(q.key)?.holds === false ? [{ ...q, ...verdicts.get(q.key)! }] : []))
   let { history, rounds } = known
-  const save = (): void => keep({ stage: known.stage, title: known.title, history, rounds, left: not().map((q) => ({ weight: q.weight ?? 'major', mend: q.mend ?? q.found, accepted: q.accepted ?? false })), verdicts: Object.fromEntries(verdicts) }, missing().length === 0)
+  const save = (): void => keep({ stage: known.stage, title: known.title, history, rounds, left: not().map((q) => ({ weight: q.weight ?? 'major', mend: [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '), accepted: q.accepted ?? false })), verdicts: Object.fromEntries(verdicts) }, missing().length === 0)
   // Nothing was changed since the third round, and now there is a chat to ask the user in.
   const waited = rounds >= ROUNDS && !!judge.user && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
   if (waited) for (const q of asked) verdicts.set(q.key, known.verdicts[q.key]!)
@@ -105,6 +108,7 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
             if (!q) throw new Error(`there is no question ${n} to answer`)
             if (!verdict.holds && !verdict.mend?.trim()) throw new Error(`${n} does not hold: say in mend what is wrong and what would settle it`)
             if (!verdict.holds && !verdict.weight) throw new Error(`${n} does not hold: say in weight whether it is severe, major or minor`)
+            if (!verdict.holds && verdict.weight !== 'minor' && !verdict.noticed?.trim()) throw new Error(`${n}: say in noticed what somebody watching once would say is wrong, or weigh it minor`)
             const strange = given === null ? undefined : verdict.words?.find((w) => !given.includes(plain(w)))
             if (strange) throw new Error(`"${strange}", given for ${n}, does not stand in the words like this: copy the piece exactly`)
             verdicts.set(q.key, verdict)
@@ -138,5 +142,5 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
 }
 
 // The faults as whoever has to mend them reads them.
-export const told = (faults: (Pick<Fault, 'text' | 'mend' | 'weight'> & { n?: number })[], note = ''): string =>
-  [...faults.map((p) => `- [${p.weight ?? 'major'}] ${p.text.split('\n')[0]!.slice(0, 160)}\n    ${p.mend}`), ...(note && faults.length > 0 ? [note] : [])].join('\n')
+export const told = (faults: (Pick<Fault, 'text' | 'mend' | 'weight' | 'noticed'> & { n?: number })[], note = ''): string =>
+  [...faults.map((p) => `- [${p.weight ?? 'major'}] ${p.text.split('\n')[0]!.slice(0, 160)}\n    ${[p.noticed, p.mend].filter(Boolean).join(' ')}`), ...(note && faults.length > 0 ? [note] : [])].join('\n')

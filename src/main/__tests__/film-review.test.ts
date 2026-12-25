@@ -20,12 +20,12 @@ const plan = (...shots: object[]): Plan => planOf(BreakdownSchema.parse({ style:
 const judge = (open: RegExp | null, words: string[] = [], weight = 'major'): Judge => async (_, message, { take }) => {
   const questions = [...message.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
   asked.push(questions.map((q) => q.n))
-  take({ verdicts: questions.map(({ n, text }) => (open?.test(text) ? { n, found: 'nothing', holds: false, weight, mend: 'which hand' } : { n, found: 'the words', words, holds: true })) })
+  take({ verdicts: questions.map(({ n, text }) => (open?.test(text) ? { n, found: 'nothing', holds: false, weight, ...(weight === 'minor' ? {} : { noticed: 'She does it with no hand.' }), mend: 'which hand' } : { n, found: 'the words', words, holds: true })) })
 }
 
 describe('judging a plan', () => {
   it('asks about every part of every shot, and afterwards only about what changed or was open', async () => {
-    expect((await reviewPlan(root, plan(shot('Wide'), shot('Close')), judge(/^Shot 2\. Bodies/))).open).toMatch(/Scene "One":\n- \[major\] Shot 2\. Bodies.*\n +which hand/)
+    expect((await reviewPlan(root, plan(shot('Wide'), shot('Close')), judge(/^Shot 2\. Bodies/))).open).toMatch(/Scene "One":\n- \[major\] Shot 2\. Bodies.*\n +She does it with no hand\. which hand/)
     expect(asked[0]).toHaveLength(2 * 8 + 1)
     expect((await reviewPlan(root, plan(shot('Wide'), shot('Close')), judge(null))).open).toBe('')
     expect(asked[1]).toEqual([10])
