@@ -678,7 +678,11 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             />
           </div>
         )}
-        {drawer === 'assets' && <AssetLibrary ws={ws} t={t} dropping={dropZone === 'assets'} onAdd={(files) => dispatch({ type: 'addUploads', files })} onClose={() => setDrawer(null)} onOpen={openAsset} />}
+        {drawer === 'assets' && <AssetLibrary ws={ws} t={t} dropping={dropZone === 'assets'} onAdd={(files) => dispatch({ type: 'addUploads', files })} onClose={() => setDrawer(null)} onOpen={openAsset} onAsk={(text) => {
+          const agentId = defaultDirector(ws).id
+          dispatch({ type: 'send', agentId, text, attachments: [] })
+          dispatch({ type: 'selectAgent', agentId, tab: 'chat' })
+        }} />}
       </main>
       {drawer === 'inspector' && sceneId && <InspectorDrawer ws={ws} dispatch={dispatch} sceneId={sceneId} t={t} onClose={() => setDrawer(null)} physics={physics} inspected={inspected} onInspect={setInspected} onProblem={openProblem} onEditAction={(op) => void editAction(op)} />}
       {drawer === 'results' && sceneId && !paper && !ws.ui.film && !page && (

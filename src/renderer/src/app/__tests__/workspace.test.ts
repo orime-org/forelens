@@ -666,6 +666,25 @@ describe('a generation waiting for the user to confirm it', () => {
     expect(isAsking(workspaceReducer(later, { type: 'agentAnswered', callId: 'c1', answers: [{ index: 0, selected: ['No'] }] }), filming)).toBe(false)
   })
 
+  it('shows a background job and a question only on the piece of work they belong to', () => {
+    let ws = newProjectWorkspace('A girl reads a letter', text)
+    const [director, filming] = [byTemplate(ws, 'director')!.id, byTemplate(ws, 'filming')!]
+    const give = (title: string): Workspace['tasks'][number] => {
+      ws = workspaceReducer(ws, { type: 'assign', from: director, agentName: filming.name, title, content: `Make ${title}` })
+      return ws.tasks.at(-1)!
+    }
+    const end = (task: Workspace['tasks'][number], status: Workspace['tasks'][number]['status']): void => void (ws = workspaceReducer(ws, { type: 'taskStatus', taskId: task.id, status }))
+    end(give('Given up yesterday'), 'stopped')
+    end(give('Failed yesterday'), 'failed')
+    const now = give('Scene 1')
+    ws = workspaceReducer(ws, { type: 'backgroundStarted', jobId: 'j1', agentId: filming.id, title: 'Set', reportTo: now.reportTo! })
+    end(now, 'done')
+    expect(handedOut(ws, director)).toMatchObject([{ title: 'Scene 1', doing: 'Set', asking: false }])
+    const next = give('Scene 2')
+    ws = workspaceReducer(ws, { type: 'agentAsk', agentId: filming.id, taskId: next.id, callId: 'c1', card })
+    expect(handedOut(ws, director)).toMatchObject([{ title: 'Scene 1', doing: 'Set', asking: false }, { title: 'Scene 2', doing: '', asking: true }])
+  })
+
   it('gives a refusal to the agent as new work that still goes back to the director', () => {
     const ws = asked()
     const message = ws.messages.find((m) => m.ask)!

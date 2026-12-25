@@ -90,7 +90,7 @@ The same <thing> shown side by side at the same scale on a plain pale background
 
 The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
 
-1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that show different walls are worth more than two alike; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
+1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that look towards each other are worth more than two alike: each shows what is behind the camera of the other, and together they show every wall, so that a shot and the shot turned round from it are both covered; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
 2. First view: an edit model with `images: [set-1.jpg]`:
 
 ```

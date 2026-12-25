@@ -7,6 +7,8 @@ import type { ChatMessage, Step } from '../../../shared/workspace/records.js'
 import { FileChip } from '../app/files.js'
 import type { Translate } from '../i18n.js'
 import { madeName } from '../app/made-name.js'
+import { Dialog } from '../dialogs/Dialog.js'
+import { StyleGallery, stylePicture } from '../library/StyleGallery.js'
 import { useOpenLink } from './MadeFiles.js'
 
 export type Asked = ChatMessage & { ask: NonNullable<ChatMessage['ask']> }
@@ -43,6 +45,7 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
   const [given, setGiven] = useState<Record<string, Given>>({})
   // The question the user went to with the arrows.
   const [at, setAt] = useState<string | null>(null)
+  const [styles, setStyles] = useState(false)
   const steps = asks.flatMap((message) => message.ask.card.questions.map((question, index) => ({ key: `${message.ask.callId}/${index}`, message, question, index })))
   const step = steps.find((s) => s.key === at) ?? steps.find((s) => !given[s.key]?.done) ?? steps[0]
   if (!step) return null
@@ -83,11 +86,20 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
         </div>
       )}
       <div className="ask-options">
-        {question.options.map((o) => (
-          <button key={o.label} type="button" className={now.selected.includes(o.label) ? 'on' : ''} title={o.description} onClick={(e) => pick(o.label, e.detail)}>
-            {o.label}
+        {question.options.map((o) => {
+          const picture = o.style && stylePicture(o.style)
+          return (
+            <button key={o.label} type="button" className={`${picture ? 'ask-pictured' : ''}${now.selected.includes(o.label) ? ' on' : ''}`} title={o.description} onClick={(e) => pick(o.label, e.detail)}>
+              {picture && <img src={picture} alt="" />}
+              {o.label}
+            </button>
+          )
+        })}
+        {question.options.some((o) => o.style) && (
+          <button type="button" data-testid="ask-styles" onClick={() => setStyles(true)}>
+            {t('style.all')}
           </button>
-        ))}
+        )}
         {/* Not where it would leave the whole card without an answer. */}
         {others.some((g) => !g.done || !isEmpty(g)) && (
           <button type="button" className="ask-skip" data-testid="ask-skip" onClick={() => settle(NOTHING)}>
@@ -101,6 +113,17 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
           <ArrowUp />
         </button>
       </div>
+      {styles && (
+        <Dialog title={t('assets.styles')} testId="styles-dialog" className="styles-dialog" onClose={() => setStyles(false)}>
+          <StyleGallery
+            t={t}
+            onAsk={(text, use) => {
+              setStyles(false)
+              settle({ selected: [], other: use ?? text })
+            }}
+          />
+        </Dialog>
+      )}
     </form>
   )
 }

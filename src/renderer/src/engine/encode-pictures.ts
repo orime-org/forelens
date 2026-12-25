@@ -14,13 +14,14 @@ export async function soundOf(bytes: Uint8Array): Promise<AudioBuffer | null> {
   return whole
 }
 
-// The sounds, each from its second on and as loud as its volume, as one sound of `seconds`.
-export function soundTogether(sounds: { sound: AudioBuffer; at: number; volume?: number }[], seconds: number): Promise<AudioBuffer> {
+// The sounds, each from its second on and as loud as its volume, whole or `seconds` of it from its own second `from`, as
+// one sound of `seconds`.
+export function soundTogether(sounds: { sound: AudioBuffer; at: number; volume?: number; from?: number; seconds?: number }[], seconds: number): Promise<AudioBuffer> {
   const mix = new OfflineAudioContext(2, Math.max(1, Math.round(seconds * SAMPLE_RATE)), SAMPLE_RATE)
-  for (const { sound, at, volume = 1 } of sounds) {
+  for (const { sound, at, volume = 1, from = 0, seconds: part = sound.duration } of sounds) {
     const source = new AudioBufferSourceNode(mix, { buffer: sound })
     source.connect(new GainNode(mix, { gain: volume })).connect(mix.destination)
-    source.start(at)
+    source.start(at, from, part)
   }
   return mix.startRendering()
 }

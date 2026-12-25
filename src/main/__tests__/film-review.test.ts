@@ -40,6 +40,14 @@ describe('judging a plan', () => {
     await reviewPlan(root, plan(shot('Wide'), shot('Close', 'afraid')), judge(null))
     expect(asked[2]).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17])
   })
+  it('holds the scenes of a whole film against each other', async () => {
+    const two = { ...plan(shot('He pushes the door into the shop')), scenes: ['One', 'Two'].flatMap((title) => plan(shot(title === 'One' ? 'He pushes the door into the shop' : 'The door opens to the street')).scenes.map((s) => ({ ...s, title }))) }
+    expect((await reviewPlan(root, two, judge(/^From scene to scene/))).open).toMatch(/^From scene to scene:\n- \[major\]/)
+    expect(told.find((m) => m.includes('From scene to scene'))).toMatch(/into the shop.*to the street/s)
+    asked = []
+    await reviewPlan(root, two, judge(null), [], undefined, true)
+    expect(asked).toHaveLength(0)
+  })
   it('lets small things go on, and asks the user after three rounds, also when every round opened something else', async () => {
     const look = (title: string, by: Judge): ReturnType<typeof reviewPlan> => reviewPlan(root, plan(shot(title)), by)
     const small = await look('Wide 0', judge(/Camera/, [], 'minor'))
@@ -90,9 +98,9 @@ describe('judging the script and the whole film', () => {
   it('asks about each scene and the whole story, and anew only about what was rewritten', async () => {
     const script = (line: string): Plan => ({ ...plan(), scenes: ['One', 'Two'].map((title) => ({ title, about: '', place: '', light: '', music: '', shots: [], script: title === 'Two' ? line : 'A door' })) })
     expect((await reviewScript(root, script('Hello'), judge(/every line/))).open).toContain('which hand')
-    expect(asked[0]).toHaveLength(8)
+    expect(asked[0]).toHaveLength(9)
     await reviewScript(root, script('Hi'), judge(null))
-    expect(asked[1]).toEqual([3, 4, 5, 6, 7, 8])
+    expect(asked[1]).toEqual([3, 4, 5, 6, 7, 8, 9])
   })
   it('stands as judged only with the same videos', async () => {
     const film = (file: string): ReturnType<typeof reviewFilm> => reviewFilm(root, plan(), [{ title: 'One', file, seconds: 5, pictures: [], heard: null, script: '' }], judge(null))

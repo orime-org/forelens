@@ -285,6 +285,9 @@ button.danger {
   width: min(92vw, var(--spacing-script-dialog-width));
   height: 70vh;
 }
+.styles-dialog {
+  width: min(92vw, calc(var(--spacing-dialog-width) * 1.6));
+}
 .dialog[open] {
   display: flex;
   flex-direction: column;
@@ -2321,6 +2324,23 @@ button.annotating-on {
   color: var(--color-on-surface);
   background: var(--color-surface-selected);
 }
+.library-styles {
+  margin-top: var(--spacing-md);
+}
+.style-shown {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-md);
+}
+.style-shown > img {
+  width: 100%;
+  max-width: 960px;
+  border-radius: var(--rounded-lg);
+}
+.style-shown :is(h4, p) {
+  margin: 0;
+}
 .library-body {
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -3093,6 +3113,20 @@ input[aria-invalid='true'] {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-xs);
+}
+.ask-options .ask-pictured {
+  flex: 1 1 calc(50% - var(--spacing-xs));
+  flex-direction: column;
+  height: auto;
+  min-width: 0;
+  padding: var(--spacing-2xs) var(--spacing-2xs) var(--spacing-xs);
+  white-space: normal;
+}
+.ask-pictured img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--rounded-md);
 }
 .ask-options button.on {
   border-color: var(--color-primary);

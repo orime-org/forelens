@@ -11,6 +11,13 @@ export interface LaidSound {
   volume: number
 }
 
+// A clip of the project, or the part of it from one second to another.
+export interface ClipPart {
+  file: string
+  from?: number | undefined
+  to?: number | undefined
+}
+
 // Work the main process asks the window for, since only a window draws the scene and encodes video; each is answered
 // with the bytes of the file made.
 export type WindowRequest =
@@ -23,7 +30,7 @@ export type WindowRequest =
   // A JPEG of a clip at a second of it, or its last picture.
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept.
-  | { kind: 'joinVideos'; root: string; clips: string[]; ownSound: boolean; sounds: LaidSound[] }
+  | { kind: 'joinVideos'; root: string; clips: ClipPart[]; ownSound: boolean; sounds: LaidSound[] }
   // A WAV file of what is heard in a sound or video file from one second to another.
   | { kind: 'takeSound'; root: string; file: string; from: number; to: number | null }
   // One JPEG with these JPEG pictures side by side, in rows of three.

@@ -11,11 +11,17 @@ The look tells the story before anyone speaks. It is right when it could not be 
 
 Say in one sentence what it is like to be in this world and what happens to that feeling, for example: "a warm, crowded shop that is running out of time, while the street outside has already gone cold." Every choice below comes from that sentence. A label ("cyberpunk", "Nordic", "like that director") is not a look: say what can be seen in it that this story needs, and leave out the name.
 
-When you offer the user styles, offer different readings of the story, not entries of a catalogue: for each, what one would see, and what it would make the film about.
+## Offering styles
+
+ForeLens comes with a library of styles, each with a picture of the same moment drawn in it: `styles.md`, beside this file. People choose by looking, so when you offer styles, take the two to four from it that are the most different good readings of this story, put each one's id into the option's "style", and its picture stands on the card; the user can open the whole library from there too. In the option's description say what it would make this film about, not what the picture already shows. When nothing in the library fits, offer one in words beside them.
+
+What the user picks is a beginning. Take over its medium, how people are drawn, surface and light, and write into it what is this film's own: the time and country, the clothes, the colours that have a job here. Its "In motion" goes into the prompts of the videos. When the user wants to see it first, have a filming agent make one picture of a moment of this film in it, before anything else is settled.
 
 ## What you decide for the whole film
 
 - **Medium and surface.** Live action, drawn, modelled, paper, clay; clean or grainy, sharp or soft. One for the whole film, unless the change is part of the story.
+- **How people are drawn**, when it is not live action: head to body, the size and shape of eyes, nose and hands, the line round them (even, broken, none), how much a face is simplified. It is what makes two drawn films look different at first sight, and what a model fills in with its own habit when nobody says it.
+- **How it moves**, when that belongs to the style: smooth, or held for two or three frames as in stop motion and drawn animation; whether cloth, hair and smoke move like cloth, hair and smoke or like the material they are made of. It goes into the prompts of the videos, not of the pictures.
 - **Colours, few of them, each with a job.** One that most of the picture is made of, one beside it, and one that is rare. The rare one belongs to what the story turns on and appears nowhere else by accident. Think of skin too: faces must live in this palette.
 - **How the colours move.** Put the scenes in a row: where is it warm, pale, dark, full, empty? The row should follow what the person goes through, and its biggest change should fall where the story's does.
 - **Light with a reason.** Where it comes from in that place at that hour, how hard it is, what it leaves dark. It leads the eye to the face or thing that matters and lifts people off what is behind them.
@@ -40,6 +46,7 @@ The film's "style" goes word for word into the prompt of every picture and video
 - Write what a camera would see, in plain words and numbers. "Moving", "cinematic", "high quality" and "8K" show nothing.
 - The rare colour is named with the thing it belongs to, in that person's, place's or thing's own description. Named in the style, it would be painted over everything.
 - What belongs to one scene goes into its "light" or into its place; what belongs to one person into theirs.
+- When the model keeps falling back into a look close to this one (glossy 3D for clay, big-eyed anime for a drawn film), name what it is not, in a few words at the end.
 - Read it for words that fight each other.
 
 Describe each place and person so that two people would draw the same one: shape, material, colour, wear, where things stand. Add the few things that are theirs alone.
