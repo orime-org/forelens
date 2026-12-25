@@ -69,7 +69,7 @@ export interface NewAgent {
 }
 
 import { fileOf, isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
-import type { Breakdown } from './breakdown.js'
+import { summaryOf, type Breakdown } from '../../../shared/workspace/breakdown.js'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 
 export type WorkspaceAction =
@@ -746,11 +746,10 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
   if (b.scenes.length === 0) return ws
   const scenes = b.scenes.map((s, i): Workspace['scenes'][number] => {
     const same = ws.scenes.find((x) => x.title === s.title) ?? (i === 0 && ws.scenes.length === 1 ? ws.scenes[0] : undefined)
-    const shots = s.shots.map((shot, n) => `${n + 1}. ${shot.title}${shot.description ? `: ${shot.description}` : ''}`)
     return {
       id: same?.id ?? newId('scene'),
       title: s.title,
-      summary: [s.summary, ...shots].filter(Boolean).join('\n'),
+      summary: summaryOf(s),
       acting: s.shots.flatMap((shot, n) => (shot.acting ?? []).map((a) => ({ shot: n + 1, ...a }))),
       nobodyIn: s.shots.flatMap((shot, n) => (shot.acting?.length === 0 ? [n + 1] : [])),
       music: s.music ?? same?.music ?? '',

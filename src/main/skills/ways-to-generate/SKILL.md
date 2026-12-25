@@ -9,15 +9,16 @@ The film is settled in 3D, where changing it costs nothing, and generated once. 
 
 ## The steps
 
-No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. You pass each step yourself and go on; nobody waits for the user. They look at what is there and pin notes on it.
+No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. Each step is judged by somebody who did not do it, whom ForeLens brings by itself: you do not see what you left out. You pass each step yourself and go on; nobody waits for the user. They look at what is there and pin notes on it.
 
 | Step | Passed when |
 |---|---|
-| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has found the cause of every change in it, and none is left that could not be filmed |
+| 0. The plan | `write_plan`, by the director: from the words of each shot two people who cannot ask would make the same, in space, movement, feeling, looks, light, camera, time and sound |
+| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has found the cause of every change in it, none is left that could not be filmed, and each planned shot is told by what is seen |
 | 2. The white model | `record_video`, kind white, the whole final cut, watched by you. Any change to the scene afterwards asks for a new review and a new recording |
 | 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, all looked at and in use (the reference-pictures and voices-and-sound skills) |
-| 4. The sample | the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
-| 5. The check | the clip held against its white model (below). A fault is mended where it comes from and the clip made again, once; what is left after that is told to the user with the clip |
+| 4. The sample | the prompt judged by generate: nothing a viewer would notice is left to chance. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
+| 5. The check | the clip looked at by somebody who did not make it, against the plan, the prompt and the white model (below). A fault is mended where it comes from and the clip made again, once; what is left after that is told to the user with the clip |
 | 6. The full size | only when the user has asked for it larger |
 
 Going back is part of it: what is wrong in a later step is mended in the step it comes from, and everything after it is done again.
@@ -41,7 +42,7 @@ People, light and movement hold together inside one clip and drift apart between
 
 ## Hold it against the white model
 
-When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot; a clip with a shot nobody looked at is turned down as a finished row of the task table. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Go through the changes `review_scene` listed: does each happen in the clip at that moment, and is its cause there? Does each person feel in each shot what the `acting` says? Hands, cloth and faces may leave the outline; a table edge may not. Report what you found with the clip, also what is not right.
+When a clip is back, ForeLens has put the outlines of its white model over the beginning, the middle and the end of every shot, in renders/compared, and somebody who did not make it has looked at these and at two pictures a second; the report says what they found. Open the places they name and look yourself: what is so, you mend; what is not so, you say why. For any other moment call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second. When the report says that nobody could look, do all of it yourself; a clip with a shot nobody looked at is turned down as a finished row of the task table. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Go through the changes `review_scene` listed: does each happen in the clip at that moment, and is its cause there? Does each person feel in each shot what the `acting` says? Hands, cloth and faces may leave the outline; a table edge may not. Report what you found with the clip, also what is not right.
 
 ## When a clip is wrong
 

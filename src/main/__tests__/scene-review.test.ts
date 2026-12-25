@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
-import { brokenChanges, changesOf, reviewScene, type Judge } from '../scene-review.js'
+import type { Judge } from '../judging.js'
+import { brokenChanges, changesOf, reviewScene } from '../scene-review.js'
 
 let root: string
 beforeEach(() => void (root = mkdtempSync(join(tmpdir(), 'review-'))))
@@ -13,8 +14,8 @@ const numbers = (message: string): number[] => {
   const only = /new or different: ([\d, ]+)/.exec(message)?.[1]
   return only ? only.split(', ').map(Number) : [...message.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))
 }
-const work = (judge: Judge, mark = 'aaaaaaaa', bundle = readingSample()) => reviewScene({ root, sceneId: 'reading', mark, bundle, meant: [], judge, pictures: async (frames) => [`${frames.length}.jpg`] })
-const everythingHolds: Judge = async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => ({ n, cause: 'a hand', holds: true })) })
+const work = (judge: Judge, mark = 'aaaaaaaa', bundle = readingSample()) => reviewScene({ root, sceneId: 'reading', mark, bundle, meant: [], planned: ['Lin reads'], judge, pictures: async (frames) => [`${frames.length}.jpg`] })
+const everythingHolds: Judge = async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => ({ n, found: 'a hand', holds: true })) })
 
 describe('the changes of a scene', () => {
   it('names everything that moves, sits, is taken, opened or reached for, and whose hand is on it', () => {
@@ -37,7 +38,7 @@ describe('reviewing a scene', () => {
   })
 
   it('counts what does not hold and has only that and what is new judged again', async () => {
-    const said = await work(async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => (n === 2 ? { n, cause: 'nothing', holds: false, mend: 'principle 1: move it later' } : { n, cause: 'a hand', holds: true })) }))
+    const said = await work(async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => (n === 2 ? { n, found: 'nothing', holds: false, mend: 'principle 1: move it later' } : { n, found: 'a hand', holds: true })) }))
     expect(said).toMatch(/^1 of the .*principle 1: move it later/s)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBe(1)
     let asked: number[] = []
@@ -51,9 +52,9 @@ describe('reviewing a scene', () => {
 
   it('does not stand as judged when changes were left out, and takes no fault without what would mend it', async () => {
     let answer = ''
-    await expect(work(async (_, __, { take }) => void (answer = take({ verdicts: [{ n: 1, cause: 'a hand', holds: true }] })))).rejects.toThrow(/not judged/)
+    await expect(work(async (_, __, { take }) => void (answer = take({ verdicts: [{ n: 1, found: 'a hand', holds: true }] })))).rejects.toThrow(/not judged/)
     expect(answer).toMatch(/^Not judged yet: 2, 3/)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBeNull()
-    await expect(work(async (_, __, { take }) => void take({ verdicts: [{ n: 2, cause: 'nothing', holds: false }] }))).rejects.toThrow(/say in mend/)
+    await expect(work(async (_, __, { take }) => void take({ verdicts: [{ n: 2, found: 'nothing', holds: false }] }))).rejects.toThrow(/say in mend/)
   })
 })

@@ -11,12 +11,12 @@ const callTool = async (id, name, args) => {
   const reply = await fetch(mcpServers.forelens.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) })
   return (await reply.json()).result
 }
-if (process.argv.some((a) => a.startsWith('You judge whether a scene'))) {
-  // Asked to judge a scene: every change holds.
+if (process.argv.some((a) => a.startsWith('You judge '))) {
+  // Asked to judge something: everything holds.
   while (!unread.includes('\n')) await new Promise((done) => setTimeout(done, 5))
   const { message } = JSON.parse(unread.split('\n')[0])
   const asked = typeof message.content === 'string' ? message.content : message.content.map((c) => c.text ?? '').join('\n')
-  await callTool(1, 'judge', { verdicts: [...asked.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), cause: 'as written', holds: true })) })
+  await callTool(1, 'judge', { verdicts: [...asked.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), found: 'as written', holds: true })) })
 } else if (existsSync('e2e-calls.json')) {
   const answers = []
   const calls = JSON.parse(readFileSync('e2e-calls.json', 'utf8'))

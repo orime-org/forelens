@@ -179,7 +179,7 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
 // `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
 // the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to. `costUsd`: its estimate.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), reportTo: ReportToSchema.optional(), costUsd: z.number().optional() }))
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), costUsd: z.number().optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {

@@ -1,3 +1,4 @@
+import { BreakdownSchema } from '../shared/workspace/breakdown.js'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -104,6 +105,20 @@ export const TABLE_TOOL = {
     'Writes the film\'s task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. ' +
     'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
   inputSchema: z.toJSONSchema(TableSchema),
+}
+
+export const PlanSchema = z.object({
+  plan: BreakdownSchema.describe('The whole of it, every scene, also what stays as it was; "original" can come alone, before there are scenes'),
+  meant: z.array(z.string().min(1)).default([]).describe('What is left open on purpose, each with the reason, such as what the user wants to see decided by chance'),
+})
+export const PLAN_TOOL = {
+  name: 'write_plan',
+  description:
+    'Writes the breakdown of the film into the project: its plan, the script, the scenes with their shots, the people, places and props. ' +
+    'First somebody who did not write it judges whether two people who cannot ask would make the same scenes from its words, shot by shot, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes, and judges only what is new since the last time. ' +
+    'While something is open, nothing is written: settle each point in the words, bring what rests on it in line, and call it again. What is still open after three rounds goes in as it is, for you to name to the user. ' +
+    'It takes the place of the breakdown before, so give the whole of it every time.',
+  inputSchema: z.toJSONSchema(PlanSchema, { io: 'input' }),
 }
 
 export const BACKGROUND_TOOL = {

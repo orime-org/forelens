@@ -116,6 +116,8 @@ Describe each body part by part, as above. The white model settles only where so
 
 ## Look before you hand it over
 
+The report of a picture says what somebody who did not make it found wrong in it. Open it and look yourself at each place they name; what is so, you mend before it is put in use.
+
 Open each picture when it comes back and hold it against your list: everything the person is recognised by is there and right, on the right side; every head is the same person, the bodies wear the same clothes; every neck, shoulder, elbow and hand could be a real person's; the furniture where the set has it; both views one room; no blank edge around a place, since the video model films that too. What is wrong you say in your reply, with the change you would make.
 
 ## Then the video

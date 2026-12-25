@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { instructionsFor, turnMessage } from '../agent-runs.js'
-import { BreakdownSchema } from '../breakdown.js'
+import { BreakdownSchema } from '../../../../shared/workspace/breakdown.js'
 import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
 import { plannedShots } from '../../../../shared/workspace/acting.js'
 import { decodeText, paperName } from '../../script/papers.js'

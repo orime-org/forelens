@@ -17,7 +17,9 @@ import { feelingProblem } from '../shared/workspace/acting.js'
 import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
-import { brokenChanges, reviewScene, type Judge } from './scene-review.js'
+import { brokenChanges, causesOf, changesOf, reviewScene } from './scene-review.js'
+import { lookAt, planIn, reviewPlan, reviewWords, shotText } from './film-review.js'
+import type { Judge } from './judging.js'
 import { clipSeconds, fileSeconds, listModels, priceOf, priceText, usd, waitingTasks, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { committedUsd, hasToAsk } from './allowance.js'
@@ -308,6 +310,95 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
   ].join('\n')
 }
 
+// Why nothing can be built on the plan of these scenes yet; null when somebody has judged it as it stands, which is done
+// here when nobody has.
+async function planProblem(root: string, ids: string[], judge: Judge, signal: AbortSignal): Promise<string | null> {
+  const { open } = await reviewPlan(root, planIn(loadRecords(root), ids), judge, [], signal)
+  return open ? `The words of the plan leave open what this would be made from. Somebody who did not write it found:\n${open}\nThe plan is the director's to write: when you are not the director, pass this on word for word, with ask_director or in your report, and go on once it is settled.` : null
+}
+
+// Sheets of nine pictures each, put into the project; their paths, each with what it shows.
+async function sheets<T>(keep: (file: string, bytes: Uint8Array) => string, stem: string, moments: T[], shoot: (nine: T[]) => Promise<Uint8Array>, name: (m: T) => string): Promise<string[]> {
+  const made: string[] = []
+  for (let i = 0; i < moments.length; i += 9) {
+    const nine = moments.slice(i, i + 9)
+    made.push(`${keep(`${stem}-${i / 9 + 1}.jpg`, await shoot(nine))} (${nine.map(name).join(', ')}, left to right, then down)`)
+  }
+  return made
+}
+// So many of them, spread evenly, when there are more.
+const spread = (all: number[], most: number): number[] => (all.length <= most ? all : Array.from({ length: most }, (_, i) => all[Math.round((i * (all.length - 1)) / (most - 1))]!))
+const edges = (segments: { startFrame: number; endFrame: number }[]): number[] => segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1])
+
+// The files a generation is given, said in words, and pictures of what they hold for somebody who cannot watch a video.
+async function givenFiles(root: string, studio: Studio, keep: (file: string, bytes: Uint8Array) => string, given: { mark: string; file: string }[]): Promise<{ files: string[]; pictures: string[] }> {
+  const { assets } = readLibrary(loadRecords(root))
+  const files: string[] = []
+  const pictures: string[] = []
+  for (const { mark, file: raw } of given) {
+    const file = raw.replace(/^\.?\//, '')
+    const of = assets.find((a) => a.url && fileOf(a.url).normalize() === file.normalize())
+    const who = of && subjectOf(of)
+    const white = madeOfStretch([file])
+    if (mediaOf(file) === 'image') pictures.push(file)
+    if (white) {
+      const b = studio.bundle(root, white.scene)
+      const segments = resolveSegments(b.cut, b.scene.lengthFrames).filter((x) => x.startFrame < white.to && x.endFrame > white.from)
+      const shown = spread(edges(segments), 27)
+      pictures.push(...(await sheets(keep, `renders/${white.scene}/words`, shown, (frames) => studio.window({ kind: 'whiteFrames', root, sceneId: white.scene, frames }), (f) => `${((f - white.from) / b.fps).toFixed(1)} s`)))
+      files.push(`${mark} ${file}: the white-model video of the scene. In it: ${whoIsWhichColor(b)}`)
+    } else files.push(`${mark} ${file}${who ? `: ${mediaOf(file) === 'audio' ? 'the voice' : 'a picture'} of ${who}` : ''}`)
+  }
+  return { files, pictures }
+}
+
+// Has somebody who did not make it look at what came back, and says what they found, in the words of a report. Nothing
+// for a sound, which no agent can hear, and for the full size of a clip that was looked at as a sample.
+export async function lookAtMade(root: string, studio: Studio, judge: Judge, made: { title: string; prompt: string; from: string[]; scenes: string[] }, saved: string[]): Promise<string> {
+  const files = saved.filter((f) => mediaOf(f) === 'image' || mediaOf(f) === 'video')
+  if (files.length === 0 || !made.prompt) return ''
+  const keep = (file: string, bytes: Uint8Array): string => write(root, file, bytes)
+  try {
+    const pictures: string[] = files.filter((f) => mediaOf(f) === 'image')
+    const shots: string[] = []
+    const causes: string[] = []
+    for (const file of files.filter((f) => mediaOf(f) === 'video')) {
+      const stem = `renders/looked/${basename(file).replace(/\.\w+$/, '')}`
+      const seconds = fileSeconds(root, file)
+      const stretch = madeOfStretch(made.from)
+      const b = stretch && studio.bundle(root, stretch.scene)
+      const fps = b?.fps ?? 24
+      // The scene as it was when the clip was made; changed since, it says nothing about the clip.
+      const same = !!b && made.from.some((f) => f.includes('-white') && f.endsWith(`-${sceneMark(b)}.mp4`))
+      const start = stretch?.from ?? 0
+      const segments = same ? resolveSegments(b.cut, b.scene.lengthFrames).filter((x) => x.startFrame < stretch!.to && x.endFrame > start) : []
+      const second = (frame: number): number => Math.min(Math.max(0, frame - start) / fps, seconds - 1 / fps)
+      const changes = same ? changesOf(b).changes.filter((c) => c.frames[0]! >= start && c.frames[0]! < stretch!.to) : []
+      const half = Array.from({ length: Math.ceil(seconds * 2) }, (_, i) => i / 2)
+      const moments = [...new Set([...half, ...changes.flatMap((c) => c.frames.map(second))].map((at) => Math.round(at * 100) / 100))].sort((x, y) => x - y).filter((at, i, all) => at < seconds && (i === 0 || at - all[i - 1]! > 0.08))
+      const still = async (at: number): Promise<Uint8Array> => studio.window({ kind: 'takeFrame', root, file, at })
+      pictures.push(...(await sheets(keep, stem, spread(moments, 63), async (nine) => {
+        const taken: Uint8Array[] = []
+        for (const at of nine) taken.push(await still(at))
+        return studio.window({ kind: 'sheetOf', root, pictures: taken })
+      }, (at) => `${at} s`)))
+      if (same) {
+        for (const frame of edges(segments)) {
+          const at = Math.round(second(frame) * 100) / 100
+          pictures.push(`${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: stretch!.scene, camera: null, frame, over: file, at }))} (${at} s, with the outlines of the white model in red)`)
+        }
+        causes.push(...causesOf(root, stretch!.scene, b))
+      }
+      shots.push(...(segments.length > 0 ? segments.map((x, i) => `Shot ${i + 1} of the clip, ${second(x.startFrame).toFixed(1)}-${second(x.endFrame).toFixed(1)} s.`) : ['The clip.']))
+    }
+    const given = made.from.filter((f) => mediaOf(f) === 'image').map((file) => ({ mark: '', file }))
+    const wrong = await lookAt({ title: made.title, prompt: made.prompt, pictures, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
+    return wrong ? `${studio.text('gen.looked.wrong')}\n${wrong}` : studio.text('gen.looked.right')
+  } catch (error) {
+    return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })
+  }
+}
+
 // The tools of an agent that shoots and makes. `make`: `submit` generates at once, and `offer` puts a card to the user
 // that generates when they confirm it; left out for a background job, which has no chat to show either in.
 const FILE_INPUTS = ['images', 'image', 'end_image', 'videos', 'video', 'audios', 'audio', 'max_images']
@@ -331,18 +422,21 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'review_scene',
-      'Has someone who did not build the scene judge whether it could have been filmed for real. ForeLens lists every change in it (each thing or person that moves, turns, sits, is taken, let go, opened or reached for) with where everything is as it begins and ends, and a fresh agent finds the cause of each and says which could not happen this way, and what would mend it. Call it when check_scene has nothing open and the scene plays as it should; it takes a few minutes, waits for the answer and judges only what is new since the last time. The whole white-model video is recorded, and a clip generated, only from a scene in which every change holds. What it says of the causes is what the prompt of the video tells.',
+      'Has someone who did not build the scene judge whether it could have been filmed for real. ForeLens lists every change in it (each thing or person that moves, turns, sits, is taken, let go, opened or reached for) with where everything is as it begins and ends, and a fresh agent finds the cause of each and says which could not happen this way, and what would mend it; it also holds every planned shot against what the white model shows. ForeLens brings that agent itself: nobody has to be found or asked for it. Call it when check_scene has nothing open and the scene plays as it should; it takes a few minutes, waits for the answer and judges only what is new since the last time. The whole white-model video is recorded, and a clip generated, only from a scene in which every change holds. What it says of the causes is what the prompt of the video tells.',
       z.object({ scene: z.string(), meant: z.array(z.string().min(1)).default([]).describe('What goes against nature because the story wants it, each with the reason, such as a ghost that opens the door; nothing else') }),
       async ({ scene, meant }, signal) => {
         const b = studio.bundle(root, scene)
         const open = problemsIn(b)
         if (open > 0) throw new Error(`check_scene has ${open} open for ${scene}; mend those first`)
+        const unsettled = await planProblem(root, [scene], judge, signal)
+        if (unsettled) throw new Error(unsettled)
         return reviewScene({
           root,
           sceneId: scene,
           mark: sceneMark(b),
           bundle: b,
           meant,
+          planned: planIn(loadRecords(root), [scene]).scenes.flatMap((s) => s.shots.map(shotText)),
           judge,
           signal,
           pictures: async (frames) => {
@@ -490,10 +584,10 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ...tools,
     tool(
       'generate',
-      'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Only when the project has spent the amount the user set does a card ask them first; the answer to this call says so. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look, and what each person feels at that moment with what shows it in eyes, brow, mouth, breath, hands and voice, calm included (the reference-pictures skill, "The words settle it"): it is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has found every change right in the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. ' +
-        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one.',
+      'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Only when the project has spent the amount the user set does a card ask them first; the answer to this call says so. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look, and what each person feels at that moment with what shows it in eyes, brow, mouth, breath, hands and voice, calm included (the reference-pictures skill, "The words settle it"): it is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has found every change right in the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before it is submitted ForeLens has somebody who did not write the prompt judge whether it leaves anything to chance, which takes some minutes; what they find open you settle and call it again. ' +
+        'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one. It says too what somebody who did not make it found when they looked at it.',
       z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), shows: z.string().optional().describe('For a picture: the one character, place or thing it is of, named exactly as `library` has it'), scenes: z.array(z.string()).optional().describe('The ids of the scenes it is made for, by which the user finds it in the asset library; a sheet of a character, place or thing needs none. For a video, always: all the scenes it shows any part of. Empty only when nobody, no place and no line of the film is in it, or for the recording of a character\'s voice'), without_white_model: z.string().min(1).optional().describe('Only when the user themself asked for this clip to be made without the white model, after you told them what that means: camera, paths and timing are then the model\'s own, and so are faces and voices unless pictures carry them. What they said, in their words. Never your own choice'), again: z.string().min(1).optional().describe('For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user\'s language'), full_size_wanted: z.string().min(1).optional().describe('Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice'), not_seen: z.array(z.string()).optional().describe('Characters or places of those scenes that are not to be seen in it, and characters the prompt only speaks of'), feelings: z.array(z.object({ name: z.string().min(1).describe('Who, named exactly as in the script'), shot: z.number().int().positive().optional().describe('The planned shot it is for, counted from 1; for a clip that is a whole scene (`scene`), one entry for every shot of its "acting" and everyone in it'), words: z.string().min(1).describe('The piece of the prompt that says what they feel there and what shows it, exactly as it stands in the prompt') })).optional().describe('Always, for a picture, a video and a sound alike: what everyone seen or heard in it feels, calm included. Empty only when nobody is'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
-      async ({ title, model, input: asked, seconds, scene, shows, scenes = scene ? [scene] : undefined, not_seen = [], without_white_model: free, full_size_wanted: wanted, again, feelings }) => {
+      async ({ title, model, input: asked, seconds, scene, shows, scenes = scene ? [scene] : undefined, not_seen = [], without_white_model: free, full_size_wanted: wanted, again, feelings }, signal) => {
         if (scene) studio.bundle(root, scene)
         const wrong = modelProblem(model)
         if (wrong) throw new Error(wrong)
@@ -535,17 +629,28 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           const problem = feelingProblem(library, { scenes: listed?.modality === 'video' ? (scenes ?? []) : [], people, absent: not_seen, whole: scene !== undefined }, input, feelings)
           if (problem) throw new Error(problem)
         }
+        let left = ''
+        if (!isFinal(model)) {
+          const plan = planIn(records, scenes ?? [])
+          const unsettled = await planProblem(root, scenes ?? [], judge, signal)
+          if (unsettled) throw new Error(unsettled)
+          const single = ['image', 'end_image', 'video', 'audio'].flatMap((name) => (typeof input[name] === 'string' ? [{ mark: `\`${name}\``, file: input[name] }] : []))
+          const given = await givenFiles(root, studio, keep, [...referenceFiles(input), ...single])
+          const seen = await reviewWords(root, { title: shows ?? scene ?? title, modality: listed?.modality ?? 'image', input, ...given, plan, whole: scene !== undefined, causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])) }, judge, signal)
+          if (seen.open) throw new Error(`Not generated: somebody who did not write the prompt found what it leaves to chance.\n${seen.open}\nWrite what settles each into the prompt itself, or mend the file it comes from, and call generate again; only what is open and what you changed is judged anew. What the plan does not settle either is the director's to write.`)
+          if (seen.left) left = `\nStill open in the prompt after three rounds; name it in your report:\n${seen.left}`
+        }
         const long = listed ? clipSeconds(root, listed, input) || (seconds ?? 0) : 0
         const costUsd = listed ? estimateUsd(listed, input, long) : null
         const request: GenerationRequest = { title, model, input, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(costUsd === null ? {} : { costUsd }) }
         if (!hasToAsk(root, costUsd)) {
           make.submit(request)
-          return `"${title}" is being generated. Its report, naming the files, comes to you as a new message once this reply of yours has ended: do not wait or check for it here, and do not call generate again for it. The user sees that it is being made, and sees the result by itself. End your reply; there is nothing for them to confirm.`
+          return `"${title}" is being generated. Its report, naming the files, comes to you as a new message once this reply of yours has ended: do not wait or check for it here, and do not call generate again for it. The user sees that it is being made, and sees the result by itself. End your reply; there is nothing for them to confirm.${left}`
         }
         const price = listed ? shownPrice(listed, input, long, studio) : '?'
         const reached = costUsd === null ? studio.text('gen.confirm.unpriced') : studio.text('gen.confirm.reached', { spent: committedUsd(root).toFixed(2), every: String(loadAskEvery(root)) })
         make.offer({ questions: [{ header: studio.text('gen.confirm.header'), question: studio.text('gen.confirm.question', { title, model, price }).slice(0, 200), detail: [reached, ...(listed?.modality === 'video' && !isFinal(model) ? videoNotes(input, { scenes: scenes ?? [], notSeen: not_seen, ...(free ? { free } : {}), ...(again ? { again } : {}) }, studio.text) : []), generationDetail(input, studio.text)].join('\n\n').slice(0, 12_000), multiSelect: false, options: [{ label: studio.text('gen.confirm.yes') }, { label: studio.text('gen.confirm.no') }] }] }, request)
-        return `What this project spends on generating has reached the amount at which the user wants to be asked, so they now see a card for "${title}". Nothing is submitted yet: ForeLens submits it by itself when they confirm, and its report, or what they said when they do not, comes to you as a new message. Do not call generate again for it, and start no other generation until then. Tell the user the card is waiting for them and end your reply.`
+        return `What this project spends on generating has reached the amount at which the user wants to be asked, so they now see a card for "${title}". Nothing is submitted yet: ForeLens submits it by itself when they confirm, and its report, or what they said when they do not, comes to you as a new message. Do not call generate again for it, and start no other generation until then. Tell the user the card is waiting for them and end your reply.${left}`
       },
     ),
   ]

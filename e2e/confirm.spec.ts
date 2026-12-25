@@ -41,10 +41,10 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await first.win.getByTestId('rail-filming').click()
   await first.win.getByTestId('composer').fill('go')
   await first.win.getByTestId('send').click()
-  // The turns the agent has finished.
+  // The turns the agent has finished, and those of whoever judges the words before and the picture after a generation.
   const spending = join(root, '.forelens/spending.jsonl')
   const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
-  await expect.poll(turns, { timeout: 20_000 }).toBe(1)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(3)
   await expect(first.win.getByTestId('ask-place')).toHaveText('1 / 2')
   await expect(first.win.getByTestId('ask-card')).toContainText(t('gen.confirm.reached', { spent: '0.00', every: '0' }).replaceAll('**', ''))
   await expect(first.win.getByTestId('tab-chat')).toHaveText(`${t('agent.tab.chat')}2`)
@@ -63,7 +63,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await expect(mark).toHaveText('?')
   await win.getByTestId('composer').fill(`${'line\n'.repeat(60)}Is it being made?`)
   await win.getByTestId('send').click()
-  await expect.poll(turns, { timeout: 20_000 }).toBe(2)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(4)
   await expect(mark).toHaveText('?')
   const card = win.getByTestId('ask-card')
   await expect(card).toBeInViewport()
@@ -84,7 +84,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await expect(card).toHaveCount(0)
   await expect(win.getByText(`→ ${t('gen.confirm.no')}`)).toBeVisible()
   // The agent answered the report of the picture, and then the refusal.
-  await expect.poll(turns, { timeout: 20_000 }).toBe(4)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(7)
   await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
   expect(await submitted(app)).toHaveLength(1)
   // Both answers are kept with their cards.
@@ -255,6 +255,24 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-output').click()
   await expect(rows).toHaveCount(0)
+  await app.close()
+})
+
+test('the plan the director writes is judged and then in the project, and one written in another shape is turned down', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const shot = { title: 'Wide', description: 'Mei at the table', acting: [{ name: 'Mei', does: 'sits still', feels: 'calm' }] }
+  const calls = [{ title: 'Kitchen', shots: [{ ...shot, acting: [{ who: 'Mei' }] }] }, { title: 'Kitchen', shots: [shot] }].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
+  const { app, win } = await launch({ project: root, userData: mkdtempSync(join(tmpdir(), 'forelens-')) })
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+  const [lost, written] = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
+  expect(lost).toContain('scenes[0].shots[0].acting')
+  expect(written).toContain('Nothing in it is open')
+  await expect.poll(() => (existsSync(join(root, '.forelens/records.json')) ? readFileSync(join(root, '.forelens/records.json'), 'utf8') : '')).toMatch(/"feels":\s*"calm"/)
   await app.close()
 })
 

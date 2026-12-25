@@ -2,20 +2,22 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, STOP_TOOL, StopSchema, stoppable, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, STOP_TOOL, StopSchema, stoppable, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, PLAN_TOOL, PlanSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
 import { claudeLimits, codexLimits } from './agent-limits.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
-import type { AgentStatus, Program } from '../shared/agents.js'
+import { programOf, type AgentStatus, type Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
-import { filmTools, notHeldYet, type Studio } from './film-tools.js'
+import { filmTools, lookAtMade, notHeldYet, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
 import { whileSending } from './allowance.js'
-import type { Judge } from './scene-review.js'
+import type { Judge } from './judging.js'
+import { planIn, planOf, reviewPlan } from './film-review.js'
+import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
-import { loadRecords } from './chat-log.js'
+import { loadProjectWorker, loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -46,6 +48,8 @@ export type AgentEvent =
   | { runId: string; kind: 'stopWork'; taskIds: string[] }
   // The director wrote the film's task table.
   | { runId: string; kind: 'steps'; steps: Step[] }
+  // The director wrote the film's plan, script and shots.
+  | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null.
   | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
@@ -260,6 +264,29 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           },
         ]),
+    // It takes minutes, so the director can have it done in the background and stay there for the user.
+    ...(run.director
+      ? [
+          {
+            ...PLAN_TOOL,
+            run: async (raw: unknown, signal: AbortSignal) => {
+              const args = PlanSchema.safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              const { plan, meant } = args.data
+              const unread = unreadIn((raw as { plan: unknown }).plan, plan)
+              if (unread.length > 0) return { text: `Nothing was written. These stand where nothing reads them, or in another shape: ${unread.join(', ')}. Each shot has its own "acting": [{"name", "does", "feels"}].`, error: true }
+              const silent = plan.scenes.flatMap((s) => s.shots.flatMap((shot, i) => (shot.acting ? [] : [`${s.title}, shot ${i + 1}`])))
+              if (silent.length > 0) return { text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`, error: true }
+              const now = planIn(loadRecords(run.cwd))
+              const given = planOf(plan)
+              const { open, left } = await reviewPlan(run.cwd, { ...given, style: given.style || now.style, music: given.music || now.music, scenes: given.scenes.map((s) => { const same = now.scenes.find((x) => x.title === s.title); return { ...s, light: s.light || (same?.light ?? ''), music: s.music || (same?.music ?? ''), place: s.place || (same?.place ?? '') } }) }, judgeIn(run), meant, signal)
+              if (open) return { text: `Nothing was written yet. Somebody who did not write it found what it leaves open:\n${open}\nSettle each in the words themselves and call write_plan again. What only the user can decide, or what goes against something they asked for, you ask them.` }
+              emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
+              return { text: `It is in the project, and the user can read it there.${left ? ` Still not settled after three rounds; tell the user:\n${left}` : ' Nothing in it is open.'}` }
+            },
+          },
+        ]
+      : []),
     ...(run.director && !run.background
       ? [
           {
@@ -318,7 +345,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           ]),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judgeFor(run), run.background ? undefined : { offer, submit }).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judgeIn(run), run.background ? undefined : { offer, submit }).filter((t) => !run.director || t.name === 'check_scene') : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -348,12 +375,18 @@ function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: st
 }
 
 type Project = Pick<AgentRun, 'cwd' | 'projectId'>
-type Shows = Pick<Studio, 'text' | 'realVideo' | 'addToLibrary'>
 const following = new Set<string>()
 
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
-// its result is in, and opening the project again goes on waiting.
-async function follow(run: Project, key: string, task: WaitingTask, studio: Shows): Promise<string> {
+// its result is in, and opening the project again goes on waiting. Then somebody who did not make it looks at it.
+async function follow(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<string> {
+  const { report, files } = await fetched(run, key, task, studio)
+  // Judged by the one who does the project's work, who can be another than when it was asked for.
+  const worker = loadProjectWorker(run.cwd)
+  const looked = worker && task.prompt ? await lookAtMade(run.cwd, studio, judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text }), { title: task.title, prompt: task.prompt, from: task.from ?? [], scenes: madeFor(task).scenes }, files) : ''
+  return looked ? `${report}\n\n${looked}` : report
+}
+async function fetched(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<{ report: string; files: string[] }> {
   following.add(task.id)
   setWaiting(run.cwd, task, true)
   try {
@@ -364,9 +397,9 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
     }
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
     const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
-    if (!clip) return task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report
+    if (!clip) return { report: task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report, files }
     studio.realVideo(run.cwd, task.scene!, clip)
-    return `${report}\n\n${studio.text('gen.done.placed')}`
+    return { report: `${report}\n\n${studio.text('gen.done.placed')}`, files }
   } catch (error) {
     if (task.scene) studio.realVideo(run.cwd, task.scene, null)
     throw error
@@ -376,14 +409,14 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
   }
 }
 const madeFor = ({ scene, scenes }: { scene?: string | undefined; scenes?: string[] | undefined }): JobFor => ({ ...(scene ? { scene } : {}), scenes: [...new Set([...(scene ? [scene] : []), ...(scenes ?? [])])] })
-export function followTask(run: Project, key: string, task: WaitingTask, studio: Shows, emit: (event: AgentEvent) => void): void {
+export function followTask(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): void {
   if (following.has(task.id)) return
   inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null, madeFor(task))
 }
 
 // Submits a generation, whether or not the agent that asked for it is still at work. `reportTo`: who handed out the work
 // it belongs to. `inTurn`: the agent asked for it just now, so the window counts it to the turn that is going on.
-export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
+export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
   const work = async (): Promise<string> => {
     let id: string
     try {
@@ -393,13 +426,13 @@ export function submitGeneration(run: Project, key: string | null, card: { callI
       if (scene) studio.realVideo(run.cwd, scene, null)
       throw error
     }
-    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
+    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
   }
   inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.inTurn ? undefined : (card.reportTo ?? null), madeFor({ scene, scenes }))
 }
 
 // Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.
-const judgeFor = (parent: AgentRun): Judge => (instructions, message, { schema, take }, signal) => {
+const judgeIn = (parent: Pick<AgentRun, 'cwd' | 'projectId' | 'program' | 'agentId' | 'text'>): Judge => (instructions, message, { schema, take }, signal) => {
   const runId = randomUUID()
   const answer: Tool = {
     name: 'judge',
@@ -414,9 +447,9 @@ const judgeFor = (parent: AgentRun): Judge => (instructions, message, { schema, 
     },
   }
   signal?.addEventListener('abort', () => stopAgent(runId))
-  const { studio: _studio, ...run } = parent
+  const { cwd, projectId, program, text } = parent
   return new Promise<void>((resolve, reject) => {
-    void runAgent({ ...run, runId, agentId: `${parent.agentId.replace(/\.job-.*$/, '')}.job-${runId}`, instructions, message, history: '', crew: [], director: false, background: true, only: [answer] }, (e) => {
+    void runAgent({ cwd, projectId, program, text, runId, agentId: `${parent.agentId.replace(/\.job-.*$/, '')}.job-${runId}`, instructions, message, history: '', crew: [], director: false, background: true, only: [answer] }, (e) => {
       if (e.kind === 'done') resolve()
       if (e.kind === 'error') reject(new Error(e.message))
     })
@@ -484,7 +517,7 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__stop_work: 'stopWork', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web', mcp__forelens__check_scene: 'check', mcp__forelens__review_scene: 'review', mcp__forelens__judge: 'review', mcp__forelens__record_video: 'record', mcp__forelens__photograph_set: 'shoot', mcp__forelens__photograph_shot: 'shoot', mcp__forelens__take_frame: 'shoot', mcp__forelens__render_shot: 'render', mcp__forelens__generate: 'generate', mcp__forelens__library: 'library', mcp__forelens__add_to_library: 'library', mcp__forelens__place_real_video: 'place', mcp__forelens__take_sound: 'sound', mcp__forelens__list_models: 'guide', mcp__forelens__scene_format: 'guide' }
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__stop_work: 'stopWork', mcp__forelens__task_table: 'plan', mcp__forelens__write_plan: 'review', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web', mcp__forelens__check_scene: 'check', mcp__forelens__review_scene: 'review', mcp__forelens__judge: 'review', mcp__forelens__record_video: 'record', mcp__forelens__photograph_set: 'shoot', mcp__forelens__photograph_shot: 'shoot', mcp__forelens__take_frame: 'shoot', mcp__forelens__render_shot: 'render', mcp__forelens__generate: 'generate', mcp__forelens__library: 'library', mcp__forelens__add_to_library: 'library', mcp__forelens__place_real_video: 'place', mcp__forelens__take_sound: 'sound', mcp__forelens__list_models: 'guide', mcp__forelens__scene_format: 'guide' }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
