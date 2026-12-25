@@ -78,7 +78,7 @@ describe('WAV files', () => {
   })
 
   it('lists every pulse frame of the reading sample: clip starts and the per-second markers of the room tone and the line', () => {
-    // The rustle starts with the unfolding and the line 6 frames into the reading: 124 and 162.
-    expect(readingPulseFrames()).toEqual([0, 24, 48, 72, 96, 120, 124, 144, 162, 168, 186, 192, 216, 240, 264])
+    // The rustle starts with the unfolding and the line 12 frames into the reading: 176 and 220.
+    expect(readingPulseFrames()).toEqual([0, 24, 48, 72, 96, 120, 144, 168, 176, 192, 216, 220, 240, 244, 264])
   })
 })

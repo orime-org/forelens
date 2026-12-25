@@ -53,6 +53,8 @@ export const OperationSchema = z.discriminatedUnion('op', [
     target: z.union([z.object({ entityId: id, point: id.optional() }), z.object({ position: vec3 })]),
     startFrame: frame,
     frames: frame.positive(),
+    // Set where the hand moves a thing (timing.ts): the frame it is on it, which is the first one the thing moves on.
+    onFrame: frame.optional(),
   }),
   z.object({
     op: z.literal('change_state'),
@@ -68,6 +70,11 @@ export const OperationSchema = z.discriminatedUnion('op', [
 
 export type Operation = z.infer<typeof OperationSchema>
 
+// The most frames a hand takes to get to what it reaches for.
+export const HAND_FRAMES = 12
+// The frame a reaching hand is on its target; until then it is only on its way there.
+export const contactOf = (o: { startFrame: number; frames: number; onFrame?: number | undefined }): number => o.onFrame ?? o.startFrame + Math.min(o.frames, HAND_FRAMES)
+
 // An action as it is written: it may start after or with another one, named by its `id`, and leave out how long it
 // lasts; `go` follows a path, or turns to a facing, at a pace. Working out the frames (timing.ts) turns these into
 // operations.
@@ -77,6 +84,12 @@ export type StartRef = z.infer<typeof StartRefSchema>
 export const timedStart = { after: StartRefSchema.optional().describe('Starts when this action ends.'), with: StartRefSchema.optional().describe('Starts when this action starts.') }
 const timed = { id: id.optional(), ...timedStart }
 const [playClip, move, attach, reach, changeState] = OperationSchema.options
+// A thing has no way of its own: whoever moves it is written into its movement, and the hand is worked out from it, so
+// the two cannot part.
+const by = z
+  .object({ entityId: id, hands: z.array(HandSchema).min(1).max(2).optional().describe('Left out, the right hand.'), point: id.optional().describe('The attach point of the thing the hand is on, such as a handle or a backrest.') })
+  .optional()
+  .describe('For a thing: the person who moves it. The hand is on it from the first frame it moves to the last, by itself: write no reach for it.')
 export const GoSchema = z.object({
   op: z.literal('go'),
   ...timed,
@@ -87,12 +100,13 @@ export const GoSchema = z.object({
   pace: z.string().optional().describe('A pace of this kind of mover, such as slow, normal, brisk, jog, run or sprint for a person.'),
   speed: z.number().positive().optional().describe('Metres per second along a path, or degrees per second when turning.'),
   frames: frame.positive().optional().describe('A duration written as it is, in place of one worked out from the speed.'),
+  by,
 })
 export const IntentOperationSchema = z.discriminatedUnion('op', [
   playClip.extend({ ...timed, startFrame: frame.optional(), frames: frame.positive().optional() }),
-  move.extend({ id: id.optional() }),
+  move.extend({ id: id.optional(), by }),
   attach.extend({ ...timed, startFrame: frame.optional() }),
-  reach.extend({ ...timed, startFrame: frame.optional(), frames: frame.positive().optional() }),
+  reach.omit({ onFrame: true }).extend({ ...timed, startFrame: frame.optional(), frames: frame.positive().optional() }),
   changeState.extend({ ...timed, startFrame: frame.optional(), endFrame: frame.optional(), frames: frame.positive().optional().describe('A duration written as it is, for a change that starts after or with another action.') }),
   GoSchema,
 ])
@@ -188,6 +202,12 @@ function validate(scene: SceneIntent, o: IntentOperation): void {
   if (o.op === 'reach' && 'entityId' in o.target) {
     const t = entityOf(scene, o.target.entityId)
     if (o.target.point !== undefined && !t.attachPoints.includes(o.target.point)) throw new Error(`${o.target.entityId} has no attach point ${o.target.point}`)
+  }
+  if ((o.op === 'go' || o.op === 'move') && o.by) {
+    const mover = entityOf(scene, o.by.entityId)
+    if (mover.kind !== 'character') throw new Error(`a thing is moved by a character; ${o.by.entityId} is a ${mover.kind}`)
+    if (e.kind === 'character') throw new Error(`${o.entityId} is a character and moves by itself; leave out by`)
+    if (o.by.point !== undefined && !e.attachPoints.includes(o.by.point)) throw new Error(`${o.entityId} has no attach point ${o.by.point}`)
   }
   if (o.op === 'change_state') {
     if (!e.states.includes(o.state)) throw new Error(`${o.entityId} has no state ${o.state}; its states are ${e.states.join(', ')}`)

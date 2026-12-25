@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { EntityFrame } from '../../../shared/evaluate.js'
-import type { AttachTarget, Hand, Operation, SceneData, Vec3 } from '../../../shared/operations.js'
+import { contactOf, type AttachTarget, type Hand, type Operation, type SceneData, type Vec3 } from '../../../shared/operations.js'
 import { sizeAt } from '../../../shared/pose.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { spokenSeconds } from '../../../shared/sound.js'
@@ -73,8 +73,8 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
   const handOf = (to: AttachTarget): Hand | null => (to.entityId !== id ? null : /hand_l/.test(to.point) ? 'hand_l' : /hand/.test(to.point) ? 'hand_r' : null)
   for (const o of scene.tracks[id] ?? []) {
     if (o.op !== 'reach' || o.limb === 'head') continue
-    const rise = Math.max(1, Math.min(o.frames, 12))
-    holds[o.limb].push({ from: o.startFrame + rise, to: o.startFrame + o.frames, rise, at: o.target })
+    const from = contactOf(o)
+    holds[o.limb].push({ from, to: o.startFrame + o.frames, rise: Math.max(1, from - o.startFrame), at: o.target })
   }
   for (const [thing, track] of Object.entries(scene.tracks)) {
     for (const o of track) if (o.op === 'change_state' && o.actor === id) for (const hand of o.hands ?? ['hand_r' as const]) holds[hand].push({ from: o.startFrame, to: o.endFrame, rise: LET_GO, at: { entityId: thing } })

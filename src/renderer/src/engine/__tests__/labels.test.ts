@@ -51,12 +51,12 @@ describe('labelPositions', () => {
 
   it('drops the name of a seated person with the top of the pillar', () => {
     const standing = setup(10, 'cam-a').find((l) => l.id === 'lin')!
-    const seated = setup(100, 'cam-a').find((l) => l.id === 'lin')!
+    const seated = setup(155, 'cam-a').find((l) => l.id === 'lin')!
     expect(seated.visible && standing.visible).toBe(true)
     const camera = buildThreeCamera(s.cameras.find((c) => c.id === 'cam-a')!, 16 / 9)
     const g = buildSceneGraph(s.scene, s.shapes)
-    applyFrame(g, evaluateFrame(s.scene, 100))
-    const top = new THREE.Vector3(...evaluateFrame(s.scene, 100).lin!.position).setY(1.2 + 0.15).project(camera)
+    applyFrame(g, evaluateFrame(s.scene, 155))
+    const top = new THREE.Vector3(...evaluateFrame(s.scene, 155).lin!.position).setY(1.2 + 0.15).project(camera)
     expect(seated.y).toBeCloseTo(((1 - top.y) / 2) * rect.height, 0)
   })
 

@@ -91,8 +91,9 @@ export function readingSample(): Sample {
       transforms: {
         lin: { position: [-1.5, 0, 1.5], yawDeg: 90 },
         mei: { position: [-1.5, 0, -2.6], yawDeg: 0 },
-        letter: { position: [1, 0.75, 0.1], yawDeg: 0 },
-        chair: { position: [1, 0, 0.75], yawDeg: 180 },
+        letter: { position: [1, 0.75, 0.25], yawDeg: 0 },
+        // Pulled out far enough to stand between it and the table.
+        chair: { position: [1, 0, 1], yawDeg: 180 },
         table: { position: [1, 0, 0], yawDeg: 0 },
         lamp: { position: [1.45, 0.75, -0.15], yawDeg: 0 },
         door: { position: [-1.5, 0, -1.2], yawDeg: 0 },
@@ -106,21 +107,19 @@ export function readingSample(): Sample {
   // Written as a user or an agent would: who goes where at what pace, each action after or with another; the frames
   // are worked out (design 6.10).
   const operations: IntentOperation[] = [
-    { op: 'go', id: 'linWalk', entityId: 'lin', path: [[-1.5, 0, 1.5], [0.55, 0, 0.75]], pace: 'normal', startFrame: 0 },
-    // She sits, sliding sideways onto the chair and turning to the table as she does.
+    { op: 'go', id: 'linWalk', entityId: 'lin', path: [[-1.5, 0, 1.5], [0.45, 0, 0.65], [1, 0, 0.57]], pace: 'normal', startFrame: 0 },
+    // Turning her back to the chair and coming down onto it is worked out from "sits on the chair".
     { op: 'play_clip', id: 'linSit', entityId: 'lin', clip: 'sit', on: onChair, after: { id: 'linWalk' } },
-    { op: 'go', id: 'linSlide', entityId: 'lin', path: [[0.55, 0, 0.75], [1, 0, 0.75]], yawDeg: 180, pace: 'slow', with: { id: 'linSit' } },
     { op: 'reach', id: 'linReach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, after: { id: 'linSit' } },
     { op: 'attach', id: 'linTake', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, after: { id: 'linReach' } },
     // With the letter in her hand she turns 15 degrees to the left in her seat.
     { op: 'go', id: 'linTurn', entityId: 'lin', yawDeg: 195, after: { id: 'linReach' } },
     { op: 'change_state', id: 'linUnfold', entityId: 'letter', state: 'open', actor: 'lin', hands: ['hand_l', 'hand_r'], after: { id: 'linReach', delayFrames: 4 } },
     { op: 'play_clip', id: 'linRead', entityId: 'lin', clip: 'read', frames: 120, on: onChair, after: { id: 'linUnfold', delayFrames: 2 } },
-    { op: 'go', id: 'meiApproach', entityId: 'mei', path: [[-1.5, 0, -2.6], [-1.5, 0, -1.8]], pace: 'slow', startFrame: 12 },
-    // She holds the door with her hand for as long as it swings open.
-    { op: 'reach', id: 'meiPush', entityId: 'mei', limb: 'hand_r', target: { entityId: 'door' }, frames: 60, after: { id: 'meiApproach' } },
-    { op: 'go', id: 'doorSwing', entityId: 'door', yawDeg: -90, with: { id: 'meiPush' } },
-    { op: 'go', id: 'meiEnter', entityId: 'mei', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.9], [0.2, 0, -0.6]], pace: 'normal', after: { id: 'meiPush' } },
+    { op: 'go', id: 'meiApproach', entityId: 'mei', path: [[-1.5, 0, -2.6], [-1.5, 0, -1.8]], pace: 'slow', startFrame: 90 },
+    // She pushes the door: her hand is on it for as long as it swings, without a reach of its own.
+    { op: 'go', id: 'doorSwing', entityId: 'door', yawDeg: -90, by: { entityId: 'mei', hands: ['hand_r'] }, after: { id: 'meiApproach' } },
+    { op: 'go', id: 'meiEnter', entityId: 'mei', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.9], [0.2, 0, -0.6]], pace: 'normal', after: { id: 'doorSwing' } },
     { op: 'go', id: 'meiTurn', entityId: 'mei', yawDeg: 30, after: { id: 'meiEnter' } },
     { op: 'play_clip', id: 'meiStand', entityId: 'mei', clip: 'stand', frames: 24, after: { id: 'meiEnter' } },
   ]
@@ -142,9 +141,9 @@ export function readingSample(): Sample {
       id: 'cut-1',
       shots: [
         { shotId: 's1', startFrame: 0, cameraId: 'cam-a' },
-        // Cut to Mei as she puts her hand on the door, to the letter as Lin takes it, to Lin as she reads, and to Mei
+        // Cut to Mei as she pushes the door, to the letter as Lin takes it, to Lin as she reads, and to Mei
         // once she is in the room.
-        { shotId: 's2', cameraId: 'cam-d', with: { id: 'meiPush' } },
+        { shotId: 's2', cameraId: 'cam-d', with: { id: 'doorSwing' } },
         { shotId: 's3', cameraId: 'cam-c', after: { id: 'linReach' } },
         { shotId: 's4', cameraId: 'cam-b', with: { id: 'linRead' } },
         { shotId: 's5', cameraId: 'cam-f', after: { id: 'meiEnter' } },
@@ -154,7 +153,7 @@ export function readingSample(): Sample {
       { id: 'room-tone', track: 'music', file: 'room-tone.wav', startFrame: 0 },
       { id: 'letter-rustle', track: 'sfx', file: 'letter-rustle.wav', with: { id: 'linUnfold' } },
       // Off the room tone's whole-second markers, so the line's own pulse is heard apart from them.
-      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', with: { id: 'linRead', delayFrames: 6 } },
+      { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', with: { id: 'linRead', delayFrames: 12 } },
     ],
     audioFiles: Object.fromEntries(Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)])),
     world: REAL_WORLD,

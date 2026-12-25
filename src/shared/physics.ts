@@ -35,6 +35,7 @@ export const PROBLEM_DETAILS = {
   overlapsRoom: 'overlap',
   throughThing: 'overlap',
   throughRoom: 'overlap',
+  fromAside: 'overlap',
   floats: 'support',
   sinks: 'support',
   turnsRound: 'facing',

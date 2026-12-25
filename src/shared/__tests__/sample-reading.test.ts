@@ -24,7 +24,7 @@ describe('the reading sample', () => {
 
   it('evaluates every frame', () => {
     for (let t = 0; t < s.scene.lengthFrames; t++) expect(() => evaluateFrame(s.scene, t)).not.toThrow()
-    expect(evaluateFrame(s.scene, 200).letter).toMatchObject({ state: 'open', attachedTo: { entityId: 'lin', point: 'hand_r' } })
+    expect(evaluateFrame(s.scene, 210).letter).toMatchObject({ state: 'open', attachedTo: { entityId: 'lin', point: 'hand_r' } })
   })
 
   it('has Lin and Mei, the props and cameras of the scene', () => {
@@ -47,7 +47,7 @@ describe('the reading sample', () => {
   it('turns Lin 15 degrees to the left in her seat once she has the letter, without moving her', () => {
     const at = (frame: number) => evaluateFrame(s.scene, frame).lin!
     const { startFrame, endFrame } = s.spans.linTurn!
-    expect(startFrame / s.fps).toBeCloseTo(5, 0)
+    expect(startFrame / s.fps).toBeCloseTo(7, 0)
     expect(at(startFrame).yawDeg).toBeCloseTo(180, 3)
     expect(at(endFrame).yawDeg).toBeCloseTo(195, 3)
     expect(at(endFrame + 24).yawDeg).toBeCloseTo(195, 3)
@@ -64,7 +64,7 @@ describe('the reading sample', () => {
     const mei = (frame: number) => evaluateFrame(s.scene, frame).mei!.position
     expect(mei(60)[2]).toBeLessThan(room.min[2])
     // Where she crosses the back wall she is inside the doorway.
-    for (let f = 60; f < 108; f++) {
+    for (let f = 60; f < s.spans.meiEnter!.endFrame; f++) {
       const [a, b] = [mei(f), mei(f + 1)]
       if (a[2] < room.min[2] && b[2] >= room.min[2]) {
         expect(a[0]).toBeGreaterThan(opening.from)

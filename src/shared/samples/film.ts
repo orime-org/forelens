@@ -31,10 +31,9 @@ export function receivingSample(): Sample {
       attachments: { letter: { entityId: 'tao', point: 'hand_r' } },
     },
     [
-      // He holds the door with his free hand for as long as it swings open.
-      { op: 'reach', id: 'taoPush', entityId: 'tao', limb: 'hand_l', target: { entityId: 'door' }, frames: 60, startFrame: 12 },
-      { op: 'go', id: 'doorSwing', entityId: 'door', yawDeg: -90, with: { id: 'taoPush' } },
-      { op: 'go', id: 'taoEnter', entityId: 'tao', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.9], [0.2, 0, 0.9]], pace: 'normal', after: { id: 'taoPush' } },
+      // He pushes the door with his free hand.
+      { op: 'go', id: 'doorSwing', entityId: 'door', yawDeg: -90, by: { entityId: 'tao', hands: ['hand_l'] }, startFrame: 12 },
+      { op: 'go', id: 'taoEnter', entityId: 'tao', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.9], [0.2, 0, 0.9]], pace: 'normal', after: { id: 'doorSwing' } },
       { op: 'play_clip', id: 'taoWait', entityId: 'tao', clip: 'stand', frames: 42, after: { id: 'taoEnter' } },
       { op: 'reach', id: 'linReach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, after: { id: 'taoEnter', delayFrames: 12 } },
       { op: 'attach', id: 'linTake', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, after: { id: 'linReach' } },
@@ -61,7 +60,7 @@ export function visitorSample(): Sample {
     [],
     {
       transforms: {
-        lin: { position: [1, 0, 0.75], yawDeg: 180 },
+        lin: { position: [1, 0, 1], yawDeg: 180 },
         mei: { position: [-1.5, 0, -1.8], yawDeg: 0 },
         tao: { position: [3.5, 0, 3], yawDeg: 180 },
         door: { position: [-1.95, 0, -0.75], yawDeg: -90 },
@@ -74,10 +73,9 @@ export function visitorSample(): Sample {
       { op: 'go', id: 'meiEnter', entityId: 'mei', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.6]], pace: 'slow', startFrame: 24 },
       { op: 'go', id: 'meiTurn', entityId: 'mei', yawDeg: 20, after: { id: 'meiEnter' } },
       { op: 'play_clip', id: 'meiStand', entityId: 'mei', clip: 'stand', frames: 96, after: { id: 'meiEnter' } },
-      // She rises off the chair to the side of it, then turns to the doorway.
+      // She rises off the chair, then turns to the doorway.
       { op: 'play_clip', id: 'linRise', entityId: 'lin', clip: 'stand', on: onChair, after: { id: 'linRead' } },
-      { op: 'go', id: 'linStepOut', entityId: 'lin', path: [[1, 0, 0.75], [0.55, 0, 0.8]], yawDeg: 210, pace: 'slow', with: { id: 'linRise' } },
-      { op: 'go', id: 'linTurn', entityId: 'lin', yawDeg: 236, after: { id: 'linStepOut' } },
+      { op: 'go', id: 'linTurn', entityId: 'lin', yawDeg: 236, after: { id: 'linRise' } },
       { op: 'play_clip', id: 'linStand', entityId: 'lin', clip: 'stand', frames: 60, after: { id: 'linRise' } },
     ],
   )

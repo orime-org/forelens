@@ -61,6 +61,7 @@ export function checkPhysics(input: PhysicsInput): PhysicsReport {
   checkLeaps(input, s, report)
   checkUntouched(input, s, airborne, report)
   checkChangesOfState(input, s, report)
+  checkSitting(input, s, report)
   checkOverlaps(input, s, report)
 
   const { waivers } = input
@@ -335,6 +336,13 @@ function checkChangesOfState({ fps, scene, world }: PhysicsInput, s: PhysicsScen
     const gaps = s.everyFrame.slice(span.startFrame, span.endFrame + 1).map((f) => (s.root(o.entityId, f) === actor ? 0 : s.gapTo(actor, o.entityId, f)))
     for (const r of runs(gaps.map((g) => (g > reach ? g : null)))) report('outOfReach', o.entityId, { otherId: actor, startFrame: span.startFrame + r.start, endFrame: span.startFrame + r.end, measured: r.worst, limit: reach })
   }
+}
+
+// People who come down onto a seat from beside it go through it, which the overlap of a body and its seat hides.
+function checkSitting({ scene }: PhysicsInput, s: PhysicsScene, report: Report): void {
+  for (const id of s.ids.filter(s.isPerson))
+    for (const o of scene.tracks[id] ?? [])
+      if (o.op === 'play_clip' && o.on && o.startFrame < scene.lengthFrames && s.restingOn(id, Math.min(o.startFrame + o.frames, scene.lengthFrames) - 1) === o.on.entityId && !s.satDownRightly(id, o.startFrame)) report('fromAside', id, { otherId: o.on.entityId, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, scene.lengthFrames) - 1 })
 }
 
 // Bodies in each other and in the room, on a frame or on the way from one frame to the next.

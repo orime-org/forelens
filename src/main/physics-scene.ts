@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { evaluateFrame, type EntityFrame } from '../shared/evaluate.js'
-import type { Operation, Vec3 } from '../shared/operations.js'
+import { contactOf, type Operation, type Vec3 } from '../shared/operations.js'
+import { AT_PLACE, isAt, ontoOf } from '../shared/onto.js'
 import { poses, sizeAt, type Pose } from '../shared/pose.js'
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { depthIn, distance, dropTo, middleOf, solidOf, type Solid } from './physics-geometry.js'
@@ -72,7 +73,16 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
   }
   // People reach from the line up their middle; a creature with a body of its own reaches from that body.
   const gapTo = (person: string, id: string, f: number): number => distance(isPillar(person) ? middleOf(moments[f]!.poses[person]!, moments[f]!.sizes[person]![1]) : solid(person, f), solid(id, f))
-  const withinReach = (person: string, id: string, f: number): boolean => gapTo(person, id, f) <= limitsOf(person).reach
+  // With the point of a thing the hand is on, the way to that point counts, not to its nearest edge.
+  const withinReach = (person: string, id: string, f: number, point?: string): boolean => {
+    const { reach } = limitsOf(person)
+    const at = point === undefined ? undefined : shapes[id]!.attachPoints[point]
+    if (!at || !isPillar(person)) return gapTo(person, id, f) <= reach
+    const p = new Vector3(...at.position).applyQuaternion(moments[f]!.poses[id]!.quaternion).add(moments[f]!.poses[id]!.position)
+    const mid = moments[f]!.poses[person]!.position
+    const top = moments[f]!.sizes[person]![1]
+    return Math.hypot(p.x - mid.x, p.z - mid.z, Math.max(0, mid.y - p.y, p.y - mid.y - top)) <= reach
+  }
 
   // The clip last started is the one whose pose a person keeps; `on` is the thing they do it on.
   const clipAt = (id: string, f: number): Extract<Operation, { op: 'play_clip' }> | undefined =>
@@ -83,16 +93,35 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
     return on !== undefined && distance(solid(id, f), solid(on, f)) <= tolerance ? on : undefined
   }
 
+  // Whether the one who sits on a thing got onto its seat as one can: from the place in front of it with the back to
+  // it, or having been on it before.
+  const satDown = new Map<string, boolean>()
+  const satDownRightly = (id: string, f: number): boolean => {
+    const clip = clipAt(id, f)
+    if (clip?.on?.point !== 'seat' || !isPillar(id)) return true
+    const key = `${id}@${clip.startFrame}`
+    const known = satDown.get(key)
+    if (known !== undefined) return known
+    const stand = (who: string) => ({ position: at(who, clip.startFrame).toArray(), yawDeg: moments[clip.startFrame]!.frames[who]!.yawDeg })
+    const me = stand(id)
+    const { on, before } = ontoOf(me, shapes[id]!, stand(clip.on.entityId), shapes[clip.on.entityId]!, 'seat')
+    const back = Math.abs(((me.yawDeg - before.yawDeg + 540) % 360 + 360) % 360 - 180) <= 60
+    const near = Math.hypot(me.position[0] - before.position[0], me.position[2] - before.position[2]) <= 2 * AT_PLACE
+    const right = isAt(me, on) || (near && back)
+    satDown.set(key, right)
+    return right
+  }
+
   // Who has a hand on what, and when.
   const reaches = Object.values(scene.tracks)
     .flat()
     .flatMap((o) => {
-      if (o.op === 'reach' && 'entityId' in o.target) return [{ person: o.entityId, id: o.target.entityId, from: o.startFrame, to: o.startFrame + o.frames }]
-      if (o.op === 'change_state' && o.actor !== undefined) return [{ person: o.actor, id: o.entityId, from: o.startFrame, to: o.endFrame }]
+      if (o.op === 'reach' && 'entityId' in o.target) return [{ person: o.entityId, id: o.target.entityId, point: o.target.point, from: contactOf(o), to: o.startFrame + o.frames }]
+      if (o.op === 'change_state' && o.actor !== undefined) return [{ person: o.actor, id: o.entityId, point: undefined, from: o.startFrame, to: o.endFrame }]
       return []
     })
   const touched = (id: string, f: number): boolean =>
-    reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f)) || people.some((person) => clipAt(person, f)?.on?.entityId === id && restingOn(person, f) === id)
+    reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f, t.point)) || people.some((person) => clipAt(person, f)?.on?.entityId === id && restingOn(person, f) === id)
 
   // Open space stands on the ground at height 0.
   const ground = room ? up * (up > 0 ? room.min[1] : room.max[1]) : 0
@@ -162,5 +191,5 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
     return dropTo(along, [across, STRIDE], STEP_UP, higher) <= tolerance && Math.min(height, dropTo(along, [across, STRIDE], 0, lower)) <= STEP_UP ? 0 : gap
   }
 
-  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, movesItself, flies, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, touched, heightOf, isStepFor, gapBelow, depthBetween }
+  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, movesItself, flies, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, restingOn, satDownRightly, touched, reaches, heightOf, isStepFor, gapBelow, depthBetween }
 }

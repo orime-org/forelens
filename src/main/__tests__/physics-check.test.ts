@@ -183,14 +183,17 @@ describe('things moving with nobody touching them', () => {
     const slide = move('cup', [24, [1, 0, 0]], [48, [1.5, 0, 0]])
     const alone = check({ ann: person([0.5, 0, 0]), ...cupOnFloor }, [slide])
     expect(alone.problems).toEqual([expect.objectContaining({ rule: 'untouched', detail: 'speedsUp', entityId: 'cup', startFrame: 24, endFrame: 48 })])
-    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'cup' }, startFrame: 24, frames: 24 }
+    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'cup' }, startFrame: 12, frames: 36 }
     expect(details(check({ ann: person([0.5, 0, 0]), ...cupOnFloor }, [slide, push]))).toEqual([])
+    // A hand still on its way when the thing sets off does not push it.
+    const late: Operation = { ...push, startFrame: 24, frames: 24 }
+    expect(details(check({ ann: person([0.5, 0, 0]), ...cupOnFloor }, [slide, late]))).toEqual(['cup speedsUp'])
     // A reach aimed from across the room does not push anything.
     expect(details(check({ ann: person([-4, 0, 0]), ...cupOnFloor }, [slide, push]))).toEqual(['cup speedsUp'])
   })
 
   it('lets a pushed thing slide to a stop after the hand leaves it', () => {
-    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'cup' }, startFrame: 24, frames: 6 }
+    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'cup' }, startFrame: 12, frames: 18 }
     expect(details(check({ ann: person([0.5, 0, 0]), ...cupOnFloor }, [push, move('cup', [24, [1, 0, 0]], [30, [1.3, 0, 0]], [42, [1.6, 0, 0]], [60, [1.7, 0, 0]])]))).toEqual([])
   })
 
@@ -198,7 +201,7 @@ describe('things moving with nobody touching them', () => {
     const door: Placed = { shape: { size: [0.9, 2, 0.05], attachPoints: {}, fixed: true }, at: [0, 0, 0] }
     const swing = move('door', [24, [0, 0, 0], 0], [48, [0, 0, 0], 60])
     expect(details(check({ door }, [swing]))).toEqual(['door spinsUp'])
-    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'door' }, startFrame: 24, frames: 24 }
+    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'door' }, startFrame: 12, frames: 36 }
     expect(details(check({ door, ann: person([0, 0, -0.8]) }, [swing, push]))).toEqual([])
   })
 
@@ -426,7 +429,7 @@ describe('taking, putting down and getting on', () => {
 
   it('reports a thing that jumps while somebody is touching it', () => {
     const chair: Placed = { shape: { size: [0.4, 0.45, 0.4], attachPoints: {} }, at: [0.6, 0, 0] }
-    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'chair' }, startFrame: 24, frames: 24 }
+    const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'chair' }, startFrame: 12, frames: 36 }
     expect(check({ ann: person([0, 0, 0]), chair }, [push, move('chair', [36, [-4, 0, 4]])]).problems).toEqual([expect.objectContaining({ detail: 'jumps', entityId: 'chair', startFrame: 35, endFrame: 36 })])
   })
 })
@@ -451,7 +454,7 @@ describe('steps, stools and creatures', () => {
   it('lets someone get onto a stool they say they are getting onto, and not sit in the air beside nothing', () => {
     const stool: Placed = { shape: { size: [0.4, 0.7, 0.4], attachPoints: { seat: { position: [0, 0.7, 0], rotationDeg: [0, 0, 0] } } }, at: [0, 0, 0] }
     const on: Operation = { op: 'play_clip', entityId: 'ann', clip: 'sit', startFrame: 0, frames: 120, on: { entityId: 'stool', point: 'seat' } }
-    expect(details(check({ ann: person([0, 0, -0.35]), stool }, [on, move('ann', [0, [0, 0, -0.35]], [24, [0, 0.7, 0]])]))).toEqual([])
+    expect(details(check({ ann: person([0, 0, 0.35]), stool }, [on, move('ann', [0, [0, 0, 0.35], 0], [24, [0, 0.7, 0], 0])]))).toEqual([])
     expect(details(check({ ann: person([0, 0.7, 0]), stool: { ...stool, at: [4, 0, 4] } }, [on]))).toEqual(['ann floats'])
   })
 
@@ -464,7 +467,7 @@ describe('steps, stools and creatures', () => {
   it('measures the reach of a box-bodied creature from its body', () => {
     const ox: Placed = { shape: { ...PERSON, size: [1.2, 1.6, 2.6], body: 'box' }, at: [0, 0, 0] }
     const gate: Placed = { shape: { size: [0.9, 1.2, 0.05], attachPoints: {}, fixed: true }, at: [0, 0, 2] }
-    const push: Operation = { op: 'reach', entityId: 'ox', limb: 'head', target: { entityId: 'gate' }, startFrame: 24, frames: 24 }
+    const push: Operation = { op: 'reach', entityId: 'ox', limb: 'head', target: { entityId: 'gate' }, startFrame: 12, frames: 36 }
     expect(details(check({ ox, gate }, [push, move('gate', [24, [0, 0, 2], 0], [48, [0, 0, 2], 20])]))).toEqual([])
   })
 })
@@ -504,7 +507,7 @@ describe('motion an agent writes to the centimetre', () => {
   it('lets things roll on at an even speed after a push', () => {
     const wrong = [0.2, 0.3, 0.4, 0.5, 0.7, 1, 1.3, 1.7, 2, 3].flatMap((v) =>
       [3, 5, 8, 12].flatMap((every) => {
-        const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'ball' }, startFrame: 10, frames: 4 }
+        const push: Operation = { op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'ball' }, startFrame: 0, frames: 14 }
         const last = Math.min(110, Math.floor((7 / v) * 24))
         const keys = Array.from({ length: Math.floor(last / every) + 1 }, (_, i): [number, Vec3] => [12 + i * every, [-3 + cm((v * i * every) / 24), 0, cm((v * 0.3 * i * every) / 24)]])
         return details(check({ ann: person([-3.4, 0, 0]), ball: { shape: CUP, at: [-3, 0, 0] } }, [push, move('ball', ...keys)], { frames: 240 })).map((d) => `${v} m/s every ${every}: ${d}`)
@@ -671,7 +674,7 @@ describe('third review', () => {
           }
           const keys = Array.from({ length: end + 1 }, (_, f) => ({ frame: 24 + f, position: [0, 0, 0] as Vec3, yawDeg: Math.round(angle(f)) }))
           const door: Placed = { shape: { size: [0.9, 2, 0.05], attachPoints: {}, fixed: true }, at: [0, 0, 0] }
-          const r = checkPhysics({ fps, scene: [{ op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'door' }, startFrame: 22, frames: push + 2 } as Operation, { op: 'move', entityId: 'door', keys } as Operation].reduce(applyOperation, sceneOf({ ann: hand, door }, end + 48)), shapes: { ann: hand.shape, door: door.shape }, room: ROOM, world: REAL_WORLD, waivers: [] })
+          const r = checkPhysics({ fps, scene: [{ op: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'door' }, startFrame: 12, frames: push + 12 } as Operation, { op: 'move', entityId: 'door', keys } as Operation].reduce(applyOperation, sceneOf({ ann: hand, door }, end + 48)), shapes: { ann: hand.shape, door: door.shape }, room: ROOM, world: REAL_WORLD, waivers: [] })
           wrong.push(...r.problems.filter((p) => p.entityId === 'door').map((p) => `${fps} fps ${degrees} deg: ${p.detail}`))
         }
       }

@@ -33,19 +33,19 @@ describe('words for actions and refusals', () => {
 
   it('says a refused change in the user language, naming shots by place and camera and actions by who does what', () => {
     const { file, prefabs } = fromSample(b)
-    const push = b.written.scene.tracks.mei!.find((o) => o.id === 'meiPush')!
+    const push = b.written.scene.tracks.door!.find((o) => o.id === 'doorSwing')!
     let error: unknown
     try {
-      editTracks({ fps: 24, width: 1920, height: 1080, world: REAL_WORLD }, file, prefabs, { set: { ...push, frames: 10 } as IntentOperation })
+      editTracks({ fps: 24, width: 1920, height: 1080, world: REAL_WORLD }, file, prefabs, { set: { ...push, frames: 20 } as IntentOperation })
     } catch (e) {
       error = e
     }
     expect(error).toBeInstanceOf(Refusal)
     const text = refusalText(error, b, zh)
-    expect(text).toContain('第 3 个镜头（cam-c）')
+    expect(text).toContain('第 4 个镜头（cam-b）')
     expect(text).toContain('第 5 个镜头（cam-f）')
-    expect(text).not.toMatch(/s3|s5|shot/)
-    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linSlide' }, 'x'), b, zh)).toBe('Lin · 坐下, Lin · 走过去跟着Lin · 走过去，不能删掉它')
+    expect(text).not.toMatch(/s4|s5|shot/)
+    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linTurn' }, 'x'), b, zh)).toBe('Lin · 坐下, Lin · 转身跟着Lin · 走过去，不能删掉它')
     expect(refusalText(new Error('disk full'), b, zh)).toBeNull()
   })
 })
@@ -54,11 +54,11 @@ describe('the speed an action moves at when none is written', () => {
   const op = (entity: string, id: string): IntentOperation => b.written.scene.tracks[entity]!.find((o) => o.id === id)!
   it("is its pace's speed in the project's settings, or the turning or swinging speed", () => {
     expect(speedInUse(op('lin', 'linWalk'), b)).toBe(1.35)
-    expect(speedInUse(op('lin', 'linSlide'), b)).toBe(1)
+    expect(speedInUse(op('mei', 'meiApproach'), b)).toBe(1)
     expect(speedInUse(op('lin', 'linTurn'), b)).toBe(67)
     expect(speedInUse(op('door', 'doorSwing'), b)).toBe(36)
     const slower = { ...b, world: { ...b.world, speeds: { ...b.world.speeds, turnSpeed: 40, paces: { ...b.world.speeds.paces, person: { ...b.world.speeds.paces.person, slow: 0.8 } } } } }
-    expect(speedInUse(op('lin', 'linSlide'), slower)).toBe(0.8)
+    expect(speedInUse(op('mei', 'meiApproach'), slower)).toBe(0.8)
     expect(speedInUse(op('lin', 'linTurn'), slower)).toBe(40)
   })
 

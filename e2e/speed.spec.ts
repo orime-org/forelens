@@ -93,13 +93,13 @@ test('a length typed in seconds is kept as written', async () => {
 
 test('a change that would put two cut points on one frame is refused, and says which shots, with the inspector closed', async () => {
   const { win } = await launch()
-  const grip = (await win.getByTestId('grip-meiPush').boundingBox())!
+  const grip = (await win.getByTestId('grip-doorSwing').boundingBox())!
   await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
   await win.mouse.down()
-  await win.mouse.move(await lanesX(win, 56), grip.y + grip.height / 2, { steps: 6 })
+  await win.mouse.move(await lanesX(win, 144), grip.y + grip.height / 2, { steps: 6 })
   await win.mouse.up()
   const refused = win.getByTestId('action-refused')
-  await expect(refused).toContainText(t('refusal.shot', { n: 3, camera: 'cam-c' }))
+  await expect(refused).toContainText(t('refusal.shot', { n: 4, camera: 'cam-b' }))
   await expect(refused).toContainText(t('refusal.shot', { n: 5, camera: 'cam-f' }))
   await refused.getByRole('button').click()
   await expect(refused).toHaveCount(0)
@@ -201,10 +201,10 @@ test('a refused change while a path is adjusted leaves the path bar and an open 
   await inspect(win, 'lin')
   await win.getByTestId('action-path-linWalk').click()
   await expect(win.getByTestId('path-bar')).toBeVisible()
-  const grip = (await win.getByTestId('grip-meiPush').boundingBox())!
+  const grip = (await win.getByTestId('grip-doorSwing').boundingBox())!
   await win.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
   await win.mouse.down()
-  await win.mouse.move(await lanesX(win, 56), grip.y + grip.height / 2, { steps: 6 })
+  await win.mouse.move(await lanesX(win, 144), grip.y + grip.height / 2, { steps: 6 })
   await win.mouse.up()
   const refused = win.getByTestId('action-refused')
   await expect(refused).toBeVisible()
@@ -357,7 +357,7 @@ test('a block keeps its colour under the pointer, and a row name is hit across i
 
 test('a block shows its name before its pace', async () => {
   const { win } = await launch()
-  const order = await win.locator('[data-op="linSlide"]').evaluate((b) => [...b.childNodes].map((n) => (n.nodeType === 3 ? 'name' : (n as Element).className)).filter((c) => c === 'name' || c === 'block-pace'))
+  const order = await win.locator('[data-op="meiApproach"]').evaluate((b) => [...b.childNodes].map((n) => (n.nodeType === 3 ? 'name' : (n as Element).className)).filter((c) => c === 'name' || c === 'block-pace'))
   expect(order).toEqual(['name', 'block-pace'])
 })
 

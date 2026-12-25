@@ -159,7 +159,7 @@ describe('refusals say what they are about', () => {
     const { Refusal } = await import('../refusal.js')
     const { file: f, prefabs } = file(() => {})
     const b = toBundle(fmt, f, prefabs)
-    const push = b.written.scene.tracks.mei!.find((o) => o.id === 'meiPush')!
+    const push = b.written.scene.tracks.door!.find((o) => o.id === 'doorSwing')!
     const caught = (run: () => unknown): InstanceType<typeof Refusal> => {
       try {
         run()
@@ -169,10 +169,10 @@ describe('refusals say what they are about', () => {
       }
       throw new Error('not refused')
     }
-    // Mei's push made short enough that two cut points land on one frame.
-    const together = caught(() => editTracks(fmt, f, prefabs, { set: { ...push, frames: 10 } as IntentOperation }))
+    // The door's swing made short enough that two cut points land on one frame.
+    const together = caught(() => editTracks(fmt, f, prefabs, { set: { ...push, frames: 20 } as IntentOperation }))
     expect(together.code).toBe('shotsTogether')
-    expect([together.params.shot, together.params.other].sort()).toEqual(['s3', 's5'])
+    expect([together.params.shot, together.params.other].sort()).toEqual(['s4', 's5'])
     const followed = caught(() => editTracks(fmt, f, prefabs, { remove: 'linWalk' }))
     expect(followed).toMatchObject({ code: 'followed', params: { action: 'linWalk' } })
     expect(caught(() => editTracks(fmt, f, prefabs, { set: { ...push, after: { id: 'nothing' } } as IntentOperation })).code).toBe('startsOnMissing')
