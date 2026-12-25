@@ -56,6 +56,8 @@ function createWindow(): void {
     width: 1440,
     height: 900,
     title: 'ForeLens',
+    // macOS writes a window's title beside its buttons; the page draws the bar with the title in the middle (#titlebar).
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const } : {}),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
