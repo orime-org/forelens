@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stoppable } from '../agent-tools.js'
+import { outlasting, stopAgent, type AgentEvent } from '../agent-runner.js'
 import { submitTask } from '../gateway.js'
 import type { Task } from '../../shared/workspace/records.js'
 
@@ -36,4 +37,53 @@ it('lets the director stop any work, another agent its own, and nobody the turn 
   const tasks = [task('ask', 'director', 'in_progress'), task('a', 'tony', 'in_progress'), task('b', 'tony', 'queued'), task('result', 'tony', 'queued', { assignedBy: 'background' }), task('c', 'ann', 'queued'), task('d', 'ann', 'done')]
   expect(stoppable(tasks, { agentId: 'director', director: true, runId: 'run-ask' }).map((k) => k.id)).toEqual(['a', 'b', 'c'])
   expect(stoppable(tasks, { agentId: 'ann', director: false, runId: 'run-x' }).map((k) => k.id)).toEqual(['c'])
+})
+
+describe('a call in which somebody judges', () => {
+  // The agent's program lets go of the call when `left` is aborted; `judged` is what the judging comes to.
+  const called = (name = 'generate') => {
+    const [events, left] = [[] as AgentEvent[], new AbortController()]
+    let resolve!: (answer: { text: string; error?: boolean }) => void
+    const judged = new Promise<{ text: string; error?: boolean }>((done) => (resolve = done))
+    const reportTo = { agentId: 'director', brief: 'Film it' }
+    const stopped = vi.fn()
+    const tool = outlasting({ runId: `run-${name}`, projectId: '/p', agentId: 'filming.job-1', reportTo, text }, { name, description: '', inputSchema: {}, run: (_raw, signal) => (signal.addEventListener('abort', stopped), judged) }, (e) => events.push(e))
+    return { events, left, judged: { resolve }, stopped, reportTo, answer: tool.run({ title: 'Paper', scenes: ['s1'] }, left.signal) }
+  }
+
+  it('answers the agent that waits for it, and nothing else', async () => {
+    const { events, left, judged, answer } = called()
+    judged.resolve({ text: 'being made' })
+    expect(await answer).toEqual({ text: 'being made' })
+    left.abort()
+    expect(events).toEqual([])
+  })
+
+  it('goes on when the agent has left, and its answer comes as a report to who handed the work out', async () => {
+    const { events, left, judged, stopped, reportTo } = called()
+    left.abort()
+    expect(events).toMatchObject([{ kind: 'background', state: 'started', title: 'Paper', agentId: 'filming', reportTo, for: { scenes: ['s1'] } }])
+    judged.resolve({ text: 'Not generated: the hand is open', error: true })
+    await vi.waitFor(() => expect(events[1]).toMatchObject({ state: 'failed', report: 'Not generated: the hand is open', reportTo }))
+    expect(stopped).not.toHaveBeenCalled()
+  })
+
+  it('ends when the user stops the turn, or later the job it became', () => {
+    const inTurn = called()
+    stopAgent('run-generate')
+    inTurn.left.abort()
+    expect(inTurn.stopped).toHaveBeenCalled()
+    expect(inTurn.events).toEqual([])
+    const after = called('review_scene')
+    after.left.abort()
+    stopAgent(after.events[0]!.runId)
+    expect(after.stopped).toHaveBeenCalled()
+  })
+
+  it('leaves other calls as they are', () => {
+    const { events, left, stopped } = called('ask_user')
+    left.abort()
+    expect(events).toEqual([])
+    expect(stopped).toHaveBeenCalled()
+  })
 })
