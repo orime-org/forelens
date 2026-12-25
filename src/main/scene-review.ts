@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { z } from 'zod'
 import { cameraPose } from '../shared/camera.js'
 import { resolveSegments } from '../shared/edit-version.js'
+import { WHITE_MODEL } from '../shared/white-model.js'
 import { evaluateFrame } from '../shared/evaluate.js'
 import { HAND_FRAMES } from '../shared/operations.js'
 import { poses, sizeAt } from '../shared/pose.js'
@@ -184,7 +185,11 @@ export function brokenChanges(root: string, sceneId: string, mark: string): numb
   return review?.mark === mark ? review.broken : null
 }
 
-export const JUDGE = `You judge whether a scene staged in 3D for a film could really have been filmed that way. You did not build it, and nobody asks you to be kind: a video model copies this white model, with everything impossible in it. You get every change of the scene, with where everything is as each begins, in its middle and as it ends, and pictures of it.
+export const JUDGE = `You judge whether a scene staged in 3D for a film could really have been filmed that way. You did not build it, and nobody asks you to be kind: a video model copies this white model, with everything impossible in it.
+
+${WHITE_MODEL}
+
+You get every change of the scene, with where everything is as each begins, in its middle and as it ends, and pictures of it.
 
 Judge every single change by these principles, from which all the rest follows:
 ${PRINCIPLES}
