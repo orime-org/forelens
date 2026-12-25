@@ -158,7 +158,7 @@ ${WHITE_MODEL}
 
 ${TEST}
 
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file. What the plan says and the words leave out is open: the model never sees the plan.
+A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. What the plan says and the words leave out is open: the model never sees the plan.
 
 Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
 
@@ -166,7 +166,7 @@ const LOOK_JUDGE = `You judge a picture or clip that a model made for a film. Yo
 
 ${WHITE_MODEL}
 
-For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Red lines in a picture are the outlines of the white model at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. And whatever was asked, it has to be possible. Everything follows from these principles:
+For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Red lines in a picture are the outlines of the white model at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. And whatever was asked, it has to be possible. Everything follows from these principles:
 ${PRINCIPLES}
 Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck?
 
