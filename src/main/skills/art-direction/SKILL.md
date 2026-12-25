@@ -11,7 +11,11 @@ The look tells the story before anyone speaks. It is right when it could not be 
 
 Say in one sentence what it is like to be in this world and what happens to that feeling, for example: "a warm, crowded shop that is running out of time, while the street outside has already gone cold." Every choice below comes from that sentence. A label ("cyberpunk", "Nordic", "like that director") is not a look: say what can be seen in it that this story needs, and leave out the name.
 
-When you offer the user styles, offer different readings of the story, not entries of a catalogue: for each, what one would see, and what it would make the film about.
+## Offering styles
+
+ForeLens comes with a library of styles, each with a picture of the same moment drawn in it: `styles.md`, beside this file. People choose by looking, so when you offer styles, take the two to four from it that are the most different good readings of this story, put each one's id into the option's "style", and its picture stands on the card; the user can open the whole library from there too. In the option's description say what it would make this film about, not what the picture already shows. When nothing in the library fits, offer one in words beside them.
+
+What the user picks is a beginning. Take over its medium, how people are drawn, surface and light, and write into it what is this film's own: the time and country, the clothes, the colours that have a job here. Its "In motion" goes into the prompts of the videos. When the user wants to see it first, have a filming agent make one picture of a moment of this film in it, before anything else is settled.
 
 ## What you decide for the whole film
 

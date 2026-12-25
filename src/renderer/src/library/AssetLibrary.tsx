@@ -4,6 +4,8 @@ import { sceneLabel, type Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
 import { LIBRARY_KINDS, libraryCards, scenesOf, type LibraryCard, type LibraryKind } from '../app/library.js'
 import { attachmentsFrom, FILE_ICON } from '../app/files.js'
+import { FILM_STYLES } from '../../../shared/film-styles.js'
+import { StyleGallery } from './StyleGallery.js'
 
 // With everything on show, a kind shows its newest and leads to the rest.
 const FIRST = 12
@@ -15,14 +17,16 @@ interface Props {
   onAdd(files: Attachment[]): void
   onClose(): void
   onOpen(assetId: string): void
+  // What the user asks of the director about a style.
+  onAsk(text: string): void
 }
 
 // Everything the film is made from, over the whole main area with the chat beside it: the kinds at the left, a card for
 // each person, place, thing and file.
-export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen }: Props): JSX.Element {
+export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, onAsk }: Props): JSX.Element {
   const picker = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const [kind, setKind] = useState<LibraryKind | 'all'>('all')
+  const [kind, setKind] = useState<LibraryKind | 'all' | 'styles'>('all')
   const [query, setQuery] = useState('')
   const [sceneId, setSceneId] = useState('')
   useEffect(() => {
@@ -72,19 +76,20 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen }: Props)
   return (
     <div className={`library${dropping ? ' dropping' : ''}`} data-testid="asset-library" data-drop="assets">
       <div className="library-bar">
-        <input type="search" data-testid="assets-search" placeholder={t('assets.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
+        {/* The styles are few and belong to no scene. */}
+        {kind !== 'styles' && <input type="search" data-testid="assets-search" placeholder={t('assets.search')} value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {kind !== 'styles' && <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
           <option value="">{t('assets.anyScene')}</option>
           {ws.scenes.map((s, i) => (
             <option key={s.id} value={s.id}>
               {t('assets.inScene', { scene: sceneLabel(t, i, s.title) })}
             </option>
           ))}
-        </select>
+        </select>}
         <span className="sp" />
-        <button title={t('assets.drop')} onClick={() => picker.current?.click()}>
+        {kind !== 'styles' && <button title={t('assets.drop')} onClick={() => picker.current?.click()}>
           {t('assets.pick')}
-        </button>
+        </button>}
         <input ref={picker} type="file" multiple hidden onChange={(e) => onAdd(attachmentsFrom([...(e.target.files ?? [])]))} />
         <button data-testid="assets-back" onClick={onClose}>
           {t('assets.back')}
@@ -97,9 +102,15 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen }: Props)
             <span>{k === 'all' ? found.length : found.filter((c) => c.kind === k).length}</span>
           </button>
         ))}
+        <button data-testid="assets-kind-styles" className={`library-styles${kind === 'styles' ? ' on' : ''}`} onClick={() => setKind('styles')}>
+          {t('assets.styles')}
+          <span>{FILM_STYLES.length}</span>
+        </button>
       </nav>
       <div className="library-body" ref={list}>
-        {cards.length === 0 ? (
+        {kind === 'styles' ? (
+          <StyleGallery t={t} onAsk={onAsk} />
+        ) : cards.length === 0 ? (
           <p className="none">
             {t('assets.empty')} · {t('assets.drop')}
           </p>

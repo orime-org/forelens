@@ -78,7 +78,7 @@ When the user asked for a clip without the white model, `kling-v4.5-preview-imag
 2. Look at every panel as at a finished frame. What is wrong in it (a bowl on the wrong side, a boot seen from the wrong end) is filmed as it is.
 3. The clip: the sheet as `image`. The prompt begins "The first picture is a storyboard of <four> panels, not a frame of the film: read it left to right, top to bottom. Start full screen from the first panel. Never show the grid, a split screen or white dividing lines." Then second by second: "3-6 s, panel 2: hard cut to …", with what moves, which way, and what is felt. When the last moment matters, its picture goes into `end_image`.
 
-Where people stand and how the camera moves is still the model's to decide between the panels: it does not take the place of the white model.
+Where people stand, how the camera moves and how one panel gets to the next is still the model's to decide: it does not take the place of the white model. Where a body and a thing cross each other's way (a door closing behind someone, sitting down on a chair, a hand taking a cup) this model has let one pass through the other. Go through every such moment frame by frame, and where one is in the shot, propose the white model and Seedance to the user.
 
 ## A clip from a first frame
 

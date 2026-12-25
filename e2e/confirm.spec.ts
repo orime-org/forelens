@@ -1054,3 +1054,30 @@ test("the name of an agent at work moves, also while the agent is open and only 
     await expect(name).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   }
 })
+
+test('the user picks a style by its picture, on the card of the question and in the library', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  const styles = ['ink-wash', 'felt-puppet']
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Style', question: 'Which style?', multiSelect: false, options: styles.map((style) => ({ label: t(`style.${style}`), style })) }] }]]))
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  const card = win.getByTestId('ask-card')
+  await expect(card.locator('.ask-pictured img')).toHaveCount(2, { timeout: 30_000 })
+  await expect.poll(() => card.locator('img').evaluateAll((all) => all.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true)
+  await card.getByTestId('ask-styles').click()
+  const dialog = win.getByTestId('styles-dialog')
+  await dialog.getByTestId('style-cut-paper').click()
+  await dialog.getByTestId('style-use').click()
+  await expect(card).toHaveCount(0)
+  await expect(win.getByTestId('asked')).toContainText(t('style.cut-paper'))
+
+  await win.getByTestId('open-assets').click()
+  await win.getByTestId('assets-kind-styles').click()
+  await win.getByTestId('style-ink-wash').click()
+  await win.getByTestId('style-try').click()
+  await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('style.try.ask', { name: t('style.ink-wash') }) })).toHaveCount(1)
+  await app.close()
+})

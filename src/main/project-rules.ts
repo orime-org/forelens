@@ -8,10 +8,33 @@ import seedancePrompt from './skills/seedance-video-prompt/SKILL.md?raw'
 import storyboard from './skills/storyboard/SKILL.md?raw'
 import voicesAndSound from './skills/voices-and-sound/SKILL.md?raw'
 import waysToGenerate from './skills/ways-to-generate/SKILL.md?raw'
+import en from '../../locales/en.json' with { type: 'json' }
+import ja from '../../locales/ja.json' with { type: 'json' }
+import ko from '../../locales/ko.json' with { type: 'json' }
+import zhCN from '../../locales/zh-CN.json' with { type: 'json' }
+import zhTW from '../../locales/zh-TW.json' with { type: 'json' }
+import { FILM_STYLES, STYLE_GROUPS } from '../shared/film-styles.js'
 
 // The skills that come with ForeLens, written where each program looks for a project's own: Claude Code reads
 // .claude/skills, Codex reads .agents/skills.
 const SKILLS = { 'art-direction': artDirection, 'explain-on-a-page': explainOnAPage, 'reference-pictures': referencePictures, screenwriting, 'seedance-video-prompt': seedancePrompt, storyboard, 'voices-and-sound': voicesAndSound, 'ways-to-generate': waysToGenerate }
+// The styles as the agents read them. The user names one as their interface does, so every language's name is there.
+const words = (key: string): string => (en as Record<string, string>)[key]!
+const STYLES = [
+  '# The styles that come with ForeLens',
+  '',
+  'Each: its id, its names, what goes into the prompts of pictures and clips, and, for clips alone, how it moves.',
+  ...STYLE_GROUPS.flatMap((group) => [
+    '',
+    `## ${words(`style.group.${group}`)}`,
+    ...FILM_STYLES.filter((s) => s.group === group).flatMap((s) => {
+      const names = new Set([en, zhCN, zhTW, ja, ko].map((all) => (all as Record<string, string>)[`style.${s.id}`]))
+      return ['', `### ${s.id}`, '', [...names].join(' / '), '', s.look, '', `In motion: ${s.moves}`]
+    }),
+  ]),
+  '',
+].join('\n')
+const FILES = { ...Object.fromEntries(Object.entries(SKILLS).map(([name, text]) => [`${name}/SKILL.md`, text])), 'art-direction/styles.md': STYLES }
 const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads
@@ -37,11 +60,11 @@ const RULES = [
 
 export function writeProjectRules(root: string): void {
   for (const folder of SKILL_FOLDERS) {
-    for (const [name, words] of Object.entries(SKILLS)) {
-      const file = join(root, folder, name, 'SKILL.md')
-      if (existsSync(file) && readFileSync(file, 'utf8') === words) continue
+    for (const [path, text] of Object.entries(FILES)) {
+      const file = join(root, folder, path)
+      if (existsSync(file) && readFileSync(file, 'utf8') === text) continue
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, words)
+      writeFileSync(file, text)
     }
   }
   const agents = join(root, 'AGENTS.md')
