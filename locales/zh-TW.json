@@ -166,6 +166,7 @@
   "chat.send": "傳送",
   "chat.stop": "停止",
   "chat.unread": "還沒讀到，做完手上這一步就會讀",
+  "chat.unreadTurn": "還沒讀到，這一輪做完就會讀",
   "chat.filesOnly": "{count} 個檔案",
   "chat.handedBackBy": "{name}交回",
   "chat.assignedBy": "{name}派活",

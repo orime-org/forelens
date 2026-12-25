@@ -166,6 +166,7 @@
   "chat.send": "보내기",
   "chat.stop": "중지",
   "chat.unread": "아직 읽지 않았습니다. 지금 단계가 끝나면 읽습니다",
+  "chat.unreadTurn": "아직 읽지 않았습니다. 이번 차례가 끝나면 읽습니다",
   "chat.filesOnly": "파일 {count}개",
   "chat.handedBackBy": "{name}의 결과 보고",
   "chat.assignedBy": "{name}의 요청",

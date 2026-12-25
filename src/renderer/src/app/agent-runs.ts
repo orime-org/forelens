@@ -6,7 +6,7 @@ import { programOf } from '../../../shared/agents.js'
 import { actingGaps } from '../../../shared/workspace/acting.js'
 import { BREAKDOWN_FENCE, splitReply } from '../../../shared/workspace/breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
-import { defaultDirector, type Workspace, type WorkspaceAction } from './workspace.js'
+import { defaultDirector, isBlank, type Workspace, type WorkspaceAction } from './workspace.js'
 import { WHITE_MODEL } from '../../../shared/white-model.js'
 import { FILMING_MAX, type Agent, type Attachment, type Task } from '../../../shared/workspace/records.js'
 
@@ -174,8 +174,33 @@ const shownWhileWriting = (raw: string): string => {
 // time; the reply streams into one message of that project, and a breakdown at its end is applied when it is done.
 // What the user says to an agent at work reaches it at its next step, and its reply goes on below it.
 // Gives back how to stop what an agent is doing: what it has written stays, and its next message goes out.
-export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: string, action: WorkspaceAction) => void, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
-  const running = useRef(new Map<string, { stopped?: true; asked?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }>())
+interface Run { stopped?: true; behind?: true; part: number; begun?: true; unread: string[]; projectId: string; agentId: string; taskId: string; reportTo?: Task['reportTo']; fromJob: boolean; jobs: number; raw: string; thinking: string; thoughtMs?: number; tool: string | null; startedAt: number; assigned: { agent: string; title: string; task: string }[] }
+type Dispatch = (projectId: string, action: WorkspaceAction) => void
+
+const partId = (runId: string, run: Run): string => (run.part === 0 ? runId : `${runId}-${run.part}`)
+
+function reply(dispatchTo: Dispatch, runId: string, run: Run, text: string): void {
+  // Thinking stops when the reply starts to be written, or when the run ends.
+  const thinking = run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined
+  dispatchTo(run.projectId, { type: 'agentStream', id: partId(runId, run), agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
+}
+
+// What comes from here on is a message of its own, below everything said meanwhile.
+function nextPart(dispatchTo: Dispatch, runId: string, run: Run): void {
+  if (!run.behind && run.part > 0 && !run.raw.trim() && !run.thinking) return
+  delete run.behind
+  run.tool = null
+  if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
+  reply(dispatchTo, runId, run, shownWhileWriting(run.raw))
+  Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
+  delete run.thoughtMs
+}
+
+// Whether a reply can be parted here: not within a paragraph or a block of code.
+const atBreak = (run: Run): boolean => run.tool !== null || !run.raw.trim() || (/\n\s*\n\s*$/.test(run.raw) && (run.raw.match(/^```/gm) ?? []).length % 2 === 0)
+
+export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
+  const running = useRef(new Map<string, Run>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
   const jobReports = useRef(new Map<string, NonNullable<Task['reportTo']>>())
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
@@ -261,39 +286,25 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           dispatchTo(run.projectId, { type: 'setSteps', steps: e.steps })
           return
         }
-        // Thinking stops when the reply starts to be written, or when the run ends.
-        const thought = (): { text: string; ms?: number } | undefined => (run.thinking || run.thoughtMs !== undefined ? { text: run.thinking, ...(run.thoughtMs !== undefined ? { ms: run.thoughtMs } : {}) } : undefined)
-        const reply = (text: string): void => {
-          const thinking = thought()
-          dispatchTo(run.projectId, { type: 'agentStream', id: run.part === 0 ? e.runId : `${e.runId}-${run.part}`, agentId: run.agentId, taskId: run.taskId, text, ...(thinking ? { thinking } : {}), tool: run.tool })
-        }
-        // What comes from here on is a message of its own.
-        const nextPart = (): void => {
-          delete run.asked
-          if (run.part > 0 && !run.raw.trim() && !run.thinking) return
-          run.tool = null
-          reply(shownWhileWriting(run.raw))
-          Object.assign(run, { part: run.part + 1, raw: '', thinking: '', startedAt: Date.now() })
-          delete run.thoughtMs
-        }
-        // What is written after a question stands below it.
-        if ((e.kind === 'thinking' || e.kind === 'delta') && run.asked) nextPart()
+        const show = (text: string): void => reply(dispatchTo, e.runId, run, text)
+        // What is written after something else was said in the chat stands below it.
+        if (run.behind && (e.kind === 'thinking' || e.kind === 'tool' || (e.kind === 'delta' && atBreak(run)))) nextPart(dispatchTo, e.runId, run)
         if (e.kind === 'thinking') {
           run.thinking += e.text
-          reply(shownWhileWriting(run.raw))
+          show(shownWhileWriting(run.raw))
           return
         }
         if (e.kind === 'heard') {
           const messageId = run.unread.shift()
           if (messageId) dispatchTo(run.projectId, { type: 'messageRead', messageId })
           // Several read at one step share the reply that follows them.
-          nextPart()
-          reply('')
+          nextPart(dispatchTo, e.runId, run)
+          show('')
           return
         }
         if (e.kind === 'tool') {
           run.tool = e.tool
-          reply(shownWhileWriting(run.raw))
+          show(shownWhileWriting(run.raw))
           return
         }
         if (e.kind === 'delta' && run.thoughtMs === undefined && run.thinking) run.thoughtMs = Date.now() - run.startedAt
@@ -306,13 +317,13 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
           if (e.generation) run.jobs += 1
           // The answer can take long: what was handed out before the question does not wait for it.
           handOut(run)
-          run.asked = true
+          run.behind = true
           dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card, ...(e.generation ? { generation: e.generation } : {}) })
           return
         }
         if (e.kind === 'delta') {
           run.raw += e.text
-          reply(shownWhileWriting(run.raw))
+          show(shownWhileWriting(run.raw))
           return
         }
         running.current.delete(e.runId)
@@ -321,7 +332,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
         if (done) {
           const { text, breakdown } = splitReply(e.text)
           said = text
-          reply(run.part === 0 ? text : splitReply(run.raw).text)
+          show(run.part === 0 ? text : splitReply(run.raw).text)
           if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
           // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
           handOut(run)
@@ -343,6 +354,22 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: (projectId: strin
       }),
     [dispatchTo, t, stop],
   )
+
+  // Something said in the chat of an agent at work: its reply goes on below it, at once when nothing is being written.
+  useEffect(() => {
+    for (const [runId, run] of running.current) {
+      if (run.projectId !== ws?.project.id) continue
+      const own = ws.messages.findIndex((m) => m.id === partId(runId, run))
+      if (own < 0 || !ws.messages.slice(own + 1).some((m) => m.agentId === run.agentId && !isBlank(m))) continue
+      run.behind = true
+      // While it waits for an answer nothing goes on.
+      if (!atBreak(run) || ws.messages.some((m) => m.taskId === run.taskId && m.ask && !m.ask.answers)) continue
+      const { tool } = run
+      nextPart(dispatchTo, runId, run)
+      run.tool = tool
+      reply(dispatchTo, runId, run, '')
+    }
+  }, [ws, dispatchTo])
 
   const root = ws?.project.root
   const projectId = ws?.project.id

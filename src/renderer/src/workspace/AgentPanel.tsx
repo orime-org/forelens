@@ -304,6 +304,8 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         const thinkingNow = running && !m.text && !tool
         if (!running && isBlank(m)) return null
         const bound = bounds.get(m.id)
+        // An answer to an earlier question and a note are work of their own, begun after this turn.
+        const waits = m.from === 'user' && task?.status === 'queued' && ws.tasks.some((k) => k.agentId === agent.id && k.status === 'in_progress')
         const body = (
           <>
             {m.note && <span className="message-note">{m.note}</span>}
@@ -337,7 +339,7 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {/* When work was asked for, and when all of it was done; nothing in between has a time. */}
             {(bound || m.from === 'user') && (
               <div className="message-foot">
-                {m.unread && <span className="message-note" data-testid="unread">{t('chat.unread')}</span>}
+                {(m.unread || waits) && <span className="message-note" data-testid="unread">{t(m.unread ? 'chat.unread' : 'chat.unreadTurn')}</span>}
                 <time className="at" data-testid={bound === 'done' ? 'work-done' : 'message-time'} dateTime={m.at}>
                   {bound === 'done' && <Check className="task-status-done" />}
                   {time.format(new Date(m.at))}

@@ -28,6 +28,16 @@ if (process.argv.some((a) => a.startsWith('You judge '))) {
       writeFileSync('e2e-calls.json', JSON.stringify(args))
       continue
     }
+    // `say`: words of its reply, before it goes on; `until`: goes on once that file is there.
+    if (name === 'say') {
+      print({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'text' } } })
+      print({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: args } } })
+      continue
+    }
+    if (name === 'until') {
+      while (!existsSync(args)) await new Promise((done) => setTimeout(done, 20))
+      continue
+    }
     answers.push(await callTool(answers.length + 1, name, args))
   }
   writeFileSync('e2e-answers.json', JSON.stringify(answers, null, 1))

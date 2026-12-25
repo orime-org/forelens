@@ -525,6 +525,43 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await app.close()
 })
 
+test('what an agent writes after an earlier question was answered stands below the answer, which says that it waits', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  saveAskEvery(root, 0)
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  const { app, win } = await launch({ project: root, userData })
+  await standInGateway(app)
+  await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  const panel = win.getByTestId('agent-panel')
+  const say = async (text: string): Promise<void> => {
+    await win.getByTestId('composer').fill(text)
+    await win.getByTestId('send').click()
+  }
+  await win.getByTestId('rail-filming').click()
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['generate', { title: 'Harbour', model: 'seedream-v5.5-edit', input: { prompt: 'Harbour' }, feelings: [] }]]))
+  await say('go')
+  const card = win.getByTestId('ask-card')
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['say', 'Before it.\n\n'], ['until', 'e2e-on'], ['say', 'After it.'], ['until', 'e2e-end']]))
+  await say('again')
+  await expect(panel).toContainText('Before it.')
+  await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
+  await expect(panel.getByTestId('unread')).toHaveText(t('chat.unreadTurn'))
+  // That it is at work shows below the answer at once.
+  await expect(panel.getByTestId('message').last()).toContainText(t('chat.thinkingNow'))
+  writeFileSync(join(root, 'e2e-on'), '')
+  await expect(panel.getByTestId('message').last()).toContainText('After it.')
+  const order = (await panel.getByTestId('message').allInnerTexts()).join('\n')
+  expect(order.indexOf('Before it.')).toBeLessThan(order.indexOf(t('chat.unreadTurn')))
+  expect(order.indexOf(t('chat.unreadTurn'))).toBeLessThan(order.indexOf('After it.'))
+  writeFileSync(join(root, 'e2e-end'), '')
+  await expect(panel.getByTestId('unread')).toHaveCount(0)
+  await app.close()
+})
+
 test('words of any film document take a note, which names the document and leads back to the words in their scene', async () => {
   const { win } = await launch()
   await win.getByTestId('rail-director').click()
