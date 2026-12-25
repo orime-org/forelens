@@ -24,7 +24,8 @@ const openCount = async (win: Page): Promise<number> => Number(await win.getByTe
 
 test('the sample film shows no problems', async () => {
   const { app, win, errors } = await launch()
-  await win.getByTestId('open-inspector').click()
+  await win.getByTestId('row-lin').click()
+  await win.getByTestId('physics-all').click()
   await expect(win.getByTestId('inspector-physics')).toContainText(t('physics.none'))
   for (const id of ['receiving', 'reading', 'visitor']) await expect(win.getByTestId(`problems-${id}`)).toHaveCount(0)
   expect(errors).toEqual([])
@@ -219,12 +220,13 @@ test('opening a problem shows the preview that has it, not the finished video', 
   await app.close()
 })
 
-test('the inspector opened from the top bar lists the whole scene again', async () => {
+test('the whole list of a scene has every problem, also after the inspector was closed', async () => {
   const { app, win } = await launch({ project: withProblems() })
   await win.getByTestId('row-letter').click()
   await expect(win.getByTestId('inspector-physics')).toContainText(t('physics.headingOne', { name: names.letter! }))
   await win.getByTestId('inspector-close').click()
-  await win.getByTestId('open-inspector').click()
+  await win.getByTestId('row-letter').click()
+  await win.getByTestId('physics-all').click()
   await expect(win.getByTestId('problem-item')).toHaveCount(7)
   await app.close()
 })

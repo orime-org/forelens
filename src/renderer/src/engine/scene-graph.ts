@@ -24,7 +24,7 @@ export interface SceneGraph {
 
 // `preview`: what the user watches, with people and things as what they are, lit and shaded. `white`: the white-model
 // video a video model is given, with people as pillars, since a figure with limbs gets its stiff motion copied, and
-// things as plain blocks.
+// things in their real form and one colour each: a chair shows where its back is, a pane what is behind it.
 export type DrawnAs = 'preview' | 'white'
 
 export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = [], as: DrawnAs = 'white', modelShadows = false): SceneGraph {
@@ -55,7 +55,10 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     const node = new THREE.Group()
     node.name = id
     if (entity.kind === 'character' && shape.body !== 'box') node.add(...pillarMeshes(shape.size, material))
-    else if (entity.states.length === 0 && as === 'preview' && entity.kind === 'prop') node.add(...propMeshes(shape.look, shape, material))
+    else if (entity.states.length === 0 && entity.kind === 'prop' && (as === 'preview' || shape.look || shape.glass)) {
+      node.add(...propMeshes(shape.look, shape, material))
+      if (as === 'white') inOneColor(node, material)
+    }
     else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
     else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.stateSizes?.[state] ?? shape.size, material))
     if (as === 'preview') shade(node, true)
@@ -63,6 +66,14 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     nodes[id] = node
   })
   return { root, nodes, shapes, gravity, ready: Promise.all(loading).then(() => undefined) }
+}
+
+// Everything of a thing in its own colour; what is clear stays clear.
+function inOneColor(node: THREE.Group, own: THREE.MeshStandardMaterial): void {
+  const clear = Object.assign(own.clone(), { transparent: true, opacity: 0.15, depthWrite: false })
+  node.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.material = (o.material as THREE.Material).transparent ? clear : own
+  })
 }
 
 const CLOTH = new THREE.Color(0x9a948c)

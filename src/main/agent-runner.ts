@@ -2,18 +2,24 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, STOP_TOOL, StopSchema, stoppable, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
+import { mediaOf } from '../shared/made-files.js'
+import { TOOLS_BRIDGE, ASK_DIRECTOR_TOOL, ASK_USER_TOOL, ASSIGN_TOOL, BACKGROUND_TOOL, changeCrew, STOP_TOOL, StopSchema, stoppable, CREW_TOOL, CrewChangeSchema, TABLE_TOOL, TableSchema, PLAN_TOOL, PlanSchema, forgetRun, toolsAddress, type Answer, type AskUser, type Tool } from './agent-tools.js'
 import { acpStatus, connect, installAgent, forgetReady, needsSignIn, opened, signIn, type Preparing } from './acp-agents.js'
 import { claudeLimits, codexLimits } from './agent-limits.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
-import type { AgentStatus, Program } from '../shared/agents.js'
+import { programOf, type AgentStatus, type Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
-import { filmTools, notHeldYet, type Studio } from './film-tools.js'
+import { filmNotJudged, filmTools, lookAtMade, notHeldYet, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
+import { whileSending } from './allowance.js'
+import type { Judge } from './judging.js'
+import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
+import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
+import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
 import { writeProjectRules } from './project-rules.js'
-import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
+import { beingJudged, filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
-import { loadRecords } from './chat-log.js'
+import { loadProjectWorker, loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -25,6 +31,8 @@ const MAKERS = ['claude', 'codex'] as const
 type MakerProgram = (typeof MAKERS)[number]
 const isMaker = (program: Program): program is MakerProgram => (MAKERS as readonly string[]).includes(program)
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
+// The scenes a generation is for, so that the window shows it there while it runs; `scene`: whose finished version it is.
+type JobFor = { scene?: string; scenes: string[] }
 export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
   | { runId: string; kind: 'done'; text: string }
@@ -42,9 +50,11 @@ export type AgentEvent =
   | { runId: string; kind: 'stopWork'; taskIds: string[] }
   // The director wrote the film's task table.
   | { runId: string; kind: 'steps'; steps: Step[] }
+  // The director wrote the film's plan, script and shots.
+  | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null.
-  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null }
+  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
@@ -168,12 +178,18 @@ export interface AgentRun {
   director: boolean
   // A job started with run_in_background: it has nobody to ask and hands out no work.
   background?: boolean
+  // The only tools of a run, in place of those of the crew: for someone who is asked one question.
+  only?: Tool[]
+  // Who handed out the work this turn is for, when somebody did.
+  reportTo?: Task['reportTo']
   // A text of the interface, in the user's language.
-  text(key: string): string
+  text(key: string, values?: Record<string, string | number>): string
   // The open project's scenes, the window and the gateway, for the agents that shoot and make.
   studio?: Studio
 }
 
+// What the director has of the film tools.
+const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page']
 const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
@@ -199,11 +215,28 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, answer }))
   }
   const offer = (card: AskUser, generation: GenerationRequest): void => emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
+  const submit = (generation: GenerationRequest): void => submitGeneration({ cwd: run.cwd, projectId: run.projectId }, run.studio!.gatewayKey(), { callId: randomUUID(), agentId: run.agentId, reportTo: run.reportTo, inTurn: true }, generation, run.studio!, emit)
   // Changed by the director as the turn goes on, so that an agent just taken in can be given work.
   let crew = run.crew
   const names = (): string[] => crew.map((a) => a.name)
   const lead = crew.find((a) => a.template === 'director')
-  const tools: Tool[] = [
+  // One card after the other, when several scenes are judged at once.
+  let before: Promise<unknown> = Promise.resolve()
+  const judge = run.background
+    ? judgeIn(run)
+    : Object.assign(judgeIn(run), {
+        user: ({ stage, title, left }, signal) => {
+          const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
+          const card: AskUser = { questions: [{ header: run.text('review.ask.header'), question: run.text('review.ask.question', { what: [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80) }), detail: left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`).join('\n').slice(0, 12_000), multiSelect: false, options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }] }] }
+          const answered = before.then(async () => {
+            const [answer] = await ask(card, signal)
+            return { goOn: !answer?.other && !!answer?.selected.includes(goOn), said: answer?.other ?? '' }
+          })
+          before = answered.catch(() => undefined)
+          return answered
+        },
+      } satisfies Pick<Judge, 'user'>)
+  const tools: Tool[] = run.only ?? [
     ...(run.background
       ? []
       : [
@@ -251,6 +284,37 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           },
         ]),
+    // It takes minutes, so the director can have it done in the background and stay there for the user.
+    ...(run.director
+      ? [
+          {
+            ...PLAN_TOOL,
+            run: async (raw: unknown, signal: AbortSignal) => {
+              const args = PlanSchema.safeParse(raw)
+              if (!args.success) return { text: z.prettifyError(args.error), error: true }
+              const { plan, meant } = args.data
+              const unread = unreadIn((raw as { plan: unknown }).plan, plan)
+              if (unread.length > 0) return { text: `Nothing was written. These stand where nothing reads them, or in another shape: ${unread.join(', ')}. Each shot has its own "acting": [{"name", "does", "feels"}].`, error: true }
+              const silent = plan.scenes.flatMap((s) => s.shots.flatMap((shot, i) => (shot.acting ? [] : [`${s.title}, shot ${i + 1}`])))
+              if (silent.length > 0) return { text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`, error: true }
+              const now = planIn(loadRecords(run.cwd))
+              const given = planOf(plan)
+              const { assets } = readLibrary(loadRecords(run.cwd))
+              const pictureOf = (name: string): string | undefined => assets.filter((a) => a.url && a.media === 'image' && subjectOf(a) === name).map((a) => fileOf(a.url!)).at(-1)
+              const whole = { ...given, shared: given.shared.map((x) => ({ ...x, picture: pictureOf(x.name) })), style: given.style || now.style, music: given.music || now.music, scenes: given.scenes.map((s) => { const same = now.scenes.find((x) => x.title === s.title); return { ...s, light: s.light || (same?.light ?? ''), music: s.music || (same?.music ?? ''), place: s.place || (same?.place ?? '') } }) }
+              // One stage after the other: nobody plans the look of a script that does not work, or shots in a look that is not settled.
+              const small: string[] = []
+              for (const [stage, review] of [['the script', reviewScript], ['the look and sound of the film', reviewLook], ['the shots', reviewPlan]] as const) {
+                const { open, left } = await review(run.cwd, whole, judge, meant, signal)
+                if (open) return { text: `Nothing was written yet. Somebody who did not write it judged ${stage} and found:\n${open}\nSettle each in the words themselves and call write_plan again${stage === 'the shots' ? '' : '; what comes after it is judged once this holds'}. What only the user can decide, or what goes against something they asked for, you ask them.` }
+                if (left) small.push(left)
+              }
+              emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
+              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Small things, for when you next change it:\n${small.join('\n')}` : ' Nothing in it is open.'}` }
+            },
+          },
+        ]
+      : []),
     ...(run.director && !run.background
       ? [
           {
@@ -272,8 +336,17 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names().join(', ')}.`, error: true }
               const missing = args.data.rows.flatMap((r) => r.files ?? []).find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
               if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
-              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'awaiting_user').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
+              // The user judges what is made by looking at it and pinning notes on it, and is never kept waiting with it.
+              const waits = args.data.rows.find((r) => r.state === 'awaiting_user' && r.files?.some(mediaOf))
+              if (waits) return { text: `"${waits.title}" does not wait for the user: only the script, the film's plan and, at the end, the whole film do. They see what is made in ForeLens and pin notes on it. When it is right by your own look, mark it done and go on at once with what comes next; when not, send it back.`, error: true }
+              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'done').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
               if (unheld) return { text: unheld, error: true }
+              const early = args.data.rows.find((r) => r.state === 'done' && r.files?.some((f) => beingJudged(run.cwd).includes(f.replace(/^\.\//, ''))))
+              if (early) return { text: `"${early.title}" is not done yet: somebody who did not make it is still looking at it. Their report comes by itself; go on with something else until then.`, error: true }
+              const faulty = args.data.rows.filter((r) => r.state === 'done').flatMap((r) => (r.files ?? []).map((f) => [r.title, f.replace(/^\.\//, '')] as const)).find(([, f]) => wrongWith(run.cwd, f))
+              if (faulty) return { text: `"${faulty[0]}" is not done: somebody who did not make ${faulty[1]} found it wrong:\n${wrongWith(run.cwd, faulty[1])}\nHave it mended and made again. When the user has said that it is good as it is, put that down with accept_result first.`, error: true }
+              const unseen = args.data.rows.every((r) => r.state === 'done') ? filmNotJudged(run.cwd) : null
+              if (unseen) return { text: unseen, error: true }
               emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
               return { text: 'The user sees the table now.' }
             },
@@ -304,12 +377,12 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
                 const args = z.object({ title: z.string().min(1), request: z.string().min(1) }).safeParse(raw)
                 if (!args.success) return { text: z.prettifyError(args.error), error: true }
                 emit({ runId: run.runId, kind: 'assign', agent: lead.name, title: args.data.title, task: args.data.request })
-                return { text: `Passed on to ${lead.name}, who takes it up once your reply is finished; the answer comes back to you as a message. Tell the user you passed it on.` }
+                return { text: `Passed on to ${lead.name}, who takes it up once your reply is finished and answers the user in its own chat. Tell the user so; you are done with it.` }
               },
             },
           ]),
-    // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
+    // The director checks; shooting and making is the crew's.
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { offer, submit }).filter((t) => !run.director || DIRECTORS.includes(t.name)) : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -329,8 +402,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
 }
 
 // Work that goes on after the run that started it: its report goes back to the agent as a message.
-function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID(), reportTo?: Task['reportTo'] | null): void {
-  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }) })
+function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID(), reportTo?: Task['reportTo'] | null, made?: JobFor): void {
+  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }), ...(made ? { for: made } : {}) })
   report('started', '')
   work(jobId).then(
     (text) => report('done', text),
@@ -339,52 +412,91 @@ function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: st
 }
 
 type Project = Pick<AgentRun, 'cwd' | 'projectId'>
-type Shows = Pick<Studio, 'text' | 'realVideo' | 'addToLibrary'>
 const following = new Set<string>()
 
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
-// its result is in, and opening the project again goes on waiting.
-async function follow(run: Project, key: string, task: WaitingTask, studio: Shows): Promise<string> {
+// its result is in and somebody who did not make it has looked at it, and opening the project again goes on from there.
+async function follow(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<string> {
   following.add(task.id)
   setWaiting(run.cwd, task, true)
   try {
-    const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
-    for (const file of files) {
-      noteMaker(run.cwd, file, task.agentId, task.from, sample)
-      studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}) })
-    }
-    // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
-    const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
-    if (!clip) return task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report
-    studio.realVideo(run.cwd, task.scene!, clip)
-    return `${report}\n\n${studio.text('gen.done.placed')}`
-  } catch (error) {
-    if (task.scene) studio.realVideo(run.cwd, task.scene, null)
-    throw error
+    const got = task.got ?? (await fetched(run, key, task, studio))
+    setWaiting(run.cwd, { ...task, got }, true)
+    return await lookedAt(run, key, task, studio, got)
   } finally {
     following.delete(task.id)
     setWaiting(run.cwd, task, false)
   }
 }
-export function followTask(run: Project, key: string, task: WaitingTask, studio: Shows, emit: (event: AgentEvent) => void): void {
+async function lookedAt(run: Project, key: string, task: WaitingTask, studio: Studio, { report, files }: { report: string; files: string[] }): Promise<string> {
+  // Judged by the one who does the project's work, who can be another than when it was asked for.
+  const worker = loadProjectWorker(run.cwd)
+  const looked = worker && task.prompt ? await lookAtMade(run.cwd, studio, judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text }), { title: task.title, prompt: task.prompt, from: task.from ?? [], scenes: madeFor(task).scenes, scene: task.scene, shows: task.shows }, files, { key, agentId: task.agentId }) : ''
+  return looked ? `${report}\n\n${looked}` : report
+}
+async function fetched(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<{ report: string; files: string[] }> {
+  try {
+    const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
+    for (const file of files) {
+      noteMaker(run.cwd, file, task.agentId, task.from, sample)
+      studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}), ...(task.scenes ? { scenes: task.scenes } : {}) })
+    }
+    // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
+    const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
+    if (!clip) return { report: task.shows ? `${report}\n\n${studio.text('gen.done.library', { name: task.shows })}` : report, files }
+    studio.realVideo(run.cwd, task.scene!, clip)
+    return { report: `${report}\n\n${studio.text('gen.done.placed')}`, files }
+  } catch (error) {
+    if (task.scene) studio.realVideo(run.cwd, task.scene, null)
+    throw error
+  }
+}
+const madeFor = ({ scene, scenes }: { scene?: string | undefined; scenes?: string[] | undefined }): JobFor => ({ ...(scene ? { scene } : {}), scenes: [...new Set([...(scene ? [scene] : []), ...(scenes ?? [])])] })
+export function followTask(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): void {
   if (following.has(task.id)) return
-  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null)
+  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null, madeFor(task))
 }
 
-// Submits what the user confirmed on a card, whether or not the agent that asked is still at work.
-export function submitConfirmed(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
+// Submits a generation, whether or not the agent that asked for it is still at work. `reportTo`: who handed out the work
+// it belongs to. `inTurn`: the agent asked for it just now, so the window counts it to the turn that is going on.
+export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
   const work = async (): Promise<string> => {
     let id: string
     try {
       if (!key) throw new Error(studio.text('gen.noKey'))
-      id = await submitTask(run.cwd, key, model, input, studio.text)
+      id = await whileSending(card.callId, run.cwd, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
     } catch (error) {
       if (scene) studio.realVideo(run.cwd, scene, null)
       throw error
     }
-    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
+    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
   }
-  inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
+  inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.inTurn ? undefined : (card.reportTo ?? null), madeFor({ scene, scenes }))
+}
+
+// Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.
+const judgeIn = (parent: Pick<AgentRun, 'cwd' | 'projectId' | 'program' | 'agentId' | 'text'>): Judge => (instructions, message, { schema, take }, signal) => {
+  const runId = randomUUID()
+  const answer: Tool = {
+    name: 'judge',
+    description: 'Your verdicts. Call it once with all of them, or several times.',
+    inputSchema: z.toJSONSchema(schema),
+    run: async (raw) => {
+      try {
+        return { text: take(raw) }
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : String(error), error: true }
+      }
+    },
+  }
+  signal?.addEventListener('abort', () => stopAgent(runId))
+  const { cwd, projectId, program, text } = parent
+  return new Promise<void>((resolve, reject) => {
+    void runAgent({ cwd, projectId, program, text, runId, agentId: `${parent.agentId.replace(/\.job-.*$/, '')}.job-${runId}`, instructions, message, history: '', crew: [], director: false, background: true, only: [answer] }, (e) => {
+      if (e.kind === 'done') resolve()
+      if (e.kind === 'error') reject(new Error(e.message))
+    })
+  })
 }
 
 // The background jobs going on, by id.
@@ -409,6 +521,8 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
           tool = e.tool
           progress()
         }
+        // What the director writes into the film is there whoever wrote it.
+        if (e.kind === 'plan') emit(e)
         if (e.kind === 'done') resolve(e.text)
         if (e.kind === 'error') reject(new Error(e.message))
       })
@@ -448,7 +562,7 @@ function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) => void
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
 export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | string
-const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__stop_work: 'stopWork', mcp__forelens__task_table: 'plan', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web' }
+const CLAUDE_TOOLS: Record<string, AgentTool> = { Bash: 'command', Write: 'writeFile', Edit: 'writeFile', MultiEdit: 'writeFile', NotebookEdit: 'writeFile', Read: 'readFile', Glob: 'readFile', Grep: 'readFile', LS: 'readFile', WebSearch: 'web', WebFetch: 'web', TodoWrite: 'plan', mcp__forelens__ask_user: 'ask', mcp__forelens__assign_task: 'assign', mcp__forelens__ask_director: 'passOn', mcp__forelens__change_crew: 'crew', mcp__forelens__stop_work: 'stopWork', mcp__forelens__task_table: 'plan', mcp__forelens__write_plan: 'review', mcp__forelens__run_in_background: 'background', mcp__forelens__web_search: 'web', mcp__forelens__read_web_page: 'web', mcp__forelens__check_scene: 'check', mcp__forelens__review_scene: 'review', mcp__forelens__judge: 'review', mcp__forelens__review_film: 'review', mcp__forelens__accept_result: 'library', mcp__forelens__record_video: 'record', mcp__forelens__photograph_set: 'shoot', mcp__forelens__photograph_shot: 'shoot', mcp__forelens__take_frame: 'shoot', mcp__forelens__render_shot: 'render', mcp__forelens__generate: 'generate', mcp__forelens__library: 'library', mcp__forelens__add_to_library: 'library', mcp__forelens__place_real_video: 'place', mcp__forelens__take_sound: 'sound', mcp__forelens__list_models: 'guide', mcp__forelens__scene_format: 'guide' }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
 function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
@@ -598,7 +712,7 @@ async function runAcp(run: AgentRun, start: (isNew: boolean) => string, ask: ((c
     if (!ask) return pick('reject_once', 'reject_always')
     const command = (call.rawInput as { command?: unknown } | undefined)?.command
     const detail = [call.title ?? '', ...places, ...(command ? [Array.isArray(command) ? command.join(' ') : String(command)] : [])].filter((x, i, all) => x && all.indexOf(x) === i)
-    const [once, always, never] = ['agent.permission.once', 'agent.permission.always', 'agent.permission.no'].map(run.text) as [string, string, string]
+    const [once, always, never] = ['agent.permission.once', 'agent.permission.always', 'agent.permission.no'].map((k) => run.text(k)) as [string, string, string]
     const [answer] = await ask({ questions: [{ header: run.text('agent.permission'), question: run.text('agent.permission.ask'), detail: `\`\`\`\n${detail.join('\n').slice(0, 11_000)}\n\`\`\``, multiSelect: false, options: [once, ...(options.some((o) => o.kind === 'allow_always') ? [always] : []), never].map((label) => ({ label })) }] })
     if (answer?.selected.includes(once)) return pick('allow_once', 'allow_always')
     if (answer?.selected.includes(always)) return pick('allow_always')

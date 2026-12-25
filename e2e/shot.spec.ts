@@ -53,8 +53,8 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
 
   mkdirSync(join(root, 'shots'))
   const page = (name: string, html: string): string => (writeFileSync(join(root, 'shots', name), html), `shots/${name}`)
-  // A clip that is red for its first 0.3 seconds and blue after, with a tone.
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:size=854x480:rate=24:duration=0.3[a];color=blue:size=854x480:rate=24:duration=2.7[b];[a][b]concat', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3:sample_rate=44100', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'shots/clip.mp4')])
+  // A clip that is red for its first 0.3 seconds and blue after, with a tone in its first 3 seconds, long enough to reach the second shot.
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:size=854x480:rate=24:duration=0.3[a];color=blue:size=854x480:rate=24:duration=6[b];[a][b]concat', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3:sample_rate=44100', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'shots/clip.mp4')])
   const render = (file: string, more: object = {}): [string, object] => ['render_shot', { scene: 'reading', shot: 's3', page: file, ...more }]
   writeFileSync(
     join(root, 'e2e-calls.json'),

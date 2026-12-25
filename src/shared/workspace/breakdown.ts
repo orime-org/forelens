@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { ASPECTS } from '../../../shared/picture.js'
-import { ScriptFormatSchema } from '../../../shared/workspace/records.js'
+import { ASPECTS } from '../picture.js'
+import { ActingSchema, ScriptFormatSchema } from './records.js'
 
 // What the director sends back after reading the user's material: the scenes with their shots and script, and the
 // people, places and props the film needs. It comes as a fenced block at the end of a reply.
@@ -21,7 +21,7 @@ export const BreakdownSchema = z.object({
         place: z.string().default(''),
         light: z.string().optional(),
         music: z.string().optional(),
-        shots: z.array(z.object({ title: z.string().min(1), description: z.string().default('') })).default([]),
+        shots: z.array(z.object({ title: z.string().min(1), description: z.string().default(''), acting: z.array(ActingSchema.omit({ shot: true })).optional().catch(undefined) })).default([]),
         script: z.array(z.object({ type: z.enum(['sceneHeading', 'action', 'character', 'dialogue']), text: z.string() })).default([]),
       }),
     )
@@ -32,6 +32,18 @@ export const BreakdownSchema = z.object({
   missing: z.array(z.string()).default([]),
 })
 export type Breakdown = z.infer<typeof BreakdownSchema>
+
+// What was written into a breakdown and is not read from it, by where it stands: a field of another name, or in another
+// place, or of another shape. The writer is told, since what goes unread is missing from the film.
+export function unreadIn(raw: unknown, read: unknown, at = ''): string[] {
+  if (Array.isArray(raw)) return raw.flatMap((x, i) => unreadIn(x, Array.isArray(read) ? read[i] : undefined, `${at}[${i}]`))
+  if (raw === null || typeof raw !== 'object') return []
+  const known = (read ?? {}) as Record<string, unknown>
+  return Object.entries(raw).flatMap(([k, v]) => (v === null || v === undefined ? [] : known[k] === undefined ? [`${at}.${k}`.replace(/^\./, '')] : unreadIn(v, known[k], `${at}.${k}`)))
+}
+
+// A scene's summary as the project keeps it: what happens in it, then a numbered line for each planned shot.
+export const summaryOf = (s: Pick<Breakdown['scenes'][number], 'summary' | 'shots'>): string => [s.summary, ...s.shots.map((shot, n) => `${n + 1}. ${shot.title}${shot.description ? `: ${shot.description}` : ''}`)].filter(Boolean).join('\n')
 
 export const BREAKDOWN_FENCE = 'forelens-breakdown'
 const BLOCK = new RegExp('```' + BREAKDOWN_FENCE + '\\s*([\\s\\S]*?)```')

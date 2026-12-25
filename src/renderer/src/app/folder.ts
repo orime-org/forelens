@@ -6,7 +6,7 @@ import { AgentSchema, AnnotationSchema, AssetSchema, GenerationSchema, PageSchem
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
-const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string(), original: z.string().optional() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, withoutActor: z.array(z.string()).optional(), agreed: z.array(z.string()).optional(), tasks: z.array(TaskSchema), steps: z.array(StepSchema).default([]), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
+const KeptRecordsSchema = z.object({ look: z.object({ style: z.string(), music: z.string(), original: z.string().optional() }).optional(), scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })), script: ScriptSchema, assets: z.array(AssetSchema), agents: KeptAgentsSchema, withoutActor: z.array(z.string()).optional(), tasks: z.array(TaskSchema), steps: z.array(StepSchema).default([]), generations: z.array(GenerationSchema).default([]), annotations: z.array(AnnotationSchema).default([]), pages: z.array(PageSchema).default([]) })
 import { titleOf } from '../../../shared/made-files.js'
 import { makeWorkspace, startingCrew, workspaceReducer, type Text, type Workspace } from './workspace.js'
 
@@ -27,7 +27,6 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
       scenes: records ? records.scenes.map((x) => ({ ...x, files: null })) : !first ? [] : [{ id: first.file.id, title: text('scene.numbered', { n: 1 }), summary: '', music: '', light: '', set: null, files: { scene: first.file, prefabs: first.prefabs }, lightCues: [] }],
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       ...(records?.withoutActor ? { withoutActor: records.withoutActor } : {}),
-      ...(records?.agreed ? { agreed: records.agreed } : {}),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when
       // ForeLens closed; it ends as failed, and its agent takes new messages again.
       tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'failed' as const, result: text('task.interrupted') } : k)) : [],
@@ -38,11 +37,11 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
       steps: records ? records.steps : [],
       // A generated file used to be called by its whole file name.
       assets: records ? records.assets.map((a) => (a.url && a.label === fileName(decodeURIComponent(a.url)) ? { ...a, label: titleOf(a.label) } : a)) : [],
-      generations: records ? records.generations : [],
+      // A version asked for in the window used to be kept before there was a video of it.
+      generations: records ? records.generations.filter((g) => g.status !== 'generating') : [],
       outputs: {},
       script: records ? records.script : { sections: !first ? [] : [{ sceneId: first.file.id, blocks: [{ type: 'sceneHeading', text: text('scene.numbered', { n: 1 }) }] }] },
       notifications: [],
-      spentUsd: { trial: 0, delivery: 0 },
     },
     text,
   )

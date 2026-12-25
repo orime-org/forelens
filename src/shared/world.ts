@@ -41,6 +41,9 @@ export const WorldSchema = z.object({
   // Limits for people, in metres per second and metres per second squared; a prefab can set its own.
   maxSpeed: z.number().positive(),
   maxAcceleration: z.number().positive(),
+  // Degrees per second at the fastest moment of a turn: 180 degree turns of healthy people peak at 221 to 289, a ballet
+  // pirouette at about 370 as it pushes off.
+  maxTurnSpeed: z.number().positive().default(400),
   // How far from a person's middle a hand reaches, in metres.
   reach: z.number().positive(),
   minStateChangeSeconds: z.number().nonnegative(),
@@ -50,7 +53,7 @@ export const WorldSchema = z.object({
 })
 export type World = z.infer<typeof WorldSchema>
 
-export const REAL_WORLD: World = { gravity: 9.81, maxSpeed: 12.5, maxAcceleration: 6, reach: 0.9, minStateChangeSeconds: 0.5, tolerance: 0.05, speeds: DEFAULT_SPEEDS }
+export const REAL_WORLD: World = { gravity: 9.81, maxSpeed: 12.5, maxAcceleration: 6, maxTurnSpeed: 400, reach: 0.9, minStateChangeSeconds: 0.5, tolerance: 0.05, speeds: DEFAULT_SPEEDS }
 
 export const PRESET_GRAVITY = { real: 9.81, low: 1.62, zero: 0, reversed: -9.81 } as const
 export type WorldPreset = keyof typeof PRESET_GRAVITY | 'custom'

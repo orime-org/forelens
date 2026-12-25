@@ -1,24 +1,26 @@
 ---
 name: ways-to-generate
-description: The one way a ForeLens film is generated - the 3D set and performance, the white model the user agrees to, the pictures and voices, one 480p sample for a whole scene, its check against the white model, its full size - with the few clips that are made without the white model, the model for each job, and what to do when a clip comes out wrong. Use it before you plan how a scene is generated, before you choose a model, and before you generate a scene again.
+description: The one way a ForeLens film is generated - the 3D set and performance, the white model, the pictures and voices, one 480p sample for a whole scene, its check against the white model, its full size - with the few clips that are made without the white model, the model for each job, and what to do when a clip comes out wrong. Use it before you plan how a scene is generated, before you choose a model, and before you generate a scene again.
 ---
 
 # Ways to generate
 
-The film is settled in 3D, where changing it costs nothing, and generated once. The video model is given the white-model video for the camera, the cuts, the paths, the turns and the timing, the agreed pictures for what everyone and everything looks like, the agreed voices, and words for the performance. It copies all of it, mistakes included, so a mistake found late has been paid for.
+The film is settled in 3D, where changing it costs nothing, and generated once. The video model is given the white-model video for the camera, the cuts, the paths, the turns and the timing, the pictures for what everyone and everything looks like, the voices, and words for the performance. It copies all of it, mistakes included, so a mistake found late has been paid for. Left to itself the model knows well how doors, chairs and bodies behave; what it is shown it believes, so a white model in which a door opens by itself gives a film in which a door opens by itself.
 
 ## The steps
 
-No step begins before the one above it has passed. generate checks this and turns a clip down that skips one.
+No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. Each step is judged by somebody who did not do it, whom ForeLens brings by itself: you do not see what you left out. What they find is severe (it could not happen, or the story is lost), major (a viewer sees at once that it is not what was asked) or minor (seen only on a close look). Severe and major are mended and judged again; for minor nothing is made again. After three rounds that did not settle it ForeLens asks the user. Otherwise nobody waits for the user: they look at what is there and pin notes on it.
 
 | Step | Passed when |
 |---|---|
-| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot |
-| 2. The white model | `record_video`, kind white, the whole final cut; the user has agreed to that recording on a card. Any change to the scene afterwards asks for a new recording and a new agreement |
-| 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, all agreed (the reference-pictures and voices-and-sound skills) |
-| 4. The sample | the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once the user has agreed to its clip |
-| 5. The check | the clip held against its white model (below), then agreed by the user on a card with the clip in `files` |
-| 6. The full size | only when the user wants more than 480p |
+| 0. The plan | `write_plan`, by the director: the script works as a story, the look is settled and the same in every scene, and from the words of each shot two people who cannot ask would make the same, in space, movement, feeling, looks, light, camera, time and sound |
+| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has found the cause of every change in it, none is left that could not be filmed, and each planned shot is told by what is seen |
+| 2. The white model | `record_video`, kind white, the whole final cut, watched by you. Any change to the scene afterwards asks for a new review and a new recording |
+| 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, each judged on its own, all looked at and in use (the reference-pictures and voices-and-sound skills) |
+| 4. The sample | the prompt judged by generate: nothing a viewer would notice is left to chance. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
+| 5. The check | the clip looked at and listened to by somebody who did not make it, against the plan, the prompt and the white model (below). While something severe or major is open, nothing is made from it: mend it where it comes from and make it again. When the user says it is good as it is, `accept_result` puts that down |
+| The film | every scene has its video: `review_film`, by the director, judges it as a whole, across the scenes, before the user is asked to agree to it |
+| 6. The full size | only when the user has asked for it larger |
 
 Going back is part of it: what is wrong in a later step is mended in the step it comes from, and everything after it is done again.
 
@@ -41,7 +43,7 @@ People, light and movement hold together inside one clip and drift apart between
 
 ## Hold it against the white model
 
-When a clip is back, call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second: it comes back with the outlines of the white model in red. Do it for the beginning, the middle and the end of every shot; a clip with a shot nobody looked at is turned down when it is put before the user. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Hands, cloth and faces may leave the outline; a table edge may not. Only what passes goes to the user, with what you found.
+When a clip is back, ForeLens has put the outlines of its white model over the beginning, the middle and the end of every shot, in renders/compared, and somebody who did not make it has looked at these and at two pictures a second, and has read what was heard in it: every line, who says it and how, the sounds, the music. The report says what they found. Open the places they name and look yourself: what is so, you mend; what is not so, you say why. For any other moment call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second. When the report says that nobody could look, do all of it yourself; a clip with a shot nobody looked at is turned down as a finished row of the task table. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Go through the changes `review_scene` listed: does each happen in the clip at that moment, and is its cause there? Does each person feel in each shot what the `acting` says? Hands, cloth and faces may leave the outline; a table edge may not. Report what you found with the clip, also what is not right.
 
 ## When a clip is wrong
 
@@ -55,11 +57,11 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 | Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 
-When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When two tries have not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not.
+When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not.
 
 ## The full size
 
-A sample is 480p. Once the user has agreed to it and wants it larger, `seedance-2.5-draft-final` (for a Kling clip `kling-v4.5-preview-draft-final`) with `draft`, the file of the sample, and `resolution` makes its full size from the same files, words and settings. It costs several times the sample and has to be done within 7 days, so say both when the user agrees to the last scene. When 480p is enough for them, the sample is the finished clip.
+A sample is 480p. Once the user wants it larger, `seedance-2.5-draft-final` (for a Kling clip `kling-v4.5-preview-draft-final`) with `draft`, the file of the sample, and `resolution` makes its full size from the same files, words and settings. It costs several times the sample and has to be done within 7 days, so say both when the last scene is there, and put what they answer in `full_size_wanted`. When 480p is enough for them, the sample is the finished clip.
 
 ## A clip from a first frame
 

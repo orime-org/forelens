@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
-import { extname, join, relative, resolve, sep } from 'node:path'
+import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { ReportToSchema } from '../shared/workspace/records.js'
 import { sampleOf } from './made-by.js'
 import { recordSpending } from './spending.js'
@@ -118,6 +119,25 @@ export async function submitTask(root: string, key: string, model: string, input
   return (JSON.parse(answer) as { id: string }).id
 }
 
+// The agents' programs cannot hear, so what is heard in a sound is written down for them by a model that can. It is not
+// told what the sound should be, or it would hear that.
+const HEARS = 'google/gemini-3.8-flash'
+const LISTEN = 'Write down everything that is heard, in order, a line for each: from which second to which; for words spoken, every word exactly as it is said, in its language, then who speaks (man, woman or child, about what age, what the voice is like), with what feeling and how fast; for other sounds what makes them, how loud and how near; for music its instruments, mood and pace. Then say what is wrong with the sound itself, at which second: words cut off, swallowed or garbled, clicks, noise, drops, a sudden end; or that nothing is. Only what is heard, without guessing what it is for.'
+export async function hear(root: string, key: string, sound: { bytes: Uint8Array; format: 'wav' | 'mp3' }, by: { agentId: string; title: string }): Promise<string> {
+  const kept = join(root, '.forelens', 'heard', `${createHash('sha256').update(sound.bytes).digest('hex').slice(0, 16)}.txt`)
+  if (existsSync(kept)) return readFileSync(kept, 'utf8')
+  const body = JSON.stringify({ model: HEARS, messages: [{ role: 'user', content: [{ type: 'text', text: LISTEN }, { type: 'input_audio', input_audio: { data: Buffer.from(sound.bytes).toString('base64'), format: sound.format } }] }] })
+  const r = await send(`${GATEWAY}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body }, neverSent)
+  if (!r.ok) throw new Error(`the gateway could not listen (${r.status}): ${(await r.text()).slice(0, 300)}`)
+  const answer = (await r.json()) as { id: string; choices?: { message?: { content?: string } }[]; usage?: { cost?: number } }
+  recordSpending(root, { kind: 'generation', id: answer.id, at: new Date().toISOString(), agentId: by.agentId, title: by.title, model: HEARS, costUsd: answer.usage?.cost ?? null, failed: false })
+  const heard = answer.choices?.[0]?.message?.content?.trim()
+  if (!heard) throw new Error('the gateway heard nothing')
+  mkdirSync(dirname(kept), { recursive: true })
+  writeFileSync(kept, heard)
+  return heard
+}
+
 interface TaskState {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   outputs?: ({ type: 'file'; url: string; content_type?: string } | { type: 'value'; value: unknown })[]
@@ -177,9 +197,10 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
-// `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `job`: the background job the chat shows it as, when it is not
-// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), reportTo: ReportToSchema.optional() }))
+// `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
+// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to. `costUsd`: its estimate. `got`: its result is in, and somebody
+// who did not make it is looking at it.
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), costUsd: z.number().optional(), got: z.object({ report: z.string(), files: z.array(z.string()) }).optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {
@@ -188,6 +209,7 @@ export function waitingTasks(root: string): WaitingTask[] {
     return []
   }
 }
+export const beingJudged = (root: string): string[] => waitingTasks(root).flatMap((w) => w.got?.files ?? [])
 export function setWaiting(root: string, task: WaitingTask, waiting: boolean): void {
   mkdirSync(join(root, '.forelens'), { recursive: true })
   writeFileSync(waitingFile(root), JSON.stringify([...waitingTasks(root).filter((x) => x.id !== task.id), ...(waiting ? [task] : [])]))

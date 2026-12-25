@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { scriptFormat, type Script } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
-import { splitReply } from '../breakdown.js'
+import { splitReply } from '../../../../shared/workspace/breakdown.js'
 import { workspaceReducer, type Workspace } from '../workspace.js'
 
 const script = (...lines: string[]): Script => ({ sections: [{ sceneId: null, blocks: lines.map((text) => ({ type: 'action', text })) }] })

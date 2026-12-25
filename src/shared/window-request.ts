@@ -28,5 +28,7 @@ export type WindowRequest =
   | { kind: 'takeSound'; root: string; file: string; from: number; to: number | null }
   // One JPEG with these JPEG pictures side by side, in rows of three.
   | { kind: 'sheetOf'; root: string; pictures: Uint8Array[] }
+  // One JPEG with the white model at these frames, each with its number, in rows of three.
+  | { kind: 'whiteFrames'; root: string; sceneId: string; frames: number[] }
   // `pictures` are JPEG files, one a frame; `sound` is a sound or video file of the project heard with them.
   | { kind: 'encodePictures'; root: string; pictures: Uint8Array[]; fps: number; sound: string | null }

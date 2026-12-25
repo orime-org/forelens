@@ -41,7 +41,13 @@ A shot lasts until it has been read and felt. A wide one needs longer than a clo
 
 ## Writing a shot down
 
+The white model, the pictures and the clip are as good as these words and no better. Whoever builds from them cannot ask you, and what you leave open they make up. So for each shot imagine two people building it apart from each other, and write until both would build the same. Go through all that is seen and heard: where everyone and everything is, and how far from what; each body, from how it stands at the beginning to how it ends, with sides, directions, hands and what they touch; what everyone feels and what shows it; what things look like; the light; the camera; what comes first, next and last, in how many seconds; the words, the sounds, the music or none. What nobody would notice you leave out: exact metres, lens numbers, frames.
+
+`write_plan` has somebody who did not write it do just that, before the user sees the plan, after judging the script and the look.
+
 Someone else should be able to place the camera from your words without asking, and the user should see it as they read: how close, where the camera stands and which way it looks (from behind the counter, over her shoulder, at the height of the table), how it moves if it does, what happens in it from beginning to end, about how long. Put in what this shot gives that the ones beside it do not; when you cannot say it, leave the shot out.
+
+For everyone seen or heard in it, write apart what they do and what they feel, in every shot: nobody is without a feeling, and whoever is calm, waits or only listens has theirs written too. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and what gives it away: the eyes, the breath, the hands, the voice. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower, and does not look up" does.
 
 ## Before you show it
 

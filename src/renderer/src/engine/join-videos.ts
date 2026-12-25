@@ -61,8 +61,8 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
 }
 
 // Small pictures of a video at these seconds, as data URLs; null past its end.
-export async function filmFrames(url: string, seconds: number[], width: number): Promise<(string | null)[]> {
-  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(await (await fetch(url)).arrayBuffer()) })
+export async function filmFrames(bytes: Uint8Array, seconds: number[], width: number): Promise<(string | null)[]> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
   const track = await input.getPrimaryVideoTrack()
   if (!track) return seconds.map(() => null)
   const length = await track.computeDuration()

@@ -2,14 +2,19 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type 
 import { viewedAs, type LinkedFile } from '../../../shared/made-files.js'
 import { fileAddress, fileOf } from '../../../shared/workspace/pictures.js'
 import type { Annotation, AnnotationOn, Asset, Attachment } from '../../../shared/workspace/records.js'
-import type { Translate } from '../i18n.js'
+import { sceneLabel, type Translate } from '../i18n.js'
 import { shownMoment } from '../app/shown-moment.js'
-import { nameOf, pinOf, type Workspace } from '../app/workspace.js'
+import { nameOf, pictured, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
+import { ActingLine } from '../script/ScriptView.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
-import { madeName, useOpenLink } from '../workspace/MadeFiles.js'
+import { madeName } from '../app/made-name.js'
+import { useOpenLink } from '../workspace/MadeFiles.js'
 import { FileChip } from '../app/files.js'
+import { libraryCards, sceneNames, scenesOf } from '../app/library.js'
+import { Cover } from '../library/AssetLibrary.js'
 import { bridge } from '../bridge.js'
+import { PageFile } from '../pages/PageFile.js'
 import { Pin } from '../workspace/Pin.js'
 import { Dialog } from './Dialog.js'
 
@@ -21,6 +26,8 @@ interface Props {
   viewed: Viewed
   t: Translate
   onClose(): void
+  // Another version of the same person, place or thing.
+  onOpen(assetId: string): void
   onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
   onPin(annotation: Annotation): void
@@ -32,7 +39,7 @@ const projectFile = (a: Asset | undefined): string | undefined => (a?.url?.start
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
 // video to a point at a moment, in a sound to a moment, in a text to words. The box beside it takes one on all of it.
-export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
+export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
   const asset = 'assetId' in viewed ? ws.assets.find((a) => a.id === viewed.assetId)! : ws.assets.find((a) => projectFile(a) === viewed.path.normalize())
   const path = 'assetId' in viewed ? projectFile(asset) : viewed.path
   const media = asset?.media ?? viewedAs(path!)
@@ -41,6 +48,15 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
   const url = path ? `${fileAddress(path)}?at=${opened}` : (asset?.url ?? '')
   const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : madeName(t, path!)
   const problem = 'problem' in viewed ? viewed.problem : undefined
+
+  // The card of the library it is on, for its other versions and the scenes that use it.
+  const card = useMemo(() => (asset ? libraryCards(ws, t).find((c) => c.versions.includes(asset)) : undefined), [ws.assets, asset])
+  const usedIn = useMemo(() => (card ? sceneNames(ws, scenesOf(ws, card, t), t) : []), [card, ws.scenes])
+
+  // A character is their look, their voice and what they do and feel in each shot.
+  const voices = card?.kind === 'characters' ? ws.assets.filter((a) => a.media === 'audio' && a.url && pictured(ws, a) === card.name) : []
+  const voice = voices.findLast((a) => a.step === 'ready') ?? voices.at(-1)
+  const acting = card?.kind === 'characters' ? ws.scenes.flatMap((s, i) => (s.acting ?? []).filter((a) => a.name === card.name).map((a) => ({ scene: sceneLabel(t, i, s.title), a }))) : []
 
   // What it was generated from.
   const [from, setFrom] = useState<string[]>([])
@@ -64,7 +80,7 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     setText('')
   }
 
-  const notes = ws.annotations.filter((a) => (a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && a.on.path.normalize() === path?.normalize()))
+  const notes = ws.annotations.filter((a) => (a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && [a.on.path, a.on.page].some((p) => p?.normalize() === path?.normalize())))
   // A pin on a video stands there around its moment only.
   const pins = notes.filter((a) => 'x' in a.on && a.on.x !== undefined && (media === 'image' || (a.on.kind === 'file' && Math.abs((a.on.seconds ?? 0) - now) < 0.5)))
   // Notes on words of a text show at the words.
@@ -84,24 +100,25 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
     const b = e.currentTarget.getBoundingClientRect()
     player.current?.pause()
     const place = on({ x: (at.x - b.left) / b.width, y: (at.y - b.top) / b.height })
-    const shown = media === 'video' ? await shownMoment(e.currentTarget, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
+    const shown = media === 'video' ? await shownMoment(b, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
     onAnnotate(place, at, { shown })
   }
 
-  const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : 'file.sayText')
+  const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : media === 'page' ? 'file.sayPage' : 'file.sayText')
   const clock = { onTimeUpdate: () => setNow(player.current?.currentTime ?? 0), onSeeked: () => setNow(player.current?.currentTime ?? 0) }
   const list = (
     <div className="file-notes" ref={noteList}>
       {listed.map((a) => (
         <button
           key={a.id}
-          className={`file-note${highlight.has(a.id) ? ' highlighted' : ''}`}
+          className={`file-note${pinOf(ws, a).done ? ' done' : ''}${highlight.has(a.id) ? ' highlighted' : ''}`}
           data-testid="file-note"
           onClick={() => {
             if (a.on.kind === 'file' && a.on.seconds !== undefined && player.current) player.current.currentTime = a.on.seconds
             onPin(a)
           }}
         >
+          <span className="note-number">{pinOf(ws, a).number}</span>
           {a.on.kind === 'file' && a.on.seconds !== undefined && <span className="hint">{t('file.seconds', { seconds: a.on.seconds.toFixed(1) })}</span>}
           <span>{a.text}</span>
         </button>
@@ -132,8 +149,10 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
       {problem ? (
         <p>{t(problem)}</p>
       ) : (
-        <div className="picture-review">
-          {media === 'text' ? (
+        <div className={`picture-review${media === 'page' ? ' page-review' : ''}`}>
+          {media === 'page' ? (
+            <PageFile key={path} ws={ws} path={path!} title={title} t={t} notes={notes} highlight={highlight} onAnnotate={onAnnotate} onPin={onPin} onLink={open} />
+          ) : media === 'text' ? (
             <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })} onPin={onPin} />
           ) : media === 'audio' ? (
             <audio className="file-sound" ref={player} src={url} controls {...clock} />
@@ -157,12 +176,38 @@ export function FileDialog({ ws, viewed, t, onClose, onAnnotate, onSay, onPin, h
           {/* Beside the file, so that its size does not change with the notes. */}
           <div className="picture-side">
             <div>
+              {card && card.versions.length > 1 && (
+                <div className="file-versions" data-testid="file-versions">
+                  <span className="hint">{t('file.versions', { n: card.versions.length })}</span>
+                  <div>
+                    {card.versions.map((a) => (
+                      <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => onOpen(a.id)}>
+                        <Cover asset={a} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {card?.kind === 'characters' && (
+                <div className="character" data-testid="character">
+                  <b>{t('file.voice')}</b>
+                  {voice ? <audio src={voice.url!} controls preload="metadata" /> : <span className="hint">{t('file.noVoice')}</span>}
+                  <b>{t('file.acting')}</b>
+                  <div>
+                    {acting.map(({ scene, a }) => (
+                      <ActingLine key={`${scene}-${a.shot}`} who={`${scene} · ${t('file.shot', { n: a.shot })}`} acting={a} />
+                    ))}
+                    {acting.length === 0 && <span className="hint">{t('paper.none')}</span>}
+                  </div>
+                </div>
+              )}
+              {usedIn.length > 0 && <span className="hint" data-testid="file-used-in">{t('file.usedIn', { scenes: usedIn.join(' · ') })}</span>}
               {from.length > 0 && (
                 <div className="made-from" data-testid="made-from">
                   <b>{t('file.madeFrom')}</b>
                   {from.map((source) => {
                     const kind = viewedAs(source)
-                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
+                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
                   })}
                   {notOpened && <span className="hint">{t(notOpened)}</span>}
                 </div>

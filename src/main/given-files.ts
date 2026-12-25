@@ -2,29 +2,29 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, createReadStream, existsSync, readdirSync, statSync } from 'node:fs'
 import { copyFile, cp, mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, join, parse, relative, sep } from 'node:path'
-import { mediaOf, type MadeFile } from '../shared/made-files.js'
+import { mediaOf, viewedAs, type MadeFile } from '../shared/made-files.js'
 import { SAMPLE_SOUNDS } from '../shared/samples/reading.js'
 import type { Attachment, ChatMessage } from '../shared/workspace/records.js'
 import { loadChat, rewriteAttachments } from './chat-log.js'
-import { makers } from './made-by.js'
+import { madeFiles as records } from './made-by.js'
 import { fileAddress } from '../shared/workspace/pictures.js'
 
 const FOLDER = join('assets', 'originals')
 export const addressOf = (root: string, path: string): string => fileAddress(relative(root, path).split(sep).join('/'))
 
-// Every picture, video, sound and 3D model the agents made in the project, the newest first: what is in the folders
+// Every picture, video, sound, 3D model and page the agents made in the project, the newest first: what is in the folders
 // they make things in, whichever way it was written, and what they put into the library from elsewhere. The sounds that
 // came with the sample are not theirs.
-const MADE_IN = ['generated', 'renders', 'audio', 'models']
+const MADE_IN = ['generated', 'renders', 'audio', 'models', 'pages']
 export function madeFiles(root: string): MadeFile[] {
-  const by = makers(root)
+  const by = new Map(records(root).map((m) => [m.file, m]))
   const inFolders = MADE_IN.filter((f) => existsSync(join(root, f))).flatMap((f) => readdirSync(join(root, f), { recursive: true, encoding: 'utf8' }).map((name) => join(f, name).split(sep).join('/')))
   return [...new Set([...inFolders, ...by.keys()])]
-    .filter((path) => mediaOf(path) && !SAMPLE_SOUNDS.some((s) => path === `audio/${s}`))
+    .filter((path) => (mediaOf(path) || viewedAs(path) === 'page') && !SAMPLE_SOUNDS.some((s) => path === `audio/${s}`))
     .flatMap((path) => {
       const info = statSync(join(root, path), { throwIfNoEntry: false })
       const maker = by.get(path)
-      return info?.isFile() ? [{ path, url: addressOf(root, join(root, path)), at: info.mtimeMs, ...(maker ? { by: maker } : {}) }] : []
+      return info?.isFile() ? [{ path, url: addressOf(root, join(root, path)), at: info.mtimeMs, ...(maker ? { by: maker.by, ...(maker.from ? { from: maker.from } : {}) } : {}) }] : []
     })
     .sort((a, b) => b.at - a.at)
 }

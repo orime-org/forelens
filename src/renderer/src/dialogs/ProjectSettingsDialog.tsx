@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import { fileName } from '../app/folder.js'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
@@ -19,7 +19,8 @@ interface Props {
   world: World
   // Who does the project's work; switching keeps the conversation, which the new program is given to start from.
   worker: AppSettings['worker']
-  onSave(world: World, worker: AppSettings['worker'], name: string): Promise<void>
+  // `askEvery`: after how many more US dollars of generating the user is asked again; null for never.
+  onSave(world: World, worker: AppSettings['worker'], name: string, askEvery: number | null): Promise<void>
   onClose(): void
 }
 
@@ -28,6 +29,7 @@ const PRESETS: WorldPreset[] = [...(Object.keys(PRESET_GRAVITY) as (keyof typeof
 const LIMITS = [
   ['maxSpeed', 'projectSettings.maxSpeed', 0.5],
   ['maxAcceleration', 'projectSettings.maxAcceleration', 0.5],
+  ['maxTurnSpeed', 'projectSettings.maxTurnSpeed', 10],
   ['reach', 'projectSettings.reach', 0.1],
   ['minStateChangeSeconds', 'projectSettings.minStateChange', 0.1],
   ['tolerance', 'projectSettings.tolerance', 0.01],
@@ -64,6 +66,11 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
   const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
   const [typedSpeeds, setTypedSpeeds] = useState(() => Object.fromEntries(SPEED_KEYS.map((k) => [k, String(speedOf(world.speeds, k))])))
   const [custom, setCustom] = useState(presetOf(world.gravity) === 'custom')
+  const [askEvery, setAskEvery] = useState<string | null>(null)
+  useEffect(() => {
+    if (root) void bridge.loadAskEvery(root).then((usd) => setAskEvery(usd === null ? '' : String(usd)))
+  }, [root])
+  const askInvalid = askEvery !== null && askEvery !== '' && !(Number(askEvery) >= 0)
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const values = { ...(Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as Record<Limit, number>), speeds: speedsFrom(typedSpeeds) }
@@ -88,9 +95,9 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
           <button
             className="primary"
             data-testid="project-settings-save"
-            disabled={!parsed.success}
+            disabled={!parsed.success || askInvalid || (root !== null && askEvery === null)}
             // The dialog stays open when saving fails, so nothing typed is lost.
-            onClick={() => parsed.success && void onSave(parsed.data, worker, name).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
+            onClick={() => parsed.success && void onSave(parsed.data, worker, name, askEvery ? Number(askEvery) : null).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
           >
             {t('dialog.save')}
           </button>
@@ -123,6 +130,13 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />
       </section>
       {root && <SpendingSection t={t} locale={locale} root={root} nameOf={nameOf} />}
+      {root && (
+        <label className="field">
+          <h3>{t('projectSettings.askEvery')}</h3>
+          <input data-testid="ask-every" type="number" min={0} step={5} value={askEvery ?? ''} aria-invalid={askInvalid} onChange={(e) => setAskEvery(e.target.value)} />
+          <span className="hint">{t('projectSettings.askEvery.hint')}</span>
+        </label>
+      )}
       <label className="field">
         <h3>{t('projectSettings.world')}</h3>
         <select

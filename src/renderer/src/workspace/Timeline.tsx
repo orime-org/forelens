@@ -19,6 +19,8 @@ export interface TimelineBlock {
   rowName: string
   startFrame: number
   endFrame: number
+  // The moment in it that was clicked.
+  frame: number
   label: string
 }
 
@@ -31,7 +33,7 @@ interface Props {
   editVersions: Pick<EditVersion, 'id'>[]
   finalCutId: string
   lightCues: LightCue[]
-  marks: { annotation: Annotation; color: string; letter: string }[]
+  marks: { annotation: Annotation; number: number; done: boolean }[]
   highlight: ReadonlySet<string>
   // The first and last picture of each shot, once they are drawn.
   shotEnds: ShotEnds[]
@@ -127,6 +129,7 @@ export function Timeline(props: Props): JSX.Element {
       <div className="tracks">
         <div className="names">
           <div className="row ruler" />
+          {marks.length > 0 && <div className="row name marks">{t('timeline.notes')}</div>}
           {rows.map((row) => (
             <div className={`row name${placed.has(row.key) ? ' spoken' : ''}`} key={row.key} style={tall(row)} title={row.name}>
               {row.kind === 'cut' && editVersions.length > 1 ? (
@@ -153,7 +156,6 @@ export function Timeline(props: Props): JSX.Element {
               )}
             </div>
           ))}
-          {marks.length > 0 && <div className="row name">{t('timeline.notes')}</div>}
         </div>
         <div
           className="lanes"
@@ -173,6 +175,18 @@ export function Timeline(props: Props): JSX.Element {
               </span>
             ))}
           </div>
+          {marks.length > 0 && <div className="row marks">
+            {marks.map((m) => {
+              const on = m.annotation.on
+              const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? (on.frame ?? on.startFrame) : null
+              if (at === null) return null
+              return (
+                <button key={m.annotation.id} className={`mark${m.done ? ' done' : ''}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
+                  {m.number}
+                </button>
+              )
+            })}
+          </div>}
           {rows.map((row) => (
             <div className="row" key={row.key} style={tall(row)}>
               {row.blocks.map((b, n) => {
@@ -200,8 +214,11 @@ export function Timeline(props: Props): JSX.Element {
                     title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('.block-grip')) return
-                      if (row.kind === 'cut') props.onFrame(b.startFrame)
-                      props.onBlock({ row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, label: text }, { x: e.clientX, y: e.clientY })
+                      // The playhead goes to where the click was, so the picture above is what the note is about. A key
+                      // has no place on the block: that is its beginning.
+                      const at = e.detail === 0 ? b.startFrame : Math.min(Math.max(frameAt(e.clientX), b.startFrame), b.endFrame - 1)
+                      props.onFrame(at)
+                      props.onBlock({ row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, frame: at, label: text }, { x: e.clientX, y: e.clientY })
                     }}
                   >
                     {follows && <i className="block-follows" title={t(`action.${follows}Hint`)}>{follows === 'after' ? <CornerDownRight /> : <Equal />}</i>}
@@ -209,9 +226,9 @@ export function Timeline(props: Props): JSX.Element {
                       {text}
                       {pace && <span className="block-pace">{pace}</span>}
                     </span>
-                    {ends && (
+                    {row.kind === 'cut' && (
                       <span className="shot-ends" data-testid="shot-ends">
-                        {[ends.first, ends.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
+                        {[ends?.first, ends?.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
                       </span>
                     )}
                     {first && action && durationOf(action) !== null && (
@@ -252,18 +269,6 @@ export function Timeline(props: Props): JSX.Element {
                   ))}
             </div>
           ))}
-          {marks.length > 0 && <div className="row marks">
-            {marks.map((m) => {
-              const on = m.annotation.on
-              const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? on.startFrame : null
-              if (at === null) return null
-              return (
-                <button key={m.annotation.id} className={`mark avatar-${m.color}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
-                  {m.letter}
-                </button>
-              )
-            })}
-          </div>}
           <div className="playhead" style={{ left: pct(frame) }} />
         </div>
       </div>

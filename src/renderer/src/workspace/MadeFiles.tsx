@@ -3,6 +3,7 @@ import { timeFormat } from '../app/time-format.js'
 import { madeOf, mediaOf, type LinkedFile, type MadeFile, type OwnRecord } from '../../../shared/made-files.js'
 import type { Agent } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
+import { madeName } from '../app/made-name.js'
 import { byTemplate, type Workspace } from '../app/workspace.js'
 import { FILE_ICON } from '../app/files.js'
 import { bridge } from '../bridge.js'
@@ -24,17 +25,16 @@ export function useOpenLink(): [string | null, (href: string) => void] {
   return [problem, open]
 }
 
-// What the agent made in the project, read from the folder again every other second while it is on show, so a file is
-// there as soon as it is written. A file nobody is on record for is the filming agent's, whose work making things is.
-export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {
-  const { root } = ws.project
-  const [files, setFiles] = useState<MadeFile[] | null>(null)
+// What stands in the project's folder, read again every other second while it is on show, so it is there as soon as it is
+// written; null until it is read. `load` is one of the bridge's own functions, which stay the same.
+export function useFromFolder<T>(root: string | null, load: (root: string) => Promise<T[]>): T[] | null {
+  const [files, setFiles] = useState<T[] | null>(null)
   useEffect(() => {
     if (!root) return
     let shown = ''
     let gone = false
     const read = async (): Promise<void> => {
-      const next = await bridge.madeFiles(root)
+      const next = await load(root)
       if (gone || JSON.stringify(next) === shown) return
       shown = JSON.stringify(next)
       setFiles(next)
@@ -45,28 +45,45 @@ export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {
       gone = true
       clearInterval(timer)
     }
-  }, [root])
-  if (!root) return []
+  }, [root, load])
+  return root ? files : NOTHING
+}
+const NOTHING: never[] = []
+export const useProjectFiles = (root: string | null): MadeFile[] | null => useFromFolder(root, bridge.madeFiles)
+
+// What one agent made. A file nobody is on record for is the filming agent's, whose work making things is.
+export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {
+  const files = useProjectFiles(ws.project.root)
   const filming = byTemplate(ws, 'filming')?.id
   return files && files.filter((f) => (ws.agents.some((a) => a.id === f.by) ? f.by : filming) === agent.id)
 }
 
-// What a file is called on screen.
-export function madeName(t: Translate, path: string): string {
-  if (!mediaOf(path)) return path.slice(path.lastIndexOf('/') + 1)
-  const { kind, title } = madeOf(path)
-  return kind === mediaOf(path) ? title! : [t(`made.${kind}`), title].filter(Boolean).join(' · ')
+// One file in a list: how it looks, what it is called and when it was made (`at` 0: not known).
+export function MadeRow({ file, title, about, onOpen }: { file: MadeFile; title: string; about: string; onOpen(): void }): JSX.Element {
+  const media = mediaOf(file.path) ?? 'file'
+  const Icon = FILE_ICON[media]
+  // Written over, a file has the same address: the time makes the window read it again.
+  const src = file.at ? `${file.url}?at=${file.at}` : file.url
+  return (
+    <button className="made-row" title={file.path} onClick={onOpen}>
+      <span className="file-thumb">{media === 'image' ? <img src={src} loading="lazy" alt="" /> : media === 'video' ? <><video src={src} preload="metadata" muted /><span className="file-thumb-kind"><Icon /></span></> : <Icon />}</span>
+      <span className="made-words">
+        <span className="made-title">
+          <span className="made-line">{title}</span>
+          {file.at > 0 && <span className="at" data-testid="made-time">{timeFormat().format(file.at)}</span>}
+        </span>
+        <span className="hint made-line">{about}</span>
+      </span>
+    </button>
+  )
 }
 
 export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; t: Translate }): JSX.Element {
   const openFile = useContext(FileOpening)
-  const time = timeFormat()
   const aboutOf = (f: MadeFile): string => {
     const n = ws.scenes.findIndex((s) => s.id === madeOf(f.path).scene)
-    return [t(`made.${mediaOf(f.path)!}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
+    return [t(`made.${mediaOf(f.path) ?? 'page'}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
   }
-  // Written over, a file has the same address: the time makes the window read it again.
-  const src = (f: MadeFile): string => `${f.url}?at=${f.at}`
   const look = (f: MadeFile): void => {
     if (mediaOf(f.path) === 'model') void bridge.openLink(encodeURIComponent(f.path))
     else openFile?.({ path: f.path })
@@ -75,22 +92,9 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
     <section className="output-section" data-testid="made-files">
       <h4>{t('made.title', { count: files.length })}</h4>
       <div className="made-list">
-        {files.map((f) => {
-          const media = mediaOf(f.path)!
-          const Icon = FILE_ICON[media]
-          return (
-            <button key={f.path} className="made-row" title={f.path} onClick={() => look(f)}>
-              <span className="file-thumb">{media === 'image' ? <img src={src(f)} loading="lazy" alt="" /> : media === 'video' ? <><video src={src(f)} preload="metadata" muted /><span className="file-thumb-kind"><Icon /></span></> : <Icon />}</span>
-              <span className="made-words">
-                <span className="made-title">
-                  <span className="made-line">{madeName(t, f.path)}</span>
-                  <span className="at" data-testid="made-time">{time.format(f.at)}</span>
-                </span>
-                <span className="hint made-line">{aboutOf(f)}</span>
-              </span>
-            </button>
-          )
-        })}
+        {files.map((f) => (
+          <MadeRow key={f.path} file={f} title={madeName(t, f.path)} about={aboutOf(f)} onOpen={() => look(f)} />
+        ))}
       </div>
     </section>
   )

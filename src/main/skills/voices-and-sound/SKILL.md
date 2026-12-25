@@ -18,24 +18,24 @@ The video model makes the sound together with the picture: the words with the mo
 
 ## One voice for each character
 
-A model remembers no voice from clip to clip: without a reference it gives the same person another voice every time. So every character who speaks has one sound file in the asset library, the user has agreed to it, and the same file goes into `audios` of every clip in which they say something. ForeLens turns a clip with their line down without it. The file gives the timbre only: who is speaking. What is said and how it is said, loud, hoarse, laughing, close to tears, comes from the prompt, so one calm recording serves for every mood.
+A model remembers no voice from clip to clip: without a reference it gives the same person another voice every time. So every character who speaks has one sound file in the asset library, and the same file goes into `audios` of every clip in which they say something. ForeLens turns a clip with their line down without it. The file gives the timbre only: who is speaking. What is said and how it is said, loud, hoarse, laughing, close to tears, comes from the prompt, so one calm recording serves for every mood.
 
 Where the voice comes from, the first that is there:
 
 1. A recording the user gave.
 2. A clip the video model made in which the character speaks alone and which the user likes.
-3. A clip made for this: the agreed picture of the character in `images`, the model the film is made with, its lowest resolution, 8 to 10 seconds, `scenes` empty. They look a little past the camera and say two or three sentences that suit them, in the film's language, steady and unhurried, in their everyday voice; say in the prompt what the voice is like (age, pitch, rough or clear, slow or quick, accent), that the room is quiet, and no music. This is the voice as the model itself plays this person, so it fits the face and the acting.
+3. A clip made for this: the picture in use of the character in `images`, the model the film is made with, its lowest resolution, 8 to 10 seconds, `scenes` empty. They look a little past the camera and say two or three sentences that suit them, in the film's language, calm, steady and unhurried, in their everyday voice; say in the prompt what the voice is like (age, pitch, rough or clear, slow or quick, accent), that the room is quiet, and no music. This is the voice as the model itself plays this person, so it fits the face and the acting.
 4. A voice from words (`qwen3-tts-voice-design`): only when the user wants to choose among voices before there is a picture.
 
 Then:
 
 - Take the stretch in which the character speaks alone with `take_sound`: 5 to 10 seconds, one person, nothing else heard, no music, no shouting.
-- Put it into the library with `add_to_library`, `shows` the character's name. You cannot hear it: the user listens and says whether it is right, the same way they agree to a picture (a row of the director's task table with the file in `files`, or ask_user), and then it is noted with `agreed`. When the user has left such choices to the crew, note it and tell them which one it is.
-- The agreed file is never made anew for a later clip, also not when a line came out badly. Another voice means that every clip with that character is made again: say so before you change it.
+- Put it into the library with `add_to_library`, `shows` the character's name. You cannot hear it: ForeLens listens and the report says who is heard, how old, with what kind of voice, saying what, and whether that fits the character and the words. Hold against it that one person speaks alone in that stretch, note it with `in_use` and tell the user whose voice is there to listen to. They pin a note when it is not right.
+- The file in use is never made anew for a later clip, also not when a line came out badly. Another voice means that every clip with that character is made again: say so before you change it.
 
 ## In the prompt
 
-`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. Before each line comes how it is said: loudness, pace, what the voice does ("almost in a whisper, the voice breaking on the last word"). Name the language when it is not the prompt's own. The words stay exactly as in the script.
+`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. Before each line comes what the speaker feels and how it is said: loudness, pace, what the voice does ("ashamed, almost in a whisper, the voice breaking on the last word"). A line without it is read out in any mood, so a calm one says so too: "calm and friendly, at an even pace". Name the language when it is not the prompt's own. The words stay exactly as in the script.
 
 A model that takes no `audios`, such as Kling 4.5, cannot keep a voice.
 

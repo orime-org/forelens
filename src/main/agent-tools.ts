@@ -1,8 +1,9 @@
+import { BreakdownSchema } from '../shared/workspace/breakdown.js'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
+import { FILMING_MAX, JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -30,8 +31,9 @@ export const ASSIGN_TOOL = {
 export const ASK_DIRECTOR_TOOL = {
   name: 'ask_director',
   description:
-    'Pass on to the project\'s director what is the director\'s to do, above all any wish of the user to add an agent to the crew or remove one. ' +
-    'It goes into the director\'s chat as a message from you and is taken up once your reply is finished.',
+    'Pass on to the project\'s director what is the director\'s to do, such as a new scene, a change to the script, or adding an agent to the crew or removing one. ' +
+    'It goes into the director\'s chat as a message from you and is taken up once your reply is finished. From then on it is the director\'s: nothing comes back to you and there is nothing for you to check. ' +
+    'End your reply by telling the user that the director has it and will answer them in its own chat.',
   inputSchema: z.toJSONSchema(z.object({ title: z.string().min(1).max(60).describe('A few words naming it, in the user\'s language; the user sees them'), request: z.string().min(1).describe('What the user wants, in the user\'s language, with all they said about it: the director has not read your chat') })),
 }
 
@@ -68,6 +70,7 @@ export function changeCrew(crew: CrewMember[], { add, remove }: z.infer<typeof C
     if (template === 'actor' && !plays) return `Say which character ${name} plays.`
     next.push({ id: `agent-${randomUUID()}`, name, template, description: responsibility, addedBy: 'director', ...(template === 'actor' ? { boundEntityId: plays! } : {}) })
   }
+  if (add.some((a) => a.template === 'filming') && next.filter((a) => a.template === 'filming').length > FILMING_MAX) return `There can be ${FILMING_MAX} filming agents at most. Give the scenes to those there are.`
   return { add: next.filter((a) => !crew.includes(a)), remove: gone.map((a) => a.id) }
 }
 
@@ -76,7 +79,7 @@ export const STOP_TOOL = {
   name: 'stop_work',
   description:
     'Stop work the user no longer wants: a turn an agent is in, work waiting for an agent, a background job. Call it without ids to see what there is, then with the ids to stop. ' +
-    'The director can stop anybody\'s work, every other agent its own. What was made so far stays. A generation the user already confirmed cannot be called back and is not listed.',
+    'The director can stop anybody\'s work, every other agent its own. What was made so far stays. A generation that has been submitted cannot be called back and is not listed.',
   inputSchema: z.toJSONSchema(StopSchema, { io: 'input' }),
 }
 
@@ -91,8 +94,8 @@ export const TableSchema = z.object({
       z.object({
         title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
         who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
-        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user has yet to agree to it: a card above your message box shows them its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: checked by you, and agreed to by the user where that is needed'),
-        files: z.array(z.string().min(1)).optional().describe('For awaiting_user: everything the user looks at to agree, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. Left out only for the script, the plan and the shots, which the user reads in ForeLens'),
+        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: only for the script and the film\'s plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them'),
+        files: z.array(z.string().min(1)).optional().describe('For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens'),
       }),
     )
     .min(1),
@@ -103,6 +106,20 @@ export const TABLE_TOOL = {
     'Writes the film\'s task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. ' +
     'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
   inputSchema: z.toJSONSchema(TableSchema),
+}
+
+export const PlanSchema = z.object({
+  plan: BreakdownSchema.describe('The whole of it, every scene, also what stays as it was; "original" can come alone, before there are scenes'),
+  meant: z.array(z.string().min(1)).default([]).describe('What is so on purpose, each with the reason: lines and turns of the story that are the user\'s own, what they want decided by chance'),
+})
+export const PLAN_TOOL = {
+  name: 'write_plan',
+  description:
+    'Writes the breakdown of the film into the project: its plan, the script, the scenes with their shots, the people, places and props. ' +
+    'First somebody who did not write it judges it, one stage after the other: the script, whether the story works; the look and sound of the film; the shots, whether two people who cannot ask would make the same scenes from the words, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes, and judges only what is new since the last time. ' +
+    'What is found is severe, major or minor. While something severe or major is open, nothing is written, and the stage after it is not judged: settle each point in the words, bring what rests on it in line, and call it again. Minor things are noted and hold nothing up. After three rounds that did not settle it, ForeLens asks the user by itself. ' +
+    'It takes the place of the breakdown before, so give the whole of it every time.',
+  inputSchema: z.toJSONSchema(PlanSchema, { io: 'input' }),
 }
 
 export const BACKGROUND_TOOL = {

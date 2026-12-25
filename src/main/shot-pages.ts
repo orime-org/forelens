@@ -1,12 +1,14 @@
 import { join } from 'node:path'
 import { BrowserWindow, protocol } from 'electron'
 import { withThree } from '../shared/shot-page.js'
+import { styled } from './agent-pages.js'
 import { pathOf, serveFile } from './serve-file.js'
 
 // A web page an agent wrote to draw a shot, photographed frame by frame: ForeLens tells the page which frame it is,
 // waits until it is drawn, and takes the picture, so the video has every frame however long one takes to draw.
 //
-// The page is served from the project folder at forelens-shot://shot/<path> and can load the files beside it and
+// The page is served from the project folder at forelens-shot://shot/<path> (one written for the user to read at
+// forelens-shot://read/<path>, in ForeLens's style) and can load the files beside it and
 // Three.js, which comes with ForeLens; nothing from the network, so a shot renders the same every time.
 const SCHEME = 'forelens-shot'
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }])
@@ -21,7 +23,8 @@ export function serveShotPages(root: () => string | null): void {
     const path = pathOf(request)
     const found = await (path.startsWith('~three/') ? serveFile(THREE_DIR, path.slice('~three/'.length), request) : serveFile(open, path, request))
     if (!found.ok || !/\.html?$/i.test(path)) return found
-    return new Response(withThree(await found.text()), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } })
+    const page = await found.text()
+    return new Response(new URL(request.url).hostname === 'read' ? styled(page) : withThree(page), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } })
   })
 }
 
@@ -95,6 +98,41 @@ export async function photographPage(page: string, frames: { frame: number; seco
       pictures.push(new Uint8Array(picture.toJPEG(95)))
     }
     return { pictures, problems }
+  } finally {
+    win.destroy()
+  }
+}
+
+// Runs in the page, once everything in it has loaded or failed to.
+async function measured(): Promise<{ height: number; missing: string[] }> {
+  await document.fonts.ready
+  const players = [...document.querySelectorAll<HTMLMediaElement>('video, audio')]
+  const loaded = players.map((p) => p.readyState >= 2 || p.error || new Promise((done) => ['loadeddata', 'error'].forEach((e) => p.addEventListener(e, done))))
+  await Promise.race([Promise.all(loaded), new Promise((late) => setTimeout(late, 5000))])
+  const pictures = [...document.images].filter((i) => i.naturalWidth === 0)
+  return { height: document.documentElement.scrollHeight, missing: [...pictures, ...players.filter((p) => p.readyState < 2)].map((e) => e.currentSrc || e.src) }
+}
+
+const READ_WIDTH = 900
+const READ_HEIGHT = 8000
+// A page written for the user to read, all of its height in one picture, for the agent that wrote it to look at. What
+// could not be loaded is among the problems.
+export async function photographWhole(page: string): Promise<{ picture: Uint8Array; problems: string[] }> {
+  const win = new BrowserWindow({ show: false, frame: false, useContentSize: true, enableLargerThanScreen: true, width: READ_WIDTH, height: 1000, webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false } })
+  const problems: string[] = []
+  win.webContents.on('console-message', ({ level, message, sourceId }) => {
+    if ((level === 'error' || level === 'warning') && problems.length < 20) problems.push([message, decodeURIComponent(sourceId)].filter(Boolean).join(' '))
+  })
+  win.webContents.setAudioMuted(true)
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  try {
+    await win.loadURL(`${SCHEME}://read/${page.split('/').map(encodeURIComponent).join('/')}`)
+    const { height, missing } = (await win.webContents.executeJavaScript(`(${measured.toString()})()`)) as Awaited<ReturnType<typeof measured>>
+    problems.push(...missing.map((address) => `could not be loaded: ${decodeURIComponent(address)}`))
+    if (height > READ_HEIGHT) problems.push(`the page is ${height} pixels high, too much to read; the picture shows its first ${READ_HEIGHT}`)
+    win.setContentSize(READ_WIDTH, Math.min(Math.max(height, 200), READ_HEIGHT))
+    await win.webContents.executeJavaScript('new Promise((painted) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(painted)), 100))')
+    return { picture: new Uint8Array((await win.webContents.capturePage()).toJPEG(85)), problems }
   } finally {
     win.destroy()
   }

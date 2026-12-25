@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -49,5 +51,14 @@ test('a remembered project that cannot be opened shows the load error, and Back 
   await win.getByTestId('back-home').click()
   await expect(win.getByTestId('home')).toBeVisible()
   await expect(win.getByTestId('load-error')).toBeHidden()
+  await app.close()
+})
+
+test('a second start ends by itself and leaves the first window as it is', async () => {
+  const { app, userData } = await launch({ fresh: true, ready: false })
+  const second = spawnSync(createRequire(import.meta.url)('electron') as string, ['.', `--user-data-dir=${userData}`], { timeout: 20_000 })
+  expect(second.signal).toBeNull()
+  expect(second.status).toBe(0)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
   await app.close()
 })

@@ -25,6 +25,11 @@ describe('the world a project plays in', () => {
     expect(REAL_WORLD.speeds.paces.person.normal).toBe(1.35)
   })
 
+  it('limits how fast people turn in a project written before that was stored', () => {
+    const { maxTurnSpeed: _, ...before } = REAL_WORLD
+    expect(WorldSchema.parse(before)).toEqual(REAL_WORLD)
+  })
+
   it.each([['startSeconds', 0], ['turnSpeed', -1], ['swingSpeed', 0]])('refuses a default speed %s = %s', (key, value) => {
     expect(WorldSchema.safeParse({ ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, [key]: value } }).success).toBe(false)
   })

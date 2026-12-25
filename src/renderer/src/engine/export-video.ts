@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { Box3, MeshDepthMaterial, Vector3 } from 'three'
+import { FloatType, MeshDepthMaterial, Vector2, WebGLRenderTarget } from 'three'
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeVideo, getFirstEncodableAudioCodec, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
 import { exportPlan, type ExportProblemCode, type ExportTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
@@ -55,20 +55,62 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
   return new Uint8Array(output.target.buffer!)
 }
 
-// Linear depth from the camera to the far side of the set: nearest is white, the farthest corner of the set's bounds
-// is black, the way depth-to-video models read a depth map.
-function depthMaterial(): { material: THREE.MeshDepthMaterial; setRange(metres: number): void } {
-  const material = new MeshDepthMaterial()
-  const range = { value: 10 }
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms['uNear'] = { value: 0.1 }
-    shader.uniforms['uRange'] = range
-    shader.fragmentShader = `uniform float uNear;\nuniform float uRange;\n${shader.fragmentShader}`.replace(
-      'vec3( 1.0 - fragCoordZ )',
-      'vec3( 1.0 - clamp( ( -perspectiveDepthToViewZ( fragCoordZ, uNear, 1000.0 ) - uNear ) / uRange, 0.0, 1.0 ) )',
-    )
+// The near and the far end of the greys of a depth video for each frame of a plan, both as 1 / metres: one pair for
+// each run of frames through the same camera, so that the greys stay put while a shot lasts. `seen` holds 1 / metres of
+// every point looked at in each frame, 0 where there is nothing; the outermost hundredth on both ends is left out, or a
+// sliver of a door beside the lens would take all the greys.
+export function depthRanges(plan: string[], seen: Map<number, Float32Array>): { near: number; far: number }[] {
+  const ranges: { near: number; far: number }[] = []
+  for (let from = 0; from < plan.length; ) {
+    let to = from
+    while (to < plan.length && plan[to] === plan[from]) to++
+    const all = Float32Array.from([...seen].flatMap(([t, points]) => (t >= from && t < to ? [...points.filter((v) => v > 0)] : []))).sort()
+    const far = all[Math.floor(all.length * 0.01)] ?? 0
+    const near = all[Math.floor(all.length * 0.99)] ?? 1
+    // A wall seen straight on has one distance only.
+    const range = near > far ? { near, far } : { near: far + 1e-3, far: 0 }
+    while (from < to) ranges[from++] = range
   }
-  return { material, setRange: (metres) => void (range.value = Math.max(1, metres)) }
+  return ranges
+}
+
+const LOOK = { width: 96, height: 54, every: 6 }
+
+// 1 / distance, the nearest white and the farthest black, the way depth estimators draw a depth map and models read one:
+// people and things in front get most of the greys, the wall far behind them few.
+function depthPass(world: World): { measure(renderer: THREE.WebGLRenderer, plan: string[], from: number, to: number): { near: number; far: number }[]; setRange(range: { near: number; far: number }): void } {
+  const material = new MeshDepthMaterial()
+  const range = { value: new Vector2(0, 1) }
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms['uRange'] = range
+    shader.fragmentShader = `uniform vec2 uRange;\n${shader.fragmentShader}`.replace('vec3( 1.0 - fragCoordZ )', 'vec3( ( -1.0 / perspectiveDepthToViewZ( fragCoordZ, 0.1, 1000.0 ) - uRange.x ) / ( uRange.y - uRange.x ) )')
+  }
+  world.scene.overrideMaterial = material
+  for (const camera of Object.values(world.cameras)) {
+    camera.near = 0.1
+    camera.far = 1000
+    camera.updateProjectionMatrix()
+  }
+  return {
+    measure: (renderer, plan, from, to) => {
+      const target = new WebGLRenderTarget(LOOK.width, LOOK.height, { type: FloatType })
+      const seen = new Map<number, Float32Array>()
+      range.value.set(0, 1)
+      renderer.setRenderTarget(target)
+      for (let t = from; t < to; t++) {
+        if ((t - from) % LOOK.every && plan[t] === plan[t - 1]) continue
+        world.show(t)
+        renderer.render(world.scene, world.cameras[plan[t]!]!)
+        const pixels = new Float32Array(LOOK.width * LOOK.height * 4)
+        renderer.readRenderTargetPixels(target, 0, 0, LOOK.width, LOOK.height, pixels)
+        seen.set(t, pixels.filter((_, i) => i % 4 === 0))
+      }
+      renderer.setRenderTarget(null)
+      target.dispose()
+      return depthRanges(plan, seen)
+    },
+    setRange: ({ near, far }) => void range.value.set(far, near),
+  }
 }
 
 // The white-model or depth video of a scene, or of its frames `from` up to `to`, with no sound, for a model to generate
@@ -79,16 +121,7 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   const plan = exportPlan(bundle, target)
   const world = buildWorld(bundle, { grid: false, as: 'white' })
   await world.ready
-  const depthPass = depth ? depthMaterial() : null
-  const bounds = new Box3()
-  if (depthPass) {
-    world.scene.overrideMaterial = depthPass.material
-    for (const camera of Object.values(world.cameras)) {
-      camera.near = 0.1
-      camera.far = 1000
-      camera.updateProjectionMatrix()
-    }
-  }
+  const pass = depth ? depthPass(world) : null
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -98,14 +131,9 @@ export async function recordVideo(bundle: SceneBundle, target: ExportTarget, dep
   output.addVideoTrack(source, { frameRate: fps })
   await output.start()
   try {
+    const ranges = pass?.measure(renderer, plan, from, to)
     for (let t = from; t < to; t++) {
-      if (depthPass) {
-        world.show(t)
-        bounds.setFromObject(world.scene)
-        const eye = world.cameras[plan[t]!]!.position
-        const corners = [bounds.min.x, bounds.max.x].flatMap((x) => [bounds.min.y, bounds.max.y].flatMap((y) => [bounds.min.z, bounds.max.z].map((z) => eye.distanceTo(new Vector3(x, y, z)))))
-        depthPass.setRange(Math.max(...corners))
-      }
+      if (ranges) pass!.setRange(ranges[t]!)
       renderExportFrame(world, renderer, bundle, plan, t)
       await source.add((t - from) / fps, 1 / fps)
     }

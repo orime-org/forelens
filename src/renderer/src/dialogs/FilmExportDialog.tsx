@@ -9,7 +9,7 @@ import { sceneBundle } from '../app/media.js'
 // says so and offers nothing it cannot do.
 export function FilmExportDialog({ ws, t, onClose }: { ws: Workspace; t: Translate; onClose(): void }): JSX.Element {
   const total = ws.scenes.reduce((n, s) => n + (sceneBundle(ws, s.id)?.scene.lengthFrames ?? 0) / ws.project.format.fps, 0)
-  const music = ws.generations.filter((g) => g.target.kind === 'music' && g.status === 'ready').at(-1)
+  const music = ws.scenes.some((s) => sceneBundle(ws, s.id)?.sounds.some((x) => x.track === 'music'))
   return (
     <Dialog title={t('filmExport.title')} testId="film-export" onClose={onClose} footer={<button onClick={onClose}>{t('dialog.close')}</button>}>
       <table className="export-table">

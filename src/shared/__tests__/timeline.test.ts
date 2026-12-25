@@ -112,7 +112,6 @@ describe('blocks of actions written with speeds', () => {
     const lin = rows.find((r) => r.entityId === 'lin')!.blocks
     expect(lin.find((x) => x.opId === 'linWalk')).toMatchObject({ label: 'walk', startFrame: b.spans.linWalk!.startFrame, endFrame: b.spans.linWalk!.endFrame })
     expect(lin.find((x) => x.opId === 'linTurn')).toMatchObject({ turn: true, startFrame: b.spans.linTurn!.startFrame, endFrame: b.spans.linTurn!.endFrame })
-    expect(lin.find((x) => x.opId === 'linSlide')).toMatchObject({ step: true })
     expect(rows.find((r) => r.entityId === 'door')!.blocks.find((x) => x.opId === 'doorSwing')).toMatchObject({ move: true })
   })
 })

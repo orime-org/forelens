@@ -6,7 +6,7 @@ import { setModelReader } from './engine/models.js'
 import { recordVideo } from './engine/export-video.js'
 import { encodePictures } from './engine/encode-pictures.js'
 import { joinVideos, takeFrame, takeSound } from './engine/join-videos.js'
-import { drawCover, photographSet, photographShot, sheetOf } from './engine/cover.js'
+import { drawCover, photographSet, photographShot, sheetOf, whiteFrames } from './engine/cover.js'
 import { sceneBundle } from './app/media.js'
 import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
@@ -205,6 +205,8 @@ export function App(): JSX.Element {
               ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
             : request.kind === 'photographShot'
               ? Promise.all([bridge.sceneBundle(request.sceneId), request.over ? bridge.readProjectFile(request.root, request.over).then((bytes) => (/\.(mp4|webm|mov)$/i.test(request.over!) ? takeFrame(bytes, request.at) : bytes)) : undefined]).then(([bundle, over]) => photographShot(bundle, request.camera, request.frame, over))
+            : request.kind === 'whiteFrames'
+              ? bridge.sceneBundle(request.sceneId).then((bundle) => whiteFrames(bundle, request.frames))
             : request.kind === 'sheetOf'
               ? sheetOf(request.pictures)
             : request.kind === 'takeFrame'
@@ -313,9 +315,6 @@ export function App(): JSX.Element {
             <button data-testid="open-assets" className={drawer === 'assets' ? 'open' : ''} onClick={() => setDrawer(drawer === 'assets' ? null : 'assets')}>
               {t('assets.title')}
             </button>
-            <button data-testid="open-inspector" className={drawer === 'inspector' ? 'open' : ''} onClick={() => setDrawer(drawer === 'inspector' ? null : 'inspector')}>
-              {t('inspector.title')}
-            </button>
           </>
         )}
         <AppMenu t={t} locale={locale} onSettings={() => setSettingsOpen(true)} />
@@ -376,11 +375,12 @@ export function App(): JSX.Element {
           nameOf={(id) => nameOf(ws, id)}
           world={ws.project.format.world}
           worker={ws.project.worker ?? null}
-          onSave={async (world, worker, name) => {
+          onSave={async (world, worker, name, askEvery) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)
             if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
             dispatch({ type: 'projectWorld', world })
+            if (ws.project.root) await bridge.saveAskEvery(ws.project.root, askEvery)
             if (ws.project.root && name.trim() !== ws.project.title) dispatch({ type: 'projectName', name: await bridge.setProjectName(ws.project.root, name) })
             if (worker && worker !== ws.project.worker) {
               if (ws.project.root) await bridge.setProjectWorker(ws.project.root, worker)

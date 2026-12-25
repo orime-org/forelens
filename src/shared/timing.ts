@@ -1,13 +1,16 @@
-import { findAttachmentCycle } from './evaluate.js'
+import { findAttachmentCycle, POSTURE_FRAMES } from './evaluate.js'
 import { Refusal } from './refusal.js'
-import type { IntentOperation, Operation, SceneData, SceneIntent, StartRef, Vec3 } from './operations.js'
+import { HAND_FRAMES, type IntentOperation, type Operation, type SceneData, type SceneIntent, type StartRef, type Vec3 } from './operations.js'
 import type { Shape, Shapes } from './prefab.js'
+import { isAt, ontoOf, pathRound, turnedBy } from './onto.js'
 import { DEFAULT_SPEEDS, REAL_WORLD, type Speeds, type World } from './world.js'
 
 // Working out the frames of a scene written as intent (design 6.10): actions that start after or with others,
 // durations left out, and `go` along a path at a pace become frame-based operations.
 
 export type Mover = NonNullable<Shape['mover']>
+type Go = Extract<IntentOperation, { op: 'go' }>
+type PlayClip = Extract<IntentOperation, { op: 'play_clip' }>
 export interface Span {
   startFrame: number
   endFrame: number
@@ -213,12 +216,12 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, w
   // Where the mover is as `o` starts: where the last thing it did before left it. Actions are worked out in the order
   // they start, so everything it did before is already worked out.
   const done: IntentOperation[] = []
-  const poseOf = (o: IntentOperation): { position: Vec3; yawDeg: number } => {
-    const at = startOf(o)
-    let pose = { ...intent.startState.transforms[o.entityId]! }
+  const poseOf = (o: IntentOperation): { position: Vec3; yawDeg: number } => placeOf(o.entityId, startOf(o), o)
+  const placeOf = (entityId: string, at: number, before?: IntentOperation): { position: Vec3; yawDeg: number } => {
+    let pose = { ...intent.startState.transforms[entityId]! }
     let latest = -1
     for (const x of done) {
-      if (x === o || x.entityId !== o.entityId) continue
+      if (x === before || x.entityId !== entityId) continue
       for (const op of compiled.get(x)!) {
         if (op.op !== 'move') continue
         const key = [...op.keys].reverse().find((k) => k.frame <= at)
@@ -229,6 +232,60 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, w
       }
     }
     return pose
+  }
+  // Whether a movement written for the same person goes on while a clip does: the way onto the thing is then theirs, and
+  // the check judges it.
+  const ownWay = (o: PlayClip, frames: number): boolean =>
+    ops.some((x) => {
+      if (x.entityId !== o.entityId || (x.op !== 'go' && x.op !== 'move')) return false
+      const start = starts.get(x) ?? (x.op === 'go' && x.with && x.with.id === o.id ? startOf(o) + (x.with.delayFrames ?? 0) : knownStart(x))
+      return start !== undefined && start < startOf(o) + frames && (!compiled.has(x) || start + lengthOf(x) > startOf(o))
+    })
+  // Sitting or lying down on a thing, and getting up from it, is worked out whole: to the place in front of it, round
+  // it if need be, the back turned to it, and only then down onto it.
+  const ways = new Map<IntentOperation, { lead: number; ops: Operation[] }>()
+  const wayOf = (o: PlayClip, frames: number): { lead: number; ops: Operation[] } => {
+    const known = ways.get(o)
+    if (known) return known
+    const way = workOutWay(o, frames)
+    ways.set(o, way)
+    return way
+  }
+  const workOutWay = (o: PlayClip, frames: number): { lead: number; ops: Operation[] } => {
+    const none = { lead: 0, ops: [] }
+    const [body, thing] = [shapes[o.entityId], o.on && shapes[o.on.entityId]]
+    const held = (id: string): boolean => intent.startState.attachments[id] !== undefined || (intent.tracks[id] ?? []).some((x) => x.op === 'attach')
+    if (!o.on || !body || !thing?.attachPoints[o.on.point] || held(o.on.entityId) || held(o.entityId) || ownWay(o, frames)) return none
+    const start = startOf(o)
+    const here = poseOf(o)
+    const there = placeOf(o.on.entityId, Infinity)
+    const { on, before } = ontoOf(here, body, there, thing, o.on.point)
+    const down = (body.clipHeights?.[o.clip] ?? body.size[1]) < body.size[1]
+    if (down === isAt(here, on)) return none
+    const went: Operation[] = []
+    let lead = 0
+    let from = here
+    const step = (part: Pick<Go, 'path' | 'yawDeg'>): void => {
+      const mover = moverOf(intent, shapes, o.entityId)
+      const go: Go = { op: 'go', entityId: o.entityId, startFrame: start + lead, ...part }
+      const walk = part.path && walkAlong(part.path, paceSpeed(mover, body, undefined, speeds), mover, body, world)
+      const long = framesFor(walk ? walk.seconds : turnSeconds(Math.abs(wrap(part.yawDeg! - from.yawDeg)), turnSpeedOf(mover, body, speeds), mover), fps)
+      const worked = goFrames(go, part.path, start + lead, long, walk || undefined, from, shapes, intent, fps, world)
+      went.push(...worked)
+      from = (worked[0] as Extract<Operation, { op: 'move' }>).keys.at(-1)!
+      lead += long
+    }
+    if (down && !isAt(here, before)) step({ path: pathRound(here.position, before.position, body, there, thing) })
+    if (down && Math.abs(wrap(before.yawDeg - from.yawDeg)) > 1) step({ yawDeg: before.yawDeg })
+    // The body goes back onto the thing as it is lowered, and forward off it as it rises.
+    const to = down ? on : { ...before, yawDeg: from.yawDeg }
+    const turn = wrap(to.yawDeg - from.yawDeg)
+    const keys = Array.from({ length: Math.min(frames, POSTURE_FRAMES) + 1 }, (_, k) => {
+      const u = k / Math.min(frames, POSTURE_FRAMES)
+      const eased = u * u * (3 - 2 * u)
+      return { frame: start + lead + k, position: from.position.map((v, i) => round(v + (to.position[i]! - v) * eased)) as Vec3, yawDeg: round(from.yawDeg + turn * eased) }
+    })
+    return { lead, ops: [...went, { op: 'move', entityId: o.entityId, keys }] }
   }
   // A walk starts where the mover is; its first written point stands for that place.
   const pathOf = (o: Extract<IntentOperation, { op: 'go' }>): Vec3[] => [poseOf(o).position, ...o.path!.slice(1)]
@@ -251,6 +308,7 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, w
         const seconds = shape?.clipSeconds?.[o.clip] ?? USUAL_CLIP_SECONDS[o.clip]
         if (o.frames === undefined && seconds === undefined) throw new Refusal('noUsualLength', { action: what(o) }, `${what(o)}: write frames for clip ${o.clip}, or give its prefab clipSeconds`)
         frames = o.frames ?? framesFor(seconds!, fps)
+        frames += wayOf(o, frames).lead
         break
       }
       case 'change_state':
@@ -292,7 +350,7 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, w
     let worked: Operation[]
     switch (o.op) {
       case 'move':
-        worked = [{ op: 'move', entityId: o.entityId, keys: o.keys }]
+        worked = [{ op: 'move', entityId: o.entityId, keys: o.keys }, ...handsOn(o, start, frames)]
         break
       case 'attach':
         worked = [{ op: 'attach', entityId: o.entityId, to: o.to, startFrame: start, ...(o.endFrame !== undefined ? { endFrame: o.endFrame } : {}) }]
@@ -300,19 +358,21 @@ export function resolveScene(intent: SceneIntent, shapes: Shapes, fps: number, w
       case 'reach':
         worked = [{ op: 'reach', entityId: o.entityId, limb: o.limb, target: o.target, startFrame: start, frames }]
         break
-      case 'play_clip':
-        worked = [{ op: 'play_clip', entityId: o.entityId, clip: o.clip, startFrame: start, frames, ...(o.loop !== undefined ? { loop: o.loop } : {}), ...(o.on ? { on: o.on } : {}) }]
+      case 'play_clip': {
+        const way = ways.get(o) ?? { lead: 0, ops: [] }
+        worked = [...way.ops, { op: 'play_clip', entityId: o.entityId, clip: o.clip, startFrame: start + way.lead, frames: frames - way.lead, ...(o.loop !== undefined ? { loop: o.loop } : {}), ...(o.on ? { on: o.on } : {}) }]
         break
+      }
       case 'change_state':
         worked = [{ op: 'change_state', entityId: o.entityId, state: o.state, startFrame: start, endFrame: start + frames, ...(o.actor !== undefined ? { actor: o.actor } : {}), ...(o.hands ? { hands: o.hands } : {}) }]
         break
       case 'go': {
         const path = o.path ? pathOf(o) : undefined
-        worked = goFrames(o, path, start, frames, walks.get(o), poseOf(o), shapes, intent, fps, world)
+        worked = [...goFrames(o, path, start, frames, walks.get(o), poseOf(o), shapes, intent, fps, world), ...handsOn(o, start, frames)]
         break
       }
     }
-    const tagged = o.id === undefined ? worked : worked.map((op) => ({ ...op, id: o.id }))
+    const tagged = o.id === undefined ? worked : worked.map((op) => (op.entityId === o.entityId ? { ...op, id: o.id } : op))
     compiled.set(o, tagged)
     return tagged
   }
@@ -372,6 +432,14 @@ function lastFrame(o: Operation): number {
   }
 }
 
+// The hands of whoever moves a thing: on it from the first frame it moves until it stands still, wherever that falls.
+function handsOn(o: Extract<IntentOperation, { op: 'go' | 'move' }>, start: number, frames: number): Operation[] {
+  const { by } = o
+  if (!by) return []
+  const from = Math.max(0, start - HAND_FRAMES)
+  return (by.hands ?? ['hand_r']).map((limb) => ({ op: 'reach', entityId: by.entityId, limb, target: { entityId: o.entityId, ...(by.point === undefined ? {} : { point: by.point }) }, startFrame: from, frames: Math.max(1, start + frames - from), onFrame: start }))
+}
+
 // A `go` as a key on every frame; a walk also plays the clip whose speed range holds its cruise speed.
 function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | undefined, start: number, frames: number, walk: Walk | undefined, pose: { position: Vec3; yawDeg: number }, shapes: Shapes, scene: Pick<SceneData, 'entities'>, fps: number, world: Pick<World, 'speeds' | 'maxAcceleration'>): Operation[] {
   const speeds = world.speeds
@@ -384,8 +452,9 @@ function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | u
     let yaw = pose.yawDeg
     for (let k = 0; k <= frames; k++) {
       const { position, heading: travel } = path.at((k / frames) * path.seconds)
-      // A path with a facing written is walked facing that way, a step to the side or back.
-      const heading = o.yawDeg ?? travel
+      // A path with a facing written is walked facing that way, a step to the side or back; a thing pushed or pulled
+      // along keeps the facing it has.
+      const heading = o.yawDeg ?? (mover === 'object' ? null : travel)
       if (heading !== null) yaw += Math.max(-maxTurn, Math.min(maxTurn, wrap(heading - yaw)))
       keys.push({ frame: start + k, position: position.map(round) as Vec3, yawDeg: round(yaw) })
     }
@@ -412,15 +481,11 @@ function goFrames(o: Extract<IntentOperation, { op: 'go' }>, written: Vec3[] | u
   // Turning to a facing eases in and out; something with a hinge swings about it.
   const turn = wrap(o.yawDeg! - pose.yawDeg)
   const hinge = shape?.attachPoints.hinge?.position
-  const rotate = (v: Vec3, deg: number): Vec3 => {
-    const r = (deg * Math.PI) / 180
-    return [v[0] * Math.cos(r) + v[2] * Math.sin(r), v[1], -v[0] * Math.sin(r) + v[2] * Math.cos(r)]
-  }
-  const pivot = hinge ? rotate(hinge, pose.yawDeg).map((v, i) => v + pose.position[i]!) : pose.position
+  const pivot = hinge ? turnedBy(hinge, pose.yawDeg).map((v, i) => v + pose.position[i]!) : pose.position
   for (let k = 0; k <= frames; k++) {
     const u = k / frames
     const yaw = pose.yawDeg + turn * u * u * (3 - 2 * u)
-    const position = hinge ? (rotate(hinge, yaw).map((v, i) => pivot[i]! - v) as Vec3) : pose.position
+    const position = hinge ? (turnedBy(hinge, yaw).map((v, i) => pivot[i]! - v) as Vec3) : pose.position
     keys.push({ frame: start + k, position: position.map(round) as Vec3, yawDeg: round(yaw) })
   }
   return [{ op: 'move', entityId: o.entityId, keys }]

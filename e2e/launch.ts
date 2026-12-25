@@ -72,6 +72,11 @@ export async function launch(options: Options = {}): Promise<Launched> {
   const remembered = options.project ? JSON.stringify({ language: null, theme: 'system', lastProject: options.project, setupDone: true }) : null
   if (options.fresh || options.userData || options.lang) {
     const userData = options.userData ?? mkdtempSync(join(tmpdir(), 'forelens-'))
+    // The app kept open holds its user data folder: a start on the same one needs it closed.
+    if (shared?.userData === userData) {
+      await shared.app.close()
+      shared = undefined
+    }
     if (options.project) {
       const file = join(userData, 'settings.json')
       const before = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as object) : { language: null, theme: 'system' }

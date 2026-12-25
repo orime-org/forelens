@@ -1,0 +1,269 @@
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import * as THREE from 'three'
+import { z } from 'zod'
+import { cameraPose } from '../shared/camera.js'
+import { resolveSegments } from '../shared/edit-version.js'
+import { evaluateFrame } from '../shared/evaluate.js'
+import { HAND_FRAMES } from '../shared/operations.js'
+import { poses, sizeAt } from '../shared/pose.js'
+import { wallAt, wallPieces, WALLS } from '../shared/room.js'
+import type { SceneBundle } from '../shared/scene-file.js'
+import { verticalFov } from '../shared/vendor/blockout/camera.js'
+import { blocksIn } from '../shared/review.js'
+import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
+import { distance } from './physics-geometry.js'
+import { physicsScene } from './physics-scene.js'
+
+// Whether a scene could have been filmed. A list of mistakes to look for is never complete, so there is none: the
+// program lists every change of the scene, which it can do without leaving one out, with where everything is as each
+// begins and ends, and someone who did not build the scene judges each of them from the few principles all of physics
+// and staging follows from. A scene goes on when every change has been judged and holds.
+
+export const PRINCIPLES = [
+  '1. Nothing changes by itself. What makes a thing start, stop, turn, open or change is there, touching it (or is weight, wind, a motor), and at work the moment the change begins, for as long as it goes on.',
+  '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, everything rests on something that carries it, and nothing is in another place, size or state after a cut than before it without the time and the way to get there.',
+  '3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it, and by the way that takes the least: nobody turns away and back, or steps to and fro, unless something seen makes them. One goes to a thing before using it, sits with one\'s back to the seat, sees or hears a thing before answering it.',
+  '4. Whoever watches can tell why. The cause of every change that is seen is itself seen, or was seen or heard before, or is told by the picture; and what is seen stands where the eye needs it to understand the space.',
+].join('\n')
+
+const ReviewSchema = KeptSchema.extend({ mark: z.string(), broken: z.number() })
+type Review = z.infer<typeof ReviewSchema>
+
+export interface Change {
+  text: string
+  // The same change, with everything around it as it was, needs no second judgement.
+  key: string
+  frames: number[]
+}
+
+// Every change of place, turn, height, state, holder and reach in a scene, in order, and what stands still.
+export function changesOf(b: SceneBundle): { setting: string; changes: Change[] } {
+  const s = physicsScene(b)
+  const { fps } = b
+  const n = b.scene.lengthFrames
+  const all = Array.from({ length: n }, (_, f) => {
+    const frames = evaluateFrame(b.scene, f)
+    return { frames, poses: poses(frames, b.shapes, b.world.gravity) }
+  })
+  const name = (id: string): string => (b.names[id] && b.names[id] !== id ? `${b.names[id]} (${id})` : id)
+  const round = (v: number): number => Math.round(v * 100) / 100
+  const sizeOf = (id: string, f: number): number[] => sizeAt(b.shapes[id]!, all[f]!.frames[id]!)
+  const segments = resolveSegments(b.cut, n)
+  const seen = viewOf(b, s.ids, all, sizeOf)
+  const facing = (id: string, f: number): number => {
+    const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(all[f]!.poses[id]!.quaternion)
+    return Math.round(THREE.MathUtils.radToDeg(Math.atan2(ahead.x, ahead.z)))
+  }
+  const around = (id: string, f: number): string => {
+    const p = all[f]!.poses[id]!.position
+    const near = s.ids
+      .filter((o) => o !== id)
+      .map((o) => [o, distance(s.solid(id, f), s.solid(o, f))] as const)
+      .filter(([, d]) => d < 0.6)
+      .sort((x, y) => x[1] - y[1])
+      .map(([o, d]) => `${name(o)} ${d <= 0.02 ? 'touching' : `${round(d)} m away`}`)
+    const held = s.heldBy(id, f)
+    const stands = held ? `fixed to ${name(held.entityId)} at its ${held.point}` : `underside ${round(s.heightOf(id, f))} m above the floor, ${round(s.gapBelow(id, f))} m above what is under it`
+    return `at (${[p.x, p.y, p.z].map(round).join(', ')}) facing ${facing(id, f)}°, ${round(sizeOf(id, f)[1]!)} m high, ${stands}; around it: ${near.join(', ') || 'nothing within 0.6 m'}${segments.length > 0 ? `; ${seen(f)[id]}% of it is seen in the picture` : ''}`
+  }
+  const found: { at: number; text: string; frames: number[] }[] = []
+  const span = (from: number, to: number): string => `frames ${from}-${to} (${round(from / fps)}-${round(to / fps)} s)`
+  const stretches = (id: string, what: string, changes: (f: number) => boolean): void => {
+    for (let from = 0; from < n - 1; from++) {
+      if (!changes(from)) continue
+      let to = from
+      while (to < n - 1 && changes(to)) to++
+      const middle = Math.round((from + to) / 2)
+      const hands = s.isPerson(id) ? [] : s.reaches.filter((r) => r.id === id && r.from <= to && r.to >= from).map((r) => `${name(r.person)}'s hand is on it${r.point ? ` (${r.point})` : ''} in frames ${r.from}-${r.to}`)
+      found.push({ at: from, frames: [from, middle, to], text: `${span(from, to)}: ${name(id)} ${what}.${s.isPerson(id) ? '' : ` ${hands.join('; ') || 'Nobody\'s hand is on it'}.`}\n    start: ${around(id, from)}\n    middle, frame ${middle}: ${around(id, middle)}\n    end: ${around(id, to)}` })
+      from = to
+    }
+  }
+  for (const id of s.ids) {
+    const free = (f: number): boolean => (!s.heldBy(id, f) || !s.heldBy(id, f + 1)) && !s.leftOut(id, f)
+    for (let f = 0; f < n - 1; f++)
+      if (s.leftOut(id, f) && !(s.heldBy(id, f) && s.heldBy(id, f + 1))) found.push({ at: f, frames: [f, f + 1], text: `the cut at frame ${f + 1} (${round((f + 1) / fps)} s) leaves out time: ${name(id)} is somewhere else after it.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}` })
+    stretches(id, 'changes place or turns', (f) => free(f) && (all[f]!.poses[id]!.position.distanceTo(all[f + 1]!.poses[id]!.position) > 0.001 || Math.abs(s.yaw(id, f + 1) - s.yaw(id, f)) > 0.1))
+    if (s.isPerson(id)) stretches(id, 'changes height (sits or lies down, gets up)', (f) => Math.abs(sizeOf(id, f + 1)[1]! - sizeOf(id, f)[1]!) > 0.001)
+    const holder = (f: number): string => {
+      const held = s.heldBy(id, f)
+      return held ? `${name(held.entityId)} (${held.point})` : 'nobody'
+    }
+    for (let f = 0; f < n - 1; f++) if (holder(f) !== holder(f + 1)) found.push({ at: f, frames: [f, f + 1], text: `frame ${f + 1} (${round((f + 1) / fps)} s): ${name(id)}, held by ${holder(f)} until then, is now held by ${holder(f + 1)}.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}` })
+    for (const o of b.scene.tracks[id] ?? []) {
+      if (o.op === 'change_state') found.push({ at: o.startFrame, frames: [o.startFrame, Math.min(o.endFrame, n - 1)], text: `${span(o.startFrame, o.endFrame)}: ${name(id)} becomes "${o.state}", ${o.actor ? `by ${name(o.actor)}${o.hands ? ` with ${o.hands.join(' and ')}` : ''}` : 'by nobody named'}.\n    start: ${around(id, Math.min(o.startFrame, n - 1))}` })
+      if (o.op !== 'reach') continue
+      const target = 'entityId' in o.target ? `${name(o.target.entityId)}${o.target.point ? ` (${o.target.point})` : ''}` : `the point (${o.target.position.join(', ')})`
+      const there = o.onFrame ?? o.startFrame + Math.min(o.frames, HAND_FRAMES)
+      const at = Math.min(there, n - 1)
+      const how = o.limb === 'head' ? `turns their head to ${target} until frame ${o.startFrame + o.frames}` : `reaches with ${o.limb} for ${target}: is there at frame ${there} and lets go at frame ${o.startFrame + o.frames}`
+      found.push({ at: o.startFrame, frames: [at], text: `${span(o.startFrame, o.startFrame + o.frames)}: ${name(id)} ${how}.\n    then: ${around(id, at)}` })
+    }
+  }
+  found.sort((x, y) => x.at - y.at)
+  const setting = [
+    `${n} frames at ${fps} a second. y is up, metres. Gravity ${b.world.gravity} m/s². ${segments.length > 0 ? `Shots: ${segments.map((x, i) => `${i + 1}: frames ${x.startFrame}-${x.endFrame - 1}`).join('; ')}.` : 'No shots yet.'}`,
+    '',
+    'Everyone and everything (width x height x depth in metres; its front is towards its facing, 0° = +Z, 90° = +X), on the first frame:',
+    ...s.ids.map((id) => `- ${name(id)}${b.shapes[id]!.fixed ? ', fixed to the building' : ''}: ${b.shapes[id]!.size.join(' x ')}. ${around(id, 0)}`),
+    ...(segments.length > 0 ? ['', 'How much of each is seen in the picture on the first, middle and last frame of each shot, in per cent:', ...segments.map((x, i) => `- shot ${i + 1}: ${s.ids.map((id) => `${name(id)} ${[x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1].map((f) => seen(f)[id]).join('/')}`).join(', ')}`)] : []),
+  ].join('\n')
+  return { setting, changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })) }
+}
+
+// How much of everything the camera on air sees on a frame, in per cent: from a grid of points on each body, those that
+// are in the picture with nothing in the way.
+function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): (f: number) => Record<string, number> {
+  const segments = resolveSegments(b.cut, b.scene.lengthFrames)
+  const box = (w: number, h: number, d: number): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(w, h, d))
+  const walls = !b.room
+    ? []
+    : wallPieces(b.room).map(({ wall, span, rise }) => {
+        const [long, tall, at, along] = [span[1] - span[0], rise[1] - rise[0], wallAt(b.room!, wall), WALLS[wall].along === 0]
+        const mesh = along ? box(long, tall, 0.01) : box(0.01, tall, long)
+        const middle = (span[0] + span[1]) / 2
+        mesh.position.set(along ? middle : at, (rise[0] + rise[1]) / 2, along ? at : middle)
+        mesh.updateMatrixWorld()
+        return mesh
+      })
+  const clear = (id: string): boolean => b.shapes[id]!.glass === true || b.shapes[id]!.look === 'window'
+  const ray = new THREE.Raycaster()
+  const kept = new Map<number, Record<string, number>>()
+  return (f) => {
+    const known = kept.get(f)
+    if (known) return known
+    const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
+    const seen: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]))
+    kept.set(f, seen)
+    if (!spec) return seen
+    const pose = cameraPose(spec, f)
+    const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(verticalFov(spec.sensor, pose.focalLength, b.width / b.height)), b.width / b.height, 0.05, 200)
+    camera.position.set(...pose.position)
+    camera.lookAt(...pose.target)
+    camera.updateMatrixWorld(true)
+    const bodies = ids.filter((id) => !clear(id)).map((id) => {
+      const [w, h, d] = sizeOf(id, f) as [number, number, number]
+      const mesh = box(w, h, d)
+      mesh.geometry.translate(0, h / 2, 0)
+      mesh.name = id
+      mesh.position.copy(all[f]!.poses[id]!.position)
+      mesh.quaternion.copy(all[f]!.poses[id]!.quaternion)
+      mesh.updateMatrixWorld()
+      return mesh
+    })
+    for (const id of ids) {
+      const [w, h, d] = sizeOf(id, f) as [number, number, number]
+      const points = [-0.3, 0, 0.3].flatMap((x) => [0.1, 0.35, 0.6, 0.9].flatMap((y) => [-0.3, 0.3].map((z) => new THREE.Vector3(x * w, y * h, z * d).applyQuaternion(all[f]!.poses[id]!.quaternion).add(all[f]!.poses[id]!.position))))
+      const open = points.filter((p) => {
+        const on = p.clone().project(camera)
+        if (Math.abs(on.x) > 1 || Math.abs(on.y) > 1 || on.z > 1) return false
+        const way = p.clone().sub(camera.position)
+        ray.set(camera.position, way.clone().normalize())
+        ray.far = way.length() - 0.02
+        return !ray.intersectObjects([...bodies, ...walls]).some((hit) => hit.object.name !== id)
+      })
+      seen[id] = Math.round((100 * open.length) / points.length)
+    }
+    return seen
+  }
+}
+
+const reviewFile = (root: string, sceneId: string): string => join(root, '.forelens', 'reviews', `${sceneId}.json`)
+function readReview(root: string, sceneId: string): Review | null {
+  try {
+    return ReviewSchema.parse(JSON.parse(readFileSync(reviewFile(root, sceneId), 'utf8')))
+  } catch {
+    return null // never reviewed
+  }
+}
+// How many changes of the scene as it is now have to be mended; null when it has not been judged as it is now.
+export function brokenChanges(root: string, sceneId: string, mark: string): number | null {
+  const review = readReview(root, sceneId)
+  return review?.mark === mark ? review.broken : null
+}
+
+export const JUDGE = `You judge whether a scene staged in 3D for a film could really have been filmed that way. You did not build it, and nobody asks you to be kind: a video model copies this white model, with everything impossible in it. You get every change of the scene, with where everything is as each begins, in its middle and as it ends, and pictures of it.
+
+Judge every single change by these principles, from which all the rest follows:
+${PRINCIPLES}
+
+For each change ask: what causes it, is that cause there and at work on the very frame it begins, does the body or thing get from the state before to the state after as it would in life, and does the picture tell it? Work it out from the numbers and check it in the pictures. A change that leaves out what must come before it (nobody walks up, no hand arrives, no turn) is broken even if everything else about it is right.
+
+Where a cut leaves out time, somebody or something is at once somewhere else, and nobody sees the way there: that holds when they can have got there in the time the story leaves out and nothing seen on either side speaks against it, and is broken when the plan has the movement go on over the cut.
+
+Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound, a change within a thing) is not asked here.
+
+What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, so hands are only where the text says and a seated body overlaps its seat. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; every thing is one solid shape in one colour: how paper, cloth, food, water or a bag folds, bends, opens, tears or pours is told to the video model in words, never by the white model. It holds when the thing keeps its shape through that, or has its new shape from one frame to the next, with the hand that does it there at that moment; it does not when the thing is stretched or squashed bit by bit to look like it. A planned shot with such a change is told as soon as the hands, the thing and the camera are where its words have them; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
+
+Give the cause in "found", in a few words (for a planned shot, on which frames it is told), and for one that does not hold in "mend" which principle or which words of the plan it breaks and the smallest change that mends it, with frames and places. A change that could never happen is severe, since the video model copies it.`
+
+export interface ReviewWork {
+  root: string
+  sceneId: string
+  // What the user calls the scene.
+  title: string
+  mark: string
+  bundle: SceneBundle
+  // What is meant to go against nature in this film, and why.
+  meant: string[]
+  // The planned shots of the scene, in the plan's words.
+  planned: string[]
+  judge: Judge
+  // Pictures of the scene at these frames, put into the project; their paths.
+  pictures(frames: number[]): Promise<string[]>
+  signal?: AbortSignal | undefined
+}
+
+const MOST_PICTURES = 27
+
+// What causes each change of the scene as it is now, as far as it was judged.
+export function causesOf(root: string, sceneId: string, bundle: SceneBundle): string[] {
+  const { verdicts } = readReview(root, sceneId) ?? { verdicts: {} as Kept['verdicts'] }
+  return changesOf(bundle).changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`)
+}
+
+// Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
+export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, judge, pictures, signal }: ReviewWork): Promise<string> {
+  const { setting, changes } = changesOf(bundle)
+  const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
+  const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
+    // Whatever changes in the scene can change what a shot shows.
+    key: createHash('sha256').update(`${mark}\n${words}`).digest('hex').slice(0, 16),
+    text: `Planned shot ${i + 1}: ${words}`,
+    frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
+  }))
+  const questions = [...changes, ...shots]
+  const reasons = [...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`), ...meant]
+  const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
+  const { verdicts, open, left, note } = await judgeOpen({
+    questions,
+    known,
+    keep: (kept, whole) => {
+      const file = reviewFile(root, sceneId)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: blocksIn(kept), ...kept } satisfies Review, null, 1))
+    },
+    instructions: JUDGE,
+    message: async (asked) => {
+      const wanted = [...new Set(asked.flatMap((q) => questions[q.n - 1]!.frames))].sort((x, y) => x - y).filter((f, i, list) => i === 0 || f - list[i - 1]! >= 2)
+      const shown = wanted.length <= MOST_PICTURES ? wanted : Array.from({ length: MOST_PICTURES }, (_, i) => wanted[Math.round((i * (wanted.length - 1)) / (MOST_PICTURES - 1))]!)
+      const files = await pictures(shown)
+      return [
+        setting,
+        ...(reasons.length > 0 ? ['', 'Meant by the story, or done by a machine:', ...reasons.map((r) => `- ${r}`)] : []),
+        '',
+        `Every change, in order${planned.length > 0 ? ', and then every planned shot' : ''}:`,
+        ...questions.map((q, i) => `${i + 1}. ${asked.some((x) => x.n === i + 1) ? '' : '[already judged: holds] '}${q.text}`),
+        '',
+        `Pictures of the white model, each with its frame number in the corner; open them first: ${files.join(', ')}.`,
+        `Judge ${asked.length === questions.length ? 'every one of them' : `these, which are new or different: ${asked.map((q) => q.n).join(', ')}`}.`,
+      ].join('\n')
+    },
+    judge,
+    signal,
+  })
+  if (open.length === 0) return `Every one of the ${changes.length} changes of scene ${sceneId} has a cause and could be filmed${planned.length > 0 ? `, and the ${planned.length} planned shots are all told by it` : ''}.${left.length > 0 ? ` Small things, to be mended when you next change the scene and not before:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)!.found}`).join('\n')}`
+  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again; only what changed is judged anew.`
+}

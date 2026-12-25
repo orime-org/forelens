@@ -1,17 +1,19 @@
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitGeneration } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
+import { saidYesToSpending } from './allowance.js'
 import { loadSpending } from './spending.js'
 import { madeFrom } from './made-by.js'
 import { ownRecord } from './own-records.js'
 import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
+import { reviewsOf } from './film-review.js'
 import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
-import { photographPage, serveShotPages } from './shot-pages.js'
+import { photographPage, photographWhole, serveShotPages } from './shot-pages.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
@@ -20,7 +22,7 @@ import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
-import { appendChat, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
+import { appendChat, loadAskEvery, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveAskEvery, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -77,7 +79,17 @@ function createWindow(): void {
 const shown = new Set<Notification>()
 
 
+// Two copies running at once would write over each other's records of a project: a second start shows the window there is.
+const first = app.requestSingleInstanceLock()
+if (!first) app.quit()
+app.on('second-instance', () => {
+  const [win] = BrowserWindow.getAllWindows()
+  if (win?.isMinimized()) win.restore()
+  win?.focus()
+})
+
 void app.whenReady().then(() => {
+  if (!first) return
   const dir = app.getPath('userData')
   nativeTheme.themeSource = loadSettings(dir).theme
   setAppMenu(loadSettings(dir).language)
@@ -94,7 +106,7 @@ void app.whenReady().then(() => {
     return saved
   })
 
-  serveAgentPages()
+  serveAgentPages(() => host.state().root)
   const host = new ProjectHost(dir)
   host.start()
   serveProjectMedia(() => host.state().root)
@@ -103,11 +115,14 @@ void app.whenReady().then(() => {
   const studio: Studio = {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
+      // A path would reach a copy in another folder, which would be read with this film's own prefabs, models and settings.
+      if (/[\\/]/.test(sceneId)) throw new Error(`${sceneId} is a path; give the id of a scene of this film, the name of its folder in scenes/. A copy kept anywhere else can be neither checked nor recorded: make the change in the scene itself, with its scene.json as it was kept in versions/<scene id>/ to go back to.`)
       return host.project().bundle(sceneId)
     },
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
     window: (request) => askWindow(() => windowContents, request),
     photographPage,
+    photographWhole,
     gatewayKey: () => loadGatewayKey(dir),
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
@@ -130,10 +145,10 @@ void app.whenReady().then(() => {
   ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown, method: unknown) => prepareProgram(WorkerSchema.parse(program), z.enum(['install', 'login']).parse(step), z.string().optional().parse(method)))
   ipcMain.handle('agent:run', async (event, raw: unknown) => {
     windowContents = event.sender
-    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), crew: z.array(CrewMemberSchema), director: z.boolean() }).parse(raw)
+    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), crew: z.array(CrewMemberSchema), director: z.boolean(), reportTo: ReportToSchema.optional() }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
+    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, projectId: r.projectId, crew: r.crew, director: r.director, reportTo: r.reportTo, ...(r.root ? { studio } : {}) }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })
@@ -155,6 +170,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:madeFiles', (_event, root: unknown) => madeFiles(z.string().parse(root)))
+  ipcMain.handle('project:reviews', (_event, root: unknown) => reviewsOf(z.string().parse(root)))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:spending', (_event, root: unknown) => loadSpending(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
@@ -171,6 +187,8 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:name', (_event, root: unknown) => loadProjectName(z.string().parse(root)))
   // Resolves to the name the project goes by from now on: its folder's when none was typed.
   ipcMain.handle('project:setName', (_event, root: unknown, name: unknown) => saveProjectName(z.string().parse(root), z.string().parse(name)))
+  ipcMain.handle('project:askEvery', (_event, root: unknown) => loadAskEvery(z.string().parse(root)))
+  ipcMain.handle('project:setAskEvery', (_event, root: unknown, usd: unknown) => saveAskEvery(z.string().parse(root), z.number().nonnegative().nullable().parse(usd)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, rawWorker: unknown) => {
     const worker = WorkerSchema.parse(rawWorker)
     saveProjectWorker(z.string().parse(root), worker)
@@ -186,7 +204,8 @@ void app.whenReady().then(() => {
     if (!generation || !root) return answerAsk(callId, answers!)
     if (!saidYes(card, answers!)) return false
     windowContents = event.sender
-    submitConfirmed({ cwd: root, projectId: z.string().parse(projectId) }, loadGatewayKey(dir), { callId, agentId: message.agentId, reportTo: ReportToSchema.optional().parse(reportTo) }, generation, studio, (e) => {
+    saidYesToSpending(root)
+    submitGeneration({ cwd: root, projectId: z.string().parse(projectId) }, loadGatewayKey(dir), { callId, agentId: message.agentId, reportTo: ReportToSchema.optional().parse(reportTo) }, generation, studio, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
     return true
@@ -223,11 +242,11 @@ void app.whenReady().then(() => {
     const path = own ? resolve(root, own).normalize() : given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
     if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
-    const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(path)
+    const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(relative(root.normalize(), path).split(sep).join('/'))
     if (here === true && shown && (shown !== 'text' || statSync(path).size < 2_000_000)) {
       return { path: relative(root.normalize(), path).split(sep).join('/'), ...(line ? { line } : {}), ...(shown === 'text' ? { text: readFileSync(path, 'utf8') } : {}) }
     }
-    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt|json)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
+    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
     shell.showItemInFolder(path)
     return null
   })

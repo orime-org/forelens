@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
 import { aspectOf } from '../../../shared/picture.js'
+import type { Acting } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { bridge } from '../bridge.js'
 import type { Workspace, WorkspaceAction } from '../app/workspace.js'
-import { decodeText, PAPERS, paperName, plannedShots, type Paper } from './papers.js'
+import { decodeText, PAPERS, paperName, type Paper } from './papers.js'
+import { plannedShots } from '../../../shared/workspace/acting.js'
 import { Notable, type TextMark, type TextNote } from './Notable.js'
 import { ScriptDocument } from './ScriptDocument.js'
 
@@ -52,6 +54,16 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   )
 }
 
+// What someone does in a shot, and what they feel.
+export function ActingLine({ who, acting: { does, feels } }: { who: string; acting: Acting }): JSX.Element {
+  return (
+    <div className="acting" data-testid="acting">
+      <b>{who}</b> {does}
+      {feels && <div className="feels">{feels}</div>}
+    </div>
+  )
+}
+
 function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   return (
     <>
@@ -63,7 +75,10 @@ function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
             {about && <div>{about}</div>}
             <ol>
               {shots.map((shot, n) => (
-                <li key={n}>{shot}</li>
+                <li key={n}>
+                  {shot}
+                  {s.acting?.filter((a) => a.shot === n + 1).map((a) => <ActingLine key={a.name} who={a.name} acting={a} />)}
+                </li>
               ))}
             </ol>
           </section>

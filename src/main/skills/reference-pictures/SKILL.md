@@ -5,17 +5,17 @@ description: How to make the pictures that keep a ForeLens film's people, things
 
 # Reference pictures
 
-A video model remembers nothing from one clip to the next. Two clips show the same person in the same room only when both are made from the same pictures of that person and that room. So the pictures come first, the user agrees to them, and every clip of the film is given the same ones.
+A video model remembers nothing from one clip to the next. Two clips show the same person in the same room only when both are made from the same pictures of that person and that room. So the pictures come first, and every clip of the film is given the same ones.
 
 What no picture shows, the video model makes up, differently in every clip. That is the test for every picture here: **does it show everything this person, thing or place is recognised by, from every side the film will see?** You decide what that takes. The layouts and prompts below are starting points that have worked; change, add and leave out as the subject needs.
 
 ## The order
 
-1. Call `library`: it lists who and what the film has, which pictures are there, and which the user has agreed to.
-2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so offer them together.
+1. Call `library`: it lists who and what the film has, which pictures are there, and which are in use.
+2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so call for them together.
 3. The places, two pictures each, from the set as it is built (below), with `shows` set to the place's name.
 4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip.
-5. Put the pictures before the user: is each right, or what should change? The director does it with an awaiting_user row of the task table that names every picture in its `files`; agreeing to the row notes them as agreed in the asset library. An agent the director gave this work hands the pictures back with their paths, and the director puts them before the user. An agent the user asked for them itself asks with ask_user, naming each picture and where it is in the asset library, and when they say it is right, calls add_to_library with `agreed`. When the user has left such choices to the crew, look at each picture closely instead, hold it against the script and the style, and note the right ones as agreed. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
+5. Look at each picture closely and hold it against the script and the style. When it is right, say so with add_to_library (`in_use`), and it goes into every clip from then on; when it is not, make it again. Nobody waits for the user here: they see every picture in ForeLens and pin a note on what they want different, and then that picture is changed and what was made from it is made again. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
 6. Changing one: an edit model with the picture itself in `images`, saying only what changes and that all the rest stays.
 
 One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.
@@ -28,7 +28,7 @@ A picture the user gave of the person, thing or place always goes into `images` 
 
 ## The words settle it
 
-What the prompt leaves open, the model fills in by itself, and differently every time. So before you write, see the finished picture in your mind, and write down everything in it that matters: read your prompt back and ask of each part "could this come out another way that I would not accept?" Where it could, the words are not exact enough yet. Say what is seen, in plain words and where it is; a feeling alone ("tired", "elegant") leaves the body to chance.
+What the prompt leaves open, the model fills in by itself, and differently every time. So before you write, see the finished picture in your mind, and write down everything in it that matters: read your prompt back and ask of each part "could this come out another way that I would not accept?" Where it could, the words are not exact enough yet. Say what is seen, in plain words and where it is; a feeling alone ("tired", "elegant") leaves the body to chance, and a body without one is given any mood the model likes.
 
 A body needs the most words, since "she sits, tired" can be drawn in a hundred ways. Go through it, and say what matters for this moment:
 
@@ -40,7 +40,8 @@ A body needs the most words, since "she sits, tired" can be drawn in a hundred w
 - The hips, the back and the shoulders: which way each faces, bent, rounded, dropped, raised.
 - Each arm by itself: where the upper arm goes, how far the elbow is bent, where the forearm rests.
 - Each hand: what it touches or holds and how, which way the palm faces, whether the fingers are spread, curled or limp.
-- The head and the eyes: tipped or turned to which side and how far, and what exactly the eyes are on, or that they are not on the camera. The look on the face.
+- The head and the eyes: tipped or turned to which side and how far, and what exactly the eyes are on, or that they are not on the camera.
+- What they feel, how strongly, and what shows it: brow, lids, mouth, jaw, shoulders, breath. Everyone in a picture feels something, calm is one: "calm, brow smooth, lips closed without pressing, the look steady". For a moment of the film it is what the shot's `acting` says (.forelens/records.json); give the same words to `feelings` of generate.
 
 "Both hands open in front of her knees" comes out as two stiff hands held out flat. "Each forearm lies along its own thigh; from the knees on the wrists have gone limp and both hands hang between her knees, backs outward, fingers pointing to the floor, slightly curled" comes out as a tired person.
 
@@ -65,7 +66,7 @@ All of it goes on one picture, so that every clip gets the whole person. Give th
 Character reference sheet of one single person. <the film's style>
 Wide picture on a plain pale background, <how many> parts with clear space between them.
 Left: the same outfit on the same body three times side by side at the same height, from the front, from the right side and from the back, full length from the collar down to the shoes, standing upright with arms relaxed and empty hands. No head and no neck in these three: the outfit ends at its collar like an invisible mannequin.
-Right: the head of this one person, large, <from the front looking straight at the viewer, calm; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
+Right: the head of this one person, large, <from the front looking straight at the viewer, calm, brow smooth, lips closed without pressing; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
 <One line for each close-up: where it is, what is cropped, what it shows: "Right, lower: one close-up of the mouth alone, cropped from under the nose to the chin, lips open in a grin: the upper left canine is solid gold, all other teeth are natural.">
 The person: <age, build, face, hair, glasses, marks, each with its side and place>. The outfit: <every piece, its colour and cloth>.
 Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.
@@ -115,8 +116,10 @@ Describe each body part by part, as above. The white model settles only where so
 
 ## Look before you hand it over
 
+The report of a picture says what somebody who did not make it found wrong in it. Open it and look yourself at each place they name; what is so, you mend before it is put in use.
+
 Open each picture when it comes back and hold it against your list: everything the person is recognised by is there and right, on the right side; every head is the same person, the bodies wear the same clothes; every neck, shoulder, elbow and hand could be a real person's; the furniture where the set has it; both views one room; no blank edge around a place, since the video model films that too. What is wrong you say in your reply, with the change you would make.
 
 ## Then the video
 
-Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.
+Every clip's `images` hold the picture in use of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.

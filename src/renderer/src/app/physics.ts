@@ -22,8 +22,8 @@ export function usePhysics(ws: Workspace): (sceneId: string) => Checked | undefi
       const answer = (result: Checked): void => {
         if (asked.current[key] === question) setChecked((c) => ({ ...c, [key]: result }))
       }
-      const { fps, scene, shapes, room, world, waivers } = sceneBundle(ws, id)!
-      bridge.checkPhysics({ fps, scene, shapes, room, world, waivers }).then(
+      const { fps, scene, cut, shapes, room, world, waivers } = sceneBundle(ws, id)!
+      bridge.checkPhysics({ fps, scene, cut, shapes, room, world, waivers }).then(
         (report) => answer({ report }),
         (error: unknown) => answer({ failed: messageOf(error) }),
       )
