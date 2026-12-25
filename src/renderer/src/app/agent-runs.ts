@@ -246,7 +246,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
               const key = workKey(e.projectId, reportTo)
               unchecked.current.set(key, (unchecked.current.get(key) ?? 0) + 1)
             }
-            dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title, ...(e.for ? { for: e.for } : {}) })
+            dispatchTo(e.projectId, { type: 'backgroundStarted', jobId: e.runId, agentId: e.agentId, title: e.title, ...(e.for ? { for: e.for } : {}), ...(reportTo ? { reportTo } : {}) })
           } else {
             const reportTo = jobReports.current.get(e.runId)
             jobReports.current.delete(e.runId)

@@ -87,7 +87,7 @@ export type WorkspaceAction =
   | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
-  | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string; for?: { scene?: string; scenes: string[] } }
+  | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string; reportTo?: Task['reportTo']; for?: { scene?: string; scenes: string[] } }
   // What a background job last said and is doing now, shown above the message box.
   | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
   // A scene's real video an agent put together: the scene's newest finished version.
@@ -252,9 +252,11 @@ export function handedOut(ws: Workspace, from: string): HandedOut[] {
     if (k.reportTo?.agentId !== from || out.has(key)) continue
     const same = ws.tasks.filter((x) => x.agentId === agentId && x.reportTo?.agentId === from && x.reportTo.brief === k.reportTo!.brief)
     const back = ws.tasks.some((x) => x.source === 'report' && x.agentId === from && x.assignedBy === agentId && x.content === k.reportTo!.brief)
-    const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job ? [m.job] : []))
     // Work sent to the background, or waiting for the user to confirm it, goes on after the task that started it is done.
-    const asking = isAsking(ws, agentId)
+    // Only what belongs to this piece counts: the agent may be at another one while this was given up long ago.
+    const ofThis = (to: Task['reportTo']): boolean => to?.agentId === from && to.brief === k.reportTo!.brief
+    const jobs = ws.messages.flatMap((m) => (m.agentId === agentId && m.job && ofThis(m.job.reportTo) ? [m.job] : []))
+    const asking = ws.messages.some((m) => m.agentId === agentId && m.ask && !m.ask.answers && same.some((x) => x.id === m.taskId))
     if (!same.some(isOpen) && (back || (jobs.length === 0 && (!asking || same.every((x) => x.status === 'stopped'))))) continue
     const job = jobs.at(-1)
     const tool = ws.messages.findLast((m) => m.agentId === agentId && m.tool && same.some((x) => x.id === m.taskId && x.status === 'in_progress'))?.tool ?? null
@@ -700,7 +702,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     // A generation waited for again after a reopen already has its message.
     case 'backgroundStarted': {
       const id = `job-${action.jobId}`
-      const job = { title: action.title, said: '', doing: '', ...action.for }
+      const job = { title: action.title, said: '', doing: '', ...action.for, ...(action.reportTo ? { reportTo: action.reportTo } : {}) }
       if (ws.messages.some((m) => m.id === id)) return { ...ws, messages: ws.messages.map((m) => (m.id === id ? { ...m, job } : m)) }
       return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), job, at: now() }] }
     }
