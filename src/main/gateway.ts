@@ -198,8 +198,9 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
 // `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
-// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to. `costUsd`: its estimate.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), costUsd: z.number().optional() }))
+// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to. `costUsd`: its estimate. `got`: its result is in, and somebody
+// who did not make it is looking at it.
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), costUsd: z.number().optional(), got: z.object({ report: z.string(), files: z.array(z.string()) }).optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {
@@ -208,6 +209,7 @@ export function waitingTasks(root: string): WaitingTask[] {
     return []
   }
 }
+export const beingJudged = (root: string): string[] => waitingTasks(root).flatMap((w) => w.got?.files ?? [])
 export function setWaiting(root: string, task: WaitingTask, waiting: boolean): void {
   mkdirSync(join(root, '.forelens'), { recursive: true })
   writeFileSync(waitingFile(root), JSON.stringify([...waitingTasks(root).filter((x) => x.id !== task.id), ...(waiting ? [task] : [])]))

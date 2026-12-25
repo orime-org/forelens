@@ -17,7 +17,7 @@ import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from 
 import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
 import { writeProjectRules } from './project-rules.js'
-import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
+import { beingJudged, filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
 import { loadProjectWorker, loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
@@ -341,6 +341,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (waits) return { text: `"${waits.title}" does not wait for the user: only the script, the film's plan and, at the end, the whole film do. They see what is made in ForeLens and pin notes on it. When it is right by your own look, mark it done and go on at once with what comes next; when not, send it back.`, error: true }
               const unheld = run.studio && args.data.rows.filter((r) => r.state === 'done').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
               if (unheld) return { text: unheld, error: true }
+              const early = args.data.rows.find((r) => r.state === 'done' && r.files?.some((f) => beingJudged(run.cwd).includes(f.replace(/^\.\//, ''))))
+              if (early) return { text: `"${early.title}" is not done yet: somebody who did not make it is still looking at it. Their report comes by itself; go on with something else until then.`, error: true }
               const faulty = args.data.rows.filter((r) => r.state === 'done').flatMap((r) => (r.files ?? []).map((f) => [r.title, f.replace(/^\.\//, '')] as const)).find(([, f]) => wrongWith(run.cwd, f))
               if (faulty) return { text: `"${faulty[0]}" is not done: somebody who did not make ${faulty[1]} found it wrong:\n${wrongWith(run.cwd, faulty[1])}\nHave it mended and made again. When the user has said that it is good as it is, put that down with accept_result first.`, error: true }
               const unseen = args.data.rows.every((r) => r.state === 'done') ? filmNotJudged(run.cwd) : null
@@ -413,17 +415,26 @@ type Project = Pick<AgentRun, 'cwd' | 'projectId'>
 const following = new Set<string>()
 
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
-// its result is in, and opening the project again goes on waiting. Then somebody who did not make it looks at it.
+// its result is in and somebody who did not make it has looked at it, and opening the project again goes on from there.
 async function follow(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<string> {
-  const { report, files } = await fetched(run, key, task, studio)
+  following.add(task.id)
+  setWaiting(run.cwd, task, true)
+  try {
+    const got = task.got ?? (await fetched(run, key, task, studio))
+    setWaiting(run.cwd, { ...task, got }, true)
+    return await lookedAt(run, key, task, studio, got)
+  } finally {
+    following.delete(task.id)
+    setWaiting(run.cwd, task, false)
+  }
+}
+async function lookedAt(run: Project, key: string, task: WaitingTask, studio: Studio, { report, files }: { report: string; files: string[] }): Promise<string> {
   // Judged by the one who does the project's work, who can be another than when it was asked for.
   const worker = loadProjectWorker(run.cwd)
   const looked = worker && task.prompt ? await lookAtMade(run.cwd, studio, judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text }), { title: task.title, prompt: task.prompt, from: task.from ?? [], scenes: madeFor(task).scenes, scene: task.scene, shows: task.shows }, files, { key, agentId: task.agentId }) : ''
   return looked ? `${report}\n\n${looked}` : report
 }
 async function fetched(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<{ report: string; files: string[] }> {
-  following.add(task.id)
-  setWaiting(run.cwd, task, true)
   try {
     const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
     for (const file of files) {
@@ -438,9 +449,6 @@ async function fetched(run: Project, key: string, task: WaitingTask, studio: Stu
   } catch (error) {
     if (task.scene) studio.realVideo(run.cwd, task.scene, null)
     throw error
-  } finally {
-    following.delete(task.id)
-    setWaiting(run.cwd, task, false)
   }
 }
 const madeFor = ({ scene, scenes }: { scene?: string | undefined; scenes?: string[] | undefined }): JobFor => ({ ...(scene ? { scene } : {}), scenes: [...new Set([...(scene ? [scene] : []), ...(scenes ?? [])])] })

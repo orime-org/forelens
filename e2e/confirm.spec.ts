@@ -276,6 +276,26 @@ for (const background of [false, true]) test(`the plan the director writes${back
   await app.close()
 })
 
+test('a picture ForeLens was closed on while it was being judged is judged when the project is opened again, and not made twice', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const first = await launch({ project: root, userData })
+  await first.app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  await first.app.close()
+  mkdirSync(join(root, 'generated'), { recursive: true })
+  writeFileSync(join(root, 'generated/mei.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/mei.png', by: 'filming' })}\n`)
+  const waiting = join(root, '.forelens/generating.json')
+  writeFileSync(waiting, JSON.stringify([{ id: 'task_1', title: 'Mei', agentId: 'filming', shows: 'Mei', prompt: 'Mei, thirty, short hair', got: { report: 'It is there.', files: ['generated/mei.png'] } }]))
+  const { app, win } = await launch({ project: root, userData })
+  await win.getByTestId('rail-filming').click()
+  await expect.poll(() => readFileSync(waiting, 'utf8'), { timeout: 30_000 }).toBe('[]')
+  const reviews = readdirSync(join(root, '.forelens/reviews')).map((f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string })
+  expect(reviews.map((r) => [r.stage, r.title])).toEqual([['cast', 'Mei']])
+  await app.close()
+})
+
 test('the task table the director writes stands in its tasks tab, changes with the next one, and is there again after a restart', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))

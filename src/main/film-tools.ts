@@ -20,7 +20,7 @@ import { checkPhysics } from './physics-check.js'
 import { brokenChanges, causesOf, changesOf, reviewScene } from './scene-review.js'
 import { askBeforeNext, filmHolds, letGo, lookAt, planIn, reviewFilm, reviewPlan, reviewWords, shotText, wrongWith, type FilmScene } from './film-review.js'
 import type { Judge } from './judging.js'
-import { clipSeconds, fileSeconds, hear, listModels, priceOf, priceText, usd, waitingTasks, type GatewayModel } from './gateway.js'
+import { clipSeconds, fileSeconds, hear, listModels, priceOf, priceText, beingJudged, usd, waitingTasks, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { committedUsd, hasToAsk } from './allowance.js'
 import { loadAskEvery, loadRecords } from './chat-log.js'
@@ -685,6 +685,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const unnamed = unnamedReferences(input)
         if (unnamed.length > 0) throw new Error(`the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`)
         const gone = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string' && !/^[a-z]+:/i.test(f) && !existsSync(resolve(root, f)))
+        const early = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string' && beingJudged(root).includes(f.replace(/^\.?\//, '')))
+        if (early.length > 0) throw new Error(`Somebody who did not make it is still looking at ${early.join(', ')}. Their report comes by itself; make nothing from it before.`)
         // A picture or clip found wrong is wrong in everything made from it.
         const faulty = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string').map((f) => f.replace(/^\.?\//, '')).flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
         if (faulty.length > 0) throw new Error(`Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first, or, when the user has said that one is good as it is, put that down with accept_result.`)
@@ -695,7 +697,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           const library = readLibrary(records)
           if (scenes.length === 0 && speakersIn(library, library.scenes.map((s) => s.id), String(input['prompt'] ?? '')).length > 0) throw new Error('Lines of the script are spoken in this clip, so it belongs to the story: name its scenes in `scenes`.')
           if (scenes.length > 0 && !free) {
-            const coming = waitingTasks(root).map((w) => ({ file: `${w.id}.mp4`, ...(w.from ? { from: w.from } : {}) }))
+            const coming = waitingTasks(root).filter((w) => !w.got).map((w) => ({ file: `${w.id}.mp4`, ...(w.from ? { from: w.from } : {}) }))
             const problem = whiteModelProblem(scenes.map((id) => staged(root, studio.bundle(root, id), id)), input, model, [...madeFiles(root), ...coming], madeFiles(root).filter((m) => heldClip(studio, root, m)).map((m) => m.file), again)
             if (problem) throw new Error(problem)
           }
