@@ -79,7 +79,17 @@ function createWindow(): void {
 const shown = new Set<Notification>()
 
 
+// Two copies running at once would write over each other's records of a project: a second start shows the window there is.
+const first = app.requestSingleInstanceLock()
+if (!first) app.quit()
+app.on('second-instance', () => {
+  const [win] = BrowserWindow.getAllWindows()
+  if (win?.isMinimized()) win.restore()
+  win?.focus()
+})
+
 void app.whenReady().then(() => {
+  if (!first) return
   const dir = app.getPath('userData')
   nativeTheme.themeSource = loadSettings(dir).theme
   setAppMenu(loadSettings(dir).language)
