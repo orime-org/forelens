@@ -491,6 +491,16 @@ test('words of any film document take a note, which names the document and leads
     return window.getSelection()!.toString()
   })).trim()
   expect(quote).toContain('\n')
+  // Whole paragraphs selected measure as wide as the page; the button stands by the words, all of it in sight.
+  await section.evaluate((el) => window.getSelection()!.selectAllChildren(el))
+  const button = win.getByTestId('selection-annotate')
+  await expect(button).toBeInViewport({ ratio: 1 })
+  const [at, page] = [await button.boundingBox(), await win.locator('.paper-page').boundingBox()]
+  expect(at!.x + at!.width).toBeLessThan(page!.x + page!.width)
+  await section.evaluate((el) => {
+    const [title, words] = [el.querySelector('h4')!.firstChild!, el.querySelector('dd')!.firstChild!]
+    window.getSelection()!.setBaseAndExtent(title, 0, words, words.textContent!.length)
+  })
   await win.getByTestId('selection-annotate').click()
   // While the note is written, the box says all of what it is about, and the words stay marked in the text.
   const flat = (words: string): string => words.replace(/\s/g, '')

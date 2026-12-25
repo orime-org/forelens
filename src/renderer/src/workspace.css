@@ -2202,7 +2202,8 @@ button.annotating-on {
 .selection-note {
   position: fixed;
   z-index: 55;
-  transform: translateY(-100%);
+  /* Its right end stands over the end of the words, so it never leaves the page. */
+  transform: translate(-100%, -100%);
 }
 
 /* agent pages */

@@ -10,6 +10,8 @@ export interface TextMark extends TextNote {
 }
 
 const NO_SHOWN: ReadonlySet<string> = new Set()
+// Room above the words for the button, so that it is never cut by the top of the page.
+const BUTTON = 36
 
 // Every place the words stand in, as ranges. What is selected across lines has breaks the page's text nodes do not, so
 // the two are compared without white space.
@@ -37,6 +39,30 @@ export function rangesOf(root: Node, quote: string): Range[] {
   return found
 }
 
+// The box around the selected words themselves. A range over whole paragraphs measures as wide as the page.
+function boxOfWords(range: Range): { right: number; top: number; bottom: number } {
+  const root = range.commonAncestorContainer
+  const rects: DOMRect[] = []
+  const measure = (node: Node): void => {
+    const part = new Range()
+    part.setStart(node, node === range.startContainer ? range.startOffset : 0)
+    part.setEnd(node, node === range.endContainer ? range.endOffset : (node.textContent ?? '').length)
+    if (part.toString().trim()) rects.push(...part.getClientRects())
+  }
+  if (root.nodeType === Node.TEXT_NODE) measure(root)
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (range.intersectsNode(node)) measure(node)
+  if (rects.length === 0) return range.getBoundingClientRect()
+  return { right: Math.max(...rects.map((r) => r.right)), top: Math.min(...rects.map((r) => r.top)), bottom: Math.max(...rects.map((r) => r.bottom)) }
+}
+
+// The part of the page the text scrolls in.
+function viewOf(el: Element): DOMRect {
+  let at: Element = el
+  while (at.parentElement && !/auto|scroll/.test(getComputedStyle(at).overflowY)) at = at.parentElement
+  return at.getBoundingClientRect()
+}
+
 // Text the user can pin notes on: a button beside what they select, and the noted words marked. The marks are drawn
 // over the text, so the document itself never changes. An element with `data-scene` holds one scene.
 export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children, ...rest }: { marks: TextMark[]; shown?: ReadonlySet<string>; onAnnotate(note: TextNote, at: { x: number; y: number }): void; host?: RefObject<HTMLDivElement | null>; t: Translate } & HTMLAttributes<HTMLDivElement>): JSX.Element {
@@ -49,10 +75,11 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
       const s = window.getSelection()
       if (!s || s.isCollapsed || !box.current?.contains(s.anchorNode) || !box.current.contains(s.focusNode)) return setSelection(null)
       const range = s.getRangeAt(0)
-      const rect = range.getBoundingClientRect()
+      const words = boxOfWords(range)
+      const view = viewOf(box.current)
       const sceneId = range.startContainer.parentElement?.closest<HTMLElement>('section[data-scene]')?.dataset['scene']
       const quote = s.toString().trim()
-      setSelection(quote ? { note: { quote, ...(sceneId ? { sceneId } : {}) }, range: range.cloneRange(), x: rect.right, y: rect.top, bottom: rect.bottom } : null)
+      setSelection(quote ? { note: { quote, ...(sceneId ? { sceneId } : {}) }, range: range.cloneRange(), x: words.right, y: Math.min(Math.max(words.top, view.top + BUTTON), view.bottom), bottom: words.bottom } : null)
     }
     document.addEventListener('selectionchange', update)
     // The button stays beside the words when the page scrolls under it.
