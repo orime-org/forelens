@@ -433,7 +433,8 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
     const given = [...made.from.filter((f) => mediaOf(f) === 'image'), ...beside].map((file) => ({ mark: '', file }))
     const called = made.scene && readLibrary(loadRecords(root)).scenes.find((s) => s.id === made.scene)?.title
     const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
-    const weighed = (points: string): string => points.replace(/^- \[(severe|major|minor)\]/gm, (_, w: string) => `- ${text(`review.weight.${w}`)}`)
+    // The question it was found with is the judge's, in English; what was found names its place, in the user's language.
+    const weighed = (points: string): string => points.replace(/^- \[(severe|major|minor)\].*\n +/gm, (_, w: string) => `- **${text(`review.weight.${w}`)}** `)
     return `${open ? `${text('gen.looked.wrong')}\n${weighed(open)}` : text('gen.looked.right')}${left ? `\n\n${text('gen.looked.small')}\n${weighed(left)}` : ''}${unheard}`
   } catch (error) {
     return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })
@@ -664,12 +665,12 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene\'s real video and shows it as the scene\'s newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. The voices-and-sound skill says when.',
       z.object({
         scene: z.string(),
-        clips: z.array(z.string()).min(1).describe('Files in the project folder, in shot order'),
+        clips: z.array(z.union([z.string(), z.object({ file: z.string(), from: z.number().nonnegative().optional().describe('Seconds of the clip; left out, its beginning'), to: z.number().positive().optional().describe('Seconds of the clip; left out, its end') })])).min(1).describe('Files in the project folder, in shot order; as an object, only that part of the clip is used'),
         sounds: z.array(z.object({ file: z.string().describe('A sound or video file in the project folder'), at: z.number().nonnegative().default(0).describe('The second of the finished video it starts at'), volume: z.number().min(0).max(4).default(1).describe('How loud: 1 as it is, 0.5 half') })).default([]),
         own_sound: z.boolean().default(true).describe('false: the clips\' own sound is left out, when `sounds` holds the parts of it that stay (its voices and effects without its music)'),
       }),
       async ({ scene, clips, sounds, own_sound }) => {
-        const bytes = await studio.window({ kind: 'joinVideos', root, clips, ownSound: own_sound, sounds })
+        const bytes = await studio.window({ kind: 'joinVideos', root, clips: clips.map((c) => (typeof c === 'string' ? { file: c } : c)), ownSound: own_sound, sounds })
         const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes)
         const called = readLibrary(loadRecords(root)).scenes.find((s) => s.id === scene)?.title ?? scene
         studio.addToLibrary(root, { file, title: `${studio.text('made.real')} · ${called}`, scenes: [scene] })

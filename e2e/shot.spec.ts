@@ -69,6 +69,9 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
       render('shots/none.html'),
       ['render_shot', { scene: 'reading', shot: 'nope', page: 'shots/still.html' }],
       render('shots/title.html', { at: [0, 0.5, 1, 99] }),
+      // Of the clip only its last red and its first blue.
+      ['place_real_video', { scene: 'reading', clips: [{ file: 'shots/clip.mp4', from: 0.2, to: 1.2 }, 'renders/reading/s3-code.mp4', { file: 'shots/clip.mp4', from: 2.5, to: 4.5 }] }],
+      ['place_real_video', { scene: 'reading', clips: [{ file: 'shots/clip.mp4', from: 7 }] }],
       ['place_real_video', { scene: 'reading', clips: ['renders/reading/s3-code.mp4', 'shots/clip.mp4'], sounds: [{ file: 'shots/clip.mp4', at: 0, volume: 0.5 }], own_sound: false }],
     ]),
   )
@@ -100,9 +103,17 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
   expect(answers[9]).toContain('renders/reading/s3-code-sheet.jpg: seconds 0.00, 0.50, 1.00, ')
   expect(probe(join(root, 'renders/reading/s3-code-sheet.jpg'))).toContain('video,1920,720')
   // A sound laid under it is heard from its own second on, half as loud, without the clips' own.
-  const laid = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[10]!)![0])
+  const laid = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[12]!)![0])
   expect(loudness(laid, 0.5) - loudness(join(root, 'shots/clip.mp4'), 0.5)).toBeCloseTo(-6, 0)
   expect(loudness(laid, 3.2)).toBeLessThan(-60)
+  // Parts of clips: each is as long as asked, with its own stretch of the sound.
+  const cut = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[10]!)![0])
+  const second = 1 + frames / 24
+  expect(Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=duration', '-of', 'csv=p=0', cut]).toString())).toBeCloseTo(second + 2, 1)
+  expect(loudness(cut, 0.5)).toBeGreaterThan(-30)
+  expect(loudness(cut, second + 0.2)).toBeGreaterThan(-30)
+  expect(loudness(cut, second + 1)).toBeLessThan(-60)
+  expect(answers[11]).toContain('there is nothing of it from 7')
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')

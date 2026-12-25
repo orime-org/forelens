@@ -2,30 +2,37 @@ import { ALL_FORMATS, BufferSource, Input, VideoSampleSink, type InputVideoTrack
 import { encodeWav } from '../../../shared/sound.js'
 import { encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
 
-// The clips of a scene one after another, as one H.264 MP4 the size of the largest clip. A clip's sound is kept unless
+// The clips of a scene one after another, each whole or from one second to another, as one H.264 MP4 the size of the
+// largest clip. A clip's sound is kept unless
 // `ownSound` is false, and `laid` is heard with it.
-export async function joinVideos(clips: Uint8Array[], ownSound = true, laid: { bytes: Uint8Array; at: number; volume: number }[] = []): Promise<Uint8Array> {
+export async function joinVideos(clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined }[], ownSound = true, laid: { bytes: Uint8Array; at: number; volume: number }[] = []): Promise<Uint8Array> {
   let seconds = 0
-  const parts: { track: InputVideoTrack; at: number; sound: AudioBuffer | null }[] = []
-  for (const [i, bytes] of clips.entries()) {
+  const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null }[] = []
+  for (const [i, { bytes, from = 0, to }] of clips.entries()) {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error(`clip ${i + 1} has no video`)
-    parts.push({ track, at: seconds, sound: ownSound ? await soundOf(bytes) : null })
-    seconds += await input.computeDuration()
+    const whole = await input.computeDuration()
+    const end = Math.min(whole, to ?? whole)
+    if (from >= end) throw new Error(`clip ${i + 1} is ${whole.toFixed(1)} seconds long: there is nothing of it from ${from} to ${end.toFixed(1)}`)
+    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null })
+    seconds += end - from
   }
   const { displayWidth: width, displayHeight: height } = parts.map((p) => p.track).reduce((a, b) => (b.displayWidth > a.displayWidth ? b : a))
-  const sounds: Parameters<typeof soundTogether>[0] = parts.flatMap(({ sound, at }) => (sound ? [{ sound, at }] : []))
+  const sounds: Parameters<typeof soundTogether>[0] = parts.flatMap(({ sound, at, from, to }) => (sound ? [{ sound, at, from, seconds: to - from }] : []))
   for (const [i, { bytes, at, volume }] of laid.entries()) {
     const sound = await soundOf(bytes)
     if (!sound) throw new Error(`sound ${i + 1} has no sound in it`)
     sounds.push({ sound, at, volume })
   }
   return encodeCanvas({ width, height }, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds) : null, async (context, add) => {
-    for (const { track, at } of parts) {
-      for await (const sample of new VideoSampleSink(track).samples()) {
+    for (const { track, at, from, to } of parts) {
+      for await (const sample of new VideoSampleSink(track).samples(from, to)) {
         sample.draw(context, 0, 0, width, height)
-        await add(at + sample.timestamp, sample.duration)
+        // The first picture may have begun before `from`.
+        const begins = Math.max(from, sample.timestamp)
+        const ends = Math.min(to, sample.timestamp + sample.duration)
+        if (ends > begins) await add(at + begins - from, ends - begins)
         sample.close()
       }
     }
