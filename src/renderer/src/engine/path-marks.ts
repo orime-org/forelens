@@ -13,7 +13,7 @@ const PATH_COLOR = 0xe0729b
 const PICKED_COLOR = 0x4772b3
 const RING_COLOR = 0xffffff
 
-// A walk's path drawn on the free view only (layer 1, as the camera frustums are): a thick line per stretch between
+// A walk's path drawn on the free view only (layer 1, as the cameras are): a thick line per stretch between
 // points, a dot with a white ring on each point (the picked one in blue) and a ring alone on the start point, which
 // does not move. The dots and their pick areas keep one size on screen, set by sizePathMarks each time the view is
 // drawn, as 3D editors draw their handles. Each stretch and each pick area knows which stretch or point it is.

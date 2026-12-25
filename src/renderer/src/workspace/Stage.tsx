@@ -10,6 +10,7 @@ import { viewerLabels, type Label } from '../engine/labels.js'
 import { fitCanvas, innerBox, paintCard, paintView } from '../engine/paint.js'
 import { previewRenderer } from '../engine/renderers.js'
 import { buildWorld } from '../engine/world.js'
+import { cameraMarks } from '../engine/camera-marks.js'
 import { drawPath, sizePathMarks } from '../engine/path-marks.js'
 import type { Vec3 } from '../../../shared/operations.js'
 import type { Translate } from '../i18n.js'
@@ -129,17 +130,17 @@ export function Stage(props: Props): JSX.Element {
     freeCamera.aspect = aspect
     freeCamera.updateProjectionMatrix()
   }, [freeCamera, aspect])
-  // Each scene camera drawn as a frustum, seen only by the free view.
-  const frustums = useMemo(
+  // Each scene camera and the way it goes, seen only by the free view.
+  const cameras = useMemo(
     () =>
       bundle.cameras.map((c) => {
-        const helper = new THREE.CameraHelper(world.cameras[c.id]!)
-        helper.layers.set(1)
-        world.scene.add(helper)
-        return { id: c.id, helper }
+        const marks = cameraMarks(c, world.cameras[c.id]!)
+        world.scene.add(marks.group)
+        return { id: c.id, marks }
       }),
     [world, bundle],
   )
+  useEffect(() => () => cameras.forEach((c) => c.marks.dispose()), [cameras])
   const controls = useRef<MapControls | null>(null)
   // Where the free camera is, kept up to date by the controls' change events; a free-view note stores this pose and
   // its pin is compared with it.
@@ -287,14 +288,8 @@ export function Stage(props: Props): JSX.Element {
     const height = fitCanvas(r, box)
     world.show(frame)
     r.shadowMap.needsUpdate = true
-    for (const { id, helper } of frustums) {
-      helper.update()
-      helper.setColors(new THREE.Color(id === liveCamera ? 0xff6b6b : 0x9aa5b1), new THREE.Color(0xffffff), new THREE.Color(0xffffff), new THREE.Color(0x777777), new THREE.Color(0x777777))
-      // While a path is adjusted the frustums step back, so the path is the line that stands out.
-      const lines = helper.material as THREE.LineBasicMaterial
-      lines.transparent = adjusting
-      lines.opacity = adjusting ? 0.25 : 1
-    }
+    // While a path is adjusted the cameras step back, so the path is the line that stands out.
+    for (const { id, marks } of cameras) marks.show(id === liveCamera, adjusting)
     if (look === 'preview') {
       // The thumbnails in sight and a screen beyond, so scrolling to them finds them painted.
       for (const c of bundle.cameras) {
@@ -316,7 +311,8 @@ export function Stage(props: Props): JSX.Element {
     }
     if (drawn === 'preview' && free && viewer.current) {
       const b = innerBox(viewer.current)
-      sizePathMarks(pathGroup, freeCamera, fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect))
+      const size = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
+      for (const g of [pathGroup, ...cameras.map((c) => c.marks.group)]) sizePathMarks(g, freeCamera, size)
     }
     if (drawn === 'preview') paint(viewer.current, free ? freeCamera : world.cameras[viewerCamera])
     if (pip?.kind === 'cut') paint(pipBox.current, world.cameras[liveCamera])
@@ -333,7 +329,7 @@ export function Stage(props: Props): JSX.Element {
       const named = (id: string): boolean => bundle.scene.entities[id]?.kind === 'character'
       setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut, named))
     } else setLabels([])
-  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, frustums, pip?.kind, pathGroup, adjusting, modelsIn])
+  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, cameras, pip?.kind, pathGroup, adjusting, modelsIn])
 
   useEffect(() => {
     const r = previewRenderer()
