@@ -478,7 +478,7 @@ async function generateNow(run: Project, key: string | null, card: { callId: str
   let id: string
   try {
     if (!key) throw new Error(studio.text('gen.noKey'))
-    id = await whileSending(card.callId, run.cwd, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
+    id = await whileSending(card.callId, run.cwd, title, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
   } catch (error) {
     if (scene) studio.realVideo(run.cwd, scene, null)
     throw error
