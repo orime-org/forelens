@@ -146,7 +146,13 @@ Not open: a difference nobody would notice while the film runs; how a thing is b
 
 Look for what is missing: nobody needs you to say that it is good. But every point you raise costs a round of work, so raise what a viewer would see, and say in mend what exactly is left open, the two ways it could go, and words that would settle it: the plainest way it would really happen, in one short sentence. They bring in no thing, part or movement that was not there, since each of those would have to be settled again.`
 
+// The words come before what is made from them. Held against the old white model, a changed plan could never pass, and
+// the white model waits for the plan.
+const WORDS_FIRST = 'You judge the words. Sets, white models, pictures and clips that are already in the project were made from an earlier writing of them and are brought in line once the words are settled: that one of them shows something else is no fault of the words, so do not go and compare. A picture that settles the looks of someone or something settles only those: where the words say how it opens, moves or stands, the words hold.'
+
 const PLAN_JUDGE = `You judge the plan of a film before anything is built from it. You did not write it. Someone will place people and cameras in 3D from these words, someone else will make the pictures, and a video model the clips; none of them can ask.
+
+${WORDS_FIRST}
 
 ${TEST}
 
@@ -178,11 +184,15 @@ Give in found what is seen or heard, and for what does not hold in mend what is 
 
 const SCRIPT_JUDGE = `You judge the script of a film before anything is planned from it. You did not write it. Nobody asks you whether you like it: you say where it does not work.
 
+${WORDS_FIRST}
+
 Read it as somebody who knows nothing but what stands there and what a viewer would see and hear. Follow each person: what do they want here, what do they know, what have they just gone through? Then ask of each question whether it is so, and point to the line where it is not.
 
 What the user decided is theirs: what the story is about, how it ends, its tone, and every line that is given to you as the user's own. Such a line you name only when it contradicts another one. A short film may leave much unsaid, as long as what is seen can be understood.`
 
 const LOOK_PLAN_JUDGE = `You judge the look and sound that were settled for a film, before anyone draws, builds or shoots by them. You did not write them. Every picture, clip and piece of music of the film is made from these words by models that cannot ask.
+
+${WORDS_FIRST}
 
 ${TEST}`
 
