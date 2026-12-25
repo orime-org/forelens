@@ -1575,14 +1575,14 @@ button.danger {
   min-width: 0;
   min-height: 0;
 }
-/* The scenes scroll among themselves; the crew's notice keeps its place at the right. */
+/* The scenes scroll among themselves; the whole film keeps its place at the left, the crew's notice at the right. */
 .scene-row {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: var(--spacing-xl);
+  gap: var(--spacing-2xs);
   height: var(--spacing-header-row);
-  padding: 0 var(--spacing-xl) 0 calc(var(--spacing-xl) - var(--spacing-xs));
+  padding: 0 var(--spacing-xl);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface-panel);
 }
@@ -1591,10 +1591,12 @@ button.danger {
   min-width: 0;
   display: flex;
   align-items: center;
+  align-self: stretch;
   gap: var(--spacing-2xs);
-  padding-left: var(--spacing-xs);
-  overflow-x: auto;
-  scrollbar-width: none;
+  /* As much above as the scrollbar takes below, so that the names stand in the middle of the row. */
+  padding: var(--spacing-scrollbar) 0 0 var(--spacing-xs);
+  overflow-x: scroll;
+  overflow-y: hidden;
 }
 .strip-sep {
   flex-shrink: 0;
@@ -1618,6 +1620,7 @@ button.danger {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 45%;
+  margin-left: var(--spacing-xl);
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
