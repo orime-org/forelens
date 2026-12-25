@@ -4,9 +4,9 @@ import { attachmentsFrom } from './files.js'
 
 // What a video shows in the window right now, with a ring where the user pointed: an agent cannot be counted on to
 // have a way to take a frame out of a video. Without the picture the note still goes out with its moment and place.
-export async function shownMoment(video: Element | null, point: { x: number; y: number }, name: string): Promise<Attachment[]> {
+export async function shownMoment(video: DOMRect | undefined, point: { x: number; y: number }, name: string): Promise<Attachment[]> {
   try {
-    const { x, y, width, height } = video!.getBoundingClientRect()
+    const { x, y, width, height } = video!
     const shown = await createImageBitmap(new Blob([await bridge.pictureOf({ x, y, width, height })]))
     const canvas = document.createElement('canvas')
     canvas.width = shown.width

@@ -753,6 +753,101 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   expect(await app.evaluate(() => (globalThis as unknown as { left: string[] }).left)).toEqual([])
 })
 
+test('a page an agent wrote opens in ForeLens, takes notes on words, a picture and a moment of a video, and shows the next version', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  for (const folder of ['pages', 'generated']) mkdirSync(join(root, folder))
+  copyFileSync('src/renderer/src/sample/media/reading-v1.mp4', join(root, 'generated', 'film.mp4'))
+  copyFileSync('src/renderer/src/sample/media/reading-v2.mp4', join(root, 'generated', 'other film.mp4'))
+  writeFileSync(join(root, 'generated', 'cup.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="teal"/></svg>')
+  const page = (words: string): void =>
+    writeFileSync(
+      join(root, 'pages', 'Which cup.html'),
+      `<h1>Which cup</h1><p class="lead">${words}</p><img src="/generated/cup.svg"><video src="../generated/film.mp4" controls></video><p><a href="/generated/other%20film.mp4">the other film</a></p><script>fetch('http://127.0.0.1:9/').catch(() => (document.title = 'no network'))</script>`,
+    )
+  page('Take the white cup.')
+  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: '[the page](<pages/Which cup.html>)', attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('rail-director').click()
+  await win.getByTestId('message').first().getByText('the page').click()
+  const dialog = win.getByTestId('file-dialog')
+  const inside = dialog.frameLocator('iframe')
+  await expect(dialog).toContainText('Which cup')
+  // It has the style of ForeLens and nothing of the network.
+  await expect(inside.locator('.lead')).toHaveCSS('font-size', '17px')
+  await expect.poll(() => inside.locator('html').evaluate(() => document.title)).toBe('no network')
+  const note = async (words: string): Promise<void> => {
+    await win.getByTestId('annotation-text').fill(words)
+    await win.getByTestId('annotation-send').click()
+  }
+  const kept = (): unknown[] => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on)
+
+  await inside.locator('.lead').evaluate((el) => getSelection()!.selectAllChildren(el))
+  await win.getByTestId('selection-annotate').click()
+  await note('Why the white one?')
+  const marked = (): Promise<string[]> => inside.locator('html').evaluate(() => [...(CSS.highlights.get('forelens-note') ?? [])].map(String))
+  await expect.poll(marked).toEqual(['Take the white cup.'])
+
+  await expect.poll(() => inside.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(300)
+  await inside.locator('img').click()
+  await note('A chip here')
+  await expect(dialog.locator('.pin')).toHaveCount(1)
+
+  const film = inside.locator('video')
+  await film.evaluate(async (el: HTMLVideoElement) => {
+    if (el.readyState < 1) await new Promise((done) => el.addEventListener('loadedmetadata', done))
+    el.currentTime = 1
+    await new Promise((done) => el.addEventListener('seeked', done, { once: true }))
+  })
+  await film.scrollIntoViewIfNeeded()
+  await film.click()
+  await note('Slower')
+  // Pointing at the picture does not start the film.
+  expect(await film.evaluate((el: HTMLVideoElement) => el.paused)).toBe(true)
+  await dialog.getByTestId('image-say').fill('Shorter, please')
+  await dialog.getByTestId('image-say').press('Enter')
+  await expect(dialog.getByTestId('file-note')).toHaveCount(3)
+  const at = 'pages/Which cup.html'
+  await expect.poll(kept).toEqual(
+    expect.arrayContaining([
+      { kind: 'file', path: at, quote: 'Take the white cup.' },
+      expect.objectContaining({ kind: 'file', path: 'generated/cup.svg', page: at }),
+      expect.objectContaining({ kind: 'file', path: 'generated/film.mp4', page: at, seconds: 1 }),
+      { kind: 'file', path: at },
+    ]),
+  )
+
+  // The agent writes it again: what is open shows it, and the notes stay.
+  page('Take the blue cup.')
+  await expect(inside.locator('.lead')).toHaveText('Take the blue cup.')
+  await expect(dialog.getByTestId('file-note')).toHaveCount(3)
+  await win.keyboard.press('Escape')
+  await win.getByTestId('message').filter({ hasText: 'A chip here' }).getByTestId('note-source').click()
+  await expect(inside.locator('.lead')).toHaveText('Take the blue cup.')
+  await expect(dialog.locator('.pin')).toHaveCount(1)
+
+  // A link in it opens in ForeLens too, and the agent's list has the page.
+  await inside.getByText('the other film').click()
+  await expect(dialog.locator('video')).toBeVisible()
+  await expect(dialog.locator('iframe')).toHaveCount(0)
+  await win.keyboard.press('Escape')
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('tab-output').click()
+  await expect(win.getByTestId('made-files')).toContainText('Which cup')
+
+  // The agent looks at the whole page before it links it, and hears what is missing on it.
+  writeFileSync(join(root, 'pages', 'Lost.html'), '<img src="/generated/lost.png">')
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['photograph_page', { page: at }], ['photograph_page', { page: 'pages/Lost.html' }]]))
+  await win.getByTestId('tab-chat').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+  const answers = readFileSync(join(root, 'e2e-answers.json'), 'utf8')
+  expect(answers).toContain('.forelens/pages/Which cup.jpg')
+  expect(answers).toContain('generated/lost.png')
+  expect(existsSync(join(root, '.forelens/pages/Which cup.jpg'))).toBe(true)
+})
+
 test("links to ForeLens's own records open where the window shows them", async () => {
   const root = seededProject()
   saveProjectWorker(root, 'claude')

@@ -1,27 +1,44 @@
 import { createHash } from 'node:crypto'
 import { app, ipcMain, protocol, webFrameMain, type WebContents } from 'electron'
 import { z } from 'zod'
-import { PAGE_SCHEME, withBridge } from '../shared/page-bridge.js'
+import { inFront, PAGE_SCHEME, withBridge } from '../shared/page-bridge.js'
+import tokens from '../renderer/src/theme/tokens.css?raw'
+import style from './page.css?raw'
+import { pathOf, serveFile } from './serve-file.js'
 
 // An agent's page is served from a scheme of its own and shown in a sandboxed frame: its scripts run like those of any
 // web page, in a process of their own, with no way to the window, the preload or the disk. Each page has an origin of
 // its own, the same every time, so it finds what it stored and no other page does. A scheme is registered before the
 // app is ready.
-protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, stream: true } }])
 
 const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32)
 
-// The window shows one page at a time.
-let shown = { host: '', html: '' }
+// The window shows one page at a time. `file` is where a page that is a file of the project stands in it: it is given
+// ForeLens's style, and can show the pictures, videos and sounds of the project.
+let shown: { host: string; html: string; file?: string } = { host: '', html: '' }
 
-export function serveAgentPages(): void {
-  protocol.handle(PAGE_SCHEME, (request) =>
-    new URL(request.url).hostname === shown.host ? new Response(withBridge(shown.html), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(null, { status: 404 }),
-  )
+const STYLE = `<style>${tokens}${style}</style>`
+const html = (page: string, headers = {}): Response => new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8', ...headers } })
+// Nothing from the network, so a page shows the same without one.
+const CSP = { 'content-security-policy': "default-src 'self' data: blob: 'unsafe-inline'" }
+// A page the user reads, as it looks in the window.
+export const styled = (page: string): string => inFront(/<!doctype/i.test(page) ? page : `<!doctype html>${page}`, STYLE)
+
+export function serveAgentPages(root: () => string | null): void {
+  protocol.handle(PAGE_SCHEME, async (request) => {
+    if (new URL(request.url).hostname !== shown.host) return new Response(null, { status: 404 })
+    if (shown.file === undefined) return html(withBridge(shown.html))
+    const path = pathOf(request)
+    if (path === shown.file) return html(withBridge(styled(shown.html)), CSP)
+    const open = root()
+    return open && !/\.html?$/i.test(path) ? serveFile(open, path, request) : new Response(null, { status: 404 })
+  })
   // The address changes with the content, so a page made again is loaded again.
-  ipcMain.handle('page:show', async (event, key: unknown, html: unknown): Promise<string> => {
+  ipcMain.handle('page:show', async (event, key: unknown, rawHtml: unknown, rawFile: unknown): Promise<string> => {
     const host = hash(z.string().parse(key))
-    const page = { host, html: z.string().parse(html) }
+    const file = z.string().optional().parse(rawFile)
+    const page = { host, html: z.string().parse(rawHtml), ...(file === undefined ? {} : { file }) }
     shown = page
     // A page shown again would load in the process it ran in before, which may be stuck in a loop of the old version:
     // that process is ended when the page is no longer on screen, or is on screen and does not answer. A frame just
@@ -42,7 +59,7 @@ export function serveAgentPages(): void {
         for (const until = Date.now() + ENDED_MS; running(old) && Date.now() < until; ) await new Promise((done) => setTimeout(done, 20))
       }
     }
-    return `${PAGE_SCHEME}://${page.host}/?${hash(page.html)}`
+    return `${PAGE_SCHEME}://${page.host}/${(file ?? '').split('/').map(encodeURIComponent).join('/')}?${hash(page.html)}`
   })
 
 }

@@ -134,7 +134,7 @@ export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[];
         <div className="agree-files">
           {files.map((path) => {
             const kind = viewedAs(path)
-            return <FileChip key={path} file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' ? 'file' : kind, url: fileAddress(path) }} onOpen={() => open(path.split('/').map(encodeURIComponent).join('/'))} />
+            return <FileChip key={path} file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(path) }} onOpen={() => open(path.split('/').map(encodeURIComponent).join('/'))} />
           })}
         </div>
       )}

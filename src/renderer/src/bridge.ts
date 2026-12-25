@@ -109,7 +109,7 @@ interface ForeLensBridge {
   getVoice(line: Pick<Sound, 'text' | 'speaker' | 'voice'>): Promise<Uint8Array>
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same
   // key share what they store.
-  showPage(key: string, html: string): Promise<string>
+  showPage(key: string, html: string, file?: string): Promise<string>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
   saveExport(root: string | null, sceneId: string, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the

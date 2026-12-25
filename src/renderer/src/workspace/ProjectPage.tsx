@@ -244,7 +244,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
       dispatch({ type: 'setUi', ui: { look: on.look, ...(preview ? { preview } : {}) } })
     } else if (on.kind === 'timeline') jumpTo({ sceneId: on.sceneId, frame: on.frame ?? on.startFrame })
     else if (on.kind === 'image') openAsset(on.assetId)
-    else if (on.kind === 'file') openFile(on.path)
+    else if (on.kind === 'file') openFile(on.page ?? on.path)
     else if (on.kind === 'page') openPage(on.pageId)
     else if (on.kind === 'scene') {
       jumpTo({ sceneId: on.sceneId, frame: 0 })
@@ -325,7 +325,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     const on: AnnotationOn = { kind: 'picture', look: p.look, sceneId, frame, x: p.x, y: p.y, entityId: p.entityId, ...(p.view ? { view: p.view } : {}), ...(p.look === 'final' && final ? { generationId: final.id } : {}) }
     if (p.look !== 'final') return annotateAt(on, at, { quote: moment(frame) })
     stopPlay()
-    void shownMoment(document.querySelector('.final-video'), at, `${scene?.title ?? sceneId} ${(frame / ws.project.format.fps).toFixed(1)}s`).then((shown) => annotateAt(on, at, { shown, quote: moment(frame) }))
+    void shownMoment(document.querySelector('.final-video')?.getBoundingClientRect(), at, `${scene?.title ?? sceneId} ${(frame / ws.project.format.fps).toFixed(1)}s`).then((shown) => annotateAt(on, at, { shown, quote: moment(frame) }))
   }
   const lastPointer = useRef({ x: 400, y: 300 })
   useEffect(() => {

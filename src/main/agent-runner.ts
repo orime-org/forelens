@@ -189,7 +189,7 @@ export interface AgentRun {
 }
 
 // What the director has of the film tools.
-const DIRECTORS = ['check_scene', 'review_film', 'accept_result']
+const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page']
 const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.

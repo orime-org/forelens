@@ -1,0 +1,321 @@
+/* The style of every page an agent writes for the user to read. What the classes are for stands in the skill
+   explain-on-a-page; the colours are the interface's own, light and dark (theme/tokens.css). */
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--color-paper);
+  scrollbar-color: var(--color-border) transparent;
+}
+body {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 36px 40px 72px;
+  color: var(--color-on-paper);
+  font: 400 15px/1.75 system-ui;
+  overflow-wrap: anywhere;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.35;
+  text-wrap: balance;
+}
+h1 {
+  margin: 0 0 12px;
+  font-size: 28px;
+}
+h2 {
+  margin: 44px 0 12px;
+  font-size: 19px;
+}
+h3 {
+  margin: 20px 0 6px;
+  font-size: 15px;
+}
+p {
+  margin: 0 0 12px;
+}
+.lead {
+  font-size: 17px;
+  line-height: 1.7;
+}
+small,
+figcaption,
+time,
+.note {
+  color: var(--color-on-surface-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+a {
+  color: var(--color-primary);
+  text-underline-offset: 3px;
+}
+hr {
+  margin: 32px 0;
+  border: none;
+  border-top: 1px solid var(--color-border);
+}
+blockquote {
+  margin: 12px 0;
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--color-border);
+  color: var(--color-on-surface-muted);
+}
+code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-surface-control);
+  font-size: 0.9em;
+}
+pre {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--color-surface-control);
+  white-space: pre-wrap;
+}
+pre code {
+  padding: 0;
+  background: none;
+}
+ul,
+ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+li {
+  margin: 4px 0;
+}
+summary {
+  cursor: pointer;
+  color: var(--color-on-surface-muted);
+}
+
+/* what the user is asked to look at or decide */
+.ask {
+  margin: 20px 0 32px;
+  padding: 16px 20px;
+  border-left: 4px solid var(--color-annotation);
+  border-radius: 0 8px 8px 0;
+  background: var(--color-surface-panel);
+}
+.ask > :first-child {
+  margin-top: 0;
+}
+.ask > :last-child {
+  margin-bottom: 0;
+}
+
+/* pictures, videos and sounds */
+img,
+video,
+svg {
+  max-width: 100%;
+}
+img,
+video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: var(--color-surface-control);
+}
+audio {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+figure {
+  margin: 0;
+}
+figcaption {
+  margin-top: 8px;
+}
+figcaption b {
+  color: var(--color-on-paper);
+}
+body > figure {
+  margin: 20px 0;
+}
+
+/* side by side */
+.compare,
+.gallery,
+.numbers {
+  display: grid;
+  gap: 20px;
+  margin: 16px 0 24px;
+}
+.compare {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.gallery {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+.compare > *,
+.gallery > * {
+  min-width: 0;
+}
+.compare > :is(section, article, div) {
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-panel);
+}
+.compare > * > h3:first-child {
+  margin-top: 0;
+}
+.numbers {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.numbers b {
+  display: block;
+  font-size: 28px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.numbers > * {
+  color: var(--color-on-surface-muted);
+  font-size: 13px;
+}
+.numbers b {
+  color: var(--color-on-paper);
+}
+
+/* one step after the other */
+.flow,
+.timeline,
+.states {
+  margin: 16px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 36px;
+}
+.flow > li {
+  position: relative;
+  flex: 1 1 130px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-panel);
+}
+.flow > li:not(:last-child)::after {
+  content: '→';
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  color: var(--color-on-surface-muted);
+  transform: translateY(-50%);
+}
+.flow > li > b,
+.timeline > li > b {
+  display: block;
+}
+.now {
+  border-color: var(--color-primary) !important;
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.timeline > li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 20px 26px;
+  border-left: 2px solid var(--color-border);
+}
+.timeline > li:last-child {
+  border-left-color: transparent;
+}
+.timeline > li::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+.timeline time {
+  font-variant-numeric: tabular-nums;
+}
+.states > li {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr) minmax(90px, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  text-align: center;
+}
+.states b {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  background: var(--color-surface-panel);
+}
+.states span {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-on-surface-muted);
+  font-size: 13px;
+}
+.states span::after {
+  content: ' →';
+}
+
+table {
+  width: 100%;
+  margin: 16px 0 24px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.6;
+}
+th,
+td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  color: var(--color-on-surface-muted);
+  font-weight: 600;
+}
+
+/* how something stands, in a word */
+.tag {
+  display: inline-block;
+  padding: 0 9px;
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+  color: var(--color-on-surface-muted);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.good {
+  color: var(--color-success);
+}
+.bad {
+  color: var(--color-error);
+}
+.wait {
+  color: var(--color-annotation);
+}
+
+/* notes; pictures and videos are pointed at */
+:root[data-notes] :is(img, video) {
+  cursor: crosshair;
+}
+::highlight(forelens-note) {
+  color: var(--color-on-track);
+  background-color: var(--color-track-light);
+}
+::highlight(forelens-note-done) {
+  color: var(--color-on-track);
+  background-color: var(--color-track-music);
+}

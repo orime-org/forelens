@@ -7,7 +7,7 @@ import { resolveSegments } from '../shared/edit-version.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
-import { mediaOf, titleOf } from '../shared/made-files.js'
+import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, FINAL_OF, isFinal, modelProblem, SAMPLE_DAYS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import { GenerationSchema, type GenerationRequest } from '../shared/workspace/records.js'
@@ -36,6 +36,8 @@ export interface Studio {
   window(request: WindowRequest): Promise<Uint8Array>
   // Pictures of a page of the project, one for each frame it is told about.
   photographPage(page: string, frames: ShotFrame[], size: { width: number; height: number }): Promise<{ pictures: Uint8Array[]; problems: string[] }>
+  // A page written for the user to read, all of it in one picture.
+  photographWhole(page: string): Promise<{ picture: Uint8Array; problems: string[] }>
   gatewayKey(): string | null
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
@@ -545,6 +547,17 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         studio.addToLibrary(root, { file, title: `${studio.text('made.code')} · ${shot}`, scenes: [scene] })
         const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => keep(`${name}-${n + 1}.jpg`, pictures[i]!))
         return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${logged(problems)}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+      },
+    ),
+    tool(
+      'photograph_page',
+      'One picture of a page you wrote for the user to read (pages/<name>.html), all of it from top to bottom as ForeLens shows it, with what in it could not be loaded. Look at it before you link the page: the skill is explain-on-a-page.',
+      z.object({ page: z.string().describe('The .html file in the project folder') }),
+      async ({ page }) => {
+        if (viewedAs(page) !== 'page' || !existsSync(join(root, page))) throw new Error(`there is no page ${page} in the project folder; pages for the user go into pages/`)
+        const { picture, problems } = await studio.photographWhole(page)
+        noteMaker(root, page, agentId)
+        return `Took ${write(root, `.forelens/pages/${titleOf(page)}.jpg`, picture)}.${problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : ''}`
       },
     ),
     tool(

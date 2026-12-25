@@ -1,5 +1,7 @@
 // What the window and an agent's page say to each other. The page runs apart from the window, in an origin and a
 // process of its own, so the window cannot look into it and asks instead.
+import { boxOfWords, rangesOf } from './text-ranges.js'
+
 export const PAGE_SCHEME = 'forelens-page'
 
 // An element of the page, as the child indices from its body down, and a place in it as shares of its size.
@@ -11,7 +13,24 @@ export interface PageAnchor {
 // Where something is in the page's view, in CSS pixels; null when it is not there any more.
 export type PagePlace = { x: number; y: number } | null
 
+// The notes on a page the user reads: on words, and on a point of a picture or a moment of a video, which are files of
+// the project.
+export interface PageNotes {
+  words: { id: string; quote: string; done: boolean }[]
+  points: { id: string; file: string; x: number; y: number; seconds?: number }[]
+}
+export interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export type ToPage =
+  // From then on what the user selects or points at is told, for a note on it.
+  | { forelens: 'notes'; notes: PageNotes }
+  // Brings what a note is on into view, and a video to its moment.
+  | { forelens: 'go-to'; id: string }
   | { forelens: 'what-is-at'; ask: number; x: number; y: number }
   | { forelens: 'wheel'; x: number; y: number; dx: number; dy: number }
   | { forelens: 'watch'; anchors: Record<string, PageAnchor & { text: string }> }
@@ -19,12 +38,19 @@ export type FromPage =
   | { forelens: 'scrolled'; y: number }
   | { forelens: 'at'; ask: number; text: string; anchor: PageAnchor | null }
   | { forelens: 'placed'; places: Record<string, PagePlace> }
+  // The words selected and the box around them; null when nothing is.
+  | { forelens: 'selected'; words: { quote: string; box: Box } | null }
+  // A picture or video was pointed at: which file, where on it as shares of its size, and where that is on the page.
+  | { forelens: 'pointed'; file: string; x: number; y: number; seconds?: number; at: { x: number; y: number }; box: Box }
+  | { forelens: 'mark'; id: string }
+  // A link was followed: a file of the project by its path, or an address.
+  | { forelens: 'open'; href: string }
   | { forelens: 'files-over' }
   | { forelens: 'files'; files: File[] }
 
 // Runs inside the page, before anything of the page's own; it is turned into text, so it uses nothing from outside.
 // Whatever it needs later is taken now: the page may give the same names to things of its own.
-function pageBridge(): void {
+function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords): void {
   const host = window.parent
   const tell = (message: FromPage): void => host.postMessage(message, '*')
   const view = document
@@ -72,6 +98,11 @@ function pageBridge(): void {
       const seen = point && view.elementFromPoint(point.x, point.y)
       places[id] = point && el && seen && el.contains(seen) ? point : null
     }
+    for (const note of notes?.points ?? []) {
+      const el = mediaOf(note.file).find((m) => note.seconds === undefined || !(m instanceof HTMLVideoElement) || Math.abs(m.currentTime - note.seconds) < 0.5)
+      const box = el?.getBoundingClientRect()
+      places[note.id] = box ? { x: box.left + note.x * box.width, y: box.top + note.y * box.height } : null
+    }
     const now = JSON.stringify([places, view.scrollingElement?.scrollTop ?? 0])
     if (now !== told) {
       told = now
@@ -92,6 +123,67 @@ function pageBridge(): void {
     return ((own instanceof HTMLElement ? own.innerText : own?.textContent) ?? '').trim().slice(0, 80)
   }
 
+  // Notes on a page the user reads. The marks are drawn over the words, so the page itself does not change.
+  let notes: PageNotes | null = null
+  let marked: { range: Range; id: string }[] = []
+  // The path in the project folder of what an element shows or leads to; null when it is not a file of it.
+  const fileAt = (address: string): string | null => {
+    const url = URL.canParse(address, view.baseURI) ? new URL(address, view.baseURI) : null
+    return url && url.protocol === location.protocol && url.host === location.host ? decodeURIComponent(url.pathname).slice(1) : null
+  }
+  const shownBy = (el: Element): string | null => (el instanceof HTMLImageElement || el instanceof HTMLVideoElement ? fileAt(el.currentSrc || el.src) : null)
+  const mediaOf = (file: string): Element[] => [...view.querySelectorAll('img, video')].filter((el) => shownBy(el)?.normalize() === file.normalize())
+  const mark = (): void => {
+    if (!notes || !view.body) return
+    marked = notes.words.flatMap(({ id, quote }) => rangesOfWords(view.body, quote).map((range) => ({ range, id })))
+    for (const done of [false, true]) {
+      const ids = new Set(notes.words.filter((w) => w.done === done).map((w) => w.id))
+      CSS.highlights.set(done ? 'forelens-note-done' : 'forelens-note', new Highlight(...marked.filter((m) => ids.has(m.id)).map((m) => m.range)))
+    }
+  }
+  const tellSelection = (): void => {
+    const chosen = getSelection()
+    if (!notes) return
+    const quote = chosen && !chosen.isCollapsed ? chosen.toString().trim() : ''
+    if (!quote) return tell({ forelens: 'selected', words: null })
+    const box = boxAround(chosen!.getRangeAt(0))
+    tell({ forelens: 'selected', words: { quote, box: { x: box.right, y: box.top, width: 0, height: box.bottom - box.top } } })
+  }
+  view.addEventListener('selectionchange', tellSelection)
+  view.addEventListener('scroll', tellSelection, true)
+  // A player's own controls stand in the lowest part of its picture and stay the player's.
+  const CONTROLS = 64
+  addEventListener(
+    'click',
+    (e) => {
+      if (!notes || !(e.target instanceof Element)) return
+      const link = e.target.closest<HTMLAnchorElement>('a[href]')
+      if (link) {
+        if (link.getAttribute('href')!.startsWith('#')) return
+        e.preventDefault()
+        return tell({ forelens: 'open', href: fileAt(link.href)?.split('/').map(encodeURIComponent).join('/') ?? link.href })
+      }
+      const file = shownBy(e.target)
+      const box = e.target.getBoundingClientRect()
+      const video = e.target instanceof HTMLVideoElement ? e.target : null
+      if (file && !e.target.closest('button, label, summary') && !(video?.controls && e.clientY > box.bottom - CONTROLS)) {
+        e.preventDefault()
+        e.stopPropagation()
+        video?.pause()
+        return tell({ forelens: 'pointed', file, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height, ...(video ? { seconds: Math.round(video.currentTime * 10) / 10 } : {}), at: { x: e.clientX, y: e.clientY }, box: { x: box.x, y: box.y, width: box.width, height: box.height } })
+      }
+      const hit = marked.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom))
+      if (hit && getSelection()?.isCollapsed) tell({ forelens: 'mark', id: hit.id })
+    },
+    true,
+  )
+  const goTo = (id: string): void => {
+    const point = notes?.points.find((p) => p.id === id)
+    const el = point ? mediaOf(point.file)[0] : marked.find((m) => m.id === id)?.range.startContainer.parentElement
+    el?.scrollIntoView({ block: 'center' })
+    if (el instanceof HTMLVideoElement && point?.seconds !== undefined) el.currentTime = point.seconds
+  }
+
   // The wheel goes where a real one would: to the nearest part of the page under the pointer that can scroll that way.
   const scrolls = (el: Element, dy: number): boolean => {
     if (el === view.scrollingElement) return dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight : el.scrollTop > 0
@@ -102,6 +194,14 @@ function pageBridge(): void {
   addEventListener('message', (e: MessageEvent<ToPage>) => {
     if (e.source !== host || !e.data) return
     const message = e.data
+    if (message.forelens === 'notes') {
+      if (!notes) new MutationObserver(mark).observe(view.body, { subtree: true, childList: true, characterData: true })
+      notes = message.notes
+      view.documentElement.dataset.notes = ''
+      mark()
+      told = ''
+    }
+    if (message.forelens === 'go-to') goTo(message.id)
     if (message.forelens === 'watch') {
       watched = message.anchors
       found.clear()
@@ -138,9 +238,12 @@ function pageBridge(): void {
   }
 }
 
-// The page as it is served: the bridge goes in front of everything but the doctype, which has to come before it, with
-// any comments above the doctype.
-export function withBridge(html: string): string {
+// The page as it is served: the bridge, and a style when it has one, go in front of everything but the doctype, which has
+// to come before them, with any comments above the doctype.
+export function withBridge(html: string, style = ''): string {
+  return inFront(html, `<script>(${pageBridge.toString()})(${rangesOf.toString()}, ${boxOfWords.toString()})</script>${style}`)
+}
+export function inFront(html: string, what: string): string {
   const doctype = /^(?:\s|<!--(?:(?!-->)[^])*-->)*<!doctype[^>]*>/i.exec(html)?.[0] ?? ''
-  return `${doctype}<script>(${pageBridge.toString()})()</script>${html.slice(doctype.length)}`
+  return `${doctype}${what}${html.slice(doctype.length)}`
 }

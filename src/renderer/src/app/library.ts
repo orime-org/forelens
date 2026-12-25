@@ -90,7 +90,7 @@ export function resultsOf(ws: Workspace, files: MadeFile[], sceneId: string, t: 
   }
   const numbered = (version: number): string => t('filmExport.version', { version })
   const notedOn = (path: string): Annotation[] => ws.annotations.filter((a) => (a.on.kind === 'file' ? a.on.path.normalize() === path.normalize() : a.on.kind === 'image' && a.on.assetId === assets.get(path.normalize())?.id))
-  const made = files.filter((f) => mediaOf(f.path) !== 'model' && madeHere(f)).map((file): SceneResult => {
+  const made = files.filter((f) => !['model', null].includes(mediaOf(f.path)) && madeHere(f)).map((file): SceneResult => {
     const version = versionOf.get(file.path.normalize())
     const title = assets.get(file.path.normalize())?.label ?? madeName(t, file.path)
     return { file, title: version ? `${numbered(version.version)}${madeOf(file.path).kind === 'real' ? '' : ` · ${title}`}` : title, notes: notedOn(file.path).length }

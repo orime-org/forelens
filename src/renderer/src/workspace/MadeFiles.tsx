@@ -60,7 +60,7 @@ export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {
 
 // One file in a list: how it looks, what it is called and when it was made (`at` 0: not known).
 export function MadeRow({ file, title, about, onOpen }: { file: MadeFile; title: string; about: string; onOpen(): void }): JSX.Element {
-  const media = mediaOf(file.path) ?? 'video'
+  const media = mediaOf(file.path) ?? 'file'
   const Icon = FILE_ICON[media]
   // Written over, a file has the same address: the time makes the window read it again.
   const src = file.at ? `${file.url}?at=${file.at}` : file.url
@@ -82,7 +82,7 @@ export function MadeFiles({ files, ws, t }: { files: MadeFile[]; ws: Workspace; 
   const openFile = useContext(FileOpening)
   const aboutOf = (f: MadeFile): string => {
     const n = ws.scenes.findIndex((s) => s.id === madeOf(f.path).scene)
-    return [t(`made.${mediaOf(f.path)!}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
+    return [t(`made.${mediaOf(f.path) ?? 'page'}`), n >= 0 && sceneLabel(t, n, ws.scenes[n]!.title)].filter(Boolean).join(' · ')
   }
   const look = (f: MadeFile): void => {
     if (mediaOf(f.path) === 'model') void bridge.openLink(encodeURIComponent(f.path))

@@ -13,7 +13,7 @@ import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.
 import { reviewsOf } from './film-review.js'
 import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
-import { photographPage, serveShotPages } from './shot-pages.js'
+import { photographPage, photographWhole, serveShotPages } from './shot-pages.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
@@ -96,7 +96,7 @@ void app.whenReady().then(() => {
     return saved
   })
 
-  serveAgentPages()
+  serveAgentPages(() => host.state().root)
   const host = new ProjectHost(dir)
   host.start()
   serveProjectMedia(() => host.state().root)
@@ -112,6 +112,7 @@ void app.whenReady().then(() => {
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
     window: (request) => askWindow(() => windowContents, request),
     photographPage,
+    photographWhole,
     gatewayKey: () => loadGatewayKey(dir),
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
@@ -231,7 +232,7 @@ void app.whenReady().then(() => {
     const path = own ? resolve(root, own).normalize() : given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
     if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
-    const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(path)
+    const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(relative(root.normalize(), path).split(sep).join('/'))
     if (here === true && shown && (shown !== 'text' || statSync(path).size < 2_000_000)) {
       return { path: relative(root.normalize(), path).split(sep).join('/'), ...(line ? { line } : {}), ...(shown === 'text' ? { text: readFileSync(path, 'utf8') } : {}) }
     }

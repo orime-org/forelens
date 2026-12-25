@@ -14,6 +14,7 @@ import { FileChip } from '../app/files.js'
 import { libraryCards, sceneNames, scenesOf } from '../app/library.js'
 import { Cover } from '../library/AssetLibrary.js'
 import { bridge } from '../bridge.js'
+import { PageFile } from '../pages/PageFile.js'
 import { Pin } from '../workspace/Pin.js'
 import { Dialog } from './Dialog.js'
 
@@ -79,7 +80,7 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
     setText('')
   }
 
-  const notes = ws.annotations.filter((a) => (a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && a.on.path.normalize() === path?.normalize()))
+  const notes = ws.annotations.filter((a) => (a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && [a.on.path, a.on.page].some((p) => p?.normalize() === path?.normalize())))
   // A pin on a video stands there around its moment only.
   const pins = notes.filter((a) => 'x' in a.on && a.on.x !== undefined && (media === 'image' || (a.on.kind === 'file' && Math.abs((a.on.seconds ?? 0) - now) < 0.5)))
   // Notes on words of a text show at the words.
@@ -99,11 +100,11 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
     const b = e.currentTarget.getBoundingClientRect()
     player.current?.pause()
     const place = on({ x: (at.x - b.left) / b.width, y: (at.y - b.top) / b.height })
-    const shown = media === 'video' ? await shownMoment(e.currentTarget, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
+    const shown = media === 'video' ? await shownMoment(b, at, `${title} ${player.current!.currentTime.toFixed(1)}s`) : []
     onAnnotate(place, at, { shown })
   }
 
-  const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : 'file.sayText')
+  const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : media === 'page' ? 'file.sayPage' : 'file.sayText')
   const clock = { onTimeUpdate: () => setNow(player.current?.currentTime ?? 0), onSeeked: () => setNow(player.current?.currentTime ?? 0) }
   const list = (
     <div className="file-notes" ref={noteList}>
@@ -148,8 +149,10 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
       {problem ? (
         <p>{t(problem)}</p>
       ) : (
-        <div className="picture-review">
-          {media === 'text' ? (
+        <div className={`picture-review${media === 'page' ? ' page-review' : ''}`}>
+          {media === 'page' ? (
+            <PageFile key={path} ws={ws} path={path!} title={title} t={t} notes={notes} highlight={highlight} onAnnotate={onAnnotate} onPin={onPin} onLink={open} />
+          ) : media === 'text' ? (
             <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })} onPin={onPin} />
           ) : media === 'audio' ? (
             <audio className="file-sound" ref={player} src={url} controls {...clock} />
@@ -204,7 +207,7 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                   <b>{t('file.madeFrom')}</b>
                   {from.map((source) => {
                     const kind = viewedAs(source)
-                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
+                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
                   })}
                   {notOpened && <span className="hint">{t(notOpened)}</span>}
                 </div>
