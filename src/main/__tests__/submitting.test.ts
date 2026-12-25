@@ -1,8 +1,15 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stoppable } from '../agent-tools.js'
 import { outlasting, stopAgent, type AgentEvent } from '../agent-runner.js'
 import { submitTask } from '../gateway.js'
 import type { Task } from '../../shared/workspace/records.js'
+
+// The alpha of the one dot in the picture that is read.
+const alpha = vi.hoisted(() => ({ is: 255 }))
+vi.mock('electron', () => ({ nativeImage: { createFromPath: () => ({ isEmpty: () => false, toBitmap: () => Buffer.from([9, 9, 9, alpha.is]), toJPEG: () => Buffer.from('light') }) } }))
 
 const text = (key: string, values?: Record<string, string | number>): string => `${key} ${values?.['reason'] ?? ''}`
 const lost = (cause: object): TypeError => new TypeError('fetch failed', { cause })
@@ -30,6 +37,22 @@ it('never sends a paid submission twice when the first may have arrived', async 
   fetched.mockRejectedValue(lost({ code: 'ECONNRESET', syscall: 'read' }))
   await expect(submitTask('/p', 'k', 'm', {}, text)).rejects.toThrow('gen.maybeSent ECONNRESET')
   expect(fetched).toHaveBeenCalledTimes(1)
+})
+
+it('sends a heavy picture as a JPEG, and as it is when it is light or see-through', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'send-'))
+  writeFileSync(join(root, 'heavy.png'), Buffer.alloc(1_000_001))
+  writeFileSync(join(root, 'light.png'), 'png')
+  fetched.mockImplementation(() => Promise.resolve(new Response('{"id":"t","url":"u"}')))
+  const sentAs = async (file: string): Promise<unknown> => {
+    fetched.mockClear()
+    await submitTask(root, 'k', 'm', { image: file }, text)
+    return fetched.mock.calls[0]![1].headers['content-type']
+  }
+  expect(await sentAs('heavy.png')).toBe('image/jpeg')
+  expect(await sentAs('light.png')).toBe('image/png')
+  alpha.is = 0
+  expect(await sentAs('heavy.png')).toBe('image/png')
 })
 
 it('lets the director stop any work, another agent its own, and nobody the turn that asks', () => {
