@@ -73,7 +73,10 @@ function rewrite(root: string, change: (m: ChatMessage) => ChatMessage): void {
 // Who does the project's work and what the user calls it, kept beside the chat in .forelens/project.json. A project
 // without a name of its own goes by its folder's.
 const projectFile = (root: string): string => join(root, '.forelens', 'project.json')
-const OwnSchema = z.object({ worker: z.string().optional().catch(undefined), name: z.string().optional().catch(undefined) })
+// `askEvery`: the user is asked each time the generations have cost this much more, in US dollars; null when they never
+// want to be. `askedAt`: what had been spent when they last said yes.
+export const ASK_EVERY_USD = 20
+const OwnSchema = z.object({ worker: z.string().optional().catch(undefined), name: z.string().optional().catch(undefined), askEvery: z.number().nonnegative().nullable().optional().catch(undefined), askedAt: z.number().nonnegative().optional().catch(undefined) })
 function loadOwn(root: string): z.infer<typeof OwnSchema> {
   try {
     return OwnSchema.parse(JSON.parse(readFileSync(projectFile(root), 'utf8')))
@@ -87,6 +90,13 @@ function saveOwn(root: string, own: z.infer<typeof OwnSchema>): void {
 }
 export const loadProjectWorker = (root: string): string | null => loadOwn(root).worker ?? null
 export const saveProjectWorker = (root: string, worker: string): void => saveOwn(root, { ...loadOwn(root), worker })
+export function loadAskEvery(root: string): number | null {
+  const { askEvery } = loadOwn(root)
+  return askEvery === undefined ? ASK_EVERY_USD : askEvery
+}
+export const saveAskEvery = (root: string, askEvery: number | null): void => saveOwn(root, { ...loadOwn(root), askEvery })
+export const loadAskedAt = (root: string): number => loadOwn(root).askedAt ?? 0
+export const saveAskedAt = (root: string, askedAt: number): void => saveOwn(root, { ...loadOwn(root), askedAt })
 export const loadProjectName = (root: string): string => loadOwn(root).name ?? basename(root)
 export function saveProjectName(root: string, typed: string): string {
   const name = typed.trim()

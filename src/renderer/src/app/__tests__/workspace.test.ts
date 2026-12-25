@@ -22,7 +22,7 @@ import {
   isAsking,
   handedOut,
   workBounds,
-  missingReferences,
+  sceneJob,
   pinOf,
   shownCutId,
   firstGraphemes,
@@ -325,29 +325,14 @@ describe('notifications', () => {
   })
 })
 
-describe('confirming a generation', () => {
-  it('adds the next version as generating, gives the filming agent the task and counts trial and delivery apart', () => {
-    let ws = sample()
-    const before = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving').length
-    ws = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'trial', costUsd: 0.3 })
-    const mine = ws.generations.filter((g) => g.target.kind === 'scene' && g.target.sceneId === 'receiving')
-    expect(mine).toHaveLength(before + 1)
-    expect(mine.at(-1)).toMatchObject({ status: 'generating', mode: 'trial', version: before + 1, videoUrl: null })
-    expect(ws.tasks.at(-1)).toMatchObject({ agentId: ws.agents.find((a) => a.template === 'filming')!.id, source: 'delegation', status: 'queued' })
-    expect(ws.spentUsd.trial).toBeCloseTo(0.6)
-    expect(ws.ui.look).toBe('final')
-  })
-})
-
-describe('confirming the missing reference sheets', () => {
-  it('starts every sheet waiting for confirmation and leaves the others as they are', () => {
-    let ws = sample()
-    const waiting = ws.assets.filter((a) => a.step === 'awaiting_confirm').map((a) => a.id)
-    const others = ws.assets.filter((a) => a.step !== 'awaiting_confirm')
-    ws = workspaceReducer(ws, { type: 'confirmReferences', costUsd: 0.08 })
-    for (const id of waiting) expect(ws.assets.find((a) => a.id === id)!.step).toBe('generating')
-    for (const a of others) expect(ws.assets.find((x) => x.id === a.id)!.step).toBe(a.step)
-    expect(ws.spentUsd.delivery).toBeCloseTo(4.58)
+describe('asking for a version of a scene', () => {
+  it('is the director\'s to see to, who is told which version it is', () => {
+    const ws = workspaceReducer(sample(), { type: 'generateScene', sceneId: 'receiving' })
+    const director = ws.agents.find((a) => a.template === 'director')!.id
+    expect(ws.generations).toEqual(sample().generations)
+    expect(ws.tasks.at(-1)).toMatchObject({ agentId: director, status: 'queued' })
+    expect(ws.messages.at(-1)).toMatchObject({ agentId: director, from: 'user', taskId: ws.tasks.at(-1)!.id })
+    expect(ws.ui).toMatchObject({ selectedAgentId: director, agentTab: 'chat' })
   })
 })
 
@@ -406,20 +391,13 @@ describe('generation jobs and versions', () => {
     expect(activeJob(ws, { kind: 'music' })?.status).toBe('verifying')
   })
 
-  it('numbers the next version after the highest one, as confirming does', () => {
-    const ws = sample()
-    const next = nextVersion(ws, { kind: 'scene', sceneId: 'receiving' })
-    expect(next).toBe(3)
-    const after = workspaceReducer(ws, { type: 'confirmGeneration', target: { kind: 'scene', sceneId: 'receiving' }, mode: 'delivery', costUsd: 1 })
-    expect(after.generations.at(-1)!.version).toBe(next)
+  it('numbers the next version after the highest one', () => {
+    expect(nextVersion(sample(), { kind: 'scene', sceneId: 'receiving' })).toBe(3)
   })
-})
-
-describe('reference sheets a scene still needs', () => {
-  it('lists only the people and props in that scene', () => {
-    const ws = sample()
-    expect(missingReferences(ws, 'receiving').missing).toEqual([])
-    expect(missingReferences(ws, 'reading').missing.map((a) => a.owner)).toEqual(['mei'])
+  it('knows a version an agent has in the works by its job, and a picture for the scene is none', () => {
+    const started = (made: { scene?: string; scenes: string[] }): Workspace => workspaceReducer(sample(), { type: 'backgroundStarted', jobId: 'j', agentId: 'filming', title: 'x', for: made })
+    expect(sceneJob(started({ scene: 'receiving', scenes: ['receiving'] }), 'receiving')).toEqual({ version: 3, verifying: false })
+    expect(sceneJob(started({ scenes: ['receiving'] }), 'receiving')).toBeNull()
   })
 })
 
@@ -471,11 +449,10 @@ describe('who an annotation goes to', () => {
 })
 
 describe('pins and avatars', () => {
-  it('take the colour and letter of the agent the note went to, and show when it is done', () => {
+  it('have the number of the note, counted over the project, and show when it is done', () => {
     const ws = sample()
-    // p1 went to Lin's actor agent, pink, and is done.
-    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p1')!)).toMatchObject({ color: 'pink', letter: 's', done: true })
-    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p2')!)).toMatchObject({ done: false })
+    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p1')!)).toMatchObject({ number: 1, done: true })
+    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p2')!)).toMatchObject({ number: 2, done: false })
   })
 
   it('colour an emoji avatar by its colour and an image avatar blue', () => {
@@ -699,7 +676,7 @@ describe('the name of a person in a scene', () => {
 describe('the asset library', () => {
   const needed = (name: string, kind: 'reference' | 'location'): Workspace['assets'][number] => ({ id: `need-${name}`, kind, owner: null, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
   const start = (): Workspace => ({ ...sampleWorkspace((k) => k), assets: [needed('Bo', 'reference'), needed('Attic', 'location')] })
-  const add = (ws: Workspace, file: string, shows?: string, agreed?: boolean): Workspace => workspaceReducer(ws, { type: 'addToLibrary', files: [{ url: `forelens-file://project/generated/${file}`, title: file, ...(shows === undefined ? {} : { shows }), ...(agreed === undefined ? {} : { agreed }) }] })
+  const add = (ws: Workspace, file: string, shows?: string, inUse?: boolean): Workspace => workspaceReducer(ws, { type: 'addToLibrary', files: [{ url: `forelens-file://project/generated/${file}`, title: file, ...(shows === undefined ? {} : { shows }), ...(inUse === undefined ? {} : { inUse }) }] })
   const states = (ws: Workspace): string[] => ws.assets.map((a) => `${a.name ?? a.label} ${a.url?.split('/').pop() ?? '-'} ${a.step}`)
 
   it('takes a generated picture in the place of the missing one, to be looked at', () => {

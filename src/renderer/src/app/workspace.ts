@@ -86,10 +86,9 @@ export type WorkspaceAction =
   | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
-  | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string }
+  | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string; for?: { scene?: string; scenes: string[] } }
   // What a background job last said and is doing now, shown above the message box.
   | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
-  // The user stopped editing the script: the director hears what changed and brings the work in line.
   // A scene's real video an agent put together: the scene's newest finished version.
   | { type: 'addRealVideo'; sceneId: string; url: string | null }
   | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser; generation?: GenerationRequest }
@@ -136,8 +135,8 @@ export type WorkspaceAction =
   | { type: 'withdrawTask'; taskId: string; by: string; said: string }
   | { type: 'undoTask'; taskId: string }
   | { type: 'setUi'; ui: Partial<WorkspaceUi> }
-  | { type: 'confirmGeneration'; target: Generation['target']; mode: Generation['mode']; costUsd: number }
-  | { type: 'confirmReferences'; costUsd: number }
+  // The user asks for a version of a scene: the director's to see to, from whatever is still missing.
+  | { type: 'generateScene'; sceneId: string }
 
 let counter = 0
 const newId = (prefix: string): string => `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`
@@ -172,7 +171,7 @@ export const graphemes = (value: string): string[] => [...new Intl.Segmenter().s
 
 export const firstGraphemes = (value: string, count: number): string => graphemes(value).slice(0, count).join('')
 
-// The letter on an avatar and on a pin: the first character of the agent's name.
+// The letter on an avatar: the first character of the agent's name.
 export const avatarLetter = (agent: Pick<Agent, 'name'>): string => graphemes(agent.name)[0] ?? '?'
 
 // The colour of an avatar; a picture has none of its own.
@@ -214,7 +213,6 @@ export function newProjectWorkspace(idea: string, text: Text, files: Attachment[
       outputs: {},
       script: { sections: [{ sceneId: null, blocks: idea ? [{ type: 'action', text: idea }] : [] }] },
       notifications: [],
-      spentUsd: { trial: 0, delivery: 0 },
     },
     text,
   )
@@ -380,11 +378,10 @@ export function annotationTarget(ws: Workspace, _on: Partial<AnnotationOn> & { k
   return (mentionedAgent(ws, text, files) ?? defaultDirector(ws)).id
 }
 
-// How a pin looks: the colour and letter of the agent the note went to, and whether that task is done.
-export function pinOf(ws: Workspace, annotation: Annotation): { annotation: Annotation; color: string; letter: string; done: boolean } {
-  const task = ws.tasks.find((k) => k.id === annotation.taskId)
-  const agent = ws.agents.find((a) => a.id === task?.agentId)
-  return { annotation, color: (agent && avatarColor(agent)) ?? 'blue', letter: agent ? avatarLetter(agent) : '?', done: task?.status === 'done' }
+// How a pin looks: the number of the note, counted over the project as every list of notes counts it, and whether it has
+// been seen to.
+export function pinOf(ws: Workspace, annotation: Annotation): { annotation: Annotation; number: number; done: boolean } {
+  return { annotation, number: ws.annotations.findIndex((a) => a.id === annotation.id) + 1, done: ws.tasks.find((k) => k.id === annotation.taskId)?.status === 'done' }
 }
 
 // A scene's finished versions that have a video, newest first.
@@ -401,6 +398,15 @@ export function versionInUse(ws: Workspace, sceneId: string): Generation | null 
 
 const sameTarget = (a: Generation['target'], b: Generation['target']): boolean => a.kind === b.kind && (a.kind === 'music' || a.sceneId === (b as { sceneId: string }).sceneId)
 
+// The version of a scene being generated: its number and whether it is only being checked. An agent's generation is
+// known by its job, the sample's by the version it stands for.
+export function sceneJob(ws: Workspace, sceneId: string): { version: number; verifying: boolean } | null {
+  const target = { kind: 'scene' as const, sceneId }
+  const waiting = activeJob(ws, target)
+  if (waiting) return { version: waiting.version, verifying: waiting.status === 'verifying' }
+  return ws.messages.some((m) => m.job?.scene === sceneId) ? { version: nextVersion(ws, target), verifying: false } : null
+}
+
 // The generation still running for a scene or the music, including the director's check of it.
 export function activeJob(ws: Workspace, target: Generation['target']): Generation | null {
   return ws.generations.find((g) => sameTarget(g.target, target) && (g.status === 'generating' || g.status === 'verifying')) ?? null
@@ -412,13 +418,6 @@ export function nextVersion(ws: Workspace, target: Generation['target']): number
 
 // Who or what a file of the library shows, under the name the user knows them by; null for a file that shows nobody.
 export const pictured = (ws: Workspace, a: Asset): string | null => subjectOf(a) ?? (a.owner !== null && (a.kind === 'reference' || a.kind === 'location') ? nameOf(ws, a.owner) : null)
-
-// The reference sheets of the people and props in a scene, and which of them are still to be made.
-export function missingReferences(ws: Workspace, sceneId: string): { sheets: Asset[]; missing: Asset[] } {
-  const entities = ws.scenes.find((s) => s.id === sceneId)?.files?.scene.entities ?? {}
-  const sheets = ws.assets.filter((a) => a.kind === 'reference' && a.owner !== null && a.owner in entities)
-  return { sheets, missing: sheets.filter((a) => a.source === 'needed') }
-}
 
 // The edit version shown for a scene: the one picked in this window, else the final cut.
 export function shownCutId(ws: Workspace, sceneId: string): string | undefined {
@@ -464,17 +463,17 @@ const withSceneFile = (ws: Workspace, sceneId: string, change: (scene: SceneFile
 })
 
 // What the main process says of a file of the library. `shows`: who or what it is a picture of, empty for nobody;
-// `agreed`: whether the user has said it is right. Left out, both stay as they are.
+// `inUse`: whether it goes into every clip they are in. Left out, both stay as they are.
 export interface LibraryFile {
   url: string
   title: string
   shows?: string
-  agreed?: boolean
+  inUse?: boolean
   // The scenes it was made for.
   scenes?: string[]
 }
 
-function putInLibrary(ws: Workspace, { url, title, shows, agreed, scenes }: LibraryFile): Workspace {
+function putInLibrary(ws: Workspace, { url, title, shows, inUse, scenes }: LibraryFile): Workspace {
   const there = ws.assets.find((a) => a.url === url)
   const before = there?.name
   const name = shows === undefined ? before : shows || undefined
@@ -488,11 +487,11 @@ function putInLibrary(ws: Workspace, { url, title, shows, agreed, scenes }: Libr
     ...(name ? { name } : {}),
     ...(moved ? { label: name ? (described?.label ?? name) : title } : {}),
     ...(moved && there?.kind !== 'upload' && media !== 'audio' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
-    step: !name || (agreed ?? (!moved && rest.step === 'ready')) ? 'ready' : 'verifying',
+    step: !name || (inUse ?? (!moved && rest.step === 'ready')) ? 'ready' : 'verifying',
   }
   // A place has a picture from each side; of a character or thing one is used, so another takes its turn away. The same
   // goes for a voice, which takes the place of no picture.
-  const instead = name !== undefined && agreed === true && !isPlace(ws, name)
+  const instead = name !== undefined && inUse === true && !isPlace(ws, name)
   const others = ws.assets.flatMap((a) => (a === there || (name !== undefined && media === 'image' && a.source === 'needed' && a.owner === null && subjectOf(a) === name) ? [] : [instead && a.url && a.media === media && subjectOf(a) === name ? { ...a, step: 'verifying' as const } : a]))
   // Whom the file showed until now still needs a picture.
   const left = moved && there && before && media === 'image' && !others.some((a) => a.media === 'image' && subjectOf(a) === before) ? [{ id: newId('asset'), kind: isPlace(ws, before) ? ('location' as const) : ('reference' as const), owner: null, name: before, label: there.label, url: null, media: 'image' as const, source: 'needed' as const, step: 'awaiting_confirm' as const, trial: false }] : []
@@ -608,12 +607,11 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const step = ws.steps.find((s) => s.title === action.title && s.state === 'awaiting_user')
       if (!step) return ws
       const { change } = action
-      // What a row shows is agreed to with it, so nothing made from its pictures waits any longer.
+      // Pictures a row shows are in use once it is agreed to.
       const shown = change === undefined ? ws.assets.filter((a) => a.name && a.url?.startsWith('forelens-file:') && step.files?.includes(fileOf(a.url))) : []
-      const next = shown.reduce((w, a) => putInLibrary(w, { url: a.url!, title: a.label, agreed: true }), ws)
+      const next = shown.reduce((w, a) => putInLibrary(w, { url: a.url!, title: a.label, inUse: true }), ws)
       const steps = ws.steps.map((s) => (s === step ? { ...s, state: change === undefined ? ('done' as const) : ('in_progress' as const) } : s))
-      const agreed = change === undefined && step.files ? { agreed: [...new Set([...(ws.agreed ?? []), ...step.files])] } : {}
-      return workspaceReducer({ ...next, steps, ...agreed }, { type: 'send', agentId: defaultDirector(ws).id, text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }), attachments: [] })
+      return workspaceReducer({ ...next, steps }, { type: 'send', agentId: defaultDirector(ws).id, text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }), attachments: [] })
     }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)
@@ -700,7 +698,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     // A generation waited for again after a reopen already has its message.
     case 'backgroundStarted': {
       const id = `job-${action.jobId}`
-      const job = { title: action.title, said: '', doing: '' }
+      const job = { title: action.title, said: '', doing: '', ...action.for }
       if (ws.messages.some((m) => m.id === id)) return { ...ws, messages: ws.messages.map((m) => (m.id === id ? { ...m, job } : m)) }
       return { ...ws, messages: [...ws.messages, { id, agentId: action.agentId, from: 'background', text: '', attachments: [], note: ws.text('agent.backgroundStarted', { title: action.title }), job, at: now() }] }
     }
@@ -727,26 +725,12 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return { ...ws, tasks: ws.tasks.map((t) => (t.id === action.taskId && t.undoable ? { ...t, status: 'undone', undoable: false } : t)) }
     case 'setUi':
       return { ...ws, ui: { ...ws.ui, ...action.ui } }
-    case 'confirmReferences':
-      return {
-        ...ws,
-        assets: ws.assets.map((a) => (a.step === 'awaiting_confirm' ? { ...a, step: 'generating' } : a)),
-        spentUsd: { ...ws.spentUsd, delivery: ws.spentUsd.delivery + action.costUsd },
-      }
-    case 'confirmGeneration': {
-      const { target } = action
-      const version = nextVersion(ws, target)
-      const at = now()
-      const aigc = byTemplate(ws, 'filming') ?? defaultDirector(ws)
-      const scene = target.kind === 'scene' ? ws.scenes.find((s) => s.id === target.sceneId)?.title : null
-      const task: Task = { id: newId('t'), source: 'delegation', assignedBy: 'user', agentId: aigc.id, content: scene ? ws.text('generation.taskScene', { scene, version }) : ws.text('generation.taskMusic', { version }), status: 'queued', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
-      return {
-        ...ws,
-        generations: [...ws.generations, { id: newId('gen'), target: action.target, version, status: 'generating', mode: action.mode, costUsd: action.costUsd, videoUrl: null }],
-        tasks: [...ws.tasks, task],
-        spentUsd: { ...ws.spentUsd, [action.mode]: ws.spentUsd[action.mode] + action.costUsd },
-        ui: { ...ws.ui, look: action.target.kind === 'scene' ? 'final' : ws.ui.look },
-      }
+    case 'generateScene': {
+      const scene = ws.scenes.find((s) => s.id === action.sceneId)
+      if (!scene) return ws
+      const lead = defaultDirector(ws).id
+      const next = handOver(ws, lead, 'user', ws.text('generation.taskScene', { scene: scene.title, version: nextVersion(ws, { kind: 'scene', sceneId: scene.id }) }))
+      return { ...next, ui: { ...next.ui, selectedAgentId: lead, agentTab: 'chat' } }
     }
   }
 }
@@ -768,6 +752,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       title: s.title,
       summary: [s.summary, ...shots].filter(Boolean).join('\n'),
       acting: s.shots.flatMap((shot, n) => (shot.acting ?? []).map((a) => ({ shot: n + 1, ...a }))),
+      nobodyIn: s.shots.flatMap((shot, n) => (shot.acting?.length === 0 ? [n + 1] : [])),
       music: s.music ?? same?.music ?? '',
       light: s.light ?? same?.light ?? '',
       set: s.place ? { id: same?.set?.id ?? newId('set'), name: s.place } : (same?.set ?? null),

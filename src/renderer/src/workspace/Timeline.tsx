@@ -33,7 +33,7 @@ interface Props {
   editVersions: Pick<EditVersion, 'id'>[]
   finalCutId: string
   lightCues: LightCue[]
-  marks: { annotation: Annotation; color: string; letter: string }[]
+  marks: { annotation: Annotation; number: number; done: boolean }[]
   highlight: ReadonlySet<string>
   // The first and last picture of each shot, once they are drawn.
   shotEnds: ShotEnds[]
@@ -181,8 +181,8 @@ export function Timeline(props: Props): JSX.Element {
               const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? (on.frame ?? on.startFrame) : null
               if (at === null) return null
               return (
-                <button key={m.annotation.id} className={`mark avatar-${m.color}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
-                  {m.letter}
+                <button key={m.annotation.id} className={`mark${m.done ? ' done' : ''}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
+                  {m.number}
                 </button>
               )
             })}

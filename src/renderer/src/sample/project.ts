@@ -14,8 +14,6 @@ import { sampleMediaUrl } from './media.js'
 
 export const SAMPLE_PROJECT_ID = 'sample-letter'
 
-// Sample estimates the inspector shows until the gateway's published price rules are read (#15).
-export const SAMPLE_ESTIMATES = { videoPerSecondUsd: 0.15, imageUsd: 0.04, musicUsd: 0.1, trialShare: 0.2 }
 const SET_ID = 'living-room'
 const AT = '2026-12-13T09:00:00.000Z'
 
@@ -68,7 +66,7 @@ function tasks(text: Text): Task[] {
     task('k6', 'filming', { status: 'done', source: 'delegation', assignedBy: 'filming', result: text('sample.task.k6.result'), undoable: true }),
     task('k1', 'lin', { status: 'done', source: 'annotation', annotationId: 'p1', result: text('sample.task.k1.result'), undoable: true }),
     task('k12', 'director', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
-    task('k13', 'filming', { status: 'awaiting_user', source: 'delegation', assignedBy: 'director', needsConfirm: true, result: text('sample.task.k13.result') }),
+    task('k13', 'filming', { status: 'in_progress', source: 'delegation', assignedBy: 'director', result: text('sample.task.k13.result') }),
     task('k14', 'filming', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
     task('k15', 'filming', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
     task('k16', 'filming', { status: 'queued', source: 'annotation', annotationId: 'p5' }),
@@ -83,7 +81,7 @@ function messages(text: Text): ChatMessage[] {
     m('d1', 'director', 'user', { taskId: 'k10' }),
     m('d2', 'director', 'director'),
     m('d3', 'director', 'director', { action: 'look', taskId: 'k8' }),
-    m('d4', 'director', 'director', { action: 'confirm', taskId: 'k13' }),
+    m('d4', 'director', 'director', { taskId: 'k13' }),
     m('a1', 'filming', 'user', { taskId: 'k8' }),
     m('a2', 'filming', 'filming', { taskId: 'k8', action: 'look' }),
     m('g1', 'filming', 'director', { note: text('chat.assignedBy', { name: text('template.director') }), taskId: 'k4' }),
@@ -215,7 +213,6 @@ export function ownProject(ws: Workspace, root: string): Workspace {
     generations: [],
     outputs: {},
     notifications: [],
-    spentUsd: { trial: 0, delivery: 0 },
     ui: { ...ws.ui, look: 'preview', pageId: pages.some((p) => p.id === ws.ui.pageId) ? ws.ui.pageId : null, finalBySceneId: {} },
   }
   const sent = ws.queue.reduce((w, q) => workspaceReducer(w, { type: 'send', agentId: q.agentId, text: q.text, attachments: q.attachments }), own)
@@ -271,7 +268,6 @@ export function sampleWorkspace(text: Text): Workspace {
     outputs: outputs(text),
     script: script(text),
     notifications: [{ id: 'n1', text: text('sample.notification.looks'), target: { kind: 'task', taskId: 'k8' } }],
-    spentUsd: { trial: 0.3, delivery: 4.5 },
   }
   return makeWorkspace(records, text)
 }

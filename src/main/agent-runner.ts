@@ -10,6 +10,7 @@ import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, notHeldYet, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
+import { whileSending } from './allowance.js'
 import type { Judge } from './scene-review.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
@@ -26,6 +27,8 @@ const MAKERS = ['claude', 'codex'] as const
 type MakerProgram = (typeof MAKERS)[number]
 const isMaker = (program: Program): program is MakerProgram => (MAKERS as readonly string[]).includes(program)
 // What a run reports: reply text as it streams, then the whole reply, or why it failed.
+// The scenes a generation is for, so that the window shows it there while it runs; `scene`: whose finished version it is.
+type JobFor = { scene?: string; scenes: string[] }
 export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
   | { runId: string; kind: 'done'; text: string }
@@ -45,7 +48,7 @@ export type AgentEvent =
   | { runId: string; kind: 'steps'; steps: Step[] }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null.
-  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null }
+  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
@@ -171,6 +174,8 @@ export interface AgentRun {
   background?: boolean
   // The only tools of a run, in place of those of the crew: for someone who is asked one question.
   only?: Tool[]
+  // Who handed out the work this turn is for, when somebody did.
+  reportTo?: Task['reportTo']
   // A text of the interface, in the user's language.
   text(key: string): string
   // The open project's scenes, the window and the gateway, for the agents that shoot and make.
@@ -202,6 +207,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, answer }))
   }
   const offer = (card: AskUser, generation: GenerationRequest): void => emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
+  const submit = (generation: GenerationRequest): void => submitGeneration({ cwd: run.cwd, projectId: run.projectId }, run.studio!.gatewayKey(), { callId: randomUUID(), agentId: run.agentId, reportTo: run.reportTo, inTurn: true }, generation, run.studio!, emit)
   // Changed by the director as the turn goes on, so that an agent just taken in can be given work.
   let crew = run.crew
   const names = (): string[] => crew.map((a) => a.name)
@@ -275,7 +281,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names().join(', ')}.`, error: true }
               const missing = args.data.rows.flatMap((r) => r.files ?? []).find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
               if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
-              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'awaiting_user').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
+              const unheld = run.studio && args.data.rows.filter((r) => r.state === 'awaiting_user' || r.state === 'done').flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
               if (unheld) return { text: unheld, error: true }
               emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
               return { text: 'The user sees the table now.' }
@@ -312,7 +318,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           ]),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judgeFor(run), run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judgeFor(run), run.background ? undefined : { offer, submit }).filter((t) => !run.director || t.name === 'check_scene') : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -332,8 +338,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
 }
 
 // Work that goes on after the run that started it: its report goes back to the agent as a message.
-function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID(), reportTo?: Task['reportTo'] | null): void {
-  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }) })
+function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID(), reportTo?: Task['reportTo'] | null, made?: JobFor): void {
+  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }), ...(made ? { for: made } : {}) })
   report('started', '')
   work(jobId).then(
     (text) => report('done', text),
@@ -369,25 +375,27 @@ async function follow(run: Project, key: string, task: WaitingTask, studio: Show
     setWaiting(run.cwd, task, false)
   }
 }
+const madeFor = ({ scene, scenes }: { scene?: string | undefined; scenes?: string[] | undefined }): JobFor => ({ ...(scene ? { scene } : {}), scenes: [...new Set([...(scene ? [scene] : []), ...(scenes ?? [])])] })
 export function followTask(run: Project, key: string, task: WaitingTask, studio: Shows, emit: (event: AgentEvent) => void): void {
   if (following.has(task.id)) return
-  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null)
+  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null, madeFor(task))
 }
 
-// Submits what the user confirmed on a card, whether or not the agent that asked is still at work.
-export function submitConfirmed(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, scenes }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
+// Submits a generation, whether or not the agent that asked for it is still at work. `reportTo`: who handed out the work
+// it belongs to. `inTurn`: the agent asked for it just now, so the window counts it to the turn that is going on.
+export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Shows, emit: (event: AgentEvent) => void): void {
   const work = async (): Promise<string> => {
     let id: string
     try {
       if (!key) throw new Error(studio.text('gen.noKey'))
-      id = await submitTask(run.cwd, key, model, input, studio.text)
+      id = await whileSending(card.callId, run.cwd, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
     } catch (error) {
       if (scene) studio.realVideo(run.cwd, scene, null)
       throw error
     }
-    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
+    return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
   }
-  inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
+  inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.inTurn ? undefined : (card.reportTo ?? null), madeFor({ scene, scenes }))
 }
 
 // Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.

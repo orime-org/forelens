@@ -84,8 +84,8 @@ export const StepSchema = z.object({ title: z.string().min(1), who: z.string().o
 export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
-// a picture is of; `scenes`: the scenes it is made for.
-export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), scenes: z.array(Id).optional() })
+// a picture is of; `scenes`: the scenes it is made for; `costUsd`: its estimate, when there is one.
+export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), scenes: z.array(Id).optional(), costUsd: z.number().optional() })
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
@@ -105,7 +105,7 @@ export const ChatMessageSchema = z.object({
   // The tool the agent is using while its reply is being written.
   tool: z.string().optional(),
   // On a background job's message while it runs: what the job is, last said and is doing now. Not kept in the log.
-  job: z.object({ title: z.string(), said: z.string(), doing: z.string() }).optional(),
+  job: z.object({ title: z.string(), said: z.string(), doing: z.string(), scene: z.string().optional(), scenes: z.array(z.string()).optional() }).optional(),
   // Said while the agent worked, which has not read it yet. Not kept in the log.
   unread: z.literal(true).optional(),
   at: z.string(),
@@ -135,6 +135,8 @@ export const AnnotationOnSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
   // On a block of the timeline; `frame` is the moment in it that was clicked.
   z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, frame: Frame.optional(), label: z.string().optional() }),
+  // On everything made for a scene.
+  z.object({ kind: z.literal('scene'), sceneId: Id }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
   z.object({
     kind: z.literal('page'),
@@ -165,8 +167,8 @@ export const AssetSchema = z.object({
   // The entity, set or agent the asset belongs to; null for a file the user dropped in that nobody has taken yet.
   owner: z.string().min(1).nullable(),
   label: z.string(),
-  // Who or what it shows, as the script names them. A picture of a character, thing or place is `ready` once the user
-  // agreed to it, and goes into every video they are seen in.
+  // Who or what it shows, as the script names them. A picture of a character, thing or place is `ready` once
+  // it is in use, and goes into every video they are seen in.
   name: z.string().min(1).optional(),
   // The scenes it was made for, as the agent said when it had it made.
   scenes: z.array(Id).optional(),
@@ -236,7 +238,6 @@ export const NotificationTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('asset'), assetId: Id }),
   z.object({ kind: z.literal('script') }),
   z.object({ kind: z.literal('assets') }),
-  z.object({ kind: z.literal('inspector') }),
   z.object({ kind: z.literal('generation'), generationId: Id }),
   z.object({ kind: z.literal('scene'), sceneId: Id }),
   z.object({ kind: z.literal('moment'), sceneId: Id, frame: Frame, entityId: z.string().optional() }),
@@ -300,8 +301,6 @@ export const WorkspaceSchema = z.object({
   agents: z.array(AgentSchema),
   // Characters whose actor was removed; a later breakdown does not bring the actor back.
   withoutActor: z.array(z.string()).optional(),
-  // The files the user agreed to with the button on a card of the task table, by path in the project folder.
-  agreed: z.array(z.string()).optional(),
   tasks: z.array(TaskSchema),
   steps: z.array(StepSchema),
   messages: z.array(ChatMessageSchema),
@@ -313,6 +312,5 @@ export const WorkspaceSchema = z.object({
   outputs: z.record(z.string(), z.array(OutputSectionSchema)),
   script: ScriptSchema,
   notifications: z.array(NotificationSchema),
-  spentUsd: z.object({ trial: z.number().nonnegative(), delivery: z.number().nonnegative() }),
 })
 export type WorkspaceRecords = z.infer<typeof WorkspaceSchema>

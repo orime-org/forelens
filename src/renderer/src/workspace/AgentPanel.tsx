@@ -18,7 +18,8 @@ import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
 import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
-import { madeName, MadeFiles, useMadeFiles, useOpenLink } from './MadeFiles.js'
+import { madeName } from '../app/made-name.js'
+import { MadeFiles, useMadeFiles, useOpenLink } from './MadeFiles.js'
 import { PAPERS, paperName, type Paper } from '../script/papers.js'
 import { plannedShots } from '../../../shared/workspace/acting.js'
 import { PanelEdge } from './PanelEdge.js'
@@ -29,7 +30,6 @@ const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'd
 
 export interface PanelActions {
   look(task: Task): void
-  confirm(task: Task): void
   openTaskSource(task: Task): void
   // The place a note was made on, with the chat staying open.
   openNote(note: Annotation): void
@@ -329,11 +329,6 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
                 {t('notification.look')}
               </button>
             )}
-            {m.action === 'confirm' && task && (
-              <button className="look" onClick={() => actions.confirm(task)}>
-                {t('task.confirm')}
-              </button>
-            )}
           </>
         )
         return (
@@ -461,17 +456,6 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
               {t('notification.look')}
             </button>
           )}
-          {k.needsConfirm && (
-            <button
-              className="look"
-              onClick={(e) => {
-                e.stopPropagation()
-                actions.confirm(k)
-              }}
-            >
-              {t('task.confirm')}
-            </button>
-          )}
         </div>
       </div>
     )
@@ -512,6 +496,8 @@ export function annotationPlace(ws: Workspace, on: Workspace['annotations'][numb
       return t('annotation.onPage', { name: ws.pages.find((p) => p.id === on.pageId)?.title ?? on.pageId })
     case 'script':
       return t(`paper.${on.paper ?? 'script'}`)
+    case 'scene':
+      return scene(on.sceneId)
     case 'timeline':
       return t('annotation.at', { scene: scene(on.sceneId), seconds: ((on.frame ?? on.startFrame) / ws.project.format.fps).toFixed(1) })
   }

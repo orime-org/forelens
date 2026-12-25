@@ -7,6 +7,8 @@ export interface MadeFile {
   at: number
   // The agent that made it, when that is on record.
   by?: string
+  // The files of the project it was generated from.
+  from?: string[]
 }
 
 export type MadeKind = 'white' | 'depth' | 'real' | 'code' | 'set' | 'image' | 'video' | 'audio' | 'model'

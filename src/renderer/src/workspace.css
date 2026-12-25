@@ -1293,6 +1293,7 @@ button.danger {
 }
 .made-title > .at {
   align-self: auto;
+  margin-left: auto;
 }
 .made-line {
   min-width: 0;
@@ -1699,6 +1700,7 @@ button.annotating-on {
   place-items: center;
   font: var(--font-caption);
   color: var(--color-on-count);
+  background: var(--color-count);
 }
 /* The dot is a little smaller than what the pointer has to hit. */
 .pin::before,
@@ -1707,7 +1709,8 @@ button.annotating-on {
   position: absolute;
   inset: calc((var(--spacing-pin) - var(--spacing-target)) / 2 - 2px);
 }
-.pin.done {
+.pin.done,
+.mark.done {
   opacity: 0.55;
 }
 .mark {
@@ -2451,20 +2454,6 @@ button.annotating-on {
   font: var(--font-title);
   margin: 0;
 }
-.material-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  padding: 0;
-  list-style: none;
-}
-.material-list li {
-  display: flex;
-  flex-direction: column;
-}
-.material-list b {
-  font-weight: 400;
-}
 .drawer table,
 .spending-dialog table,
 .export-table {
@@ -2520,13 +2509,18 @@ button.annotating-on {
 .export-table .warn {
   color: var(--color-annotation);
 }
-.drawer-foot {
-  margin-top: auto;
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--color-border);
-  color: var(--color-on-surface-muted);
-  font: var(--font-label);
+.drawer-say {
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-lg) var(--spacing-xl);
+  border-top: 1px solid var(--color-border);
+}
+.drawer-say textarea {
+  width: 100%;
+  resize: none;
 }
 
 /* annotation box and picture dialog */
@@ -2705,6 +2699,7 @@ button.annotating-on {
   flex-direction: column;
   flex-shrink: 0;
   gap: var(--spacing-xs);
+  align-self: stretch;
 }
 .file-note {
   display: flex;
@@ -2712,6 +2707,27 @@ button.annotating-on {
   gap: var(--spacing-sm);
   justify-content: flex-start;
   text-align: start;
+  height: auto;
+  padding: var(--spacing-sm);
+  white-space: normal;
+}
+.file-note.done {
+  opacity: 0.55;
+}
+.file-note .hint {
+  display: block;
+}
+/* The number a note has on the picture and the timeline. */
+.note-number {
+  flex-shrink: 0;
+  min-width: var(--spacing-pin);
+  height: var(--spacing-pin);
+  display: grid;
+  place-items: center;
+  border-radius: var(--rounded-full);
+  background: var(--color-count);
+  color: var(--color-on-count);
+  font: var(--font-caption);
 }
 .picture img,
 .picture video {

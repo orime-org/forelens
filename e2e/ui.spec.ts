@@ -470,16 +470,21 @@ test('the final look plays a version, switches versions, and a stale version say
   await app.close()
 })
 
-test('the inspector asks before generating reference sheets and the scene, with a cost', async () => {
+test('the results of a scene show what was made for it, and a note there goes to the director', async () => {
   const { app, win } = await launch({ scene: 'visitor' })
-  await win.getByTestId('open-inspector').click()
-  await expect(win.getByTestId('inspector-drawer')).toBeVisible()
-  // Mei's sheet waits for the user; the music is being checked, so it cannot be ordered again.
-  await expect(win.getByTestId('confirm-references')).toContainText(t('inspector.confirmReferences', { count: 1 }))
-  await expect(win.getByTestId('confirm-music')).toBeDisabled()
-  await win.getByTestId('confirm-references').click()
-  await expect(win.getByTestId('inspector-references')).toContainText(t('inspector.generating'))
-  await expect(win.getByTestId('inspector-spent')).toBeVisible()
+  await win.getByTestId('open-results').click()
+  const drawer = win.getByTestId('results-drawer')
+  await expect(drawer.getByTestId('results-none')).toBeVisible()
+  await win.getByTestId('scene-receiving').click()
+  await expect(drawer.locator('.made-row')).toHaveCount(2)
+  await drawer.locator('.made-row').first().click()
+  await expect(win.getByTestId('final-video')).toBeVisible()
+  await drawer.getByTestId('results-say').fill('The whole scene is too dark')
+  await drawer.getByTestId('results-send').click()
+  const note = drawer.getByTestId('results-note').filter({ hasText: 'The whole scene is too dark' })
+  await expect(note.locator('.note-number')).toHaveText('1')
+  await win.getByTestId('rail-director').click()
+  await expect(win.getByTestId('agent-panel')).toContainText('The whole scene is too dark')
   await app.close()
 })
 
@@ -518,15 +523,6 @@ test('an agent bound to a set shows the place by name', async () => {
   await win.getByTestId('rail-room').click()
   await expect(win.getByTestId('agent-panel')).toContainText(`${t('template.location')} · ${t('sample.set.livingRoom')}`)
   await expect(win.getByTestId('agent-panel')).not.toContainText('living-room')
-  await app.close()
-})
-
-test('a scene without its references missing can be generated as a trial or for delivery', async () => {
-  const { app, win } = await launch({ scene: 'receiving' })
-  await win.getByTestId('open-inspector').click()
-  await expect(win.getByTestId('inspector-references')).toContainText(t('inspector.allReferences'))
-  await expect(win.getByTestId('confirm-trial')).toBeEnabled()
-  await expect(win.getByTestId('confirm-delivery')).toContainText(t('inspector.confirmScene', { version: 3 }))
   await app.close()
 })
 
@@ -723,7 +719,7 @@ test('a note on a picture of the sample opens above the picture, and reaches the
   await win.getByTestId('assets-places').locator('.library-card').click()
   await win.getByTestId('file-versions').locator('button').nth(1).click()
   await expect(win.getByTestId('file-dialog')).toBeVisible()
-  await expect(win.getByTestId('pin-p5')).toHaveClass(/avatar-/)
+  await expect(win.getByTestId('pin-p5')).toHaveText('5')
   const picture = (await win.getByTestId('file-dialog').locator('.picture').boundingBox())!
   await win.mouse.click(picture.x + picture.width * 0.7, picture.y + picture.height * 0.3)
   await win.getByTestId('annotation-text').fill('Darker corner')

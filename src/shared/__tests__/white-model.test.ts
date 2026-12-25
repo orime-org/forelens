@@ -7,28 +7,25 @@ const whole = (id: string, mark = 'aaaaaaaa'): string => recordingFile(id, undef
 const clip = (id: string, file = `generated/${id}.mp4`): { file: string; from: string[] } => ({ file, from: [whole(id, 'bbbbbbbb'), 'generated/mei.png'] })
 
 describe('the white model before a clip', () => {
-  it('goes step by step: a sound scene, a recording agreed to as the scene is now, the one model, the video in the input', () => {
+  it('goes step by step: a sound scene, the one model, a recording of the scene as it is now in the input', () => {
     const [s1, input] = [scene('s1'), { videos: [`./${whole('s1')}`] }]
-    expect(whiteModelProblem([scene('s1', { problems: 2 })], input, STORY_VIDEO, [], [whole('s1')])).toContain('2 open for s1')
-    expect(whiteModelProblem([scene('s1', { broken: null })], input, STORY_VIDEO, [], [whole('s1')])).toContain('Nobody has judged yet')
-    expect(whiteModelProblem([scene('s1', { broken: 3 })], input, STORY_VIDEO, [], [whole('s1')])).toContain('3 changes in s1')
-    expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [])).toContain(`as it is now. Record the whole final cut with record_video (kind white, no camera, no stretch): ${whole('s1')}`)
-    // Agreed to before the scene changed.
-    expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [whole('s1', 'bbbbbbbb')])).toContain('has not agreed')
-    expect(whiteModelProblem([s1], { image: 'generated/first.png' }, WORDS_VIDEO, [], [whole('s1')])).toContain('would never see the white model')
-    for (const videos of [undefined, [whole('s1', 'bbbbbbbb')], [recordingFile('s1', undefined, 'depth', '', 'aaaaaaaa')]]) expect(whiteModelProblem([s1], { videos }, STORY_VIDEO, [], [whole('s1')])).toContain('missing: renders/s1/cut-white-aaaaaaaa.mp4')
-    expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [whole('s1')])).toBeNull()
+    expect(whiteModelProblem([scene('s1', { problems: 2 })], input, STORY_VIDEO, [], [])).toContain('2 open for s1')
+    expect(whiteModelProblem([scene('s1', { broken: null })], input, STORY_VIDEO, [], [])).toContain('Nobody has judged yet')
+    expect(whiteModelProblem([scene('s1', { broken: 3 })], input, STORY_VIDEO, [], [])).toContain('3 changes in s1')
+    expect(whiteModelProblem([s1], { image: 'generated/first.png' }, WORDS_VIDEO, [], [])).toContain('would never see the white model')
+    for (const videos of [undefined, [whole('s1', 'bbbbbbbb')], [recordingFile('s1', undefined, 'depth', '', 'aaaaaaaa')]]) expect(whiteModelProblem([s1], { videos }, STORY_VIDEO, [], [])).toContain('missing: renders/s1/cut-white-aaaaaaaa.mp4')
+    expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [])).toBeNull()
   })
   it('makes a scene whole that fits in one clip, and a stretch of one that does not or is being mended', () => {
     const input = { videos: [recordingFile('s1', undefined, 'white', '-0-48', 'aaaaaaaa')] }
-    const ask = (s: StagedScene, made: { file: string; from: string[] }[] = [], again?: string): string | null => whiteModelProblem([s], input, STORY_VIDEO, made, [whole('s1')], again)
+    const ask = (s: StagedScene, made: { file: string; from: string[] }[] = [], again?: string): string | null => whiteModelProblem([s], input, STORY_VIDEO, made, [], again)
     expect(ask(scene('s1'))).toContain('Make s1 whole')
     expect(ask(scene('s1', { seconds: 41 }))).toBeNull()
     expect(ask(scene('s1', { mixed: true }))).toBeNull()
     expect(ask(scene('s1'), [clip('s1')], 'The door is too low: raised in the set')).toBeNull()
   })
-  it('waits with the second scene until the user has agreed to a clip, and asks what was wrong before a scene is made again', () => {
-    const ask = (id: string, agreed: string[], again?: string): string | null => whiteModelProblem([scene(id)], { videos: [whole(id)] }, STORY_VIDEO, [clip('s1')], [whole(id), ...agreed], again)
+  it('waits with the second scene until a clip was held against its white model, and asks what was wrong before a scene is made again', () => {
+    const ask = (id: string, held: string[], again?: string): string | null => whiteModelProblem([scene(id)], { videos: [whole(id)] }, STORY_VIDEO, [clip('s1')], held, again)
     expect(ask('s2', [])).toContain('One scene first: s1')
     expect(ask('s2', ['generated/s1.mp4'])).toBeNull()
     expect(ask('s1', [])).toContain('Say in `again`')

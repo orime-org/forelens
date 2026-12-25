@@ -315,9 +315,6 @@ export function App(): JSX.Element {
             <button data-testid="open-assets" className={drawer === 'assets' ? 'open' : ''} onClick={() => setDrawer(drawer === 'assets' ? null : 'assets')}>
               {t('assets.title')}
             </button>
-            <button data-testid="open-inspector" className={drawer === 'inspector' ? 'open' : ''} onClick={() => setDrawer(drawer === 'inspector' ? null : 'inspector')}>
-              {t('inspector.title')}
-            </button>
           </>
         )}
         <AppMenu t={t} locale={locale} onSettings={() => setSettingsOpen(true)} />
@@ -378,11 +375,12 @@ export function App(): JSX.Element {
           nameOf={(id) => nameOf(ws, id)}
           world={ws.project.format.world}
           worker={ws.project.worker ?? null}
-          onSave={async (world, worker, name) => {
+          onSave={async (world, worker, name, askEvery) => {
             const refused = worldRefusal(ws.project.format, ws.scenes, world, t)
             if (refused) throw new Error(refused)
             if (ws.project.root) await bridge.saveWorld(ws.project.root, world)
             dispatch({ type: 'projectWorld', world })
+            if (ws.project.root) await bridge.saveAskEvery(ws.project.root, askEvery)
             if (ws.project.root && name.trim() !== ws.project.title) dispatch({ type: 'projectName', name: await bridge.setProjectName(ws.project.root, name) })
             if (worker && worker !== ws.project.worker) {
               if (ws.project.root) await bridge.setProjectWorker(ws.project.root, worker)

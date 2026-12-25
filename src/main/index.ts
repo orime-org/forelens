@@ -1,8 +1,9 @@
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitConfirmed } from './agent-runner.js'
+import { agentStatus, agentWorkdir, answerAsk, followTask, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitGeneration } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
+import { saidYesToSpending } from './allowance.js'
 import { loadSpending } from './spending.js'
 import { madeFrom } from './made-by.js'
 import { ownRecord } from './own-records.js'
@@ -20,7 +21,7 @@ import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
-import { appendChat, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
+import { appendChat, loadAskEvery, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveAskEvery, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -132,10 +133,10 @@ void app.whenReady().then(() => {
   ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown, method: unknown) => prepareProgram(WorkerSchema.parse(program), z.enum(['install', 'login']).parse(step), z.string().optional().parse(method)))
   ipcMain.handle('agent:run', async (event, raw: unknown) => {
     windowContents = event.sender
-    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), crew: z.array(CrewMemberSchema), director: z.boolean() }).parse(raw)
+    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), crew: z.array(CrewMemberSchema), director: z.boolean(), reportTo: ReportToSchema.optional() }).parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, projectId: r.projectId, crew: r.crew, director: r.director, ...(r.root ? { studio } : {}) }, (e) => {
+    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, projectId: r.projectId, crew: r.crew, director: r.director, reportTo: r.reportTo, ...(r.root ? { studio } : {}) }, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
   })
@@ -173,6 +174,8 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:name', (_event, root: unknown) => loadProjectName(z.string().parse(root)))
   // Resolves to the name the project goes by from now on: its folder's when none was typed.
   ipcMain.handle('project:setName', (_event, root: unknown, name: unknown) => saveProjectName(z.string().parse(root), z.string().parse(name)))
+  ipcMain.handle('project:askEvery', (_event, root: unknown) => loadAskEvery(z.string().parse(root)))
+  ipcMain.handle('project:setAskEvery', (_event, root: unknown, usd: unknown) => saveAskEvery(z.string().parse(root), z.number().nonnegative().nullable().parse(usd)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, rawWorker: unknown) => {
     const worker = WorkerSchema.parse(rawWorker)
     saveProjectWorker(z.string().parse(root), worker)
@@ -188,7 +191,8 @@ void app.whenReady().then(() => {
     if (!generation || !root) return answerAsk(callId, answers!)
     if (!saidYes(card, answers!)) return false
     windowContents = event.sender
-    submitConfirmed({ cwd: root, projectId: z.string().parse(projectId) }, loadGatewayKey(dir), { callId, agentId: message.agentId, reportTo: ReportToSchema.optional().parse(reportTo) }, generation, studio, (e) => {
+    saidYesToSpending(root)
+    submitGeneration({ cwd: root, projectId: z.string().parse(projectId) }, loadGatewayKey(dir), { callId, agentId: message.agentId, reportTo: ReportToSchema.optional().parse(reportTo) }, generation, studio, (e) => {
       if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
     })
     return true

@@ -6,7 +6,7 @@ import { mediaOf, type MadeFile } from '../shared/made-files.js'
 import { SAMPLE_SOUNDS } from '../shared/samples/reading.js'
 import type { Attachment, ChatMessage } from '../shared/workspace/records.js'
 import { loadChat, rewriteAttachments } from './chat-log.js'
-import { makers } from './made-by.js'
+import { madeFiles as records } from './made-by.js'
 import { fileAddress } from '../shared/workspace/pictures.js'
 
 const FOLDER = join('assets', 'originals')
@@ -17,14 +17,14 @@ export const addressOf = (root: string, path: string): string => fileAddress(rel
 // came with the sample are not theirs.
 const MADE_IN = ['generated', 'renders', 'audio', 'models']
 export function madeFiles(root: string): MadeFile[] {
-  const by = makers(root)
+  const by = new Map(records(root).map((m) => [m.file, m]))
   const inFolders = MADE_IN.filter((f) => existsSync(join(root, f))).flatMap((f) => readdirSync(join(root, f), { recursive: true, encoding: 'utf8' }).map((name) => join(f, name).split(sep).join('/')))
   return [...new Set([...inFolders, ...by.keys()])]
     .filter((path) => mediaOf(path) && !SAMPLE_SOUNDS.some((s) => path === `audio/${s}`))
     .flatMap((path) => {
       const info = statSync(join(root, path), { throwIfNoEntry: false })
       const maker = by.get(path)
-      return info?.isFile() ? [{ path, url: addressOf(root, join(root, path)), at: info.mtimeMs, ...(maker ? { by: maker } : {}) }] : []
+      return info?.isFile() ? [{ path, url: addressOf(root, join(root, path)), at: info.mtimeMs, ...(maker ? { by: maker.by, ...(maker.from ? { from: maker.from } : {}) } : {}) }] : []
     })
     .sort((a, b) => b.at - a.at)
 }

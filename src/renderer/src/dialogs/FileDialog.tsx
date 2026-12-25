@@ -8,7 +8,8 @@ import { nameOf, pictured, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
 import { ActingLine } from '../script/ScriptView.js'
 import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
-import { madeName, useOpenLink } from '../workspace/MadeFiles.js'
+import { madeName } from '../app/made-name.js'
+import { useOpenLink } from '../workspace/MadeFiles.js'
 import { FileChip } from '../app/files.js'
 import { libraryCards, sceneNames, scenesOf } from '../app/library.js'
 import { Cover } from '../library/AssetLibrary.js'
@@ -109,13 +110,14 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
       {listed.map((a) => (
         <button
           key={a.id}
-          className={`file-note${highlight.has(a.id) ? ' highlighted' : ''}`}
+          className={`file-note${pinOf(ws, a).done ? ' done' : ''}${highlight.has(a.id) ? ' highlighted' : ''}`}
           data-testid="file-note"
           onClick={() => {
             if (a.on.kind === 'file' && a.on.seconds !== undefined && player.current) player.current.currentTime = a.on.seconds
             onPin(a)
           }}
         >
+          <span className="note-number">{pinOf(ws, a).number}</span>
           {a.on.kind === 'file' && a.on.seconds !== undefined && <span className="hint">{t('file.seconds', { seconds: a.on.seconds.toFixed(1) })}</span>}
           <span>{a.text}</span>
         </button>

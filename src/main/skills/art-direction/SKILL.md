@@ -46,4 +46,4 @@ Describe each place and person so that two people would draw the same one: shape
 
 ## Keeping it
 
-Whenever a picture comes back, hold it beside the ones already agreed: same surface, same palette, same light for the same hour, same world? A picture that is beautiful and does not belong is wrong. Change the picture; do not let the film drift towards it. When the look itself should change, change its words first, with the user, and say which pictures no longer fit.
+Whenever a picture comes back, hold it beside the ones in use: same surface, same palette, same light for the same hour, same world? A picture that is beautiful and does not belong is wrong. Change the picture; do not let the film drift towards it. When the look itself should change, change its words first, with the user, and say which pictures no longer fit.

@@ -77,7 +77,7 @@ export const STOP_TOOL = {
   name: 'stop_work',
   description:
     'Stop work the user no longer wants: a turn an agent is in, work waiting for an agent, a background job. Call it without ids to see what there is, then with the ids to stop. ' +
-    'The director can stop anybody\'s work, every other agent its own. What was made so far stays. A generation the user already confirmed cannot be called back and is not listed.',
+    'The director can stop anybody\'s work, every other agent its own. What was made so far stays. A generation that has been submitted cannot be called back and is not listed.',
   inputSchema: z.toJSONSchema(StopSchema, { io: 'input' }),
 }
 
@@ -92,8 +92,8 @@ export const TableSchema = z.object({
       z.object({
         title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
         who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
-        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: made and checked by you, and the user has yet to agree to it: a card above your message box shows them its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: checked by you, and agreed to by the user where that is needed'),
-        files: z.array(z.string().min(1)).optional().describe('For awaiting_user: everything the user looks at to agree, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. Left out only for the script, the plan and the shots, which the user reads in ForeLens'),
+        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: only for the script and the film\'s plan, before the work begins: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them'),
+        files: z.array(z.string().min(1)).optional().describe('For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan and the shots, which they read in ForeLens'),
       }),
     )
     .min(1),

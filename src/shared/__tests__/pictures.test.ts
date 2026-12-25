@@ -14,11 +14,11 @@ describe('the pictures a video is made from', () => {
   it('counts who speaks, who stands in the set and the place', () => {
     expect(seenIn(library(), 's1', ['Mei', 'Passer-by'])).toEqual(['林', 'Mei', 'Office'])
   })
-  it('turns a video down until every picture is there, agreed and in the input', () => {
+  it('turns a video down until every picture is there, in use and in the input', () => {
     const seen = ['林', 'Office']
     expect(pictureProblem(library(), seen, {})).toContain('no picture of: 林, Office')
     const waiting = library(picture('林', 'generated/林 1.png', 'verifying'), picture('Office', 'generated/o1.png', 'ready'))
-    expect(pictureProblem(waiting, seen, {})).toContain('not agreed yet to the picture of: 林 (generated/林 1.png)')
+    expect(pictureProblem(waiting, seen, {})).toContain('No picture is in use yet of: 林 (generated/林 1.png)')
     const agreed = library(picture('林', 'generated/林 1.png', 'ready'), picture('Office', 'generated/o1.png', 'ready'))
     expect(pictureProblem(agreed, seen, { images: ['generated/o1.png'] })).toContain('missing: 林 (generated/林 1.png)')
     expect(pictureProblem(agreed, seen, { images: ['./generated/林 1.png', 'generated/o1.png'] })).toBeNull()
@@ -36,7 +36,7 @@ describe('the pictures a video is made from', () => {
 
     const voice = (step: 'ready' | 'verifying'): Library['assets'][number] => ({ ...picture('林', 'audio/林.wav', step), media: 'audio', kind: 'sound' })
     expect(voiceProblem(spoken(picture('林', 'generated/林 1.png', 'ready')), ['林'], {}, true)).toContain('no voice of: 林')
-    expect(voiceProblem(spoken(voice('verifying')), ['林'], {}, true)).toContain('not agreed yet to the voice of: 林 (audio/林.wav)')
+    expect(voiceProblem(spoken(voice('verifying')), ['林'], {}, true)).toContain('No voice is in use yet of: 林 (audio/林.wav)')
     const agreed = spoken(voice('ready'))
     expect(voiceProblem(agreed, ['林'], {}, true)).toContain('missing: 林 (audio/林.wav)')
     expect(voiceProblem(agreed, ['林'], { image: 'a.png' }, false)).toContain('takes no `audios`')
@@ -58,7 +58,7 @@ describe('the pictures a video is made from', () => {
     expect(lone(`./${set[0]!.file}`, other.file)).toEqual([other.file])
     expect(lone(set[0]!.file, later.file)).toEqual([])
     expect(lone('assets/given.png')).toEqual([])
-    // The first one made of an agreed place has no other to go by.
+    // The first one made of a place in use has no other to go by.
     const atPlace = { ...kept, scenes: [{ id: 's1', title: '', set: { name: 'Office' } }] }
     expect(loneFrames(atPlace, [{ file: place, from: [] }, alone], { image: alone.file })).toEqual([])
     expect(loneFrames(atPlace, made, { image: alone.file })).toEqual([alone.file])

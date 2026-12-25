@@ -5,17 +5,17 @@ description: How to make the pictures that keep a ForeLens film's people, things
 
 # Reference pictures
 
-A video model remembers nothing from one clip to the next. Two clips show the same person in the same room only when both are made from the same pictures of that person and that room. So the pictures come first, the user agrees to them, and every clip of the film is given the same ones.
+A video model remembers nothing from one clip to the next. Two clips show the same person in the same room only when both are made from the same pictures of that person and that room. So the pictures come first, and every clip of the film is given the same ones.
 
 What no picture shows, the video model makes up, differently in every clip. That is the test for every picture here: **does it show everything this person, thing or place is recognised by, from every side the film will see?** You decide what that takes. The layouts and prompts below are starting points that have worked; change, add and leave out as the subject needs.
 
 ## The order
 
-1. Call `library`: it lists who and what the film has, which pictures are there, and which the user has agreed to.
-2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so offer them together.
+1. Call `library`: it lists who and what the film has, which pictures are there, and which are in use.
+2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so call for them together.
 3. The places, two pictures each, from the set as it is built (below), with `shows` set to the place's name.
 4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip.
-5. Put the pictures before the user: is each right, or what should change? The director does it with an awaiting_user row of the task table that names every picture in its `files`; agreeing to the row notes them as agreed in the asset library. An agent the director gave this work hands the pictures back with their paths, and the director puts them before the user. An agent the user asked for them itself asks with ask_user, naming each picture and where it is in the asset library, and when they say it is right, calls add_to_library with `agreed`. When the user has left such choices to the crew, look at each picture closely instead, hold it against the script and the style, and note the right ones as agreed. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
+5. Look at each picture closely and hold it against the script and the style. When it is right, say so with add_to_library (`in_use`), and it goes into every clip from then on; when it is not, make it again. Nobody waits for the user here: they see every picture in ForeLens and pin a note on what they want different, and then that picture is changed and what was made from it is made again. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
 6. Changing one: an edit model with the picture itself in `images`, saying only what changes and that all the rest stays.
 
 One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.
@@ -120,4 +120,4 @@ Open each picture when it comes back and hold it against your list: everything t
 
 ## Then the video
 
-Every clip's `images` hold the agreed picture of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.
+Every clip's `images` hold the picture in use of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.

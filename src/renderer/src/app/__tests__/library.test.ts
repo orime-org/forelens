@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
+import type { MadeFile } from '../../../../shared/made-files.js'
 import type { Asset } from '../../../../shared/workspace/records.js'
 import { createTranslator } from '../../i18n.js'
 import { sampleWorkspace } from '../../sample/project.js'
-import { libraryCards, scenesOf } from '../library.js'
+import { libraryCards, resultsOf, scenesOf } from '../library.js'
 import { workspaceReducer, type Workspace } from '../workspace.js'
 
 const t = createTranslator('zh-CN')
@@ -35,4 +36,33 @@ test('the scenes of a file are those it was made for, or the one its title names
   expect(scenes(made('1', { label: '第 2 场', scenes: ['visitor'] }))).toEqual(['visitor'])
   const ws = workspaceReducer(withAssets(), { type: 'addToLibrary', files: [{ url: 'forelens-file://project/generated/a.mp4', title: 'Clip', scenes: ['reading'] }] })
   expect(scenesOf(ws, libraryCards(ws, t)[0]!, t)).toEqual(['reading'])
+})
+
+test('the results of a scene are what was made for it, without the pictures taken to check the work, and the notes on it all', () => {
+  const file = (path: string, from?: string[]): MadeFile => ({ path, url: `forelens-file://project/${path}`, at: 1, ...(from ? { from } : {}) })
+  const files = [
+    file('renders/reading/cut-white-aaaaaaaa.mp4'),
+    file('renders/reading/cut-frame-12.jpg'),
+    file('renders/visitor/cut-white-aaaaaaaa.mp4'),
+    file('generated/clip-aaaaaaaa-0.mp4', ['renders/reading/cut-white-aaaaaaaa.mp4']),
+    file('generated/clip-bbbbbbbb-0.mp4', ['renders/visitor/cut-white-aaaaaaaa.mp4']),
+    file('generated/mei.png'),
+  ]
+  let ws: Workspace = { ...withAssets(made('mei', { scenes: ['reading'] })), generations: [], annotations: [] }
+  ws = workspaceReducer(ws, { type: 'annotate', on: { kind: 'file', path: 'generated/mei.png' }, text: 'Older', attachments: [] })
+  ws = workspaceReducer(ws, { type: 'annotate', on: { kind: 'scene', sceneId: 'reading' }, text: 'Too dark', attachments: [] })
+  ws = workspaceReducer(ws, { type: 'annotate', on: { kind: 'scene', sceneId: 'visitor' }, text: 'Fine', attachments: [] })
+  const { groups, notes } = resultsOf(ws, files, 'reading', t)
+  expect(groups.map((g) => [g.kind, g.results.map((r) => [r.file.path, r.notes])])).toEqual([
+    ['video', [['generated/clip-aaaaaaaa-0.mp4', 0]]],
+    ['white', [['renders/reading/cut-white-aaaaaaaa.mp4', 0]]],
+    ['image', [['generated/mei.png', 1]]],
+  ])
+  expect(notes.map((n) => n.text)).toEqual(['Older', 'Too dark'])
+})
+
+test('a scene nothing was made for has no results, and one of the sample has its versions', () => {
+  const ws = sampleWorkspace(t)
+  expect(resultsOf({ ...ws, generations: [], assets: [] }, [], 'visitor', t).groups).toEqual([])
+  expect(resultsOf(ws, [], 'receiving', t).groups.map((g) => g.kind)).toEqual(['video'])
 })

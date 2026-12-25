@@ -12,21 +12,21 @@ One sentence to hold on to: the white-model video decides how it is shot, the pi
 | Job | Model |
 |---|---|
 | A scene or a shot from the white-model video and reference pictures | `seedance-2.5-text-to-video`; in spite of its name it takes `images` (30), `videos` (10) and `audios` (10) |
-| The full size of a clip the user agreed to | `seedance-2.5-draft-final` with `draft`, the file of that clip |
+| The full size of a clip, when the user asked for it larger | `seedance-2.5-draft-final` with `draft`, the file of that clip |
 
 Read its parameters with list_models and its `model` argument before you fill in the input. For every scene:
 
 - `aspect_ratio`: the film's picture shape. `duration`: a whole number of seconds from 4 to 30, as long as the white-model video.
 - All reference videos together last at most 30 seconds, each at least 2. A longer scene is made in as few stretches as it allows, cut where the final cut cuts: record each with `from` and `to`.
 - Every clip is a 480p sample: ForeLens sets `draft` and `resolution` by itself.
-- `generate_audio` stays on: dialogue, the sounds of the scene and its music come with the picture. `audios` hold the agreed voice of everyone who speaks in the clip, each at least 2 seconds and all together at most 30 (the voices-and-sound skill).
+- `generate_audio` stays on: dialogue, the sounds of the scene and its music come with the picture. `audios` hold the voice in use of everyone who speaks in the clip, each at least 2 seconds and all together at most 30 (the voices-and-sound skill).
 
 ## What to collect
 
 1. The film's style and the scene's light, from your instructions, word for word.
 2. The scene's script: actions and lines; and what each character does and feels in each shot, under `acting` of the scene in `.forelens/records.json`.
 3. The white-model video of the final cut (record_video). Its answer says which colour each person and thing is.
-4. The agreed voice of each character who has a line in this clip.
+4. The voice in use of each character who has a line in this clip.
 5. One picture for each person and each thing that matters and is seen in this clip, and one or two of the place. Leave out what is not seen. Up to 5 people hold best; past 8 likenesses start to slip.
 
 The order in the input is the number in the prompt: the first of `images` is `{{ref:images:1}}`, the first of `videos` is `{{ref:videos:1}}`, the first of `audios` is `{{ref:audios:1}}`. ForeLens turns down an input with a file the prompt does not name.
@@ -77,4 +77,4 @@ Only dialogue and natural sounds; no BGM, no score, no instruments, no melody. N
 - In every stretch the prompt says what each person feels and what shows it, also for whoever only listens or waits.
 - Every line of the script that falls in this clip is there word for word, with who says it and how, and the voice of each speaker is in `audios`.
 
-The user reads the whole prompt on the card before paying. When they want it changed, change it and call generate again.
+The clip is made as soon as generate takes it, so read the whole prompt once more before you call. When the user pins a note on the clip, find what in the scene, the pictures or the prompt it comes from, change that and call generate with `again`.

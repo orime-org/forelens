@@ -6,7 +6,8 @@ import { fileAddress } from '../../../shared/workspace/pictures.js'
 import type { ChatMessage, Step } from '../../../shared/workspace/records.js'
 import { FileChip } from '../app/files.js'
 import type { Translate } from '../i18n.js'
-import { madeName, useOpenLink } from './MadeFiles.js'
+import { madeName } from '../app/made-name.js'
+import { useOpenLink } from './MadeFiles.js'
 
 export type Asked = ChatMessage & { ask: NonNullable<ChatMessage['ask']> }
 type Question = AskUser['questions'][number]
