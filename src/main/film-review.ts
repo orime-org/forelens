@@ -111,7 +111,9 @@ const keptIn = (root: string, name: string): Pick<Judging, 'known' | 'keep'> => 
   }
 }
 
-const TEST = `The test is always the same. Two people who never speak to each other, and cannot ask, each make it from these words alone. Would what they make be the same in everything a viewer notices? What both would do alike without being told is settled. What each would have to make up is open, however fine the words sound. Work it out: picture two ways of doing it that both obey the words; when the difference would be seen, heard or felt, it is open.
+const TEST = `The test is always the same. Two people who never speak to each other, and cannot ask, each make it from these words alone. Would what they make be the same in everything a viewer notices? What both would do alike without being told is settled. What each would have to make up is open, however fine the words sound. Work it out: picture two ways of doing it that both obey the words; when somebody watching the film once would tell them apart, because the space, what someone does or feels, or what it looks and sounds like is another, it is open.
+
+What the words do not say is as such things ordinarily are, and both would take it so: a door falls shut, a bell on a door rings when it opens, shoes are heard on wood. How a thing works inside is nobody's question. Only where the ordinary way leaves two that look different, or where this film needs another, do the words have to say it.
 
 It is open too when the words
 - contradict each other, or something else you are given;
@@ -119,9 +121,9 @@ It is open too when the words
 ${PRINCIPLES}
 - name an idea nobody can see or hear ("tense", "beautiful", "sad") without what shows it.
 
-Not open: a difference nobody would notice; exact metres, lens numbers and frames; how it is worded; whether you would have made the film another way. What the story, the style and the user's own choices are is not yours to judge. Where nothing of the kind is there (nobody is seen, nothing moves), it is settled.
+Not open: a difference nobody would notice while the film runs; how a thing is built or fixed on; a fraction of a second, unless something no longer fits in; which finger; exact metres, lens numbers and frames; how it is worded; whether you would have made the film another way. What the story, the style and the user's own choices are is not yours to judge. Where nothing of the kind is there (nobody is seen, nothing moves), it is settled.
 
-Look for what is missing: nobody needs you to say that it is good. But every point you raise costs a round of work, so raise what a viewer would see, and say in mend what exactly is left open, the two ways it could go, and words that would settle it, in the language the plan is written in.`
+Look for what is missing: nobody needs you to say that it is good. But every point you raise costs a round of work, so raise what a viewer would see, and say in mend what exactly is left open, the two ways it could go, and words that would settle it, in the language the plan is written in: the plainest way it would really happen, in one short sentence. They bring in no thing, part or movement that was not there, since each of those would have to be settled again.`
 
 const PLAN_JUDGE = `You judge the plan of a film before anything is built from it. You did not write it. Someone will place people and cameras in 3D from these words, someone else will make the pictures, and a video model the clips; none of them can ask.
 
