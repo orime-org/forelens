@@ -53,7 +53,7 @@ function facingTheirWay(o: Operation, person: boolean): Operation {
   }) }
 }
 
-function check(placed: Record<string, Placed>, operations: Operation[] = [], options: { world?: Partial<World>; waivers?: Waiver[]; room?: RoomBounds; frames?: number } = {}) {
+function check(placed: Record<string, Placed>, operations: Operation[] = [], options: { world?: Partial<World>; waivers?: Waiver[]; room?: RoomBounds; frames?: number; cuts?: number[] } = {}) {
   const facing = operations.map((o) => facingTheirWay(o, !!placed[o.entityId]?.shape.clipSpeeds))
   // Whoever says nothing of it stands turned the way they first go.
   const firstYaw = (id: string): number | undefined => facing.flatMap((o) => (o.op === 'move' && o.entityId === id ? [o.keys[0]!.yawDeg] : []))[0]
@@ -66,6 +66,7 @@ function check(placed: Record<string, Placed>, operations: Operation[] = [], opt
     room: options.room ?? ROOM,
     world: { ...REAL_WORLD, ...options.world },
     waivers: options.waivers ?? [],
+    cut: { id: 'cut', shots: [0, ...(options.cuts ?? [])].map((startFrame, i) => ({ shotId: `s${i}`, cameraId: 'cam', startFrame })) },
   })
 }
 
@@ -98,6 +99,22 @@ describe('the reading scene as it was first built', () => {
   it('reports the door that opens by itself, the letter that opens at once and the walk into the chair', () => {
     const found = checkPhysics(prototypeScene()).problems.map((p) => `${p.entityId} ${p.detail} ${p.startFrame}-${p.endFrame}`)
     expect(found).toEqual(expect.arrayContaining(['door spinsUp 54-60', 'letter nobody 120-120', 'letter tooQuick 120-120', expect.stringMatching(/^lin overlapsThing/), 'tao clipPace 7-225']))
+  })
+})
+
+describe('time left out at a cut', () => {
+  // Walks up to a crate in the first shot and is beyond it as the second begins.
+  const crate: Shape = { size: [1, 1, 1], attachPoints: {}, fixed: true }
+  const past = (cuts: number[]) => check({ ann: person([-3, 0, 0]), crate: { shape: crate, at: [0, 0, 0] } }, [{ op: 'play_clip', entityId: 'ann', clip: 'walk', startFrame: 0, frames: 47 }, move('ann', [0, [-3, 0, 0]], [23, [-1.7, 0, 0]], [24, [1.2, 0, 0]], [46, [2.4, 0, 0]])], { cuts })
+  it('is no movement: nobody ran, turned at once or went through what lies between', () => {
+    expect(details(past([24]))).toEqual([])
+    expect(details(past([]))).toEqual(expect.arrayContaining(['ann tooFast', 'ann throughThing']))
+    expect(details(past([30]))).toEqual(expect.arrayContaining(['ann tooFast', 'ann throughThing']))
+  })
+  it('does not excuse what goes on over the cut', () => {
+    const run = [move('ann', [0, [-4, 0, 0]], [12, [2.4, 0, 0]])]
+    expect(details(check({ ann: person([-4, 0, 0]) }, run, { cuts: [6], world: { maxAcceleration: 100 } }))).toEqual(['ann tooFast'])
+    expect(details(check({ box: { shape: CUP, at: [0, 0, 0] } }, [move('box', [0, [0, 0, 0]], [24, [0, 0, 0]], [48, [1, 0, 0]])], { cuts: [24] }))).toEqual(['box speedsUp'])
   })
 })
 

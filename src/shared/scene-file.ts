@@ -138,8 +138,8 @@ export interface SceneBundle {
   waivers: (Waiver & { gone?: true })[]
 }
 
-// What the physics check reads of a scene.
-export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'>
+// What the physics check reads of a scene. Without a cut it is one shot from beginning to end.
+export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'> & Partial<Pick<SceneBundle, 'cut'>>
 export type ProjectFormat = Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>
 
 export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Record<string, Prefab>): SceneBundle {

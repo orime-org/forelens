@@ -113,7 +113,7 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
     const { maxSpeed, maxAcceleration } = s.limitsOf(id)
     // In the air only the way along the ground is theirs; up and down is for `support`.
     const flat = (v: Vector3, inAir: boolean): Vector3 => (inAir ? v.setY(0) : v)
-    const speeds = s.everyStep.map((f) => (s.heldBy(id, f) || s.heldBy(id, f + 1) ? null : flat(s.at(id, f + 1).clone().sub(s.at(id, f)), airborne[id]![f]! || airborne[id]![f + 1]!).length() * fps))
+    const speeds = s.everyStep.map((f) => (s.heldBy(id, f) || s.heldBy(id, f + 1) || s.leftOut(id, f) ? null : flat(s.at(id, f + 1).clone().sub(s.at(id, f)), airborne[id]![f]! || airborne[id]![f + 1]!).length() * fps))
     for (const r of runs(speeds.map((v) => (v !== null && v > maxSpeed + 1e-6 ? v : null)))) report('tooFast', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: maxSpeed })
     for (const o of scene.tracks[id] ?? []) {
       const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
@@ -137,7 +137,7 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
     const changes = s.everyFrame.map((f) => {
       if (f < w || f + w >= s.everyFrame.length) return null
       const window = s.everyFrame.slice(f - w, f + w + 1)
-      if (window.some((g) => s.heldBy(id, g))) return null
+      if (window.some((g) => s.heldBy(id, g)) || window.slice(1).some((g) => s.leftOut(id, g - 1))) return null
       const turn = flat(s.at(id, f + w).clone().add(s.at(id, f - w)).addScaledVector(s.at(id, f), -2), window.some((g) => airborne[id]![g])).length()
       const acceleration = turn / (w / fps) ** 2
       return acceleration > maxAcceleration + 1e-6 ? acceleration : null
@@ -161,7 +161,7 @@ function checkFacing({ fps, world }: PhysicsInput, s: PhysicsScene, report: Repo
       aside = { from: f, metres: 0, worst: 0 }
     }
     for (const f of s.everyStep) {
-      const held = s.heldBy(id, f) || s.heldBy(id, f + 1)
+      const held = s.heldBy(id, f) || s.heldBy(id, f + 1) || s.leftOut(id, f)
       // Within one frame nothing is seen of the way round.
       const by = wrap(s.yaw(id, f + 1) - s.yaw(id, f))
       const way = s.at(id, f + 1).clone().sub(s.at(id, f))
@@ -176,7 +176,7 @@ function checkFacing({ fps, world }: PhysicsInput, s: PhysicsScene, report: Repo
     }
     const rates = s.everyStep.map((f) => {
       const rate = Math.abs(wrap(s.yaw(id, f + 1) - s.yaw(id, f))) * fps
-      return !s.heldBy(id, f) && !s.heldBy(id, f + 1) && rate > world.maxTurnSpeed + KEY_TURN_SLIP * fps ? rate : null
+      return !s.heldBy(id, f) && !s.heldBy(id, f + 1) && !s.leftOut(id, f) && rate > world.maxTurnSpeed + KEY_TURN_SLIP * fps ? rate : null
     })
     for (const r of runs(rates)) report('turnsFast', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: world.maxTurnSpeed })
     settle(s.everyFrame.length - 1)
@@ -209,6 +209,7 @@ function checkDistance({ fps }: PhysicsInput, s: PhysicsScene, report: Report): 
 function checkLeaps({ world }: PhysicsInput, s: PhysicsScene, report: Report): void {
   for (const id of s.ids) {
     for (const f of s.everyStep) {
+      if (s.leftOut(id, f)) continue
       const [before, after] = [s.heldBy(id, f), s.heldBy(id, f + 1)]
       const leap = s.at(id, f).distanceTo(s.at(id, f + 1))
       if (before?.entityId === after?.entityId && before?.point === after?.point) {
@@ -251,7 +252,7 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
   const pull = Math.abs(world.gravity)
   const speeding: Excess[] = s.everyStep.map(() => null)
   const spinning = [...speeding]
-  const alone = s.everyStep.map((f) => !s.heldBy(id, f) && !s.heldBy(id, f + 1) && !s.touched(id, f))
+  const alone = s.everyStep.map((f) => !s.heldBy(id, f) && !s.heldBy(id, f + 1) && !s.touched(id, f) && !s.leftOut(id, f))
   const heightEnergy = (f: number): number => pull * s.heightOf(id, f)
   const atRest = shapes[id]!.fixed || (pull > 0 && !airborne[0])
   let energyLeft = atRest ? heightEnergy(0) : Infinity
@@ -365,8 +366,8 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
   // Where `id` goes on the way to the next frame, seen from `drift`; null when the frames' own check already covers it.
   const stepOf = (id: string, f: number, drift?: string): Vector3 | null => {
     if (f === last || (s.solid(id, f) === s.solid(id, f + 1) && (drift === undefined || s.solid(drift, f) === s.solid(drift, f + 1)))) return null
-    // What is taken or put down on this step goes by hand, not in a straight line.
-    if ([id, drift].some((i) => i !== undefined && (s.heldBy(i, f) || s.heldBy(i, f + 1)))) return null
+    // What is taken or put down on this step goes by hand, not in a straight line, and time left out goes no way at all.
+    if ([id, drift].some((i) => i !== undefined && (s.heldBy(i, f) || s.heldBy(i, f + 1) || s.leftOut(i, f)))) return null
     const to = s.solid(id, f + 1).position.clone()
     if (drift !== undefined) to.sub(s.solid(drift, f + 1).position).add(s.solid(drift, f).position)
     // Neither frame is in deeper than the tolerance, and depth changes no faster than the body moves, so a step shorter

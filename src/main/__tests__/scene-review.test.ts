@@ -29,6 +29,17 @@ describe('the changes of a scene', () => {
   })
 })
 
+describe('a cut that leaves out time', () => {
+  it('is a change of its own, with where everyone was and is', () => {
+    const b = readingSample()
+    const cut = b.cut.shots[1]!.startFrame
+    const at = b.scene.startState.transforms['lin']!
+    b.scene.tracks['lin'] = [{ op: 'move', entityId: 'lin', keys: [{ frame: cut - 1, position: at.position, yawDeg: at.yawDeg }, { frame: cut, position: [at.position[0] + 1.5, 0, at.position[2]], yawDeg: at.yawDeg }] }]
+    const lin = changesOf(b).changes.map((c) => c.text).filter((t) => t.includes('(lin) is somewhere else') || t.includes('Lin (lin) changes place'))
+    expect(lin).toEqual([expect.stringMatching(new RegExp(`^the cut at frame ${cut} .*leaves out time[^]*before: at[^]*after: at`))])
+  })
+})
+
 describe('reviewing a scene', () => {
   it('says how it stands once every change is judged, for the scene as it is then', async () => {
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBeNull()

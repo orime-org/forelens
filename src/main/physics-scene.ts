@@ -5,7 +5,7 @@ import { AT_PLACE, isAt, ontoOf } from '../shared/onto.js'
 import { poses, sizeAt, type Pose } from '../shared/pose.js'
 import type { PhysicsInput } from '../shared/scene-file.js'
 import { depthIn, distance, dropTo, middleOf, solidOf, type Solid } from './physics-geometry.js'
-import { MOVER_LIMITS } from '../shared/timing.js'
+import { MOVER_LIMITS, wrap } from '../shared/timing.js'
 
 // How high a step people take without climbing: stairs are up to 0.2 m, and character controllers allow more (PhysX
 // 0.5 m, Jolt 0.4 m by default).
@@ -20,11 +20,15 @@ interface Moment {
   solids: Record<string, Solid>
 }
 
+// How far, in metres and degrees, a step over a cut may differ from the one before it and still go on from it.
+const SEEN_LEAP = 0.05
+const SEEN_TURN = 15
+
 export type PhysicsScene = ReturnType<typeof physicsScene>
 
 // Every frame of a scene as solids, and what the rules ask about them: who carries what, who can touch what, and what
 // is under whom.
-export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
+export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) {
   const ids = Object.keys(scene.entities)
   const { gravity, tolerance } = world
   const up = gravity < 0 ? -1 : 1
@@ -191,5 +195,14 @@ export function physicsScene({ scene, shapes, room, world }: PhysicsInput) {
     return dropTo(along, [across, STRIDE], STEP_UP, higher) <= tolerance && Math.min(height, dropTo(along, [across, STRIDE], 0, lower)) <= STEP_UP ? 0 : gap
   }
 
-  return { ids, up, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, movesItself, flies, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, restingOn, satDownRightly, touched, reaches, heightOf, isStepFor, gapBelow, depthBetween }
+  // Whether the story leaves out time between frame f and the next, where one shot ends and another begins: the step
+  // there is none that goes on from the one before it. What happened meanwhile nobody sees, so it is no movement; how it
+  // can have come about is for whoever judges the scene.
+  const begins = new Set(cut?.shots.map((x) => x.startFrame))
+  const stepAt = (id: string, f: number): Vector3 => at(id, f + 1).clone().sub(at(id, f))
+  const turnAt = (id: string, f: number): number => wrap(moments[f + 1]!.frames[id]!.yawDeg - moments[f]!.frames[id]!.yawDeg)
+  const leftOut = (id: string, f: number): boolean =>
+    f > 0 && begins.has(f + 1) && (stepAt(id, f).distanceTo(stepAt(id, f - 1)) > SEEN_LEAP || Math.abs(turnAt(id, f) - turnAt(id, f - 1)) > SEEN_TURN)
+
+  return { ids, up, leftOut, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, movesItself, flies, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, restingOn, satDownRightly, touched, reaches, heightOf, isStepFor, gapBelow, depthBetween }
 }

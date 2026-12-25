@@ -82,7 +82,9 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[] 
     }
   }
   for (const id of s.ids) {
-    const free = (f: number): boolean => !s.heldBy(id, f) || !s.heldBy(id, f + 1)
+    const free = (f: number): boolean => (!s.heldBy(id, f) || !s.heldBy(id, f + 1)) && !s.leftOut(id, f)
+    for (let f = 0; f < n - 1; f++)
+      if (s.leftOut(id, f) && !(s.heldBy(id, f) && s.heldBy(id, f + 1))) found.push({ at: f, frames: [f, f + 1], text: `the cut at frame ${f + 1} (${round((f + 1) / fps)} s) leaves out time: ${name(id)} is somewhere else after it.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}` })
     stretches(id, 'changes place or turns', (f) => free(f) && (all[f]!.poses[id]!.position.distanceTo(all[f + 1]!.poses[id]!.position) > 0.001 || Math.abs(s.yaw(id, f + 1) - s.yaw(id, f)) > 0.1))
     if (s.isPerson(id)) stretches(id, 'changes height (sits or lies down, gets up)', (f) => Math.abs(sizeOf(id, f + 1)[1]! - sizeOf(id, f)[1]!) > 0.001)
     const holder = (f: number): string => {
@@ -188,6 +190,8 @@ Judge every single change by these principles, from which all the rest follows:
 ${PRINCIPLES}
 
 For each change ask: what causes it, is that cause there and at work on the very frame it begins, does the body or thing get from the state before to the state after as it would in life, and does the picture tell it? Work it out from the numbers and check it in the pictures. A change that leaves out what must come before it (nobody walks up, no hand arrives, no turn) is broken even if everything else about it is right.
+
+Where a cut leaves out time, somebody or something is at once somewhere else, and nobody sees the way there: that holds when they can have got there in the time the story leaves out and nothing seen on either side speaks against it, and is broken when the plan has the movement go on over the cut.
 
 Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound, a change within a thing) is not asked here.
 
