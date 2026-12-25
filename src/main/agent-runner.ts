@@ -10,6 +10,7 @@ import type { AgentStatus, Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { filmTools, notHeldYet, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
+import type { Judge } from './scene-review.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
@@ -168,6 +169,8 @@ export interface AgentRun {
   director: boolean
   // A job started with run_in_background: it has nobody to ask and hands out no work.
   background?: boolean
+  // The only tools of a run, in place of those of the crew: for someone who is asked one question.
+  only?: Tool[]
   // A text of the interface, in the user's language.
   text(key: string): string
   // The open project's scenes, the window and the gateway, for the agents that shoot and make.
@@ -203,7 +206,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
   let crew = run.crew
   const names = (): string[] => crew.map((a) => a.name)
   const lead = crew.find((a) => a.template === 'director')
-  const tools: Tool[] = [
+  const tools: Tool[] = run.only ?? [
     ...(run.background
       ? []
       : [
@@ -309,7 +312,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           ]),
     // The director checks scenes; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judgeFor(run), run.background ? undefined : offer).filter((t) => !run.director || t.name === 'check_scene') : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -385,6 +388,31 @@ export function submitConfirmed(run: Project, key: string | null, card: { callId
     return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
   }
   inBackground({ projectId: run.projectId, agentId: card.agentId }, title, work, emit, card.callId, card.reportTo ?? null)
+}
+
+// Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.
+const judgeFor = (parent: AgentRun): Judge => (instructions, message, { schema, take }, signal) => {
+  const runId = randomUUID()
+  const answer: Tool = {
+    name: 'judge',
+    description: 'Your verdicts. Call it once with all of them, or several times.',
+    inputSchema: z.toJSONSchema(schema),
+    run: async (raw) => {
+      try {
+        return { text: take(raw) }
+      } catch (error) {
+        return { text: error instanceof Error ? error.message : String(error), error: true }
+      }
+    },
+  }
+  signal?.addEventListener('abort', () => stopAgent(runId))
+  const { studio: _studio, ...run } = parent
+  return new Promise<void>((resolve, reject) => {
+    void runAgent({ ...run, runId, agentId: `${parent.agentId.replace(/\.job-.*$/, '')}.job-${runId}`, instructions, message, history: '', crew: [], director: false, background: true, only: [answer] }, (e) => {
+      if (e.kind === 'done') resolve()
+      if (e.kind === 'error') reject(new Error(e.message))
+    })
+  })
 }
 
 // The background jobs going on, by id.

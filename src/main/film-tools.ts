@@ -14,9 +14,10 @@ import type { GenerationRequest } from '../shared/workspace/records.js'
 import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { loadRecords } from './chat-log.js'
 import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library } from '../shared/workspace/pictures.js'
-import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
+import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
+import { brokenChanges, reviewScene, type Judge } from './scene-review.js'
 import { clipSeconds, fileSeconds, listModels, priceOf, priceText, usd, waitingTasks, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { wavSeconds, type SpokenLine } from './voice.js'
@@ -43,14 +44,14 @@ export interface Studio {
   addToLibrary(root: string, item: { file: string; title: string; shows?: string; agreed?: boolean; scenes?: string[] }): void
 }
 
-const tool = <T extends z.ZodType>(name: string, description: string, args: T, run: (a: z.infer<T>) => Promise<string> | string): Tool => ({
+const tool = <T extends z.ZodType>(name: string, description: string, args: T, run: (a: z.infer<T>, signal: AbortSignal) => Promise<string> | string): Tool => ({
   name,
   description,
   inputSchema: z.toJSONSchema(args),
-  run: async (raw) => {
+  run: async (raw, signal) => {
     const parsed = args.safeParse(raw)
     if (!parsed.success) return { text: z.prettifyError(parsed.error), error: true }
-    return { text: await run(parsed.data) }
+    return { text: await run(parsed.data, signal) }
   },
 })
 
@@ -88,9 +89,11 @@ const comparedFile = (file: string, at?: number): string => `renders/compared/${
 // What the white-model player shows, so an agent plans a scene for it without reading ForeLens's own program.
 const HOW_SCENES_ARE_DRAWN = [
   'How ForeLens draws a scene (the white model):',
-  '- The user watches the preview: people walk, run, sit, crouch, lie and talk as they are told to, a hand goes to what it reaches for, holds or works on, and ordinary things look like what they are, lit by the scene\'s "lights". The white-model and depth videos record_video makes for the video model show the same places, paths, timing and cameras with a person as a pillar with a long beak pointing where they face, and a thing as a plain block, since a video model copies the stiff motion of a figure with limbs. Either way a person is as tall as the prefab and its clips make them (walk, sit, read, stand…). Place and move the character, and never build a body out of props.',
-  '- When a clip with its own height starts (clipHeights, such as sit), the body lowers or rises to it smoothly over the first second of the clip. That height is measured from the floor: a person sitting on something keeps the y they walk at and overlaps the seat named in the clip\'s "on". Raising them by the seat\'s height shows them standing on it.',
-  '- A prop is its prefab\'s size, facing +Z; its states and attachments (held in a hand, put on a table) are drawn. A prefab with one of these words in its name (reading-chair, lobby-table) is drawn as one in the preview, any size: ' + LOOKS.join(', ') + '. Any other is a block; "look" in the prefab names one of them for a prefab called something else.',
+  '- The user watches the preview: people walk, run, sit, crouch, lie and talk as they are told to, a hand goes to what it reaches for, holds or works on, and ordinary things look like what they are, lit by the scene\'s "lights". The white-model and depth videos record_video makes for the video model show the same places, paths, timing and cameras with a person as a pillar with a long beak pointing where they face, since a video model copies the stiff motion of a figure with limbs, and a thing in its real form in one colour, so that a chair shows where its back is. Either way a person is as tall as the prefab and its clips make them (walk, sit, read, stand…). Place and move the character, and never build a body out of props.',
+  '- When a clip with its own height starts (clipHeights, such as sit), the body lowers or rises to it smoothly over the first second of the clip. That height is measured from the floor: a person sitting on something keeps the y they walk at and overlaps the seat named in the clip\'s "on". Raising them by the seat\'s height shows them standing on it. What they wear or carry on their body goes down with them.',
+  '- Sitting down, lying down and getting up are one clip each, with "on" naming the thing and its point: ForeLens works out all of it, the way to the front of the seat and round it, the turn of the back towards it, coming down onto it, and on getting up the way forward off it. Write no "go" or "move" for any of that, and leave room in front of a seat for someone to stand (0.35 m), as one pulls a chair out from a table.',
+  '- A thing never moves by itself: its "go" or "move" names in "by" who moves it, with which hands, and at which point of the thing (a handle, a backrest, a rim). ForeLens puts the hand there from the first frame the thing moves to the last; the person has to be there by then, within reach, so the movement starts "after" their way there. The one who moves it goes along with it when it goes further than an arm. For a machine (an automatic door, a door closer, a fan), leave "by" out and give the reason in "waivers".',
+  '- A prop is its prefab\'s size, facing +Z; its states and attachments (held in a hand, put on a table) are drawn. A prefab with one of these words in its name (reading-chair, lobby-table) is drawn as one in the preview, any size: ' + LOOKS.join(', ') + '. Any other is a block; "look" in the prefab names one of them for a prefab called something else. "glass": true in a prefab makes a pane of it, such as a glass door: who stands behind it is seen.',
   '- A thing that is attached stays on that point until its next attach or its attach\'s "endFrame", whatever its own moves say; from then on it is where its last "move" key puts it, or at its start position when it has none. To put a thing down, attach it to a point of what it is put on (such as a table\'s "top"), or give the attach an "endFrame" and a "move" key at that frame where the thing then lies. The "frame" of a move key is counted from the start of the scene.',
   '- A model listed in "models" (.glb) is drawn as its geometry, fixed where it is placed: its own animations do not play and tracks cannot move it. Something that has to move is an entity.',
   '- "lights" light the preview, so the user sees the scene in the mood agreed for the film: set them from the scene\'s light in your instructions, usually one "ambient", a "sun" (daylight, moonlight) or a "spot" through a window, and a "lamp" at each fitting that is on. With none, the preview is lit by soft daylight. The white-model video is always lit evenly, so the light still belongs in the prompt and the reference pictures the real video is generated from; a fitting that is seen is also a prop, such as a lamp or a lit sign.',
@@ -121,7 +124,7 @@ export function whoIsWhichColor(b: SceneBundle): string {
   return ids
     .map((id, i) => {
       const person = b.scene.entities[id]!.kind === 'character'
-      return `${colorName(colors[i]!)} ${person ? 'pillar' : 'box'}: ${b.names[id] ?? id}`
+      return `${colorName(colors[i]!)} ${person ? 'pillar' : 'shape'}: ${b.names[id] ?? id}`
     })
     .join('; ')
 }
@@ -161,9 +164,11 @@ const videoNotes = (input: Record<string, unknown>, { scenes, free, notSeen, aga
 // A name for everything of a scene that its white-model video shows, another one as soon as any of it changes.
 // ponytail: a model file exchanged under the same name goes unseen; hash the .glb files when crews do that.
 export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, room, models }: SceneBundle): string =>
-  createHash('sha256').update(JSON.stringify({ fps, width, height, scene, cameras, cut, shapes, room, models }, (key, value: unknown) => (key === 'madeBy' || key === 'look' ? undefined : value))).digest('hex').slice(0, 8)
+  createHash('sha256').update(JSON.stringify({ fps, width, height, scene, cameras, cut, shapes, room, models }, (key, value: unknown) => (key === 'madeBy' ? undefined : value))).digest('hex').slice(0, 8)
 
-const staged = (b: SceneBundle, id: string): StagedScene => ({ id, mark: sceneMark(b), problems: checkPhysics(b).problems.filter((p) => !p.waiver).length, seconds: b.scene.lengthFrames / b.fps, mixed: b.cut.shots.some((s) => s.madeBy === 'code') })
+const problemsIn = (b: SceneBundle): number => checkPhysics(b).problems.filter((p) => !p.waiver).length
+
+const staged = (root: string, b: SceneBundle, id: string): StagedScene => ({ id, mark: sceneMark(b), problems: problemsIn(b), broken: brokenChanges(root, id, sceneMark(b)), seconds: b.scene.lengthFrames / b.fps, mixed: b.cut.shots.some((s) => s.madeBy === 'code') })
 
 // The input of a clip's full size, with what the gateway reckons its price by; throws when the clip cannot be brought to it.
 function finalInput(root: string, model: string, input: Record<string, unknown>, agreed: string[]): Record<string, unknown> {
@@ -285,7 +290,7 @@ async function spokenLines(b: SceneBundle, root: string, studio: Studio): Promis
 // is left out for a background job, which has no chat to show it in.
 const FILE_INPUTS = ['images', 'image', 'end_image', 'videos', 'video', 'audios', 'audio', 'max_images']
 
-export function filmTools(root: string, studio: Studio, agentId: string, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
+export function filmTools(root: string, studio: Studio, agentId: string, judge: Judge, offer?: (card: AskUser, generation: GenerationRequest) => void): Tool[] {
   const keep = (file: string, bytes: Uint8Array): string => {
     noteMaker(root, file, agentId)
     return write(root, file, bytes)
@@ -303,6 +308,30 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
       },
     ),
     tool(
+      'review_scene',
+      'Has someone who did not build the scene judge whether it could have been filmed for real. ForeLens lists every change in it (each thing or person that moves, turns, sits, is taken, let go, opened or reached for) with where everything is as it begins and ends, and a fresh agent finds the cause of each and says which could not happen this way, and what would mend it. Call it when check_scene has nothing open and the scene plays as it should; it takes a few minutes, waits for the answer and judges only what is new since the last time. The whole white-model video is recorded, and a clip generated, only from a scene in which every change holds. What it says of the causes is what the prompt of the video tells.',
+      z.object({ scene: z.string(), meant: z.array(z.string().min(1)).default([]).describe('What goes against nature because the story wants it, each with the reason, such as a ghost that opens the door; nothing else') }),
+      async ({ scene, meant }, signal) => {
+        const b = studio.bundle(root, scene)
+        const open = problemsIn(b)
+        if (open > 0) throw new Error(`check_scene has ${open} open for ${scene}; mend those first`)
+        return reviewScene({
+          root,
+          sceneId: scene,
+          mark: sceneMark(b),
+          bundle: b,
+          meant,
+          judge,
+          signal,
+          pictures: async (frames) => {
+            const files: string[] = []
+            for (let i = 0; i < frames.length; i += 9) files.push(keep(`renders/${scene}/review-${i / 9 + 1}.jpg`, await studio.window({ kind: 'whiteFrames', root, sceneId: scene, frames: frames.slice(i, i + 9) })))
+            return files
+          },
+        })
+      },
+    ),
+    tool(
       'record_video',
       'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, whole or a stretch of it, into renders/<scene>/. The white-model video is what the real video is generated from. A depth video is recorded only when the user asks for one: given to the video model it adds nothing to the white model, makes every second cost half as much again and can turn people into the bare shapes it shows. The answer says which colour each person and thing has in the white model. The file is named after the scene as it is now: after any change to the scene, record it again.',
       z.object({ scene: z.string(), camera: z.string().optional().describe('A camera id; left out, the final cut'), kind: z.enum(['white', 'depth']), from: z.number().int().nonnegative().optional().describe('The first frame, when only a stretch is wanted, such as one shot'), to: z.number().int().positive().optional().describe('The frame after the last one') }),
@@ -310,6 +339,11 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
         const b = studio.bundle(root, scene)
         const end = to ?? b.scene.lengthFrames
         if (from >= end || end > b.scene.lengthFrames) throw new Error(`frames ${from} to ${end} are not a stretch of this scene, which has ${b.scene.lengthFrames} frames`)
+        // What the user is asked to agree to, and what a clip is made from.
+        if (kind === 'white' && !camera && from === 0 && end === b.scene.lengthFrames) {
+          const problem = whiteModelNotRight([staged(root, b, scene)])
+          if (problem) throw new Error(problem)
+        }
         const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth', from, to: end })
         const stretch = from > 0 || end < b.scene.lengthFrames ? `-${from}-${end}` : ''
         const file = keep(recordingFile(scene, camera, kind, stretch, sceneMark(b)), bytes)
@@ -453,7 +487,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, offer?:
           if (scenes.length > 0 && !free) {
             // ponytail: cards of several first scenes that wait side by side are not counted; count them when crews do that.
             const coming = waitingTasks(root).map((w) => ({ file: `${w.id}.mp4`, ...(w.from ? { from: w.from } : {}) }))
-            const problem = whiteModelProblem(scenes.map((id) => staged(studio.bundle(root, id), id)), input, model, [...madeFiles(root), ...coming], agreedFiles(records), again)
+            const problem = whiteModelProblem(scenes.map((id) => staged(root, studio.bundle(root, id), id)), input, model, [...madeFiles(root), ...coming], agreedFiles(records), again)
             if (problem) throw new Error(problem)
           }
           const seen = [...new Set(scenes.flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))))].filter((name) => !not_seen.includes(name))

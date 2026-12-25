@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../film-models.js'
 import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
 
-const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({ id, mark: 'aaaaaaaa', problems: 0, seconds: 12, mixed: false, ...more })
+const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({ id, mark: 'aaaaaaaa', problems: 0, broken: 0, seconds: 12, mixed: false, ...more })
 const whole = (id: string, mark = 'aaaaaaaa'): string => recordingFile(id, undefined, 'white', '', mark)
 const clip = (id: string, file = `generated/${id}.mp4`): { file: string; from: string[] } => ({ file, from: [whole(id, 'bbbbbbbb'), 'generated/mei.png'] })
 
@@ -10,6 +10,8 @@ describe('the white model before a clip', () => {
   it('goes step by step: a sound scene, a recording agreed to as the scene is now, the one model, the video in the input', () => {
     const [s1, input] = [scene('s1'), { videos: [`./${whole('s1')}`] }]
     expect(whiteModelProblem([scene('s1', { problems: 2 })], input, STORY_VIDEO, [], [whole('s1')])).toContain('2 open for s1')
+    expect(whiteModelProblem([scene('s1', { broken: null })], input, STORY_VIDEO, [], [whole('s1')])).toContain('Nobody has judged yet')
+    expect(whiteModelProblem([scene('s1', { broken: 3 })], input, STORY_VIDEO, [], [whole('s1')])).toContain('3 changes in s1')
     expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [])).toContain(`as it is now. Record the whole final cut with record_video (kind white, no camera, no stretch): ${whole('s1')}`)
     // Agreed to before the scene changed.
     expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [whole('s1', 'bbbbbbbb')])).toContain('has not agreed')

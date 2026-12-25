@@ -4,6 +4,7 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { SetView } from '../../../shared/window-request.js'
 import { filmFrames } from './join-videos.js'
 import { createExportRenderer, forPreview } from './renderers.js'
+import type { DrawnAs } from './scene-graph.js'
 import { buildWorld } from './world.js'
 
 const COVER_WIDTH = 640
@@ -14,8 +15,8 @@ let small: THREE.WebGLRenderer | null = null
 
 // Frames of a scene as the preview shows them, through the camera that is on air on each, handed to `take` one by one on
 // a canvas this wide.
-async function drawFrames<T>(bundle: SceneBundle, frames: number[], width: number, take: (canvas: HTMLCanvasElement) => T): Promise<(T | null)[]> {
-  const world = buildWorld(bundle, { grid: false })
+async function drawFrames<T>(bundle: SceneBundle, frames: number[], width: number, take: (canvas: HTMLCanvasElement, frame: number) => T, as: DrawnAs = 'preview'): Promise<(T | null)[]> {
+  const world = buildWorld(bundle, { grid: false, as })
   try {
     await world.ready
     small ??= forPreview(createExportRenderer(document.createElement('canvas'), width, width))
@@ -25,7 +26,7 @@ async function drawFrames<T>(bundle: SceneBundle, frames: number[], width: numbe
       if (!camera) return null
       world.show(frame)
       small!.render(world.scene, camera)
-      return take(small!.domElement)
+      return take(small!.domElement, frame)
     })
   } finally {
     world.dispose()
@@ -55,9 +56,26 @@ export interface ShotEnds {
   last: string | null
 }
 
+// The white model at these frames, on one picture, each with its frame number.
+export async function whiteFrames(bundle: SceneBundle, frames: number[]): Promise<Uint8Array> {
+  const drawn = await drawFrames(bundle, frames, 640, (canvas, frame) => {
+    const labelled = new OffscreenCanvas(canvas.width, canvas.height)
+    const g = labelled.getContext('2d')!
+    g.drawImage(canvas, 0, 0)
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, 90, 34)
+    g.fillStyle = '#fff'
+    g.font = '24px sans-serif'
+    g.fillText(String(frame), 8, 25)
+    return labelled.transferToImageBitmap()
+  }, 'white')
+  return onOneSheet(drawn.filter((p) => p !== null))
+}
+
 // Several pictures side by side on one, in rows of three.
-export async function sheetOf(pictures: Uint8Array[]): Promise<Uint8Array> {
-  const images = await Promise.all(pictures.map((p) => createImageBitmap(new Blob([p as BlobPart]))))
+export const sheetOf = async (pictures: Uint8Array[]): Promise<Uint8Array> => onOneSheet(await Promise.all(pictures.map((p) => createImageBitmap(new Blob([p as BlobPart])))))
+
+async function onOneSheet(images: ImageBitmap[]): Promise<Uint8Array> {
   const columns = Math.min(3, images.length)
   const width = 640
   const height = Math.round((width * images[0]!.height) / images[0]!.width)

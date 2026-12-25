@@ -22,6 +22,8 @@ export const ShapeSchema = z.object({
   limits: z.object({ maxSpeed: z.number().positive(), maxAcceleration: z.number().positive(), reach: z.number().positive() }).partial().optional(),
   // Props: what the preview draws it as; left out, its prefab's name says it (look.ts).
   look: z.enum(LOOKS).optional(),
+  // Props one can see through, such as a glass door: what is behind is seen in the pictures.
+  glass: z.boolean().optional(),
   // Props held up by the building, such as a door or a hanging lamp: nothing has to carry them.
   fixed: z.boolean().optional(),
   // How it moves when it goes along a path: a person, a four-legged animal, a bird, a vehicle or an object pushed or

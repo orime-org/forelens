@@ -7,7 +7,7 @@ import type { Shape } from '../../../shared/prefab.js'
 const surface = (color: number, roughness = 0.8, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, ...more })
 
 // Ordinary things in the preview, built from their real size so any table or sofa of a project gets its own
-// proportions. Everything stands on y = 0 and faces +Z, like the boxes of the white model. `own` is the entity's colour.
+// proportions; the white model shows the same forms in one colour each. Everything stands on y = 0 and faces +Z. `own` is the entity's colour.
 export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Material): THREE.Object3D[] {
   const [w, h, d] = shape.size
   const parts: THREE.Object3D[] = []
@@ -29,7 +29,8 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
   const wood = (color = 0x8a6242): THREE.Material => surface(color, 0.6)
   const seatY = shape.attachPoints['seat']?.position[1] ?? Math.min(h, 0.45)
 
-  switch (look) {
+  // A glass door is drawn as a pane in its frame.
+  switch (shape.glass ? 'window' : look) {
     case 'table':
     case 'desk': {
       const top = Math.min(0.04, h * 0.2)
@@ -123,7 +124,7 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
       const bar = Math.min(0.06, w * 0.08)
       const frame = surface(0xece8df, 0.6)
       add(new THREE.BoxGeometry(w - bar, h - bar, 0.006), surface(0xcfe3ee, 0.05, { transparent: true, opacity: 0.3 }), [0, h / 2, 0])
-      for (const x of [-1, 0, 1]) block([bar, h, d], [x * (w / 2 - bar / 2), 0, 0], frame)
+      for (const x of look === 'window' ? [-1, 0, 1] : [-1, 1]) block([bar, h, d], [x * (w / 2 - bar / 2), 0, 0], frame)
       for (const y of [0, h - bar]) block([w, bar, d], [0, y, 0], frame)
       break
     }

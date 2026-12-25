@@ -10,6 +10,9 @@ export interface StagedScene {
   id: string
   mark: string
   problems: number
+  // How many of its changes could not happen as they are staged, as review_scene judged it; null when it has not been
+  // judged as it is now.
+  broken: number | null
   seconds: number
   // Some of its shots are drawn by code, so it is made shot by shot.
   mixed: boolean
@@ -22,13 +25,24 @@ const clean = (file: unknown): string => String(file).replace(/^\.?\//, '')
 // The scenes a clip was made from the white model of.
 const scenesOf = (made: Made): string[] => (/\.mp4$/i.test(made.file) ? (made.from ?? []).flatMap((f) => /^renders\/([^/]+)\/.*-white-.*\.mp4$/.exec(f)?.[1] ?? []) : [])
 
+// Why the white model of these scenes cannot be shown or used yet: a clip copies it with its mistakes.
+export function whiteModelNotRight(scenes: StagedScene[]): string | null {
+  const bad = scenes.filter((s) => s.problems > 0)
+  if (bad.length > 0) return `The white model is not right yet: check_scene has ${bad.map((s) => `${s.problems} open for ${s.id}`).join(', ')}. The clip copies the white model with its mistakes, so mend the set and the performance first, then record it and put it before the user.`
+  const unjudged = scenes.filter((s) => s.broken === null)
+  if (unjudged.length > 0) return `Nobody has judged yet whether ${unjudged.map((s) => s.id).join(', ')} could be filmed as it is now. Call review_scene, and mend what does not hold.`
+  const broken = scenes.filter((s) => s.broken! > 0)
+  if (broken.length > 0) return `Not everything in the white model could happen: review_scene found ${broken.map((s) => `${s.broken} changes in ${s.id}`).join(', ')} that do not hold. Mend them and call it again.`
+  return null
+}
+
 // Why a clip of these scenes cannot be made yet; null when every step before it is done. The order is the order of the
 // work: a sound set and performance, the white model the user agreed to, a clip that is given it.
 // `made`: the files of the project, those still being generated with them; `agreed`: the files the user agreed to on a
 // card; `again`: what was wrong with the clip before.
 export function whiteModelProblem(scenes: StagedScene[], input: Record<string, unknown>, model: string, made: Made[], agreed: string[], again?: string): string | null {
-  const bad = scenes.filter((s) => s.problems > 0)
-  if (bad.length > 0) return `The white model is not right yet: check_scene has ${bad.map((s) => `${s.problems} open for ${s.id}`).join(', ')}. The clip copies the white model with its mistakes, so mend the set and the performance first, then record it and put it before the user.`
+  const wrong = whiteModelNotRight(scenes)
+  if (wrong) return wrong
   const whole = (s: StagedScene): string => recordingFile(s.id, undefined, 'white', '', s.mark)
   const open = scenes.filter((s) => !agreed.includes(whole(s)))
   if (open.length > 0)

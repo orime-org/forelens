@@ -56,6 +56,21 @@ describe('white-model scene graph', () => {
     expect(new Set(colours).size).toBe(colours.length)
   })
 
+  it('shows in the white model where the back of a chair is, and what stands behind glass', () => {
+    const sample = readingSample()
+    const g = buildSceneGraph(sample.scene, { ...sample.shapes, door: { ...sample.shapes.door!, glass: true } })
+    const chair = new THREE.Box3().setFromObject(g.nodes.chair!)
+    expect(chair.max.y).toBeGreaterThan(0.8)
+    const materials = (id: string): THREE.MeshStandardMaterial[] => {
+      const found: THREE.MeshStandardMaterial[] = []
+      g.nodes[id]!.traverse((o) => void (o instanceof THREE.Mesh && found.push(o.material as THREE.MeshStandardMaterial)))
+      return found
+    }
+    expect(new Set(materials('chair')).size).toBe(1)
+    expect(materials('door').some((m) => m.transparent)).toBe(true)
+    expect(new Set([...materials('chair'), ...materials('door')].map((m) => m.color.getHex())).size).toBe(2)
+  })
+
   it('keeps colours far apart past the fixed palette', () => {
     const colours = entityColors(30)
     const rgb = (c: number): number[] => [c >> 16, (c >> 8) & 0xff, c & 0xff]
@@ -229,7 +244,7 @@ describe('white-model room', () => {
   it('seats Lin on the chair in the reading sample: centred on the seat point, seated height above the seat', () => {
     const sample = readingSample()
     const g = buildSceneGraph(sample.scene, sample.shapes)
-    const frame = 96
+    const frame = sample.spans.linSit!.endFrame
     applyFrame(g, evaluateFrame(sample.scene, frame))
     g.root.updateMatrixWorld(true)
     const lin = worldPosition(g.nodes.lin!)
@@ -242,10 +257,10 @@ describe('white-model room', () => {
       })
       return box.max.y
     }
-    const chairTop = visibleTop(g.nodes.chair!)
-    expect(chairTop).toBeCloseTo(seatAt[1]!, 2)
-    expect(visibleTop(g.nodes.lin!) - chairTop).toBeCloseTo(sample.shapes.lin!.clipHeights!.sit! - seatAt[1]!, 2)
-    expect(visibleTop(g.nodes.lin!) - chairTop).toBeGreaterThan(0.6)
+    // The chair's back stands above its seat.
+    expect(visibleTop(g.nodes.chair!)).toBeGreaterThan(seatAt[1]! + 0.3)
+    expect(visibleTop(g.nodes.lin!) - seatAt[1]!).toBeCloseTo(sample.shapes.lin!.clipHeights!.sit! - seatAt[1]!, 2)
+    expect(visibleTop(g.nodes.lin!) - seatAt[1]!).toBeGreaterThan(0.6)
   })
 
   it('turns the letter in Lin\'s hand with her', () => {

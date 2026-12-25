@@ -57,7 +57,7 @@ Write it in the user's language when that is Chinese or English, otherwise in En
 ```
 Only dialogue and natural sounds; no BGM, no score, no instruments, no melody.
 {{ref:videos:1}} is a white model: take from it only the camera, the cuts, where people stand, how they move and when. Do not take its grey look.
-The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}. The red box is the letter in {{ref:images:2}}. The place is the living room in {{ref:images:3}}.
+The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}. The red shape is the letter in {{ref:images:2}}. The place is the living room in {{ref:images:3}}.
 {{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood.
 At dusk in an old living room, Lin opens a letter and learns that her husband is dead; live-action film, muted greens and browns, fine grain; the camera pushes in slowly.
 0-4s: Wide shot. Lin sits down in the armchair and turns the letter over in her hands. Paper rustles, a clock ticks.
