@@ -683,7 +683,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return applyBreakdown(ws, action.breakdown)
     case 'assign': {
       const agent = ws.agents.find((a) => a.name === action.agentName)
-      return agent ? handOver(ws, agent.id, action.from, action.content, undefined, { agentId: action.from, brief: action.content, title: action.title }) : ws
+      if (!agent) return ws
+      // What the director hands out comes back to it to check. What is passed on to the director is the director's from
+      // then on: it answers to the user, and nothing comes back to who passed it on.
+      return handOver(ws, agent.id, action.from, action.content, undefined, agent.template === 'director' ? undefined : { agentId: action.from, brief: action.content, title: action.title })
     }
     case 'addRealVideo': {
       const target = { kind: 'scene' as const, sceneId: action.sceneId }

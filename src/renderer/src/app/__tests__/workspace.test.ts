@@ -258,6 +258,27 @@ describe('the bounds of a piece of work in a chat', () => {
   })
 })
 
+describe('what an agent passes on to the director', () => {
+  it('is the director\'s from then on, and does not come back to be checked', () => {
+    const ws = sample()
+    const director = byTemplate(ws, 'director')!
+    const filming = byTemplate(ws, 'filming')!
+    const passed = workspaceReducer(ws, { type: 'assign', from: filming.id, agentName: director.name, title: 'A new scene', content: 'Add a scene after the second' })
+    expect(passed.tasks.at(-1)).toMatchObject({ agentId: director.id, assignedBy: filming.id, status: 'queued' })
+    expect(passed.tasks.at(-1)!.reportTo).toBeUndefined()
+    expect(handedOut(passed, filming.id)).toEqual(handedOut(ws, filming.id))
+    const handed = workspaceReducer(ws, { type: 'assign', from: director.id, agentName: filming.name, title: 'Scene 1', content: 'Build it' })
+    expect(handed.tasks.at(-1)!.reportTo?.agentId).toBe(director.id)
+  })
+
+  it('and a note goes to the agent picked for it, whoever its words name', () => {
+    const ws = sample()
+    const filming = byTemplate(ws, 'filming')!
+    const next = workspaceReducer(ws, { type: 'annotate', to: filming.id, on: { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 48, frame: 20 }, text: 'Darker', attachments: [] })
+    expect(next.tasks.at(-1)!.agentId).toBe(filming.id)
+  })
+})
+
 describe('annotations', () => {
   it('goes to the first agent named with @, else to the director', () => {
     const ws = sample()

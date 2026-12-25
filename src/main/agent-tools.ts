@@ -30,8 +30,9 @@ export const ASSIGN_TOOL = {
 export const ASK_DIRECTOR_TOOL = {
   name: 'ask_director',
   description:
-    'Pass on to the project\'s director what is the director\'s to do, above all any wish of the user to add an agent to the crew or remove one. ' +
-    'It goes into the director\'s chat as a message from you and is taken up once your reply is finished.',
+    'Pass on to the project\'s director what is the director\'s to do, such as a new scene, a change to the script, or adding an agent to the crew or removing one. ' +
+    'It goes into the director\'s chat as a message from you and is taken up once your reply is finished. From then on it is the director\'s: nothing comes back to you and there is nothing for you to check. ' +
+    'End your reply by telling the user that the director has it and will answer them in its own chat.',
   inputSchema: z.toJSONSchema(z.object({ title: z.string().min(1).max(60).describe('A few words naming it, in the user\'s language; the user sees them'), request: z.string().min(1).describe('What the user wants, in the user\'s language, with all they said about it: the director has not read your chat') })),
 }
 
