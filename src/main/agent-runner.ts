@@ -227,7 +227,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     : Object.assign(judgeIn(run), {
         user: ({ stage, title, left }, signal) => {
           const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
-          const card: AskUser = { questions: [{ header: run.text('review.ask.header'), question: run.text('review.ask.question', { what: [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80) }), detail: left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${f.mend}`).join('\n').slice(0, 12_000), multiSelect: false, options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }] }] }
+          const card: AskUser = { questions: [{ header: run.text('review.ask.header'), question: run.text('review.ask.question', { what: [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80) }), detail: left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`).join('\n').slice(0, 12_000), multiSelect: false, options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }] }] }
           const answered = before.then(async () => {
             const [answer] = await ask(card, signal)
             return { goOn: !answer?.other && !!answer?.selected.includes(goOn), said: answer?.other ?? '' }

@@ -8,9 +8,11 @@ import type { Judge } from '../judging.js'
 
 let root: string
 let asked: number[][]
+let told: string[]
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'film-review-'))
   asked = []
+  told = []
 })
 afterEach(() => rmSync(root, { recursive: true }))
 
@@ -20,6 +22,7 @@ const plan = (...shots: object[]): Plan => planOf(BreakdownSchema.parse({ style:
 const judge = (open: RegExp | null, words: string[] = [], weight = 'major'): Judge => async (_, message, { take }) => {
   const questions = [...message.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
   asked.push(questions.map((q) => q.n))
+  told.push(message)
   take({ verdicts: questions.map(({ n, text }) => (open?.test(text) ? { n, found: 'nothing', holds: false, weight, ...(weight === 'minor' ? {} : { noticed: 'She does it with no hand.' }), mend: 'which hand' } : { n, found: 'the words', words, holds: true })) })
 }
 
@@ -29,6 +32,9 @@ describe('judging a plan', () => {
     expect(asked[0]).toHaveLength(2 * 8 + 1)
     expect((await reviewPlan(root, plan(shot('Wide'), shot('Close')), judge(null))).open).toBe('')
     expect(asked[1]).toEqual([10])
+    // Whoever judges the second time knows what did not hold the first time.
+    expect(told[0]).not.toContain('judged before')
+    expect(told[1]).toMatch(/judged before.*\[major\] She does it with no hand\. which hand/s)
     await reviewPlan(root, plan(shot('Wide'), shot('Close')), judge(null))
     expect(asked).toHaveLength(2)
     await reviewPlan(root, plan(shot('Wide'), shot('Close', 'afraid')), judge(null))

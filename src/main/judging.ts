@@ -44,6 +44,7 @@ const WEIGHING = `For everything that does not hold, say how heavy it is:
 - major: somebody who knows the story and its shots, but has read no prompt and seen no list, watches it once at its own speed and would say by themselves that something is wrong: a person who should not be there, a line in the wrong shot, an action or a feeling that is missing, a camera so much nearer, further or to the side than its white model that it is another picture.
 - minor: it shows only on a stopped picture, against a stopwatch, or word by word against what was asked, however exactly that was asked for: a hand that lets go a beat late, a thing a little to the side, a light a little warmer, a small sound that cannot be made out.
 For severe and major say in "noticed" what that person would say, in one plain sentence without seconds or measures. When you cannot write that sentence, it is minor. Of words that are judged before anything is made from them, it is what they would say of the film if whoever makes it took the words in the most likely wrong way.
+Go through every question to its end and name in "mend" everything in it that does not hold, not only the first thing you see: what is left out comes to light a round later, when everybody waits again. The weight and "noticed" are those of the heaviest.
 One fault is named once, at the question it belongs to most. A question where nothing else is wrong holds; say in found where the fault stands.
 Severe and major go back to whoever made it and are judged again; minor is noted and the work goes on. When you waver between two, take the lighter. No fault at all, so it holds: a detail nobody asked for, and whatever is a matter of taste.
 The user reads "noticed" and "mend": write them in the language the film is written in, in plain words.`
@@ -57,7 +58,7 @@ const AnswerSchema = z.object({
       holds: z.boolean(),
       weight: z.enum(WEIGHTS).optional().describe('For one that does not hold: how heavy the fault is'),
       noticed: z.string().optional().describe('For a severe or major one: what somebody watching once would say is wrong'),
-      mend: z.string().optional().describe('For one that does not hold: what is wrong or left open, where, and the smallest change that settles it'),
+      mend: z.string().optional().describe('For one that does not hold: everything in it that is wrong or left open, where, and for each the smallest change that settles it'),
     }),
   ),
 })
@@ -98,7 +99,9 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
   const waited = rounds >= ROUNDS && !!judge.user && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
   if (waited) for (const q of asked) verdicts.set(q.key, known.verdicts[q.key]!)
   else if (asked.length > 0) {
-    const text = await message(asked)
+    // Whoever judges now did not judge the last time.
+    const last = known.left.filter((l) => l.weight !== 'minor' && !l.accepted)
+    const text = [await message(asked), ...(last.length > 0 ? [`This was judged before, and then these did not hold:\n${last.map((l) => `- [${l.weight}] ${l.mend}`).join('\n')}\nSee first whether each of them is settled now, and what the change brought with it; then judge the rest.`] : [])].join('\n\n')
     try {
       await judge(`${instructions}\n\n${WEIGHING}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`, text, {
         schema: AnswerSchema,
