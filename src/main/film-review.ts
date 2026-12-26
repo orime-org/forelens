@@ -470,10 +470,12 @@ export function letGo(root: string, file: string): boolean {
 }
 
 // Asks the user once a subject has been made three times and was wrong each time, before the next one is paid for; what
-// the agent is told when it is not to be made again.
-export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal): Promise<string | null> {
+// the agent is told when it is not to be made again. A moment painted twice is good enough for the sample once nothing
+// severe is wrong with it, until somebody has a reason to paint it `again`.
+export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
+  if (l && !again && subject.startsWith('moment ') && l.history.length > 1 && heldBackBy(l).length === 0) return `Not generated: this moment has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. Use that one and go on to the sample, where what is left shows in movement. When the user wants it otherwise, or a picture it is made from has changed since, say that in \`again\`.`
   if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
   const { goOn, said } = await judge.user({ stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) }, signal)
   if (goOn) for (const f of l.files) letGo(root, f)

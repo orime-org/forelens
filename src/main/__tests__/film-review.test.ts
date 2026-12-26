@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BreakdownSchema, unreadIn } from '../../shared/workspace/breakdown.js'
 import { askBeforeNext, filmHolds, letGo, lookAt, notedBefore, planOf, reviewFilm, reviewPlan, reviewScript, reviewsOf, reviewWords, wrongWith, type Plan } from '../film-review.js'
+import { subjectOfMade } from '../film-tools.js'
 import type { Judge } from '../judging.js'
 
 let root: string
@@ -144,6 +145,22 @@ describe('judging what was made', () => {
     for (const file of ['4.png', '5.png', '6.png']) await made(file, judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, 'image Mei', user(true))).toContain('takes 6.png as it is')
     expect(wrongWith(root, '6.png')).toBeNull()
+  })
+  it('counts the tries of one moment whatever each is called, and ends them once nothing severe is left', async () => {
+    const still = 'renders/one/cam-c-frame-212.jpg'
+    mkdirSync(join(root, 'renders/one'), { recursive: true })
+    writeFileSync(join(root, still), 'as it is')
+    const subject = (title: string): string => subjectOfMade(root, { title, from: ['generated/mei.png', still] }, 'image')
+    const first = subject('Mei at the table')
+    expect(subject('Mei at the table, bag mended')).toBe(first)
+    const paint = (file: string, by: Judge): ReturnType<typeof lookAt> => lookAt(root, { subject: first, cast: false, title: file, prompt: 'Mei', files: [file], pictures: [file], heard: null, given: [], plan: plan(), shots: [], causes: [] }, by)
+    await paint('1.png', judge(/Light/))
+    expect(await askBeforeNext(root, first, judge(null))).toBeNull()
+    await paint('2.png', judge(/Light/))
+    expect(await askBeforeNext(root, first, judge(null))).toContain('nothing severe is wrong with 2.png')
+    expect(await askBeforeNext(root, first, judge(null), undefined, 'The user wants the lamp lower')).toBeNull()
+    writeFileSync(join(root, still), 'the camera moved')
+    expect(subject('Mei at the table')).not.toBe(first)
   })
 })
 
