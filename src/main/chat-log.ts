@@ -114,12 +114,14 @@ export function loadRecords(root: string): unknown {
 export function loadChat(root: string): ChatMessage[] {
   const folder = folderOf(root)
   if (!existsSync(folder)) return []
-  return readdirSync(folder)
-    .filter((name) => name.endsWith('.jsonl'))
-    .flatMap((name) => readLines(join(folder, name)))
-    // What a background job was doing is not kept; older versions wrote it as the job's text.
-    .map((m) => (m.id.startsWith('job-') ? { ...m, text: '' } : m))
-    .sort((a, b) => a.at.localeCompare(b.at))
+  return (
+    readdirSync(folder)
+      .filter((name) => name.endsWith('.jsonl'))
+      .flatMap((name) => readLines(join(folder, name)))
+      // What a background job was doing is not kept; older versions wrote it as the job's text.
+      .map((m) => (m.id.startsWith('job-') ? { ...m, text: '' } : m))
+      .sort((a, b) => a.at.localeCompare(b.at))
+  )
 }
 
 // The picture of the project's first shot on its home page card, drawn by the window; null before one was drawn.

@@ -46,7 +46,17 @@ export function serveAgentPages(root: () => string | null): void {
     const old = processes.get(host)
     if (old !== undefined && old !== event.sender.getOSProcessId()) {
       const showing = event.sender.mainFrame.framesInSubtree.filter((f) => !f.isDestroyed() && f.url.startsWith(`${PAGE_SCHEME}://${host}/`))
-      const answers = await Promise.all(showing.map((f) => Promise.race([f.executeJavaScript('0').then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), STUCK_MS))])))
+      const answers = await Promise.all(
+        showing.map((f) =>
+          Promise.race([
+            f.executeJavaScript('0').then(
+              () => true,
+              () => true,
+            ),
+            new Promise<boolean>((done) => setTimeout(() => done(false), STUCK_MS)),
+          ]),
+        ),
+      )
       if (answers.every((answered) => !answered)) {
         processes.delete(host)
         try {
@@ -56,12 +66,11 @@ export function serveAgentPages(root: () => string | null): void {
           // It had already ended.
         }
         // A page loaded before the app has seen that process end would go down with it and leave the frame empty.
-        for (const until = Date.now() + ENDED_MS; running(old) && Date.now() < until; ) await new Promise((done) => setTimeout(done, 20))
+        for (const until = Date.now() + ENDED_MS; running(old) && Date.now() < until;) await new Promise((done) => setTimeout(done, 20))
       }
     }
     return `${PAGE_SCHEME}://${page.host}/${(file ?? '').split('/').map(encodeURIComponent).join('/')}?${hash(page.html)}`
   })
-
 }
 
 // How long a page on screen may take to answer before it counts as stuck.
@@ -87,6 +96,9 @@ export function trackPages(contents: WebContents): void {
 
 // Where a frame may not go: the window shows only the app, and a page is not replaced by what it links to. Frames
 // inside a page are the page's own business.
-export function staysPut({ frame, isMainFrame, url }: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>, window: Electron.WebFrameMain): boolean {
+export function staysPut(
+  { frame, isMainFrame, url }: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>,
+  window: Electron.WebFrameMain,
+): boolean {
   return isMainFrame || (frame?.parent === window && !url.startsWith(`${PAGE_SCHEME}:`))
 }

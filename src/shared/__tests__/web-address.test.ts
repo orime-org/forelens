@@ -2,8 +2,28 @@ import { expect, it } from 'vitest'
 import { isPublicWebAddress, resultAddress, speaksOf } from '../web-address.js'
 
 it('opens public pages only', () => {
-  for (const ok of ['https://en.wikipedia.org/wiki/Film_noir', 'http://8.8.8.8/', 'https://[2606:4700::1111]/', 'https://100.200.1.1/', 'wss://example.com/']) expect(isPublicWebAddress(ok), ok).toBe(true)
-  const no = ['http://localhost:3000/', 'http://127.0.0.1/', 'http://2130706433/', 'http://0x7f.1/', 'http://10.0.0.2/', 'http://172.20.1.1/', 'http://192.168.1.1/', 'http://169.254.169.254/latest', 'http://100.64.0.1/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://[fd00::1]/', 'http://router/', 'http://nas.local/', 'http://localhost./', 'file:///etc/passwd', 'chrome://settings', 'not an address']
+  for (const ok of ['https://en.wikipedia.org/wiki/Film_noir', 'http://8.8.8.8/', 'https://[2606:4700::1111]/', 'https://100.200.1.1/', 'wss://example.com/'])
+    expect(isPublicWebAddress(ok), ok).toBe(true)
+  const no = [
+    'http://localhost:3000/',
+    'http://127.0.0.1/',
+    'http://2130706433/',
+    'http://0x7f.1/',
+    'http://10.0.0.2/',
+    'http://172.20.1.1/',
+    'http://192.168.1.1/',
+    'http://169.254.169.254/latest',
+    'http://100.64.0.1/',
+    'http://[::1]/',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[fd00::1]/',
+    'http://router/',
+    'http://nas.local/',
+    'http://localhost./',
+    'file:///etc/passwd',
+    'chrome://settings',
+    'not an address',
+  ]
   for (const address of no) expect(isPublicWebAddress(address), address).toBe(false)
 })
 

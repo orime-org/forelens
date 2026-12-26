@@ -12,7 +12,9 @@ const asked = new Set<string>()
 export async function askedOnce<T>(root: string, title: string, ask: () => Promise<T>): Promise<T> {
   const mark = JSON.stringify([root, title])
   if (asked.has(mark) || [...sending.values()].some((s) => s.root === root && s.title === title) || waitingTasks(root).some((w) => !w.got && w.title === title))
-    throw new Error(`"${title}" is already being judged or made: you asked for it before, and that goes on although it has not answered yet. Its answer comes to you by itself; asking again would pay for it twice. End your reply, or go on with other work. Another try beside it needs a title of its own.`)
+    throw new Error(
+      `"${title}" is already being judged or made: you asked for it before, and that goes on although it has not answered yet. Its answer comes to you by itself; asking again would pay for it twice. End your reply, or go on with other work. Another try beside it needs a title of its own.`,
+    )
   asked.add(mark)
   try {
     return await ask()

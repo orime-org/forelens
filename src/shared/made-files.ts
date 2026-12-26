@@ -14,7 +14,15 @@ export interface MadeFile {
 export type MadeKind = 'white' | 'depth' | 'real' | 'code' | 'set' | 'image' | 'video' | 'audio' | 'model' | 'page'
 
 export const mediaOf = (path: string): 'image' | 'video' | 'audio' | 'model' | null =>
-  /\.(png|jpe?g|webp)$/i.test(path) ? 'image' : /\.(mp4|webm|mov)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a)$/i.test(path) ? 'audio' : /\.(glb|gltf)$/i.test(path) ? 'model' : null
+  /\.(png|jpe?g|webp)$/i.test(path)
+    ? 'image'
+    : /\.(mp4|webm|mov)$/i.test(path)
+      ? 'video'
+      : /\.(mp3|wav|m4a)$/i.test(path)
+        ? 'audio'
+        : /\.(glb|gltf)$/i.test(path)
+          ? 'model'
+          : null
 
 // A file ForeLens opens in its own window, by its path in the project folder: with the line a link names and, for a
 // text, its words.
@@ -29,7 +37,19 @@ export type OwnRecord = { record: 'spending'; id?: string } | { record: 'made' }
 // A web page is one an agent wrote for the user to read, in the style ForeLens gives them all: not one the user gave, and
 // not one that draws a shot.
 export const viewedAs = (path: string): 'image' | 'video' | 'audio' | 'page' | 'text' | null =>
-  /\.html?$/i.test(path) ? (/^(assets\/originals|shots)\//.test(path) ? null : 'page') : /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path) ? 'image' : /\.(mp4|webm|mov|m4v)$/i.test(path) ? 'video' : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path) ? 'audio' : /\.(md|markdown|txt|log|jsonl?|csv|tsv|srt|vtt|ass|fountain|ya?ml|toml|xml|edl|py|sh|[cm]?[jt]s|css|glsl)$/i.test(path) ? 'text' : null
+  /\.html?$/i.test(path)
+    ? /^(assets\/originals|shots)\//.test(path)
+      ? null
+      : 'page'
+    : /\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path)
+      ? 'image'
+      : /\.(mp4|webm|mov|m4v)$/i.test(path)
+        ? 'video'
+        : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(path)
+          ? 'audio'
+          : /\.(md|markdown|txt|log|jsonl?|csv|tsv|srt|vtt|ass|fountain|ya?ml|toml|xml|edl|py|sh|[cm]?[jt]s|css|glsl)$/i.test(path)
+            ? 'text'
+            : null
 
 // A file name as a title: without the extension, and for a generated file without the task it came from
 // ("-Title-in-words-0d164292-4.png").

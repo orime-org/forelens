@@ -65,7 +65,8 @@ export function checkPhysics(input: PhysicsInput): PhysicsReport {
   checkOverlaps(input, s, report)
 
   const { waivers } = input
-  const matches = (p: PhysicsProblem, w: PhysicsInput['waivers'][number]): boolean => !w.gone && p.rule === w.rule && p.entityId === w.entityId && p.startFrame <= w.endFrame && w.startFrame <= p.endFrame
+  const matches = (p: PhysicsProblem, w: PhysicsInput['waivers'][number]): boolean =>
+    !w.gone && p.rule === w.rule && p.entityId === w.entityId && p.startFrame <= w.endFrame && w.startFrame <= p.endFrame
   return {
     problems: problems
       .map((p) => {
@@ -84,10 +85,12 @@ function checkSupport({ fps, shapes, world: { gravity, tolerance } }: PhysicsInp
     const free = s.everyFrame.map((f) => gravity !== 0 && !shapes[id]!.fixed && !s.flies(id) && !s.heldBy(id, f))
     const gaps = s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) > tolerance ? s.gapBelow(id, f) : 0))
     airborne[id] = gaps.map((g) => g > tolerance)
-    for (const r of runs(s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) < -tolerance ? -s.heightOf(id, f) : null)))) report('sinks', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
+    for (const r of runs(s.everyFrame.map((f) => (free[f] && s.heightOf(id, f) < -tolerance ? -s.heightOf(id, f) : null))))
+      report('sinks', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
     for (const r of runs(gaps.map((g) => (g > tolerance ? g : null)))) {
       const heights = s.everyFrame.slice(r.start, r.end + 1).map((f) => s.heightOf(id, f))
-      if (offFall(heights, Math.abs(gravity), fps) > tolerance) report('floats', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
+      if (offFall(heights, Math.abs(gravity), fps) > tolerance)
+        report('floats', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
     }
   }
   return airborne
@@ -113,8 +116,19 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
     const { maxSpeed, maxAcceleration } = s.limitsOf(id)
     // In the air only the way along the ground is theirs; up and down is for `support`.
     const flat = (v: Vector3, inAir: boolean): Vector3 => (inAir ? v.setY(0) : v)
-    const speeds = s.everyStep.map((f) => (s.heldBy(id, f) || s.heldBy(id, f + 1) || s.leftOut(id, f) ? null : flat(s.at(id, f + 1).clone().sub(s.at(id, f)), airborne[id]![f]! || airborne[id]![f + 1]!).length() * fps))
-    for (const r of runs(speeds.map((v) => (v !== null && v > maxSpeed + 1e-6 ? v : null)))) report('tooFast', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: maxSpeed })
+    const speeds = s.everyStep.map((f) =>
+      s.heldBy(id, f) || s.heldBy(id, f + 1) || s.leftOut(id, f)
+        ? null
+        : flat(
+            s
+              .at(id, f + 1)
+              .clone()
+              .sub(s.at(id, f)),
+            airborne[id]![f]! || airborne[id]![f + 1]!,
+          ).length() * fps,
+    )
+    for (const r of runs(speeds.map((v) => (v !== null && v > maxSpeed + 1e-6 ? v : null))))
+      report('tooFast', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: maxSpeed })
     for (const o of scene.tracks[id] ?? []) {
       const pace = o.op === 'play_clip' ? shapes[id]!.clipSpeeds?.[o.clip] : undefined
       if (o.op !== 'play_clip' || !pace) continue
@@ -128,8 +142,11 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
         const before = (o.startFrame + o.frames - 1 - f) / fps
         return Math.max(0, Math.min(pace[0] * Math.min(1, after / startSeconds, before / stopSeconds), speedUp * after, slowDown * before))
       }
-      const offPace = speeds.map((v, f) => (v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < slowest(f) - 1e-6 || v > pace[1] + 1e-6) ? v : null))
-      for (const r of runs(offPace)) report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
+      const offPace = speeds.map((v, f) =>
+        v !== null && f >= o.startFrame && f < o.startFrame + o.frames && s.clipAt(id, f) === o && (v < slowest(f) - 1e-6 || v > pace[1] + 1e-6) ? v : null,
+      )
+      for (const r of runs(offPace))
+        report('clipPace', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limitMin: pace[0], limit: pace[1], clip: o.clip })
     }
     // Only whole half seconds are compared, so someone under way when the scene begins or ends is not starting or
     // stopping at once.
@@ -138,7 +155,14 @@ function checkPeople({ fps, scene, shapes, world }: PhysicsInput, s: PhysicsScen
       if (f < w || f + w >= s.everyFrame.length) return null
       const window = s.everyFrame.slice(f - w, f + w + 1)
       if (window.some((g) => s.heldBy(id, g)) || window.slice(1).some((g) => s.leftOut(id, g - 1))) return null
-      const turn = flat(s.at(id, f + w).clone().add(s.at(id, f - w)).addScaledVector(s.at(id, f), -2), window.some((g) => airborne[id]![g])).length()
+      const turn = flat(
+        s
+          .at(id, f + w)
+          .clone()
+          .add(s.at(id, f - w))
+          .addScaledVector(s.at(id, f), -2),
+        window.some((g) => airborne[id]![g]),
+      ).length()
       const acceleration = turn / (w / fps) ** 2
       return acceleration > maxAcceleration + 1e-6 ? acceleration : null
     })
@@ -164,7 +188,10 @@ function checkFacing({ fps, world }: PhysicsInput, s: PhysicsScene, report: Repo
       const held = s.heldBy(id, f) || s.heldBy(id, f + 1) || s.leftOut(id, f)
       // Within one frame nothing is seen of the way round.
       const by = wrap(s.yaw(id, f + 1) - s.yaw(id, f))
-      const way = s.at(id, f + 1).clone().sub(s.at(id, f))
+      const way = s
+        .at(id, f + 1)
+        .clone()
+        .sub(s.at(id, f))
       const metres = Math.hypot(way.x, way.z)
       // Going round something in a curve wider than their own body is walking, not turning.
       const onTheSpot = metres < (Math.abs(by) * Math.PI) / 180 / 2
@@ -198,9 +225,13 @@ function checkDistance({ fps }: PhysicsInput, s: PhysicsScene, report: Report): 
         const way = s.at(b, f).clone().sub(s.at(a, f))
         const apart = Math.hypot(way.x, way.z)
         // One on the other's back or in their arms, or on another floor, is no pair that stands face to face.
-        return apart < FACE_TO_FACE - KEY_SLIP && Math.abs(way.y) < 1 && !s.heldBy(a, f) && !s.heldBy(b, f) && facesTo(a, b, f) && facesTo(b, a, f) ? -apart : null
+        return apart < FACE_TO_FACE - KEY_SLIP && Math.abs(way.y) < 1 && !s.heldBy(a, f) && !s.heldBy(b, f) && facesTo(a, b, f) && facesTo(b, a, f)
+          ? -apart
+          : null
       })
-      for (const r of runs(near)) if (r.end - r.start >= PASSING_SECONDS * fps) report('tooClose', a, { otherId: b, startFrame: r.start, endFrame: r.end, measured: -r.worst, limit: FACE_TO_FACE })
+      for (const r of runs(near))
+        if (r.end - r.start >= PASSING_SECONDS * fps)
+          report('tooClose', a, { otherId: b, startFrame: r.start, endFrame: r.end, measured: -r.worst, limit: FACE_TO_FACE })
     }
 }
 
@@ -229,7 +260,8 @@ function checkLeaps({ world }: PhysicsInput, s: PhysicsScene, report: Report): v
       const { reach } = s.limitsOf(person)
       const gap = s.gapTo(person, other, free)
       // A hand that is far out itself, as on a creature with long arms, takes nothing from afar.
-      if (gap > reach && leap > reach) report('takenFar', id, { otherId: s.isPerson(id) ? holder : person, startFrame: f, endFrame: f + 1, measured: gap, limit: reach })
+      if (gap > reach && leap > reach)
+        report('takenFar', id, { otherId: s.isPerson(id) ? holder : person, startFrame: f, endFrame: f + 1, measured: gap, limit: reach })
     }
   }
 }
@@ -240,8 +272,10 @@ type Excess = { measured: number; limit: number } | null
 function checkUntouched(input: PhysicsInput, s: PhysicsScene, airborne: Record<string, boolean[]>, report: Report): void {
   for (const id of s.ids.filter((i) => !s.movesItself(i))) {
     const { speeding, spinning } = gains(input, s, id, airborne[id]!)
-    for (const r of runs(spinning.map((v) => v?.measured ?? null))) report('spinsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: spinning[r.start]!.limit })
-    for (const r of runs(speeding.map((v, f) => (spinning[f] ? null : (v?.measured ?? null))))) report('speedsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: speeding[r.start]!.limit })
+    for (const r of runs(spinning.map((v) => v?.measured ?? null)))
+      report('spinsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: spinning[r.start]!.limit })
+    for (const r of runs(speeding.map((v, f) => (spinning[f] ? null : (v?.measured ?? null)))))
+      report('speedsUp', id, { startFrame: r.start, endFrame: r.end + 1, measured: r.worst, limit: speeding[r.start]!.limit })
   }
 }
 
@@ -278,7 +312,10 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
     const { v, spin } = pieceOf(start, end)
     return joints.every((f) => {
       const t = (f - start) / fps
-      return s.at(id, f).distanceTo(s.at(id, start).clone().addScaledVector(v, t)) <= KEY_SLIP / 2 && Math.abs(s.yaw(id, f) - s.yaw(id, start) - spin * t) <= KEY_TURN_SLIP / 2
+      return (
+        s.at(id, f).distanceTo(s.at(id, start).clone().addScaledVector(v, t)) <= KEY_SLIP / 2 &&
+        Math.abs(s.yaw(id, f) - s.yaw(id, start) - spin * t) <= KEY_TURN_SLIP / 2
+      )
     })
   }
   // Straight pieces joined while they lie on one even movement; a fall is left in its pieces, whose speed really
@@ -296,7 +333,7 @@ function gains({ fps, shapes, world }: PhysicsInput, s: PhysicsScene, id: string
     return end
   }
 
-  for (let start = 0; start < alone.length; ) {
+  for (let start = 0; start < alone.length;) {
     if (!alone[start]) {
       energyLeft = spinLeft = Infinity
       start++
@@ -340,7 +377,14 @@ function checkChangesOfState({ fps, scene, world }: PhysicsInput, s: PhysicsScen
     if (actor === undefined) continue
     const { reach } = s.limitsOf(actor)
     const gaps = s.everyFrame.slice(span.startFrame, span.endFrame + 1).map((f) => (s.root(o.entityId, f) === actor ? 0 : s.gapTo(actor, o.entityId, f)))
-    for (const r of runs(gaps.map((g) => (g > reach ? g : null)))) report('outOfReach', o.entityId, { otherId: actor, startFrame: span.startFrame + r.start, endFrame: span.startFrame + r.end, measured: r.worst, limit: reach })
+    for (const r of runs(gaps.map((g) => (g > reach ? g : null))))
+      report('outOfReach', o.entityId, {
+        otherId: actor,
+        startFrame: span.startFrame + r.start,
+        endFrame: span.startFrame + r.end,
+        measured: r.worst,
+        limit: reach,
+      })
   }
 }
 
@@ -348,7 +392,14 @@ function checkChangesOfState({ fps, scene, world }: PhysicsInput, s: PhysicsScen
 function checkSitting({ scene }: PhysicsInput, s: PhysicsScene, report: Report): void {
   for (const id of s.ids.filter(s.isPerson))
     for (const o of scene.tracks[id] ?? [])
-      if (o.op === 'play_clip' && o.on && o.startFrame < scene.lengthFrames && s.restingOn(id, Math.min(o.startFrame + o.frames, scene.lengthFrames) - 1) === o.on.entityId && !s.satDownRightly(id, o.startFrame)) report('fromAside', id, { otherId: o.on.entityId, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, scene.lengthFrames) - 1 })
+      if (
+        o.op === 'play_clip' &&
+        o.on &&
+        o.startFrame < scene.lengthFrames &&
+        s.restingOn(id, Math.min(o.startFrame + o.frames, scene.lengthFrames) - 1) === o.on.entityId &&
+        !s.satDownRightly(id, o.startFrame)
+      )
+        report('fromAside', id, { otherId: o.on.entityId, startFrame: o.startFrame, endFrame: Math.min(o.startFrame + o.frames, scene.lengthFrames) - 1 })
 }
 
 // Bodies in each other and in the room, on a frame or on the way from one frame to the next.
@@ -381,17 +432,34 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
   // Overlaps that show on a frame, and passages that show on none: one that also shows is told once, as an overlap.
   const tell = (details: [ProblemDetail, ProblemDetail], id: string, depths: (number | null)[], passed: boolean[], other: { otherId?: string }): void => {
     for (const r of runs(depths)) report(details[0], id, { ...other, startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
-    for (const r of runs(passed.map((p, f) => (p && depths[f] === null && (depths[f + 1] ?? null) === null ? 0 : null)))) report(details[1], id, { ...other, startFrame: r.start, endFrame: Math.min(r.end + 1, last) })
+    for (const r of runs(passed.map((p, f) => (p && depths[f] === null && (depths[f + 1] ?? null) === null ? 0 : null))))
+      report(details[1], id, { ...other, startFrame: r.start, endFrame: Math.min(r.end + 1, last) })
   }
 
   // Where each body is between a frame and the next, and over the whole scene: most pairs never come near each other.
-  const ways = Object.fromEntries(s.ids.map((id) => [id, s.everyFrame.map((f) => s.solid(id, f).bounds.clone().union(s.solid(id, Math.min(f + 1, last)).bounds))]))
+  const ways = Object.fromEntries(
+    s.ids.map((id) => [
+      id,
+      s.everyFrame.map((f) =>
+        s
+          .solid(id, f)
+          .bounds.clone()
+          .union(s.solid(id, Math.min(f + 1, last)).bounds),
+      ),
+    ]),
+  )
   const whole = Object.fromEntries(s.ids.map((id) => [id, ways[id]!.reduce((all, way) => all.union(way), new Box3())]))
 
   for (const [i, a] of s.ids.entries()) {
     if (!shapes[a]!.fixed) {
       const depths = s.everyFrame.map((f) => (carried(a, f) ? null : tooDeep(Math.max(...walls.map((w) => s.depthBetween(s.solid(a, f), w))))))
-      tell(['overlapsRoom', 'throughRoom'], a, depths, s.everyFrame.map((f) => !carried(a, f) && passes(a, f, walls)), {})
+      tell(
+        ['overlapsRoom', 'throughRoom'],
+        a,
+        depths,
+        s.everyFrame.map((f) => !carried(a, f) && passes(a, f, walls)),
+        {},
+      )
     }
     for (const b of s.ids.slice(i + 1)) {
       if ((shapes[a]!.fixed && shapes[b]!.fixed) || !whole[a]!.intersectsBox(whole[b]!)) continue
@@ -399,13 +467,27 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
       // Two that belong together: one carries the other, one sits on the other, or one is a step for the other.
       const known: (boolean | undefined)[] = []
       const together = (f: number): boolean =>
-        (known[f] ??= carried(a, f) || carried(b, f) || s.root(a, f) === s.root(b, f) || s.clipAt(a, f)?.on?.entityId === b || s.clipAt(b, f)?.on?.entityId === a || s.isStepFor(a, b, f) || s.isStepFor(b, a, f))
+        (known[f] ??=
+          carried(a, f) ||
+          carried(b, f) ||
+          s.root(a, f) === s.root(b, f) ||
+          s.clipAt(a, f)?.on?.entityId === b ||
+          s.clipAt(b, f)?.on?.entityId === a ||
+          s.isStepFor(a, b, f) ||
+          s.isStepFor(b, a, f))
       const depths = s.everyFrame.map((f) => {
         if (!near[f]) return null
         const deep = tooDeep(s.depthBetween(s.solid(a, f), s.solid(b, f)))
         return deep === null || together(f) ? null : deep
       })
-      const passed = s.everyFrame.map((f) => near[f]! && (stepOf(a, f, b) !== null || stepOf(b, f, a) !== null) && !together(f) && !together(Math.min(f + 1, last)) && (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)))
+      const passed = s.everyFrame.map(
+        (f) =>
+          near[f]! &&
+          (stepOf(a, f, b) !== null || stepOf(b, f, a) !== null) &&
+          !together(f) &&
+          !together(Math.min(f + 1, last)) &&
+          (passes(a, f, [s.solid(b, f)], b) || passes(b, f, [s.solid(a, f)], a)),
+      )
       // The report is about the one who can be moved away: a person first, then a thing not fixed to the building.
       const weight = (id: string): number => (s.isPerson(id) ? 0 : shapes[id]!.fixed ? 2 : 1)
       const [entityId, otherId] = weight(b) < weight(a) ? [b, a] : [a, b]

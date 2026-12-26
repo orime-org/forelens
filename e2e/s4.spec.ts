@@ -6,7 +6,22 @@ import { launch, report, seededProject } from './launch.js'
 import { t } from './text.js'
 
 function probe(file: string): { width: number; height: number; frameRate: string; frames: number; seconds: number } {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate,nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' })
+  const out = execFileSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-count_frames',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height,r_frame_rate,nb_read_frames,duration',
+      '-of',
+      'json',
+      file,
+    ],
+    { encoding: 'utf8' },
+  )
   const s = (JSON.parse(out) as { streams: { width: number; height: number; r_frame_rate: string; nb_read_frames: string; duration: string }[] }).streams[0]!
   return { width: s.width, height: s.height, frameRate: s.r_frame_rate, frames: Number(s.nb_read_frames), seconds: Number(s.duration) }
 }

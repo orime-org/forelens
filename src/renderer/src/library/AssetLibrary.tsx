@@ -84,18 +84,22 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: 
       <div className="library-bar">
         {/* The styles, shots, costumes and hairstyles that come with ForeLens belong to no scene. */}
         {files && <input type="search" data-testid="assets-search" placeholder={t('assets.search')} value={query} onChange={(e) => setQuery(e.target.value)} />}
-        {files && <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
-          <option value="">{t('assets.anyScene')}</option>
-          {ws.scenes.map((s, i) => (
-            <option key={s.id} value={s.id}>
-              {t('assets.inScene', { scene: sceneLabel(t, i, s.title) })}
-            </option>
-          ))}
-        </select>}
+        {files && (
+          <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
+            <option value="">{t('assets.anyScene')}</option>
+            {ws.scenes.map((s, i) => (
+              <option key={s.id} value={s.id}>
+                {t('assets.inScene', { scene: sceneLabel(t, i, s.title) })}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="sp" />
-        {files && <button title={t('assets.drop')} onClick={() => picker.current?.click()}>
-          {t('assets.pick')}
-        </button>}
+        {files && (
+          <button title={t('assets.drop')} onClick={() => picker.current?.click()}>
+            {t('assets.pick')}
+          </button>
+        )}
         <input ref={picker} type="file" multiple hidden onChange={(e) => onAdd(attachmentsFrom([...(e.target.files ?? [])]))} />
         <button data-testid="assets-back" onClick={onClose}>
           {t('assets.back')}
@@ -129,7 +133,18 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: 
         ) : kind === 'shots' ? (
           <ShotGallery ws={ws} t={t} retake={retake} onRetake={setRetake} onAsk={onAsk} />
         ) : kind === 'costume' || kind === 'hair' ? (
-          <WearGallery key={kind} shelf={kind} t={t} people={[...new Set([...ws.agents.filter((a) => a.template === 'actor').map((a) => a.name), ...cards.filter((c) => c.kind === 'characters').map((c) => c.title)])]} onAsk={onAsk} />
+          <WearGallery
+            key={kind}
+            shelf={kind}
+            t={t}
+            people={[
+              ...new Set([
+                ...ws.agents.filter((a) => a.template === 'actor').map((a) => a.name),
+                ...cards.filter((c) => c.kind === 'characters').map((c) => c.title),
+              ]),
+            ]}
+            onAsk={onAsk}
+          />
         ) : cards.length === 0 ? (
           <p className="none">
             {t('assets.empty')} · {t('assets.drop')}

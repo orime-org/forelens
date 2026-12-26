@@ -43,7 +43,11 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
   const limitsOf = (id: string): Record<'maxSpeed' | 'maxAcceleration' | 'reach', number> => {
     const own = shapes[id]!.limits
     const mover = shapes[id]!.mover ? MOVER_LIMITS[shapes[id]!.mover!] : undefined
-    return { maxSpeed: own?.maxSpeed ?? mover?.maxSpeed ?? world.maxSpeed, maxAcceleration: own?.maxAcceleration ?? mover?.maxAcceleration ?? world.maxAcceleration, reach: own?.reach ?? world.reach }
+    return {
+      maxSpeed: own?.maxSpeed ?? mover?.maxSpeed ?? world.maxSpeed,
+      maxAcceleration: own?.maxAcceleration ?? mover?.maxAcceleration ?? world.maxAcceleration,
+      reach: own?.reach ?? world.reach,
+    }
   }
 
   // Most things stand still most of the time: a solid that has not moved is the same object as the frame before, and
@@ -54,8 +58,17 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     const placed = poses(frames, shapes, gravity)
     const sizes = Object.fromEntries(ids.map((id) => [id, sizeAt(shapes[id]!, frames[id]!)]))
     const before = moments.at(-1)
-    const still = (id: string): boolean => !!before && before.poses[id]!.position.equals(placed[id]!.position) && before.poses[id]!.quaternion.equals(placed[id]!.quaternion) && before.sizes[id]!.every((n, i) => n === sizes[id]![i])
-    moments.push({ frames, poses: placed, sizes, solids: Object.fromEntries(ids.map((id) => [id, still(id) ? before!.solids[id]! : solidOf(placed[id]!, sizes[id]!, isPillar(id))])) })
+    const still = (id: string): boolean =>
+      !!before &&
+      before.poses[id]!.position.equals(placed[id]!.position) &&
+      before.poses[id]!.quaternion.equals(placed[id]!.quaternion) &&
+      before.sizes[id]!.every((n, i) => n === sizes[id]![i])
+    moments.push({
+      frames,
+      poses: placed,
+      sizes,
+      solids: Object.fromEntries(ids.map((id) => [id, still(id) ? before!.solids[id]! : solidOf(placed[id]!, sizes[id]!, isPillar(id))])),
+    })
   }
   const measured = new Map<Solid, Map<Solid, number>>()
   const depthBetween = (a: Solid, b: Solid): number => {
@@ -76,7 +89,8 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     return holder ? root(holder.entityId, f) : id
   }
   // People reach from the line up their middle; a creature with a body of its own reaches from that body.
-  const gapTo = (person: string, id: string, f: number): number => distance(isPillar(person) ? middleOf(moments[f]!.poses[person]!, moments[f]!.sizes[person]![1]) : solid(person, f), solid(id, f))
+  const gapTo = (person: string, id: string, f: number): number =>
+    distance(isPillar(person) ? middleOf(moments[f]!.poses[person]!, moments[f]!.sizes[person]![1]) : solid(person, f), solid(id, f))
   // With the point of a thing the hand is on, the way to that point counts, not to its nearest edge.
   const withinReach = (person: string, id: string, f: number, point?: string): boolean => {
     const { reach } = limitsOf(person)
@@ -109,7 +123,7 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     const stand = (who: string) => ({ position: at(who, clip.startFrame).toArray(), yawDeg: moments[clip.startFrame]!.frames[who]!.yawDeg })
     const me = stand(id)
     const { on, before } = ontoOf(me, shapes[id]!, stand(clip.on.entityId), shapes[clip.on.entityId]!, 'seat')
-    const back = Math.abs(((me.yawDeg - before.yawDeg + 540) % 360 + 360) % 360 - 180) <= 60
+    const back = Math.abs(((((me.yawDeg - before.yawDeg + 540) % 360) + 360) % 360) - 180) <= 60
     const near = Math.hypot(me.position[0] - before.position[0], me.position[2] - before.position[2]) <= 2 * AT_PLACE
     const right = isAt(me, on) || (near && back)
     satDown.set(key, right)
@@ -120,12 +134,15 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
   const reaches = Object.values(scene.tracks)
     .flat()
     .flatMap((o) => {
-      if (o.op === 'reach' && 'entityId' in o.target) return [{ person: o.entityId, id: o.target.entityId, point: o.target.point, limb: o.limb as string, from: contactOf(o), to: o.startFrame + o.frames }]
-      if (o.op === 'change_state' && o.actor !== undefined) return [{ person: o.actor, id: o.entityId, point: undefined, limb: 'hand', from: o.startFrame, to: o.endFrame }]
+      if (o.op === 'reach' && 'entityId' in o.target)
+        return [{ person: o.entityId, id: o.target.entityId, point: o.target.point, limb: o.limb as string, from: contactOf(o), to: o.startFrame + o.frames }]
+      if (o.op === 'change_state' && o.actor !== undefined)
+        return [{ person: o.actor, id: o.entityId, point: undefined, limb: 'hand', from: o.startFrame, to: o.endFrame }]
       return []
     })
   const touched = (id: string, f: number): boolean =>
-    reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f, t.point)) || people.some((person) => clipAt(person, f)?.on?.entityId === id && restingOn(person, f) === id)
+    reaches.some((t) => t.from <= f && f <= t.to && root(t.id, f) === id && withinReach(t.person, t.id, f, t.point)) ||
+    people.some((person) => clipAt(person, f)?.on?.entityId === id && restingOn(person, f) === id)
 
   // Open space stands on the ground at height 0.
   const ground = room ? up * (up > 0 ? room.min[1] : room.max[1]) : 0
@@ -134,7 +151,8 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
   // The top of a thing that stands upright; nothing steps onto what is carried.
   const topOf = (id: string, f: number): number => (heldBy(id, f) ? Infinity : heightOf(id, f) + moments[f]!.sizes[id]![1])
   // Going up or down: the height differs from the frame before or after.
-  const climbing = (id: string, f: number): boolean => [f - 1, f + 1].some((g) => g >= 0 && g < everyFrame.length && Math.abs(heightOf(id, g) - heightOf(id, f)) > 1e-3)
+  const climbing = (id: string, f: number): boolean =>
+    [f - 1, f + 1].some((g) => g >= 0 && g < everyFrame.length && Math.abs(heightOf(id, g) - heightOf(id, f)) > 1e-3)
   // A thing this person is climbing over as a step: going up or down, its top is reached from their feet in rises of at
   // most a step, through the tops of the things within a stride of them (Recast links walkable surfaces the same way).
   // The highest top a person climbing reaches from their feet, in rises of at most a step, through the tops of the things
@@ -146,7 +164,10 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     if (top === undefined) {
       const me = solid(person, f)
       const near = me.bounds.clone().expandByScalar(STRIDE)
-      const tops = ids.filter((o) => o !== person && near.intersectsBox(solid(o, f).bounds) && distance(me, solid(o, f)) <= STRIDE).map((o) => topOf(o, f)).sort((x, y) => x - y)
+      const tops = ids
+        .filter((o) => o !== person && near.intersectsBox(solid(o, f).bounds) && distance(me, solid(o, f)) <= STRIDE)
+        .map((o) => topOf(o, f))
+        .sort((x, y) => x - y)
       top = tops.reduce((base, t) => (t <= base + STEP_UP ? Math.max(base, t) : base), heightOf(person, f))
       reached.set(key, top)
     }
@@ -174,23 +195,41 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     const on = restingOn(id, f)
     // Getting onto a thing counts as held up by it, up to the place on it they are going to.
     if (on !== undefined) {
-      const rest = new Vector3(...shapes[on]!.attachPoints[clipAt(id, f)!.on!.point]!.position).applyQuaternion(moments[f]!.poses[on]!.quaternion).add(at(on, f))
+      const rest = new Vector3(...shapes[on]!.attachPoints[clipAt(id, f)!.on!.point]!.position)
+        .applyQuaternion(moments[f]!.poses[on]!.quaternion)
+        .add(at(on, f))
       if (height <= rest.y * up - ground + tolerance) return 0
     }
     // The footprint is a little smaller than the body, so touching a wall beside it does not hold it up.
-    const half = (side: number, grow: number): [number, number] => [Math.max(0.005, (isPillar(id) ? Math.min(w, d) : w) / 2 + grow), Math.max(0.005, (isPillar(id) ? Math.min(w, d) : d) / 2 + grow)]
-    const gap = Math.min(height, dropTo(pose, half(0, -tolerance), tolerance, others.map((o) => solid(o, f))))
+    const half = (side: number, grow: number): [number, number] => [
+      Math.max(0.005, (isPillar(id) ? Math.min(w, d) : w) / 2 + grow),
+      Math.max(0.005, (isPillar(id) ? Math.min(w, d) : d) / 2 + grow),
+    ]
+    const gap = Math.min(
+      height,
+      dropTo(
+        pose,
+        half(0, -tolerance),
+        tolerance,
+        others.map((o) => solid(o, f)),
+      ),
+    )
     if (gap <= tolerance || !isPerson(id) || !climbing(id, f)) return gap
     // Between two steps the feet are over one step and below the next, each within a step, and a stride ahead or behind
     // along the way they go (Recast links two surfaces only when the rise between them is within the climb).
     const higher = others.filter((o) => topOf(o, f) >= height && topOf(o, f) <= height + STEP_UP).map((o) => solid(o, f))
     const lower = others.filter((o) => topOf(o, f) < height).map((o) => solid(o, f))
-    const way = at(id, Math.min(f + 1, everyFrame.length - 1)).clone().sub(at(id, Math.max(f - 1, 0)))
+    const way = at(id, Math.min(f + 1, everyFrame.length - 1))
+      .clone()
+      .sub(at(id, Math.max(f - 1, 0)))
     way.y = 0
     if (way.lengthSq() < 1e-8) return gap
     // Turned in its own plane to face the way, so it keeps the body's up and down.
     const facing = way.applyQuaternion(pose.quaternion.clone().invert())
-    const along: Pose = { position: pose.position, quaternion: pose.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(facing.x, facing.z))) }
+    const along: Pose = {
+      position: pose.position,
+      quaternion: pose.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(facing.x, facing.z))),
+    }
     const across = half(0, -tolerance)[0]
     return dropTo(along, [across, STRIDE], STEP_UP, higher) <= tolerance && Math.min(height, dropTo(along, [across, STRIDE], 0, lower)) <= STEP_UP ? 0 : gap
   }
@@ -199,10 +238,38 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
   // there is none that goes on from the one before it. What happened meanwhile nobody sees, so it is no movement; how it
   // can have come about is for whoever judges the scene.
   const begins = new Set(cut?.shots.map((x) => x.startFrame))
-  const stepAt = (id: string, f: number): Vector3 => at(id, f + 1).clone().sub(at(id, f))
+  const stepAt = (id: string, f: number): Vector3 =>
+    at(id, f + 1)
+      .clone()
+      .sub(at(id, f))
   const turnAt = (id: string, f: number): number => wrap(moments[f + 1]!.frames[id]!.yawDeg - moments[f]!.frames[id]!.yawDeg)
   const leftOut = (id: string, f: number): boolean =>
     f > 0 && begins.has(f + 1) && (stepAt(id, f).distanceTo(stepAt(id, f - 1)) > SEEN_LEAP || Math.abs(turnAt(id, f) - turnAt(id, f - 1)) > SEEN_TURN)
 
-  return { ids, up, leftOut, everyFrame, everyStep: everyFrame.slice(1).map((f) => f - 1), isPerson, movesItself, flies, limitsOf, at, solid, yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg, heldBy, root, gapTo, clipAt, restingOn, satDownRightly, touched, reaches, heightOf, isStepFor, gapBelow, depthBetween }
+  return {
+    ids,
+    up,
+    leftOut,
+    everyFrame,
+    everyStep: everyFrame.slice(1).map((f) => f - 1),
+    isPerson,
+    movesItself,
+    flies,
+    limitsOf,
+    at,
+    solid,
+    yaw: (id: string, f: number): number => moments[f]!.frames[id]!.yawDeg,
+    heldBy,
+    root,
+    gapTo,
+    clipAt,
+    restingOn,
+    satDownRightly,
+    touched,
+    reaches,
+    heightOf,
+    isStepFor,
+    gapBelow,
+    depthBetween,
+  }
 }

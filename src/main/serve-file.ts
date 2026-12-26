@@ -23,6 +23,11 @@ export async function serveFile(folder: string, path: string, request: Request):
   const start = Number(part[1])
   const end = Math.min(part[2] ? Number(part[2]) : size - 1, size - 1)
   if (start > end) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
-  const headers = { 'content-type': whole.headers.get('content-type') ?? 'application/octet-stream', 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1), 'accept-ranges': 'bytes' }
+  const headers = {
+    'content-type': whole.headers.get('content-type') ?? 'application/octet-stream',
+    'content-range': `bytes ${start}-${end}/${size}`,
+    'content-length': String(end - start + 1),
+    'accept-ranges': 'bytes',
+  }
   return new Response(Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream, { status: 206, headers })
 }

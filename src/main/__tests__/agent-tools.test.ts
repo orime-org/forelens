@@ -10,7 +10,12 @@ it('passes calls on over stdio, and tells a tool when the agent gives up on it',
   const gaveUp = new Promise<void>((done) => (abandoned = done))
   const address = await toolsAddress('run', [
     { name: 'echo', description: '', inputSchema: {}, run: async (args) => ({ text: JSON.stringify(args) }) },
-    { name: 'wait', description: '', inputSchema: {}, run: (_args, signal) => new Promise((done) => signal.addEventListener('abort', () => (abandoned(), done({ text: '' })))) },
+    {
+      name: 'wait',
+      description: '',
+      inputSchema: {},
+      run: (_args, signal) => new Promise((done) => signal.addEventListener('abort', () => (abandoned(), done({ text: '' })))),
+    },
   ])
   const bridge = spawn(process.execPath, ['-e', TOOLS_BRIDGE], { env: { FORELENS_TOOLS: address }, stdio: ['pipe', 'pipe', 'inherit'] })
   const say = (message: object): void => void bridge.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)

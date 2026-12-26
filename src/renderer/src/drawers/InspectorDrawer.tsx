@@ -73,7 +73,13 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, physics, in
         {inspected && bundle && (
           <section data-testid="inspector-actions">
             <h4>{t('action.heading', { name: nameOf(ws, inspected) })}</h4>
-            <ActionList bundle={bundle} entityId={inspected} t={t} onEdit={onEditAction} onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })} />
+            <ActionList
+              bundle={bundle}
+              entityId={inspected}
+              t={t}
+              onEdit={onEditAction}
+              onPath={(opId) => dispatch({ type: 'setUi', ui: { pathOpId: opId, look: 'preview', preview: { kind: 'free' } } })}
+            />
           </section>
         )}
       </div>

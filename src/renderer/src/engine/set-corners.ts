@@ -21,11 +21,19 @@ export function corners(all: Thing[], bundle: SceneBundle): Stand[] {
   const seen = (from: THREE.Vector3): number =>
     things.filter((t) => {
       ray.set(from, centre(t).sub(from).normalize())
-      const hit = ray.intersectObjects(things.map((x) => x.node), true)[0]
+      const hit = ray.intersectObjects(
+        things.map((x) => x.node),
+        true,
+      )[0]
       for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent) if (o === t.node) return true
       return false
     }).length
-  const stands = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, z]) => {
+  const stands = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ].map(([x, z]) => {
     const from = new THREE.Vector3(x ? box.max.x : box.min.x, box.max.y, z ? box.max.z : box.min.z)
     return { from, at, sees: seen(from) }
   })

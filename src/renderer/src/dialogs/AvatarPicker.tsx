@@ -9,10 +9,38 @@ type AvatarColor = (typeof AVATAR_COLORS)[number]
 
 // The emoji an agent's avatar can be picked from, in grid order; the same set breatic offers.
 export const AGENT_EMOJIS = [
-  '🎬', '🎞️', '🎥', '📽️', '🎭', '🎨', '🖌️', '✏️',
-  '📝', '📖', '🎤', '🎧', '🎵', '🎹', '📷', '💡',
-  '🌟', '🔥', '🌈', '🌙', '🌊', '🌸', '🍀', '🦊',
-  '🐱', '🐼', '🦉', '🐙', '🤖', '👾', '🚀', '🧠',
+  '🎬',
+  '🎞️',
+  '🎥',
+  '📽️',
+  '🎭',
+  '🎨',
+  '🖌️',
+  '✏️',
+  '📝',
+  '📖',
+  '🎤',
+  '🎧',
+  '🎵',
+  '🎹',
+  '📷',
+  '💡',
+  '🌟',
+  '🔥',
+  '🌈',
+  '🌙',
+  '🌊',
+  '🌸',
+  '🍀',
+  '🦊',
+  '🐱',
+  '🐼',
+  '🦉',
+  '🐙',
+  '🤖',
+  '👾',
+  '🚀',
+  '🧠',
 ] as const
 
 // An emoji from the grid other than the one shown now.
@@ -54,7 +82,13 @@ export function AvatarPicker({ agent, t, onChange }: Props): JSX.Element {
         <span className="menu-caption">{t('agent.avatarPickEmoji')}</span>
         <div className="emoji-grid">
           {AGENT_EMOJIS.map((e) => (
-            <button key={e} data-testid="avatar-emoji" data-emoji={e} className={current === e ? 'on' : ''} onClick={() => choose({ kind: 'emoji', value: e, color })}>
+            <button
+              key={e}
+              data-testid="avatar-emoji"
+              data-emoji={e}
+              className={current === e ? 'on' : ''}
+              onClick={() => choose({ kind: 'emoji', value: e, color })}
+            >
               {e}
             </button>
           ))}
@@ -69,7 +103,13 @@ export function AvatarPicker({ agent, t, onChange }: Props): JSX.Element {
           {t('agent.avatarReset')}
         </button>
       </div>
-      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && choose({ kind: 'image', url: URL.createObjectURL(e.target.files[0]) })} />
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => e.target.files?.[0] && choose({ kind: 'image', url: URL.createObjectURL(e.target.files[0]) })}
+      />
     </>
   )
 }

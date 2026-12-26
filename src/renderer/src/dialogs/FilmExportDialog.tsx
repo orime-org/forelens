@@ -20,7 +20,11 @@ export function FilmExportDialog({ ws, t, onClose }: { ws: Workspace; t: Transla
               <tr key={s.id}>
                 <td>{sceneLabel(t, i, s.title)}</td>
                 <td className={!used || used.status === 'stale' ? 'warn' : ''}>
-                  {!used ? t('filmExport.previewStandIn') : used.status === 'stale' ? t('filmExport.versionOld', { version: used.version }) : t('filmExport.version', { version: used.version })}
+                  {!used
+                    ? t('filmExport.previewStandIn')
+                    : used.status === 'stale'
+                      ? t('filmExport.versionOld', { version: used.version })
+                      : t('filmExport.version', { version: used.version })}
                 </td>
               </tr>
             )

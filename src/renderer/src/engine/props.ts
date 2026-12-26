@@ -4,7 +4,8 @@ import type { Look } from '../../../shared/look.js'
 import type { Vec3 } from '../../../shared/operations.js'
 import type { Shape } from '../../../shared/prefab.js'
 
-const surface = (color: number, roughness = 0.8, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, ...more })
+const surface = (color: number, roughness = 0.8, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial =>
+  new THREE.MeshStandardMaterial({ color, roughness, ...more })
 
 // Ordinary things in the preview, built from their real size so any table or sofa of a project gets its own
 // proportions; the white model shows the same forms in one colour each. Everything stands on y = 0 and faces +Z. `own` is the entity's colour.
@@ -22,7 +23,8 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
     const [sx, sy, sz] = size.map((v) => Math.max(v, 0.001)) as Vec3
     add(new RoundedBoxGeometry(sx, sy, sz, 2, Math.min(round, Math.min(sx, sy, sz) * 0.45)), material, [x, y + sy / 2, z])
   }
-  const rod = (radius: number, length: number, [x, y, z]: Vec3, material: THREE.Material, top = radius): void => add(new THREE.CylinderGeometry(top, radius, length, 24), material, [x, y + length / 2, z])
+  const rod = (radius: number, length: number, [x, y, z]: Vec3, material: THREE.Material, top = radius): void =>
+    add(new THREE.CylinderGeometry(top, radius, length, 24), material, [x, y + length / 2, z])
   const legs = (height: number, thick: number, material: THREE.Material): void => {
     for (const x of [-1, 1]) for (const z of [-1, 1]) block([thick, height, thick], [x * (w / 2 - thick), 0, z * (d / 2 - thick)], material)
   }
@@ -100,7 +102,12 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
         const tall = (h / boards) * 0.72
         for (let k = 0, x = -w / 2 + 0.05; x < w * (0.1 + 0.32 * ((i * 7) % 3) * 0.5); k++) {
           const thick = 0.025 + 0.012 * ((i + k * 3) % 3)
-          block([thick, tall * (0.8 + 0.06 * ((i * 2 + k) % 4)), d * 0.65], [x + thick / 2, (i * (h - 0.025)) / boards + 0.025, 0], covers[(i * 3 + k * 2) % covers.length]!, 0.003)
+          block(
+            [thick, tall * (0.8 + 0.06 * ((i * 2 + k) % 4)), d * 0.65],
+            [x + thick / 2, (i * (h - 0.025)) / boards + 0.025, 0],
+            covers[(i * 3 + k * 2) % covers.length]!,
+            0.003,
+          )
           x += thick + 0.002
         }
       }
@@ -113,13 +120,21 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
       const metal = surface(0x3f3b36, 0.4, { metalness: 0.5 })
       rod(r * 0.7, 0.02, [0, 0, 0], metal)
       rod(0.012, h - shade * 0.6, [0, 0, 0], metal)
-      add(new THREE.CylinderGeometry(r * 0.65, r, shade, 32, 1, true), surface(0xf3e3c3, 0.9, { side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.55 }), [0, h - shade / 2, 0])
+      add(
+        new THREE.CylinderGeometry(r * 0.65, r, shade, 32, 1, true),
+        surface(0xf3e3c3, 0.9, { side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.55 }),
+        [0, h - shade / 2, 0],
+      )
       break
     }
     case 'door': {
       block([w, h, d], [0, 0, 0], wood(0x8f6a4a), 0.004)
       for (const side of [-1, 1]) {
-        for (const [y, tall] of [[0.12, 0.34], [0.54, 0.38]] as const) block([w * 0.7, h * tall, 0.012], [0, h * y, side * (d / 2 + 0.002)], wood(0x7b593d), 0.006)
+        for (const [y, tall] of [
+          [0.12, 0.34],
+          [0.54, 0.38],
+        ] as const)
+          block([w * 0.7, h * tall, 0.012], [0, h * y, side * (d / 2 + 0.002)], wood(0x7b593d), 0.006)
         block([0.12 * small, 0.02 * small, 0.02 * small], [grip[0] - 0.05 * small, grip[1], side * (d / 2 + 0.045 * small)], metal)
         block([0.02 * small, 0.02 * small, 0.05 * small], [grip[0], grip[1], side * (d / 2 + 0.02 * small)], metal)
       }

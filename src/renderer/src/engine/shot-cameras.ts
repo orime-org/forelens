@@ -86,7 +86,14 @@ function bodyOf(world: World, bundle: SceneBundle, id: string, frame: number): B
   const crown = bone('Head')?.addScaledVector(UP, 0.26 * grown) ?? node.localToWorld(new THREE.Vector3(0, tall, 0))
   const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize()
   const point = shape.attachPoints.hand_r?.position
-  return { base, crown, eyes: crown.clone().addScaledVector(UP, -0.13 * grown), ahead, height: shape.size[1], hand: bone('hand_r') ?? (point ? node.localToWorld(new THREE.Vector3(...point)) : crown.clone().lerp(base, 0.5)) }
+  return {
+    base,
+    crown,
+    eyes: crown.clone().addScaledVector(UP, -0.13 * grown),
+    ahead,
+    height: shape.size[1],
+    hand: bone('hand_r') ?? (point ? node.localToWorld(new THREE.Vector3(...point)) : crown.clone().lerp(base, 0.5)),
+  }
 }
 
 export function placeShot(world: World, bundle: SceneBundle, shotId: string, libraryId: string, of: Partial<ShotOf> = {}): PlacedShot | null {
@@ -98,7 +105,12 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
   const [start, end] = [segment.startFrame, segment.endFrame - 1]
   const people = peopleOf(world, bundle, segment)
   const thing = placing.of === 'thing'
-  const who = of.who && bundle.scene.entities[of.who] && (bundle.scene.entities[of.who]!.kind === 'character') !== thing ? of.who : thing ? nearestThing(world, bundle, people[0], middle) : (people[0] ?? null)
+  const who =
+    of.who && bundle.scene.entities[of.who] && (bundle.scene.entities[of.who]!.kind === 'character') !== thing
+      ? of.who
+      : thing
+        ? nearestThing(world, bundle, people[0], middle)
+        : (people[0] ?? null)
   const others = people.filter((p) => p !== who)
   const near = (id: string): number => world.graph.nodes[id]!.position.distanceTo(world.graph.nodes[who!]!.position)
   const other = of.other && others.includes(of.other) ? of.other : who ? (others.sort((a, b) => near(a) - near(b))[0] ?? null) : null
@@ -153,14 +165,18 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
               if (p.at === 'hand') return b.hand.clone()
               if (p.at === 'feet') return b.base.clone().addScaledVector(UP, metres * 0.4)
               // The middle of what shows of them, from the crown down; of the eyes alone, the eyes.
-              return metres < 0.2 * b.height ? b.eyes.clone().addScaledVector(UP, metres * -0.1) : b.crown.clone().addScaledVector(UP, -Math.min(metres * 0.45, (b.crown.y - b.base.y) / 2))
+              return metres < 0.2 * b.height
+                ? b.eyes.clone().addScaledVector(UP, metres * -0.1)
+                : b.crown.clone().addScaledVector(UP, -Math.min(metres * 0.45, (b.crown.y - b.base.y) / 2))
             }
             const lens = mix(p.from.lens, last.lens, u) * nearer
             const distance = metres / (2 * tan(lens))
             const facing = Math.atan2(body(who!, middle).ahead.x, body(who!, middle).ahead.z)
             const [round, up] = [facing + sign * deg(mix(p.from.round, last.round, u) + turn), deg(mix(p.from.up, last.up, u))]
             const at = aim(seen)
-            const from = aim(stands).add(new THREE.Vector3(Math.sin(round) * Math.cos(up), Math.sin(up), Math.cos(round) * Math.cos(up)).multiplyScalar(distance))
+            const from = aim(stands).add(
+              new THREE.Vector3(Math.sin(round) * Math.cos(up), Math.sin(up), Math.cos(round) * Math.cos(up)).multiplyScalar(distance),
+            )
             if (p.shaky) {
               const s = frame / bundle.fps
               from.add(new THREE.Vector3(Math.sin(s * 5.1), Math.sin(s * 7.3 + 1), Math.sin(s * 4.3 + 2)).multiplyScalar(0.012))
@@ -195,10 +211,17 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
           // The further they are from each other, the further behind the shoulder: only so are both in a picture this near.
           const wide = (share * aspect * metres) / 2
           const behind = THREE.MathUtils.clamp((wide > shoulder ? (shoulder * apart) / (wide - shoulder) : 2) * nearer, 0.45, 2.2)
-          const from = back.eyes.clone().addScaledVector(away, behind).addScaledVector(new THREE.Vector3().crossVectors(UP, away), side * aside)
+          const from = back.eyes
+            .clone()
+            .addScaledVector(away, behind)
+            .addScaledVector(new THREE.Vector3().crossVectors(UP, away), side * aside)
           from.y = Math.max(back.eyes.y, front.eyes.y - 0.3) + 0.06
           const longest = lensFor((2 * shoulder) / (share * aspect), behind)
-          return { from, at: front.eyes.clone().addScaledVector(UP, -0.08), lens: THREE.MathUtils.clamp(lensFor(metres, from.distanceTo(front.eyes)), 20, Math.max(20, longest)) }
+          return {
+            from,
+            at: front.eyes.clone().addScaledVector(UP, -0.08),
+            lens: THREE.MathUtils.clamp(lensFor(metres, from.distanceTo(front.eyes)), 20, Math.max(20, longest)),
+          }
         }
         tries.push({ placed, cost: (1 - nearer) * 3 + (flip === 1 ? 0 : 4) })
       }
@@ -212,7 +235,11 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
           const metres = Math.max(0.7, (line.length() + 0.9) / aspect, Math.abs(line.y) + 0.6)
           line.setY(0).normalize()
           const lens = 45 * nearer
-          return { from: at.clone().addScaledVector(new THREE.Vector3().crossVectors(UP, line), (sideOf(at, line) * flip * metres) / (2 * tan(lens))), at, lens }
+          return {
+            from: at.clone().addScaledVector(new THREE.Vector3().crossVectors(UP, line), (sideOf(at, line) * flip * metres) / (2 * tan(lens))),
+            at,
+            lens,
+          }
         }
         tries.push({ placed, cost: (1 - nearer) * 6 + (flip === 1 ? 0 : 4) })
       }
@@ -232,11 +259,32 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
       for (const up of [30, 55, 10]) {
         const from = new THREE.Vector3(Math.sin(towards + deg(turn)) * Math.cos(deg(up)), Math.sin(deg(up)), Math.cos(towards + deg(turn)) * Math.cos(deg(up)))
         const lens = metres > 1.5 ? 35 : 70
-        tries.push({ placed: () => ({ from: from.clone().multiplyScalar(metres / (2 * tan(lens))).add(at), at, lens }), cost: Math.abs(turn) / 20 + Math.abs(up - 30) / 10 })
+        tries.push({
+          placed: () => ({
+            from: from
+              .clone()
+              .multiplyScalar(metres / (2 * tan(lens)))
+              .add(at),
+            at,
+            lens,
+          }),
+          cost: Math.abs(turn) / 20 + Math.abs(up - 30) / 10,
+        })
       }
   } else {
-    const things = Object.entries(world.graph.nodes).flatMap(([id, node]) => (bundle.scene.entities[id]!.kind === 'character' ? [] : [{ node, box: new THREE.Box3().setFromObject(node) }]))
-    corners(things, bundle).forEach(({ from, at }, i) => tries.push({ placed: () => ({ from, at: placing.of === 'corner' && who ? body(who, middle).crown.clone().lerp(body(who, middle).base, 0.4) : at, lens: placing.of === 'corner' ? 18 : 20 }), cost: i }))
+    const things = Object.entries(world.graph.nodes).flatMap(([id, node]) =>
+      bundle.scene.entities[id]!.kind === 'character' ? [] : [{ node, box: new THREE.Box3().setFromObject(node) }],
+    )
+    corners(things, bundle).forEach(({ from, at }, i) =>
+      tries.push({
+        placed: () => ({
+          from,
+          at: placing.of === 'corner' && who ? body(who, middle).crown.clone().lerp(body(who, middle).base, 0.4) : at,
+          lens: placing.of === 'corner' ? 18 : 20,
+        }),
+        cost: i,
+      }),
+    )
   }
 
   // From the wished place outwards, the first from where nothing stands before them all through the shot.
@@ -249,7 +297,19 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
     if (behind.length === 0) break
   }
   if (!best) return null
-  return { who, other, camera: written(now, best.placed, start, end, placing.of === 'person' && placing.shaky ? 4 : Math.max(4, Math.ceil((end - start) / 12)), GROUND_AIR + lowest(bundle)), behind: [...new Set(best.behind)].map((id) => (id === 'wall' ? id : (bundle.names[id] ?? id))) }
+  return {
+    who,
+    other,
+    camera: written(
+      now,
+      best.placed,
+      start,
+      end,
+      placing.of === 'person' && placing.shaky ? 4 : Math.max(4, Math.ceil((end - start) / 12)),
+      GROUND_AIR + lowest(bundle),
+    ),
+    behind: [...new Set(best.behind)].map((id) => (id === 'wall' ? id : (bundle.names[id] ?? id))),
+  }
 }
 
 const lowest = (bundle: SceneBundle): number => bundle.room?.min[1] ?? 0
@@ -263,7 +323,12 @@ function written(now: Camera, placed: Placed, start: number, end: number, every:
     return { frame, position: round(from.setY(Math.max(from.y, floor))), target: round(at), focalLength: Math.round(lens * 10) / 10 }
   })
   const first = keys[0]!
-  const still = keys.every((k) => Math.hypot(...k.position.map((n, i) => n - first.position[i]!)) < 0.02 && Math.hypot(...k.target.map((n, i) => n - first.target[i]!)) < 0.02 && k.focalLength === first.focalLength)
+  const still = keys.every(
+    (k) =>
+      Math.hypot(...k.position.map((n, i) => n - first.position[i]!)) < 0.02 &&
+      Math.hypot(...k.target.map((n, i) => n - first.target[i]!)) < 0.02 &&
+      k.focalLength === first.focalLength,
+  )
   const { position, target, focalLength } = first
   return { id: now.id, sensor: now.sensor, position, target, focalLength, ...(still || keys.length < 2 ? {} : { moves: keys }) }
 }
@@ -284,7 +349,12 @@ function clearance(world: World, bundle: SceneBundle, of: (string | null)[]): (f
     const add = (o: THREE.Object3D, id: string): void => {
       // Hidden parts, such as the other states of a thing, are not there; a person's hidden pillar stands for them.
       if (!o.visible && o.name !== 'pillar') return
-      if (o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh) && !(Array.isArray(o.material) ? o.material : [o.material as THREE.Material]).some((m) => m.transparent)) solid.push({ mesh: o as THREE.Mesh, id })
+      if (
+        o instanceof THREE.Mesh &&
+        !(o instanceof THREE.SkinnedMesh) &&
+        !(Array.isArray(o.material) ? o.material : [o.material as THREE.Material]).some((m) => m.transparent)
+      )
+        solid.push({ mesh: o as THREE.Mesh, id })
       for (const child of o.children) add(child, id)
     }
     const nodes = new Map(Object.entries(world.graph.nodes).map(([id, node]) => [node as THREE.Object3D, id]))
@@ -296,7 +366,8 @@ function clearance(world: World, bundle: SceneBundle, of: (string | null)[]): (f
   return (frame, { from, at }) => {
     gather(frame)
     const { room } = bundle
-    if (room && [0, 1, 2].some((i) => from.getComponent(i) < room.min[i]! + (i === 1 ? 0 : ROOM_AIR) || from.getComponent(i) > room.max[i]! - ROOM_AIR)) return Array<string>(4).fill('wall')
+    if (room && [0, 1, 2].some((i) => from.getComponent(i) < room.min[i]! + (i === 1 ? 0 : ROOM_AIR) || from.getComponent(i) > room.max[i]! - ROOM_AIR))
+      return Array<string>(4).fill('wall')
     const inside = solid.find(({ mesh, id }) => {
       if (id === 'wall') return false
       mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox()
@@ -308,7 +379,10 @@ function clearance(world: World, bundle: SceneBundle, of: (string | null)[]): (f
       const way = point.clone().sub(from)
       ray.set(from, way.clone().normalize())
       ray.far = way.length() - 0.15
-      const hit = ray.intersectObjects(solid.map((s) => s.mesh), false)[0]
+      const hit = ray.intersectObjects(
+        solid.map((s) => s.mesh),
+        false,
+      )[0]
       return hit ? [solid.find((s) => s.mesh === hit.object)!.id] : []
     })
   }
@@ -317,9 +391,17 @@ function clearance(world: World, bundle: SceneBundle, of: (string | null)[]): (f
 // The thing somebody holds, or else the small one nearest to them that they do not wear.
 function nearestThing(world: World, bundle: SceneBundle, person: string | undefined, frame: number): string | null {
   const at = evaluateFrame(bundle.scene, frame)
-  const things = Object.entries(bundle.scene.entities).filter(([, e]) => e.kind !== 'character').map(([id]) => id)
+  const things = Object.entries(bundle.scene.entities)
+    .filter(([, e]) => e.kind !== 'character')
+    .map(([id]) => id)
   const held = things.find((id) => person && at[id]?.attachedTo?.entityId === person && /hand/.test(at[id]!.attachedTo!.point))
   const here = person ? world.graph.nodes[person]!.position : new THREE.Vector3()
   const far = (id: string): number => world.graph.nodes[id]!.position.distanceTo(here) + 2 * Math.max(...bundle.shapes[id]!.size)
-  return held ?? things.filter((id) => !at[id]?.attachedTo || bundle.scene.entities[at[id]!.attachedTo!.entityId]?.kind !== 'character').sort((a, b) => far(a) - far(b))[0] ?? null
+  return (
+    held ??
+    things
+      .filter((id) => !at[id]?.attachedTo || bundle.scene.entities[at[id]!.attachedTo!.entityId]?.kind !== 'character')
+      .sort((a, b) => far(a) - far(b))[0] ??
+    null
+  )
 }

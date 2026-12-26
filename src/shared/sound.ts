@@ -9,7 +9,10 @@ export type SoundTrack = (typeof SOUND_TRACKS)[number]
 export const SoundSchema = z.object({
   id: z.string().min(1),
   track: z.enum(SOUND_TRACKS),
-  file: z.string().regex(/^[A-Za-z0-9_-]+\.(wav|mp3|m4a|flac|ogg)$/, 'must be a plain .wav, .mp3, .m4a, .flac or .ogg file name').optional(),
+  file: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+\.(wav|mp3|m4a|flac|ogg)$/, 'must be a plain .wav, .mp3, .m4a, .flac or .ogg file name')
+    .optional(),
   text: z.string().min(1).optional(),
   // Who says it, named as in the script.
   speaker: z.string().min(1).optional(),
@@ -41,7 +44,11 @@ export function scheduleSounds(sounds: Sound[], durationsSec: Record<string, num
 }
 
 // About how long saying a line takes: some four characters a second in Chinese, Japanese and Korean, fifteen letters in others.
-export const spokenSeconds = (text: string): number => Math.max(0.5, [...text].reduce((n, c) => n + (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(c) ? 1 / 4 : 1 / 15), 0))
+export const spokenSeconds = (text: string): number =>
+  Math.max(
+    0.5,
+    [...text].reduce((n, c) => n + (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(c) ? 1 / 4 : 1 / 15), 0),
+  )
 
 export interface SoundRow {
   track: SoundTrack
@@ -54,20 +61,24 @@ export interface SoundRow {
 
 // A row for every speaker's dialogue, one for their narration, and one for each kind of sound.
 export function soundRows(sounds: Sound[], durationsSec: Record<string, number>, fps: number, lengthFrames: number): SoundRow[] {
-  const speakerOf = (s: Sound): string | null => (s.track === 'dialogue' || s.track === 'narration' ? s.speaker ?? null : null)
-  return SOUND_TRACKS.flatMap((track) => [...new Set(sounds.filter((s) => s.track === track).map(speakerOf))].map((speaker) => ({
-    track,
-    speaker,
-    blocks: sounds
-      .filter((s) => s.track === track && speakerOf(s) === speaker)
-      .map((s) => {
-        const duration = durationsSec[s.id]
-        const label = s.text ?? s.id
-        const end = (seconds: number): number => Math.min(lengthFrames, s.startFrame + Math.round(seconds * fps))
-        if (duration !== undefined) return { label, startFrame: s.startFrame, endFrame: end(duration) }
-        return s.text && !s.file ? { label, startFrame: s.startFrame, endFrame: end(spokenSeconds(s.text)) } : { label, startFrame: s.startFrame, endFrame: end(1), missing: true as const }
-      }),
-  })))
+  const speakerOf = (s: Sound): string | null => (s.track === 'dialogue' || s.track === 'narration' ? (s.speaker ?? null) : null)
+  return SOUND_TRACKS.flatMap((track) =>
+    [...new Set(sounds.filter((s) => s.track === track).map(speakerOf))].map((speaker) => ({
+      track,
+      speaker,
+      blocks: sounds
+        .filter((s) => s.track === track && speakerOf(s) === speaker)
+        .map((s) => {
+          const duration = durationsSec[s.id]
+          const label = s.text ?? s.id
+          const end = (seconds: number): number => Math.min(lengthFrames, s.startFrame + Math.round(seconds * fps))
+          if (duration !== undefined) return { label, startFrame: s.startFrame, endFrame: end(duration) }
+          return s.text && !s.file
+            ? { label, startFrame: s.startFrame, endFrame: end(spokenSeconds(s.text)) }
+            : { label, startFrame: s.startFrame, endFrame: end(1), missing: true as const }
+        }),
+    })),
+  )
 }
 
 // 16-bit PCM mono WAV.
@@ -94,7 +105,14 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array
 export function decodeWav(bytes: Uint8Array): { sampleRate: number; channel: Float32Array } {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const tag = (at: number): string => String.fromCharCode(...bytes.slice(at, at + 4))
-  if (bytes.length < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || v.getUint16(20, true) !== 1 || v.getUint16(22, true) !== 1 || v.getUint16(34, true) !== 16) {
+  if (
+    bytes.length < 44 ||
+    tag(0) !== 'RIFF' ||
+    tag(8) !== 'WAVE' ||
+    v.getUint16(20, true) !== 1 ||
+    v.getUint16(22, true) !== 1 ||
+    v.getUint16(34, true) !== 16
+  ) {
     throw new Error('not a WAV file this app writes (16-bit PCM mono)')
   }
   const length = Math.min(v.getUint32(40, true), bytes.length - 44) / 2

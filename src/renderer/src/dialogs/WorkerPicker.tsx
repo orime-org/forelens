@@ -62,7 +62,10 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
       alive.current = false
     }
   }, [])
-  const ids = (which: (s: AgentStatus) => boolean): string => Object.keys(statuses).filter((id) => which(statuses[id]!)).join(' ')
+  const ids = (which: (s: AgentStatus) => boolean): string =>
+    Object.keys(statuses)
+      .filter((id) => which(statuses[id]!))
+      .join(' ')
   const usable = (s: AgentStatus | undefined): boolean => s?.installed === true && s.loggedIn
   const downloading = ids((s) => s.busy === 'install')
   useEffect(() => {
@@ -85,7 +88,9 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
   const rows: Row[] = [
     { id: 'claude', name: 'Claude Code', hint: t('setup.worker.claude.hint') },
     { id: 'chatgpt', name: 'Codex', hint: t('setup.worker.chatgpt.hint') },
-    ...agents.toSorted((a, b) => Number(first(b)) - Number(first(a)) || Number(b.tried) - Number(a.tried)).map((a) => ({ id: a.id, name: a.name, hint: a.description })),
+    ...agents
+      .toSorted((a, b) => Number(first(b)) - Number(first(a)) || Number(b.tried) - Number(a.tried))
+      .map((a) => ({ id: a.id, name: a.name, hint: a.description })),
   ]
   const matches = (r: Row): boolean => r.name.toLowerCase().includes(search.trim().toLowerCase())
   const nameOf = (id: string): string => rows.find((r) => r.id === id)?.name ?? id
@@ -100,7 +105,15 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
   }
   const problemOf = (id: string): string | null => (statuses[id]?.busy ? null : (errors[id] ?? statuses[id]?.problem ?? null))
   const terminal = (id: string): JSX.Element => (
-    <button data-testid={`worker-terminal-${id}`} onClick={() => void bridge.openAgentTerminal(id).then(() => refresh(id), (e: unknown) => fail(id, messageOf(e)))}>
+    <button
+      data-testid={`worker-terminal-${id}`}
+      onClick={() =>
+        void bridge.openAgentTerminal(id).then(
+          () => refresh(id),
+          (e: unknown) => fail(id, messageOf(e)),
+        )
+      }
+    >
       {t('setup.openTerminal')}
     </button>
   )
@@ -118,9 +131,15 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
       <li key={id} className="agent-row">
         <span className="agent-row-name">
           <b>{name}</b>
-          <span className="hint" title={hint}>{hint}</span>
+          <span className="hint" title={hint}>
+            {hint}
+          </span>
         </span>
-        {!(worker === id && usable(s)) && <span className="hint" data-testid={`worker-state-${id}`}>{stateOf(id)}</span>}
+        {!(worker === id && usable(s)) && (
+          <span className="hint" data-testid={`worker-state-${id}`}>
+            {stateOf(id)}
+          </span>
+        )}
         {s && (!s.installed || s.problem) && step('install', t('setup.install'), () => void prepare(id, 'install'))}
         {signIn && s.terminal && terminal(id)}
         {signIn && (maker || s.methods.length === 1) && step('login', t('setup.login'), () => void prepare(id, 'login'))}
@@ -139,7 +158,11 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
           </button>
         )}
         {several && <span className="agent-row-more">{s.methods.map((m) => step(`login-${m.id}`, m.name, () => void prepare(id, 'login', m.id)))}</span>}
-        {problemOf(id) && <span className="hint error agent-row-more" data-testid={`worker-error-${id}`}>{t('setup.prepareFailed', { name, reason: problemOf(id)! })}</span>}
+        {problemOf(id) && (
+          <span className="hint error agent-row-more" data-testid={`worker-error-${id}`}>
+            {t('setup.prepareFailed', { name, reason: problemOf(id)! })}
+          </span>
+        )}
       </li>
     )
   }
@@ -156,13 +179,23 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
         <input data-testid="worker-search" type="search" value={search} placeholder={t('setup.search')} onChange={(e) => setSearch(e.target.value)} />
         <ul>
           {rows.filter(matches).map(show)}
-          {listError && <li className="hint error" data-testid="agents-error">{t('setup.agentsFailed', { reason: listError })}</li>}
+          {listError && (
+            <li className="hint error" data-testid="agents-error">
+              {t('setup.agentsFailed', { reason: listError })}
+            </li>
+          )}
         </ul>
       </div>
       {worker && usable(now) && ((now!.model && now!.model.choices.length > 1) || now!.terminal) && (
         <div className="agent-chosen">
           {now!.model && now!.model.choices.length > 1 && (
-            <select data-testid={`worker-model-${worker}`} aria-label={t('setup.model')} title={t('setup.model')} value={now!.model.current} onChange={(e) => void bridge.pickAgentModel(worker, e.target.value).then(() => refresh(worker))}>
+            <select
+              data-testid={`worker-model-${worker}`}
+              aria-label={t('setup.model')}
+              title={t('setup.model')}
+              value={now!.model.current}
+              onChange={(e) => void bridge.pickAgentModel(worker, e.target.value).then(() => refresh(worker))}
+            >
               {now!.model.choices.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.name}

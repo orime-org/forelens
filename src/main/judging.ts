@@ -18,7 +18,15 @@ export interface Decision {
   said: string
 }
 
-const VerdictSchema = z.object({ found: z.string(), holds: z.boolean(), weight: z.enum(WEIGHTS).optional(), noticed: z.string().optional(), mend: z.string().optional(), words: z.array(z.string()).optional(), accepted: z.boolean().optional() })
+const VerdictSchema = z.object({
+  found: z.string(),
+  holds: z.boolean(),
+  weight: z.enum(WEIGHTS).optional(),
+  noticed: z.string().optional(),
+  mend: z.string().optional(),
+  words: z.array(z.string()).optional(),
+  accepted: z.boolean().optional(),
+})
 export type Verdict = z.infer<typeof VerdictSchema>
 // `verdicts` by the key of what was judged; `accepted`: the user lets it go on as it is.
 export const KeptSchema = ReviewRecordSchema.extend({
@@ -62,7 +70,10 @@ const AnswerSchema = z.object({
       holds: z.boolean(),
       weight: z.enum(WEIGHTS).optional().describe('For one that does not hold: how heavy the fault is'),
       noticed: z.string().optional().describe('For a severe or major one: what somebody watching once would say is wrong'),
-      mend: z.string().optional().describe('For one that does not hold: everything in it that is wrong or left open, where, and for each the smallest change that settles it'),
+      mend: z
+        .string()
+        .optional()
+        .describe('For one that does not hold: everything in it that is wrong or left open, where, and for each the smallest change that settles it'),
     }),
   ),
 })
@@ -84,7 +95,16 @@ const plain = (words: string): string => words.replace(/\s+/g, ' ').trim()
 
 // Has every question judged that is still open. `open`: what keeps it from going on, and `note` what is to be done about
 // it besides mending; `left`: what goes on as it is, being small or let go by the user.
-export async function judgeOpen({ questions, known, keep, instructions, message, judge, signal, words }: Judging): Promise<{ verdicts: Map<string, Verdict>; open: (Fault & { n: number })[]; left: (Fault & { n: number })[]; note: string }> {
+export async function judgeOpen({
+  questions,
+  known,
+  keep,
+  instructions,
+  message,
+  judge,
+  signal,
+  words,
+}: Judging): Promise<{ verdicts: Map<string, Verdict>; open: (Fault & { n: number })[]; left: (Fault & { n: number })[]; note: string }> {
   const blocks = (v: Verdict): boolean => !v.holds && !v.accepted && holdsBack(known.stage, v.weight ?? 'major')
   const given = words === undefined ? null : plain(words)
   const stands = (v: Verdict): boolean => !blocks(v) && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
@@ -108,36 +128,68 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
   const missing = (): number[] => asked.filter((q) => !verdicts.has(q.key)).map((q) => q.n)
   const not = (): (Fault & { n: number })[] => numbered.flatMap((q) => (verdicts.get(q.key)?.holds === false ? [{ ...q, ...verdicts.get(q.key)! }] : []))
   let { history, rounds } = known
-  const save = (): void => keep({ stage: known.stage, title: known.title, history, rounds, left: not().map((q) => ({ weight: q.weight ?? 'major', mend: [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '), accepted: q.accepted ?? false })), verdicts: Object.fromEntries(verdicts), seen: seen() }, missing().length === 0)
+  const save = (): void =>
+    keep(
+      {
+        stage: known.stage,
+        title: known.title,
+        history,
+        rounds,
+        left: not().map((q) => ({
+          weight: q.weight ?? 'major',
+          mend: [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '),
+          accepted: q.accepted ?? false,
+        })),
+        verdicts: Object.fromEntries(verdicts),
+        seen: seen(),
+      },
+      missing().length === 0,
+    )
   // Nothing was changed since the third round, and now there is a chat to ask the user in.
   const waited = rounds >= ROUNDS && !!judge.user && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
   if (waited) for (const q of asked) verdicts.set(q.key, known.verdicts[q.key]!)
   else if (asked.length > 0) {
     // Whoever judges now did not judge the last time.
     const last = known.left.filter((l) => !l.accepted && holdsBack(known.stage, l.weight))
-    const text = [await message(asked), ...(last.length > 0 ? [`This was judged before, and then these did not hold:\n${last.map((l) => `- [${l.weight}] ${l.mend}`).join('\n')}\nSee first whether each of them is settled now, and what the change brought with it; then judge the rest.`] : [])].join('\n\n')
+    const text = [
+      await message(asked),
+      ...(last.length > 0
+        ? [
+            `This was judged before, and then these did not hold:\n${last.map((l) => `- [${l.weight}] ${l.mend}`).join('\n')}\nSee first whether each of them is settled now, and what the change brought with it; then judge the rest.`,
+          ]
+        : []),
+    ].join('\n\n')
     try {
-      await judge(`${instructions}\n\n${weighing(known.stage)}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`, text, {
-        schema: AnswerSchema,
-        take: (raw) => {
-          for (const { n, ...verdict } of AnswerSchema.parse(raw).verdicts) {
-            const q = asked.find((x) => x.n === n)
-            if (!q) throw new Error(`there is no question ${n} to answer`)
-            if (!verdict.holds && !verdict.mend?.trim()) throw new Error(`${n} does not hold: say in mend what is wrong and what would settle it`)
-            if (!verdict.holds && !verdict.weight) throw new Error(`${n} does not hold: say in weight whether it is severe, major or minor`)
-            if (!verdict.holds && verdict.weight !== 'minor' && !verdict.noticed?.trim()) throw new Error(`${n}: say in noticed what somebody watching once would say is wrong, or weigh it minor`)
-            const strange = given === null ? undefined : verdict.words?.find((w) => !given.includes(plain(w)))
-            if (strange) throw new Error(`"${strange}", given for ${n}, does not stand in the words like this: copy the piece exactly`)
-            // Of words that are held back, all of them are kept: with any other they are not the same.
-            verdicts.set(q.key, given !== null && blocks(verdict) ? { ...verdict, words: [given] } : verdict)
-          }
-          return missing().length > 0 ? `Not judged yet: ${missing().join(', ')}.` : 'Everything is judged. End now.'
+      await judge(
+        `${instructions}\n\n${weighing(known.stage)}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`,
+        text,
+        {
+          schema: AnswerSchema,
+          take: (raw) => {
+            for (const { n, ...verdict } of AnswerSchema.parse(raw).verdicts) {
+              const q = asked.find((x) => x.n === n)
+              if (!q) throw new Error(`there is no question ${n} to answer`)
+              if (!verdict.holds && !verdict.mend?.trim()) throw new Error(`${n} does not hold: say in mend what is wrong and what would settle it`)
+              if (!verdict.holds && !verdict.weight) throw new Error(`${n} does not hold: say in weight whether it is severe, major or minor`)
+              if (!verdict.holds && verdict.weight !== 'minor' && !verdict.noticed?.trim())
+                throw new Error(`${n}: say in noticed what somebody watching once would say is wrong, or weigh it minor`)
+              const strange = given === null ? undefined : verdict.words?.find((w) => !given.includes(plain(w)))
+              if (strange) throw new Error(`"${strange}", given for ${n}, does not stand in the words like this: copy the piece exactly`)
+              // Of words that are held back, all of them are kept: with any other they are not the same.
+              verdicts.set(q.key, given !== null && blocks(verdict) ? { ...verdict, words: [given] } : verdict)
+            }
+            return missing().length > 0 ? `Not judged yet: ${missing().join(', ')}.` : 'Everything is judged. End now.'
+          },
         },
-      }, signal)
+        signal,
+      )
     } finally {
       if (missing().length > 0) save()
     }
-    if (missing().length > 0) throw new Error(`the review ended with ${missing().length} of ${questions.length} questions not judged. Call the same tool again; what was judged is kept.`)
+    if (missing().length > 0)
+      throw new Error(
+        `the review ended with ${missing().length} of ${questions.length} questions not judged. Call the same tool again; what was judged is kept.`,
+      )
     const count = (w: string): number => not().filter((q) => !q.accepted && (q.weight ?? 'major') === w).length
     history = [...history, { at: new Date().toISOString(), severe: count('severe'), major: count('major'), minor: count('minor') }]
     rounds += 1
@@ -153,12 +205,20 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
       // Let go as it stands now: other words are judged anew.
       if (goOn) for (const q of wrong) verdicts.set(q.key, { ...verdicts.get(q.key)!, accepted: true, ...(given === null ? {} : { words: [given] }) })
       save()
-      note = said ? `The user was asked about these after ${ROUNDS} rounds and says: "${said}". Do that.` : goOn ? '' : `The user was asked about these after ${ROUNDS} rounds and wants them mended.`
-    } else note = `This was round ${rounds}, so the user is asked now, which cannot be done from the background: change nothing more, end, and report these points as they are. Whoever gave you the work calls this same tool again, and ForeLens asks the user.`
+      note = said
+        ? `The user was asked about these after ${ROUNDS} rounds and says: "${said}". Do that.`
+        : goOn
+          ? ''
+          : `The user was asked about these after ${ROUNDS} rounds and wants them mended.`
+    } else
+      note = `This was round ${rounds}, so the user is asked now, which cannot be done from the background: change nothing more, end, and report these points as they are. Whoever gave you the work calls this same tool again, and ForeLens asks the user.`
   }
   return { verdicts, open: not().filter(blocks), left: not().filter((q) => !blocks(q)), note }
 }
 
 // The faults as whoever has to mend them reads them.
 export const told = (faults: (Pick<Fault, 'text' | 'mend' | 'weight' | 'noticed'> & { n?: number })[], note = ''): string =>
-  [...faults.map((p) => `- [${p.weight ?? 'major'}] ${p.text.split('\n')[0]!.slice(0, 160)}\n    ${[p.noticed, p.mend].filter(Boolean).join(' ')}`), ...(note && faults.length > 0 ? [note] : [])].join('\n')
+  [
+    ...faults.map((p) => `- [${p.weight ?? 'major'}] ${p.text.split('\n')[0]!.slice(0, 160)}\n    ${[p.noticed, p.mend].filter(Boolean).join(' ')}`),
+    ...(note && faults.length > 0 ? [note] : []),
+  ].join('\n')

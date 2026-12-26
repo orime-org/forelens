@@ -14,8 +14,24 @@ describe('app settings', () => {
 
   it('keeps what the user picked', () => {
     const d = dir()
-    saveSettings(d, { language: 'ja', theme: 'dark', lastProject: '/films/one', setupDone: true, worker: 'claude', projectsDir: '/films', recentProjects: ['/films/one'] })
-    expect(loadSettings(d)).toEqual({ language: 'ja', theme: 'dark', lastProject: '/films/one', setupDone: true, worker: 'claude', projectsDir: '/films', recentProjects: ['/films/one'] })
+    saveSettings(d, {
+      language: 'ja',
+      theme: 'dark',
+      lastProject: '/films/one',
+      setupDone: true,
+      worker: 'claude',
+      projectsDir: '/films',
+      recentProjects: ['/films/one'],
+    })
+    expect(loadSettings(d)).toEqual({
+      language: 'ja',
+      theme: 'dark',
+      lastProject: '/films/one',
+      setupDone: true,
+      worker: 'claude',
+      projectsDir: '/films',
+      recentProjects: ['/films/one'],
+    })
   })
 
   it('falls back to defaults for a damaged settings file', () => {
@@ -25,7 +41,9 @@ describe('app settings', () => {
   })
 
   it('refuses to save an unsupported value', () => {
-    expect(() => saveSettings(dir(), { language: 'fr' as never, theme: 'dark', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })).toThrow()
+    expect(() =>
+      saveSettings(dir(), { language: 'fr' as never, theme: 'dark', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] }),
+    ).toThrow()
   })
 
   it('reads a settings file written before the last project was remembered', () => {

@@ -61,11 +61,20 @@ export function pathRound(from: Vec3, to: Vec3, body: Shape, thing: Stand, shape
     const n = Math.ceil(flat(a, b) / 0.05)
     return Array.from({ length: n }, (_, i) => (i + 1) / n).every((u) => !inside([a[0] + (b[0] - a[0]) * u, a[1], a[2] + (b[2] - a[2]) * u]))
   }
-  const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]): Vec3 => {
+  const corners = [
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ].map(([x, z]): Vec3 => {
     const t = turnedBy([x! * (hx + 2 * GAP), 0, z! * (hz + 2 * GAP)], thing.yawDeg)
     return [thing.position[0] + t[0], from[1], thing.position[2] + t[2]]
   })
-  const ways: Vec3[][] = [[from, to], ...corners.map((c) => [from, c, to]), ...corners.flatMap((c, i) => [1, 3].map((n) => [from, c, corners[(i + n) % 4]!, to]))]
+  const ways: Vec3[][] = [
+    [from, to],
+    ...corners.map((c) => [from, c, to]),
+    ...corners.flatMap((c, i) => [1, 3].map((n) => [from, c, corners[(i + n) % 4]!, to])),
+  ]
   const long = (way: Vec3[]): number => way.slice(1).reduce((sum, p, i) => sum + flat(way[i]!, p), 0)
   // Someone already inside its outline, or shut in, goes straight; the check then says what they walk through.
   return ways.filter((way) => way.slice(1).every((p, i) => clear(way[i]!, p))).sort((a, b) => long(a) - long(b))[0] ?? [from, to]

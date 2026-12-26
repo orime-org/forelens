@@ -18,7 +18,13 @@ let small: THREE.WebGLRenderer | null = null
 
 // Frames of a scene as the preview shows them, through the camera that is on air on each, handed to `take` one by one on
 // a canvas this wide.
-async function drawFrames<T>(bundle: SceneBundle, frames: number[], width: number, take: (canvas: HTMLCanvasElement, frame: number) => T, as: DrawnAs = 'preview'): Promise<(T | null)[]> {
+async function drawFrames<T>(
+  bundle: SceneBundle,
+  frames: number[],
+  width: number,
+  take: (canvas: HTMLCanvasElement, frame: number) => T,
+  as: DrawnAs = 'preview',
+): Promise<(T | null)[]> {
   const world = buildWorld(bundle, { grid: false, as })
   try {
     await world.ready
@@ -38,7 +44,12 @@ async function drawFrames<T>(bundle: SceneBundle, frames: number[], width: numbe
 
 // The picture on a project's card: the middle of the scene through the camera that is on air there.
 export async function drawCover(bundle: SceneBundle): Promise<Uint8Array | null> {
-  const [picture] = await drawFrames(bundle, [Math.floor(bundle.scene.lengthFrames / 2)], COVER_WIDTH, (canvas) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85)))
+  const [picture] = await drawFrames(
+    bundle,
+    [Math.floor(bundle.scene.lengthFrames / 2)],
+    COVER_WIDTH,
+    (canvas) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85)),
+  )
   const blob = await picture
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null
 }
@@ -50,7 +61,13 @@ const END_WIDTH = 240
 export async function drawShotEnds(bundle: SceneBundle, film: (() => Promise<Uint8Array>) | null): Promise<ShotEnds[]> {
   const shots = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const frames = shots.flatMap((s) => [s.startFrame, s.endFrame - 1])
-  const pictures = film ? await filmFrames(await film(), frames.map((f) => (f + 0.5) / bundle.fps), END_WIDTH) : await drawFrames(bundle, frames, END_WIDTH, (canvas) => canvas.toDataURL('image/jpeg', 0.8))
+  const pictures = film
+    ? await filmFrames(
+        await film(),
+        frames.map((f) => (f + 0.5) / bundle.fps),
+        END_WIDTH,
+      )
+    : await drawFrames(bundle, frames, END_WIDTH, (canvas) => canvas.toDataURL('image/jpeg', 0.8))
   return shots.map((s, i) => ({ startFrame: s.startFrame, first: pictures[2 * i]!, last: pictures[2 * i + 1]! }))
 }
 export interface ShotEnds {
@@ -61,7 +78,14 @@ export interface ShotEnds {
 
 // A shot of the cut filmed as each of these shots of the library, one after the other: where its camera would stand and
 // `count` pictures from its beginning to its end, or the one in its middle. `take` gets each as it is ready and answers false to stop.
-export async function drawPlaced(bundle: SceneBundle, shotId: string, libraryIds: string[], of: Partial<ShotOf>, { width, count }: { width: number; count(placed: PlacedShot): number }, take: (id: string, placed: PlacedShot | null, pictures: string[]) => boolean): Promise<void> {
+export async function drawPlaced(
+  bundle: SceneBundle,
+  shotId: string,
+  libraryIds: string[],
+  of: Partial<ShotOf>,
+  { width, count }: { width: number; count(placed: PlacedShot): number },
+  take: (id: string, placed: PlacedShot | null, pictures: string[]) => boolean,
+): Promise<void> {
   const world = buildWorld(bundle, { grid: false })
   const { startFrame, endFrame } = segmentOf(bundle, shotId)
   const height = Math.round((width * bundle.height) / bundle.width)
@@ -72,7 +96,10 @@ export async function drawPlaced(bundle: SceneBundle, shotId: string, libraryIds
     for (const id of libraryIds) {
       const placed = placeShot(world, bundle, shotId, id, of)
       const n = placed ? count(placed) : 0
-      const frames = n === 1 ? [Math.floor((startFrame + endFrame) / 2)] : Array.from({ length: n }, (_, i) => Math.round(startFrame + ((endFrame - 1 - startFrame) * i) / (n - 1)))
+      const frames =
+        n === 1
+          ? [Math.floor((startFrame + endFrame) / 2)]
+          : Array.from({ length: n }, (_, i) => Math.round(startFrame + ((endFrame - 1 - startFrame) * i) / (n - 1)))
       const pictures = frames.map((frame) => {
         world.show(frame)
         poseCamera(seen, placed!.camera, frame)
@@ -107,22 +134,29 @@ export async function placeCamera(bundle: SceneBundle, shotId: string, libraryId
 
 // The white model at these frames, on one picture, each with its frame number.
 export async function whiteFrames(bundle: SceneBundle, frames: number[]): Promise<Uint8Array> {
-  const drawn = await drawFrames(bundle, frames, 640, (canvas, frame) => {
-    const labelled = new OffscreenCanvas(canvas.width, canvas.height)
-    const g = labelled.getContext('2d')!
-    g.drawImage(canvas, 0, 0)
-    g.fillStyle = '#000'
-    g.fillRect(0, 0, 90, 34)
-    g.fillStyle = '#fff'
-    g.font = '24px sans-serif'
-    g.fillText(String(frame), 8, 25)
-    return labelled.transferToImageBitmap()
-  }, 'white')
+  const drawn = await drawFrames(
+    bundle,
+    frames,
+    640,
+    (canvas, frame) => {
+      const labelled = new OffscreenCanvas(canvas.width, canvas.height)
+      const g = labelled.getContext('2d')!
+      g.drawImage(canvas, 0, 0)
+      g.fillStyle = '#000'
+      g.fillRect(0, 0, 90, 34)
+      g.fillStyle = '#fff'
+      g.font = '24px sans-serif'
+      g.fillText(String(frame), 8, 25)
+      return labelled.transferToImageBitmap()
+    },
+    'white',
+  )
   return onOneSheet(drawn.filter((p) => p !== null))
 }
 
 // Several pictures side by side on one, in rows of three.
-export const sheetOf = async (pictures: Uint8Array[]): Promise<Uint8Array> => onOneSheet(await Promise.all(pictures.map((p) => createImageBitmap(new Blob([p as BlobPart])))))
+export const sheetOf = async (pictures: Uint8Array[]): Promise<Uint8Array> =>
+  onOneSheet(await Promise.all(pictures.map((p) => createImageBitmap(new Blob([p as BlobPart])))))
 
 async function onOneSheet(images: ImageBitmap[]): Promise<Uint8Array> {
   const columns = Math.min(3, images.length)
@@ -205,7 +239,8 @@ export async function photographShot(bundle: SceneBundle, cameraId: string | nul
 // Red lines, three pixels wide, where the colour of a picture changes at once.
 function outlines({ data, width, height }: ImageData): ImageData {
   const lines = new ImageData(width, height)
-  const differs = (a: number, b: number): boolean => Math.abs(data[a]! - data[b]!) + Math.abs(data[a + 1]! - data[b + 1]!) + Math.abs(data[a + 2]! - data[b + 2]!) > 24
+  const differs = (a: number, b: number): boolean =>
+    Math.abs(data[a]! - data[b]!) + Math.abs(data[a + 1]! - data[b + 1]!) + Math.abs(data[a + 2]! - data[b + 2]!) > 24
   for (let y = 1; y < height - 1; y++)
     for (let x = 1; x < width - 1; x++) {
       const at = (y * width + x) * 4

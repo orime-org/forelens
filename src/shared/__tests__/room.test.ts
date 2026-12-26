@@ -11,7 +11,23 @@ describe('the room', () => {
     expect(parse({ ...room, openings: [{ wall: 'minZ', from: 2, to: 4, height: 2 }] })).toBe(false)
     expect(parse({ ...room, openings: [{ wall: 'maxX', from: -3, to: -1, height: 2 }] })).toBe(false)
     expect(parse({ ...room, openings: [{ wall: 'minZ', from: -1, to: 0, height: 3 }] })).toBe(false)
-    expect(parse({ ...room, openings: [{ wall: 'minZ', from: -1, to: 1, height: 2 }, { wall: 'minZ', from: 0.5, to: 2, height: 2 }] })).toBe(false)
-    expect(parse({ ...room, openings: [{ wall: 'minZ', from: -1, to: 0, height: 2 }, { wall: 'maxZ', from: -1, to: 0, height: 2 }] })).toBe(true)
+    expect(
+      parse({
+        ...room,
+        openings: [
+          { wall: 'minZ', from: -1, to: 1, height: 2 },
+          { wall: 'minZ', from: 0.5, to: 2, height: 2 },
+        ],
+      }),
+    ).toBe(false)
+    expect(
+      parse({
+        ...room,
+        openings: [
+          { wall: 'minZ', from: -1, to: 0, height: 2 },
+          { wall: 'maxZ', from: -1, to: 0, height: 2 },
+        ],
+      }),
+    ).toBe(true)
   })
 })

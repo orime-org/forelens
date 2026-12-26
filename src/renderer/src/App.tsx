@@ -60,10 +60,16 @@ export function App(): JSX.Element {
     document.documentElement.lang = locale
   }, [locale])
 
-  const dispatch = useCallback((action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === shownId.current ? workspaceReducer(p, action) : p))), [])
+  const dispatch = useCallback(
+    (action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === shownId.current ? workspaceReducer(p, action) : p))),
+    [],
+  )
   const sceneExport = useSceneExport(t)
   // Writes into one project whichever is shown, for agent replies that arrive after the user has moved on.
-  const dispatchTo = useCallback((projectId: string, action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === projectId ? workspaceReducer(p, action) : p))), [])
+  const dispatchTo = useCallback(
+    (projectId: string, action: WorkspaceAction) => setProjects((all) => all.map((p) => (p.project.id === projectId ? workspaceReducer(p, action) : p))),
+    [],
+  )
   // What the user asked to start from the home page, while the new-project dialog is open.
   const [newProject, setNewProject] = useState<{ idea: string; files: Attachment[] } | null>(null)
 
@@ -106,13 +112,18 @@ export function App(): JSX.Element {
     answering.current = true
     setProjectError(null)
     bridge
-      .createFromSample(ws.project.title, ws.scenes.flatMap((s) => (s.files ? [s.files] : [])))
+      .createFromSample(
+        ws.project.title,
+        ws.scenes.flatMap((s) => (s.files ? [s.files] : [])),
+      )
       .then(async (result) => {
         if ('problem' in result) return setProjectError(result.problem)
         const { worker } = ws.project
         if (worker) await bridge.setProjectWorker(result.root, worker)
         const own = worker ?? (await bridge.getProjectWorker(result.root))
-        setProjects((all) => all.map((p) => (p.project.id === ws.project.id ? ownProject(own ? { ...p, project: { ...p.project, worker: own } } : p, result.root) : p)))
+        setProjects((all) =>
+          all.map((p) => (p.project.id === ws.project.id ? ownProject(own ? { ...p, project: { ...p.project, worker: own } } : p, result.root) : p)),
+        )
         setCurrentId(result.root)
       })
       .catch((error: unknown) => setProjectError(messageOf(error)))
@@ -189,7 +200,9 @@ export function App(): JSX.Element {
   }
 
   const problemText = (problem: ProjectProblem | string, path: (full: string) => string): string =>
-    typeof problem === 'string' ? t('project.failed', { reason: problem }) : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
+    typeof problem === 'string'
+      ? t('project.failed', { reason: problem })
+      : [t(`project.problem.${problem.code}`, { path: path(problem.path) }), problem.detail].filter(Boolean).join(' ')
 
   const stopAgent = useAgentRuns(ws, dispatchTo, ws?.project.worker, t)
   useTakenFiles(ws, dispatchTo)
@@ -201,26 +214,48 @@ export function App(): JSX.Element {
       bridge.onWindowRequest((id, request) => {
         const work =
           request.kind === 'recordVideo'
-            ? bridge.sceneBundle(request.sceneId).then((bundle) => recordVideo(bundle, request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' }, request.depth, request.from, request.to ?? undefined))
+            ? bridge
+                .sceneBundle(request.sceneId)
+                .then((bundle) =>
+                  recordVideo(
+                    bundle,
+                    request.camera ? { kind: 'camera', cameraId: request.camera } : { kind: 'cut' },
+                    request.depth,
+                    request.from,
+                    request.to ?? undefined,
+                  ),
+                )
             : request.kind === 'photographSet'
               ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
-            : request.kind === 'photographShot'
-              ? Promise.all([bridge.sceneBundle(request.sceneId), request.over ? bridge.readProjectFile(request.root, request.over).then((bytes) => (/\.(mp4|webm|mov)$/i.test(request.over!) ? takeFrame(bytes, request.at) : bytes)) : undefined]).then(([bundle, over]) => photographShot(bundle, request.camera, request.frame, over))
-            : request.kind === 'placeCamera'
-              ? bridge.sceneBundle(request.sceneId).then((bundle) => placeCamera(bundle, request.shotId, request.library, request))
-            : request.kind === 'whiteFrames'
-              ? bridge.sceneBundle(request.sceneId).then((bundle) => whiteFrames(bundle, request.frames))
-            : request.kind === 'sheetOf'
-              ? sheetOf(request.pictures)
-            : request.kind === 'takeFrame'
-              ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeFrame(bytes, request.at))
-            : request.kind === 'wearPicture'
-              ? wearPicture(request.shelf, request.id)
-            : request.kind === 'joinVideos'
-              ? Promise.all([Promise.all(request.clips.map(async (clip) => ({ ...clip, bytes: await bridge.readProjectFile(request.root, clip.file) }))), Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) })))]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds))
-            : request.kind === 'takeSound'
-              ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
-              : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) => encodePictures(request.pictures, request.fps, sound || null))
+              : request.kind === 'photographShot'
+                ? Promise.all([
+                    bridge.sceneBundle(request.sceneId),
+                    request.over
+                      ? bridge
+                          .readProjectFile(request.root, request.over)
+                          .then((bytes) => (/\.(mp4|webm|mov)$/i.test(request.over!) ? takeFrame(bytes, request.at) : bytes))
+                      : undefined,
+                  ]).then(([bundle, over]) => photographShot(bundle, request.camera, request.frame, over))
+                : request.kind === 'placeCamera'
+                  ? bridge.sceneBundle(request.sceneId).then((bundle) => placeCamera(bundle, request.shotId, request.library, request))
+                  : request.kind === 'whiteFrames'
+                    ? bridge.sceneBundle(request.sceneId).then((bundle) => whiteFrames(bundle, request.frames))
+                    : request.kind === 'sheetOf'
+                      ? sheetOf(request.pictures)
+                      : request.kind === 'takeFrame'
+                        ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeFrame(bytes, request.at))
+                        : request.kind === 'wearPicture'
+                          ? wearPicture(request.shelf, request.id)
+                          : request.kind === 'joinVideos'
+                            ? Promise.all([
+                                Promise.all(request.clips.map(async (clip) => ({ ...clip, bytes: await bridge.readProjectFile(request.root, clip.file) }))),
+                                Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) }))),
+                              ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds))
+                            : request.kind === 'takeSound'
+                              ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
+                              : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>
+                                  encodePictures(request.pictures, request.fps, sound || null),
+                                )
         work.then(
           (bytes) => void bridge.replyWindow(id, bytes, null),
           (error: unknown) => void bridge.replyWindow(id, null, messageOf(error)),
@@ -245,7 +280,11 @@ export function App(): JSX.Element {
     if (!ws || !root || !first) return
     const timer = setTimeout(() => {
       const bundle = sceneBundle(ws, first.id)
-      if (bundle) void drawCover(bundle).then((bytes) => (bytes ? bridge.saveCover(root, bytes) : undefined), () => undefined)
+      if (bundle)
+        void drawCover(bundle).then(
+          (bytes) => (bytes ? bridge.saveCover(root, bytes) : undefined),
+          () => undefined,
+        )
     }, COVER_DELAY_MS)
     return () => clearTimeout(timer)
   }, [root, first?.files])
@@ -255,7 +294,8 @@ export function App(): JSX.Element {
   const loadScene = useCallback(
     (projectRoot: string, sceneId: string) =>
       bridge.sceneBundle(sceneId).then(
-        (bundle) => dispatchTo(projectRoot, { type: 'loadSceneFiles', sceneId, files: (({ file, prefabs }) => ({ scene: file, prefabs }))(fromSample(bundle)) }),
+        (bundle) =>
+          dispatchTo(projectRoot, { type: 'loadSceneFiles', sceneId, files: (({ file, prefabs }) => ({ scene: file, prefabs }))(fromSample(bundle)) }),
         () => undefined,
       ),
     [dispatchTo],
@@ -291,7 +331,6 @@ export function App(): JSX.Element {
     }
   }
 
-
   if (!ready || !settings) return <div className="app-root" />
 
   const inProject = page === 'project' && ws !== null && loadError === null
@@ -303,7 +342,12 @@ export function App(): JSX.Element {
           {t('topbar.home')}
         </button>
         {inProject && (
-          <button className="topbar-name" data-testid="topbar-name" title={`${ws.project.title} · ${t('projectSettings.title')}`} onClick={() => setProjectSettingsOpen(true)}>
+          <button
+            className="topbar-name"
+            data-testid="topbar-name"
+            title={`${ws.project.title} · ${t('projectSettings.title')}`}
+            onClick={() => setProjectSettingsOpen(true)}
+          >
             <span>{ws.project.title}</span>
             <Settings2 />
           </button>
@@ -336,7 +380,19 @@ export function App(): JSX.Element {
           </div>
         </div>
       ) : inProject ? (
-        <ProjectPage ws={ws} freeRig={freeRig} dispatch={dispatch} t={t} locale={locale} drawer={drawer} setDrawer={setDrawer} openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null} onNotificationHandled={() => setClickedNote(null)} sceneExport={sceneExport} onStopAgent={stopAgent} />
+        <ProjectPage
+          ws={ws}
+          freeRig={freeRig}
+          dispatch={dispatch}
+          t={t}
+          locale={locale}
+          drawer={drawer}
+          setDrawer={setDrawer}
+          openedNotification={clickedNote?.projectId === currentId ? clickedNote.noteId : null}
+          onNotificationHandled={() => setClickedNote(null)}
+          sceneExport={sceneExport}
+          onStopAgent={stopAgent}
+        />
       ) : (
         <Home
           t={t}
@@ -364,13 +420,7 @@ export function App(): JSX.Element {
           }}
         />
       )}
-      {newProject && (
-        <NewProjectDialog
-          t={t}
-          onCancel={() => setNewProject(null)}
-          onCreate={(choice) => void createProject(newProject, choice)}
-        />
-      )}
+      {newProject && <NewProjectDialog t={t} onCancel={() => setNewProject(null)} onCreate={(choice) => void createProject(newProject, choice)} />}
       {projectSettingsOpen && ws && (
         <ProjectSettingsDialog
           t={t}

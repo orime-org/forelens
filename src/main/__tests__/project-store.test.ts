@@ -143,4 +143,3 @@ describe('project store', () => {
     again.close()
   })
 })
-

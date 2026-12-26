@@ -71,7 +71,10 @@ function transformAt(moves: Of<'move'>[], frame: number, start: { position: Vec3
   const b = keys[next]!
   const u = (frame - a.frame) / (b.frame - a.frame)
   const lerp = (x: number, y: number): number => x + (y - x) * u
-  return { position: [lerp(a.position[0], b.position[0]), lerp(a.position[1], b.position[1]), lerp(a.position[2], b.position[2])], yawDeg: lerp(a.yawDeg, b.yawDeg) }
+  return {
+    position: [lerp(a.position[0], b.position[0]), lerp(a.position[1], b.position[1]), lerp(a.position[2], b.position[2])],
+    yawDeg: lerp(a.yawDeg, b.yawDeg),
+  }
 }
 
 function attachmentAt(attaches: Of<'attach'>[], frame: number, initial: AttachTarget | null): AttachTarget | null {
@@ -94,7 +97,11 @@ export function findAttachmentCycle(scene: SceneData): string[] | null {
   for (const frame of frames) {
     if (scene.lengthFrames > 0 && frame >= scene.lengthFrames) continue
     const holderOf = (id: string): string | undefined =>
-      attachmentAt((scene.tracks[id] ?? []).filter((o): o is Of<'attach'> => o.op === 'attach'), frame, scene.startState.attachments[id] ?? null)?.entityId
+      attachmentAt(
+        (scene.tracks[id] ?? []).filter((o): o is Of<'attach'> => o.op === 'attach'),
+        frame,
+        scene.startState.attachments[id] ?? null,
+      )?.entityId
     for (const id of Object.keys(scene.entities)) {
       const chain = [id]
       for (let next = holderOf(id); next !== undefined; next = holderOf(next)) {

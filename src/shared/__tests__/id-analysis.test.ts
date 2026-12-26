@@ -9,8 +9,14 @@ describe('countColors', () => {
 })
 
 describe('shotCast', () => {
-  const cut = { id: 'cut', shots: [{ shotId: 's1', cameraId: 'a', startFrame: 0 }, { shotId: 's2', cameraId: 'b', startFrame: 3 }] }
-  it('lists every entity seen on any frame of a shot through that shot\'s camera', () => {
+  const cut = {
+    id: 'cut',
+    shots: [
+      { shotId: 's1', cameraId: 'a', startFrame: 0 },
+      { shotId: 's2', cameraId: 'b', startFrame: 3 },
+    ],
+  }
+  it("lists every entity seen on any frame of a shot through that shot's camera", () => {
     const seen: [number, string][] = []
     const cast = shotCast(cut, 5, (frame, camera) => {
       seen.push([frame, camera])
@@ -18,7 +24,12 @@ describe('shotCast', () => {
       return { lin: 0, mei: frame === 4 ? 1 : 0 }
     })
     expect(cast).toEqual({ s1: ['lin'], s2: ['mei'] })
-    expect(seen).toEqual([[0, 'a'], [1, 'a'], [2, 'a'], [3, 'b'], [4, 'b']])
+    expect(seen).toEqual([
+      [0, 'a'],
+      [1, 'a'],
+      [2, 'a'],
+      [3, 'b'],
+      [4, 'b'],
+    ])
   })
 })
-

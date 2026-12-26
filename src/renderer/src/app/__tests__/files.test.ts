@@ -4,13 +4,25 @@ vi.mock('../../bridge.js', () => ({ bridge: { pathForFile: (file: File) => `/dis
 const { droppedFiles } = await import('../files.js')
 
 // A drop as Chromium hands it over: one item per thing dropped, a folder readable as a directory entry.
-type Entry = { name: string; isFile: boolean; isDirectory: boolean; file?: (ok: (f: File) => void, fail?: (e: Error) => void) => void; createReader?: () => { readEntries: (ok: (e: Entry[]) => void, fail?: (e: Error) => void) => void } }
-const fileEntry = (name: string): Entry => ({ name, isFile: true, isDirectory: false, file: (ok) => ok(new File(['x'], name, { type: name.endsWith('.png') ? 'image/png' : '' })) })
+type Entry = {
+  name: string
+  isFile: boolean
+  isDirectory: boolean
+  file?: (ok: (f: File) => void, fail?: (e: Error) => void) => void
+  createReader?: () => { readEntries: (ok: (e: Entry[]) => void, fail?: (e: Error) => void) => void }
+}
+const fileEntry = (name: string): Entry => ({
+  name,
+  isFile: true,
+  isDirectory: false,
+  file: (ok) => ok(new File(['x'], name, { type: name.endsWith('.png') ? 'image/png' : '' })),
+})
 const folder = (name: string, children: Entry[]): Entry => {
   let read = false
   return { name, isFile: false, isDirectory: true, createReader: () => ({ readEntries: (ok) => ok(read ? [] : ((read = true), children)) }) }
 }
-const drop = (...items: { entry: Entry; file: File }[]): DataTransfer => ({ items: items.map(({ entry, file }) => ({ kind: 'file', webkitGetAsEntry: () => entry, getAsFile: () => file })) }) as unknown as DataTransfer
+const drop = (...items: { entry: Entry; file: File }[]): DataTransfer =>
+  ({ items: items.map(({ entry, file }) => ({ kind: 'file', webkitGetAsEntry: () => entry, getAsFile: () => file })) }) as unknown as DataTransfer
 
 describe('what a drop brings', () => {
   it('takes a folder holding SKILL.md as one skill, with its place on disk', async () => {
@@ -33,7 +45,12 @@ describe('what a drop brings', () => {
   })
 
   it('leaves out the files the system writes into folders', async () => {
-    const files = await droppedFiles(drop({ entry: folder('photos', [fileEntry('.DS_Store'), fileEntry('Thumbs.db'), fileEntry('desktop.ini'), fileEntry('a.png')]), file: new File([], 'photos') }))
+    const files = await droppedFiles(
+      drop({
+        entry: folder('photos', [fileEntry('.DS_Store'), fileEntry('Thumbs.db'), fileEntry('desktop.ini'), fileEntry('a.png')]),
+        file: new File([], 'photos'),
+      }),
+    )
     expect(files.map((f) => f.name)).toEqual(['a.png'])
   })
 
@@ -44,10 +61,14 @@ describe('what a drop brings', () => {
   })
 
   it('keeps the rest of a drop when a folder cannot be listed', async () => {
-    const locked: Entry = { name: 'locked', isFile: false, isDirectory: true, createReader: () => ({ readEntries: (_ok, fail) => fail!(new Error('permission denied')) }) }
+    const locked: Entry = {
+      name: 'locked',
+      isFile: false,
+      isDirectory: true,
+      createReader: () => ({ readEntries: (_ok, fail) => fail!(new Error('permission denied')) }),
+    }
     const coat = new File(['x'], 'coat.png', { type: 'image/png' })
     const files = await droppedFiles(drop({ entry: locked, file: new File([], 'locked') }, { entry: fileEntry('coat.png'), file: coat }))
     expect(files.map((f) => f.name)).toEqual(['coat.png'])
   })
 })
-

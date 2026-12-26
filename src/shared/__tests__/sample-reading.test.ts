@@ -40,7 +40,10 @@ describe('the reading sample', () => {
   it('moves everyone in it', () => {
     const s = readingSample()
     for (const id of Object.keys(s.scene.entities).filter((id) => s.scene.entities[id]!.kind === 'character')) {
-      expect(s.scene.tracks[id]?.some((o) => o.op === 'move'), id).toBe(true)
+      expect(
+        s.scene.tracks[id]?.some((o) => o.op === 'move'),
+        id,
+      ).toBe(true)
     }
   })
 
@@ -78,4 +81,3 @@ describe('the reading sample', () => {
     for (let i = 1; i < frames.length; i++) expect((frames[i]! - frames[i - 1]!) / s.fps, `after frame ${frames[i - 1]}`).toBeGreaterThanOrEqual(0.1)
   })
 })
-

@@ -278,7 +278,16 @@ export function Stage(props: Props): JSX.Element {
     props.onView({ kind: 'free' })
   }, [goTo, free])
 
-  const pip: Pip = look === 'final' ? (finalVideo ? { kind: 'cut' } : null) : shown.kind !== 'cut' ? { kind: 'cut' } : final?.videoUrl ? { kind: 'final', generation: final } : null
+  const pip: Pip =
+    look === 'final'
+      ? finalVideo
+        ? { kind: 'cut' }
+        : null
+      : shown.kind !== 'cut'
+        ? { kind: 'cut' }
+        : final?.videoUrl
+          ? { kind: 'final', generation: final }
+          : null
 
   const draw = useCallback(() => {
     const r = renderer.current
@@ -295,7 +304,8 @@ export function Stage(props: Props): JSX.Element {
       for (const c of bundle.cameras) {
         const card = thumbs.current[c.id]
         const b = card?.getBoundingClientRect()
-        if (card && b && b.bottom > box.top - box.height && b.top < box.bottom + box.height) paintCard(r, world.scene, world.cameras[c.id]!, card, height, aspect)
+        if (card && b && b.bottom > box.top - box.height && b.top < box.bottom + box.height)
+          paintCard(r, world.scene, world.cameras[c.id]!, card, height, aspect)
       }
     }
     r.setScissorTest(false)
@@ -427,35 +437,45 @@ export function Stage(props: Props): JSX.Element {
   return (
     <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
       <div className="thumbs" onScroll={() => latestDraw.current()}>
-        {look === 'preview'
-          ? bundle.cameras.map((c) => (
-              <button
-                key={c.id}
-                data-testid={`thumb-${c.id}`}
-                className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
-                onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
-              >
-                <canvas
-                  className="card-canvas"
-                  ref={(el) => {
-                    thumbs.current[c.id] = el
-                  }}
-                />
-                <span className="viewport-label">
-                  {c.id} · {focal(c.id)}
-                </span>
-                {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
-              </button>
-            ))
-          : versions.length === 0
-            ? <p className="none">{t('viewer.noFinal')}</p>
-            : versions.map((g) => (
-                <button key={g.id} data-testid={`version-${g.version}`} className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`} onClick={() => props.onFinal(g.id)}>
-                  {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
-                  <span className="viewport-label">{t('viewer.version', { version: g.version })}{g.mode === 'trial' && ` · ${t('asset.trial')}`}</span>
-                  {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
-                </button>
-              ))}
+        {look === 'preview' ? (
+          bundle.cameras.map((c) => (
+            <button
+              key={c.id}
+              data-testid={`thumb-${c.id}`}
+              className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
+              onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
+            >
+              <canvas
+                className="card-canvas"
+                ref={(el) => {
+                  thumbs.current[c.id] = el
+                }}
+              />
+              <span className="viewport-label">
+                {c.id} · {focal(c.id)}
+              </span>
+              {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
+            </button>
+          ))
+        ) : versions.length === 0 ? (
+          <p className="none">{t('viewer.noFinal')}</p>
+        ) : (
+          versions.map((g) => (
+            <button
+              key={g.id}
+              data-testid={`version-${g.version}`}
+              className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`}
+              onClick={() => props.onFinal(g.id)}
+            >
+              {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
+              <span className="viewport-label">
+                {t('viewer.version', { version: g.version })}
+                {g.mode === 'trial' && ` · ${t('asset.trial')}`}
+              </span>
+              {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
+            </button>
+          ))
+        )}
       </div>
       <div className={`viewer-wrap${compare ? ' comparing' : ''}`}>
         <div
@@ -506,7 +526,9 @@ export function Stage(props: Props): JSX.Element {
             {editing && (
               <div className="genbar path-bar" data-testid="path-bar">
                 <span>{t('action.pathHint')}</span>
-                <button data-testid="path-done" onClick={props.onPathDone}>{t('action.pathDone')}</button>
+                <button data-testid="path-done" onClick={props.onPathDone}>
+                  {t('action.pathDone')}
+                </button>
               </div>
             )}
             {props.status}

@@ -25,7 +25,7 @@ import { physicsScene } from './physics-scene.js'
 export const PRINCIPLES = [
   '1. Nothing changes by itself. What makes a thing start, stop, turn, open or change is there, touching it (or is weight, wind, a motor), and at work the moment the change begins, for as long as it goes on.',
   '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, everything rests on something that carries it, and nothing is in another place, size or state after a cut than before it without the time and the way to get there.',
-  '3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it, and by the way that takes the least: nobody turns away and back, or steps to and fro, unless something seen makes them. One goes to a thing before using it, sits with one\'s back to the seat, sees or hears a thing before answering it.',
+  "3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it, and by the way that takes the least: nobody turns away and back, or steps to and fro, unless something seen makes them. One goes to a thing before using it, sits with one's back to the seat, sees or hears a thing before answering it.",
   '4. Whoever watches can tell why. The cause of every change that is seen is itself seen, or was seen or heard before, or is told by the picture; and what is seen stands where the eye needs it to understand the space.',
 ].join('\n')
 
@@ -71,7 +71,9 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
       .sort((x, y) => x[1] - y[1])
       .map(([o, d]) => `${name(o)} ${d <= 0.02 ? 'touching' : `${round(d)} m away`}`)
     const held = s.heldBy(id, f)
-    const stands = held ? `fixed to ${name(held.entityId)} at its ${held.point}` : `underside ${round(s.heightOf(id, f))} m above the floor, ${round(s.gapBelow(id, f))} m above what is under it`
+    const stands = held
+      ? `fixed to ${name(held.entityId)} at its ${held.point}`
+      : `underside ${round(s.heightOf(id, f))} m above the floor, ${round(s.gapBelow(id, f))} m above what is under it`
     return `at (${[p.x, p.y, p.z].map(round).join(', ')}) facing ${facing(id, f)}°, ${round(sizeOf(id, f)[1]!)} m high, ${stands}; around it: ${near.join(', ') || 'nothing within 0.6 m'}${segments.length > 0 ? `; ${seen(f)[id]}% of it is seen in the picture` : ''}`
   }
   const found: { at: number; text: string; frames: number[] }[] = []
@@ -82,29 +84,61 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
       let to = from
       while (to < n - 1 && changes(to)) to++
       const middle = Math.round((from + to) / 2)
-      const hands = s.isPerson(id) ? [] : s.reaches.filter((r) => r.id === id && r.from <= to && r.to >= from).map((r) => `${name(r.person)}'s hand is on it${r.point ? ` (${r.point})` : ''} in frames ${r.from}-${r.to}`)
-      found.push({ at: from, frames: [from, middle, to], text: `${span(from, to)}: ${name(id)} ${what}.${s.isPerson(id) ? '' : ` ${hands.join('; ') || 'Nobody\'s hand is on it'}.`}\n    start: ${around(id, from)}\n    middle, frame ${middle}: ${around(id, middle)}\n    end: ${around(id, to)}` })
+      const hands = s.isPerson(id)
+        ? []
+        : s.reaches
+            .filter((r) => r.id === id && r.from <= to && r.to >= from)
+            .map((r) => `${name(r.person)}'s hand is on it${r.point ? ` (${r.point})` : ''} in frames ${r.from}-${r.to}`)
+      found.push({
+        at: from,
+        frames: [from, middle, to],
+        text: `${span(from, to)}: ${name(id)} ${what}.${s.isPerson(id) ? '' : ` ${hands.join('; ') || "Nobody's hand is on it"}.`}\n    start: ${around(id, from)}\n    middle, frame ${middle}: ${around(id, middle)}\n    end: ${around(id, to)}`,
+      })
       from = to
     }
   }
   for (const id of s.ids) {
     const free = (f: number): boolean => (!s.heldBy(id, f) || !s.heldBy(id, f + 1)) && !s.leftOut(id, f)
     for (let f = 0; f < n - 1; f++)
-      if (s.leftOut(id, f) && !(s.heldBy(id, f) && s.heldBy(id, f + 1))) found.push({ at: f, frames: [f, f + 1], text: `the cut at frame ${f + 1} (${round((f + 1) / fps)} s) leaves out time: ${name(id)} is somewhere else after it.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}` })
-    stretches(id, 'changes place or turns', (f) => free(f) && (all[f]!.poses[id]!.position.distanceTo(all[f + 1]!.poses[id]!.position) > 0.001 || Math.abs(s.yaw(id, f + 1) - s.yaw(id, f)) > 0.1))
+      if (s.leftOut(id, f) && !(s.heldBy(id, f) && s.heldBy(id, f + 1)))
+        found.push({
+          at: f,
+          frames: [f, f + 1],
+          text: `the cut at frame ${f + 1} (${round((f + 1) / fps)} s) leaves out time: ${name(id)} is somewhere else after it.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}`,
+        })
+    stretches(
+      id,
+      'changes place or turns',
+      (f) => free(f) && (all[f]!.poses[id]!.position.distanceTo(all[f + 1]!.poses[id]!.position) > 0.001 || Math.abs(s.yaw(id, f + 1) - s.yaw(id, f)) > 0.1),
+    )
     if (s.isPerson(id)) stretches(id, 'changes height (sits or lies down, gets up)', (f) => Math.abs(sizeOf(id, f + 1)[1]! - sizeOf(id, f)[1]!) > 0.001)
     const holder = (f: number): string => {
       const held = s.heldBy(id, f)
       return held ? `${name(held.entityId)} (${held.point})` : 'nobody'
     }
-    for (let f = 0; f < n - 1; f++) if (holder(f) !== holder(f + 1)) found.push({ at: f, frames: [f, f + 1], text: `frame ${f + 1} (${round((f + 1) / fps)} s): ${name(id)}, held by ${holder(f)} until then, is now held by ${holder(f + 1)}.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}` })
+    for (let f = 0; f < n - 1; f++)
+      if (holder(f) !== holder(f + 1))
+        found.push({
+          at: f,
+          frames: [f, f + 1],
+          text: `frame ${f + 1} (${round((f + 1) / fps)} s): ${name(id)}, held by ${holder(f)} until then, is now held by ${holder(f + 1)}.\n    before: ${around(id, f)}\n    after: ${around(id, f + 1)}`,
+        })
     for (const o of b.scene.tracks[id] ?? []) {
-      if (o.op === 'change_state') found.push({ at: o.startFrame, frames: [o.startFrame, Math.min(o.endFrame, n - 1)], text: `${span(o.startFrame, o.endFrame)}: ${name(id)} becomes "${o.state}", ${o.actor ? `by ${name(o.actor)}${o.hands ? ` with ${o.hands.join(' and ')}` : ''}` : 'by nobody named'}.\n    start: ${around(id, Math.min(o.startFrame, n - 1))}` })
+      if (o.op === 'change_state')
+        found.push({
+          at: o.startFrame,
+          frames: [o.startFrame, Math.min(o.endFrame, n - 1)],
+          text: `${span(o.startFrame, o.endFrame)}: ${name(id)} becomes "${o.state}", ${o.actor ? `by ${name(o.actor)}${o.hands ? ` with ${o.hands.join(' and ')}` : ''}` : 'by nobody named'}.\n    start: ${around(id, Math.min(o.startFrame, n - 1))}`,
+        })
       if (o.op !== 'reach') continue
-      const target = 'entityId' in o.target ? `${name(o.target.entityId)}${o.target.point ? ` (${o.target.point})` : ''}` : `the point (${o.target.position.join(', ')})`
+      const target =
+        'entityId' in o.target ? `${name(o.target.entityId)}${o.target.point ? ` (${o.target.point})` : ''}` : `the point (${o.target.position.join(', ')})`
       const there = o.onFrame ?? o.startFrame + Math.min(o.frames, HAND_FRAMES)
       const at = Math.min(there, n - 1)
-      const how = o.limb === 'head' ? `turns their head to ${target} until frame ${o.startFrame + o.frames}` : `reaches with ${o.limb} for ${target}: is there at frame ${there} and lets go at frame ${o.startFrame + o.frames}`
+      const how =
+        o.limb === 'head'
+          ? `turns their head to ${target} until frame ${o.startFrame + o.frames}`
+          : `reaches with ${o.limb} for ${target}: is there at frame ${there} and lets go at frame ${o.startFrame + o.frames}`
       found.push({ at: o.startFrame, frames: [at], text: `${span(o.startFrame, o.startFrame + o.frames)}: ${name(id)} ${how}.\n    then: ${around(id, at)}` })
     }
   }
@@ -114,7 +148,16 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
     '',
     'Everyone and everything (width x height x depth in metres; its front is towards its facing, 0° = +Z, 90° = +X), on the first frame:',
     ...s.ids.map((id) => `- ${name(id)}${b.shapes[id]!.fixed ? ', fixed to the building' : ''}: ${b.shapes[id]!.size.join(' x ')}. ${around(id, 0)}`),
-    ...(segments.length > 0 ? ['', 'How much of each is seen in the picture on the first, middle and last frame of each shot, in per cent:', ...segments.map((x, i) => `- shot ${i + 1}: ${s.ids.map((id) => `${name(id)} ${[x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1].map((f) => seen(f)[id]).join('/')}`).join(', ')}`)] : []),
+    ...(segments.length > 0
+      ? [
+          '',
+          'How much of each is seen in the picture on the first, middle and last frame of each shot, in per cent:',
+          ...segments.map(
+            (x, i) =>
+              `- shot ${i + 1}: ${s.ids.map((id) => `${name(id)} ${[x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1].map((f) => seen(f)[id]).join('/')}`).join(', ')}`,
+          ),
+        ]
+      : []),
   ].join('\n')
   // Which side of a leaf (a door, a pane, a board) a place is on: thin one way, large both others. 0 beside it, where
   // one can take hold of either.
@@ -175,71 +218,101 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
           last.shares.push(share)
         } else of.push({ from: f, to: f, shares: [share] })
       }
-    return [...runs].flatMap(([pair, of]) => {
-      const [front, back] = pair.split('\n') as [string, string]
-      return of
-        .filter((r) => r.to - r.from >= fps / 4)
-        .map((r) => {
-          const [least, most] = [Math.min(...r.shares), Math.max(...r.shares)]
-          return { at: r.from, text: `shot ${i + 1}, ${span(r.from, r.to)}: ${name(front)} is nearer the camera than ${name(back)} and stands before ${least === most ? most : `${least}-${most}`}% of it.` }
-        })
-    }).sort((p, q) => p.at - q.at).map((r) => r.text)
+    return [...runs]
+      .flatMap(([pair, of]) => {
+        const [front, back] = pair.split('\n') as [string, string]
+        return of
+          .filter((r) => r.to - r.from >= fps / 4)
+          .map((r) => {
+            const [least, most] = [Math.min(...r.shares), Math.max(...r.shares)]
+            return {
+              at: r.from,
+              text: `shot ${i + 1}, ${span(r.from, r.to)}: ${name(front)} is nearer the camera than ${name(back)} and stands before ${least === most ? most : `${least}-${most}`}% of it.`,
+            }
+          })
+      })
+      .sort((p, q) => p.at - q.at)
+      .map((r) => r.text)
   })
   const relations = segments.flatMap((x, i) =>
-    s.ids.filter((id) => s.isPerson(id)).flatMap((person) => {
-      const at = (id: string, f: number): THREE.Vector3 => all[f]!.poses[id]!.position
-      const flat = (a: THREE.Vector3, c: THREE.Vector3): THREE.Vector2 => new THREE.Vector2(c.x - a.x, c.z - a.z)
-      const theirs = (o: string, f: number): boolean => s.heldBy(o, f)?.entityId === person || s.heldBy(person, f)?.entityId === o
-      // People, and what one walks round: neither a small thing, a mat nor a lamp overhead.
-      const stands = (o: string, f: number): boolean => {
-        const [w, h, d] = sizeOf(o, f) as [number, number, number]
-        return s.isPerson(o) || (h > 0.3 && Math.max(w, d) > 0.3 && s.heightOf(o, f) < s.heightOf(person, f) + sizeOf(person, f)[1]!)
-      }
-      const near = (f: number): string[] => s.ids.filter((o) => o !== person && stands(o, f) && !theirs(o, f) && distance(s.solid(person, f), s.solid(o, f)) < 0.8)
-      const runs = new Map<string, { from: number; to: number; said: string; across: number[]; deep: number[]; high: number[]; faces: string[] }[]>()
-      for (let f = x.startFrame; f < x.endFrame; f++) {
-        const beside = near(f)
-        // What is seen of everything takes far longer to work out than who is near, so it is asked last.
-        const mine = beside.length > 0 ? look.place(f, person) : null
-        if (!mine || look.seen(f)[person] === 0) continue
-        for (const o of beside) {
-          const its = look.place(f, o)
-          if (!its || look.seen(f)[o] === 0) continue
-          const [across, deep, high] = [mine.across - its.across, mine.deep - its.deep, s.heightOf(person, f) + sizeOf(person, f)[1]! - s.heightOf(o, f) - sizeOf(o, f)[1]!]
-          const between = beside.filter((q) => q !== o && flat(at(person, f), at(o, f)).normalize().dot(flat(at(person, f), at(q, f)).normalize()) < -0.8)
-          // What one sits on is measured up to its seat, without its back.
-          const top = b.shapes[o]!.attachPoints['seat'] && !s.isPerson(o) ? 'seat' : 'top'
-          const said = [
-            Math.abs(across) < 3 ? 'in line with it across the picture' : `to the ${across < 0 ? 'left' : 'right'} of it in the picture`,
-            Math.abs(deep) < 0.1 ? 'as far from the camera as it' : `${deep < 0 ? 'nearer the camera than' : 'farther from the camera than'} it`,
-            `the top of them ${Math.abs(high) < 0.05 ? 'as high as' : high > 0 ? 'higher than' : 'lower than'} its ${top}`,
-            ...(between.length > 0 ? [`between it and ${between.map(name).join(' and ')}`] : []),
-          ].join('; ')
-          const of = runs.get(o) ?? []
-          runs.set(o, of)
-          const last = of.at(-1)
-          if (last?.said === said && f - last.to === 1) {
-            last.to = f
-            last.across.push(across)
-            last.deep.push(deep)
-            last.high.push(high)
-            last.faces.push(mine.faces)
-          } else of.push({ from: f, to: f, said, across: [across], deep: [deep], high: [high], faces: [mine.faces] })
+    s.ids
+      .filter((id) => s.isPerson(id))
+      .flatMap((person) => {
+        const at = (id: string, f: number): THREE.Vector3 => all[f]!.poses[id]!.position
+        const flat = (a: THREE.Vector3, c: THREE.Vector3): THREE.Vector2 => new THREE.Vector2(c.x - a.x, c.z - a.z)
+        const theirs = (o: string, f: number): boolean => s.heldBy(o, f)?.entityId === person || s.heldBy(person, f)?.entityId === o
+        // People, and what one walks round: neither a small thing, a mat nor a lamp overhead.
+        const stands = (o: string, f: number): boolean => {
+          const [w, h, d] = sizeOf(o, f) as [number, number, number]
+          return s.isPerson(o) || (h > 0.3 && Math.max(w, d) > 0.3 && s.heightOf(o, f) < s.heightOf(person, f) + sizeOf(person, f)[1]!)
         }
-      }
-      const reach = (values: number[], digits: number): string => {
-        const [least, most] = [Math.min(...values.map(Math.abs)), Math.max(...values.map(Math.abs))].map((v) => v.toFixed(digits)) as [string, string]
-        return least === most ? least : `${least}-${most}`
-      }
-      return [...runs].flatMap(([o, of]) =>
-        of
-          // Passed in a moment, it is part of the way there.
-          .filter((r) => r.to - r.from >= fps / 4)
-          .map((r) => ({ at: r.from, text: `shot ${i + 1}, ${span(r.from, r.to)}: ${name(person)} from ${name(o)}, as the camera sees it: ${r.said} (across ${reach(r.across, 0)}% of the picture's width, in depth ${reach(r.deep, 2)} m, in height ${reach(r.high, 2)} m). They face ${r.faces[0] === r.faces.at(-1) ? r.faces[0] : `${r.faces[0]} at first and ${r.faces.at(-1)} at the end`}.` })),
-      )
-    }).sort((p, q) => p.at - q.at).map((r) => r.text),
+        const near = (f: number): string[] =>
+          s.ids.filter((o) => o !== person && stands(o, f) && !theirs(o, f) && distance(s.solid(person, f), s.solid(o, f)) < 0.8)
+        const runs = new Map<string, { from: number; to: number; said: string; across: number[]; deep: number[]; high: number[]; faces: string[] }[]>()
+        for (let f = x.startFrame; f < x.endFrame; f++) {
+          const beside = near(f)
+          // What is seen of everything takes far longer to work out than who is near, so it is asked last.
+          const mine = beside.length > 0 ? look.place(f, person) : null
+          if (!mine || look.seen(f)[person] === 0) continue
+          for (const o of beside) {
+            const its = look.place(f, o)
+            if (!its || look.seen(f)[o] === 0) continue
+            const [across, deep, high] = [
+              mine.across - its.across,
+              mine.deep - its.deep,
+              s.heightOf(person, f) + sizeOf(person, f)[1]! - s.heightOf(o, f) - sizeOf(o, f)[1]!,
+            ]
+            const between = beside.filter(
+              (q) =>
+                q !== o &&
+                flat(at(person, f), at(o, f))
+                  .normalize()
+                  .dot(flat(at(person, f), at(q, f)).normalize()) < -0.8,
+            )
+            // What one sits on is measured up to its seat, without its back.
+            const top = b.shapes[o]!.attachPoints['seat'] && !s.isPerson(o) ? 'seat' : 'top'
+            const said = [
+              Math.abs(across) < 3 ? 'in line with it across the picture' : `to the ${across < 0 ? 'left' : 'right'} of it in the picture`,
+              Math.abs(deep) < 0.1 ? 'as far from the camera as it' : `${deep < 0 ? 'nearer the camera than' : 'farther from the camera than'} it`,
+              `the top of them ${Math.abs(high) < 0.05 ? 'as high as' : high > 0 ? 'higher than' : 'lower than'} its ${top}`,
+              ...(between.length > 0 ? [`between it and ${between.map(name).join(' and ')}`] : []),
+            ].join('; ')
+            const of = runs.get(o) ?? []
+            runs.set(o, of)
+            const last = of.at(-1)
+            if (last?.said === said && f - last.to === 1) {
+              last.to = f
+              last.across.push(across)
+              last.deep.push(deep)
+              last.high.push(high)
+              last.faces.push(mine.faces)
+            } else of.push({ from: f, to: f, said, across: [across], deep: [deep], high: [high], faces: [mine.faces] })
+          }
+        }
+        const reach = (values: number[], digits: number): string => {
+          const [least, most] = [Math.min(...values.map(Math.abs)), Math.max(...values.map(Math.abs))].map((v) => v.toFixed(digits)) as [string, string]
+          return least === most ? least : `${least}-${most}`
+        }
+        return [...runs].flatMap(([o, of]) =>
+          of
+            // Passed in a moment, it is part of the way there.
+            .filter((r) => r.to - r.from >= fps / 4)
+            .map((r) => ({
+              at: r.from,
+              text: `shot ${i + 1}, ${span(r.from, r.to)}: ${name(person)} from ${name(o)}, as the camera sees it: ${r.said} (across ${reach(r.across, 0)}% of the picture's width, in depth ${reach(r.deep, 2)} m, in height ${reach(r.high, 2)} m). They face ${r.faces[0] === r.faces.at(-1) ? r.faces[0] : `${r.faces[0]} at first and ${r.faces.at(-1)} at the end`}.`,
+            })),
+        )
+      })
+      .sort((p, q) => p.at - q.at)
+      .map((r) => r.text),
   )
-  return { setting, contacts, covers, relations, changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })) }
+  return {
+    setting,
+    contacts,
+    covers,
+    relations,
+    changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })),
+  }
 }
 
 interface View {
@@ -279,7 +352,12 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
     const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
     if (!spec) return null
     const pose = cameraPose(spec, f)
-    const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(verticalFov(spec.sensor, pose.focalLength, b.width / b.height)), b.width / b.height, 0.05, 200)
+    const camera = new THREE.PerspectiveCamera(
+      THREE.MathUtils.radToDeg(verticalFov(spec.sensor, pose.focalLength, b.width / b.height)),
+      b.width / b.height,
+      0.05,
+      200,
+    )
     camera.position.set(...pose.position)
     camera.lookAt(...pose.target)
     camera.updateMatrixWorld(true)
@@ -308,7 +386,9 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
   const pointsOn = (id: string, f: number): THREE.Vector3[] => {
     const [w, h, d] = sizeOf(id, f) as [number, number, number]
     const { position, quaternion } = all[f]!.poses[id]!
-    return [-0.3, 0, 0.3].flatMap((x) => [0.1, 0.35, 0.6, 0.9].flatMap((y) => [-0.3, 0.3].map((z) => new THREE.Vector3(x * w, y * h, z * d).applyQuaternion(quaternion).add(position))))
+    return [-0.3, 0, 0.3].flatMap((x) =>
+      [0.1, 0.35, 0.6, 0.9].flatMap((y) => [-0.3, 0.3].map((z) => new THREE.Vector3(x * w, y * h, z * d).applyQuaternion(quaternion).add(position))),
+    )
   }
   const kept = new Map<number, Record<string, number>>()
   const seen = (f: number): Record<string, number> => {
@@ -351,7 +431,10 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
     const front = new THREE.Vector3(0, 0, 1).applyQuaternion(all[f]!.poses[id]!.quaternion)
     const [aside, away] = [front.dot(right), front.dot(ahead)]
     // Eight ways: a part under 22.5° does not count.
-    const ways = [...(Math.abs(aside) > 0.38 ? [`to the ${aside < 0 ? 'left' : 'right'} of the picture`] : []), ...(Math.abs(away) > 0.38 ? [away < 0 ? 'towards the camera' : 'away from the camera'] : [])]
+    const ways = [
+      ...(Math.abs(aside) > 0.38 ? [`to the ${aside < 0 ? 'left' : 'right'} of the picture`] : []),
+      ...(Math.abs(away) > 0.38 ? [away < 0 ? 'towards the camera' : 'away from the camera'] : []),
+    ]
     return { across: (on.x + 1) * 50, deep: middle.sub(camera.position).dot(ahead), faces: ways.join(' and ') }
   }
   return {
@@ -426,7 +509,12 @@ const MOST_PICTURES = 27
 export function causesOf(root: string, sceneId: string, bundle: SceneBundle): string[] {
   const { changes, contacts, covers, relations } = changesOf(bundle)
   const { verdicts } = readReview(root, sceneId) ?? { verdicts: {} as Kept['verdicts'] }
-  return [...contacts, ...relations, ...covers, ...changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`)]
+  return [
+    ...contacts,
+    ...relations,
+    ...covers,
+    ...changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`),
+  ]
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
@@ -441,7 +529,10 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
   }))
   const questions = [...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
-  const reasons = [...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`), ...meant]
+  const reasons = [
+    ...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`),
+    ...meant,
+  ]
   const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
   const { verdicts, open, left, note } = await judgeOpen({
     questions,
@@ -453,8 +544,13 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     },
     instructions: JUDGE,
     message: async (asked) => {
-      const wanted = [...new Set(asked.flatMap((q) => questions[q.n - 1]!.frames))].sort((x, y) => x - y).filter((f, i, list) => i === 0 || f - list[i - 1]! >= 2)
-      const shown = wanted.length <= MOST_PICTURES ? wanted : Array.from({ length: MOST_PICTURES }, (_, i) => wanted[Math.round((i * (wanted.length - 1)) / (MOST_PICTURES - 1))]!)
+      const wanted = [...new Set(asked.flatMap((q) => questions[q.n - 1]!.frames))]
+        .sort((x, y) => x - y)
+        .filter((f, i, list) => i === 0 || f - list[i - 1]! >= 2)
+      const shown =
+        wanted.length <= MOST_PICTURES
+          ? wanted
+          : Array.from({ length: MOST_PICTURES }, (_, i) => wanted[Math.round((i * (wanted.length - 1)) / (MOST_PICTURES - 1))]!)
       const files = await pictures(shown)
       return [
         setting,
@@ -470,6 +566,7 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     judge,
     signal,
   })
-  if (open.length === 0) return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}${relations.length > 0 ? `\nWhere each person is from what is near them, in all three directions, which the prompt has to say in every shot and where it changes:\n${relations.map((c) => `- ${c}`).join('\n')}` : ''}${covers.length > 0 ? `\nWho is in front of what as the camera sees it, which the prompt has to say in every shot:\n${covers.map((c) => `- ${c}`).join('\n')}` : ''}`
+  if (open.length === 0)
+    return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}${relations.length > 0 ? `\nWhere each person is from what is near them, in all three directions, which the prompt has to say in every shot and where it changes:\n${relations.map((c) => `- ${c}`).join('\n')}` : ''}${covers.length > 0 ? `\nWho is in front of what as the camera sees it, which the prompt has to say in every shot:\n${covers.map((c) => `- ${c}`).join('\n')}` : ''}`
   return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again: what you changed goes on without a second look, so be sure of it yourself, and what you left as it was is judged again.`
 }

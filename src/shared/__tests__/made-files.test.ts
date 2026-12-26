@@ -25,8 +25,21 @@ test('shows data and notes as text, and leaves what it cannot show to the system
 })
 
 test('tells the stills an agent checks its work with from what it made', () => {
-  const checks = ['renders/kitchen/cam-a-frame-12.jpg', 'renders/kitchen/review-stills/trial/3.png', 'renders/compared/a-0.5.jpg', 'renders/looked/film-1.jpg', 'renders/frames/a-last.jpg']
-  const made = ['renders/kitchen/set-1.jpg', 'renders/kitchen/storm-code.png', 'renders/kitchen/cut-white.mp4', 'renders/kitchen/mended.mp4', 'generated/Mei-0d164292-0.png', 'pages/plan.html']
+  const checks = [
+    'renders/kitchen/cam-a-frame-12.jpg',
+    'renders/kitchen/review-stills/trial/3.png',
+    'renders/compared/a-0.5.jpg',
+    'renders/looked/film-1.jpg',
+    'renders/frames/a-last.jpg',
+  ]
+  const made = [
+    'renders/kitchen/set-1.jpg',
+    'renders/kitchen/storm-code.png',
+    'renders/kitchen/cut-white.mp4',
+    'renders/kitchen/mended.mp4',
+    'generated/Mei-0d164292-0.png',
+    'pages/plan.html',
+  ]
   expect(checks.filter((path) => !isCheck(path))).toEqual([])
   expect(made.filter(isCheck)).toEqual([])
 })

@@ -68,7 +68,8 @@ export async function droppedFiles(transfer: DataTransfer): Promise<Attachment[]
   for (const { entry, file } of items) {
     if (entry?.isDirectory) {
       const children = await entriesOf(entry as FileSystemDirectoryEntry)
-      if (children.some((c) => c.isFile && /^SKILL\.md$/i.test(c.name))) out.push({ id: nextId(), name: entry.name, kind: 'skill', url: '', ...(file ? pathOf(file) : {}) })
+      if (children.some((c) => c.isFile && /^SKILL\.md$/i.test(c.name)))
+        out.push({ id: nextId(), name: entry.name, kind: 'skill', url: '', ...(file ? pathOf(file) : {}) })
       else out.push(...attachmentsFrom(await readable(children.filter((c) => c.isFile && !SYSTEM_FILES.has(c.name)) as FileSystemFileEntry[])))
     } else if (file) out.push(...attachmentsFrom([file]))
   }
@@ -85,7 +86,15 @@ export function FileChip({ file, onRemove, onOpen }: { file: Attachment; onRemov
   const Icon = FILE_ICON[file.kind]
   return (
     <span className={onOpen ? 'file-chip can-open' : 'file-chip'} title={file.name} onClick={onOpen}>
-      <span className="file-thumb">{shown && file.kind === 'image' ? <img src={file.url} alt="" onError={lost} /> : shown && file.kind === 'video' ? <video src={file.url} muted onError={lost} /> : <Icon />}</span>
+      <span className="file-thumb">
+        {shown && file.kind === 'image' ? (
+          <img src={file.url} alt="" onError={lost} />
+        ) : shown && file.kind === 'video' ? (
+          <video src={file.url} muted onError={lost} />
+        ) : (
+          <Icon />
+        )}
+      </span>
       <span className="file-name">{file.name}</span>
       {onRemove && (
         <button className="icon-button" onClick={onRemove}>

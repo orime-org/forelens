@@ -9,41 +9,59 @@ export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
 // Each run reaches it at /mcp/<run id>/<secret>, so a call is known to come from that run.
 
-
 export const ASK_USER_TOOL = {
   name: 'ask_user',
   description:
     'Ask the user what you need to know before you go on, as a card of one to four questions. The call waits until the user answers; ' +
     'the result is their answers (the options they picked and anything they wrote, each naming its question by index from 0). ' +
-    'Use it when you genuinely need an answer to continue. Put every answer you are offering in the options; each question also gets a line for the user\'s own words.',
+    "Use it when you genuinely need an answer to continue. Put every answer you are offering in the options; each question also gets a line for the user's own words.",
   inputSchema: z.toJSONSchema(AskUserSchema),
 }
 
 export const ASSIGN_TOOL = {
   name: 'assign_task',
   description:
-    'Hand a piece of work to an agent of the crew, by its name. It goes into that agent\'s chat as a task from you and starts once your reply is finished, or as soon as you ask the user something. ' +
+    "Hand a piece of work to an agent of the crew, by its name. It goes into that agent's chat as a task from you and starts once your reply is finished, or as soon as you ask the user something. " +
     'Say everything the agent needs: what to do, for which scene or character, and what it should hand back. ' +
     'End your reply by telling the user who you have given what to do, and that you will check it when it comes back.',
-  inputSchema: z.toJSONSchema(z.object({ agent: z.string().min(1).describe('The agent\'s name, as the crew list gives it'), title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language; the user sees them while the agent works'), task: z.string().min(1).describe('The work, in the user\'s language') })),
+  inputSchema: z.toJSONSchema(
+    z.object({
+      agent: z.string().min(1).describe("The agent's name, as the crew list gives it"),
+      title: z.string().min(1).max(60).describe("A few words naming the work, in the user's language; the user sees them while the agent works"),
+      task: z.string().min(1).describe("The work, in the user's language"),
+    }),
+  ),
 }
 
 export const ASK_DIRECTOR_TOOL = {
   name: 'ask_director',
   description:
-    'Pass on to the project\'s director what is the director\'s to do, such as a new scene, a change to the script, or adding an agent to the crew or removing one. ' +
-    'It goes into the director\'s chat as a message from you and is taken up once your reply is finished. From then on it is the director\'s: nothing comes back to you and there is nothing for you to check. ' +
+    "Pass on to the project's director what is the director's to do, such as a new scene, a change to the script, or adding an agent to the crew or removing one. " +
+    "It goes into the director's chat as a message from you and is taken up once your reply is finished. From then on it is the director's: nothing comes back to you and there is nothing for you to check. " +
     'End your reply by telling the user that the director has it and will answer them in its own chat.',
-  inputSchema: z.toJSONSchema(z.object({ title: z.string().min(1).max(60).describe('A few words naming it, in the user\'s language; the user sees them'), request: z.string().min(1).describe('What the user wants, in the user\'s language, with all they said about it: the director has not read your chat') })),
+  inputSchema: z.toJSONSchema(
+    z.object({
+      title: z.string().min(1).max(60).describe("A few words naming it, in the user's language; the user sees them"),
+      request: z.string().min(1).describe("What the user wants, in the user's language, with all they said about it: the director has not read your chat"),
+    }),
+  ),
 }
 
 const NewMemberSchema = z.object({
-  name: z.string().trim().min(1).max(40).describe('A name nobody in the crew has yet, in the user\'s language; an actor goes by the character\'s name'),
-  template: JoiningSchema.describe('filming: builds sets, shoots and makes pictures, sound and video; actor: plays one character; general: whatever its responsibility says'),
-  responsibility: z.string().min(1).describe('What it is responsible for, in the user\'s language, told apart from what others of its kind do, such as which scenes'),
+  name: z.string().trim().min(1).max(40).describe("A name nobody in the crew has yet, in the user's language; an actor goes by the character's name"),
+  template: JoiningSchema.describe(
+    'filming: builds sets, shoots and makes pictures, sound and video; actor: plays one character; general: whatever its responsibility says',
+  ),
+  responsibility: z
+    .string()
+    .min(1)
+    .describe("What it is responsible for, in the user's language, told apart from what others of its kind do, such as which scenes"),
   plays: z.string().min(1).optional().describe('For an actor: the character, named exactly as in the script'),
 })
-export const CrewChangeSchema = z.object({ add: z.array(NewMemberSchema).default([]), remove: z.array(z.string()).default([]).describe('The names of the agents to remove, as the crew list gives them') })
+export const CrewChangeSchema = z.object({
+  add: z.array(NewMemberSchema).default([]),
+  remove: z.array(z.string()).default([]).describe('The names of the agents to remove, as the crew list gives them'),
+})
 
 export const CREW_TOOL = {
   name: 'change_crew',
@@ -68,34 +86,58 @@ export function changeCrew(crew: CrewMember[], { add, remove }: z.infer<typeof C
     const taken = plays && next.find((a) => a.boundEntityId === plays)
     if (taken) return `${taken.name} already plays ${plays}.`
     if (template === 'actor' && !plays) return `Say which character ${name} plays.`
-    next.push({ id: `agent-${randomUUID()}`, name, template, description: responsibility, addedBy: 'director', ...(template === 'actor' ? { boundEntityId: plays! } : {}) })
+    next.push({
+      id: `agent-${randomUUID()}`,
+      name,
+      template,
+      description: responsibility,
+      addedBy: 'director',
+      ...(template === 'actor' ? { boundEntityId: plays! } : {}),
+    })
   }
-  if (add.some((a) => a.template === 'filming') && next.filter((a) => a.template === 'filming').length > FILMING_MAX) return `There can be ${FILMING_MAX} filming agents at most. Give the scenes to those there are.`
+  if (add.some((a) => a.template === 'filming') && next.filter((a) => a.template === 'filming').length > FILMING_MAX)
+    return `There can be ${FILMING_MAX} filming agents at most. Give the scenes to those there are.`
   return { add: next.filter((a) => !crew.includes(a)), remove: gone.map((a) => a.id) }
 }
 
-export const StopSchema = z.object({ ids: z.array(z.string()).default([]).describe('The ids of the work to stop; left out to see the list of what is going on and waiting') })
+export const StopSchema = z.object({
+  ids: z.array(z.string()).default([]).describe('The ids of the work to stop; left out to see the list of what is going on and waiting'),
+})
 export const STOP_TOOL = {
   name: 'stop_work',
   description:
     'Stop work the user no longer wants: a turn an agent is in, work waiting for an agent, a background job. Call it without ids to see what there is, then with the ids to stop. ' +
-    'The director can stop anybody\'s work, every other agent its own. What was made so far stays. A generation that has been submitted cannot be called back and is not listed.',
+    "The director can stop anybody's work, every other agent its own. What was made so far stays. A generation that has been submitted cannot be called back and is not listed.",
   inputSchema: z.toJSONSchema(StopSchema, { io: 'input' }),
 }
 
 // The work that can be stopped: turns going on, and work waiting. A result waiting to be checked is not work to stop.
 export function stoppable(tasks: Task[], by: { agentId: string; director: boolean; runId: string }): Task[] {
-  return tasks.filter((k) => (by.director || k.agentId === by.agentId) && by.runId !== `run-${k.id}` && (k.status === 'in_progress' || (k.status === 'queued' && k.source !== 'report' && k.assignedBy !== 'background')))
+  return tasks.filter(
+    (k) =>
+      (by.director || k.agentId === by.agentId) &&
+      by.runId !== `run-${k.id}` &&
+      (k.status === 'in_progress' || (k.status === 'queued' && k.source !== 'report' && k.assignedBy !== 'background')),
+  )
 }
 
 export const TableSchema = z.object({
   rows: z
     .array(
       z.object({
-        title: z.string().min(1).max(80).describe('The work and what it is for, such as the scene, in the user\'s language'),
+        title: z.string().min(1).max(80).describe("The work and what it is for, such as the scene, in the user's language"),
         who: z.string().optional().describe('The agent who does it, by its name in the crew list; left out when it is yet to be decided'),
-        state: z.enum(STEP_STATES).describe('todo; in_progress; awaiting_user: only for the script and the film\'s plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them'),
-        files: z.array(z.string().min(1)).optional().describe('For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens'),
+        state: z
+          .enum(STEP_STATES)
+          .describe(
+            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
+          ),
+        files: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            'For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens',
+          ),
       }),
     )
     .min(1),
@@ -103,14 +145,19 @@ export const TableSchema = z.object({
 export const TABLE_TOOL = {
   name: 'task_table',
   description:
-    'Writes the film\'s task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. ' +
+    "Writes the film's task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. " +
     'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
   inputSchema: z.toJSONSchema(TableSchema),
 }
 
 export const PlanSchema = z.object({
-  plan: BreakdownSchema.describe('The whole of it, every scene, also what stays as it was; "original" can come alone at any time, and the rest then stays as it was'),
-  meant: z.array(z.string().min(1)).default([]).describe('What is so on purpose, each with the reason: lines and turns of the story that are the user\'s own, what they want decided by chance'),
+  plan: BreakdownSchema.describe(
+    'The whole of it, every scene, also what stays as it was; "original" can come alone at any time, and the rest then stays as it was',
+  ),
+  meant: z
+    .array(z.string().min(1))
+    .default([])
+    .describe("What is so on purpose, each with the reason: lines and turns of the story that are the user's own, what they want decided by chance"),
 })
 export const PLAN_TOOL = {
   name: 'write_plan',
@@ -128,7 +175,12 @@ export const BACKGROUND_TOOL = {
     'Start a piece of work that takes more than a minute (building a set, making a model, generating pictures or video) in the background, and return at once. ' +
     'A worker with your role, your project folder and your tools does it; several can run at the same time. When it finishes, its report comes back to you as a new message, which can only reach you after your present reply has ended: never sleep or wait for it. Check the result then and tell the user. ' +
     'The brief is all the worker knows of the conversation, so write everything it needs.',
-  inputSchema: z.toJSONSchema(z.object({ title: z.string().min(1).max(60).describe('A few words naming the work, in the user\'s language'), brief: z.string().min(1).describe('The whole job: what to do, where, and what to report back') })),
+  inputSchema: z.toJSONSchema(
+    z.object({
+      title: z.string().min(1).max(60).describe("A few words naming the work, in the user's language"),
+      brief: z.string().min(1).describe('The whole job: what to do, where, and what to report back'),
+    }),
+  ),
 }
 
 // One tool a run offers: its MCP description and what calling it does. The text goes back to the agent; an error
@@ -177,20 +229,34 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const run = mcp === 'mcp' && runId ? runs.get(runId) : undefined
   if (!run || run.secret !== secret) return void res.writeHead(404).end()
   if (req.method !== 'POST') return void res.writeHead(405).end()
-  const message = JSON.parse(await read(req)) as { id?: number | string; method: string; params?: { name?: string; arguments?: unknown; protocolVersion?: string } }
+  const message = JSON.parse(await read(req)) as {
+    id?: number | string
+    method: string
+    params?: { name?: string; arguments?: unknown; protocolVersion?: string }
+  }
   if (message.id === undefined) return void res.writeHead(202).end()
-  const reply = (result: unknown): void => void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
-  if (message.method === 'initialize') return reply({ protocolVersion: message.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'forelens', version: '0.0.0' } })
+  const reply = (result: unknown): void =>
+    void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
+  if (message.method === 'initialize')
+    return reply({
+      protocolVersion: message.params?.protocolVersion ?? '2025-06-18',
+      capabilities: { tools: {} },
+      serverInfo: { name: 'forelens', version: '0.0.0' },
+    })
   if (message.method === 'tools/list') return reply({ tools: run.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) })
   const tool = message.method === 'tools/call' ? run.tools.find((t) => t.name === message.params?.name) : undefined
   if (tool) {
     const given = new AbortController()
     res.on('close', () => given.abort())
-    const result = await tool.run(message.params?.arguments ?? {}, given.signal).catch((error: unknown) => ({ text: error instanceof Error ? error.message : String(error), error: true }))
+    const result = await tool
+      .run(message.params?.arguments ?? {}, given.signal)
+      .catch((error: unknown) => ({ text: error instanceof Error ? error.message : String(error), error: true }))
     return reply({ ...(result.error ? { isError: true } : {}), content: [{ type: 'text', text: result.text }] })
   }
   if (message.method === 'ping') return reply({})
-  res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `unknown method ${message.method}` } }))
+  res
+    .writeHead(200, { 'content-type': 'application/json' })
+    .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `unknown method ${message.method}` } }))
 }
 
 // ForeLens's tools for an agent of the registry: every one of them can start an MCP server and speak to it over stdio,

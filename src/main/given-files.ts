@@ -18,13 +18,17 @@ export const addressOf = (root: string, path: string): string => fileAddress(rel
 const MADE_IN = ['generated', 'renders', 'audio', 'models', 'pages']
 export function madeFiles(root: string): MadeFile[] {
   const by = new Map(records(root).map((m) => [m.file, m]))
-  const inFolders = MADE_IN.filter((f) => existsSync(join(root, f))).flatMap((f) => readdirSync(join(root, f), { recursive: true, encoding: 'utf8' }).map((name) => join(f, name).split(sep).join('/')))
+  const inFolders = MADE_IN.filter((f) => existsSync(join(root, f))).flatMap((f) =>
+    readdirSync(join(root, f), { recursive: true, encoding: 'utf8' }).map((name) => join(f, name).split(sep).join('/')),
+  )
   return [...new Set([...inFolders, ...by.keys()])]
     .filter((path) => (mediaOf(path) || viewedAs(path) === 'page') && !SAMPLE_SOUNDS.some((s) => path === `audio/${s}`))
     .flatMap((path) => {
       const info = statSync(join(root, path), { throwIfNoEntry: false })
       const maker = by.get(path)
-      return info?.isFile() ? [{ path, url: addressOf(root, join(root, path)), at: info.mtimeMs, ...(maker ? { by: maker.by, ...(maker.from ? { from: maker.from } : {}) } : {}) }] : []
+      return info?.isFile()
+        ? [{ path, url: addressOf(root, join(root, path)), at: info.mtimeMs, ...(maker ? { by: maker.by, ...(maker.from ? { from: maker.from } : {}) } : {}) }]
+        : []
     })
     .sort((a, b) => b.at - a.at)
 }

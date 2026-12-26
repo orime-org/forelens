@@ -35,7 +35,11 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
 
   useEffect(() => {
     let gone = false
-    const read = (): void => void bridge.readProjectFile(root, path).then((bytes) => !gone && setHtml(new TextDecoder().decode(bytes)), () => {})
+    const read = (): void =>
+      void bridge.readProjectFile(root, path).then(
+        (bytes) => !gone && setHtml(new TextDecoder().decode(bytes)),
+        () => {},
+      )
     read()
     const timer = setInterval(read, 2000)
     return () => {
@@ -53,7 +57,11 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
 
   const told: PageNotes = {
     words: notes.flatMap((a) => (a.on.kind === 'file' && a.on.quote ? [{ id: a.id, quote: a.on.quote, done: pinOf(ws, a).done }] : [])),
-    points: notes.flatMap((a) => (a.on.kind === 'file' && a.on.x !== undefined && a.on.y !== undefined ? [{ id: a.id, file: a.on.path, x: a.on.x, y: a.on.y, ...(a.on.seconds === undefined ? {} : { seconds: a.on.seconds }) }] : [])),
+    points: notes.flatMap((a) =>
+      a.on.kind === 'file' && a.on.x !== undefined && a.on.y !== undefined
+        ? [{ id: a.id, file: a.on.path, x: a.on.x, y: a.on.y, ...(a.on.seconds === undefined ? {} : { seconds: a.on.seconds }) }]
+        : [],
+    ),
   }
   const tell = (message: ToPage): void => frame.current?.contentWindow?.postMessage(message, '*')
   const goTo = (): void => {
@@ -87,7 +95,9 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
       const on: AnnotationOn = { kind: 'file', path: file, page: path, x, y, ...(seconds === undefined ? {} : { seconds }) }
       if (seconds === undefined) return onAnnotate(on, at, {})
       const corner = inWindow(box)
-      void shownMoment(new DOMRect(corner.x, corner.y, box.width, box.height), at, `${madeName(t, file)} ${seconds.toFixed(1)}s`).then((shown) => onAnnotate(on, at, { shown }))
+      void shownMoment(new DOMRect(corner.x, corner.y, box.width, box.height), at, `${madeName(t, file)} ${seconds.toFixed(1)}s`).then((shown) =>
+        onAnnotate(on, at, { shown }),
+      )
     }
   }
   const latest = useRef(hear)
@@ -102,7 +112,9 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
 
   return (
     <div className="page-file" data-testid="page-file">
-      {address && <iframe key={address} ref={frame} onLoad={ready} title={title} sandbox="allow-scripts allow-same-origin allow-forms" allow="fullscreen" src={address} />}
+      {address && (
+        <iframe key={address} ref={frame} onLoad={ready} title={title} sandbox="allow-scripts allow-same-origin allow-forms" allow="fullscreen" src={address} />
+      )}
       {notes.map((a) => {
         const at = places[a.id]
         return at && <Pin key={a.id} pin={pinOf(ws, a)} lit={highlight.has(a.id)} at={at} onOpen={onPin} />

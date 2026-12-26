@@ -8,7 +8,8 @@ const files = {
   ...import.meta.glob<string>('../assets/costumes/*/*.webp', { eager: true, query: '?url', import: 'default' }),
   ...import.meta.glob<string>('../assets/hairstyles/*.jpg', { eager: true, query: '?url', import: 'default' }),
 }
-const sheetOf = (shelf: WearShelf, id: string): string | undefined => files[shelf === 'costume' ? `../assets/costumes/sheet/${id}.webp` : `../assets/hairstyles/${id}.jpg`]
+const sheetOf = (shelf: WearShelf, id: string): string | undefined =>
+  files[shelf === 'costume' ? `../assets/costumes/sheet/${id}.webp` : `../assets/hairstyles/${id}.jpg`]
 const cardOf = (shelf: WearShelf, id: string): string | undefined => files[`../assets/costumes/small/${id}.webp`] ?? sheetOf(shelf, id)
 
 // A costume or hairstyle from all its sides, as a JPEG for an agent to put into the project.
@@ -43,17 +44,19 @@ export function WearGallery({ t, shelf, people, onAsk }: { t: Translate; shelf: 
         <h4>
           {values.name} <small>{kind(shown)}</small>
         </h4>
-        {people.length > 0 && <div className="shot-choices">
-          <label>
-            {t(`${shelf}.for`)}
-            <select data-testid={`${shelf}-who`} value={who} onChange={(e) => setWho(e.target.value)}>
-              <option value="">{t(`${shelf}.forAny`)}</option>
-              {people.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-        </div>}
+        {people.length > 0 && (
+          <div className="shot-choices">
+            <label>
+              {t(`${shelf}.for`)}
+              <select data-testid={`${shelf}-who`} value={who} onChange={(e) => setWho(e.target.value)}>
+                <option value="">{t(`${shelf}.forAny`)}</option>
+                {people.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <button className="primary" data-testid={`${shelf}-use`} onClick={() => onAsk(t(`${shelf}.use.${who ? 'ask' : 'askAny'}`, values))}>
           {t(`${shelf}.use`)}
         </button>
@@ -64,7 +67,9 @@ export function WearGallery({ t, shelf, people, onAsk }: { t: Translate; shelf: 
 
   const { groups, all: library } = WEAR[shelf]
   const words = query.trim().toLowerCase()
-  const found = library.filter((c) => (group === '' || c.group === group) && (sex === '' || c.who === sex || c.who === 'anyone') && `${name(c)} ${kind(c)}`.toLowerCase().includes(words))
+  const found = library.filter(
+    (c) => (group === '' || c.group === group) && (sex === '' || c.who === sex || c.who === 'anyone') && `${name(c)} ${kind(c)}`.toLowerCase().includes(words),
+  )
   return (
     <div ref={page} className={`library-${shelf}`} data-testid={`${shelf}-gallery`}>
       <div className="shot-choices">

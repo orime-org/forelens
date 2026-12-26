@@ -35,7 +35,11 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
   // A pin goes where the element it is on goes; a note made on the page's ground stays at its height in the page.
   const [scrollY, setScrollY] = useState(0)
   const [places, setPlaces] = useState<Record<string, PagePlace>>({})
-  const anchors = Object.fromEntries(pins.flatMap((p) => (p.annotation.on.kind === 'page' && p.annotation.on.anchor ? [[p.annotation.id, { ...p.annotation.on.anchor, text: p.annotation.on.elementText }]] : [])))
+  const anchors = Object.fromEntries(
+    pins.flatMap((p) =>
+      p.annotation.on.kind === 'page' && p.annotation.on.anchor ? [[p.annotation.id, { ...p.annotation.on.anchor, text: p.annotation.on.elementText }]] : [],
+    ),
+  )
   const anchorsKey = JSON.stringify(anchors)
   const [address, setAddress] = useState<string | null>(null)
   // Files are held over the page: a layer of the window lies over it, so they are dropped like anywhere else. The
@@ -103,7 +107,18 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
           tell({ forelens: 'wheel', x: e.clientX - box.left, y: e.clientY - box.top, dx: e.deltaX, dy: e.deltaY })
         }}
       >
-        {address && <iframe key={address} ref={frame} onLoad={watch} title={page.title} sandbox="allow-scripts allow-same-origin allow-forms" allow="clipboard-write; fullscreen" src={address} data-testid="page-frame" />}
+        {address && (
+          <iframe
+            key={address}
+            ref={frame}
+            onLoad={watch}
+            title={page.title}
+            sandbox="allow-scripts allow-same-origin allow-forms"
+            allow="clipboard-write; fullscreen"
+            src={address}
+            data-testid="page-frame"
+          />
+        )}
         {annotating && (
           <div
             className="page-veil"
@@ -113,16 +128,33 @@ export function PageView({ ws, page, t, onClose, onAnnotate, onPin, highlight, o
               const x = e.clientX - box.left
               const y = e.clientY - box.top
               const at = { x: e.clientX, y: e.clientY }
-              void whatIsAt(x, y).then(({ text, anchor }) => onAnnotate({ x: x / box.width, y: y + scrollY, elementText: text, ...(anchor ? { anchor } : {}) }, at))
+              void whatIsAt(x, y).then(({ text, anchor }) =>
+                onAnnotate({ x: x / box.width, y: y + scrollY, elementText: text, ...(anchor ? { anchor } : {}) }, at),
+              )
               setAnnotating(false)
             }}
           />
         )}
-        {(filesOver || filesDragged) && <div className="page-drop" data-testid="page-drop" onDragLeave={() => setFilesOver(false)} onDrop={() => setFilesOver(false)} onPointerMove={() => setFilesOver(false)} />}
+        {(filesOver || filesDragged) && (
+          <div
+            className="page-drop"
+            data-testid="page-drop"
+            onDragLeave={() => setFilesOver(false)}
+            onDrop={() => setFilesOver(false)}
+            onPointerMove={() => setFilesOver(false)}
+          />
+        )}
         {/* A pin on an element is drawn only while the page says where that element can be seen. */}
         {pins.map((p) =>
           p.annotation.id in anchors && !places[p.annotation.id] ? null : (
-            <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} pageScroll={scrollY} at={places[p.annotation.id] ?? undefined} onOpen={onPin} />
+            <Pin
+              key={p.annotation.id}
+              pin={p}
+              lit={highlight.has(p.annotation.id)}
+              pageScroll={scrollY}
+              at={places[p.annotation.id] ?? undefined}
+              onOpen={onPin}
+            />
           ),
         )}
       </div>

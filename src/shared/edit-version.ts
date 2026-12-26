@@ -9,7 +9,12 @@ const ShotEntrySchema = z.object({
   shotId: z.string().min(1),
   startFrame: z.number().int().nonnegative(),
   cameraId: z.string().min(1),
-  madeBy: z.enum(MAKERS).optional().describe('How the shot is made for the finished film: "model" (a video model, also when left out) or "code" (drawn by a page you write, with render_shot). The user can change it on the storyboard.'),
+  madeBy: z
+    .enum(MAKERS)
+    .optional()
+    .describe(
+      'How the shot is made for the finished film: "model" (a video model, also when left out) or "code" (drawn by a page you write, with render_shot). The user can change it on the storyboard.',
+    ),
 })
 export type ShotEntry = z.infer<typeof ShotEntrySchema>
 
@@ -25,14 +30,32 @@ export type WrittenEditVersion = z.infer<typeof WrittenEditVersionSchema>
 // another shot's frame is refused, as an action past the scene end is.
 export function resolveCut(version: WrittenEditVersion, spans: Record<string, Span>, sceneLength: number): EditVersion {
   const shots = version.shots
-    .map(({ after, with: alongside, ...shot }) => ({ ...shot, startFrame: frameOfStart(shot, after, alongside, spans, { shot: shot.shotId, version: version.id }) }))
+    .map(({ after, with: alongside, ...shot }) => ({
+      ...shot,
+      startFrame: frameOfStart(shot, after, alongside, spans, { shot: shot.shotId, version: version.id }),
+    }))
     .sort((a, b) => a.startFrame - b.startFrame)
   const first = shots[0]
-  if (first && first.startFrame !== 0) throw new Refusal('firstShot', { shot: first.shotId, version: version.id }, `edit version ${version.id}: the first shot, ${first.shotId}, starts at frame ${first.startFrame}, not 0`)
+  if (first && first.startFrame !== 0)
+    throw new Refusal(
+      'firstShot',
+      { shot: first.shotId, version: version.id },
+      `edit version ${version.id}: the first shot, ${first.shotId}, starts at frame ${first.startFrame}, not 0`,
+    )
   shots.forEach((shot, i) => {
     const before = shots[i - 1]
-    if (before && before.startFrame === shot.startFrame) throw new Refusal('shotsTogether', { shot: shot.shotId, other: before.shotId, version: version.id }, `edit version ${version.id}: shots ${before.shotId} and ${shot.shotId} start on the same frame, ${shot.startFrame}`)
-    if (shot.startFrame >= sceneLength) throw new Refusal('shotPastEnd', { shot: shot.shotId, version: version.id }, `edit version ${version.id}: shot ${shot.shotId} starts at or after the scene end (${sceneLength})`)
+    if (before && before.startFrame === shot.startFrame)
+      throw new Refusal(
+        'shotsTogether',
+        { shot: shot.shotId, other: before.shotId, version: version.id },
+        `edit version ${version.id}: shots ${before.shotId} and ${shot.shotId} start on the same frame, ${shot.startFrame}`,
+      )
+    if (shot.startFrame >= sceneLength)
+      throw new Refusal(
+        'shotPastEnd',
+        { shot: shot.shotId, version: version.id },
+        `edit version ${version.id}: shot ${shot.shotId} starts at or after the scene end (${sceneLength})`,
+      )
   })
   const resolved = { id: version.id, shots }
   const problems = validateEditVersion(resolved, sceneLength)

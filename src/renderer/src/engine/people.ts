@@ -28,7 +28,10 @@ const RUN_SPEEDS = [2.2, 2.9] as const
 const SEATED_HEIGHT = 0.73
 // Getting onto a seat, the feet step to where they rest one after the other, each over this part of the way down, and
 // carry the body from then on; it leans forward over them meanwhile, or it would fall onto the seat.
-const STEPS = [[0, 0.35], [0.2, 0.55]] as const
+const STEPS = [
+  [0, 0.35],
+  [0.2, 0.55],
+] as const
 const STEP_HEIGHT = 0.04
 const LEAN = THREE.MathUtils.degToRad(32)
 // The figure stands with its feet far apart, one before the other, which puts a leg into the seat behind it.
@@ -39,7 +42,11 @@ type Clip = (typeof CLIPS)[number]
 let person: GLTF | null = null
 let reading: Promise<GLTF | null> | null = null
 // Read once for the whole app; without it people stay pillars.
-const readPerson = (): Promise<GLTF | null> => (reading ??= new GLTFLoader().loadAsync(personUrl).then((g) => (person = g), () => null))
+const readPerson = (): Promise<GLTF | null> =>
+  (reading ??= new GLTFLoader().loadAsync(personUrl).then(
+    (g) => (person = g),
+    () => null,
+  ))
 
 // How far someone has gone by a frame, for the legs: backwards counts down, and a jump between two moves counts nothing.
 export function strideAt(moves: Extract<Operation, { op: 'move' }>[], frame: number): number {
@@ -84,7 +91,9 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
     holds[o.limb].push({ from, to: o.startFrame + o.frames, rise: Math.max(1, from - o.startFrame), at: o.target })
   }
   for (const [thing, track] of Object.entries(scene.tracks)) {
-    for (const o of track) if (o.op === 'change_state' && o.actor === id) for (const hand of o.hands ?? ['hand_r' as const]) holds[hand].push({ from: o.startFrame, to: o.endFrame, rise: LET_GO, at: { entityId: thing } })
+    for (const o of track)
+      if (o.op === 'change_state' && o.actor === id)
+        for (const hand of o.hands ?? ['hand_r' as const]) holds[hand].push({ from: o.startFrame, to: o.endFrame, rise: LET_GO, at: { entityId: thing } })
   }
   for (const thing of Object.keys(scene.entities)) {
     const attaches = (scene.tracks[thing] ?? []).filter((o) => o.op === 'attach')
@@ -92,7 +101,13 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
     const all = [...(first ? [{ to: first, startFrame: 0, endFrame: undefined }] : []), ...attaches]
     all.forEach((a, i) => {
       const hand = handOf(a.to)
-      if (hand) holds[hand].push({ from: a.startFrame, to: Math.min(a.endFrame ?? Infinity, all[i + 1]?.startFrame ?? Infinity), rise: LET_GO, at: { entityId: thing } })
+      if (hand)
+        holds[hand].push({
+          from: a.startFrame,
+          to: Math.min(a.endFrame ?? Infinity, all[i + 1]?.startFrame ?? Infinity),
+          rise: LET_GO,
+          at: { entityId: thing },
+        })
     })
   }
   return holds
@@ -115,7 +130,12 @@ export function bendLimb([upper, lower, end]: [THREE.Object3D, THREE.Object3D, T
   if (amount <= 0) return
   const [a, b] = [worldOf(upper), worldOf(lower)]
   const c = worldOf(end)
-  c.add(c.clone().sub(b).setLength(beyond || 1e-9))
+  c.add(
+    c
+      .clone()
+      .sub(b)
+      .setLength(beyond || 1e-9),
+  )
   const [first, second] = [a.distanceTo(b), b.distanceTo(c)]
   const goal = c.clone().lerp(target, amount)
   const along = goal.clone().sub(a)
@@ -126,13 +146,21 @@ export function bendLimb([upper, lower, end]: [THREE.Object3D, THREE.Object3D, T
   if (side.lengthSq() < 1e-8) side.set(0, -1, -0.5).addScaledVector(along, -along.dot(new THREE.Vector3(0, -1, -0.5)))
   side.normalize()
   const cos = clamp((first * first + far * far - second * second) / (2 * first * far), -1, 1)
-  const joint = a.clone().addScaledVector(along, first * cos).addScaledVector(side, first * Math.sqrt(1 - cos * cos))
+  const joint = a
+    .clone()
+    .addScaledVector(along, first * cos)
+    .addScaledVector(side, first * Math.sqrt(1 - cos * cos))
   const tip = a.clone().addScaledVector(along, far)
   const between = (from: THREE.Vector3, to: THREE.Vector3): THREE.Quaternion => new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize())
   turnBone(upper, between(b.clone().sub(a), joint.clone().sub(a)), 1)
   const elbow = worldOf(lower)
   const reached = worldOf(end)
-  reached.add(reached.clone().sub(elbow).setLength(beyond || 1e-9))
+  reached.add(
+    reached
+      .clone()
+      .sub(elbow)
+      .setLength(beyond || 1e-9),
+  )
   turnBone(lower, between(reached.sub(elbow), tip.sub(elbow)), 1)
 }
 
@@ -192,7 +220,8 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
   const bone = (name: string): THREE.Object3D => body.getObjectByName(name)!
   // A child's head is larger for its body.
   if (h < 1.35) bone('Head').scale.setScalar(1.2)
-  const limb = (names: string, side: string): [THREE.Object3D, THREE.Object3D, THREE.Object3D] => names.split(' ').map((n) => bone(`${n}_${side}`)) as [THREE.Object3D, THREE.Object3D, THREE.Object3D]
+  const limb = (names: string, side: string): [THREE.Object3D, THREE.Object3D, THREE.Object3D] =>
+    names.split(' ').map((n) => bone(`${n}_${side}`)) as [THREE.Object3D, THREE.Object3D, THREE.Object3D]
   const arms = { hand_l: limb('upperarm lowerarm hand', 'l'), hand_r: limb('upperarm lowerarm hand', 'r') }
   const legs = [limb('thigh calf foot', 'l'), limb('thigh calf foot', 'r')]
   const hips = bone('pelvis')
@@ -214,7 +243,10 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
     node.updateWorldMatrix(true, true)
     const here = node.matrixWorld.clone().invert()
     const turned = node.getWorldQuaternion(new THREE.Quaternion()).invert()
-    return legs.map(([, , foot]) => ({ place: worldOf(foot).applyMatrix4(here), turn: turned.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion())) }))
+    return legs.map(([, , foot]) => ({
+      place: worldOf(foot).applyMatrix4(here),
+      turn: turned.clone().multiply(foot.getWorldQuaternion(new THREE.Quaternion())),
+    }))
   }
   const standing = restOf('stand', 0)
   for (const { place } of standing) place.z *= STANCE
@@ -222,13 +254,18 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
   bent.forEach((b, i) => clipTurns[i]!.copy(b.quaternion))
   const placeAt = (frame: number): { place: THREE.Vector3; turn: THREE.Quaternion } => {
     const now = evaluateFrame(scene, clamp(frame, 0, scene.lengthFrames - 1))[id]!
-    return { place: new THREE.Vector3(...now.position), turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(now.yawDeg)) }
+    return {
+      place: new THREE.Vector3(...now.position),
+      turn: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(now.yawDeg)),
+    }
   }
   const track = scene.tracks[id] ?? []
   const moves = track.filter((o) => o.op === 'move')
   const clips = track.filter((o) => o.op === 'play_clip')
   const holds = holdsOf(scene, id)
-  const lines = bundle.sounds.filter((s) => s.track === 'dialogue' && s.speaker === bundle.names[id] && s.text).map((s) => [s.startFrame, s.startFrame + spokenSeconds(s.text!) * fps] as const)
+  const lines = bundle.sounds
+    .filter((s) => s.track === 'dialogue' && s.speaker === bundle.names[id] && s.text)
+    .map((s) => [s.startFrame, s.startFrame + spokenSeconds(s.text!) * fps] as const)
   const window = Math.max(1, Math.round(fps / 4))
   const heightOf = (clip: string | null): number => (clip !== null && shape.clipHeights?.[clip]) || h
 
@@ -285,13 +322,14 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
     // Down on a seat: the hips over its middle at its height, the feet on the floor it stands on.
     body.position.set(0, 0, kind === 'sit' ? HIPS_BEHIND * scale * low : 0)
     body.updateMatrixWorld(true)
-    if (low === 0 && !planted && going < 1) for (const leg of legs) {
-      const place = node.worldToLocal(worldOf(leg[2]))
-      place.z *= THREE.MathUtils.lerp(STANCE, 1, going)
-      const turn = leg[2].getWorldQuaternion(new THREE.Quaternion())
-      bendLimb(leg, node.localToWorld(place), 1)
-      leg[2].quaternion.copy(leg[2].parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
-    }
+    if (low === 0 && !planted && going < 1)
+      for (const leg of legs) {
+        const place = node.worldToLocal(worldOf(leg[2]))
+        place.z *= THREE.MathUtils.lerp(STANCE, 1, going)
+        const turn = leg[2].getWorldQuaternion(new THREE.Quaternion())
+        bendLimb(leg, node.localToWorld(place), 1)
+        leg[2].quaternion.copy(leg[2].parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
+      }
     if (kind === 'sit' && (low > 0 || planted)) {
       const on = clips.filter((o) => o.startFrame <= frame && o.clip === lowClip).at(-1)?.on
       const seat = on && graph.nodes[on.entityId]
@@ -320,19 +358,24 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
         thing?.quaternion.premultiply(lean)
       }
       // Raised onto a seat nobody named, there is no telling where the floor is: the legs keep their bend.
-      if (seat || ratio > 0.6) legs.forEach((leg, i) => {
-        const [lifts, lands] = STEPS[i as 0 | 1]
-        const step = smoothstep(down, lifts, lands)
-        const [from, to] = [[stood, standing[i]!] as const, [sits, seated[i]!] as const].map(([at, foot]) => foot.place.clone().applyQuaternion(at.turn).add(at.place)) as [THREE.Vector3, THREE.Vector3]
-        to.y += floor - sits.place.y
-        const lift = STEP_HEIGHT * scale * Math.sin(Math.PI * step) * Math.min(1, from.distanceTo(to) / 0.1)
-        const held = planted ? 1 : smoothstep(down, 0, 0.1)
-        const foot = leg[2]
-        const turn = foot.getWorldQuaternion(new THREE.Quaternion()).slerp(stood.turn.clone().multiply(standing[i]!.turn).slerp(sits.turn.clone().multiply(seated[i]!.turn), step), held)
-        bendLimb(leg, from.lerp(to, step).setY(from.y + lift), held)
-        foot.quaternion.copy(foot.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
-        foot.updateMatrixWorld(true)
-      })
+      if (seat || ratio > 0.6)
+        legs.forEach((leg, i) => {
+          const [lifts, lands] = STEPS[i as 0 | 1]
+          const step = smoothstep(down, lifts, lands)
+          const [from, to] = [[stood, standing[i]!] as const, [sits, seated[i]!] as const].map(([at, foot]) =>
+            foot.place.clone().applyQuaternion(at.turn).add(at.place),
+          ) as [THREE.Vector3, THREE.Vector3]
+          to.y += floor - sits.place.y
+          const lift = STEP_HEIGHT * scale * Math.sin(Math.PI * step) * Math.min(1, from.distanceTo(to) / 0.1)
+          const held = planted ? 1 : smoothstep(down, 0, 0.1)
+          const foot = leg[2]
+          const turn = foot
+            .getWorldQuaternion(new THREE.Quaternion())
+            .slerp(stood.turn.clone().multiply(standing[i]!.turn).slerp(sits.turn.clone().multiply(seated[i]!.turn), step), held)
+          bendLimb(leg, from.lerp(to, step).setY(from.y + lift), held)
+          foot.quaternion.copy(foot.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
+          foot.updateMatrixWorld(true)
+        })
     }
 
     for (const hand of ['hand_l', 'hand_r'] as const) {

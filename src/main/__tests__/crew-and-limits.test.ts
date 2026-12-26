@@ -45,7 +45,12 @@ describe('what the commands of Codex can touch', () => {
   }
   it('is the project, and nothing beside the way to it', () => {
     const paths = codexPaths(homeWith(0), home)
-    expect(paths).toMatchObject({ ':workspace_roots': 'write', [join(home, 'ForeLens/other')]: 'deny', [join(home, 'Desktop')]: 'deny', [join(home, '.ssh')]: 'deny' })
+    expect(paths).toMatchObject({
+      ':workspace_roots': 'write',
+      [join(home, 'ForeLens/other')]: 'deny',
+      [join(home, 'Desktop')]: 'deny',
+      [join(home, '.ssh')]: 'deny',
+    })
     for (const open of [home, join(home, 'ForeLens'), join(home, 'ForeLens/film')]) expect(paths).not.toHaveProperty([open])
   })
   it('closes a very full home folder as one', () => {

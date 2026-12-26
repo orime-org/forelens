@@ -135,7 +135,11 @@ test('the exported white model shows the letter being opened', async () => {
   const [r, g, b] = [colour >> 16, (colour >> 8) & 255, colour & 255]
   const hue = (x: number, y: number, z: number): number => Math.atan2(Math.sqrt(3) * (y - z), 2 * x - y - z)
   const shown = (frame: number): number => {
-    const raw = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 26 }).stdout
+    const raw = spawnSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+      { maxBuffer: 1 << 26 },
+    ).stdout
     let n = 0
     for (let i = 0; i < raw.length; i += 3) {
       const [x, y, z] = [raw[i]!, raw[i + 1]!, raw[i + 2]!]
@@ -199,7 +203,15 @@ for (const lang of ['en-US', 'zh-CN', 'zh-TW', 'ja', 'ko']) {
     await win.getByTestId('physics-door').last().click()
     for (let page = 0; page < 3; page++) {
       const height = await win.evaluate(() => innerHeight)
-      await expect.poll(async () => { const b = (await win.getByTestId('problem-box').boundingBox())!; return b.y + b.height }, { message: `page ${page + 1}` }).toBeLessThanOrEqual(height)
+      await expect
+        .poll(
+          async () => {
+            const b = (await win.getByTestId('problem-box').boundingBox())!
+            return b.y + b.height
+          },
+          { message: `page ${page + 1}` },
+        )
+        .toBeLessThanOrEqual(height)
       const heights = await win.locator('.problem-box .annotation-actions button').evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
       expect(new Set(heights.map(Math.round)).size, `page ${page + 1}: ${heights.join()}`).toBe(1)
       await win.getByTestId('problem-next').click()
@@ -234,14 +246,20 @@ test('the whole list of a scene has every problem, also after the inspector was 
 test('the problem box keeps what is written on every page and saves it once, and stays in a smaller window', async () => {
   const root = withProblems()
   const { app, win } = await launch({ project: root })
-  const size = (width: number, height: number): Promise<void> => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s[0]!, s[1]!), [width, height])
+  const size = (width: number, height: number): Promise<void> =>
+    app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s[0]!, s[1]!), [width, height])
   await size(1400, 880)
   await win.getByTestId('physics-door').last().click()
   await win.getByTestId('problem-reason').fill('A long story reason')
   for (let i = 0; i < 3; i++) await win.getByTestId('problem-next').click()
   await expect(win.getByTestId('problem-reason')).toHaveValue('A long story reason')
   await size(1000, 600)
-  await expect.poll(async () => { const b = (await win.getByTestId('problem-box').boundingBox())!; return b.y + b.height }).toBeLessThanOrEqual(600)
+  await expect
+    .poll(async () => {
+      const b = (await win.getByTestId('problem-box').boundingBox())!
+      return b.y + b.height
+    })
+    .toBeLessThanOrEqual(600)
   await win.getByTestId('problem-keep').dblclick()
   await expect(win.getByTestId('problem-box')).toBeHidden()
   await win.waitForTimeout(500)
@@ -252,7 +270,13 @@ test('the problem box keeps what is written on every page and saves it once, and
 test('a box taller than the window scrolls to its buttons', async () => {
   const base = prototypeScene()
   // A scene file holds what was written, so the reason goes into the written scene.
-  const scene = { ...base, written: { ...base.written, waivers: [{ id: 'w', rule: 'untouched', entityId: 'door', startFrame: 54, endFrame: 60, reason: 'the wind blows hard '.repeat(60) }] satisfies Waiver[] } }
+  const scene = {
+    ...base,
+    written: {
+      ...base.written,
+      waivers: [{ id: 'w', rule: 'untouched', entityId: 'door', startFrame: 54, endFrame: 60, reason: 'the wind blows hard '.repeat(60) }] satisfies Waiver[],
+    },
+  }
   const { app, win } = await launch({ project: seededProject('reading', scene) })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1000, 600))
   await win.getByTestId('physics-door').first().click()
@@ -272,6 +296,10 @@ test('keeping reasons saves what is written on every page of the box', async () 
   await win.getByTestId('problem-reason').fill('Second reason')
   await win.getByTestId('problem-keep').click()
   await expect(win.getByTestId('problem-box')).toBeHidden()
-  await expect.poll(() => (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { waivers: { reason: string }[] }).waivers.map((w) => w.reason).sort()).toEqual(['First reason', 'Second reason'])
+  await expect
+    .poll(() =>
+      (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { waivers: { reason: string }[] }).waivers.map((w) => w.reason).sort(),
+    )
+    .toEqual(['First reason', 'Second reason'])
   await app.close()
 })

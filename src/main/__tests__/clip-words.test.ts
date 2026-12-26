@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import { unnamedReferences, whoIsWhichColor } from '../film-tools.js'
 
-const input = { prompt: 'The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}.', images: ['generated/lin.png', 'generated/letter.png'], videos: ['renders/s1/cut-white.mp4'], duration: 8 }
+const input = {
+  prompt: 'The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}.',
+  images: ['generated/lin.png', 'generated/letter.png'],
+  videos: ['renders/s1/cut-white.mp4'],
+  duration: 8,
+}
 
 describe('what goes with a clip', () => {
   it('names the files the prompt says nothing about', () => {

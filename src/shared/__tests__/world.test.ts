@@ -15,7 +15,14 @@ describe('the world a project plays in', () => {
     expect(presetOf(3)).toBe('custom')
   })
 
-  it.each([['maxSpeed', 0], ['maxAcceleration', -1], ['reach', 0], ['minStateChangeSeconds', -0.1], ['tolerance', 0], ['gravity', Infinity]])('refuses %s = %s', (key, value) => {
+  it.each([
+    ['maxSpeed', 0],
+    ['maxAcceleration', -1],
+    ['reach', 0],
+    ['minStateChangeSeconds', -0.1],
+    ['tolerance', 0],
+    ['gravity', Infinity],
+  ])('refuses %s = %s', (key, value) => {
     expect(WorldSchema.safeParse({ ...REAL_WORLD, [key]: value }).success).toBe(false)
   })
 
@@ -30,7 +37,11 @@ describe('the world a project plays in', () => {
     expect(WorldSchema.parse(before)).toEqual(REAL_WORLD)
   })
 
-  it.each([['startSeconds', 0], ['turnSpeed', -1], ['swingSpeed', 0]])('refuses a default speed %s = %s', (key, value) => {
+  it.each([
+    ['startSeconds', 0],
+    ['turnSpeed', -1],
+    ['swingSpeed', 0],
+  ])('refuses a default speed %s = %s', (key, value) => {
     expect(WorldSchema.safeParse({ ...REAL_WORLD, speeds: { ...REAL_WORLD.speeds, [key]: value } }).success).toBe(false)
   })
 

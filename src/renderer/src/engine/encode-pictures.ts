@@ -1,4 +1,16 @@
-import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BufferSource, BufferTarget, CanvasSource, getFirstEncodableAudioCodec, Input, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
+import {
+  ALL_FORMATS,
+  AudioBufferSink,
+  AudioBufferSource,
+  BufferSource,
+  BufferTarget,
+  CanvasSource,
+  getFirstEncodableAudioCodec,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  QUALITY_HIGH,
+} from 'mediabunny'
 
 const SAMPLE_RATE = 48000
 
@@ -6,7 +18,11 @@ const SAMPLE_RATE = 48000
 export async function soundOf(bytes: Uint8Array): Promise<AudioBuffer | null> {
   const track = await new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).getPrimaryAudioTrack()
   if (!track) return null
-  const whole = new AudioBuffer({ length: Math.max(1, Math.ceil((await track.computeDuration()) * track.sampleRate)), numberOfChannels: track.numberOfChannels, sampleRate: track.sampleRate })
+  const whole = new AudioBuffer({
+    length: Math.max(1, Math.ceil((await track.computeDuration()) * track.sampleRate)),
+    numberOfChannels: track.numberOfChannels,
+    sampleRate: track.sampleRate,
+  })
   for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers()) {
     const at = Math.round(timestamp * track.sampleRate)
     for (let c = 0; c < whole.numberOfChannels; c++) whole.copyToChannel(buffer.getChannelData(c).subarray(Math.max(0, -at)), c, Math.max(0, at))
@@ -16,7 +32,10 @@ export async function soundOf(bytes: Uint8Array): Promise<AudioBuffer | null> {
 
 // The sounds, each from its second on and as loud as its volume, whole or `seconds` of it from its own second `from`, as
 // one sound of `seconds`.
-export function soundTogether(sounds: { sound: AudioBuffer; at: number; volume?: number; from?: number; seconds?: number }[], seconds: number): Promise<AudioBuffer> {
+export function soundTogether(
+  sounds: { sound: AudioBuffer; at: number; volume?: number; from?: number; seconds?: number }[],
+  seconds: number,
+): Promise<AudioBuffer> {
   const mix = new OfflineAudioContext(2, Math.max(1, Math.round(seconds * SAMPLE_RATE)), SAMPLE_RATE)
   for (const { sound, at, volume = 1, from = 0, seconds: part = sound.duration } of sounds) {
     const source = new AudioBufferSourceNode(mix, { buffer: sound })
@@ -27,7 +46,12 @@ export function soundTogether(sounds: { sound: AudioBuffer; at: number; volume?:
 }
 
 // An H.264 MP4 of what `draw` paints on the canvas, with a sound; `draw` calls `add` after each picture.
-export async function encodeCanvas(size: { width: number; height: number }, frameRate: number | undefined, sound: AudioBuffer | null, draw: (context: OffscreenCanvasRenderingContext2D, add: (at: number, seconds: number) => Promise<void>) => Promise<void>): Promise<Uint8Array> {
+export async function encodeCanvas(
+  size: { width: number; height: number },
+  frameRate: number | undefined,
+  sound: AudioBuffer | null,
+  draw: (context: OffscreenCanvasRenderingContext2D, add: (at: number, seconds: number) => Promise<void>) => Promise<void>,
+): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(size.width, size.height)
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
   const video = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })

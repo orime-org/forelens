@@ -10,7 +10,8 @@ const shell = (title: string, body: string): string =>
 export function samplePageHtml(id: 'looks' | 'bio' | 'board', text: Text): string {
   const say = (key: string): string => escape(text(`sample.page.${id}.${key}`))
   if (id === 'looks') {
-    const card = (n: number, color: string): string => `<div class="card" data-choice="${say(`choice${n}`)}"><div class="swatch" style="background:${color}"></div><b>${say(`name${n}`)}</b><p>${say(`desc${n}`)}</p></div>`
+    const card = (n: number, color: string): string =>
+      `<div class="card" data-choice="${say(`choice${n}`)}"><div class="swatch" style="background:${color}"></div><b>${say(`name${n}`)}</b><p>${say(`desc${n}`)}</p></div>`
     return shell(text('sample.page.looks.title'), `<div class="cards">${card(1, '#a8473f')}${card(2, '#4f7a5a')}${card(3, '#3f5a8a')}</div>`)
   }
   if (id === 'bio') return shell(text('sample.page.bio.title'), `<p>${say('body1')}</p><p>${say('body2')}</p>`)

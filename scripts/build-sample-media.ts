@@ -13,7 +13,9 @@ try {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.setAudioMuted(true)))
   await win.goto(pathToFileURL(join(root, 'out/renderer/measure.html')).href)
   await win.waitForFunction(() => 'forelensMeasure' in window)
-  const files = await win.evaluate(() => (window as unknown as { forelensMeasure: { sampleMedia(): Promise<Record<string, string>> } }).forelensMeasure.sampleMedia())
+  const files = await win.evaluate(() =>
+    (window as unknown as { forelensMeasure: { sampleMedia(): Promise<Record<string, string>> } }).forelensMeasure.sampleMedia(),
+  )
   mkdirSync(dir, { recursive: true })
   for (const [name, base64] of Object.entries(files)) writeFileSync(join(dir, name), Buffer.from(base64, 'base64'))
   console.log(`wrote ${Object.keys(files).length} files to ${dir}`)

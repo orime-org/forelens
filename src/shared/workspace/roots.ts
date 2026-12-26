@@ -8,8 +8,10 @@ import { madeOfStretch } from './white-model.js'
 
 const same = (a: string, b: string): boolean => a.normalize() === b.normalize()
 const recordOf = (made: Made[], file: string): Made | undefined => made.findLast((m) => same(m.file, file))
-export const assetOf = (library: Pick<Library, 'assets'>, file: string): Asset | undefined => library.assets.find((a) => a.url?.startsWith('forelens-file:') && same(fileOf(a.url), file))
-const inUse = (library: Library, a: Asset): boolean => library.assets.some((x) => x.step === 'ready' && x.url && x.media === a.media && x.state === a.state && subjectOf(x) === subjectOf(a))
+export const assetOf = (library: Pick<Library, 'assets'>, file: string): Asset | undefined =>
+  library.assets.find((a) => a.url?.startsWith('forelens-file:') && same(fileOf(a.url), file))
+const inUse = (library: Library, a: Asset): boolean =>
+  library.assets.some((x) => x.step === 'ready' && x.url && x.media === a.media && x.state === a.state && subjectOf(x) === subjectOf(a))
 
 // What a file shows and what it is there, in words; null for one that shows nobody by name.
 export function roleOf(library: Library, file: string): string | null {
@@ -22,19 +24,27 @@ export function roleOf(library: Library, file: string): string | null {
   if (base === fileOf(a.url!)) return `the base picture of ${name}`
   if (!base && !a.state) return `one of several pictures of ${name}, none of which is the base picture`
   const state = a.state ? stateOf(library, name, a.state) : undefined
-  return a.state ? `${name} as "${a.state}"${state ? `, which differs from the base picture in this: ${state.changes}; and stays the same in this: ${state.stays}` : ''}` : `a view or part of ${name}, the same as on the base picture`
+  return a.state
+    ? `${name} as "${a.state}"${state ? `, which differs from the base picture in this: ${state.changes}; and stays the same in this: ${state.stays}` : ''}`
+    : `a view or part of ${name}, the same as on the base picture`
 }
 
 // Why this picture of somebody or something cannot be drawn yet: it has to be made from their base picture itself, or
 // from that of the state it is a change of, and from no other picture of them, since each copy of a copy differs a little
 // more. `anew`: it is meant to become the base picture.
-export function drawnFromProblem(library: Library, { shows, state, anew }: { shows: string; state?: string | undefined; anew?: string | undefined }, input: Record<string, unknown>): string | null {
+export function drawnFromProblem(
+  library: Library,
+  { shows, state, anew }: { shows: string; state?: string | undefined; anew?: string | undefined },
+  input: Record<string, unknown>,
+): string | null {
   const planned = state === undefined ? undefined : stateOf(library, shows, state)
-  if (state !== undefined && !planned) return `The plan knows no state "${state}" of ${shows}. How somebody or something looks otherwise than on their base picture, in which scenes, what changes and what stays, is written by the director into "states" of the scenes, and is the same words for everyone: pass it on with ask_director or in your report.`
+  if (state !== undefined && !planned)
+    return `The plan knows no state "${state}" of ${shows}. How somebody or something looks otherwise than on their base picture, in which scenes, what changes and what stays, is written by the director into "states" of the scenes, and is the same words for everyone: pass it on with ask_director or in your report.`
   if (anew) return state === undefined ? null : 'A state is never the base picture. Leave `new_base` out.'
   const base = baseOf(library, shows)
   if (!base) {
-    if (picturesInUse(library, shows).length > 1) return `Several pictures of ${shows} are in use and none is the base: ${picturesInUse(library, shows).join(', ')}. Name one first with add_to_library (\`in_use\`, \`base\`, \`because\`).`
+    if (picturesInUse(library, shows).length > 1)
+      return `Several pictures of ${shows} are in use and none is the base: ${picturesInUse(library, shows).join(', ')}. Name one first with add_to_library (\`in_use\`, \`base\`, \`because\`).`
     return state === undefined ? null : `${shows} has no base picture yet, and "${state}" is drawn from it. Make that first and put it in use.`
   }
   const source = planned?.of ? filesInState(library, shows, planned.of)[0] : base
@@ -75,7 +85,7 @@ export function replacedIn(library: Library, made: Made[], file: string, itself 
 // Everything that was made from a file, near or far, in the order it was made.
 export function madeOutOf(made: Made[], files: string[]): string[] {
   const all = new Set(files)
-  for (let grown = true; grown; ) {
+  for (let grown = true; grown;) {
     grown = false
     for (const m of made) if (!all.has(m.file) && m.from?.some((f) => all.has(f))) grown = !!all.add(m.file)
   }
@@ -84,19 +94,25 @@ export function madeOutOf(made: Made[], files: string[]): string[] {
 
 // Everything made of a scene: its recordings and what came of them, and what was made for it.
 export const madeForScene = (library: Library, made: Made[], id: string): string[] => {
-  const own = made.filter((m) => m.file.startsWith(`renders/${id}/`) || madeOfStretch(m.from ?? [])?.scene === id || assetOf(library, m.file)?.scenes?.includes(id)).map((m) => m.file)
+  const own = made
+    .filter((m) => m.file.startsWith(`renders/${id}/`) || madeOfStretch(m.from ?? [])?.scene === id || assetOf(library, m.file)?.scenes?.includes(id))
+    .map((m) => m.file)
   return [...own, ...madeOutOf(made, own)]
 }
 
 const SMALL = /^renders\/(looked|compared|frames)\/|\/(review|words|set)-\d|-(sheet|frame-\d+)\.jpg$/
 // Files as lines of a list, each with what it is; what an agent only took to check its own work is left out.
 export const listed = (library: Library, files: string[]): string[] =>
-  files.filter((f) => !SMALL.test(f)).map((f) => {
-    const scenes = assetOf(library, f)?.scenes ?? []
-    const role = roleOf(library, f)
-    const what = [role, scenes.length > 0 && `for ${scenes.map((id) => `"${library.scenes.find((s) => s.id === id)?.title ?? id}"`).join(', ')}`].filter(Boolean).join('; ')
-    return `- ${f}${what ? ` (${what})` : ''}`
-  })
+  files
+    .filter((f) => !SMALL.test(f))
+    .map((f) => {
+      const scenes = assetOf(library, f)?.scenes ?? []
+      const role = roleOf(library, f)
+      const what = [role, scenes.length > 0 && `for ${scenes.map((id) => `"${library.scenes.find((s) => s.id === id)?.title ?? id}"`).join(', ')}`]
+        .filter(Boolean)
+        .join('; ')
+      return `- ${f}${what ? ` (${what})` : ''}`
+    })
 
 // Where a file comes from, step by step back to its roots, and everything that was made from it.
 export function traced(library: Library, made: Made[], file: string): string {

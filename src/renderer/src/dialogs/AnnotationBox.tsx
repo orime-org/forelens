@@ -35,7 +35,9 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
   const director = defaultDirector(ws)
   // Whoever keeps what was pointed at first, then the director, then everyone else.
   const keeper = annotationTarget(ws, draft.on, '')
-  const choices = [keeper, director.id, ...ws.agents.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i).flatMap((id) => ws.agents.filter((a) => a.id === id))
+  const choices = [keeper, director.id, ...ws.agents.map((a) => a.id)]
+    .filter((id, i, all) => all.indexOf(id) === i)
+    .flatMap((id) => ws.agents.filter((a) => a.id === id))
   // Who it goes to is picked below the text, and "@" in the text names a file. An agent's name typed after "@" picks
   // that agent as well; whichever came last counts.
   const [picked, setPicked] = useState<string | null>(null)
@@ -69,7 +71,17 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
       onPointerDown={onPointerDown}
     >
       {draft.quote && <div className="task-quote">{draft.quote}</div>}
-      <FileTextarea autoFocus testId="annotation-text" value={text} placeholder={t('annotation.placeholder')} files={files} earlier={givenFiles(ws)} onValue={write} onFiles={setFiles} onSend={send} />
+      <FileTextarea
+        autoFocus
+        testId="annotation-text"
+        value={text}
+        placeholder={t('annotation.placeholder')}
+        files={files}
+        earlier={givenFiles(ws)}
+        onValue={write}
+        onFiles={setFiles}
+        onSend={send}
+      />
       <div className="annotation-who">
         <span className="hint">{t('annotation.to')}</span>
         {choices.map((a) => (
@@ -90,10 +102,16 @@ export function AnnotationBox({ ws, draft, t, dropping, onCancel, onSend }: Prop
         <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
           <Plus />
         </button>
-        <input ref={picker} type="file" multiple hidden onChange={(e) => {
-          setFiles(joinFiles(files, attachmentsFrom([...(e.target.files ?? [])])))
-          e.target.value = ''
-        }} />
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            setFiles(joinFiles(files, attachmentsFrom([...(e.target.files ?? [])])))
+            e.target.value = ''
+          }}
+        />
         <span className="sp" />
         <button onClick={onCancel}>{t('dialog.cancel')}</button>
         <button className="primary" data-testid="annotation-send" disabled={!text.trim() && files.length === 0} onClick={send}>

@@ -68,7 +68,11 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
                     playing && a.boundEntityId !== undefined && !away && <span className="rail-live" />
                   )}
                   {tasks.length > 0 && <span className={`count-badge rail-count${working > 0 ? ' turning' : ''}`}>{tasks.length}</span>}
-                  {jobs > 0 && <span className="rail-jobs" data-testid="rail-jobs">{jobs}</span>}
+                  {jobs > 0 && (
+                    <span className="rail-jobs" data-testid="rail-jobs">
+                      {jobs}
+                    </span>
+                  )}
                   {unread > 0 && <span className="unread-badge">{unread}</span>}
                 </span>
                 <span className={`rail-name${working > 0 || jobs > 0 ? ' shimmer' : ''}`}>{a.name}</span>

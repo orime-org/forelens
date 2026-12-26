@@ -10,8 +10,26 @@ import { recordSpending } from './spending.js'
 // files go up as links, results come down as links (design: POST /v1/files, POST /v1/tasks, GET /v1/tasks/{id}).
 export const GATEWAY = 'https://token.orime.ai'
 
-const TYPES: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' }
-const EXTENSIONS: Record<string, string> = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/mpeg': '.mp3' }
+const TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+}
+const EXTENSIONS: Record<string, string> = {
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/mpeg': '.mp3',
+}
 
 export interface GatewayModel {
   id: string
@@ -35,7 +53,10 @@ export const usd = (price: number): string => (price > 0 && price < 0.001 ? pric
 export function priceText(m: GatewayModel | undefined): string {
   const { price, unit, tiers = [] } = m?.pricing ?? {}
   if (price === undefined) return '?'
-  const tier = (x: (typeof tiers)[number]): string => [x.resolution, ...(x.audio === undefined ? [] : [`audio ${String(x.audio)}`]), ...Object.entries(x.options ?? {}).map(([k, v]) => `${k} ${String(v)}`)].filter(Boolean).join(' ') || 'other'
+  const tier = (x: (typeof tiers)[number]): string =>
+    [x.resolution, ...(x.audio === undefined ? [] : [`audio ${String(x.audio)}`]), ...Object.entries(x.options ?? {}).map(([k, v]) => `${k} ${String(v)}`)]
+      .filter(Boolean)
+      .join(' ') || 'other'
   return `${tiers.length > 0 ? tiers.map((x) => `${tier(x)} $${usd(x.price)}`).join(', ') : `$${usd(price)}`} ${unit ?? ''}`.trim()
 }
 
@@ -59,12 +80,17 @@ async function uploadLocalFiles(root: string, key: string, value: unknown): Prom
     const file = resolve(root, value)
     if (!file.startsWith(resolve(root) + sep) || !existsSync(file) || !statSync(file).isFile()) return value
     const { bytes, type } = await light(file)
-    const r = await send(`${GATEWAY}/v1/files`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': type, 'content-length': String(bytes.length) }, body: bytes }, () => true)
+    const r = await send(
+      `${GATEWAY}/v1/files`,
+      { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': type, 'content-length': String(bytes.length) }, body: bytes },
+      () => true,
+    )
     if (!r.ok) throw new Error(`uploading ${value}: ${r.status} ${await r.text()}`)
     return ((await r.json()) as { url: string }).url
   }
   if (Array.isArray(value)) return Promise.all(value.map((v) => uploadLocalFiles(root, key, v)))
-  if (value && typeof value === 'object') return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([k, v]) => [k, await uploadLocalFiles(root, key, v)])))
+  if (value && typeof value === 'object')
+    return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([k, v]) => [k, await uploadLocalFiles(root, key, v)])))
   return value
 }
 
@@ -74,9 +100,14 @@ const causeOf = (error: unknown): { code?: string; syscall?: string; message?: s
 export function neverSent(error: unknown): boolean {
   const { code, syscall, message } = causeOf(error)
   // Node reports several addresses tried in vain as one error without a syscall.
-  return NOT_CONNECTED.includes(code ?? '') || (code === 'ETIMEDOUT' && syscall !== 'read' && syscall !== 'write') || /before secure TLS connection/.test(message ?? '')
+  return (
+    NOT_CONNECTED.includes(code ?? '') ||
+    (code === 'ETIMEDOUT' && syscall !== 'read' && syscall !== 'write') ||
+    /before secure TLS connection/.test(message ?? '')
+  )
 }
-export const networkReason = (error: unknown): string => [causeOf(error).code, causeOf(error).message].filter(Boolean).join(': ') || (error instanceof Error ? error.message : String(error))
+export const networkReason = (error: unknown): string =>
+  [causeOf(error).code, causeOf(error).message].filter(Boolean).join(': ') || (error instanceof Error ? error.message : String(error))
 
 // Sends a request up to three times while the network fails it in a way `again` allows.
 export async function send(url: string, init: RequestInit, again: (error: unknown) => boolean, waits: number[] = [2_000, 10_000]): Promise<Response> {
@@ -99,14 +130,24 @@ const withSample = (root: string, input: unknown): unknown => {
 }
 
 // A submission is paid for, so one that may have reached the gateway is never sent twice.
-export async function submitTask(root: string, key: string, model: string, input: unknown, text: (key: string, values?: Record<string, string | number>) => string): Promise<string> {
+export async function submitTask(
+  root: string,
+  key: string,
+  model: string,
+  input: unknown,
+  text: (key: string, values?: Record<string, string | number>) => string,
+): Promise<string> {
   const body = JSON.stringify({
     model,
     input: await uploadLocalFiles(root, key, withSample(root, input)).catch((error: unknown) => {
       throw error instanceof TypeError ? new Error(text('gen.notSent', { reason: networkReason(error) })) : error
     }),
   })
-  const { r, answer } = await send(`${GATEWAY}/v1/tasks`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body }, neverSent)
+  const { r, answer } = await send(
+    `${GATEWAY}/v1/tasks`,
+    { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body },
+    neverSent,
+  )
     .then(async (r) => ({ r, answer: await r.text() }))
     .catch((error: unknown) => {
       throw new Error(text(neverSent(error) ? 'gen.notSent' : 'gen.maybeSent', { reason: networkReason(error) }))
@@ -119,15 +160,45 @@ export async function submitTask(root: string, key: string, model: string, input
 // The agents' programs cannot hear, so what is heard in a sound is written down for them by a model that can. It is not
 // told what the sound should be, or it would hear that.
 const HEARS = 'google/gemini-3.8-flash'
-const LISTEN = 'Write down everything that is heard, in order, a line for each: from which second to which; for words spoken, every word exactly as it is said, in its language, then who speaks (man, woman or child, about what age, what the voice is like), with what feeling and how fast; for other sounds what makes them, how loud and how near; for music its instruments, mood and pace. Then say what is wrong with the sound itself, at which second: words cut off, swallowed or garbled, clicks, noise, drops, a sudden end; or that nothing is. Only what is heard, without guessing what it is for.'
-export async function hear(root: string, key: string, sound: { bytes: Uint8Array; format: 'wav' | 'mp3' }, by: { agentId: string; title: string }): Promise<string> {
+const LISTEN =
+  'Write down everything that is heard, in order, a line for each: from which second to which; for words spoken, every word exactly as it is said, in its language, then who speaks (man, woman or child, about what age, what the voice is like), with what feeling and how fast; for other sounds what makes them, how loud and how near; for music its instruments, mood and pace. Then say what is wrong with the sound itself, at which second: words cut off, swallowed or garbled, clicks, noise, drops, a sudden end; or that nothing is. Only what is heard, without guessing what it is for.'
+export async function hear(
+  root: string,
+  key: string,
+  sound: { bytes: Uint8Array; format: 'wav' | 'mp3' },
+  by: { agentId: string; title: string },
+): Promise<string> {
   const kept = join(root, '.forelens', 'heard', `${createHash('sha256').update(sound.bytes).digest('hex').slice(0, 16)}.txt`)
   if (existsSync(kept)) return readFileSync(kept, 'utf8')
-  const body = JSON.stringify({ model: HEARS, messages: [{ role: 'user', content: [{ type: 'text', text: LISTEN }, { type: 'input_audio', input_audio: { data: Buffer.from(sound.bytes).toString('base64'), format: sound.format } }] }] })
-  const r = await send(`${GATEWAY}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body }, neverSent)
+  const body = JSON.stringify({
+    model: HEARS,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: LISTEN },
+          { type: 'input_audio', input_audio: { data: Buffer.from(sound.bytes).toString('base64'), format: sound.format } },
+        ],
+      },
+    ],
+  })
+  const r = await send(
+    `${GATEWAY}/v1/chat/completions`,
+    { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body },
+    neverSent,
+  )
   if (!r.ok) throw new Error(`the gateway could not listen (${r.status}): ${(await r.text()).slice(0, 300)}`)
   const answer = (await r.json()) as { id: string; choices?: { message?: { content?: string } }[]; usage?: { cost?: number } }
-  recordSpending(root, { kind: 'generation', id: answer.id, at: new Date().toISOString(), agentId: by.agentId, title: by.title, model: HEARS, costUsd: answer.usage?.cost ?? null, failed: false })
+  recordSpending(root, {
+    kind: 'generation',
+    id: answer.id,
+    at: new Date().toISOString(),
+    agentId: by.agentId,
+    title: by.title,
+    model: HEARS,
+    costUsd: answer.usage?.cost ?? null,
+    failed: false,
+  })
   const heard = answer.choices?.[0]?.message?.content?.trim()
   if (!heard) throw new Error('the gateway heard nothing')
   mkdirSync(dirname(kept), { recursive: true })
@@ -147,10 +218,12 @@ const POLL_MS = 15_000
 
 // The files of the project folder an input names.
 export const filesIn = (root: string, input: Record<string, unknown>): string[] =>
-  Object.values(input).flat().flatMap((v) => {
-    const file = typeof v === 'string' && !/^[a-z]+:/i.test(v) ? relative(root, resolve(root, v)) : '..'
-    return file && !file.startsWith('..') && existsSync(join(root, file)) ? [file.split(sep).join('/')] : []
-  })
+  Object.values(input)
+    .flat()
+    .flatMap((v) => {
+      const file = typeof v === 'string' && !/^[a-z]+:/i.test(v) ? relative(root, resolve(root, v)) : '..'
+      return file && !file.startsWith('..') && existsSync(join(root, file)) ? [file.split(sep).join('/')] : []
+    })
 
 export const fileSeconds = (root: string, file: string): number => (existsSync(join(root, file)) ? movieSeconds(readFileSync(join(root, file))) : 0)
 
@@ -185,7 +258,23 @@ const waitingFile = (root: string): string => join(root, '.forelens', 'generatin
 // `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
 // the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to.  `got`: its result is in, and somebody
 // who did not make it is looking at it.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), state: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), got: z.object({ report: z.string(), files: z.array(z.string()) }).optional() }))
+const WaitingSchema = z.array(
+  z.object({
+    id: z.string(),
+    title: z.string(),
+    agentId: z.string(),
+    scene: z.string().optional(),
+    shows: z.string().optional(),
+    state: z.string().optional(),
+    scenes: z.array(z.string()).optional(),
+    model: z.string().optional(),
+    job: z.string().optional(),
+    from: z.array(z.string()).optional(),
+    prompt: z.string().optional(),
+    reportTo: ReportToSchema.optional(),
+    got: z.object({ report: z.string(), files: z.array(z.string()) }).optional(),
+  }),
+)
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {
@@ -201,7 +290,12 @@ export function setWaiting(root: string, task: WaitingTask, waiting: boolean): v
 }
 
 // Reads the task until it ends and keeps its files in the project's generated/ folder; the report names them.
-export async function waitForTask(root: string, key: string, { id, title, agentId, model }: WaitingTask, text: (key: string, values?: Record<string, string | number>) => string): Promise<{ report: string; files: string[]; sample?: string }> {
+export async function waitForTask(
+  root: string,
+  key: string,
+  { id, title, agentId, model }: WaitingTask,
+  text: (key: string, values?: Record<string, string | number>) => string,
+): Promise<{ report: string; files: string[]; sample?: string }> {
   const end = Date.now() + TASK_LIMIT_MS
   let recorded = false
   for (;;) {
@@ -212,7 +306,16 @@ export async function waitForTask(root: string, key: string, { id, title, agentI
     // What it cost is known as soon as it ends, also when its files take longer to come down.
     if ((task.status === 'failed' || task.status === 'succeeded') && !recorded) {
       recorded = true
-      recordSpending(root, { kind: 'generation', id, at: new Date().toISOString(), agentId, title, ...(model ? { model } : {}), costUsd: task.cost ?? null, failed: task.status === 'failed' })
+      recordSpending(root, {
+        kind: 'generation',
+        id,
+        at: new Date().toISOString(),
+        agentId,
+        title,
+        ...(model ? { model } : {}),
+        costUsd: task.cost ?? null,
+        failed: task.status === 'failed',
+      })
     }
     if (task.status === 'failed') throw new Error(typeof task.error === 'string' ? task.error : (task.error?.message ?? 'the task failed'))
     const files = task.status === 'succeeded' ? await download(task.outputs ?? []) : null

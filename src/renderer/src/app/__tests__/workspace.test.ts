@@ -49,8 +49,16 @@ describe('the sample project', () => {
 
   it('shows every task status and every generation status at least once', () => {
     const ws = sample()
-    for (const status of TASK_STATUSES) expect(ws.tasks.some((t) => t.status === status), status).toBe(true)
-    for (const status of GENERATION_STATUSES) expect(ws.generations.some((g) => g.status === status), status).toBe(true)
+    for (const status of TASK_STATUSES)
+      expect(
+        ws.tasks.some((t) => t.status === status),
+        status,
+      ).toBe(true)
+    for (const status of GENERATION_STATUSES)
+      expect(
+        ws.generations.some((g) => g.status === status),
+        status,
+      ).toBe(true)
   })
 
   it('has three scenes in order and one director', () => {
@@ -120,7 +128,8 @@ describe('sending a message', () => {
     expect(ws.queue.map((q) => q.text)).toEqual(['first', 'second'])
     const [first, second] = ws.queue
     expect(workspaceReducer(ws, { type: 'removeQueued', queueId: second!.id }).queue).toEqual([first])
-    for (const k of ws.tasks.filter((t) => t.agentId === busy && t.status === 'in_progress')) ws = workspaceReducer(ws, { type: 'taskStatus', taskId: k.id, status: 'failed' })
+    for (const k of ws.tasks.filter((t) => t.agentId === busy && t.status === 'in_progress'))
+      ws = workspaceReducer(ws, { type: 'taskStatus', taskId: k.id, status: 'failed' })
     expect(ws.queue.map((q) => q.text)).toEqual(['second'])
     expect(ws.messages.at(-1)).toMatchObject({ text: 'first' })
   })
@@ -158,7 +167,8 @@ describe('agents', () => {
 
   it('takes no more than 20 filming agents', () => {
     let ws = sample()
-    for (let i = 0; i < 25; i++) ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: `F${i}`, template: 'filming', description: 'x', avatar: { kind: 'color', value: 'pink' } } })
+    for (let i = 0; i < 25; i++)
+      ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: `F${i}`, template: 'filming', description: 'x', avatar: { kind: 'color', value: 'pink' } } })
     expect(ws.agents.filter((a) => a.template === 'filming')).toHaveLength(20)
     expect(ws.problem).toBe('agent.tooManyFilming')
   })
@@ -166,7 +176,10 @@ describe('agents', () => {
   it('binds one entity to one agent only', () => {
     let ws = sample()
     const lin = ws.agents.find((a) => a.boundEntityId === 'lin')!
-    ws = workspaceReducer(ws, { type: 'addAgent', agent: { name: 'Lin 2', template: 'actor', boundEntityId: 'lin', description: 'x', avatar: { kind: 'color', value: 'pink' } } })
+    ws = workspaceReducer(ws, {
+      type: 'addAgent',
+      agent: { name: 'Lin 2', template: 'actor', boundEntityId: 'lin', description: 'x', avatar: { kind: 'color', value: 'pink' } },
+    })
     expect(ws.agents.filter((a) => a.boundEntityId === 'lin')).toEqual([lin])
     expect(ws.problem).toBe('agent.entityTaken')
   })
@@ -189,7 +202,10 @@ describe('agents', () => {
   it('lists the crew first and then every actor, and tells who is not in the open scene', () => {
     const base = sample()
     const actors = ['lin', 'someone'].map((name) => ({ ...base.agents[0]!, id: `actor-${name}`, template: 'actor' as const, boundEntityId: name }))
-    const ws = workspaceReducer({ ...base, agents: [...actors, ...base.agents.filter((a) => a.boundEntityId === undefined)] }, { type: 'openScene', sceneId: 'reading' })
+    const ws = workspaceReducer(
+      { ...base, agents: [...actors, ...base.agents.filter((a) => a.boundEntityId === undefined)] },
+      { type: 'openScene', sceneId: 'reading' },
+    )
     expect(railOf(ws).slice(-2)).toEqual(actors)
     expect(actors.map((a) => isAway(ws, a))).toEqual([false, true])
     expect(isAway(ws, railOf(ws)[0]!)).toBe(false)
@@ -231,7 +247,8 @@ describe('the bounds of a piece of work in a chat', () => {
       act({ type: 'taskStatus', taskId, status: 'done' })
     }
     const say = (agentId: string, words: string): void => act({ type: 'send', agentId, text: words, attachments: [] })
-    const done = (agentId: string): string[] => [...workBounds(ws, agentId)].flatMap(([id, bound]) => (bound === 'done' ? [ws.messages.find((m) => m.id === id)!.text] : []))
+    const done = (agentId: string): string[] =>
+      [...workBounds(ws, agentId)].flatMap(([id, bound]) => (bound === 'done' ? [ws.messages.find((m) => m.id === id)!.text] : []))
     return { act, turn, say, done, director, filming, ws: () => ws }
   }
 
@@ -273,11 +290,17 @@ describe('the bounds of a piece of work in a chat', () => {
 })
 
 describe('what an agent passes on to the director', () => {
-  it('is the director\'s from then on, and does not come back to be checked', () => {
+  it("is the director's from then on, and does not come back to be checked", () => {
     const ws = sample()
     const director = byTemplate(ws, 'director')!
     const filming = byTemplate(ws, 'filming')!
-    const passed = workspaceReducer(ws, { type: 'assign', from: filming.id, agentName: director.name, title: 'A new scene', content: 'Add a scene after the second' })
+    const passed = workspaceReducer(ws, {
+      type: 'assign',
+      from: filming.id,
+      agentName: director.name,
+      title: 'A new scene',
+      content: 'Add a scene after the second',
+    })
     expect(passed.tasks.at(-1)).toMatchObject({ agentId: director.id, assignedBy: filming.id, status: 'queued' })
     expect(passed.tasks.at(-1)!.reportTo).toBeUndefined()
     expect(handedOut(passed, filming.id)).toEqual(handedOut(ws, filming.id))
@@ -288,7 +311,13 @@ describe('what an agent passes on to the director', () => {
   it('and a note goes to the agent picked for it, whoever its words name', () => {
     const ws = sample()
     const filming = byTemplate(ws, 'filming')!
-    const next = workspaceReducer(ws, { type: 'annotate', to: filming.id, on: { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 48, frame: 20 }, text: 'Darker', attachments: [] })
+    const next = workspaceReducer(ws, {
+      type: 'annotate',
+      to: filming.id,
+      on: { kind: 'timeline', sceneId: 'reading', row: 'cut', startFrame: 0, endFrame: 48, frame: 20 },
+      text: 'Darker',
+      attachments: [],
+    })
     expect(next.tasks.at(-1)!.agentId).toBe(filming.id)
   })
 })
@@ -307,7 +336,12 @@ describe('annotations', () => {
   it('creates the annotation, its task and a message to the chosen agent', () => {
     let ws = sample()
     const before = { a: ws.annotations.length, t: ws.tasks.length }
-    ws = workspaceReducer(ws, { type: 'annotate', on: { kind: 'picture', look: 'preview', entityId: 'letter', sceneId: 'reading', frame: 48, x: 0.5, y: 0.5 }, text: 'fold it twice', attachments: [] })
+    ws = workspaceReducer(ws, {
+      type: 'annotate',
+      on: { kind: 'picture', look: 'preview', entityId: 'letter', sceneId: 'reading', frame: 48, x: 0.5, y: 0.5 },
+      text: 'fold it twice',
+      attachments: [],
+    })
     expect(ws.annotations).toHaveLength(before.a + 1)
     expect(ws.tasks).toHaveLength(before.t + 1)
     expect(ws.tasks.at(-1)).toMatchObject({ source: 'annotation', annotationId: ws.annotations.at(-1)!.id })
@@ -340,7 +374,7 @@ describe('notifications', () => {
 })
 
 describe('asking for a version of a scene', () => {
-  it('is the director\'s to see to, who is told which version it is', () => {
+  it("is the director's to see to, who is told which version it is", () => {
     const ws = workspaceReducer(sample(), { type: 'generateScene', sceneId: 'receiving' })
     const director = ws.agents.find((a) => a.template === 'director')!.id
     expect(ws.generations).toEqual(sample().generations)
@@ -360,7 +394,12 @@ describe('what Take a look opens and what a binding is called', () => {
 
   it('has no page for a task that produced none', () => {
     const ws = sample()
-    expect(resultPage(ws, ws.tasks.find((k) => k.id === 'k6')!)).toBeNull()
+    expect(
+      resultPage(
+        ws,
+        ws.tasks.find((k) => k.id === 'k6')!,
+      ),
+    ).toBeNull()
   })
 
   it('names an entity by its name, a set by the name stored with its scenes, and an agent by its name', () => {
@@ -370,7 +409,6 @@ describe('what Take a look opens and what a binding is called', () => {
     expect(nameOf(ws, 'filming')).toBe('template.filming')
     expect(nameOf(ws, 'nobody')).toBe('nobody')
   })
-
 })
 
 describe('which finished version a scene uses', () => {
@@ -392,7 +430,10 @@ describe('which finished version a scene uses', () => {
   it('never uses a trial version, which stays out of the film', () => {
     const ws = sample()
     expect(sceneVersions(ws, 'reading').some((g) => g.mode === 'trial')).toBe(true)
-    const onlyTrial = { ...ws, generations: ws.generations.filter((g) => !(g.target.kind === 'scene' && g.target.sceneId === 'reading' && g.mode === 'delivery')) }
+    const onlyTrial = {
+      ...ws,
+      generations: ws.generations.filter((g) => !(g.target.kind === 'scene' && g.target.sceneId === 'reading' && g.mode === 'delivery')),
+    }
     expect(versionInUse(onlyTrial, 'reading')).toBeNull()
   })
 })
@@ -409,7 +450,8 @@ describe('generation jobs and versions', () => {
     expect(nextVersion(sample(), { kind: 'scene', sceneId: 'receiving' })).toBe(3)
   })
   it('knows a version an agent has in the works by its job, and a picture for the scene is none', () => {
-    const started = (made: { scene?: string; scenes: string[] }): Workspace => workspaceReducer(sample(), { type: 'backgroundStarted', jobId: 'j', agentId: 'filming', title: 'x', for: made })
+    const started = (made: { scene?: string; scenes: string[] }): Workspace =>
+      workspaceReducer(sample(), { type: 'backgroundStarted', jobId: 'j', agentId: 'filming', title: 'x', for: made })
     expect(sceneJob(started({ scene: 'receiving', scenes: ['receiving'] }), 'receiving')).toEqual({ version: 3, verifying: false })
     expect(sceneJob(started({ scenes: ['receiving'] }), 'receiving')).toBeNull()
   })
@@ -418,7 +460,11 @@ describe('generation jobs and versions', () => {
 describe('the sample shows every state', () => {
   it('shows every asset step, with the step visible on a still-needed asset', () => {
     const ws = sample()
-    for (const step of ASSET_STEPS) expect(ws.assets.some((a) => a.step === step), step).toBe(true)
+    for (const step of ASSET_STEPS)
+      expect(
+        ws.assets.some((a) => a.step === step),
+        step,
+      ).toBe(true)
     for (const a of ws.assets) if (a.step !== 'ready') expect(a.source, a.id).toBe('needed')
   })
 
@@ -440,7 +486,17 @@ describe('open tasks', () => {
   it('counts a task as open until it is done, failed, undone or stopped', () => {
     const task = sample().tasks[0]!
     const open = Object.fromEntries(TASK_STATUSES.map((status) => [status, isOpen({ ...task, status })]))
-    expect(open).toEqual({ queued: true, awaiting_user: true, in_progress: true, verifying: true, delegated: true, done: false, failed: false, undone: false, stopped: false })
+    expect(open).toEqual({
+      queued: true,
+      awaiting_user: true,
+      in_progress: true,
+      verifying: true,
+      delegated: true,
+      done: false,
+      failed: false,
+      undone: false,
+      stopped: false,
+    })
   })
 })
 
@@ -465,8 +521,18 @@ describe('who an annotation goes to', () => {
 describe('pins and avatars', () => {
   it('have the number of the note, counted over the project, and show when it is done', () => {
     const ws = sample()
-    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p1')!)).toMatchObject({ number: 1, done: true })
-    expect(pinOf(ws, ws.annotations.find((a) => a.id === 'p2')!)).toMatchObject({ number: 2, done: false })
+    expect(
+      pinOf(
+        ws,
+        ws.annotations.find((a) => a.id === 'p1')!,
+      ),
+    ).toMatchObject({ number: 1, done: true })
+    expect(
+      pinOf(
+        ws,
+        ws.annotations.find((a) => a.id === 'p2')!,
+      ),
+    ).toMatchObject({ number: 2, done: false })
   })
 
   it('colour an emoji avatar by its colour and an image avatar blue', () => {
@@ -494,7 +560,7 @@ describe('Take a look', () => {
 })
 
 describe('uploads', () => {
-  it('keeps dropped files in the project as the user\'s uploads', () => {
+  it("keeps dropped files in the project as the user's uploads", () => {
     let ws = sample()
     const before = ws.assets.length
     ws = workspaceReducer(ws, { type: 'addUploads', files: [{ id: 'f1', name: 'coat.png', kind: 'image', url: 'blob:coat' }] })
@@ -539,11 +605,27 @@ describe('story reasons and the world', () => {
 })
 
 describe('marks of the physics check on the timeline', () => {
-  const problem = (over: Partial<PhysicsProblem>): PhysicsProblem => ({ rule: 'untouched', detail: 'speedsUp', entityId: 'door', startFrame: 10, endFrame: 20, ...over })
+  const problem = (over: Partial<PhysicsProblem>): PhysicsProblem => ({
+    rule: 'untouched',
+    detail: 'speedsUp',
+    entityId: 'door',
+    startFrame: 10,
+    endFrame: 20,
+    ...over,
+  })
   const stale = { id: 'w2', rule: 'speed', entityId: 'lin', startFrame: 5, endFrame: 6, reason: 'late' } as const
 
   it('makes one mark for the problems of a row whose frames meet, over all their frames', () => {
-    const marks = physicsMarks({ problems: [problem({}), problem({ detail: 'spinsUp' }), problem({ startFrame: 18, endFrame: 30 }), problem({ startFrame: 40, endFrame: 41 }), problem({ entityId: 'lin' })], staleWaivers: [stale] })
+    const marks = physicsMarks({
+      problems: [
+        problem({}),
+        problem({ detail: 'spinsUp' }),
+        problem({ startFrame: 18, endFrame: 30 }),
+        problem({ startFrame: 40, endFrame: 41 }),
+        problem({ entityId: 'lin' }),
+      ],
+      staleWaivers: [stale],
+    })
     expect(marks.map((m) => [m.entityId, m.startFrame, m.endFrame, m.problems.length, m.stale?.id])).toEqual([
       ['door', 10, 30, 3, undefined],
       ['door', 40, 41, 1, undefined],
@@ -560,7 +642,15 @@ describe('marks of the physics check on the timeline', () => {
 
   it('lists every problem once in the action check, opening its mark on it, at its own frames', () => {
     const entries = physicsEntries({ problems: [problem({}), problem({ startFrame: 18, endFrame: 30 })], staleWaivers: [stale] })
-    expect(entries.map(({ mark, problem: p }) => [mark.startFrame, mark.endFrame, p?.startFrame ?? null, mark.problems[0]?.startFrame ?? null, mark.problems.length])).toEqual([
+    expect(
+      entries.map(({ mark, problem: p }) => [
+        mark.startFrame,
+        mark.endFrame,
+        p?.startFrame ?? null,
+        mark.problems[0]?.startFrame ?? null,
+        mark.problems.length,
+      ]),
+    ).toEqual([
       [10, 20, 10, 10, 2],
       [18, 30, 18, 18, 2],
       [5, 6, null, null, 0],
@@ -583,8 +673,10 @@ describe('adjusting a walk path', () => {
 describe('a task table with work left when the director is through', () => {
   type Step = Workspace['steps'][number]
   const step = (title: string, state: Step['state'] = 'todo'): Step => ({ title, state })
-  const start = (): Workspace => workspaceReducer(newProjectWorkspace('A girl reads a letter', text), { type: 'setSteps', steps: [step('Pictures', 'awaiting_user'), step('Videos')] })
-  const end = (ws: Workspace, status: 'done' | 'failed' | 'stopped' = 'done'): Workspace => workspaceReducer(ws, { type: 'taskStatus', taskId: ws.tasks.at(-1)!.id, status })
+  const start = (): Workspace =>
+    workspaceReducer(newProjectWorkspace('A girl reads a letter', text), { type: 'setSteps', steps: [step('Pictures', 'awaiting_user'), step('Videos')] })
+  const end = (ws: Workspace, status: 'done' | 'failed' | 'stopped' = 'done'): Workspace =>
+    workspaceReducer(ws, { type: 'taskStatus', taskId: ws.tasks.at(-1)!.id, status })
   const wentOn = (ws: Workspace): number => ws.messages.filter((m) => m.note === 'agent.tableOpen').length
 
   it('is gone on with, once for a table that does not change, and again after the user has spoken', () => {
@@ -607,7 +699,13 @@ describe('a task table with work left when the director is through', () => {
     expect(wentOn(end(ws, 'stopped'))).toBe(0)
     expect(wentOn(end(ws, 'failed'))).toBe(0)
     expect(wentOn(end(workspaceReducer(ws, { type: 'setSteps', steps: [step('Videos', 'done')] })))).toBe(0)
-    const busy = workspaceReducer(ws, { type: 'assign', from: 'director', agentName: byTemplate(ws, 'filming')!.name, title: 'Scene 1', content: 'Make scene 1' })
+    const busy = workspaceReducer(ws, {
+      type: 'assign',
+      from: 'director',
+      agentName: byTemplate(ws, 'filming')!.name,
+      title: 'Scene 1',
+      content: 'Make scene 1',
+    })
     expect(wentOn(workspaceReducer(busy, { type: 'taskStatus', taskId, status: 'done' }))).toBe(0)
     const card = { questions: [{ header: 'Q', question: 'Right?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }
     expect(wentOn(end(workspaceReducer(ws, { type: 'agentAsk', agentId: 'director', taskId, callId: 'c1', card })))).toBe(0)
@@ -617,11 +715,20 @@ describe('a task table with work left when the director is through', () => {
 })
 
 describe('a row of the task table that waits for the user', () => {
-  const rows = [{ title: 'Pictures of Mei', state: 'awaiting_user' as const, files: ['generated/mei one.png'] }, { title: 'Videos', state: 'todo' as const }]
+  const rows = [
+    { title: 'Pictures of Mei', state: 'awaiting_user' as const, files: ['generated/mei one.png'] },
+    { title: 'Videos', state: 'todo' as const },
+  ]
   const url = 'forelens-file://project/generated/mei%20one.png'
   const start = (): Workspace => {
     const ws = workspaceReducer(newProjectWorkspace('A girl reads a letter', text), { type: 'setSteps', steps: rows })
-    return workspaceReducer(ws, { type: 'addToLibrary', files: [{ url, title: 'Mei', shows: 'Mei' }, { url: 'forelens-file://project/generated/tom.png', title: 'Tom', shows: 'Tom' }] })
+    return workspaceReducer(ws, {
+      type: 'addToLibrary',
+      files: [
+        { url, title: 'Mei', shows: 'Mei' },
+        { url: 'forelens-file://project/generated/tom.png', title: 'Tom', shows: 'Tom' },
+      ],
+    })
   }
 
   it('marks the director as asking until it is answered', () => {
@@ -632,7 +739,10 @@ describe('a row of the task table that waits for the user', () => {
   it('is done once agreed to, with the pictures it shows and no others agreed to, and the director is told', () => {
     const ws = workspaceReducer(start(), { type: 'answerStep', title: 'Pictures of Mei' })
     expect(ws.steps.map((s) => s.state)).toEqual(['done', 'todo'])
-    expect(ws.assets.map((a) => [a.name, a.step])).toEqual([['Mei', 'ready'], ['Tom', 'verifying']])
+    expect(ws.assets.map((a) => [a.name, a.step])).toEqual([
+      ['Mei', 'ready'],
+      ['Tom', 'verifying'],
+    ])
     expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.agreed' })
   })
 
@@ -673,7 +783,8 @@ describe('a question waiting for the user', () => {
       ws = workspaceReducer(ws, { type: 'assign', from: director, agentName: filming.name, title, content: `Make ${title}` })
       return ws.tasks.at(-1)!
     }
-    const end = (task: Workspace['tasks'][number], status: Workspace['tasks'][number]['status']): void => void (ws = workspaceReducer(ws, { type: 'taskStatus', taskId: task.id, status }))
+    const end = (task: Workspace['tasks'][number], status: Workspace['tasks'][number]['status']): void =>
+      void (ws = workspaceReducer(ws, { type: 'taskStatus', taskId: task.id, status }))
     end(give('Given up yesterday'), 'stopped')
     end(give('Failed yesterday'), 'failed')
     const now = give('Scene 1')
@@ -682,13 +793,19 @@ describe('a question waiting for the user', () => {
     expect(handedOut(ws, director)).toMatchObject([{ title: 'Scene 1', doing: 'Set', asking: false }])
     const next = give('Scene 2')
     ws = workspaceReducer(ws, { type: 'agentAsk', agentId: filming.id, taskId: next.id, callId: 'c1', card })
-    expect(handedOut(ws, director)).toMatchObject([{ title: 'Scene 1', doing: 'Set', asking: false }, { title: 'Scene 2', doing: '', asking: true }])
+    expect(handedOut(ws, director)).toMatchObject([
+      { title: 'Scene 1', doing: 'Set', asking: false },
+      { title: 'Scene 2', doing: '', asking: true },
+    ])
   })
 
   it('gives a refusal to the agent as new work that still goes back to the director', () => {
     const ws = asked()
     const message = ws.messages.find((m) => m.ask)!
-    const next = workspaceReducer(ws, { type: 'answerLate', message: { ...message, ask: { ...message.ask!, answers: [{ index: 0, selected: ['No'], other: 'more rain' }] } } })
+    const next = workspaceReducer(ws, {
+      type: 'answerLate',
+      message: { ...message, ask: { ...message.ask!, answers: [{ index: 0, selected: ['No'], other: 'more rain' }] } },
+    })
     expect(next.tasks.at(-1)).toMatchObject({ agentId: message.agentId, status: 'queued', reportTo: { brief: 'Make scene 1' } })
     expect(next.messages.at(-1)).toMatchObject({ from: 'user', text: 'Make it at night?\n→ No · more rain' })
   })
@@ -707,9 +824,25 @@ describe('the name of a person in a scene', () => {
 })
 
 describe('the asset library', () => {
-  const needed = (name: string, kind: 'reference' | 'location'): Workspace['assets'][number] => ({ id: `need-${name}`, kind, owner: null, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
+  const needed = (name: string, kind: 'reference' | 'location'): Workspace['assets'][number] => ({
+    id: `need-${name}`,
+    kind,
+    owner: null,
+    label: `${name}: as written`,
+    url: null,
+    media: 'image',
+    source: 'needed',
+    step: 'awaiting_confirm',
+    trial: false,
+  })
   const start = (): Workspace => ({ ...sampleWorkspace((k) => k), assets: [needed('Bo', 'reference'), needed('Attic', 'location')] })
-  const add = (ws: Workspace, file: string, shows?: string, inUse?: boolean): Workspace => workspaceReducer(ws, { type: 'addToLibrary', files: [{ url: `forelens-file://project/generated/${file}`, title: file, ...(shows === undefined ? {} : { shows }), ...(inUse === undefined ? {} : { inUse }) }] })
+  const add = (ws: Workspace, file: string, shows?: string, inUse?: boolean): Workspace =>
+    workspaceReducer(ws, {
+      type: 'addToLibrary',
+      files: [
+        { url: `forelens-file://project/generated/${file}`, title: file, ...(shows === undefined ? {} : { shows }), ...(inUse === undefined ? {} : { inUse }) },
+      ],
+    })
   const states = (ws: Workspace): string[] => ws.assets.map((a) => `${a.name ?? a.label} ${a.url?.split('/').pop() ?? '-'} ${a.step}`)
 
   it('takes a generated picture in the place of the missing one, to be looked at', () => {
@@ -733,7 +866,10 @@ describe('the asset library', () => {
     expect(states(ws).slice(1)).toEqual(['Bo bo1.wav verifying', 'Bo bo.png ready', 'Bo bo2.wav ready'])
   })
   it('puts a file of the user under the name the agent gives it', () => {
-    let ws = workspaceReducer(start(), { type: 'addUploads', files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/generated/me.png' }] })
+    let ws = workspaceReducer(start(), {
+      type: 'addUploads',
+      files: [{ id: 'f1', name: 'me.png', kind: 'image', url: 'forelens-file://project/generated/me.png' }],
+    })
     ws = add(ws, 'me.png', 'Bo', true)
     expect(ws.assets.at(-1)).toMatchObject({ name: 'Bo', label: 'Bo: as written', kind: 'upload', step: 'ready', source: 'user' })
     expect(ws.assets).toHaveLength(2)

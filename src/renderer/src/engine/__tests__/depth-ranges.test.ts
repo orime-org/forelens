@@ -5,7 +5,14 @@ test('spreads the greys over what a shot shows, and holds them still until the c
   // Two people at 2 and 4 metres and a wall at 5, with nothing behind an open door; then a letter at half a metre.
   const wide = Float32Array.from([...Array(40).fill(1 / 2), ...Array(40).fill(1 / 4), ...Array(40).fill(1 / 5), ...Array(40).fill(0)])
   const close = Float32Array.from([...Array(80).fill(2), ...Array(80).fill(1)])
-  const ranges = depthRanges(['a', 'a', 'a', 'b', 'b'], new Map([[0, wide], [2, wide], [3, close]]))
+  const ranges = depthRanges(
+    ['a', 'a', 'a', 'b', 'b'],
+    new Map([
+      [0, wide],
+      [2, wide],
+      [3, close],
+    ]),
+  )
   expect(ranges[0]!.near).toBeCloseTo(1 / 2)
   expect(ranges[0]!.far).toBeCloseTo(1 / 5)
   expect(ranges[2]).toEqual(ranges[0])

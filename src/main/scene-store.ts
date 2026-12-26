@@ -8,7 +8,19 @@ import type { World } from '../shared/world.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { decodeWav, SoundSchema } from '../shared/sound.js'
 import type { Maker } from '../shared/edit-version.js'
-import { editTracks, fromSample, inPlace, PlaceFileSchema, PrefabSchema, SceneFileSchema, toBundle, withShotMaker, type Prefab, type SceneBundle, type SceneFile } from '../shared/scene-file.js'
+import {
+  editTracks,
+  fromSample,
+  inPlace,
+  PlaceFileSchema,
+  PrefabSchema,
+  SceneFileSchema,
+  toBundle,
+  withShotMaker,
+  type Prefab,
+  type SceneBundle,
+  type SceneFile,
+} from '../shared/scene-file.js'
 import { emptySample } from '../shared/samples/empty.js'
 import { agentText } from './agent-text.js'
 import { checkPhysics } from './physics-check.js'
@@ -86,19 +98,35 @@ export function placeNotes(root: string, sceneId: string, scenes: { id: string; 
   }
   const [own, name] = [read(sceneId), scenes.find((s) => s.id === sceneId)?.place]
   if (!own) return ''
-  const others = scenes.filter((s) => s.id !== sceneId).flatMap((s) => {
-    const file = read(s.id)
-    return file ? [{ ...s, file }] : []
-  })
+  const others = scenes
+    .filter((s) => s.id !== sceneId)
+    .flatMap((s) => {
+      const file = read(s.id)
+      return file ? [{ ...s, file }] : []
+    })
   const titles = (all: { id: string; title: string }[]): string => all.map((s) => `"${s.title}" (${s.id})`).join(', ')
   const sharing = others.filter((s) => own.place && s.file.place === own.place)
   const apart = others.filter((s) => name && s.place === name && !(own.place && s.file.place === own.place))
   const place = own.place ? PlaceFileSchema.parse(JSON.parse(readFileSync(placeFile(root, own.place), 'utf8'))) : null
-  const moved = place ? Object.keys(place.entities).filter((id) => id in own.entities || id in own.startState.transforms || id in own.startState.attachments || id in own.startState.propStates) : []
+  const moved = place
+    ? Object.keys(place.entities).filter(
+        (id) => id in own.entities || id in own.startState.transforms || id in own.startState.attachments || id in own.startState.propStates,
+      )
+    : []
   return [
-    ...(sharing.length > 0 ? [`Place: world/places/${own.place}.json, shared with ${titles(sharing)}. A change made there is made in them too: run check_scene on each.`] : []),
-    ...(moved.length > 0 ? [`Not as the place has it, in this scene alone: ${moved.join(', ')}. Right only where the story moved it before; otherwise take it out of the scene file.`] : []),
-    ...(apart.length > 0 ? [`"${name}" is built more than once: ${titles(apart)} ${apart.length > 1 ? 'are' : 'is'} played there too, with what stands there in a file of its own, so the two can drift apart and a table or door changes from scene to scene. Before you go on, put what stands there once into world/places/${own.place ?? apart.find((s) => s.file.place)?.file.place ?? '<short name>'}.json (scene_format shows its fields), name it as "place" in each of these scenes, and take out of them what the place now has.`] : []),
+    ...(sharing.length > 0
+      ? [`Place: world/places/${own.place}.json, shared with ${titles(sharing)}. A change made there is made in them too: run check_scene on each.`]
+      : []),
+    ...(moved.length > 0
+      ? [
+          `Not as the place has it, in this scene alone: ${moved.join(', ')}. Right only where the story moved it before; otherwise take it out of the scene file.`,
+        ]
+      : []),
+    ...(apart.length > 0
+      ? [
+          `"${name}" is built more than once: ${titles(apart)} ${apart.length > 1 ? 'are' : 'is'} played there too, with what stands there in a file of its own, so the two can drift apart and a table or door changes from scene to scene. Before you go on, put what stands there once into world/places/${own.place ?? apart.find((s) => s.file.place)?.file.place ?? '<short name>'}.json (scene_format shows its fields), name it as "place" in each of these scenes, and take out of them what the place now has.`,
+        ]
+      : []),
   ].join('\n')
 }
 
@@ -157,7 +185,8 @@ export function openSceneProject(root: string): SceneProject {
     }
     return prefabs
   }
-  const whole = (file: SceneFile): SceneFile => (file.place ? inPlace(file, readValid(placeFile(root, file.place), PlaceFileSchema, `world/places/${file.place}.json`)) : file)
+  const whole = (file: SceneFile): SceneFile =>
+    file.place ? inPlace(file, readValid(placeFile(root, file.place), PlaceFileSchema, `world/places/${file.place}.json`)) : file
   const bundleOf = (written: SceneFile, project = store.project): SceneBundle => {
     const file = whole(written)
     return toBundle(project, file, prefabsOf(file))
@@ -178,13 +207,25 @@ export function openSceneProject(root: string): SceneProject {
   }
   // Writes a changed scene file and its change record together: the record is rolled back if the file cannot be
   // written. `bundle` is the changed scene as the reader's rules accept it, so a file they would refuse is never written.
-  const write = (sceneId: string, task: string | TaskInput, updated: SceneFile, bundle: SceneBundle, change: { path: string; before: unknown; after: unknown }): CheckedScene => {
+  const write = (
+    sceneId: string,
+    task: string | TaskInput,
+    updated: SceneFile,
+    bundle: SceneBundle,
+    change: { path: string; before: unknown; after: unknown },
+  ): CheckedScene => {
     store.db.exec('begin')
     try {
       if (typeof task !== 'string') insertTask(task, 'done')
       store.db
         .prepare('insert into task_changes (task_id, target, field_path, before_value, after_value) values (?, ?, ?, ?, ?)')
-        .run(typeof task === 'string' ? task : task.id, `scenes/${sceneId}/scene.json`, change.path, JSON.stringify(change.before), JSON.stringify(change.after))
+        .run(
+          typeof task === 'string' ? task : task.id,
+          `scenes/${sceneId}/scene.json`,
+          change.path,
+          JSON.stringify(change.before),
+          JSON.stringify(change.after),
+        )
       writeJsonAtomic(sceneFile(root, sceneId), updated)
       store.db.exec('commit')
     } catch (error) {
@@ -209,12 +250,18 @@ export function openSceneProject(root: string): SceneProject {
   const writeTracks = (sceneId: string, task: string | TaskInput, file: SceneFile, edited: SceneFile): CheckedScene => {
     const bundle = bundleOf(edited)
     // A track holding the same actions as before is kept as stored, in its own order.
-    const same = (x: unknown[] = [], y: unknown[] = []): boolean => JSON.stringify(x.map((o) => JSON.stringify(o)).sort()) === JSON.stringify(y.map((o) => JSON.stringify(o)).sort())
+    const same = (x: unknown[] = [], y: unknown[] = []): boolean =>
+      JSON.stringify(x.map((o) => JSON.stringify(o)).sort()) === JSON.stringify(y.map((o) => JSON.stringify(o)).sort())
     const written = bundle.written.scene.tracks
-    const tracks = Object.fromEntries(Object.entries(written).flatMap(([id, track]) => (track.length === 0 ? [] : [[id, same(file.tracks[id], track) ? file.tracks[id]! : track]])))
+    const tracks = Object.fromEntries(
+      Object.entries(written).flatMap(([id, track]) => (track.length === 0 ? [] : [[id, same(file.tracks[id], track) ? file.tracks[id]! : track]])),
+    )
     const changed = [...new Set([...Object.keys(file.tracks), ...Object.keys(tracks)])].filter((id) => !same(file.tracks[id], tracks[id]))
     if (changed.length === 0) return checked(bundleOf(file))
-    const change = changed.length === 1 ? { path: `tracks.${changed[0]}`, before: file.tracks[changed[0]!] ?? [], after: tracks[changed[0]!] ?? [] } : { path: 'tracks', before: file.tracks, after: tracks }
+    const change =
+      changed.length === 1
+        ? { path: `tracks.${changed[0]}`, before: file.tracks[changed[0]!] ?? [], after: tracks[changed[0]!] ?? [] }
+        : { path: 'tracks', before: file.tracks, after: tracks }
     // What stands in the place stays in the place's own file.
     return write(sceneId, task, { ...file, ...(file.place ? {} : { room: edited.room }), tracks }, bundle, change)
   }

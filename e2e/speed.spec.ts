@@ -112,7 +112,10 @@ test('points added and taken out of a path in a project folder are saved, and th
   await win.getByTestId('action-path-linWalk').click()
   await expect(win.getByTestId('path-bar')).toBeVisible()
   const at = await screenOf(win)
-  const stored = (): number[][] => (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { tracks: Record<string, { id?: string; path?: number[][] }[]> }).tracks.lin!.find((o) => o.id === 'linWalk')!.path!
+  const stored = (): number[][] =>
+    (
+      JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { tracks: Record<string, { id?: string; path?: number[][] }[]> }
+    ).tracks.lin!.find((o) => o.id === 'linWalk')!.path!
   const middle = at([-0.475, 0, 1.125])
   await win.keyboard.down('Alt')
   await win.mouse.click(middle.x, middle.y)
@@ -192,7 +195,11 @@ test("the project's default speeds set how long a walk takes, in a project folde
     await win.getByTestId('project-settings-save').click()
     await expect(win.getByTestId('project-settings')).toBeHidden()
     await expect.poll(async () => Number.parseFloat(await total(win))).toBeLessThan(before)
-    if (project) expect((JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { paces: { person: { normal: number } } } } }).world.speeds.paces.person.normal).toBe(2.7)
+    if (project)
+      expect(
+        (JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { paces: { person: { normal: number } } } } }).world.speeds.paces
+          .person.normal,
+      ).toBe(2.7)
   }
 })
 
@@ -212,7 +219,12 @@ test('a refused change while a path is adjusted leaves the path bar and an open 
   // What is on top at the middle of each button is the button.
   for (const button of [win.getByTestId('path-bar').getByRole('button'), refused.getByRole('button')]) {
     const box = (await button.boundingBox())!
-    expect(await win.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent ?? null, [box.x + box.width / 2, box.y + box.height / 2])).toBe(await button.textContent())
+    expect(
+      await win.evaluate(
+        ([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.textContent ?? null,
+        [box.x + box.width / 2, box.y + box.height / 2],
+      ),
+    ).toBe(await button.textContent())
   }
   await refused.getByRole('button').click()
   await expect(refused).toHaveCount(0)
@@ -238,7 +250,8 @@ test('a door swing is named the same on the timeline as in the inspector, and an
 test('default speeds a scene cannot be worked out with are not saved, and the dialog says which scene and why', async () => {
   const project = seededProject()
   const { win } = await launch({ project })
-  const stored = (): number => (JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { swingSpeed: number } } }).world.speeds.swingSpeed
+  const stored = (): number =>
+    (JSON.parse(readFileSync(join(project, 'project.json'), 'utf8')) as { world: { speeds: { swingSpeed: number } } }).world.speeds.swingSpeed
   const before = stored()
   await win.getByTestId('topbar-name').click()
   await win.getByTestId('world-speeds').locator('summary').click()
@@ -312,12 +325,17 @@ test('with a drawer open, the bar over the final look keeps its text and button 
   const button = (await bar.getByRole('button').boundingBox())!
   expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
   // The button's words stay on one line however narrow the bar gets.
-  expect(await bar.getByRole('button').evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size })).toBe(1)
+  expect(
+    await bar.getByRole('button').evaluate((b) => {
+      const r = document.createRange()
+      r.selectNodeContents(b)
+      return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size
+    }),
+  ).toBe(1)
   const drawer = (await win.getByTestId('results-drawer').boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(drawer.x)
   await win.getByTestId('look-preview').click()
 })
-
 
 // What the visual review of #26 settled: every bar over the picture stays clear of an open drawer, marks and names on
 // the timeline are big enough to hit, blocks keep their colour under the pointer, and the inspector says what a pace
@@ -361,7 +379,9 @@ test('a block keeps its colour under the pointer, and a row name is hit across i
 
 test('a block shows its name before its pace', async () => {
   const { win } = await launch()
-  const order = await win.locator('[data-op="meiApproach"]').evaluate((b) => [...b.childNodes].map((n) => (n.nodeType === 3 ? 'name' : (n as Element).className)).filter((c) => c === 'name' || c === 'block-pace'))
+  const order = await win
+    .locator('[data-op="meiApproach"]')
+    .evaluate((b) => [...b.childNodes].map((n) => (n.nodeType === 3 ? 'name' : (n as Element).className)).filter((c) => c === 'name' || c === 'block-pace'))
   expect(order).toEqual(['name', 'block-pace'])
 })
 
@@ -402,7 +422,7 @@ test('the inspector shows the speed a pace or a turn moves at, in fields as tall
   expect(Math.abs(field.y + field.height / 2 - (select.y + select.height / 2))).toBeLessThanOrEqual(2)
 })
 
-test("a path point is picked from a few pixels off its centre", async () => {
+test('a path point is picked from a few pixels off its centre', async () => {
   const { win } = await launch()
   await inspect(win, 'lin')
   await win.getByTestId('action-path-linWalk').click()
@@ -423,7 +443,10 @@ test('default speeds are listed slowest first', async () => {
   const { win } = await launch()
   await win.getByTestId('topbar-name').click()
   await win.getByTestId('world-speeds').locator('summary').click()
-  const ids = await win.getByTestId('world-speeds').locator('input').evaluateAll((inputs) => inputs.map((i) => i.getAttribute('data-testid')))
+  const ids = await win
+    .getByTestId('world-speeds')
+    .locator('input')
+    .evaluateAll((inputs) => inputs.map((i) => i.getAttribute('data-testid')))
   expect(ids.indexOf('speed-paces.person.slow')).toBeLessThan(ids.indexOf('speed-paces.person.normal'))
   expect(ids.indexOf('speed-paces.bird.hop')).toBeLessThan(ids.indexOf('speed-paces.bird.cruise'))
   await win.keyboard.press('Escape')

@@ -6,7 +6,10 @@ const ReleaseSchema = z.object({ tag_name: z.string(), html_url: z.string(), bod
 
 // The version published last, or null while none is.
 export async function latestRelease(current: string): Promise<Release | null> {
-  const response = await fetch(process.env['FORELENS_RELEASES'] ?? LATEST, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15_000) })
+  const response = await fetch(process.env['FORELENS_RELEASES'] ?? LATEST, {
+    headers: { accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(15_000),
+  })
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
   const { tag_name, html_url, body, published_at } = ReleaseSchema.parse(await response.json())

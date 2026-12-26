@@ -4,7 +4,16 @@ import { readingSample } from '../../../../shared/samples/reading.js'
 import { bendLimb, holdsOf, lowPose, strideAt } from '../people.js'
 
 describe('the legs of a walking person', () => {
-  const go = (z: number, yawDeg = 0) => [{ op: 'move' as const, entityId: 'a', keys: [{ frame: 0, position: [0, 0, 0] as [number, number, number], yawDeg }, { frame: 20, position: [0, 0, z] as [number, number, number], yawDeg }] }]
+  const go = (z: number, yawDeg = 0) => [
+    {
+      op: 'move' as const,
+      entityId: 'a',
+      keys: [
+        { frame: 0, position: [0, 0, 0] as [number, number, number], yawDeg },
+        { frame: 20, position: [0, 0, z] as [number, number, number], yawDeg },
+      ],
+    },
+  ]
   it('move with the ground covered and stop with it', () => {
     expect(strideAt(go(2), 10)).toBeCloseTo(1)
     expect(strideAt(go(2), 50)).toBeCloseTo(2)
@@ -19,7 +28,13 @@ describe('the legs of a walking person', () => {
 })
 
 it('lowers a body the way its clip is named, and lays it down when it is on the floor', () => {
-  expect([lowPose('sit', 0.73), lowPose('read', 0.73), lowPose('kneel-down', 0.7), lowPose('sleep', 0.6), lowPose('rest', 0.2)]).toEqual(['sit', 'sit', 'crouch', 'lie', 'lie'])
+  expect([lowPose('sit', 0.73), lowPose('read', 0.73), lowPose('kneel-down', 0.7), lowPose('sleep', 0.6), lowPose('rest', 0.2)]).toEqual([
+    'sit',
+    'sit',
+    'crouch',
+    'lie',
+    'lie',
+  ])
 })
 
 it('finds what the hands of the reading scene are on', () => {

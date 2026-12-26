@@ -10,12 +10,18 @@ import { entityColors } from '../../../../shared/entity-colors.js'
 import { applyFrame, buildSceneGraph, type Shapes } from '../scene-graph.js'
 
 const readingShapes: Shapes = {
-  lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
+  lin: {
+    size: [0.45, 1.65, 0.3],
+    attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } },
+  },
   letter: { size: [0.21, 0.01, 0.15], attachPoints: {} },
   chair: { size: [0.5, 0.9, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
 }
 const cosmeticsShapes: Shapes = {
-  model: { size: [0.45, 1.7, 0.3], attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } },
+  model: {
+    size: [0.45, 1.7, 0.3],
+    attachPoints: { hand_l: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } },
+  },
   bottle: { size: [0.06, 0.18, 0.06], attachPoints: { cap: { position: [0, 0.18, 0], rotationDeg: [0, 0, 0] } } },
   turntable: { size: [0.4, 0.05, 0.4], attachPoints: { top: { position: [0.1, 0.05, 0], rotationDeg: [0, 0, 0] } } },
 }
@@ -25,11 +31,15 @@ function build(scene: SceneData, ops: Operation[]): SceneData {
 }
 
 function worldPosition(o: THREE.Object3D): number[] {
-  return o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000 || 0)
+  return o
+    .getWorldPosition(new THREE.Vector3())
+    .toArray()
+    .map((v) => Math.round(v * 1000) / 1000 || 0)
 }
 
 // The world position of an attach point, read from the entity's shape.
-const pointOf = (g: ReturnType<typeof buildSceneGraph>, id: string, point: string): THREE.Vector3 => g.nodes[id]!.localToWorld(new THREE.Vector3(...g.shapes[id]!.attachPoints[point]!.position))
+const pointOf = (g: ReturnType<typeof buildSceneGraph>, id: string, point: string): THREE.Vector3 =>
+  g.nodes[id]!.localToWorld(new THREE.Vector3(...g.shapes[id]!.attachPoints[point]!.position))
 
 describe('white-model scene graph', () => {
   it('makes one node per entity, a pillar and cone for people and a box for props', () => {
@@ -87,7 +97,14 @@ describe('white-model scene graph', () => {
 
   it('places each entity at its evaluated position and facing', () => {
     const scene = build(readingScene(), [
-      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 24, position: [1, 0, 0.4], yawDeg: 90 }] },
+      {
+        op: 'move',
+        entityId: 'lin',
+        keys: [
+          { frame: 0, position: [0, 0, 0], yawDeg: 0 },
+          { frame: 24, position: [1, 0, 0.4], yawDeg: 90 },
+        ],
+      },
     ])
     const g = buildSceneGraph(scene, readingShapes)
     applyFrame(g, evaluateFrame(scene, 24))
@@ -109,7 +126,10 @@ describe('white-model scene graph', () => {
   })
 
   it('turns an attached prop with the facing of the attach point', () => {
-    const shapes: Shapes = { ...readingShapes, lin: { ...readingShapes.lin!, attachPoints: { hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } } } }
+    const shapes: Shapes = {
+      ...readingShapes,
+      lin: { ...readingShapes.lin!, attachPoints: { hand_r: { position: [0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } } },
+    }
     const scene = build(readingScene(), [
       { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [1, 0, 0], yawDeg: 90 }] },
       { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
@@ -123,7 +143,14 @@ describe('white-model scene graph', () => {
 
   it('follows a chain of attachments whatever order the entities are listed in', () => {
     const scene = build(cosmeticsScene(), [
-      { op: 'move', entityId: 'turntable', keys: [{ frame: 0, position: [0, 0.85, 0], yawDeg: 0 }, { frame: 72, position: [0, 0.85, 0], yawDeg: 180 }] },
+      {
+        op: 'move',
+        entityId: 'turntable',
+        keys: [
+          { frame: 0, position: [0, 0.85, 0], yawDeg: 0 },
+          { frame: 72, position: [0, 0.85, 0], yawDeg: 180 },
+        ],
+      },
     ])
     const g = buildSceneGraph(scene, cosmeticsShapes)
     applyFrame(g, evaluateFrame(scene, 72))
@@ -143,7 +170,14 @@ describe('white-model scene graph', () => {
 
   it('ends up with the same world transforms whatever order frames are applied in', () => {
     const scene = build(readingScene(), [
-      { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 100, position: [1, 0, 0.4], yawDeg: 90 }] },
+      {
+        op: 'move',
+        entityId: 'lin',
+        keys: [
+          { frame: 0, position: [0, 0, 0], yawDeg: 0 },
+          { frame: 100, position: [1, 0, 0.4], yawDeg: 90 },
+        ],
+      },
       { op: 'attach', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, startFrame: 60 },
     ])
     const snapshot = (g: ReturnType<typeof buildSceneGraph>): number[][] => Object.values(g.nodes).map((n) => n.matrixWorld.toArray())
@@ -160,7 +194,10 @@ describe('shapes that change', () => {
   const size = (o: THREE.Object3D): number[] => {
     const box = new THREE.Box3()
     o.traverseVisible((m) => m instanceof THREE.Mesh && box.expandByObject(m))
-    return box.getSize(new THREE.Vector3()).toArray().map((v) => Math.round(v * 1000) / 1000)
+    return box
+      .getSize(new THREE.Vector3())
+      .toArray()
+      .map((v) => Math.round(v * 1000) / 1000)
   }
 
   it('draws each prop state at its own size', () => {
@@ -248,7 +285,9 @@ describe('white-model room', () => {
     applyFrame(g, evaluateFrame(sample.scene, frame))
     g.root.updateMatrixWorld(true)
     const lin = worldPosition(g.nodes.lin!)
-    const seatAt = pointOf(g, 'chair', 'seat').toArray().map((v) => Math.round(v * 1000) / 1000 || 0)
+    const seatAt = pointOf(g, 'chair', 'seat')
+      .toArray()
+      .map((v) => Math.round(v * 1000) / 1000 || 0)
     expect([lin[0], lin[2]]).toEqual([seatAt[0], seatAt[2]])
     const visibleTop = (o: THREE.Object3D): number => {
       const box = new THREE.Box3()
@@ -263,7 +302,7 @@ describe('white-model room', () => {
     expect(visibleTop(g.nodes.lin!) - seatAt[1]!).toBeGreaterThan(0.6)
   })
 
-  it('turns the letter in Lin\'s hand with her', () => {
+  it("turns the letter in Lin's hand with her", () => {
     const sample = readingSample()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     const turnOf = (frame: number): THREE.Quaternion => {
@@ -293,7 +332,7 @@ describe('white-model room', () => {
     expect(facing(90).x).toBeCloseTo(1, 6)
   })
 
-  it('puts every person\'s right hand on the right of the way they face', () => {
+  it("puts every person's right hand on the right of the way they face", () => {
     const sample = prototypeScene()
     const g = buildSceneGraph(sample.scene, sample.shapes)
     applyFrame(g, evaluateFrame(sample.scene, 0))
@@ -307,7 +346,7 @@ describe('white-model room', () => {
     }
   })
 
-  it('swings the reading scene\'s door into the room about a hinge that stays at the door frame', () => {
+  it("swings the reading scene's door into the room about a hinge that stays at the door frame", () => {
     const sample = readingSample()
     const g = buildSceneGraph(sample.scene, sample.shapes, sample.room!)
     const opening = sample.room!.openings.find((o) => o.wall === 'minZ')!
@@ -329,11 +368,12 @@ describe('white-model room', () => {
   })
 })
 
-
 describe('a change of state in the picture', () => {
   it('unfolds the letter bit by bit, lying on the same height throughout', () => {
     const shapes: Shapes = { ...readingShapes, letter: { ...readingShapes.letter!, stateSizes: { folded: [0.1, 0.01, 0.15], open: [0.2, 0.002, 0.15] } } }
-    const scene = build(readingScene(), [{ op: 'change_state', entityId: 'letter', state: 'open', startFrame: 100, endFrame: 120, actor: 'lin', hands: ['hand_l', 'hand_r'] }])
+    const scene = build(readingScene(), [
+      { op: 'change_state', entityId: 'letter', state: 'open', startFrame: 100, endFrame: 120, actor: 'lin', hands: ['hand_l', 'hand_r'] },
+    ])
     const g = buildSceneGraph(scene, shapes)
     const shown = (frame: number): THREE.Box3 => {
       applyFrame(g, evaluateFrame(scene, frame))

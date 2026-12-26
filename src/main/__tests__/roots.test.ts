@@ -9,9 +9,35 @@ import { placeInLibrary } from '../film-tools.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
-const picture = (shows: string, file: string, more: object = {}): Library['assets'][number] => ({ id: file, kind: 'reference', label: shows, name: shows, media: 'image', step: 'ready', source: 'generated', trial: false, owner: null, url: `forelens-file://project/${encodeURI(file)}`, ...more }) as Library['assets'][number]
-const states = [{ name: 'Table', state: 'on its side', changes: 'lies on its long side', stays: 'the wood and the scratches', shots: [2] }, { name: 'Boy', state: 'old', changes: 'grey hair', stays: 'the eyes' }, { name: 'Boy', state: 'old, in a coat', of: 'old', changes: 'a coat', stays: 'the face' }]
-const film = (...assets: Library['assets']): Library => ({ assets, agents: [], script: { sections: [] }, scenes: [{ id: 's1', title: 'One', summary: 'The Table stands by the door', set: { name: 'Shop' } }, { id: 's2', title: 'Two', summary: 'the Table falls', set: { name: 'Shop' }, states: structuredClone(states) }] }) as unknown as Library
+const picture = (shows: string, file: string, more: object = {}): Library['assets'][number] =>
+  ({
+    id: file,
+    kind: 'reference',
+    label: shows,
+    name: shows,
+    media: 'image',
+    step: 'ready',
+    source: 'generated',
+    trial: false,
+    owner: null,
+    url: `forelens-file://project/${encodeURI(file)}`,
+    ...more,
+  }) as Library['assets'][number]
+const states = [
+  { name: 'Table', state: 'on its side', changes: 'lies on its long side', stays: 'the wood and the scratches', shots: [2] },
+  { name: 'Boy', state: 'old', changes: 'grey hair', stays: 'the eyes' },
+  { name: 'Boy', state: 'old, in a coat', of: 'old', changes: 'a coat', stays: 'the face' },
+]
+const film = (...assets: Library['assets']): Library =>
+  ({
+    assets,
+    agents: [],
+    script: { sections: [] },
+    scenes: [
+      { id: 's1', title: 'One', summary: 'The Table stands by the door', set: { name: 'Shop' } },
+      { id: 's2', title: 'Two', summary: 'the Table falls', set: { name: 'Shop' }, states: structuredClone(states) },
+    ],
+  }) as unknown as Library
 const base = picture('Table', 'generated/table.png', { base: true })
 const fallen = picture('Table', 'generated/fallen.png', { state: 'on its side' })
 const made: Made[] = [
@@ -63,23 +89,44 @@ describe('one base picture, and what is drawn from it', () => {
   })
   it('takes into use only what comes from the base picture, and says what goes out', () => {
     const library = film(base, fallen)
-    const put = (file: string, more: object = {}): ReturnType<typeof placeInLibrary> => placeInLibrary(library, made, file, { shows: 'Table', in_use: true, ...more })
+    const put = (file: string, more: object = {}): ReturnType<typeof placeInLibrary> =>
+      placeInLibrary(library, made, file, { shows: 'Table', in_use: true, ...more })
     expect(placeInLibrary(film(), [], 'x.png', { shows: 'Table', in_use: true })).toEqual({ name: 'Table', out: [], base: true })
     expect(put('generated/copy.png', { state: 'on its side' })).toContain('a copy of a copy')
     expect(put('new.png')).toContain('was not drawn from generated/table.png')
     expect(put('new.png', { base: true })).toContain('Say in `because`')
-    expect(put('new.png', { base: true, because: 'the user wants a round one' })).toEqual({ name: 'Table', base: true, out: ['generated/table.png', 'generated/fallen.png'] })
-    expect(placeInLibrary(library, [...made, { file: 'again.png', from: ['generated/table.png'] }], 'again.png', { shows: 'Table', in_use: true, state: 'on its side' })).toEqual({ name: 'Table', state: 'on its side', out: ['generated/fallen.png'] })
+    expect(put('new.png', { base: true, because: 'the user wants a round one' })).toEqual({
+      name: 'Table',
+      base: true,
+      out: ['generated/table.png', 'generated/fallen.png'],
+    })
+    expect(
+      placeInLibrary(library, [...made, { file: 'again.png', from: ['generated/table.png'] }], 'again.png', {
+        shows: 'Table',
+        in_use: true,
+        state: 'on its side',
+      }),
+    ).toEqual({ name: 'Table', state: 'on its side', out: ['generated/fallen.png'] })
     expect(put('generated/table.png', { in_use: false })).toContain('is the base picture of Table')
   })
   it('finds everything a change touches, up to the finished scene', () => {
     expect(madeOutOf(made, ['generated/table.png'])).toEqual(['generated/fallen.png', 'generated/copy.png', 'generated/two.mp4', 'renders/s2/real-1.mp4'])
-    const now = film({ ...base, base: undefined, step: 'verifying' } as typeof base, { ...fallen, step: 'verifying' }, picture('Table', 'new.png', { base: true }))
+    const now = film(
+      { ...base, base: undefined, step: 'verifying' } as typeof base,
+      { ...fallen, step: 'verifying' },
+      picture('Table', 'new.png', { base: true }),
+    )
     expect(replacedIn(film(base, fallen), made, 'renders/s2/real-1.mp4')).toEqual([])
     expect(replacedIn(now, made, 'renders/s2/real-1.mp4').map((x) => x.file)).toEqual(['generated/fallen.png', 'generated/table.png'])
     expect(replacedIn(now, made, 'generated/table.png')).toEqual([])
     expect(replacedIn(now, made, 'generated/table.png', true)).toHaveLength(1)
-    expect(replacedIn(now, made.map((m) => (m.file === 'generated/two.mp4' ? { ...m, asIs: true as const } : m)), 'renders/s2/real-1.mp4')).toEqual([])
+    expect(
+      replacedIn(
+        now,
+        made.map((m) => (m.file === 'generated/two.mp4' ? { ...m, asIs: true as const } : m)),
+        'renders/s2/real-1.mp4',
+      ),
+    ).toEqual([])
     expect(madeForScene(now, made, 's2')).toEqual(['generated/two.mp4', 'renders/s2/real-1.mp4'])
     const told = traced(film(base, fallen), made, 'generated/two.mp4')
     expect(told).toContain('- generated/fallen.png (Table as "on its side", which differs from the base picture in this: lies on its long side')
@@ -87,7 +134,10 @@ describe('one base picture, and what is drawn from it', () => {
   })
   it('tells with a note where the thing came from and what it went into', () => {
     const files = made.map((m, i) => ({ path: m.file, url: '', at: i, ...(m.from ? { from: m.from } : {}) })).reverse()
-    const ws = (on: object): Parameters<typeof noteTrace>[0] => ({ ...film(base, fallen), generations: [], annotations: [{ id: 'n', taskId: 't', text: 'the table is another one', on }] }) as unknown as Parameters<typeof noteTrace>[0]
+    const ws = (on: object): Parameters<typeof noteTrace>[0] =>
+      ({ ...film(base, fallen), generations: [], annotations: [{ id: 'n', taskId: 't', text: 'the table is another one', on }] }) as unknown as Parameters<
+        typeof noteTrace
+      >[0]
     const onClip = noteTrace(ws({ kind: 'file', path: 'generated/two.mp4', seconds: 2 }), 't', files)
     expect(onClip).toContain('- generated/table.png (the base picture of Table)')
     expect(onClip).toContain('Made from it, and affected by every change of it:\n- renders/s2/real-1.mp4')
@@ -105,7 +155,13 @@ describe('one base picture, and what is drawn from it', () => {
     rmSync(root, { recursive: true })
   })
   it('wants one state to be the same words in every scene', () => {
-    const plan = (...scenes: object[]): string | null => statesProblem(BreakdownSchema.parse({ scenes: scenes.map((s, i) => ({ title: `S${i}`, shots: [{ title: 'A', description: 'b' }], ...s })), props: [{ name: 'Knife', description: 'a short knife' }] }))
+    const plan = (...scenes: object[]): string | null =>
+      statesProblem(
+        BreakdownSchema.parse({
+          scenes: scenes.map((s, i) => ({ title: `S${i}`, shots: [{ title: 'A', description: 'b' }], ...s })),
+          props: [{ name: 'Knife', description: 'a short knife' }],
+        }),
+      )
     const juicy = { name: 'Knife', state: 'with juice', changes: 'red juice on the blade', stays: 'the handle' }
     expect(plan({ states: [juicy] }, { states: [juicy] })).toBeNull()
     expect(plan({ states: [juicy] }, { states: [{ ...juicy, changes: 'some juice' }] })).toContain('described otherwise in S1 than in S0')

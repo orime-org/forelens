@@ -170,9 +170,19 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
         e.preventDefault()
         e.stopPropagation()
         video?.pause()
-        return tell({ forelens: 'pointed', file, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height, ...(video ? { seconds: Math.round(video.currentTime * 10) / 10 } : {}), at: { x: e.clientX, y: e.clientY }, box: { x: box.x, y: box.y, width: box.width, height: box.height } })
+        return tell({
+          forelens: 'pointed',
+          file,
+          x: (e.clientX - box.left) / box.width,
+          y: (e.clientY - box.top) / box.height,
+          ...(video ? { seconds: Math.round(video.currentTime * 10) / 10 } : {}),
+          at: { x: e.clientX, y: e.clientY },
+          box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        })
       }
-      const hit = marked.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom))
+      const hit = marked.find(({ range }) =>
+        [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom),
+      )
       if (hit && getSelection()?.isCollapsed) tell({ forelens: 'mark', id: hit.id })
     },
     true,
@@ -216,7 +226,10 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
       const el = view.elementFromPoint(message.x, message.y)
       const ground = !el || el === view.body || el === view.documentElement
       const box = el?.getBoundingClientRect()
-      const anchor = ground || !box ? null : { path: pathOf(el), x: box.width ? (message.x - box.left) / box.width : 0, y: box.height ? (message.y - box.top) / box.height : 0 }
+      const anchor =
+        ground || !box
+          ? null
+          : { path: pathOf(el), x: box.width ? (message.x - box.left) / box.width : 0, y: box.height ? (message.y - box.top) / box.height : 0 }
       tell({ forelens: 'at', ask: message.ask, text: ground ? '' : wordsOf(el), anchor })
     }
   })

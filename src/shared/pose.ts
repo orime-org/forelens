@@ -20,7 +20,10 @@ export function poses(frame: Record<string, EntityFrame>, shapes: Shapes, gravit
     if (!f) return undefined
     if (!f.attachedTo) {
       const turned = gravity < 0 && !shapes[id]?.fixed
-      return (result[id] = { position: new Vector3(...f.position), quaternion: new Quaternion().setFromEuler(new Euler(0, MathUtils.degToRad(f.yawDeg), turned ? Math.PI : 0)) })
+      return (result[id] = {
+        position: new Vector3(...f.position),
+        quaternion: new Quaternion().setFromEuler(new Euler(0, MathUtils.degToRad(f.yawDeg), turned ? Math.PI : 0)),
+      })
     }
     const { entityId, point } = f.attachedTo
     const holder = place(entityId, [...chain, id])
@@ -29,7 +32,9 @@ export function poses(frame: Record<string, EntityFrame>, shapes: Shapes, gravit
     // What is worn or carried on the body comes down with it when it sits or lies; the hands stay where they are held.
     const lowered = /hand/.test(point) ? 0 : Math.max(0, shapes[entityId]!.size[1] - sizeAt(shapes[entityId]!, frame[entityId]!)[1])
     return (result[id] = {
-      position: new Vector3(at.position[0], shapes[entityId]?.clipHeights ? Math.max(0, at.position[1] - lowered) : at.position[1], at.position[2]).applyQuaternion(holder.quaternion).add(holder.position),
+      position: new Vector3(at.position[0], shapes[entityId]?.clipHeights ? Math.max(0, at.position[1] - lowered) : at.position[1], at.position[2])
+        .applyQuaternion(holder.quaternion)
+        .add(holder.position),
       quaternion: holder.quaternion.clone().multiply(new Quaternion().setFromEuler(new Euler(...(at.rotationDeg.map((d) => MathUtils.degToRad(d)) as Vec3)))),
     })
   }

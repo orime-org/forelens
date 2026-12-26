@@ -13,7 +13,10 @@ export async function shownMoment(video: DOMRect | undefined, point: { x: number
     canvas.height = shown.height
     const pen = canvas.getContext('2d')!
     pen.drawImage(shown, 0, 0)
-    for (const [colour, line] of [['white', 0.012], ['red', 0.006]] as const) {
+    for (const [colour, line] of [
+      ['white', 0.012],
+      ['red', 0.006],
+    ] as const) {
       pen.strokeStyle = colour
       pen.lineWidth = shown.height * line
       pen.beginPath()

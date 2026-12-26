@@ -5,7 +5,8 @@ import { ActingSchema, AssetSchema, ScriptSchema, StateSchema, type Asset, type 
 // which are in use. Read by the window for the library and by the main process before a video is generated.
 
 // Who or what a picture is of, as the script names them; null for a file nobody has given a name.
-export const subjectOf = (a: Pick<Asset, 'name' | 'source' | 'owner' | 'label'>): string | null => a.name ?? (a.source === 'needed' && a.owner === null ? a.label.split(': ')[0]! : null)
+export const subjectOf = (a: Pick<Asset, 'name' | 'source' | 'owner' | 'label'>): string | null =>
+  a.name ?? (a.source === 'needed' && a.owner === null ? a.label.split(': ')[0]! : null)
 
 // The project file a media address stands for.
 export const fileOf = (url: string): string => decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '')
@@ -13,7 +14,16 @@ export const fileOf = (url: string): string => decodeURIComponent(new URL(url).p
 export const fileAddress = (path: string): string => `forelens-file://project/${path.split('/').map(encodeURIComponent).join('/')}`
 
 const KeptSchema = z.object({
-  scenes: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string().optional(), set: z.object({ name: z.string() }).nullable(), acting: z.array(ActingSchema).optional().catch(undefined), states: z.array(StateSchema).optional().catch(undefined) })),
+  scenes: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      summary: z.string().optional(),
+      set: z.object({ name: z.string() }).nullable(),
+      acting: z.array(ActingSchema).optional().catch(undefined),
+      states: z.array(StateSchema).optional().catch(undefined),
+    }),
+  ),
   script: ScriptSchema,
   assets: z.array(AssetSchema),
   agents: z.array(z.object({ boundEntityId: z.string().optional() })),
@@ -24,11 +34,13 @@ export const readLibrary = (records: unknown): Library => {
   return kept.success ? kept.data : { scenes: [], script: { sections: [] }, assets: [], agents: [] }
 }
 
-export const isPlace = (library: Pick<Library, 'scenes' | 'assets'>, name: string): boolean => library.scenes.some((s) => s.set?.name === name) || library.assets.some((a) => a.kind === 'location' && subjectOf(a) === name)
+export const isPlace = (library: Pick<Library, 'scenes' | 'assets'>, name: string): boolean =>
+  library.scenes.some((s) => s.set?.name === name) || library.assets.some((a) => a.kind === 'location' && subjectOf(a) === name)
 export const isCharacter = (library: Pick<Library, 'agents'>, name: string): boolean => library.agents.some((a) => a.boundEntityId === name)
 
 export const picturesOf = (library: Library, name: string): Asset[] => library.assets.filter((a) => subjectOf(a) === name && a.url && a.media === 'image')
-export const picturesInUse = (library: Library, name: string): string[] => picturesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
+export const picturesInUse = (library: Library, name: string): string[] =>
+  picturesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
 
 const voicesOf = (library: Library, name: string): Asset[] => library.assets.filter((a) => subjectOf(a) === name && a.url && a.media === 'audio')
 export const voicesInUse = (library: Library, name: string): string[] => voicesOf(library, name).flatMap((a) => (a.step === 'ready' ? [fileOf(a.url!)] : []))
@@ -44,7 +56,8 @@ export function statesIn(library: Pick<Library, 'scenes'>, name: string, sceneId
   }
   return [...found]
 }
-export const stateOf = (library: Pick<Library, 'scenes'>, name: string, state: string): State | undefined => library.scenes.flatMap((s) => s.states ?? []).find((x) => x.name === name && x.state === state)
+export const stateOf = (library: Pick<Library, 'scenes'>, name: string, state: string): State | undefined =>
+  library.scenes.flatMap((s) => s.states ?? []).find((x) => x.name === name && x.state === state)
 
 // The one picture everything else of somebody or something is drawn from. In a project from before there were base
 // pictures it is the only one in use; null when several are and none was named.
@@ -79,7 +92,11 @@ export function speakersIn(library: Library, sceneIds: string[], prompt?: string
     for (const block of section.blocks) {
       if (block.type === 'character') name = nameIn(block.text)
       if (block.type !== 'dialogue' || !isCharacter(library, name)) continue
-      const sentences = block.text.replace(/^\s*[(（][^)）]*[)）]/, '').split(/[.!?。！？…\n]+/).map(letters).filter(Boolean)
+      const sentences = block.text
+        .replace(/^\s*[(（][^)）]*[)）]/, '')
+        .split(/[.!?。！？…\n]+/)
+        .map(letters)
+        .filter(Boolean)
       if (said === null || sentences.some((sentence) => said.includes(sentence))) speakers.add(name)
     }
   }
@@ -89,7 +106,9 @@ export function speakersIn(library: Library, sceneIds: string[], prompt?: string
 // The characters who speak in a scene or stand in its set, and its place. A name in the script may carry a note in
 // brackets, such as (V.O.).
 export function seenIn(library: Library, sceneId: string, inSet: string[]): string[] {
-  const spoken = library.script.sections.filter((s) => s.sceneId === sceneId).flatMap((s) => s.blocks.flatMap((b) => (b.type === 'character' ? [nameIn(b.text)] : [])))
+  const spoken = library.script.sections
+    .filter((s) => s.sceneId === sceneId)
+    .flatMap((s) => s.blocks.flatMap((b) => (b.type === 'character' ? [nameIn(b.text)] : [])))
   const place = library.scenes.find((s) => s.id === sceneId)?.set?.name
   return [...new Set([...[...spoken, ...inSet].filter((name) => isCharacter(library, name)), ...(place ? [place] : [])])]
 }
@@ -98,12 +117,19 @@ export function seenIn(library: Library, sceneId: string, inSet: string[]): stri
 // look otherwise there. One that nobody has a picture of counts when another scene shows it too, or shows it otherwise.
 // ponytail: a thing called something else in every text goes unseen; have the plan list the things of a scene when crews do that.
 export function thingsIn(library: Library, sceneIds: string[], inSet: string[], prompt = ''): string[] {
-  const names = [...new Set(library.assets.flatMap((a) => (a.media === 'image' ? (subjectOf(a) ?? []) : [])))].filter((name) => !isPlace(library, name) && !isCharacter(library, name))
+  const names = [...new Set(library.assets.flatMap((a) => (a.media === 'image' ? (subjectOf(a) ?? []) : [])))].filter(
+    (name) => !isPlace(library, name) && !isCharacter(library, name),
+  )
   const has = (text: string, name: string): boolean => text.toLowerCase().includes(name.toLowerCase())
-  const named = (id: string, name: string): boolean => library.scenes.some((s) => s.id === id && (has(s.summary ?? '', name) || !!s.states?.some((x) => x.name === name)))
+  const named = (id: string, name: string): boolean =>
+    library.scenes.some((s) => s.id === id && (has(s.summary ?? '', name) || !!s.states?.some((x) => x.name === name)))
   return names.filter((name) => {
     if (!inSet.includes(name) && !has(prompt, name) && !sceneIds.some((id) => named(id, name))) return false
-    return picturesOf(library, name).length > 0 || library.scenes.filter((s) => named(s.id, name)).length > 1 || statesIn(library, name, sceneIds).some((state) => state !== null)
+    return (
+      picturesOf(library, name).length > 0 ||
+      library.scenes.filter((s) => named(s.id, name)).length > 1 ||
+      statesIn(library, name, sceneIds).some((state) => state !== null)
+    )
   })
 }
 
@@ -157,33 +183,69 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
 // by in these scenes, its base picture or that of its state there, and the input carries it. A clip that starts from a
 // picture or goes on from a clip (`image`, `video`) shows them already.
 export function pictureProblem(library: Library, seen: string[], input: Record<string, unknown>, sceneIds: string[] = []): string | null {
-  const wanted = seen.flatMap((name) => statesIn(library, name, sceneIds).map((state) => ({ name, state, called: state === null ? name : `${name} as "${state}"`, files: filesInState(library, name, state) })))
+  const wanted = seen.flatMap((name) =>
+    statesIn(library, name, sceneIds).map((state) => ({
+      name,
+      state,
+      called: state === null ? name : `${name} as "${state}"`,
+      files: filesInState(library, name, state),
+    })),
+  )
   const without = wanted.filter((w) => w.files.length === 0)
-  const inState = (w: (typeof wanted)[number]): string[] => picturesOf(library, w.name).filter((a) => a.state === (w.state ?? undefined)).map((a) => fileOf(a.url!))
+  const inState = (w: (typeof wanted)[number]): string[] =>
+    picturesOf(library, w.name)
+      .filter((a) => a.state === (w.state ?? undefined))
+      .map((a) => fileOf(a.url!))
   const several = without.filter((w) => w.state === null && picturesInUse(library, w.name).length > 1)
   const waiting = without.filter((w) => !several.includes(w) && inState(w).length > 0)
   const none = without.filter((w) => !several.includes(w) && !waiting.includes(w))
   if (without.length > 0)
     return [
       'Not yet: what is made apart shows the same people, places and things only when each is made from the same pictures, so those come first.',
-      ...(none.length > 0 ? [`There is no picture of: ${none.map((w) => w.called).join(', ')}. Make them as the reference-pictures skill says, one generate call each with \`shows\`, and \`state\` for one that is not as on the base picture.`] : []),
-      ...(waiting.length > 0 ? [`No picture is in use yet of: ${waiting.map((w) => `${w.called} (${inState(w).join(', ')})`).join('; ')}. Open each and hold it against the script, the style and the base picture: when it is right, say so with add_to_library (\`in_use\`) and go on; when it is not, make it again. The user sees them all in the asset library and pins a note on what they want different.`] : []),
-      ...(several.length > 0 ? [`Several pictures are in use and none is the base picture of: ${several.map((w) => `${w.name} (${picturesInUse(library, w.name).join(', ')})`).join('; ')}. Pictures that know nothing of each other show another person or place each. Pick the one that shows the whole of them best and name it with add_to_library (\`in_use\`, \`base\`, \`because\`); the others go out of use, and what is still needed of them is drawn from it.`] : []),
+      ...(none.length > 0
+        ? [
+            `There is no picture of: ${none.map((w) => w.called).join(', ')}. Make them as the reference-pictures skill says, one generate call each with \`shows\`, and \`state\` for one that is not as on the base picture.`,
+          ]
+        : []),
+      ...(waiting.length > 0
+        ? [
+            `No picture is in use yet of: ${waiting.map((w) => `${w.called} (${inState(w).join(', ')})`).join('; ')}. Open each and hold it against the script, the style and the base picture: when it is right, say so with add_to_library (\`in_use\`) and go on; when it is not, make it again. The user sees them all in the asset library and pins a note on what they want different.`,
+          ]
+        : []),
+      ...(several.length > 0
+        ? [
+            `Several pictures are in use and none is the base picture of: ${several.map((w) => `${w.name} (${picturesInUse(library, w.name).join(', ')})`).join('; ')}. Pictures that know nothing of each other show another person or place each. Pick the one that shows the whole of them best and name it with add_to_library (\`in_use\`, \`base\`, \`because\`); the others go out of use, and what is still needed of them is drawn from it.`,
+          ]
+        : []),
       'Who is not to be seen goes into not_seen.',
     ].join('\n')
   if (typeof input['image'] === 'string' || typeof input['video'] === 'string') return null
   const given = givenImages(input)
-  const other = wanted.flatMap((w) => picturesOf(library, w.name).filter((a) => a.state !== undefined && given.includes(fileOf(a.url!)) && !wanted.some((x) => x.name === w.name && x.state === a.state)).map((a) => `${fileOf(a.url!)} shows ${w.name} as "${a.state}"`))
-  if (other.length > 0) return `The plan has them otherwise in these scenes: ${[...new Set(other)].join('; ')}. Take it out, or have the director put that state into the plan.`
+  const other = wanted.flatMap((w) =>
+    picturesOf(library, w.name)
+      .filter((a) => a.state !== undefined && given.includes(fileOf(a.url!)) && !wanted.some((x) => x.name === w.name && x.state === a.state))
+      .map((a) => `${fileOf(a.url!)} shows ${w.name} as "${a.state}"`),
+  )
+  if (other.length > 0)
+    return `The plan has them otherwise in these scenes: ${[...new Set(other)].join('; ')}. Take it out, or have the director put that state into the plan.`
   const left = wanted.filter((w) => !w.files.some((file) => given.includes(file)))
   if (left.length === 0) return null
   return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view or a part cut from a picture goes beside it and never in its place. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
 }
-export const givenImages = (input: Record<string, unknown>): string[] => [input['image'], ...(Array.isArray(input['images']) ? input['images'] : [])].filter((x): x is string => typeof x === 'string').map((x) => x.replace(/^\.?\//, ''))
+export const givenImages = (input: Record<string, unknown>): string[] =>
+  [input['image'], ...(Array.isArray(input['images']) ? input['images'] : [])]
+    .filter((x): x is string => typeof x === 'string')
+    .map((x) => x.replace(/^\.?\//, ''))
 
 // Why a video in which these characters speak cannot be made yet; null when the input carries the voice in use of each.
 // A clip that goes on from a finished one (`video`) has their voices from it, and a silent one needs none.
-export function voiceProblem(library: Library, speakers: string[], input: Record<string, unknown>, takesAudios: boolean, sceneIds: string[] = []): string | null {
+export function voiceProblem(
+  library: Library,
+  speakers: string[],
+  input: Record<string, unknown>,
+  takesAudios: boolean,
+  sceneIds: string[] = [],
+): string | null {
   const voices = (name: string): string[][] => statesIn(library, name, sceneIds).map((state) => filesInState(library, name, state, 'audio'))
   if (typeof input['video'] === 'string' || input['generate_audio'] === false) return null
   const without = speakers.filter((name) => voices(name).some((files) => files.length === 0))
@@ -193,11 +255,25 @@ export function voiceProblem(library: Library, speakers: string[], input: Record
     return [
       'No video with these lines yet: the model speaks them, and a character sounds the same from clip to clip only when each clip is given the same recording of their voice.',
       ...(none.length > 0 ? [`There is no voice of: ${none.join(', ')}. Make it as the voices-and-sound skill says.`] : []),
-      ...(waiting.length > 0 ? [`No voice is in use yet of: ${waiting.map((name) => `${name} (${voicesOf(library, name).map((a) => fileOf(a.url!)).join(', ')})`).join('; ')}. Say with add_to_library (\`in_use\`) which one it is; the user hears it in the asset library and in the clips, and pins a note when it is not right.`] : []),
+      ...(waiting.length > 0
+        ? [
+            `No voice is in use yet of: ${waiting
+              .map(
+                (name) =>
+                  `${name} (${voicesOf(library, name)
+                    .map((a) => fileOf(a.url!))
+                    .join(', ')})`,
+              )
+              .join(
+                '; ',
+              )}. Say with add_to_library (\`in_use\`) which one it is; the user hears it in the asset library and in the clips, and pins a note when it is not right.`,
+          ]
+        : []),
     ].join('\n')
   const given = Array.isArray(input['audios']) ? input['audios'].map((x) => String(x).replace(/^\.?\//, '')) : []
   const left = speakers.filter((name) => voices(name).some((files) => !files.some((file) => given.includes(file))))
   if (left.length === 0) return null
-  if (!takesAudios) return `${left.join(', ')} speak${left.length > 1 ? '' : 's'} in this clip, and this model takes no \`audios\`, so it would make up another voice. Make the clip with a model that takes them (list_models says which).`
+  if (!takesAudios)
+    return `${left.join(', ')} speak${left.length > 1 ? '' : 's'} in this clip, and this model takes no \`audios\`, so it would make up another voice. Make the clip with a model that takes them (list_models says which).`
   return `Put the voices in use into \`audios\` and say in the prompt whose each is; missing: ${left.map((name) => `${name} (${voices(name).flat().join(', ')})`).join('; ')}.`
 }

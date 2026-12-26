@@ -24,7 +24,13 @@ function scene(ops: Operation[] = [], lengthFrames = 0): SceneData {
       letter: { kind: 'prop', clips: [], attachPoints: [], states: ['folded', 'open'] },
     },
     startState: {
-      transforms: { ann: { position: [0, 0, 0], yawDeg: 0 }, dog: { position: [0, 0, 3], yawDeg: 0 }, bird: { position: [0, 3, 0], yawDeg: 0 }, door: { position: [2, 0, 2], yawDeg: 0 }, letter: { position: [1, 0.8, 0], yawDeg: 0 } },
+      transforms: {
+        ann: { position: [0, 0, 0], yawDeg: 0 },
+        dog: { position: [0, 0, 3], yawDeg: 0 },
+        bird: { position: [0, 3, 0], yawDeg: 0 },
+        door: { position: [2, 0, 2], yawDeg: 0 },
+        letter: { position: [1, 0.8, 0], yawDeg: 0 },
+      },
       propStates: { door: 'closed', letter: 'folded' },
       attachments: {},
     },
@@ -32,7 +38,17 @@ function scene(ops: Operation[] = [], lengthFrames = 0): SceneData {
   }
   return ops.reduce((scene, o) => applyOperation(scene, o), base)
 }
-const walk: Operation = { op: 'go', id: 'walk', entityId: 'ann', path: [[0, 0, 0], [3.2, 0, 0]], pace: 'normal', startFrame: 0 }
+const walk: Operation = {
+  op: 'go',
+  id: 'walk',
+  entityId: 'ann',
+  path: [
+    [0, 0, 0],
+    [3.2, 0, 0],
+  ],
+  pace: 'normal',
+  startFrame: 0,
+}
 const sit: Operation = { op: 'play_clip', id: 'sit', entityId: 'ann', clip: 'sit', after: { id: 'walk' } }
 const span = (s: SceneData, id: string) => resolveScene(s, shapes, FPS).spans[id]!
 
@@ -53,31 +69,86 @@ describe('durations worked out from speeds', () => {
   })
 
   it('takes longer along a longer path and at a slower pace, and walks stairs slower than the flat', () => {
-    const around: Operation = { ...walk, path: [[0, 0, 0], [1.6, 0, 1], [3.2, 0, 0]] }
+    const around: Operation = {
+      ...walk,
+      path: [
+        [0, 0, 0],
+        [1.6, 0, 1],
+        [3.2, 0, 0],
+      ],
+    }
     expect(span(scene([around]), 'walk').endFrame).toBeGreaterThan(span(scene([walk]), 'walk').endFrame)
     expect(span(scene([{ ...walk, pace: 'slow' }]), 'walk').endFrame).toBeGreaterThan(span(scene([walk]), 'walk').endFrame)
-    const flat: Operation = { ...walk, path: [[0, 0, 0], [2.24, 0, 0]] }
-    const up: Operation = { ...walk, path: [[0, 0, 0], [2.24, 1.36, 0]] }
+    const flat: Operation = {
+      ...walk,
+      path: [
+        [0, 0, 0],
+        [2.24, 0, 0],
+      ],
+    }
+    const up: Operation = {
+      ...walk,
+      path: [
+        [0, 0, 0],
+        [2.24, 1.36, 0],
+      ],
+    }
     expect(span(scene([up]), 'walk').endFrame).toBeGreaterThan(span(scene([flat]), 'walk').endFrame * 1.4)
   })
 
   it('moves a dog and a bird at their own speeds, and takes a written speed as it is', () => {
-    const dog: Operation = { op: 'go', id: 'dog', entityId: 'dog', path: [[0, 0, 3], [4, 0, 3]], pace: 'trot', startFrame: 0 }
+    const dog: Operation = {
+      op: 'go',
+      id: 'dog',
+      entityId: 'dog',
+      path: [
+        [0, 0, 3],
+        [4, 0, 3],
+      ],
+      pace: 'trot',
+      startFrame: 0,
+    }
     // A dog speeds up and slows down at the rate that takes it to its walk (1.3 m/s) in 0.5 s and back in 1.1 s.
     const [up, down] = [1.3 / 0.5, 1.3 / 1.1]
     expect(span(scene([dog]), 'dog').endFrame).toBe(Math.ceil((4 / 2.0 + 2.0 / (2 * up) + 2.0 / (2 * down)) * FPS))
-    const bird: Operation = { op: 'go', id: 'bird', entityId: 'bird', path: [[0, 3, 0], [0, 3, 13.5]], speed: 13.5, startFrame: 0 }
+    const bird: Operation = {
+      op: 'go',
+      id: 'bird',
+      entityId: 'bird',
+      path: [
+        [0, 3, 0],
+        [0, 3, 13.5],
+      ],
+      speed: 13.5,
+      startFrame: 0,
+    }
     expect(span(scene([bird]), 'bird').endFrame).toBeLessThan(3 * FPS)
   })
 
   it('steps sideways along a path while facing the way written, with no walking clip', () => {
-    const side: Operation = { op: 'go', id: 'side', entityId: 'ann', path: [[0, 0, 0], [0.5, 0, 0]], yawDeg: 45, pace: 'slow', startFrame: 0 }
+    const side: Operation = {
+      op: 'go',
+      id: 'side',
+      entityId: 'ann',
+      path: [
+        [0, 0, 0],
+        [0.5, 0, 0],
+      ],
+      yawDeg: 45,
+      pace: 'slow',
+      startFrame: 0,
+    }
     const r = resolveScene(scene([side]), shapes, FPS)
     const keys = (r.scene.tracks.ann!.find((o) => o.op === 'move') as Extract<Operation, { op: 'move' }>).keys
     expect(keys.at(-1)).toMatchObject({ position: [0.5, 0, 0], yawDeg: 45 })
     expect(r.scene.tracks.ann!.some((o) => o.op === 'play_clip')).toBe(false)
     const walked = resolveScene(scene([walk]), shapes, FPS)
-    expect(walked.scene.tracks.ann!.find((o) => o.op === 'play_clip')).toMatchObject({ clip: 'walk', startFrame: 0, frames: walked.spans.walk!.endFrame, loop: true })
+    expect(walked.scene.tracks.ann!.find((o) => o.op === 'play_clip')).toMatchObject({
+      clip: 'walk',
+      startFrame: 0,
+      frames: walked.spans.walk!.endFrame,
+      loop: true,
+    })
   })
 
   it('turns a door at its turning speed', () => {
@@ -87,7 +158,15 @@ describe('durations worked out from speeds', () => {
 
   it('starts an action after another ends, or with it, and gives omitted durations their usual length', () => {
     const reach: Operation = { op: 'reach', id: 'reach', entityId: 'ann', limb: 'hand_r', target: { entityId: 'letter' }, after: { id: 'sit' } }
-    const unfold: Operation = { op: 'change_state', id: 'unfold', entityId: 'letter', state: 'open', actor: 'ann', hands: ['hand_r'], after: { id: 'reach', delayFrames: 2 } }
+    const unfold: Operation = {
+      op: 'change_state',
+      id: 'unfold',
+      entityId: 'letter',
+      state: 'open',
+      actor: 'ann',
+      hands: ['hand_r'],
+      after: { id: 'reach', delayFrames: 2 },
+    }
     const cue: Operation = { op: 'play_clip', id: 'stand', entityId: 'ann', clip: 'stand', with: { id: 'unfold' } }
     const r = resolveScene(scene([walk, sit, reach, unfold, cue]), shapes, FPS)
     expect(r.spans.sit).toEqual({ startFrame: r.spans.walk!.endFrame, endFrame: r.spans.walk!.endFrame + Math.ceil(1.6 * FPS) })
@@ -106,7 +185,16 @@ describe('durations worked out from speeds', () => {
   })
 
   it('keeps a written duration as written', () => {
-    const unfold: Operation = { op: 'change_state', id: 'unfold', entityId: 'letter', state: 'open', actor: 'ann', hands: ['hand_r'], after: { id: 'walk' }, frames: 18 }
+    const unfold: Operation = {
+      op: 'change_state',
+      id: 'unfold',
+      entityId: 'letter',
+      state: 'open',
+      actor: 'ann',
+      hands: ['hand_r'],
+      after: { id: 'walk' },
+      frames: 18,
+    }
     expect(span(scene([walk, unfold]), 'unfold').endFrame - span(scene([walk]), 'walk').endFrame).toBe(18)
     expect(span(scene([{ ...walk, frames: 12 }]), 'walk')).toEqual({ startFrame: 0, endFrame: 12 })
     expect(span(scene([walk, { ...sit, frames: 5 } as Operation]), 'sit').endFrame - span(scene([walk]), 'walk').endFrame).toBe(5)

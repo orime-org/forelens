@@ -93,10 +93,17 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, rece
             <button className="icon-button" data-testid="home-add-file" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
               <Plus />
             </button>
-            <input ref={picker} data-testid="home-file-input" type="file" multiple hidden onChange={(e) => {
-              add(attachmentsFrom([...(e.target.files ?? [])]))
-              e.target.value = ''
-            }} />
+            <input
+              ref={picker}
+              data-testid="home-file-input"
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                add(attachmentsFrom([...(e.target.files ?? [])]))
+                e.target.value = ''
+              }}
+            />
             <span className="hint">{t('home.hint')}</span>
           </span>
           <button className="primary" data-testid="home-create" disabled={!ready} onClick={create}>
@@ -107,7 +114,12 @@ export function Home({ t, projects, currentId, onNew, onOpenSample, onOpen, rece
       <h2 className="home-section">{t('home.projects')}</h2>
       <div className="home-grid">
         {projects.map((ws) => (
-          <button key={ws.project.id} className="project-card" data-testid={ws.project.id === currentId ? 'project-card-current' : 'project-card'} onClick={() => onOpen(ws)}>
+          <button
+            key={ws.project.id}
+            className="project-card"
+            data-testid={ws.project.id === currentId ? 'project-card-current' : 'project-card'}
+            onClick={() => onOpen(ws)}
+          >
             <ProjectCover root={ws.project.root ?? null} empty={ws.scenes.length === 0 ? t('home.noScenes') : ''} />
             <b>{ws.project.title}</b>
             <span className="hint">{t('home.meta', { scenes: ws.scenes.length, agents: ws.agents.length })}</span>

@@ -7,11 +7,35 @@ import { readingSample } from '../src/shared/samples/reading.js'
 import { saveProjectWorker } from '../src/main/chat-log.js'
 import { launch, seededProject } from './launch.js'
 
-const probe = (file: string): string => execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,width,height,r_frame_rate,nb_read_frames', '-of', 'csv=p=0', file], { encoding: 'utf8' })
-const loudness = (file: string, from: number): number => Number(/max_volume: (-?[\d.]+|-inf)/.exec(execFileSync('sh', ['-c', `ffmpeg -hide_banner -ss ${from} -t 1 -i "${file}" -vn -af volumedetect -f null - 2>&1`], { encoding: 'utf8' }))?.[1]?.replace('-inf', '-999') ?? NaN)
+const probe = (file: string): string =>
+  execFileSync(
+    'ffprobe',
+    ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,width,height,r_frame_rate,nb_read_frames', '-of', 'csv=p=0', file],
+    { encoding: 'utf8' },
+  )
+const loudness = (file: string, from: number): number =>
+  Number(
+    /max_volume: (-?[\d.]+|-inf)/
+      .exec(execFileSync('sh', ['-c', `ffmpeg -hide_banner -ss ${from} -t 1 -i "${file}" -vn -af volumedetect -f null - 2>&1`], { encoding: 'utf8' }))?.[1]
+      ?.replace('-inf', '-999') ?? NaN,
+  )
 
 const mainColour = (file: string): string => {
-  const [r, , b] = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'crop=400:400:700:300,scale=1:1', '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+  const [r, , b] = execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-i',
+    file,
+    '-vf',
+    'crop=400:400:700:300,scale=1:1',
+    '-frames:v',
+    '1',
+    '-pix_fmt',
+    'rgb24',
+    '-f',
+    'rawvideo',
+    '-',
+  ])
   return r! > 128 && b! < 128 ? 'red' : b! > 128 && r! < 128 ? 'blue' : 'other'
 }
 
@@ -36,7 +60,7 @@ window.renderFrame = async (at) => {
 }
 </script></body></html>`
 
-test('a shot picked on the storyboard to be made by code is drawn by the page an agent wrote, and joins the scene\'s real video', async () => {
+test("a shot picked on the storyboard to be made by code is drawn by the page an agent wrote, and joins the scene's real video", async () => {
   test.setTimeout(90_000)
   const root = seededProject()
   saveProjectWorker(root, 'claude')
@@ -47,14 +71,34 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
 
   await win.getByTestId('scene-film').click()
   await win.getByTestId('maker-reading/s3').selectOption('code')
-  const shots = (): { shotId: string; madeBy?: string }[] => (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { editVersions: { shots: { shotId: string; madeBy?: string }[] }[] }).editVersions[0]!.shots
+  const shots = (): { shotId: string; madeBy?: string }[] =>
+    (JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { editVersions: { shots: { shotId: string; madeBy?: string }[] }[] })
+      .editVersions[0]!.shots
   await expect.poll(() => shots().find((s) => s.shotId === 's3')?.madeBy).toBe('code')
   await expect(win.getByTestId('maker-reading/s3')).toHaveValue('code')
 
   mkdirSync(join(root, 'shots'))
   const page = (name: string, html: string): string => (writeFileSync(join(root, 'shots', name), html), `shots/${name}`)
   // A clip that is red for its first 0.3 seconds and blue after, with a tone in its first 3 seconds, long enough to reach the second shot.
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:size=854x480:rate=24:duration=0.3[a];color=blue:size=854x480:rate=24:duration=6[b];[a][b]concat', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3:sample_rate=44100', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'shots/clip.mp4')])
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=red:size=854x480:rate=24:duration=0.3[a];color=blue:size=854x480:rate=24:duration=6[b];[a][b]concat',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:duration=3:sample_rate=44100',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    join(root, 'shots/clip.mp4'),
+  ])
   const render = (file: string, more: object = {}): [string, object] => ['render_shot', { scene: 'reading', shot: 's3', page: file, ...more }]
   writeFileSync(
     join(root, 'e2e-calls.json'),
@@ -62,7 +106,18 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
       ['check_scene', { scene: 'reading' }],
       render(page('title.html', TITLE)),
       ['place_real_video', { scene: 'reading', clips: ['renders/reading/s3-code.mp4', 'shots/clip.mp4'] }],
-      ['render_shot', { scene: 'reading', shot: 's4', page: page('over.html', '<body style="margin:0"><video muted src="clip.mp4" style="width:100vw;height:100vh"></video><h1 style="position:absolute;left:100px;bottom:60px;color:#fff;font-size:90px">Words over a clip</h1></body>'), sound: 'shots/clip.mp4' }],
+      [
+        'render_shot',
+        {
+          scene: 'reading',
+          shot: 's4',
+          page: page(
+            'over.html',
+            '<body style="margin:0"><video muted src="clip.mp4" style="width:100vw;height:100vh"></video><h1 style="position:absolute;left:100px;bottom:60px;color:#fff;font-size:90px">Words over a clip</h1></body>',
+          ),
+          sound: 'shots/clip.mp4',
+        },
+      ],
       render(page('still.html', '<h1>nothing moves</h1>')),
       render(page('broken.html', '<script>window.renderFrame = () => { missing() }</script>')),
       render(page('network.html', '<script>window.renderFrame = async () => { await fetch("https://example.com/") }</script>')),
@@ -70,9 +125,23 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
       ['render_shot', { scene: 'reading', shot: 'nope', page: 'shots/still.html' }],
       render('shots/title.html', { at: [0, 0.5, 1, 99] }),
       // Of the clip only its last red and its first blue.
-      ['place_real_video', { scene: 'reading', clips: [{ file: 'shots/clip.mp4', from: 0.2, to: 1.2 }, 'renders/reading/s3-code.mp4', { file: 'shots/clip.mp4', from: 2.5, to: 4.5 }] }],
+      [
+        'place_real_video',
+        {
+          scene: 'reading',
+          clips: [{ file: 'shots/clip.mp4', from: 0.2, to: 1.2 }, 'renders/reading/s3-code.mp4', { file: 'shots/clip.mp4', from: 2.5, to: 4.5 }],
+        },
+      ],
       ['place_real_video', { scene: 'reading', clips: [{ file: 'shots/clip.mp4', from: 7 }] }],
-      ['place_real_video', { scene: 'reading', clips: ['renders/reading/s3-code.mp4', 'shots/clip.mp4'], sounds: [{ file: 'shots/clip.mp4', at: 0, volume: 0.5 }], own_sound: false }],
+      [
+        'place_real_video',
+        {
+          scene: 'reading',
+          clips: ['renders/reading/s3-code.mp4', 'shots/clip.mp4'],
+          sounds: [{ file: 'shots/clip.mp4', at: 0, volume: 0.5 }],
+          own_sound: false,
+        },
+      ],
     ]),
   )
   await win.getByTestId('scene-reading').click()
@@ -80,7 +149,9 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 45_000 }).toBe(true)
-  const answers = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { isError?: boolean; content: { text: string }[] }[]).map((a) => a?.content[0]?.text ?? '')
+  const answers = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { isError?: boolean; content: { text: string }[] }[]).map(
+    (a) => a?.content[0]?.text ?? '',
+  )
   console.log(root, answers.slice(1).join('\n---\n'))
 
   expect(answers[0]).toContain('made by code: render_shot) frames')
@@ -109,7 +180,9 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
   // Parts of clips: each is as long as asked, with its own stretch of the sound.
   const cut = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[10]!)![0])
   const second = 1 + frames / 24
-  expect(Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=duration', '-of', 'csv=p=0', cut]).toString())).toBeCloseTo(second + 2, 1)
+  expect(
+    Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=duration', '-of', 'csv=p=0', cut]).toString()),
+  ).toBeCloseTo(second + 2, 1)
   expect(loudness(cut, 0.5)).toBeGreaterThan(-30)
   expect(loudness(cut, second + 0.2)).toBeGreaterThan(-30)
   expect(loudness(cut, second + 1)).toBeLessThan(-60)
@@ -117,6 +190,8 @@ test('a shot picked on the storyboard to be made by code is drawn by the page an
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(sample.cut.shots.find((s) => s.shotId === 's2')!.startFrame / 24, 1)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeCloseTo(sample.cut.shots.find((s) => s.shotId === 's2')!.startFrame / 24, 1)
   await app.close()
 })

@@ -53,7 +53,7 @@ export function FileTextarea({ testId, value, placeholder, autoFocus, files, ear
       onValue(draft.text)
       onFiles(draft.files)
     },
-    []
+    [],
   )
   const recall = (step: number): boolean => {
     const to = place.current + step
@@ -68,7 +68,9 @@ export function FileTextarea({ testId, value, placeholder, autoFocus, files, ear
     requestAnimationFrame(() => box.current?.setSelectionRange(next.text.length, next.text.length))
     return true
   }
-  const options = mention ? [...files, ...earlier.filter((e) => !files.some((f) => same(e, f)))].filter((f) => f.name.toLowerCase().includes(mention.query.toLowerCase())) : []
+  const options = mention
+    ? [...files, ...earlier.filter((e) => !files.some((f) => same(e, f)))].filter((f) => f.name.toLowerCase().includes(mention.query.toLowerCase()))
+    : []
   const track = ({ value: text, selectionStart, selectionEnd }: HTMLTextAreaElement): void => {
     const typed = selectionStart === selectionEnd && text !== brought.current ? /@([^\s@]*)$/.exec(text.slice(0, selectionStart)) : null
     setMention(typed ? { start: typed.index, query: typed[1]! } : null)

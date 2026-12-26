@@ -1,5 +1,17 @@
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { type AgentEvent, agentStatus, agentWorkdir, answerAsk, followTask, handBackJobs, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents } from './agent-runner.js'
+import {
+  type AgentEvent,
+  agentStatus,
+  agentWorkdir,
+  answerAsk,
+  followTask,
+  handBackJobs,
+  prepareProgram,
+  runAgent,
+  sayToAgent,
+  stopAgent,
+  stopAgents,
+} from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
@@ -20,7 +32,19 @@ import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
 import { addScene } from './scene-store.js'
-import { appendChat, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
+import {
+  appendChat,
+  loadChat,
+  loadCover,
+  loadProjectName,
+  loadProjectWorker,
+  loadRecords,
+  rewriteAnswer,
+  saveCover,
+  saveProjectName,
+  saveProjectWorker,
+  saveRecords,
+} from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -78,7 +102,6 @@ function createWindow(): void {
 // Notifications still on screen; Electron only fires a notification's click while something holds it.
 const shown = new Set<Notification>()
 
-
 // Two copies running at once would write over each other's records of a project: a second start shows the window there is.
 const first = app.requestSingleInstanceLock()
 if (!first) app.quit()
@@ -116,7 +139,10 @@ void app.whenReady().then(() => {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
       // A path would reach a copy in another folder, which would be read with this film's own prefabs, models and settings.
-      if (/[\\/]/.test(sceneId)) throw new Error(`${sceneId} is a path; give the id of a scene of this film, the name of its folder in scenes/. A copy kept anywhere else can be neither checked nor recorded: make the change in the scene itself, with its scene.json as it was kept in versions/<scene id>/ to go back to.`)
+      if (/[\\/]/.test(sceneId))
+        throw new Error(
+          `${sceneId} is a path; give the id of a scene of this film, the name of its folder in scenes/. A copy kept anywhere else can be neither checked nor recorded: make the change in the scene itself, with its scene.json as it was kept in versions/<scene id>/ to go back to.`,
+        )
       return host.project().bundle(sceneId)
     },
     sceneExample: () => JSON.stringify(fromSample(readingSample()).file, null, 1),
@@ -125,12 +151,19 @@ void app.whenReady().then(() => {
     photographWhole,
     gatewayKey: () => loadGatewayKey(dir),
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
-    text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
-    addToLibrary: (root, { file, ...rest }) => windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
+    text: (key, values = {}) =>
+      textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
+    addToLibrary: (root, { file, ...rest }) =>
+      windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     outOfDate: (root, files, is) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is }),
-    realVideo: (root, sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
+    realVideo: (root, sceneId, file) =>
+      windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
-  const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {
+  const pickFolder = async (
+    sender: Electron.WebContents,
+    properties: NonNullable<Electron.OpenDialogOptions['properties']>,
+    defaultPath?: string,
+  ): Promise<string | null> => {
     const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(sender)!, { properties, ...(defaultPath ? { defaultPath } : {}) })
     return picked.canceled ? null : (picked.filePaths[0] ?? null)
   }
@@ -143,15 +176,48 @@ void app.whenReady().then(() => {
   ipcMain.handle('agent:list', () => listAgents())
   ipcMain.handle('agent:pickModel', (_event, id: unknown, value: unknown) => pickModel(WorkerSchema.parse(id), z.string().parse(value)))
   ipcMain.handle('agent:openTerminal', (_event, id: unknown) => openInTerminal(WorkerSchema.parse(id)))
-  ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown, method: unknown) => prepareProgram(WorkerSchema.parse(program), z.enum(['install', 'login']).parse(step), z.string().optional().parse(method)))
+  ipcMain.handle('agent:prepare', (_event, program: unknown, step: unknown, method: unknown) =>
+    prepareProgram(WorkerSchema.parse(program), z.enum(['install', 'login']).parse(step), z.string().optional().parse(method)),
+  )
   ipcMain.handle('agent:run', async (event, raw: unknown) => {
     windowContents = event.sender
-    const r = z.object({ runId: z.string(), program: WorkerSchema, projectId: z.string(), agentId: z.string(), root: z.string().nullable(), instructions: z.string(), message: z.string(), history: z.string(), crew: z.array(CrewMemberSchema), director: z.boolean(), reportTo: ReportToSchema.optional() }).parse(raw)
+    const r = z
+      .object({
+        runId: z.string(),
+        program: WorkerSchema,
+        projectId: z.string(),
+        agentId: z.string(),
+        root: z.string().nullable(),
+        instructions: z.string(),
+        message: z.string(),
+        history: z.string(),
+        crew: z.array(CrewMemberSchema),
+        director: z.boolean(),
+        reportTo: ReportToSchema.optional(),
+      })
+      .parse(raw)
     // A project kept in a folder is the agent's working folder; one kept in memory gets a folder of its own.
     const cwd = r.root ?? agentWorkdir(loadSettings(dir).projectsDir!, r.projectId)
-    void runAgent({ text: studio.text, runId: r.runId, program: r.program, cwd, agentId: r.agentId, instructions: r.instructions, message: r.message, history: r.history, projectId: r.projectId, crew: r.crew, director: r.director, reportTo: r.reportTo, ...(r.root ? { studio } : {}) }, (e) => {
-      if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
-    })
+    void runAgent(
+      {
+        text: studio.text,
+        runId: r.runId,
+        program: r.program,
+        cwd,
+        agentId: r.agentId,
+        instructions: r.instructions,
+        message: r.message,
+        history: r.history,
+        projectId: r.projectId,
+        crew: r.crew,
+        director: r.director,
+        reportTo: r.reportTo,
+        ...(r.root ? { studio } : {}),
+      },
+      (e) => {
+        if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
+      },
+    )
   })
   // Goes on waiting for the generations a project was closed in the middle of.
   ipcMain.handle('gen:resume', (event, rawRoot: unknown, projectId: unknown) => {
@@ -169,7 +235,9 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
   ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)))
-  ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) => takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)))
+  ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) =>
+    takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)),
+  )
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:madeFiles', (_event, root: unknown) => madeFiles(z.string().parse(root)))
   ipcMain.handle('project:reviews', (_event, root: unknown) => reviewsOf(z.string().parse(root)))
@@ -212,7 +280,12 @@ void app.whenReady().then(() => {
   ipcMain.handle('window:picture', async (event, raw: unknown): Promise<Uint8Array> => {
     const box = z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }).parse(raw)
     const zoom = event.sender.getZoomFactor()
-    const picture = await event.sender.capturePage({ x: Math.round(box.x * zoom), y: Math.round(box.y * zoom), width: Math.round(box.width * zoom), height: Math.round(box.height * zoom) })
+    const picture = await event.sender.capturePage({
+      x: Math.round(box.x * zoom),
+      y: Math.round(box.y * zoom),
+      width: Math.round(box.width * zoom),
+      height: Math.round(box.height * zoom),
+    })
     return picture.toJPEG(95)
   })
   ipcMain.handle('link:open', async (_event, raw: unknown, here: unknown): Promise<string | LinkedFile | OwnRecord | null> => {
@@ -230,14 +303,20 @@ void app.whenReady().then(() => {
     const given = loadChat(root).flatMap((m) => m.attachments)
     const own = here === true && ownRecord(root, relative(root.normalize(), asked), line)
     if (own && typeof own !== 'string') return own
-    const path = own ? resolve(root, own).normalize() : given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked
-    if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep))) return 'link.outside'
+    const path = own ? resolve(root, own).normalize() : (given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked)
+    if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep)))
+      return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
     const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(relative(root.normalize(), path).split(sep).join('/'))
     if (here === true && shown && (shown !== 'text' || statSync(path).size < 2_000_000)) {
-      return { path: relative(root.normalize(), path).split(sep).join('/'), ...(line ? { line } : {}), ...(shown === 'text' ? { text: readFileSync(path, 'utf8') } : {}) }
+      return {
+        path: relative(root.normalize(), path).split(sep).join('/'),
+        ...(line ? { line } : {}),
+        ...(shown === 'text' ? { text: readFileSync(path, 'utf8') } : {}),
+      }
     }
-    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt)$/i.test(path)) return (await shell.openPath(path)) ? 'link.failed' : null
+    if (path === root.normalize() || /\.(mp4|mov|webm|m4v|wav|mp3|m4a|aac|ogg|flac|png|jpe?g|gif|webp|heic|pdf|docx?|md|txt)$/i.test(path))
+      return (await shell.openPath(path)) ? 'link.failed' : null
     shell.showItemInFolder(path)
     return null
   })
@@ -247,7 +326,14 @@ void app.whenReady().then(() => {
     const root = z.string().parse(rawRoot)
     const id = z.string().regex(/^[A-Za-z0-9_-]+$/)
     placeBuiltIns(root)
-    addScene(root, id.parse(rawId), z.object({ id, name: z.string().min(1) }).nullable().parse(rawPlace))
+    addScene(
+      root,
+      id.parse(rawId),
+      z
+        .object({ id, name: z.string().min(1) })
+        .nullable()
+        .parse(rawPlace),
+    )
   })
   ipcMain.handle('project:madeFrom', (_event, root: unknown, file: unknown) => madeFrom(z.string().parse(root), z.string().parse(file)))
   ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
@@ -294,15 +380,25 @@ void app.whenReady().then(() => {
     const project = host.project()
     return { format: project.format(), scene: project.has(SCENE_ID) ? project.bundle(SCENE_ID) : null }
   })
-  ipcMain.handle('project:voice', async (_event, line: unknown): Promise<Uint8Array> => new Uint8Array(await readFile(await speak(join(dir, 'voices'), host.state().root, SpokenLineSchema.parse(line)))))
+  ipcMain.handle(
+    'project:voice',
+    async (_event, line: unknown): Promise<Uint8Array> =>
+      new Uint8Array(await readFile(await speak(join(dir, 'voices'), host.state().root, SpokenLineSchema.parse(line)))),
+  )
   ipcMain.handle('project:audio', (_event, file: unknown): Uint8Array => host.project().audio(z.string().parse(file)))
   // Every scene the window shows is checked here, where the agents' changes are checked too.
   ipcMain.handle('physics:check', (_event, scene: PhysicsInput): PhysicsReport => checkPhysics(scene))
   ipcMain.handle('project:addWaiver', (_event, root: unknown, sceneId: unknown, waiver: unknown) => host.addWaiver(root, z.string().parse(sceneId), waiver))
-  ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) => host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)))
-  ipcMain.handle('project:setShotMaker', (_event, root: unknown, ...shot: unknown[]) => host.setShotMaker(root, ...z.tuple([z.string(), z.string(), z.string(), z.enum(MAKERS)]).parse(shot)))
+  ipcMain.handle('project:removeWaiver', (_event, root: unknown, sceneId: unknown, waiverId: unknown) =>
+    host.removeWaiver(root, z.string().parse(sceneId), z.string().parse(waiverId)),
+  )
+  ipcMain.handle('project:setShotMaker', (_event, root: unknown, ...shot: unknown[]) =>
+    host.setShotMaker(root, ...z.tuple([z.string(), z.string(), z.string(), z.enum(MAKERS)]).parse(shot)),
+  )
   ipcMain.handle('project:applyOperation', (_event, root: unknown, sceneId: unknown, op: unknown) => host.applyOperation(root, z.string().parse(sceneId), op))
-  ipcMain.handle('project:savePictureSize', (_event, root: unknown, width: unknown, height: unknown) => host.savePictureSize(root, z.number().parse(width), z.number().parse(height)))
+  ipcMain.handle('project:savePictureSize', (_event, root: unknown, width: unknown, height: unknown) =>
+    host.savePictureSize(root, z.number().parse(width), z.number().parse(height)),
+  )
   ipcMain.handle('project:saveWorld', (_event, root: unknown, world: unknown) => host.saveWorld(root, world))
   // A project started from the home input lives in a folder of its own, which the user picks or makes here. A folder
   // that holds anything already, or is another project, is reported so the dialog can ask for another.
@@ -324,7 +420,11 @@ void app.whenReady().then(() => {
   // The sample as a project of the user's own, in a new folder beside their other projects. Its models are named after
   // their scene, so the same thing can look different from scene to scene and no built-in model is replaced.
   ipcMain.handle('project:createFromSample', (_event, rawTitle: unknown, rawScenes: unknown): ProjectOpenResult => {
-    const title = z.string().min(1).parse(rawTitle).replace(/[\\/:]/g, ' ')
+    const title = z
+      .string()
+      .min(1)
+      .parse(rawTitle)
+      .replace(/[\\/:]/g, ' ')
     const scenes = z.array(z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })).parse(rawScenes)
     const base = loadSettings(dir).projectsDir!
     let root = join(base, title)
@@ -356,7 +456,9 @@ void app.whenReady().then(() => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
     const sceneId = z.string().parse(rawSceneId)
     if (typeof root === 'string') return host.saveExport(root, sceneId, target, bytes)
-    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, { defaultPath: exportFileName(sceneId, ExportTargetSchema.parse(target), new Date()) })
+    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
+      defaultPath: exportFileName(sceneId, ExportTargetSchema.parse(target), new Date()),
+    })
     if (picked.canceled || !picked.filePath) return null
     writeFileAtomic(picked.filePath, bytes)
     return picked.filePath

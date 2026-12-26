@@ -61,7 +61,7 @@ export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sou
 // sliver of a door beside the lens would take all the greys.
 export function depthRanges(plan: string[], seen: Map<number, Float32Array>): { near: number; far: number }[] {
   const ranges: { near: number; far: number }[] = []
-  for (let from = 0; from < plan.length; ) {
+  for (let from = 0; from < plan.length;) {
     let to = from
     while (to < plan.length && plan[to] === plan[from]) to++
     const all = Float32Array.from([...seen].flatMap(([t, points]) => (t >= from && t < to ? [...points.filter((v) => v > 0)] : []))).sort()
@@ -78,12 +78,18 @@ const LOOK = { width: 96, height: 54, every: 6 }
 
 // 1 / distance, the nearest white and the farthest black, the way depth estimators draw a depth map and models read one:
 // people and things in front get most of the greys, the wall far behind them few.
-function depthPass(world: World): { measure(renderer: THREE.WebGLRenderer, plan: string[], from: number, to: number): { near: number; far: number }[]; setRange(range: { near: number; far: number }): void } {
+function depthPass(world: World): {
+  measure(renderer: THREE.WebGLRenderer, plan: string[], from: number, to: number): { near: number; far: number }[]
+  setRange(range: { near: number; far: number }): void
+} {
   const material = new MeshDepthMaterial()
   const range = { value: new Vector2(0, 1) }
   material.onBeforeCompile = (shader) => {
     shader.uniforms['uRange'] = range
-    shader.fragmentShader = `uniform vec2 uRange;\n${shader.fragmentShader}`.replace('vec3( 1.0 - fragCoordZ )', 'vec3( ( -1.0 / perspectiveDepthToViewZ( fragCoordZ, 0.1, 1000.0 ) - uRange.x ) / ( uRange.y - uRange.x ) )')
+    shader.fragmentShader = `uniform vec2 uRange;\n${shader.fragmentShader}`.replace(
+      'vec3( 1.0 - fragCoordZ )',
+      'vec3( ( -1.0 / perspectiveDepthToViewZ( fragCoordZ, 0.1, 1000.0 ) - uRange.x ) / ( uRange.y - uRange.x ) )',
+    )
   }
   world.scene.overrideMaterial = material
   for (const camera of Object.values(world.cameras)) {
@@ -103,7 +109,10 @@ function depthPass(world: World): { measure(renderer: THREE.WebGLRenderer, plan:
         renderer.render(world.scene, world.cameras[plan[t]!]!)
         const pixels = new Float32Array(LOOK.width * LOOK.height * 4)
         renderer.readRenderTargetPixels(target, 0, 0, LOOK.width, LOOK.height, pixels)
-        seen.set(t, pixels.filter((_, i) => i % 4 === 0))
+        seen.set(
+          t,
+          pixels.filter((_, i) => i % 4 === 0),
+        )
       }
       renderer.setRenderTarget(null)
       target.dispose()

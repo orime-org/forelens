@@ -34,7 +34,11 @@ export interface Tally {
   model: string | undefined
 }
 const count = (x: unknown): number => (typeof x === 'number' && x > 0 ? x : 0)
-const sum = (all: Iterable<Tokens>): Tokens | null => [...all].reduce<Tokens | null>((a, b) => ({ input: (a?.input ?? 0) + b.input, cached: (a?.cached ?? 0) + b.cached, output: (a?.output ?? 0) + b.output }), null)
+const sum = (all: Iterable<Tokens>): Tokens | null =>
+  [...all].reduce<Tokens | null>(
+    (a, b) => ({ input: (a?.input ?? 0) + b.input, cached: (a?.cached ?? 0) + b.cached, output: (a?.output ?? 0) + b.output }),
+    null,
+  )
 
 // Claude Code reports each model call as it starts and ends, and a subagent's in its messages. The totals in its result
 // go on from the calls before when a session is resumed, so they are not this call's.
@@ -45,7 +49,8 @@ export function claudeTally(): Tally & { read(event: Record<string, unknown>): v
     if (!message?.id || !message.usage) return null
     const u = message.usage
     const cached = count(u['cache_read_input_tokens'])
-    if (!calls.has(message.id)) calls.set(message.id, { input: count(u['input_tokens']) + cached + count(u['cache_creation_input_tokens']), cached, output: count(u['output_tokens']) })
+    if (!calls.has(message.id))
+      calls.set(message.id, { input: count(u['input_tokens']) + cached + count(u['cache_creation_input_tokens']), cached, output: count(u['output_tokens']) })
     return message.id
   }
   const tally = {

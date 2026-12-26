@@ -28,7 +28,15 @@ const SMALL_FLIPS = 8
 
 // The user's own shot filmed as each of these, filled in as they are drawn. Drawing waits while `paused`, and what is
 // drawn stays.
-function useFilmed(paused: boolean, bundle: SceneBundle | null, shotId: string | null, who: string, ids: string[], width: number, count: (placed: PlacedShot) => number): Record<string, Seen | null> {
+function useFilmed(
+  paused: boolean,
+  bundle: SceneBundle | null,
+  shotId: string | null,
+  who: string,
+  ids: string[],
+  width: number,
+  count: (placed: PlacedShot) => number,
+): Record<string, Seen | null> {
   const [seen, setSeen] = useState<Record<string, Seen | null>>({})
   const drawn = useRef(new Set<string>())
   const key = ids.join()
@@ -55,7 +63,19 @@ function useFilmed(paused: boolean, bundle: SceneBundle | null, shotId: string |
 
 // The shots by name. Opened for one shot of the film, those that are a place for the camera are drawn from that very
 // scene; the rest show an example. What the user picks goes to the director in their own words.
-export function ShotGallery({ ws, t, retake, onRetake, onAsk }: { ws: Workspace; t: Translate; retake: Retake | null; onRetake(to: Retake | null): void; onAsk(text: string): void }): JSX.Element {
+export function ShotGallery({
+  ws,
+  t,
+  retake,
+  onRetake,
+  onAsk,
+}: {
+  ws: Workspace
+  t: Translate
+  retake: Retake | null
+  onRetake(to: Retake | null): void
+  onAsk(text: string): void
+}): JSX.Element {
   const [shown, setShown] = useState<LibraryShot | null>(null)
   const page = useKeptPlace(shown ? null : 'all')
   const [who, setWho] = useState('')
@@ -76,11 +96,17 @@ export function ShotGallery({ ws, t, retake, onRetake, onAsk }: { ws: Workspace;
     [ws.scenes, t],
   )
   const cut = cuts.find((c) => c.sceneId === retake?.sceneId && c.shotId === retake.shotId) ?? null
-  const people = cut ? Object.entries(cut.bundle.scene.entities).filter(([, e]) => e.kind === 'character').map(([id]) => ({ id, name: cut.bundle.names[id] ?? id })) : []
+  const people = cut
+    ? Object.entries(cut.bundle.scene.entities)
+        .filter(([, e]) => e.kind === 'character')
+        .map(([id]) => ({ id, name: cut.bundle.names[id] ?? id }))
+    : []
   const of = people.some((p) => p.id === who) ? who : ''
   const bundle = cut?.bundle ?? null
   const all = useFilmed(shown !== null, bundle, cut?.shotId ?? null, of, PLACED, 320, (placed) => (placed.camera.moves ? SMALL_FLIPS : 1))
-  const large = useFilmed(false, shown ? bundle : null, cut?.shotId ?? null, of, shown?.place ? [shown.id] : [], 960, (placed) => (placed.camera.moves ? FLIPS : 1))
+  const large = useFilmed(false, shown ? bundle : null, cut?.shotId ?? null, of, shown?.place ? [shown.id] : [], 960, (placed) =>
+    placed.camera.moves ? FLIPS : 1,
+  )
   const name = (id: string): string => t(`shot.${id}`)
 
   const choices = (
@@ -136,7 +162,11 @@ export function ShotGallery({ ws, t, retake, onRetake, onAsk }: { ws: Workspace;
         {filmed && filmed.placed.behind.length > 0 && <p className="hint">{t('shot.hidden', { names: hiding(filmed.placed, t) })}</p>}
         {choices}
         <div className="row-actions">
-          <button className="primary" data-testid="shot-use" onClick={() => onAsk(!cut ? t('shot.use.askAny', values) : person ? t('shot.use.askOf', values) : t('shot.use.ask', values))}>
+          <button
+            className="primary"
+            data-testid="shot-use"
+            onClick={() => onAsk(!cut ? t('shot.use.askAny', values) : person ? t('shot.use.askOf', values) : t('shot.use.ask', values))}
+          >
             {t('shot.use')}
           </button>
         </div>
@@ -163,7 +193,11 @@ export function ShotGallery({ ws, t, retake, onRetake, onAsk }: { ws: Workspace;
                 return (
                   <button key={s.id} className="library-card" data-testid={`shot-${s.id}`} title={t(`shot.${s.id}.about`)} onClick={() => setShown(s)}>
                     <span className="library-picture" data-testid={filmed ? 'filmed' : undefined}>
-                      {filmed ? <Flip pictures={filmed.pictures} rest /> : <img src={files[`../assets/shots/${s.id}.jpg`]} alt="" loading="lazy" decoding="async" />}
+                      {filmed ? (
+                        <Flip pictures={filmed.pictures} rest />
+                      ) : (
+                        <img src={files[`../assets/shots/${s.id}.jpg`]} alt="" loading="lazy" decoding="async" />
+                      )}
                     </span>
                     <b>{name(s.id)}</b>
                   </button>
@@ -191,5 +225,13 @@ function Flip({ pictures, rest = false, testId }: { pictures: string[]; rest?: b
     return () => clearInterval(next)
   }, [pictures, playing])
   // It holds the last picture for a moment before it begins again.
-  return <img data-testid={testId} src={pictures[playing ? Math.min(at, pictures.length - 1) : rest ? Math.floor(pictures.length / 2) : 0]} alt="" onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} />
+  return (
+    <img
+      data-testid={testId}
+      src={pictures[playing ? Math.min(at, pictures.length - 1) : rest ? Math.floor(pictures.length / 2) : 0]}
+      alt=""
+      onMouseEnter={() => setOver(true)}
+      onMouseLeave={() => setOver(false)}
+    />
+  )
 }

@@ -2,7 +2,18 @@ import { z } from 'zod'
 import { CameraSchema, FILE_SAFE_ID, type Camera } from './camera.js'
 import { lookOf } from './look.js'
 import { resolveCut, WrittenEditVersionSchema, type EditVersion, type Maker, type WrittenEditVersion } from './edit-version.js'
-import { applyOperation, applyOperations, IntentOperationSchema, removeOperation, StartStateSchema, validateStartState, type Entity, type IntentOperation, type SceneData, type SceneIntent } from './operations.js'
+import {
+  applyOperation,
+  applyOperations,
+  IntentOperationSchema,
+  removeOperation,
+  StartStateSchema,
+  validateStartState,
+  type Entity,
+  type IntentOperation,
+  type SceneData,
+  type SceneIntent,
+} from './operations.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { WrittenSoundSchema, type Sound, type WrittenSound } from './sound.js'
@@ -16,9 +27,11 @@ export const PrefabSchema = ShapeSchema.extend({
   states: z.array(z.string()),
   clips: z.array(z.string()),
 }).superRefine((p, ctx) => {
-  for (const s of Object.keys(p.stateSizes ?? {})) if (!p.states.includes(s)) ctx.addIssue({ code: 'custom', path: ['stateSizes', s], message: `${s} is not one of the states` })
+  for (const s of Object.keys(p.stateSizes ?? {}))
+    if (!p.states.includes(s)) ctx.addIssue({ code: 'custom', path: ['stateSizes', s], message: `${s} is not one of the states` })
   for (const key of ['clipHeights', 'clipSpeeds'] as const) {
-    for (const c of Object.keys(p[key] ?? {})) if (!p.clips.includes(c)) ctx.addIssue({ code: 'custom', path: [key, c], message: `${c} is not one of the clips` })
+    for (const c of Object.keys(p[key] ?? {}))
+      if (!p.clips.includes(c)) ctx.addIssue({ code: 'custom', path: [key, c], message: `${c} is not one of the clips` })
   }
 })
 export type Prefab = z.infer<typeof PrefabSchema>
@@ -48,17 +61,31 @@ export const SceneModelSchema = z.object({
 export type SceneModel = z.infer<typeof SceneModelSchema>
 
 // How a scene is lit in the preview, set to the look agreed for the film. The white-model video is always lit evenly.
-export const SceneLightSchema = z.object({
-  id: z.string().min(1),
-  kind: z.enum(['ambient', 'sun', 'lamp', 'spot']).describe('ambient: soft light from everywhere; sun: parallel light from far away, such as the sun or the moon; lamp: a bulb shining all round; spot: a cone from "position" towards "target".'),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#ffffff'),
-  brightness: z.number().nonnegative().default(1).describe('1 is ordinary: daylight for ambient and sun, a household bulb for lamp and spot. 0.1 is a dim night, 3 is glaring.'),
-  position: Vec3.optional().describe('Where the light is; for a sun, the side it shines from. Left out for ambient.'),
-  target: Vec3.optional().describe('What a sun or a spot shines at.'),
-}).superRefine((l, ctx) => {
-  if (l.kind !== 'ambient' && !l.position) ctx.addIssue({ code: 'custom', path: ['position'], message: `${l.kind} light ${l.id} needs a position` })
-  if ((l.kind === 'sun' || l.kind === 'spot') && !l.target) ctx.addIssue({ code: 'custom', path: ['target'], message: `${l.kind} light ${l.id} needs a target` })
-})
+export const SceneLightSchema = z
+  .object({
+    id: z.string().min(1),
+    kind: z
+      .enum(['ambient', 'sun', 'lamp', 'spot'])
+      .describe(
+        'ambient: soft light from everywhere; sun: parallel light from far away, such as the sun or the moon; lamp: a bulb shining all round; spot: a cone from "position" towards "target".',
+      ),
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .default('#ffffff'),
+    brightness: z
+      .number()
+      .nonnegative()
+      .default(1)
+      .describe('1 is ordinary: daylight for ambient and sun, a household bulb for lamp and spot. 0.1 is a dim night, 3 is glaring.'),
+    position: Vec3.optional().describe('Where the light is; for a sun, the side it shines from. Left out for ambient.'),
+    target: Vec3.optional().describe('What a sun or a spot shines at.'),
+  })
+  .superRefine((l, ctx) => {
+    if (l.kind !== 'ambient' && !l.position) ctx.addIssue({ code: 'custom', path: ['position'], message: `${l.kind} light ${l.id} needs a position` })
+    if ((l.kind === 'sun' || l.kind === 'spot') && !l.target)
+      ctx.addIssue({ code: 'custom', path: ['target'], message: `${l.kind} light ${l.id} needs a target` })
+  })
 export type SceneLight = z.infer<typeof SceneLightSchema>
 
 const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) }))
@@ -81,7 +108,13 @@ export const SceneFileSchema = z
     lengthFrames: z.number().int().positive().optional(),
     // A prefab id names its file in world/prefabs.
     entities: EntitiesSchema,
-    place: z.string().regex(FILE_SAFE_ID).optional().describe('The place it is played in: world/places/<this>.json. All that stands there is in the scene without being written here; what is written here as well counts for this scene alone, such as a chair that stands pulled out from an earlier scene. "room" and "lights" left out are those of the place.'),
+    place: z
+      .string()
+      .regex(FILE_SAFE_ID)
+      .optional()
+      .describe(
+        'The place it is played in: world/places/<this>.json. All that stands there is in the scene without being written here; what is written here as well counts for this scene alone, such as a chair that stands pulled out from an earlier scene. "room" and "lights" left out are those of the place.',
+      ),
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(StoredOperationSchema)),
     cameras: z.array(CameraSchema),
@@ -105,7 +138,8 @@ export const SceneFileSchema = z
     s.sounds.forEach((sound, i) => {
       if (soundIds.has(sound.id)) ctx.addIssue({ code: 'custom', path: ['sounds', i, 'id'], message: `duplicate sound id ${sound.id}` })
       soundIds.add(sound.id)
-      if (!sound.file && !(sound.text && (sound.track === 'dialogue' || sound.track === 'narration'))) ctx.addIssue({ code: 'custom', path: ['sounds', i], message: `sound ${sound.id} needs a file, or for dialogue and narration its text` })
+      if (!sound.file && !(sound.text && (sound.track === 'dialogue' || sound.track === 'narration')))
+        ctx.addIssue({ code: 'custom', path: ['sounds', i], message: `sound ${sound.id} needs a file, or for dialogue and narration its text` })
     })
     const cameraIds = new Set<string>()
     s.cameras.forEach((camera, i) => {
@@ -114,7 +148,8 @@ export const SceneFileSchema = z
     })
     s.editVersions.forEach((v, i) => {
       for (const shot of v.shots) {
-        if (!cameraIds.has(shot.cameraId)) ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: `shot ${shot.shotId} uses unknown camera ${shot.cameraId}` })
+        if (!cameraIds.has(shot.cameraId))
+          ctx.addIssue({ code: 'custom', path: ['editVersions', i], message: `shot ${shot.shotId} uses unknown camera ${shot.cameraId}` })
       }
     })
   })
@@ -124,7 +159,8 @@ export type SceneFile = z.infer<typeof SceneFileSchema>
 export function inPlace({ place: _, ...file }: SceneFile, place: PlaceFile): SceneFile {
   const own = file.startState
   // Standing somewhere and being fixed to something are two answers to one question: the scene's takes the place's away.
-  const without = <T>(all: Record<string, T>, said: Record<string, unknown>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => !(id in said)))
+  const without = <T>(all: Record<string, T>, said: Record<string, unknown>): Record<string, T> =>
+    Object.fromEntries(Object.entries(all).filter(([id]) => !(id in said)))
   return {
     ...file,
     entities: { ...place.entities, ...file.entities },
@@ -197,7 +233,19 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   // Every operation read from disk goes through the same rules as one applied through the action interface.
   const scene = applyOperations(empty, Object.values(file.tracks).flat())
   const cut = file.editVersions.find((v) => v.id === file.finalCutId)!
-  const bundle = resolveBundle({ fps: project.fps, width: project.width, height: project.height, written: { scene, cut, sounds: file.sounds, waivers: file.waivers }, cameras: file.cameras, shapes, names, world: project.world, ...(file.room !== undefined ? { room: file.room } : {}), models: file.models, lights: file.lights })
+  const bundle = resolveBundle({
+    fps: project.fps,
+    width: project.width,
+    height: project.height,
+    written: { scene, cut, sounds: file.sounds, waivers: file.waivers },
+    cameras: file.cameras,
+    shapes,
+    names,
+    world: project.world,
+    ...(file.room !== undefined ? { room: file.room } : {}),
+    models: file.models,
+    lights: file.lights,
+  })
   // Every edit version, not only the one shown, keeps its cut points on the scene.
   for (const version of file.editVersions) if (version !== cut) resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
   return bundle
@@ -205,28 +253,59 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
 
 // Works out the frames of a written scene: its actions, cut points, sound starts and the frames of story reasons
 // that name an action. A scene without a stored room gets one worked out from its positions.
-export function resolveBundle(input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room' | 'models' | 'lights'> & { room?: RoomBounds | null; models?: SceneModel[]; lights?: SceneLight[] }): SceneBundle {
+export function resolveBundle(
+  input: Omit<SceneBundle, 'spans' | 'scene' | 'cut' | 'sounds' | 'waivers' | 'room' | 'models' | 'lights'> & {
+    room?: RoomBounds | null
+    models?: SceneModel[]
+    lights?: SceneLight[]
+  },
+): SceneBundle {
   const { written } = input
   const { scene, spans } = resolveScene(written.scene, input.shapes, input.fps, input.world)
-  const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({ ...sound, startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }) }))
+  const sounds: Sound[] = written.sounds.map(({ after, with: alongside, ...sound }) => ({
+    ...sound,
+    startFrame: frameOfStart(sound, after, alongside, spans, { sound: sound.id }),
+  }))
   const waivers = written.waivers.map((w) => (!w.opId ? w : spans[w.opId] ? { ...w, ...spans[w.opId] } : { ...w, gone: true as const }))
-  return { ...input, spans, scene, cut: resolveCut(written.cut, spans, scene.lengthFrames), sounds, waivers, room: input.room === undefined ? roomBounds(scene) : input.room, models: input.models ?? [], lights: input.lights ?? [] }
+  return {
+    ...input,
+    spans,
+    scene,
+    cut: resolveCut(written.cut, spans, scene.lengthFrames),
+    sounds,
+    waivers,
+    room: input.room === undefined ? roomBounds(scene) : input.room,
+    models: input.models ?? [],
+    lights: input.lights ?? [],
+  }
 }
 
 // A scene file with who makes one shot of a cut changed.
 export function withShotMaker(file: SceneFile, cutId: string, shotId: string, maker: Maker): SceneFile {
   if (!file.editVersions.some((v) => v.id === cutId && v.shots.some((s) => s.shotId === shotId))) throw new Error(`edit version ${cutId} has no shot ${shotId}`)
-  return { ...file, editVersions: file.editVersions.map((v) => (v.id === cutId ? { ...v, shots: v.shots.map((s) => (s.shotId === shotId ? { ...s, madeBy: maker } : s)) } : v)) }
+  return {
+    ...file,
+    editVersions: file.editVersions.map((v) => (v.id === cutId ? { ...v, shots: v.shots.map((s) => (s.shotId === shotId ? { ...s, madeBy: maker } : s)) } : v)),
+  }
 }
 
 // A scene file with an action written (one with the id of an action already there takes its place) or removed, as
 // the reader would accept it: a change that leaves the scene unreadable is refused with the reason.
-export function editTracks(project: ProjectFormat, file: SceneFile, prefabs: Record<string, Prefab>, edit: { set: IntentOperation } | { remove: string }): SceneFile {
+export function editTracks(
+  project: ProjectFormat,
+  file: SceneFile,
+  prefabs: Record<string, Prefab>,
+  edit: { set: IntentOperation } | { remove: string },
+): SceneFile {
   const before = toBundle(project, file, prefabs)
   const written = before.written.scene
   const next = 'set' in edit ? applyOperation(written, edit.set) : removeOperation(written, edit.remove)
   // A scene file written before rooms were stored keeps the room it was opened with.
-  const updated = { ...file, room: file.room !== undefined ? file.room : before.room, tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)) }
+  const updated = {
+    ...file,
+    room: file.room !== undefined ? file.room : before.room,
+    tracks: Object.fromEntries(Object.entries(next.tracks).filter(([, track]) => track.length > 0)),
+  }
   toBundle(project, updated, prefabs)
   return updated
 }

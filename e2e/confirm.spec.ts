@@ -15,11 +15,37 @@ const standInGateway = (app: ElectronApplication): Promise<void> =>
     ;(globalThis as unknown as { submitted: string[] }).submitted = seen
     globalThis.fetch = async (url, init) => {
       const { pathname } = new URL(String(url))
-      if (pathname === '/v1/models') return Response.json([{ id: 'seedream-v5.5-edit', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } }, { id: 'seedance-2.5-text-to-video', name: 'Video', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { images: {}, videos: {}, audios: {} } } }, { id: 'kling-v4.5-preview-image-to-video', name: 'Frames', modality: 'video', pricing: { unit: 'per_second', price: 0.01 }, input_schema: { type: 'object', properties: { image: {}, end_image: {} } } }])
+      if (pathname === '/v1/models')
+        return Response.json([
+          { id: 'seedream-v5.5-edit', name: 'Picture', modality: 'image', pricing: { unit: 'per_image', price: 0.04 } },
+          {
+            id: 'seedance-2.5-text-to-video',
+            name: 'Video',
+            modality: 'video',
+            pricing: { unit: 'per_second', price: 0.01 },
+            input_schema: { type: 'object', properties: { images: {}, videos: {}, audios: {} } },
+          },
+          {
+            id: 'kling-v4.5-preview-image-to-video',
+            name: 'Frames',
+            modality: 'video',
+            pricing: { unit: 'per_second', price: 0.01 },
+            input_schema: { type: 'object', properties: { image: {}, end_image: {} } },
+          },
+        ])
       if (pathname === '/v1/files') return Response.json({ url: 'https://files.test/up.png' })
       if (pathname === '/v1/tasks' && init?.method === 'POST') return Response.json({ id: `task-${seen.push(String(init.body))}` })
-      if (pathname.startsWith('/v1/tasks/')) return Response.json({ status: 'succeeded', cost: 0.04, outputs: [{ type: 'file', url: 'https://files.test/a.png', content_type: 'image/png' }] })
-      if (pathname === '/a.png') return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAeAAAAFoAQAAAACnTBWNAAAAWklEQVR42u3LMQ0AAAwDoPo33YrYt8BPehBZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZluX/eTQSEI13UiwzAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0)))
+      if (pathname.startsWith('/v1/tasks/'))
+        return Response.json({ status: 'succeeded', cost: 0.04, outputs: [{ type: 'file', url: 'https://files.test/a.png', content_type: 'image/png' }] })
+      if (pathname === '/a.png')
+        return new Response(
+          Uint8Array.from(
+            atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAeAAAAFoAQAAAACnTBWNAAAAWklEQVR42u3LMQ0AAAwDoPo33YrYt8BPehBZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZluX/eTQSEI13UiwzAAAAAElFTkSuQmCC',
+            ),
+            (c) => c.charCodeAt(0),
+          ),
+        )
       throw new Error(`no network in this case: ${String(url)}`)
     }
   })
@@ -27,7 +53,17 @@ const submitted = (app: ElectronApplication): Promise<string[]> => app.evaluate(
 
 // Questions the filming agent asked before ForeLens was closed, still without an answer.
 const askedBefore = (root: string, ...questions: string[]): void =>
-  questions.forEach((question, i) => appendChat(root, { id: `ask-${i}`, agentId: 'filming', from: 'filming', text: '', attachments: [], ask: { callId: `ask-${i}`, card: { questions: [{ header: 'Q', question, multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] } }, at: `2026-01-01T00:00:0${i}.000Z` }))
+  questions.forEach((question, i) =>
+    appendChat(root, {
+      id: `ask-${i}`,
+      agentId: 'filming',
+      from: 'filming',
+      text: '',
+      attachments: [],
+      ask: { callId: `ask-${i}`, card: { questions: [{ header: 'Q', question, multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] } },
+      at: `2026-01-01T00:00:0${i}.000Z`,
+    }),
+  )
 
 test('questions ForeLens was closed on wait until each is answered, and every answer reaches the agent', async () => {
   test.setTimeout(90_000)
@@ -42,7 +78,12 @@ test('questions ForeLens was closed on wait until each is answered, and every an
   const mark = win.getByTestId('rail-filming').locator('.rail-asking')
   await expect(mark).toHaveText('?')
   const spending = join(root, '.forelens/spending.jsonl')
-  const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
+  const turns = (): number =>
+    existsSync(spending)
+      ? readFileSync(spending, 'utf8')
+          .split('\n')
+          .filter((line) => line.includes('"kind":"agent"')).length
+      : 0
   await win.getByTestId('composer').fill(`${'line\n'.repeat(60)}Is it being made?`)
   await win.getByTestId('send').click()
   await expect.poll(turns, { timeout: 20_000 }).toBe(1)
@@ -68,7 +109,13 @@ test('questions ForeLens was closed on wait until each is answered, and every an
   await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
   // Both answers are kept with their cards.
   const folder = join(root, '.forelens/agents')
-  const log = readFileSync(join(folder, readdirSync(folder).find((f) => f.startsWith('filming') && f.endsWith('.jsonl'))!), 'utf8')
+  const log = readFileSync(
+    join(
+      folder,
+      readdirSync(folder).find((f) => f.startsWith('filming') && f.endsWith('.jsonl'))!,
+    ),
+    'utf8',
+  )
   expect(log.split('\n').filter((line) => line.includes('"answers"'))).toHaveLength(2)
   await app.close()
 })
@@ -79,7 +126,10 @@ test('a generation is submitted once and at once, and a balance that is used up 
   saveProjectWorker(root, 'claude')
   const { app, win } = await launch({ project: root, userData })
   await standInGateway(app)
-  await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  await app.evaluate(
+    ({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')),
+    join(userData, 'gateway-key.bin'),
+  )
   await win.getByTestId('rail-filming').click()
   const generate = async (title: string): Promise<void> => {
     writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['generate', { title, model: 'seedream-v5.5-edit', input: { prompt: title }, feelings: [] }]]))
@@ -96,7 +146,8 @@ test('a generation is submitted once and at once, and a balance that is used up 
 
   await app.evaluate(() => {
     const usual = globalThis.fetch
-    globalThis.fetch = async (url, init) => (String(url).endsWith('/v1/tasks') && init?.method === 'POST' ? Response.json({ error: 'balance' }, { status: 402 }) : usual(url, init))
+    globalThis.fetch = async (url, init) =>
+      String(url).endsWith('/v1/tasks') && init?.method === 'POST' ? Response.json({ error: 'balance' }, { status: 402 }) : usual(url, init)
   })
   await generate('Street')
   await expect(win.getByTestId('agent-panel')).toContainText(t('gen.noBalance', { url: 'https://token.orime.ai/billing' }), { timeout: 30_000 })
@@ -111,17 +162,63 @@ test('pictures and videos are made without a question once every step before the
   // A film as its breakdown leaves it: one character with an actor, one place, no pictures.
   const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
   const file = join(root, '.forelens/records.json')
-  const missing = (name: string, kind: string): unknown => ({ id: `need-${name}`, kind, owner: null, name, label: `${name}: as written`, url: null, media: 'image', source: 'needed', step: 'awaiting_confirm', trial: false })
+  const missing = (name: string, kind: string): unknown => ({
+    id: `need-${name}`,
+    kind,
+    owner: null,
+    name,
+    label: `${name}: as written`,
+    url: null,
+    media: 'image',
+    source: 'needed',
+    step: 'awaiting_confirm',
+    trial: false,
+  })
   saveRecords(root, {
-    scenes: [{ id: scene, title: 'One', summary: '1. Wide', acting: [{ shot: 1, name: 'Mei', does: 'sits still', feels: 'calm' }], music: '', light: '', set: { id: 'attic', name: 'Attic' }, lightCues: [] }],
-    script: { sections: [{ sceneId: scene, blocks: [{ type: 'character', text: 'Mei' }, { type: 'dialogue', text: 'He promised.' }] }] },
+    scenes: [
+      {
+        id: scene,
+        title: 'One',
+        summary: '1. Wide',
+        acting: [{ shot: 1, name: 'Mei', does: 'sits still', feels: 'calm' }],
+        music: '',
+        light: '',
+        set: { id: 'attic', name: 'Attic' },
+        lightCues: [],
+      },
+    ],
+    script: {
+      sections: [
+        {
+          sceneId: scene,
+          blocks: [
+            { type: 'character', text: 'Mei' },
+            { type: 'dialogue', text: 'He promised.' },
+          ],
+        },
+      ],
+    },
     assets: [missing('Mei', 'reference'), missing('Attic', 'location')],
-    agents: [{ id: 'actor-mei', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: '', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
+    agents: [
+      {
+        id: 'actor-mei',
+        name: 'Mei',
+        avatar: { kind: 'color', value: 'blue' },
+        template: 'actor',
+        description: '',
+        boundEntityId: 'Mei',
+        addedBy: 'director',
+        skills: [],
+      },
+    ],
     tasks: [],
   })
   const { app, win } = await launch({ project: root, userData })
   await standInGateway(app)
-  await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  await app.evaluate(
+    ({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')),
+    join(userData, 'gateway-key.bin'),
+  )
   // Has an agent make these calls and gives back what each answered.
   const call = async (...calls: [string, unknown][]): Promise<string[]> => {
     await win.getByTestId('rail-filming').click()
@@ -136,11 +233,18 @@ test('pictures and videos are made without a question once every step before the
     rmSync(join(root, 'e2e-calls.json'), { force: true })
     return (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
   }
-  const assets = (): { name?: string; step: string }[] => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { assets: { name?: string; step: string }[] }).assets : [])
+  const assets = (): { name?: string; step: string }[] =>
+    existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { assets: { name?: string; step: string }[] }).assets : []
   const stepOf = (name: string): string[] => assets().flatMap((a) => (a.name === name ? [a.step] : []))
   const model = 'seedance-2.5-text-to-video'
   // No other model, no clip before its scene's white model was judged, and none that is not given it.
-  const [other, notYet, unjudged, judged, recorded] = await call(['generate', { title: 'Clip', model: 'wan-3.0-reference-to-video', input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['record_video', { scene, kind: 'white' }], ['review_scene', { scene }], ['record_video', { scene, kind: 'white' }])
+  const [other, notYet, unjudged, judged, recorded] = await call(
+    ['generate', { title: 'Clip', model: 'wan-3.0-reference-to-video', input: { prompt: 'x' }, scenes: [scene], seconds: 4 }],
+    ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }],
+    ['record_video', { scene, kind: 'white' }],
+    ['review_scene', { scene }],
+    ['record_video', { scene, kind: 'white' }],
+  )
   expect(unjudged).toContain('Nobody has judged yet')
   expect(judged).toContain('Nothing keeps scene reading from going on')
   expect(other).toContain('is none of them')
@@ -149,17 +253,28 @@ test('pictures and videos are made without a question once every step before the
   const withWhite = (input: { prompt: string }): object => ({ ...input, prompt: `{{ref:videos:1}} ${input.prompt}`, videos: [white] })
   const video = (input: { prompt: string }): [string, unknown] => ['generate', { title: 'Clip', model, input: withWhite(input), scenes: [scene], seconds: 4 }]
 
-  const [stills, noPictures, noScenes, blind] = await call(['photograph_set', { scene }], video({ prompt: 'x' }), ['generate', { title: 'Clip', model, input: { prompt: 'x' }, seconds: 4 }], ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }])
+  const [stills, noPictures, noScenes, blind] = await call(
+    ['photograph_set', { scene }],
+    video({ prompt: 'x' }),
+    ['generate', { title: 'Clip', model, input: { prompt: 'x' }, seconds: 4 }],
+    ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }],
+  )
   expect(blind).toContain(`missing: ${white}`)
   expect(stills).toContain('set-1.jpg')
   expect(noPictures).toContain('There is no picture of: Mei, Attic')
   expect(noScenes).toContain('which scenes')
   for (const n of [1, 2]) expect(readFileSync(join(root, `renders/${scene}/set-${n}.jpg`)).length).toBeGreaterThan(5000)
 
-  await call(['generate', { title: 'Mei', model: 'seedream-v5.5-edit', input: { prompt: 'Mei, calm' }, shows: 'Mei', feelings: [{ name: 'Mei', words: 'calm' }] }])
+  await call([
+    'generate',
+    { title: 'Mei', model: 'seedream-v5.5-edit', input: { prompt: 'Mei, calm' }, shows: 'Mei', feelings: [{ name: 'Mei', words: 'calm' }] },
+  ])
   await expect(win.getByText(t('agent.backgroundDone', { title: 'Mei' }))).toBeVisible()
   await expect.poll(() => stepOf('Mei')).toEqual(['verifying'])
-  const [library, unseen] = await call(['library', {}], ['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }])
+  const [library, unseen] = await call(
+    ['library', {}],
+    ['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }],
+  )
   expect(library).toMatch(/Mei \(character\): as written\n {2}- generated\/.*not in use/)
   expect(library).toMatch(/Attic \(place\).*\n {2}- no picture yet/)
   expect(unseen).toContain('No picture is in use yet of: Mei')
@@ -176,38 +291,103 @@ test('pictures and videos are made without a question once every step before the
   await expect.poll(() => stepOf('Mei')).toEqual(['ready'])
   // A first frame generated by itself is turned down, until another picture is made from it.
   const frame = async (title: string, images: string[]): Promise<string> => {
-    await call(['generate', { title, model: 'seedream-v5.5-edit', input: { prompt: images.map((_, i) => `{{ref:images:${i + 1}}}`).join(' '), images }, feelings: [] }])
+    await call([
+      'generate',
+      { title, model: 'seedream-v5.5-edit', input: { prompt: images.map((_, i) => `{{ref:images:${i + 1}}}`).join(' '), images }, feelings: [] },
+    ])
     await expect(win.getByText(t('agent.backgroundDone', { title }))).toBeVisible()
     return `generated/${readdirSync(join(root, 'generated')).find((f) => f.startsWith(`${title}-`))!}`
   }
   const first = await frame('Frame', [mei])
-  const [lone] = await call(['generate', { title: 'Clip', model: 'kling-v4.5-preview-image-to-video', input: { prompt: 'x', image: first }, scenes: [scene], not_seen: ['Attic'], without_white_model: 'From this frame, please', seconds: 4 }])
+  const [lone] = await call([
+    'generate',
+    {
+      title: 'Clip',
+      model: 'kling-v4.5-preview-image-to-video',
+      input: { prompt: 'x', image: first },
+      scenes: [scene],
+      not_seen: ['Attic'],
+      without_white_model: 'From this frame, please',
+      seconds: 4,
+    },
+  ])
   expect(lone).toContain(`${first} was generated by itself`)
   await frame('Second', [first])
   // And until it has been held against the white model of its shot.
-  const fromFrame: [string, unknown] = ['generate', { title: 'Clip', model: 'kling-v4.5-preview-image-to-video', input: { prompt: 'Mei, calm', image: first }, scenes: [scene], not_seen: ['Attic'], without_white_model: 'From this frame, please', feelings: [{ name: 'Mei', words: 'calm' }], seconds: 4 }]
+  const fromFrame: [string, unknown] = [
+    'generate',
+    {
+      title: 'Clip',
+      model: 'kling-v4.5-preview-image-to-video',
+      input: { prompt: 'Mei, calm', image: first },
+      scenes: [scene],
+      not_seen: ['Attic'],
+      without_white_model: 'From this frame, please',
+      feelings: [{ name: 'Mei', words: 'calm' }],
+      seconds: 4,
+    },
+  ]
   const clip = white.replace('cut-white-', 'cut-white-0-12-')
   const name = clip.split('/').pop()!.replace('.mp4', '')
-  const [notHeld, still, over, , , last, paired] = await call(fromFrame, ['photograph_shot', { scene, frame: 10 }], ['photograph_shot', { scene, frame: 10, over: first }], ['record_video', { scene, kind: 'white', from: 0, to: 12 }], ['photograph_shot', { scene, frame: 6, over: clip, at: 0.25 }], ['take_frame', { file: clip }], fromFrame)
+  const [notHeld, still, over, , , last, paired] = await call(
+    fromFrame,
+    ['photograph_shot', { scene, frame: 10 }],
+    ['photograph_shot', { scene, frame: 10, over: first }],
+    ['record_video', { scene, kind: 'white', from: 0, to: 12 }],
+    ['photograph_shot', { scene, frame: 6, over: clip, at: 0.25 }],
+    ['take_frame', { file: clip }],
+    fromFrame,
+  )
   expect(notHeld).toContain(`Not held against the white model yet: ${first}`)
   expect(still).toContain(`renders/${scene}/cut-frame-10.jpg`)
   expect(over).toContain('renders/compared/Frame-')
   expect(last).toContain(`renders/frames/${name}-last.jpg`)
-  for (const file of [`renders/${scene}/cut-frame-10.jpg`, `renders/compared/${name}-0.25.jpg`, `renders/frames/${name}-last.jpg`]) expect(readFileSync(join(root, file)).length).toBeGreaterThan(5000)
+  for (const file of [`renders/${scene}/cut-frame-10.jpg`, `renders/compared/${name}-0.25.jpg`, `renders/frames/${name}-last.jpg`])
+    expect(readFileSync(join(root, file)).length).toBeGreaterThan(5000)
   // The white model at the left, the picture with its outlines at the right.
-  const shape = (file: string): Promise<number> => win.evaluate(async (data) => createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob()).then((p) => p.width / p.height), readFileSync(join(root, file)).toString('base64'))
+  const shape = (file: string): Promise<number> =>
+    win.evaluate(
+      async (data) => createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob()).then((p) => p.width / p.height),
+      readFileSync(join(root, file)).toString('base64'),
+    )
   expect(await shape(`renders/compared/${name}-0.25.jpg`)).toBeCloseTo(2 * (await shape(`renders/${scene}/cut-frame-10.jpg`)))
   expect(paired).toContain('is being generated')
   const mei1 = { ...withWhite({ prompt: 'Mei is {{ref:images:1}}, calm' }), images: [mei] }
-  const [without, unfelt, offered] = await call(['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }], ['generate', { title: 'Clip', model, input: mei1, scenes: [scene], not_seen: ['Attic'], feelings: [], seconds: 4 }], ['generate', { title: 'Clip', model, input: mei1, scenes: [scene], not_seen: ['Attic'], feelings: [{ name: 'Mei', words: 'calm' }], seconds: 4 }])
+  const [without, unfelt, offered] = await call(
+    ['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }],
+    ['generate', { title: 'Clip', model, input: mei1, scenes: [scene], not_seen: ['Attic'], feelings: [], seconds: 4 }],
+    ['generate', { title: 'Clip', model, input: mei1, scenes: [scene], not_seen: ['Attic'], feelings: [{ name: 'Mei', words: 'calm' }], seconds: 4 }],
+  )
   expect(unfelt).toContain('`feelings` leaves out: Mei')
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
 
   // A clip with her line in it waits for her voice, a stretch of a sound in the project that is hers in every clip.
-  const spoken = (audios: string[]): [string, unknown] => ['generate', { title: 'Clip', model, input: { videos: [white], prompt: `{{ref:videos:1}} Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says calmly: "He promised."`, images: [mei], ...(audios.length > 0 ? { audios } : {}) }, scenes: [scene], not_seen: ['Attic'], feelings: [{ name: 'Mei', words: 'says calmly' }], seconds: 4 }]
+  const spoken = (audios: string[]): [string, unknown] => [
+    'generate',
+    {
+      title: 'Clip',
+      model,
+      input: {
+        videos: [white],
+        prompt: `{{ref:videos:1}} Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says calmly: "He promised."`,
+        images: [mei],
+        ...(audios.length > 0 ? { audios } : {}),
+      },
+      scenes: [scene],
+      not_seen: ['Attic'],
+      feelings: [{ name: 'Mei', words: 'says calmly' }],
+      seconds: 4,
+    },
+  ]
   mkdirSync(join(root, 'audio'), { recursive: true })
-  writeFileSync(join(root, 'audio/tone.wav'), encodeWav(new Float32Array(16_000 * 3).map((_, i) => Math.sin(i / 6) / 2), 16_000))
+  writeFileSync(
+    join(root, 'audio/tone.wav'),
+    encodeWav(
+      new Float32Array(16_000 * 3).map((_, i) => Math.sin(i / 6) / 2),
+      16_000,
+    ),
+  )
   const [voiceless, listed, taken] = await call(spoken([]), ['library', {}], ['take_sound', { file: 'audio/tone.wav', name: 'Mei: voice', from: 0.5, to: 2.5 }])
   expect(voiceless).toContain('There is no voice of: Mei')
   expect(listed).toContain('has lines in the script, no voice yet')
@@ -245,7 +425,13 @@ test('the output of the filming agent lists what it made, the newest first, as s
   // The sounds the sample came with are not its work.
   await expect(win.getByTestId('agent-panel')).toContainText(t('output.empty'))
   await win.getByTestId('tab-chat').click()
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['record_video', { scene, kind: 'white', from: 0, to: 12 }], ['record_video', { scene, kind: 'depth', from: 0, to: 12 }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['record_video', { scene, kind: 'white', from: 0, to: 12 }],
+      ['record_video', { scene, kind: 'depth', from: 0, to: 12 }],
+    ]),
+  )
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   await win.getByTestId('tab-output').click()
@@ -258,7 +444,8 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await expect(rows.locator('.hint')).toHaveText([/./, /./].map(() => new RegExp(`^${t('made.video')}( ·|$)`)))
   // A file an agent wrote by itself is there too, and opens; a still it took to check its work is not.
   mkdirSync(join(root, 'generated'), { recursive: true })
-  for (const file of ['renders/check.png', 'generated/poster.png']) writeFileSync(join(root, file), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  for (const file of ['renders/check.png', 'generated/poster.png'])
+    writeFileSync(join(root, file), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   await rows.filter({ hasText: 'poster' }).click()
   await expect(win.getByTestId('file-dialog').locator('img')).toBeVisible()
   await win.keyboard.press('Escape')
@@ -269,40 +456,82 @@ test('the output of the filming agent lists what it made, the newest first, as s
   await app.close()
 })
 
-for (const background of [false, true]) test(`the plan the director writes${background ? ' in the background' : ''} is judged and then in the project, and one written in another shape is turned down`, async () => {
-  const root = seededProject()
-  saveProjectWorker(root, 'claude')
-  const shot = { title: 'Wide', description: 'Mei at the table', acting: [{ name: 'Mei', does: 'sits still', feels: 'calm' }] }
-  const calls = [{ title: 'Kitchen', states: [], shots: [{ ...shot, acting: [{ who: 'Mei' }] }] }, { title: 'Kitchen', states: [], shots: [shot] }].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(background ? [['next', calls], ['run_in_background', { title: 'Plan', brief: 'Write it' }]] : calls))
-  const { app, win } = await launch({ project: root, userData: mkdtempSync(join(tmpdir(), 'forelens-')) })
-  await win.getByTestId('rail-director').click()
-  await win.getByTestId('composer').fill('go')
-  await win.getByTestId('send').click()
-  await expect.poll(() => (existsSync(join(root, 'e2e-answers.json')) ? (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as unknown[]).length : 0), { timeout: 30_000 }).toBe(2)
-  const [lost, written] = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
-  expect(lost).toContain('scenes[0].shots[0].acting')
-  expect(written).toContain('Nothing in it is open')
-  await expect.poll(() => (existsSync(join(root, '.forelens/records.json')) ? readFileSync(join(root, '.forelens/records.json'), 'utf8') : '')).toMatch(/"feels":\s*"calm"/)
-  await app.close()
-})
+for (const background of [false, true])
+  test(`the plan the director writes${background ? ' in the background' : ''} is judged and then in the project, and one written in another shape is turned down`, async () => {
+    const root = seededProject()
+    saveProjectWorker(root, 'claude')
+    const shot = { title: 'Wide', description: 'Mei at the table', acting: [{ name: 'Mei', does: 'sits still', feels: 'calm' }] }
+    const calls = [
+      { title: 'Kitchen', states: [], shots: [{ ...shot, acting: [{ who: 'Mei' }] }] },
+      { title: 'Kitchen', states: [], shots: [shot] },
+    ].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
+    writeFileSync(
+      join(root, 'e2e-calls.json'),
+      JSON.stringify(
+        background
+          ? [
+              ['next', calls],
+              ['run_in_background', { title: 'Plan', brief: 'Write it' }],
+            ]
+          : calls,
+      ),
+    )
+    const { app, win } = await launch({ project: root, userData: mkdtempSync(join(tmpdir(), 'forelens-')) })
+    await win.getByTestId('rail-director').click()
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+    await expect
+      .poll(() => (existsSync(join(root, 'e2e-answers.json')) ? (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as unknown[]).length : 0), {
+        timeout: 30_000,
+      })
+      .toBe(2)
+    const [lost, written] = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map(
+      (r) => r.content[0]!.text,
+    )
+    expect(lost).toContain('scenes[0].shots[0].acting')
+    expect(written).toContain('Nothing in it is open')
+    await expect
+      .poll(() => (existsSync(join(root, '.forelens/records.json')) ? readFileSync(join(root, '.forelens/records.json'), 'utf8') : ''))
+      .toMatch(/"feels":\s*"calm"/)
+    await app.close()
+  })
 
 test('a picture ForeLens was closed on while it was being judged is judged when the project is opened again, and not made twice', async () => {
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
   saveProjectWorker(root, 'claude')
   const first = await launch({ project: root, userData })
-  await first.app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  await first.app.evaluate(
+    ({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')),
+    join(userData, 'gateway-key.bin'),
+  )
   await first.app.close()
   mkdirSync(join(root, 'generated'), { recursive: true })
-  writeFileSync(join(root, 'generated/mei.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  writeFileSync(
+    join(root, 'generated/mei.png'),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  )
   appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/mei.png', by: 'filming' })}\n`)
   const waiting = join(root, '.forelens/generating.json')
-  writeFileSync(waiting, JSON.stringify([{ id: 'task_1', title: 'Mei', agentId: 'filming', shows: 'Mei', prompt: 'Mei, thirty, short hair', got: { report: 'It is there.', files: ['generated/mei.png'] } }]))
+  writeFileSync(
+    waiting,
+    JSON.stringify([
+      {
+        id: 'task_1',
+        title: 'Mei',
+        agentId: 'filming',
+        shows: 'Mei',
+        prompt: 'Mei, thirty, short hair',
+        got: { report: 'It is there.', files: ['generated/mei.png'] },
+      },
+    ]),
+  )
   const { app, win } = await launch({ project: root, userData })
   await win.getByTestId('rail-filming').click()
   await expect.poll(() => readFileSync(waiting, 'utf8'), { timeout: 30_000 }).toBe('[]')
-  const reviews = readdirSync(join(root, '.forelens/reviews')).map((f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string })
+  const reviews = readdirSync(join(root, '.forelens/reviews')).map(
+    (f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string },
+  )
   expect(reviews.map((r) => [r.stage, r.title])).toEqual([['cast', 'Mei']])
   await app.close()
 })
@@ -331,9 +560,22 @@ test('the task table the director writes stands in its tasks tab, changes with t
   await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-tasks').click()
   await expect(win.getByTestId('task-table')).toHaveCount(0)
-  await write([{ title: 'Script', state: 'in_progress' }, { title: 'Pictures', state: 'todo' }], 'Script')
+  await write(
+    [
+      { title: 'Script', state: 'in_progress' },
+      { title: 'Pictures', state: 'todo' },
+    ],
+    'Script',
+  )
   await expect(steps).toHaveCount(2)
-  await write([{ title: 'Story outline', state: 'done' }, { title: 'Script', state: 'awaiting_user' }, { title: 'Pictures', state: 'todo' }], 'Story outline')
+  await write(
+    [
+      { title: 'Story outline', state: 'done' },
+      { title: 'Script', state: 'awaiting_user' },
+      { title: 'Pictures', state: 'todo' },
+    ],
+    'Story outline',
+  )
   await expect(steps).toHaveCount(3)
   await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
   // The tab counts what the table does: two to go, one done.
@@ -354,7 +596,20 @@ test('the task table the director writes stands in its tasks tab, changes with t
   // What somebody who did not make it found stands under the table, each round of it.
   mkdirSync(join(root, '.forelens/reviews'), { recursive: true })
   const round = { at: '2026-01-01T00:00:00.000Z', severe: 2, major: 1, minor: 0 }
-  writeFileSync(join(root, '.forelens/reviews/plan-1.json'), JSON.stringify({ stage: 'shots', title: 'Kitchen', rounds: 2, history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', severe: 1 }], left: [{ weight: 'severe', mend: 'Which way does Mei turn?' }, { weight: 'major', mend: 'What does Mei feel?' }], verdicts: {} }))
+  writeFileSync(
+    join(root, '.forelens/reviews/plan-1.json'),
+    JSON.stringify({
+      stage: 'shots',
+      title: 'Kitchen',
+      rounds: 2,
+      history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', severe: 1 }],
+      left: [
+        { weight: 'severe', mend: 'Which way does Mei turn?' },
+        { weight: 'major', mend: 'What does Mei feel?' },
+      ],
+      verdicts: {},
+    }),
+  )
 
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
@@ -392,7 +647,12 @@ test('the director takes an agent in and lets one go, the two the project starte
   const rail = win.locator('.rail-agent')
   await win.getByTestId('rail-director').click()
   const before = await rail.count()
-  await change({ add: [{ name: 'Second Unit', template: 'filming', responsibility: 'Scenes 6 to 10' }, { name: 'Mei', template: 'actor', responsibility: 'Mei', plays: 'Mei' }] })
+  await change({
+    add: [
+      { name: 'Second Unit', template: 'filming', responsibility: 'Scenes 6 to 10' },
+      { name: 'Mei', template: 'actor', responsibility: 'Mei', plays: 'Mei' },
+    ],
+  })
   await expect(rail).toHaveCount(before + 2)
   await expect(rail.filter({ hasText: 'Second Unit' })).toHaveCount(1)
   // The user goes on talking with the director.
@@ -428,13 +688,19 @@ test('what is going on stands first in the task list, and the director stops it 
     return readFileSync(join(root, 'e2e-answers.json'), 'utf8')
   }
   // The filming agent's turn goes on until its question is answered, so what the director hands it waits.
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]),
+  )
   await win.getByTestId('rail-filming').click()
   await win.getByTestId('composer').fill('Build the pier')
   await win.getByTestId('send').click()
   await expect(win.getByTestId('ask-card')).toBeVisible({ timeout: 30_000 })
   const agent = t('template.filming')
-  await director([['assign_task', { agent, title: 'Harbour', task: 'Light the harbour' }], ['assign_task', { agent, title: 'Street', task: 'Dress the street' }]])
+  await director([
+    ['assign_task', { agent, title: 'Harbour', task: 'Light the harbour' }],
+    ['assign_task', { agent, title: 'Street', task: 'Dress the street' }],
+  ])
 
   await win.getByTestId('tab-tasks').click()
   const groups = win.locator('.task-group')
@@ -468,7 +734,22 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await win.getByTestId('rail-filming').click()
   await expect(win.getByTestId('stop')).toHaveCount(0)
   // The agent waits for an answer, so its turn goes on until the user gives one or stops it.
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: ['Which?', 'When?', 'Where?'].map((question) => ({ header: 'Q', question, multiSelect: question === 'When?', options: [{ label: 'A' }, { label: 'B' }] })) }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      [
+        'ask_user',
+        {
+          questions: ['Which?', 'When?', 'Where?'].map((question) => ({
+            header: 'Q',
+            question,
+            multiSelect: question === 'When?',
+            options: [{ label: 'A' }, { label: 'B' }],
+          })),
+        },
+      ],
+    ]),
+  )
   await say('go')
   const card = win.getByTestId('ask-card')
   await expect(card).toBeVisible({ timeout: 30_000 })
@@ -494,7 +775,10 @@ test('what the user says to an agent at work reaches it in the same turn, and st
   await expect(panel.getByTestId('work-done')).toHaveCount(1)
   await expect(panel.getByTestId('message').last().getByTestId('work-done')).toHaveText(/\d+:\d+/)
 
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([['ask_user', { questions: [{ header: 'Q', question: 'Which?', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }]]),
+  )
   await say('again')
   await expect(card).toContainText('Which?')
   await say('rather this')
@@ -547,7 +831,15 @@ test('what an agent writes after an earlier question was answered stands below t
   const card = win.getByTestId('ask-card')
   await expect(card).toBeVisible({ timeout: 30_000 })
 
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['say', 'Before it.\n\n'], ['until', 'e2e-on'], ['say', 'After it.'], ['until', 'e2e-end']]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['say', 'Before it.\n\n'],
+      ['until', 'e2e-on'],
+      ['say', 'After it.'],
+      ['until', 'e2e-end'],
+    ]),
+  )
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   await expect(panel).toContainText('Before it.')
@@ -572,11 +864,13 @@ test('words of any film document take a note, which names the document and leads
   await win.getByTestId('paper-plan').click()
   // From a scene's title into its first line: two elements, so the words selected hold a line break.
   const section = win.locator('.paper-page section[data-scene="reading"]')
-  const quote = (await section.evaluate((el) => {
-    const [title, words] = [el.querySelector('h4')!.firstChild!, el.querySelector('dd')!.firstChild!]
-    window.getSelection()!.setBaseAndExtent(title, 0, words, words.textContent!.length)
-    return window.getSelection()!.toString()
-  })).trim()
+  const quote = (
+    await section.evaluate((el) => {
+      const [title, words] = [el.querySelector('h4')!.firstChild!, el.querySelector('dd')!.firstChild!]
+      window.getSelection()!.setBaseAndExtent(title, 0, words, words.textContent!.length)
+      return window.getSelection()!.toString()
+    })
+  ).trim()
   expect(quote).toContain('\n')
   // Whole paragraphs selected measure as wide as the page; the button stands by the words, all of it in sight.
   await section.evaluate((el) => window.getSelection()!.selectAllChildren(el))
@@ -597,13 +891,19 @@ test('words of any film document take a note, which names the document and leads
   expect((await noting()).map(flat)).toEqual([flat(quote)])
   await win.getByTestId('annotation-send').click()
   await expect.poll(noting).toEqual([])
-  const marked = (): Promise<string[]> => win.evaluate(() => [...(CSS.highlights.get('script-note') ?? [])].map((r) => (r as Range).startContainer.parentElement!.closest('section')!.dataset['scene']!))
+  const marked = (): Promise<string[]> =>
+    win.evaluate(() =>
+      [...(CSS.highlights.get('script-note') ?? [])].map((r) => (r as Range).startContainer.parentElement!.closest('section')!.dataset['scene']!),
+    )
   await expect.poll(marked).toEqual(['reading'])
 
   // On the other documents it is not marked; from the chat the way back opens the plan again.
   await win.getByTestId('paper-tab-shots').click()
   await expect.poll(marked).toEqual([])
-  await win.getByTestId('note-source').filter({ hasText: t('paper.plan') }).click()
+  await win
+    .getByTestId('note-source')
+    .filter({ hasText: t('paper.plan') })
+    .click()
   await expect(win.getByTestId('paper-tab-plan')).toHaveClass('on')
   await expect.poll(marked).toEqual(['reading'])
 })
@@ -612,7 +912,13 @@ test('an original the director writes stands in its place, and the rest of the f
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
-  saveRecords(root, { scenes: [{ id: scene, title: 'One', summary: 'They meet.', music: '', light: '', set: null, lightCues: [] }], script: { sections: [{ sceneId: scene, blocks: [{ type: 'action', text: 'She stops.' }] }] }, assets: [], agents: [], tasks: [] })
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: 'They meet.', music: '', light: '', set: null, lightCues: [] }],
+    script: { sections: [{ sceneId: scene, blocks: [{ type: 'action', text: 'She stops.' }] }] },
+    assets: [],
+    agents: [],
+    tasks: [],
+  })
   const { app, win } = await launch({ project: root })
   await win.getByTestId('rail-director').click()
   const tell = async (story: string | null): Promise<string> => {
@@ -647,8 +953,20 @@ test('the script, the plan and the shots are read and noted, never written in', 
   saveProjectWorker(root, 'claude')
   const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
   saveRecords(root, {
-    scenes: [{ id: scene, title: 'One', summary: 'They meet.\n1. Wide: the hall\n2. Close: her hand', music: '', light: 'Morning sun', set: null, lightCues: [] }],
-    script: { sections: [{ sceneId: scene, blocks: [{ type: 'sceneHeading', text: 'INT. HALL - DAY' }, { type: 'action', text: 'She stops.' }] }] },
+    scenes: [
+      { id: scene, title: 'One', summary: 'They meet.\n1. Wide: the hall\n2. Close: her hand', music: '', light: 'Morning sun', set: null, lightCues: [] },
+    ],
+    script: {
+      sections: [
+        {
+          sceneId: scene,
+          blocks: [
+            { type: 'sceneHeading', text: 'INT. HALL - DAY' },
+            { type: 'action', text: 'She stops.' },
+          ],
+        },
+      ],
+    },
     assets: [],
     agents: [],
     tasks: [],
@@ -658,7 +976,11 @@ test('the script, the plan and the shots are read and noted, never written in', 
   await win.getByTestId('tab-output').click()
   await win.getByTestId('paper-plan').click()
   const page = win.getByTestId('script-view')
-  for (const [paper, words] of [['script', 'She stops.'], ['plan', 'Morning sun'], ['shots', 'Wide: the hall']] as const) {
+  for (const [paper, words] of [
+    ['script', 'She stops.'],
+    ['plan', 'Morning sun'],
+    ['shots', 'Wide: the hall'],
+  ] as const) {
     await win.getByTestId(`paper-tab-${paper}`).click()
     const line = page.getByText(words, { exact: true })
     await line.click({ clickCount: 3 })
@@ -674,11 +996,34 @@ test('the tasks and the output open on their newest, and once scrolled down an a
   saveProjectWorker(root, 'claude')
   const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
   saveRecords(root, {
-    scenes: [{ id: scene, title: 'One', summary: '1. Wide', acting: [{ shot: 1, name: 'Mei', does: 'sits still', feels: 'calm' }], music: '', light: '', set: null, lightCues: [] }],
+    scenes: [
+      {
+        id: scene,
+        title: 'One',
+        summary: '1. Wide',
+        acting: [{ shot: 1, name: 'Mei', does: 'sits still', feels: 'calm' }],
+        music: '',
+        light: '',
+        set: null,
+        lightCues: [],
+      },
+    ],
     script: { sections: [] },
     assets: [],
     agents: [],
-    tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, source: 'delegation', assignedBy: 'director', agentId: 'filming', content: `Work ${i}`, status: 'done', undoable: false, seen: false, needsConfirm: false, createdAt: `2026-01-01T00:00:${10 + i}.000Z`, updatedAt: `2026-01-01T00:00:${10 + i}.000Z` })),
+    tasks: Array.from({ length: 30 }, (_, i) => ({
+      id: `t${i}`,
+      source: 'delegation',
+      assignedBy: 'director',
+      agentId: 'filming',
+      content: `Work ${i}`,
+      status: 'done',
+      undoable: false,
+      seen: false,
+      needsConfirm: false,
+      createdAt: `2026-01-01T00:00:${10 + i}.000Z`,
+      updatedAt: `2026-01-01T00:00:${10 + i}.000Z`,
+    })),
   })
   const { win } = await launch({ project: root })
   await win.getByTestId('rail-filming').click()
@@ -735,7 +1080,10 @@ test('the director goes on by itself when it ends with work left, and work it ha
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
   await expect(wentOn).toHaveCount(1)
 
-  await go([['assign_task', { agent: t('template.filming'), title: 'Harbour', task: 'Light the harbour' }], ['ask_user', { questions: [{ header: 'Q', question: 'Right?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }]])
+  await go([
+    ['assign_task', { agent: t('template.filming'), title: 'Harbour', task: 'Light the harbour' }],
+    ['ask_user', { questions: [{ header: 'Q', question: 'Right?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }],
+  ])
   await expect(win.getByTestId('ask-card')).toBeVisible({ timeout: 30_000 })
   await win.getByTestId('rail-filming').click()
   await expect(win.getByTestId('message').filter({ hasText: 'Light the harbour' })).toHaveCount(1)
@@ -753,7 +1101,10 @@ test('files named in the chat open in ForeLens, where words, a moment and a poin
   saveProjectWorker(root, 'claude')
   mkdirSync(join(root, 'notes'))
   writeFileSync(join(root, 'notes', 'plan one.md'), `# Plan\n\n${'Filler.\n\n'.repeat(80)}The harbour is **dark**.\n`)
-  writeFileSync(join(root, 'notes', 'wide.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  writeFileSync(
+    join(root, 'notes', 'wide.png'),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  )
   const sound = `audio/${readdirSync(join(root, 'audio'))[0]!}`
   const text = `**第 1 场「早餐」**只差两项：[the plan](<${root}/notes/plan one.md:163>) · [the sound](${sound}) · [the picture](notes/wide.png) · [gone](notes/gone.png)`
   appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text, attachments: [], at: '2026-01-01T00:00:00.000Z' })
@@ -833,14 +1184,24 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
   for (const folder of ['pages', 'generated']) mkdirSync(join(root, folder))
   copyFileSync('src/renderer/src/sample/media/reading-v1.mp4', join(root, 'generated', 'film.mp4'))
   copyFileSync('src/renderer/src/sample/media/reading-v2.mp4', join(root, 'generated', 'other film.mp4'))
-  writeFileSync(join(root, 'generated', 'cup.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="teal"/></svg>')
+  writeFileSync(
+    join(root, 'generated', 'cup.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="teal"/></svg>',
+  )
   const page = (words: string): void =>
     writeFileSync(
       join(root, 'pages', 'Which cup.html'),
       `<h1>Which cup</h1><p class="lead">${words}</p><img src="/generated/cup.svg"><video src="../generated/film.mp4" controls></video><p><a href="/generated/other%20film.mp4">the other film</a></p><script>fetch('http://127.0.0.1:9/').catch(() => (document.title = 'no network'))</script>`,
     )
   page('Take the white cup.')
-  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: '[the page](<pages/Which cup.html>)', attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  appendChat(root, {
+    id: 'm1',
+    agentId: 'director',
+    from: 'director',
+    text: '[the page](<pages/Which cup.html>)',
+    attachments: [],
+    at: '2026-01-01T00:00:00.000Z',
+  })
   const { win } = await launch({ project: root })
   await win.getByTestId('rail-director').click()
   await win.getByTestId('message').first().getByText('the page').click()
@@ -856,7 +1217,8 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
   }
   // The first note makes the file, a moment after it shows.
   const records = join(root, '.forelens/records.json')
-  const kept = (): unknown[] => (existsSync(records) ? (JSON.parse(readFileSync(records, 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on) : [])
+  const kept = (): unknown[] =>
+    existsSync(records) ? (JSON.parse(readFileSync(records, 'utf8')) as { annotations: { on: unknown }[] }).annotations.map((a) => a.on) : []
 
   await inside.locator('.lead').evaluate((el) => getSelection()!.selectAllChildren(el))
   await win.getByTestId('selection-annotate').click()
@@ -884,14 +1246,16 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
   await dialog.getByTestId('image-say').press('Enter')
   await expect(dialog.getByTestId('file-note')).toHaveCount(3)
   const at = 'pages/Which cup.html'
-  await expect.poll(kept).toEqual(
-    expect.arrayContaining([
-      { kind: 'file', path: at, quote: 'Take the white cup.' },
-      expect.objectContaining({ kind: 'file', path: 'generated/cup.svg', page: at }),
-      expect.objectContaining({ kind: 'file', path: 'generated/film.mp4', page: at, seconds: 1 }),
-      { kind: 'file', path: at },
-    ]),
-  )
+  await expect
+    .poll(kept)
+    .toEqual(
+      expect.arrayContaining([
+        { kind: 'file', path: at, quote: 'Take the white cup.' },
+        expect.objectContaining({ kind: 'file', path: 'generated/cup.svg', page: at }),
+        expect.objectContaining({ kind: 'file', path: 'generated/film.mp4', page: at, seconds: 1 }),
+        { kind: 'file', path: at },
+      ]),
+    )
 
   // The agent writes it again: what is open shows it, and the notes stay.
   page('Take the blue cup.')
@@ -913,7 +1277,13 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
 
   // The agent looks at the whole page before it links it, and hears what is missing on it.
   writeFileSync(join(root, 'pages', 'Lost.html'), '<img src="/generated/lost.png">')
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['photograph_page', { page: at }], ['photograph_page', { page: 'pages/Lost.html' }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['photograph_page', { page: at }],
+      ['photograph_page', { page: 'pages/Lost.html' }],
+    ]),
+  )
   await win.getByTestId('tab-chat').click()
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
@@ -928,13 +1298,39 @@ test("links to ForeLens's own records open where the window shows them", async (
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   mkdirSync(join(root, 'generated'))
-  for (const name of ['last.png', 'first.png']) writeFileSync(join(root, 'generated', name), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  for (const name of ['last.png', 'first.png'])
+    writeFileSync(
+      join(root, 'generated', name),
+      Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+    )
   const own = join(root, '.forelens')
   mkdirSync(own, { recursive: true })
-  const spent = (n: number): string => JSON.stringify({ kind: 'generation', id: `g${n}`, at: `2026-01-01T00:${10 + n}:00.000Z`, agentId: 'filming', title: `Picture ${n}`, costUsd: 0.05, failed: false })
-  writeFileSync(join(own, 'spending.jsonl'), `${[JSON.stringify({ kind: 'agent', id: 'c', at: '2026-01-01T00:00:00.000Z', agentId: 'filming', program: 'codex', tokens: null }), ...Array.from({ length: 49 }, (_, i) => spent(i))].join('\n')}\n`)
-  writeFileSync(join(own, 'made-by.jsonl'), `${JSON.stringify({ file: 'generated/first.png', by: 'filming' })}\n${JSON.stringify({ file: 'generated/last.png', by: 'filming', from: ['generated/first.png'] })}\n`)
-  appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: `[the bill](${own}/spending.jsonl:4) · [the source](.forelens/made-by.jsonl:2) · [their chat](.forelens/agents/filming.jsonl:1)`, attachments: [], at: '2026-01-01T00:00:00.000Z' })
+  const spent = (n: number): string =>
+    JSON.stringify({
+      kind: 'generation',
+      id: `g${n}`,
+      at: `2026-01-01T00:${10 + n}:00.000Z`,
+      agentId: 'filming',
+      title: `Picture ${n}`,
+      costUsd: 0.05,
+      failed: false,
+    })
+  writeFileSync(
+    join(own, 'spending.jsonl'),
+    `${[JSON.stringify({ kind: 'agent', id: 'c', at: '2026-01-01T00:00:00.000Z', agentId: 'filming', program: 'codex', tokens: null }), ...Array.from({ length: 49 }, (_, i) => spent(i))].join('\n')}\n`,
+  )
+  writeFileSync(
+    join(own, 'made-by.jsonl'),
+    `${JSON.stringify({ file: 'generated/first.png', by: 'filming' })}\n${JSON.stringify({ file: 'generated/last.png', by: 'filming', from: ['generated/first.png'] })}\n`,
+  )
+  appendChat(root, {
+    id: 'm1',
+    agentId: 'director',
+    from: 'director',
+    text: `[the bill](${own}/spending.jsonl:4) · [the source](.forelens/made-by.jsonl:2) · [their chat](.forelens/agents/filming.jsonl:1)`,
+    attachments: [],
+    at: '2026-01-01T00:00:00.000Z',
+  })
   const { app, win } = await launch({ project: root })
   await app.evaluate(({ shell }) => {
     const left: string[] = []
@@ -970,7 +1366,10 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   mkdirSync(join(root, 'generated'))
-  writeFileSync(join(root, 'generated', 'mei.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  writeFileSync(
+    join(root, 'generated', 'mei.png'),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  )
   const { win } = await launch({ project: root })
   const go = async (rows: object[]): Promise<string> => {
     rmSync(join(root, 'e2e-answers.json'), { force: true })
@@ -987,7 +1386,10 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   // A clip made from the white model is shown to the user once every shot of it was held against it.
   mkdirSync(join(root, '.forelens'), { recursive: true })
   writeFileSync(join(root, 'generated', 'clip-1.mp4'), 'clip')
-  appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/clip-1.mp4', by: 'filming', from: ['renders/reading/cut-white-0a1b2c3d.mp4'] })}\n`)
+  appendFileSync(
+    join(root, '.forelens/made-by.jsonl'),
+    `${JSON.stringify({ file: 'generated/clip-1.mp4', by: 'filming', from: ['renders/reading/cut-white-0a1b2c3d.mp4'] })}\n`,
+  )
   const clip = [{ title: 'Clip', state: 'done', files: ['./generated/clip-1.mp4'] }]
   const { shots } = readingSample().cut
   expect(await go(clip)).toContain(`has not been held against its white model in ${shots.map((s) => s.shotId).join(', ')}`)
@@ -997,7 +1399,10 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   // What is made never waits for the user; the words of the film do.
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }])).toContain('does not wait for the user')
   writeFileSync(join(root, 'story.md'), 'She reads the letter.')
-  await go([{ title: 'Story', state: 'awaiting_user', files: ['story.md'] }, { title: 'Sound', state: 'awaiting_user' }])
+  await go([
+    { title: 'Story', state: 'awaiting_user', files: ['story.md'] },
+    { title: 'Sound', state: 'awaiting_user' },
+  ])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
   // It is there as soon as the director is open, whichever tab is, one row at a time.
   const card = win.getByTestId('agree-card')
@@ -1077,11 +1482,20 @@ test('a video takes a note on a point of its picture, which goes out with that m
   await expect(message.locator('.file-chip img')).toHaveCount(1)
 })
 
-test("the name of an agent at work moves, also while the agent is open and only its background work goes on", async () => {
+test('the name of an agent at work moves, also while the agent is open and only its background work goes on', async () => {
   const root = seededProject()
   const { app, win } = await launch({ project: root })
   const name = win.getByTestId('rail-filming').locator('.rail-name')
-  await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0]!.webContents.send('agent:event', event), { runId: 'job1', kind: 'background', projectId: root, agentId: 'filming', title: 'Build the set', state: 'started', report: '', reportTo: null })
+  await app.evaluate(({ BrowserWindow }, event) => BrowserWindow.getAllWindows()[0]!.webContents.send('agent:event', event), {
+    runId: 'job1',
+    kind: 'background',
+    projectId: root,
+    agentId: 'filming',
+    title: 'Build the set',
+    state: 'started',
+    report: '',
+    reportTo: null,
+  })
   for (const open of ['rail-filming', 'rail-director']) {
     await win.getByTestId(open).click()
     // The light runs behind letters that are see-through; a colour on them hides it.
@@ -1099,12 +1513,35 @@ test('the user picks a style by its picture, on the card of the question and in 
     scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }],
     script: { sections: [] },
     assets: [],
-    agents: [{ id: 'actor-mei', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: '', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
+    agents: [
+      {
+        id: 'actor-mei',
+        name: 'Mei',
+        avatar: { kind: 'color', value: 'blue' },
+        template: 'actor',
+        description: '',
+        boundEntityId: 'Mei',
+        addedBy: 'director',
+        skills: [],
+      },
+    ],
     tasks: [],
   })
   const { app, win } = await launch({ project: root, userData })
   const styles = ['ink-wash', 'felt-puppet']
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Style', question: 'Which style?', multiSelect: false, options: styles.map((style) => ({ label: t(`style.${style}`), style })) }] }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      [
+        'ask_user',
+        {
+          questions: [
+            { header: 'Style', question: 'Which style?', multiSelect: false, options: styles.map((style) => ({ label: t(`style.${style}`), style })) },
+          ],
+        },
+      ],
+    ]),
+  )
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   const card = win.getByTestId('ask-card')
@@ -1124,7 +1561,14 @@ test('the user picks a style by its picture, on the card of the question and in 
   const top = (): Promise<number> => body.evaluate((el) => Math.round(el.scrollTop))
   const within = (card: Locator): Promise<number> => card.evaluate((el) => Math.round(el.getBoundingClientRect().top))
   // Where a card was when it was clicked: the list may still move while the click is on its way.
-  await win.evaluate(() => document.addEventListener('click', (e) => (document.body.dataset.clickedAt = String(Math.round(((e.target as Element).closest('.library-card') ?? document.body).getBoundingClientRect().top))), true))
+  await win.evaluate(() =>
+    document.addEventListener(
+      'click',
+      (e) =>
+        (document.body.dataset.clickedAt = String(Math.round(((e.target as Element).closest('.library-card') ?? document.body).getBoundingClientRect().top))),
+      true,
+    ),
+  )
   for (const kind of ['style', 'shot', 'costume', 'hair']) {
     await win.getByTestId(`assets-kind-${kind}s`).click()
     const last = win.getByTestId(`${kind}-gallery`).locator('.library-card').last()
@@ -1140,7 +1584,12 @@ test('the user picks a style by its picture, on the card of the question and in 
   await expect.poll(top).toBeGreaterThan(200)
   await win.getByTestId('style-ink-wash').click()
   await win.getByTestId('style-try').click()
-  await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('style.try.ask', { name: t('style.ink-wash') }) })).toHaveCount(1)
+  await expect(
+    win
+      .getByTestId('agent-panel')
+      .getByTestId('message')
+      .filter({ hasText: t('style.try.ask', { name: t('style.ink-wash') }) }),
+  ).toHaveCount(1)
   // A costume is found by its name, and given to somebody of the film.
   await win.getByTestId('assets-kind-costumes').click()
   await win.getByTestId('costume-search').fill(t('costume.rc-qipao-teal'))
@@ -1149,7 +1598,12 @@ test('the user picks a style by its picture, on the card of the question and in 
   const who = 'Mei'
   await win.getByTestId('costume-who').selectOption(who)
   await win.getByTestId('costume-use').click()
-  await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('costume.use.ask', { who, name: t('costume.rc-qipao-teal') }) })).toHaveCount(1)
+  await expect(
+    win
+      .getByTestId('agent-panel')
+      .getByTestId('message')
+      .filter({ hasText: t('costume.use.ask', { who, name: t('costume.rc-qipao-teal') }) }),
+  ).toHaveCount(1)
   await app.close()
 })
 
@@ -1171,15 +1625,29 @@ test('the user picks another way to film a shot from pictures of their own scene
   expect(await win.getByTestId('shot-over-shoulder').getByTestId('filmed').count()).toBe(1)
   await win.getByTestId('shot-over-shoulder').click()
   await win.getByTestId('shot-use').click()
-  await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('shot.over-shoulder') })).toHaveCount(1)
+  await expect(
+    win
+      .getByTestId('agent-panel')
+      .getByTestId('message')
+      .filter({ hasText: t('shot.over-shoulder') }),
+  ).toHaveCount(1)
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
 
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }], ['take_from_library', { id: 'rc-qipao-teal' }], ['take_from_library', { id: 'hime-cut' }]]))
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }],
+      ['take_from_library', { id: 'rc-qipao-teal' }],
+      ['take_from_library', { id: 'hime-cut' }],
+    ]),
+  )
   await win.getByTestId('rail-filming').click()
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   await expect.poll(() => existsSync(join(root, 'renders/reading/s2-as-over-shoulder.jpg')), { timeout: 30_000 }).toBe(true)
-  await expect.poll(() => ['costumes/rc-qipao-teal', 'hairstyles/hime-cut'].every((f) => existsSync(join(root, `assets/${f}.jpg`))), { timeout: 30_000 }).toBe(true)
+  await expect
+    .poll(() => ['costumes/rc-qipao-teal', 'hairstyles/hime-cut'].every((f) => existsSync(join(root, `assets/${f}.jpg`))), { timeout: 30_000 })
+    .toBe(true)
   await app.close()
 })
 
@@ -1187,10 +1655,31 @@ test('what was not over when ForeLens was closed goes on when the project is ope
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   const at = new Date().toISOString()
-  const task = { id: 't1', source: 'message', assignedBy: 'user', agentId: 'director', content: 'Hand out scene 2', status: 'in_progress', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+  const task = {
+    id: 't1',
+    source: 'message',
+    assignedBy: 'user',
+    agentId: 'director',
+    content: 'Hand out scene 2',
+    status: 'in_progress',
+    undoable: false,
+    seen: false,
+    needsConfirm: false,
+    createdAt: at,
+    updatedAt: at,
+  }
   const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
-  saveRecords(root, { scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }], script: { sections: [] }, assets: [], agents: [], tasks: [task] })
-  writeFileSync(join(root, '.forelens/jobs.json'), JSON.stringify([{ id: 'j1', agentId: 'filming', title: 'Build the kitchen', asked: 'Two chairs and a table' }]))
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }],
+    script: { sections: [] },
+    assets: [],
+    agents: [],
+    tasks: [task],
+  })
+  writeFileSync(
+    join(root, '.forelens/jobs.json'),
+    JSON.stringify([{ id: 'j1', agentId: 'filming', title: 'Build the kitchen', asked: 'Two chairs and a table' }]),
+  )
 
   const { app, win } = await launch({ project: root })
   await win.getByTestId('rail-filming').click()
@@ -1198,8 +1687,12 @@ test('what was not over when ForeLens was closed goes on when the project is ope
   await win.screenshot({ path: test.info().outputPath('cut.png') })
   // Both agents took their work up by themselves.
   const spending = join(root, '.forelens/spending.jsonl')
-  await expect.poll(() => (existsSync(spending) ? readFileSync(spending, 'utf8') : ''), { timeout: 20_000 }).toMatch(/"agentId":"director"[^]*"agentId":"filming"|"agentId":"filming"[^]*"agentId":"director"/)
+  await expect
+    .poll(() => (existsSync(spending) ? readFileSync(spending, 'utf8') : ''), { timeout: 20_000 })
+    .toMatch(/"agentId":"director"[^]*"agentId":"filming"|"agentId":"filming"[^]*"agentId":"director"/)
   expect(JSON.parse(readFileSync(join(root, '.forelens/jobs.json'), 'utf8'))).toEqual([])
-  await expect.poll(() => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { tasks: { status: string }[] }).tasks.map((k) => k.status)).toEqual(['done', 'done'])
+  await expect
+    .poll(() => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { tasks: { status: string }[] }).tasks.map((k) => k.status))
+    .toEqual(['done', 'done'])
   await app.close()
 })

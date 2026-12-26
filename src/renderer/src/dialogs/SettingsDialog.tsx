@@ -38,7 +38,9 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
     </>
   ) : (
     <>
-      <button data-testid="settings-cancel" onClick={onClose}>{t('dialog.cancel')}</button>
+      <button data-testid="settings-cancel" onClick={onClose}>
+        {t('dialog.cancel')}
+      </button>
       <button
         className="primary"
         data-testid="settings-save"
@@ -52,11 +54,21 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
     </>
   )
   return (
-    <Dialog title={firstRun ? t('setup.title') : t('settings.title')} testId="settings-panel" className="settings-dialog" onClose={firstRun ? undefined : onClose} footer={footer}>
+    <Dialog
+      title={firstRun ? t('setup.title') : t('settings.title')}
+      testId="settings-panel"
+      className="settings-dialog"
+      onClose={firstRun ? undefined : onClose}
+      footer={footer}
+    >
       <GatewayKeyField t={t} value={key} onChange={setKey} hint={t('setup.gatewayKey.hint')} />
       <label className="field">
         <h3>{t('settings.language')}</h3>
-        <select data-testid="language-select" value={settings.language ?? locale} onChange={(e) => onChange({ ...settings, language: e.target.value as Locale })}>
+        <select
+          data-testid="language-select"
+          value={settings.language ?? locale}
+          onChange={(e) => onChange({ ...settings, language: e.target.value as Locale })}
+        >
           {LOCALES.map((l) => (
             <option key={l} value={l}>
               {LANGUAGE_NAMES[l]}

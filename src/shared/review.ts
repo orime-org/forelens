@@ -32,4 +32,5 @@ export const ReviewRecordSchema = z.object({
   rounds: z.number(),
 })
 export type ReviewRecord = z.infer<typeof ReviewRecordSchema>
-export const heldBackBy = (r: Pick<ReviewRecord, 'stage' | 'left'>, strict?: boolean): ReviewRecord['left'] => r.left.filter((x) => !x.accepted && holdsBack(r.stage, x.weight, strict))
+export const heldBackBy = (r: Pick<ReviewRecord, 'stage' | 'left'>, strict?: boolean): ReviewRecord['left'] =>
+  r.left.filter((x) => !x.accepted && holdsBack(r.stage, x.weight, strict))

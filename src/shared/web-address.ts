@@ -18,7 +18,10 @@ export function isPublicWebAddress(address: string): boolean {
 export function resultAddress(href: string): string {
   try {
     const url = new URL(href)
-    const real = url.hostname.endsWith('bing.com') && url.searchParams.get('u')?.startsWith('a1') ? new TextDecoder().decode(Uint8Array.from(atob(url.searchParams.get('u')!.slice(2).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))) : href
+    const real =
+      url.hostname.endsWith('bing.com') && url.searchParams.get('u')?.startsWith('a1')
+        ? new TextDecoder().decode(Uint8Array.from(atob(url.searchParams.get('u')!.slice(2).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))
+        : href
     return URL.canParse(real) ? real : href
   } catch {
     return href
@@ -28,7 +31,9 @@ export function resultAddress(href: string): string {
 // Whether any of a search's results speaks of any word that was searched for. An engine that takes the search for a
 // robot's answers with results about something else.
 export function speaksOf(query: string, results: string[]): boolean {
-  const words = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(query.toLowerCase())].filter((w) => w.isWordLike && w.segment.length > 1).map((w) => w.segment)
+  const words = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(query.toLowerCase())]
+    .filter((w) => w.isWordLike && w.segment.length > 1)
+    .map((w) => w.segment)
   const all = results.join('\n').toLowerCase()
   return words.length === 0 || words.some((w) => all.includes(w))
 }

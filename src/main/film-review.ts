@@ -22,10 +22,13 @@ const ASPECTS = {
   body: 'Bodies and movement: how each person stands, sits or holds themselves as it begins; every movement from its beginning to its end, with its side, its direction, its pace, which hand or foot and what it touches; what makes each thing move; how it all ends',
   face: 'Faces and feeling: what everyone seen or heard feels, how strongly, what shows it in eyes, brow, mouth, breath, hands and voice, as far as the camera sees or hears them there (from behind: shoulders, back, head), and when it changes',
   looks: 'Looks: people, clothes, places and things as far as they are seen: shape, material, colour, state, number',
-  light: 'Light, colour and style: where the light comes from, how bright and warm it is, what lies in the dark, whether it changes, and what kind of picture it is',
-  camera: 'Camera: how close it is, from which side and height, what the frame cuts off, how it moves, from where to where and how fast, and how the shot joins the ones beside it',
+  light:
+    'Light, colour and style: where the light comes from, how bright and warm it is, what lies in the dark, whether it changes, and what kind of picture it is',
+  camera:
+    'Camera: how close it is, from which side and height, what the frame cuts off, how it moves, from where to where and how fast, and how the shot joins the ones beside it',
   time: 'Time: what happens first, next and last, and how long each part takes in the seconds there are',
-  sound: 'Sound: every word spoken, by whom and how; what the place sounds like; the sound of each thing that is seen to make one; the music and where it comes in, or that there is none',
+  sound:
+    'Sound: every word spoken, by whom and how; what the place sounds like; the sound of each thing that is seen to make one; the music and where it comes in, or that there is none',
 } as const
 type Aspect = keyof typeof ASPECTS
 const OF_PICTURE: Aspect[] = ['place', 'body', 'face', 'looks', 'light', 'camera']
@@ -67,7 +70,16 @@ export function planOf(b: Breakdown): Plan {
     music: b.music ?? '',
     scenes: b.scenes.map((s) => {
       const { about, shots } = plannedShots(summaryOf(s))
-      return { title: s.title, about, place: s.place, light: s.light ?? '', music: s.music ?? '', script: lines(s.script), states: s.states ?? [], shots: shots.map((words, i) => ({ words, acting: s.shots[i]?.acting ?? [] })) }
+      return {
+        title: s.title,
+        about,
+        place: s.place,
+        light: s.light ?? '',
+        music: s.music ?? '',
+        script: lines(s.script),
+        states: s.states ?? [],
+        shots: shots.map((words, i) => ({ words, acting: s.shots[i]?.acting ?? [] })),
+      }
     }),
     shared: [...b.characters, ...b.places, ...b.props].map((x) => ({ name: x.name, words: x.description })),
   }
@@ -75,7 +87,18 @@ export function planOf(b: Breakdown): Plan {
 
 const RecordsSchema = z.object({
   project: z.object({ original: z.string().optional(), style: z.string().default(''), music: z.string().default('') }),
-  scenes: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string().default(''), acting: z.array(ActingSchema).default([]), states: z.array(StateSchema).default([]), light: z.string().default(''), music: z.string().default(''), set: z.object({ name: z.string() }).nullable().default(null) })),
+  scenes: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      summary: z.string().default(''),
+      acting: z.array(ActingSchema).default([]),
+      states: z.array(StateSchema).default([]),
+      light: z.string().default(''),
+      music: z.string().default(''),
+      set: z.object({ name: z.string() }).nullable().default(null),
+    }),
+  ),
   script: ScriptSchema,
 })
 // The plan as the project keeps it; `ids`: only these scenes.
@@ -89,16 +112,39 @@ export function planIn(records: unknown, ids?: string[]): Plan {
       .filter((s) => !ids || ids.includes(s.id))
       .map((s) => {
         const { about, shots } = plannedShots(s.summary)
-        return { title: s.title, about, place: s.set?.name ?? '', light: s.light, music: s.music, script: lines(script.sections.find((x) => x.sceneId === s.id)?.blocks ?? []), states: s.states, shots: shots.map((words, i) => ({ words, acting: s.acting.flatMap(({ shot, ...a }) => (shot === i + 1 ? [a] : [])) })) }
+        return {
+          title: s.title,
+          about,
+          place: s.set?.name ?? '',
+          light: s.light,
+          music: s.music,
+          script: lines(script.sections.find((x) => x.sceneId === s.id)?.blocks ?? []),
+          states: s.states,
+          shots: shots.map((words, i) => ({ words, acting: s.acting.flatMap(({ shot, ...a }) => (shot === i + 1 ? [a] : [])) })),
+        }
       }),
     shared: [],
   }
 }
 
-const actingText = (acting: Omit<Acting, 'shot'>[]): string[] => acting.map((a) => `    ${a.name} does: ${a.does || '(nothing said)'} | feels: ${a.feels || '(nothing said)'}`)
+const actingText = (acting: Omit<Acting, 'shot'>[]): string[] =>
+  acting.map((a) => `    ${a.name} does: ${a.does || '(nothing said)'} | feels: ${a.feels || '(nothing said)'}`)
 export const shotText = (shot: PlannedScene['shots'][number]): string => [shot.words, ...actingText(shot.acting)].join('\n')
 const sceneText = (s: PlannedScene): string =>
-  [`Scene "${s.title}"${s.place ? `, at ${s.place}` : ''}`, s.about, s.light && `Light: ${s.light}`, s.music && `Music: ${s.music}`, ...s.states.map((x) => `Not as on the base picture${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}: ${x.name}, as "${x.state}"${x.of ? `, a change of "${x.of}"` : ''}${x.pictured === false ? ' (looks as on that picture; only place, opening, movement or light differ)' : ''}. Changes: ${x.changes}. Stays: ${x.stays}`), ...s.shots.map((shot, i) => `- shot ${i + 1}: ${shotText(shot)}`), s.script && `Script:\n${s.script.replace(/^/gm, '  ')}`].filter(Boolean).join('\n')
+  [
+    `Scene "${s.title}"${s.place ? `, at ${s.place}` : ''}`,
+    s.about,
+    s.light && `Light: ${s.light}`,
+    s.music && `Music: ${s.music}`,
+    ...s.states.map(
+      (x) =>
+        `Not as on the base picture${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}: ${x.name}, as "${x.state}"${x.of ? `, a change of "${x.of}"` : ''}${x.pictured === false ? ' (looks as on that picture; only place, opening, movement or light differ)' : ''}. Changes: ${x.changes}. Stays: ${x.stays}`,
+    ),
+    ...s.shots.map((shot, i) => `- shot ${i + 1}: ${shotText(shot)}`),
+    s.script && `Script:\n${s.script.replace(/^/gm, '  ')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 const filmText = (p: Plan): string => [p.style && `Style of the film: ${p.style}`, p.music && `Music of the film: ${p.music}`].filter(Boolean).join('\n')
 
 const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
@@ -150,7 +196,8 @@ Look for what is missing: nobody needs you to say that it is good. But every poi
 
 // The words come before what is made from them. Held against the old white model, a changed plan could never pass, and
 // the white model waits for the plan.
-const WORDS_FIRST = 'You judge the words. Sets, white models, pictures and clips that are already in the project were made from an earlier writing of them and are brought in line once the words are settled: that one of them shows something else is no fault of the words, so do not go and compare. A picture that settles the looks of someone or something settles only those: where the words say how it opens, moves or stands, the words hold.'
+const WORDS_FIRST =
+  'You judge the words. Sets, white models, pictures and clips that are already in the project were made from an earlier writing of them and are brought in line once the words are settled: that one of them shows something else is no fault of the words, so do not go and compare. A picture that settles the looks of someone or something settles only those: where the words say how it opens, moves or stands, the words hold.'
 
 const PLAN_JUDGE = `You judge the plan of a film before anything is built from it. You did not write it. Someone will place people and cameras in 3D from these words, someone else will make the pictures, and a video model the clips; none of them can ask.
 
@@ -210,16 +257,25 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
   const film = hash(filmText(plan), s.light, s.music, s.place)
   return [
     ...s.shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, film, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` }))),
-    { key: hash(film, sceneText(s)), text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; and it all fits in its seconds.' },
+    {
+      key: hash(film, sceneText(s)),
+      text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; and it all fits in its seconds.',
+    },
   ]
 }
 
 // Each scene is planned and judged by itself, so nobody sees that two of them say something else about the same thing.
-const BETWEEN = 'From scene to scene: whatever is there in more than one of them is the same and works the same way in all: a door opens to the same side, a building, a street and the way from one place to another lie the same way, a thing is where it was left and as it was left, everyone wears and carries what they had on, unless the words say what changed it. How somebody or something looks otherwise for a time, another age, other clothes, a wound, a table lying on its side, a drawn knife with juice on it, stands under "Not as on the base picture" of every scene it is so in, from the shot that brings it about to the one that ends it, and of no other: go through the script for everything that is worn, broken, dirtied, opened, moved, mended or put back, and see whether each stands there, goes on into the scenes after it, and ends where it is put right. Go through each thing, place and person that comes back, and put side by side what every scene says of it.'
+const BETWEEN =
+  'From scene to scene: whatever is there in more than one of them is the same and works the same way in all: a door opens to the same side, a building, a street and the way from one place to another lie the same way, a thing is where it was left and as it was left, everyone wears and carries what they had on, unless the words say what changed it. How somebody or something looks otherwise for a time, another age, other clothes, a wound, a table lying on its side, a drawn knife with juice on it, stands under "Not as on the base picture" of every scene it is so in, from the shot that brings it about to the one that ends it, and of no other: go through the script for everything that is worn, broken, dirtied, opened, moved, mended or put back, and see whether each stands there, goes on into the scenes after it, and ends where it is put right. Go through each thing, place and person that comes back, and put side by side what every scene says of it.'
 const everyScene = (scenes: PlannedScene[]): string => scenes.map(sceneText).join('\n\n')
 
-const saidOn = (meant: string[]): string => (meant.length > 0 ? `\nMeant so, or the user's own, with the reason; judge whether it holds:\n${meant.map((m) => `- ${m}`).join('\n')}` : '')
-const judged = (asked: (Question & { n: number })[], of: Question[]): string => [`Judge ${asked.length === of.length ? 'all of these' : 'these, which are new, different or were open before'}:`, ...asked.map((q) => `${q.n}. ${q.text}`)].join('\n')
+const saidOn = (meant: string[]): string =>
+  meant.length > 0 ? `\nMeant so, or the user's own, with the reason; judge whether it holds:\n${meant.map((m) => `- ${m}`).join('\n')}` : ''
+const judged = (asked: (Question & { n: number })[], of: Question[]): string =>
+  [
+    `Judge ${asked.length === of.length ? 'all of these' : 'these, which are new, different or were open before'}:`,
+    ...asked.map((q) => `${q.n}. ${q.text}`),
+  ].join('\n')
 // `open`: what has to be settled before the next stage; `left`: small things that go on as they are, or what the user let go.
 export interface Found {
   open: string
@@ -234,14 +290,38 @@ export async function reviewScript(root: string, plan: Plan, judge: Judge, meant
   const place = (about: string): string => [about, ...scenes.map((s) => s.title)].join('\n')
   const questions = [
     ...scenes.flatMap((s) => [
-      { key: hash('purpose', s.script), text: `Scene "${s.title}": it is needed. Something is different at its end from its beginning (what somebody knows, wants, feels or has), and without it the film would lack that.` },
-      { key: hash('people', s.script), text: `Scene "${s.title}": everyone in it wants something and feels something, which can be told from what they do and say, and what changes it is there to see or hear.` },
-      { key: hash('lines', s.script), text: `Scene "${s.title}": every line is what this person, of this age, trade and mood, would say to this other one now, and can be said out loud; it does not explain to the viewer what both of them know.` },
+      {
+        key: hash('purpose', s.script),
+        text: `Scene "${s.title}": it is needed. Something is different at its end from its beginning (what somebody knows, wants, feels or has), and without it the film would lack that.`,
+      },
+      {
+        key: hash('people', s.script),
+        text: `Scene "${s.title}": everyone in it wants something and feels something, which can be told from what they do and say, and what changes it is there to see or hear.`,
+      },
+      {
+        key: hash('lines', s.script),
+        text: `Scene "${s.title}": every line is what this person, of this age, trade and mood, would say to this other one now, and can be said out loud; it does not explain to the viewer what both of them know.`,
+      },
     ]),
-    { key: hash('story', ...whole), place: place('story'), text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.' },
+    {
+      key: hash('story', ...whole),
+      place: place('story'),
+      text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.',
+    },
     ...(scenes.length > 1 ? [{ key: hash('between', ...whole), place: place('between'), text: BETWEEN }] : []),
-    { key: hash('length', ...whole), place: place('length'), text: 'Its length: what is done and said fits in the time the film or scene is meant to have, as far as one is named, with neither a rush nor an empty stretch.' },
-    ...(plan.original ? [{ key: hash('original', plan.original, ...whole), text: 'What it is made from: the people, their relations and the events taken over from the original are as they are there, and what differs is meant.' }] : []),
+    {
+      key: hash('length', ...whole),
+      place: place('length'),
+      text: 'Its length: what is done and said fits in the time the film or scene is meant to have, as far as one is named, with neither a rush nor an empty stretch.',
+    },
+    ...(plan.original
+      ? [
+          {
+            key: hash('original', plan.original, ...whole),
+            text: 'What it is made from: the people, their relations and the events taken over from the original are as they are there, and what differs is meant.',
+          },
+        ]
+      : []),
   ]
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, 'script', 'script', ''),
@@ -266,22 +346,53 @@ export async function reviewScript(root: string, plan: Plan, judge: Judge, meant
 
 // Judges the look and sound of the film, before there are shots to be made in them.
 export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: string[] = [], signal?: AbortSignal): Promise<Found> {
-  const scenes = plan.scenes.map((s) => `- "${s.title}"${s.place ? `, at ${s.place}` : ''}. Light: ${s.light || '(nothing said)'} Music: ${s.music || '(nothing said)'}`)
+  const scenes = plan.scenes.map(
+    (s) => `- "${s.title}"${s.place ? `, at ${s.place}` : ''}. Light: ${s.light || '(nothing said)'} Music: ${s.music || '(nothing said)'}`,
+  )
   if (!plan.style && !plan.music && !plan.scenes.some((s) => s.light || s.music || s.shots.length > 0)) return { open: '', left: '' }
   const all = hash(filmText(plan), ...scenes)
   const place = (about: string): string => [about, ...plan.scenes.map((s) => s.title)].join('\n')
   const questions = [
-    { key: hash('picture', plan.style), text: 'What kind of picture it is: medium, time and place, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film.' },
-    { key: hash('colour', plan.style), text: 'Colour and light of the film: which colours lead and which are kept out, how bright, how hard, how warm, and what that is like in the dark parts.' },
-    { key: hash('sound', plan.music), text: 'Music and sound: which instruments, mood and pace, where in the film music comes in, where it ends, and where there is none.' },
-    { key: hash('scenes', all), place: place('scenes'), text: 'The scenes with each other: the light and music of every one are said, agree with its place and hour, with the scene before and after it, and with the look of the whole film.' },
-    { key: hash('story', all, ...plan.scenes.map((s) => s.script)), place: place('story'), text: 'With the story: nothing in the look, light or music tells the viewer something else than the script does in that scene.' },
+    {
+      key: hash('picture', plan.style),
+      text: 'What kind of picture it is: medium, time and place, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film.',
+    },
+    {
+      key: hash('colour', plan.style),
+      text: 'Colour and light of the film: which colours lead and which are kept out, how bright, how hard, how warm, and what that is like in the dark parts.',
+    },
+    {
+      key: hash('sound', plan.music),
+      text: 'Music and sound: which instruments, mood and pace, where in the film music comes in, where it ends, and where there is none.',
+    },
+    {
+      key: hash('scenes', all),
+      place: place('scenes'),
+      text: 'The scenes with each other: the light and music of every one are said, agree with its place and hour, with the scene before and after it, and with the look of the whole film.',
+    },
+    {
+      key: hash('story', all, ...plan.scenes.map((s) => s.script)),
+      place: place('story'),
+      text: 'With the story: nothing in the look, light or music tells the viewer something else than the script does in that scene.',
+    },
   ]
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, 'look', 'look', ''),
     questions,
     instructions: LOOK_PLAN_JUDGE,
-    message: (asked) => [filmText(plan) || 'Nothing is said about the look or the music of the film.', '', 'The scenes:', ...scenes, '', 'The script:', ...plan.scenes.map((s) => `Scene "${s.title}"\n${s.script || s.about}`), saidOn(meant), '', judged(asked, questions)].join('\n'),
+    message: (asked) =>
+      [
+        filmText(plan) || 'Nothing is said about the look or the music of the film.',
+        '',
+        'The scenes:',
+        ...scenes,
+        '',
+        'The script:',
+        ...plan.scenes.map((s) => `Scene "${s.title}"\n${s.script || s.about}`),
+        saidOn(meant),
+        '',
+        judged(asked, questions),
+      ].join('\n'),
     judge,
     signal,
   })
@@ -291,15 +402,48 @@ export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: 
 // Judges the shots of a plan, scene by scene, each by somebody new, and what the scenes share; `part`: these are only
 // some scenes of the film.
 export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: string[] = [], signal?: AbortSignal, part = false): Promise<Found> {
-  const shared = plan.shared.map((x) => `- ${x.name}: ${x.words || '(nothing said)'}${x.picture ? ` Its looks are settled by the picture ${x.picture}.` : ''}`).join('\n')
+  const shared = plan.shared
+    .map((x) => `- ${x.name}: ${x.words || '(nothing said)'}${x.picture ? ` Its looks are settled by the picture ${x.picture}.` : ''}`)
+    .join('\n')
   const unseen = plan.shared.filter((x) => !x.picture)
   const planned = plan.scenes.filter((s) => s.shots.length > 0)
   const work = [
-    ...(planned.length > 1 && !part ? [{ title: '', said: 'From scene to scene', name: 'plan-between', stage: 'shots' as const, questions: [{ key: hash('between', everyScene(planned), shared), place: planned.map((s) => s.title).join('\n'), text: BETWEEN }], about: `${everyScene(planned)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` }] : []),
-    ...(unseen.length > 0
-      ? [{ title: '', said: 'People, places and things', name: 'plan-shared', stage: 'cast' as const, questions: unseen.map((x) => ({ key: hash(filmText(plan), x.name, x.words), place: x.name, text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
+    ...(planned.length > 1 && !part
+      ? [
+          {
+            title: '',
+            said: 'From scene to scene',
+            name: 'plan-between',
+            stage: 'shots' as const,
+            questions: [{ key: hash('between', everyScene(planned), shared), place: planned.map((s) => s.title).join('\n'), text: BETWEEN }],
+            about: `${everyScene(planned)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}`,
+          },
+        ]
       : []),
-    ...planned.map((s) => ({ title: s.title, said: `Scene "${s.title}"`, name: `plan-${hash(s.title)}`, stage: 'shots' as const, questions: planQuestions(plan, s), about: `${sceneText(s)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` })),
+    ...(unseen.length > 0
+      ? [
+          {
+            title: '',
+            said: 'People, places and things',
+            name: 'plan-shared',
+            stage: 'cast' as const,
+            questions: unseen.map((x) => ({
+              key: hash(filmText(plan), x.name, x.words),
+              place: x.name,
+              text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.`,
+            })),
+            about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}`,
+          },
+        ]
+      : []),
+    ...planned.map((s) => ({
+      title: s.title,
+      said: `Scene "${s.title}"`,
+      name: `plan-${hash(s.title)}`,
+      stage: 'shots' as const,
+      questions: planQuestions(plan, s),
+      about: `${sceneText(s)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}`,
+    })),
   ]
   const results: { said: string; open: string; left: string }[] = []
   // ponytail: three at a time; more of them slow the user's computer down before they save time.
@@ -308,12 +452,23 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
     Array.from({ length: 3 }, async () => {
       for (let w = queue.shift(); w; w = queue.shift()) {
         const { title, said, name, stage, questions, about } = w
-        const { open, left, note } = await judgeOpen({ ...keptIn(root, name, stage, title), questions, instructions: PLAN_JUDGE, message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'), judge, signal })
+        const { open, left, note } = await judgeOpen({
+          ...keptIn(root, name, stage, title),
+          questions,
+          instructions: PLAN_JUDGE,
+          message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'),
+          judge,
+          signal,
+        })
         results.push({ said, open: told(open, note), left: told(left) })
       }
     }),
   )
-  const say = (which: 'open' | 'left'): string => results.filter((r) => r[which]).map((r) => `${r.said}:\n${r[which]}`).join('\n')
+  const say = (which: 'open' | 'left'): string =>
+    results
+      .filter((r) => r[which])
+      .map((r) => `${r.said}:\n${r[which]}`)
+      .join('\n')
   return { open: say('open'), left: say('left') }
 }
 
@@ -334,13 +489,22 @@ export interface Words {
 // Judges the words of a clip. A picture or a sound is there sooner than its words are judged, and costs less: it is
 // looked at when it is made. A thing made again under the same name goes on from what was settled before.
 export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found> {
-  const text = Object.entries(w.input).filter(([, v]) => typeof v === 'string').map(([k, v]) => (k === 'prompt' || k === 'text' ? v : `${k}: ${String(v)}`)).join('\n')
+  const text = Object.entries(w.input)
+    .filter(([, v]) => typeof v === 'string')
+    .map(([k, v]) => (k === 'prompt' || k === 'text' ? v : `${k}: ${String(v)}`))
+    .join('\n')
   const shots = w.whole ? w.plan.scenes.flatMap((s) => s.shots) : []
   const parts: Question[] =
     shots.length > 0
       ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
-  const questions = [...parts, { key: hash(text, ...w.files), text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.' }]
+  const questions = [
+    ...parts,
+    {
+      key: hash(text, ...w.files),
+      text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
+    },
+  ]
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, `words-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
     questions,
@@ -349,7 +513,9 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     message: (asked) =>
       [
         `It is for: ${w.title}, a clip.`,
-        ...Object.entries(w.input).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').map(([k, v]) => `${k}: ${String(v)}`),
+        ...Object.entries(w.input)
+          .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
+          .map(([k, v]) => `${k}: ${String(v)}`),
         ...(w.files.length > 0 ? ['', 'The files it is given:', ...w.files.map((f) => `- ${f}`)] : []),
         ...(w.pictures.length > 0 ? ['', `Open these first: ${w.pictures.join(', ')}.`] : []),
         '',
@@ -373,7 +539,11 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
 
 // What was seen before a scene had its sample and held nothing back, for the user to look at with the sample.
 export const notedBefore = (root: string, scene: string): string =>
-  told(reviewsOf(root).filter((r) => r.title === scene && once(r.stage)).flatMap((r) => r.left.filter((x) => x.weight === 'major' && !x.accepted).map((x) => ({ text: r.stage, ...x }))))
+  told(
+    reviewsOf(root)
+      .filter((r) => r.title === scene && once(r.stage))
+      .flatMap((r) => r.left.filter((x) => x.weight === 'major' && !x.accepted).map((x) => ({ text: r.stage, ...x }))),
+  )
 
 export interface Look {
   // What it is made to be, a scene or a person, by which its tries are counted together; `cast`: a picture or voice of
@@ -408,7 +578,12 @@ function looked(file: string): z.infer<typeof LookedSchema> | null {
 // Has somebody who did not make it look at and read what is heard of a picture, clip or sound.
 export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found> {
   const clip = l.heard === null ? OF_CLIP.filter((a) => a !== 'sound') : OF_CLIP
-  const parts = l.shots.length > 0 ? l.shots.flatMap((shot) => clip.map((a) => `${shot} ${ASPECTS[a]}.`)) : l.pictures.length > 0 ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`) : Object.values(HEARD).map((about) => `${about}.`)
+  const parts =
+    l.shots.length > 0
+      ? l.shots.flatMap((shot) => clip.map((a) => `${shot} ${ASPECTS[a]}.`))
+      : l.pictures.length > 0
+        ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
+        : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
@@ -434,9 +609,18 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         '',
         filmText(l.plan),
         ...l.plan.scenes.map(sceneText),
-        ...(l.causes.length > 0 ? ['', 'What happens in the white model, and what causes it; look whether each happens here at that moment, and whether its cause is there:', ...l.causes.map((c) => `- ${c}`)] : []),
+        ...(l.causes.length > 0
+          ? [
+              '',
+              'What happens in the white model, and what causes it; look whether each happens here at that moment, and whether its cause is there:',
+              ...l.causes.map((c) => `- ${c}`),
+            ]
+          : []),
         '',
-        judged(questions.map((q, i) => ({ ...q, n: i + 1 })), questions),
+        judged(
+          questions.map((q, i) => ({ ...q, n: i + 1 })),
+          questions,
+        ),
       ].join('\n'),
     judge,
   })
@@ -475,13 +659,19 @@ export function letGo(root: string, file: string): boolean {
 export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
-  if (l && !again && subject.startsWith('moment ') && l.history.length > 1 && heldBackBy(l).length === 0) return `Not generated: this moment has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. Use that one and go on to the sample, where what is left shows in movement. When the user wants it otherwise, or a picture it is made from has changed since, say that in \`again\`.`
+  if (l && !again && subject.startsWith('moment ') && l.history.length > 1 && heldBackBy(l).length === 0)
+    return `Not generated: this moment has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. Use that one and go on to the sample, where what is left shows in movement. When the user wants it otherwise, or a picture it is made from has changed since, say that in \`again\`.`
   if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
-  const { goOn, said } = await judge.user({ stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) }, signal)
+  const { goOn, said } = await judge.user(
+    { stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) },
+    signal,
+  )
   if (goOn) for (const f of l.files) letGo(root, f)
   else writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
   if (goOn) return `Not generated: it has been made ${ROUNDS} times, so the user was asked, and takes ${l.files.join(', ')} as it is. Go on with that.`
-  return said ? `Not generated yet: it has been made ${ROUNDS} times and was wrong each time, so the user was asked. They say: "${said}". Change what that asks for, and then call generate again.` : null
+  return said
+    ? `Not generated yet: it has been made ${ROUNDS} times and was wrong each time, so the user was asked. They say: "${said}". Change what that asks for, and then call generate again.`
+    : null
 }
 
 export interface FilmScene {
@@ -514,7 +704,18 @@ export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], 
     ...keptIn(root, 'film', 'film', ''),
     questions,
     instructions: FILM_JUDGE,
-    message: (asked) => [filmText(plan), '', ...scenes.map((s, i) => `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\nWhat is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`), saidOn(meant), '', judged(asked, questions)].join('\n'),
+    message: (asked) =>
+      [
+        filmText(plan),
+        '',
+        ...scenes.map(
+          (s, i) =>
+            `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\nWhat is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
+        ),
+        saidOn(meant),
+        '',
+        judged(asked, questions),
+      ].join('\n'),
     judge,
     signal,
   })

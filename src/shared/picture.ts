@@ -12,4 +12,5 @@ export type Aspect = keyof typeof PICTURE_SIZES
 export const ASPECTS = Object.keys(PICTURE_SIZES) as [Aspect, ...Aspect[]]
 
 // The shape of a picture of this size, or its size when it is none of them.
-export const aspectOf = ({ width, height }: { width: number; height: number }): string => ASPECTS.find((a) => PICTURE_SIZES[a][0] === width && PICTURE_SIZES[a][1] === height) ?? `${width}×${height}`
+export const aspectOf = ({ width, height }: { width: number; height: number }): string =>
+  ASPECTS.find((a) => PICTURE_SIZES[a][0] === width && PICTURE_SIZES[a][1] === height) ?? `${width}×${height}`

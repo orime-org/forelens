@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { PROBLEM_DETAILS, type PhysicsProblem, type ProblemDetail } from '../physics.js'
 import { problemText } from '../physics-text.js'
 
-const load = (code: string): Record<string, string> => JSON.parse(readFileSync(new URL(`../../../locales/${code}.json`, import.meta.url), 'utf8')) as Record<string, string>
+const load = (code: string): Record<string, string> =>
+  JSON.parse(readFileSync(new URL(`../../../locales/${code}.json`, import.meta.url), 'utf8')) as Record<string, string>
 const translate = (code: string) => {
   const messages = load(code)
   return (key: string, values?: Record<string, string | number>): string => {
@@ -12,7 +13,19 @@ const translate = (code: string) => {
     return new IntlMessageFormat(messages[key]!, code).format(values) as string
   }
 }
-const problem = (detail: ProblemDetail, over: Partial<PhysicsProblem> = {}): PhysicsProblem => ({ rule: PROBLEM_DETAILS[detail], detail, entityId: 'ann', otherId: 'bob', startFrame: 0, endFrame: 1, measured: 1, limit: 1, limitMin: 1, clip: 'walk', ...over })
+const problem = (detail: ProblemDetail, over: Partial<PhysicsProblem> = {}): PhysicsProblem => ({
+  rule: PROBLEM_DETAILS[detail],
+  detail,
+  entityId: 'ann',
+  otherId: 'bob',
+  startFrame: 0,
+  endFrame: 1,
+  measured: 1,
+  limit: 1,
+  limitMin: 1,
+  clip: 'walk',
+  ...over,
+})
 
 describe('the words for a problem', () => {
   it.each(['en', 'zh-CN', 'zh-TW', 'ja', 'ko'])('are there for every kind of problem in %s', (code) => {

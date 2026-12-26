@@ -21,7 +21,15 @@ test('the path holds every frame of a move, from where it starts to where it end
 
 test('a camera that stands still or only turns has no path', () => {
   expect(cameraPath(still)).toEqual([])
-  expect(cameraPath({ ...still, moves: [{ frame: 0, position: still.position, target: [0, 1, 0] }, { frame: 20, position: still.position, target: [3, 1, 0] }] })).toEqual([])
+  expect(
+    cameraPath({
+      ...still,
+      moves: [
+        { frame: 0, position: still.position, target: [0, 1, 0] },
+        { frame: 20, position: still.position, target: [3, 1, 0] },
+      ],
+    }),
+  ).toEqual([])
 })
 
 test('the drawn camera stands where the camera is at the frame, on the layer of the free view only', () => {

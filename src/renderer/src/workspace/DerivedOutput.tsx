@@ -9,7 +9,17 @@ import { writtenActions } from './actions.js'
 import { blockText } from './block-text.js'
 
 // The parts of an agent's output read straight from the current scene, so they always match the stage and timeline.
-export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Agent; from: 'actionTrack' | 'stateTrack' | 'cut' | 'cameraShots' | 'lightCues' | 'sounds'; t: Translate }): JSX.Element {
+export function DerivedOutput({
+  ws,
+  agent,
+  from,
+  t,
+}: {
+  ws: Workspace
+  agent: Agent
+  from: 'actionTrack' | 'stateTrack' | 'cut' | 'cameraShots' | 'lightCues' | 'sounds'
+  t: Translate
+}): JSX.Element {
   const scene = ws.scenes.find((s) => s.id === ws.ui.sceneId)
   const bundle = scene ? sceneBundle(ws, scene.id) : null
   if (!scene || !bundle) return <p className="none">{t('output.noScene')}</p>
@@ -18,7 +28,9 @@ export function DerivedOutput({ ws, agent, from, t }: { ws: Workspace; agent: Ag
     switch (from) {
       case 'actionTrack':
       case 'stateTrack': {
-        const row = timelineRows(bundle.scene, bundle.cut).find((r) => r.entityId !== null && playsEntity(agent, r.entityId, scene.files!.scene.entities[r.entityId]!.name))
+        const row = timelineRows(bundle.scene, bundle.cut).find(
+          (r) => r.entityId !== null && playsEntity(agent, r.entityId, scene.files!.scene.entities[r.entityId]!.name),
+        )
         if (!row) return []
         const written = writtenActions(bundle)
         return row.blocks.map((b) => `${sec(b.startFrame)}–${sec(b.endFrame)} ${blockText(b, bundle, t, written)}`)

@@ -8,7 +8,10 @@ const makersFile = (root: string): string => join(root, '.forelens', 'made-by.js
 export function noteMaker(root: string, file: string, agentId: string, from?: string[], sample?: string, asIs?: true): void {
   mkdirSync(join(root, '.forelens'), { recursive: true })
   // A background job works for the agent that started it.
-  appendFileSync(makersFile(root), JSON.stringify({ file, by: agentId.replace(/\.job-.*$/, ''), ...(from ? { from } : {}), ...(sample ? { sample } : {}), ...(asIs ? { asIs } : {}) }) + '\n')
+  appendFileSync(
+    makersFile(root),
+    JSON.stringify({ file, by: agentId.replace(/\.job-.*$/, ''), ...(from ? { from } : {}), ...(sample ? { sample } : {}), ...(asIs ? { asIs } : {}) }) + '\n',
+  )
 }
 // Each file once, in the order they were made; what a later line says of a file is added to what is known of it.
 export function madeFiles(root: string): (Made & { by: string })[] {

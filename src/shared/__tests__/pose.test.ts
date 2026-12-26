@@ -7,7 +7,11 @@ import type { Shapes } from '../prefab.js'
 import { readingScene } from './fixtures.js'
 
 const shapes: Shapes = {
-  lin: { size: [0.45, 1.65, 0.3], attachPoints: { hand_l: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } }, clipHeights: { sit: 1.2 } },
+  lin: {
+    size: [0.45, 1.65, 0.3],
+    attachPoints: { hand_l: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } },
+    clipHeights: { sit: 1.2 },
+  },
   letter: { size: [0.2, 0.01, 0.15], attachPoints: {}, stateSizes: { folded: [0.1, 0.01, 0.15], open: [0.2, 0.002, 0.15] } },
   chair: { size: [0.5, 0.45, 0.5], attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
 }
@@ -30,7 +34,8 @@ describe('where things stand', () => {
   })
 
   it('leaves things upright without gravity, and what is fixed to the building always', () => {
-    const up = (gravity: number, s: Shapes): number[] => round(new Vector3(0, 1, 0).applyQuaternion(poses(evaluateFrame(held, 0), s, gravity).chair!.quaternion))
+    const up = (gravity: number, s: Shapes): number[] =>
+      round(new Vector3(0, 1, 0).applyQuaternion(poses(evaluateFrame(held, 0), s, gravity).chair!.quaternion))
     expect(up(0, shapes)).toEqual([0, 1, 0])
     expect(up(-9.81, { ...shapes, chair: { ...shapes.chair!, fixed: true } })).toEqual([0, 1, 0])
   })
@@ -38,7 +43,15 @@ describe('where things stand', () => {
 
 describe('how big things are', () => {
   it('unfolds a prop between the sizes of its two states', () => {
-    const s = applyOperation(readingScene(), { op: 'change_state', entityId: 'letter', state: 'open', startFrame: 20, endFrame: 40, actor: 'lin', hands: ['hand_l'] })
+    const s = applyOperation(readingScene(), {
+      op: 'change_state',
+      entityId: 'letter',
+      state: 'open',
+      startFrame: 20,
+      endFrame: 40,
+      actor: 'lin',
+      hands: ['hand_l'],
+    })
     const size = (frame: number): number[] => sizeAt(shapes.letter!, evaluateFrame(s, frame).letter!).map((n) => Math.round(n * 1e4) / 1e4)
     expect(size(19)).toEqual([0.1, 0.01, 0.15])
     expect(size(30)).toEqual([0.15, 0.006, 0.15])

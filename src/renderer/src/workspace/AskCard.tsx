@@ -41,12 +41,24 @@ function Places({ t, place, count, onGo }: { t: Translate; place: number; count:
 
 // The questions an agent waits on, above the message box, one at a time: answering one brings up the next. The answers
 // to one card go out together, once its last question is answered or skipped.
-export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: Asked[]; markdown(text: string): ReactNode; onAnswer(message: Asked, answers: Answer): void }): JSX.Element | null {
+export function AskCard({
+  t,
+  asks,
+  markdown,
+  onAnswer,
+}: {
+  t: Translate
+  asks: Asked[]
+  markdown(text: string): ReactNode
+  onAnswer(message: Asked, answers: Answer): void
+}): JSX.Element | null {
   const [given, setGiven] = useState<Record<string, Given>>({})
   // The question the user went to with the arrows.
   const [at, setAt] = useState<string | null>(null)
   const [styles, setStyles] = useState(false)
-  const steps = asks.flatMap((message) => message.ask.card.questions.map((question, index) => ({ key: `${message.ask.callId}/${index}`, message, question, index })))
+  const steps = asks.flatMap((message) =>
+    message.ask.card.questions.map((question, index) => ({ key: `${message.ask.callId}/${index}`, message, question, index })),
+  )
   const step = steps.find((s) => s.key === at) ?? steps.find((s) => !given[s.key]?.done) ?? steps[0]
   if (!step) return null
   const { key, message, question } = step
@@ -59,10 +71,16 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
     setGiven(all)
     setAt(null)
     if (!card.every((s) => all[s.key]?.done)) return
-    onAnswer(message, card.flatMap(({ key: k, index }) => (isEmpty(all[k]!) ? [] : [{ index, selected: all[k]!.selected, ...(all[k]!.other.trim() ? { other: all[k]!.other.trim() } : {}) }])))
+    onAnswer(
+      message,
+      card.flatMap(({ key: k, index }) =>
+        isEmpty(all[k]!) ? [] : [{ index, selected: all[k]!.selected, ...(all[k]!.other.trim() ? { other: all[k]!.other.trim() } : {}) }],
+      ),
+    )
   }
   const pick = (label: string, clicks: number): void => {
-    if (question.multiSelect) setGiven({ ...given, [key]: { ...now, selected: now.selected.includes(label) ? now.selected.filter((l) => l !== label) : [...now.selected, label] } })
+    if (question.multiSelect)
+      setGiven({ ...given, [key]: { ...now, selected: now.selected.includes(label) ? now.selected.filter((l) => l !== label) : [...now.selected, label] } })
     // The second click of a double click lands on the next question, which may spend money.
     else if (clicks < 2) settle({ ...now, selected: [label] })
   }
@@ -89,7 +107,13 @@ export function AskCard({ t, asks, markdown, onAnswer }: { t: Translate; asks: A
         {question.options.map((o) => {
           const picture = o.style && stylePicture(o.style)
           return (
-            <button key={o.label} type="button" className={`${picture ? 'ask-pictured' : ''}${now.selected.includes(o.label) ? ' on' : ''}`} title={o.description} onClick={(e) => pick(o.label, e.detail)}>
+            <button
+              key={o.label}
+              type="button"
+              className={`${picture ? 'ask-pictured' : ''}${now.selected.includes(o.label) ? ' on' : ''}`}
+              title={o.description}
+              onClick={(e) => pick(o.label, e.detail)}
+            >
               {picture && <img src={picture} alt="" />}
               {o.label}
             </button>
@@ -157,7 +181,13 @@ export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[];
         <div className="agree-files">
           {files.map((path) => {
             const kind = viewedAs(path)
-            return <FileChip key={path} file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(path) }} onOpen={() => open(path.split('/').map(encodeURIComponent).join('/'))} />
+            return (
+              <FileChip
+                key={path}
+                file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(path) }}
+                onOpen={() => open(path.split('/').map(encodeURIComponent).join('/'))}
+              />
+            )
           })}
         </div>
       )}
@@ -177,7 +207,19 @@ export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[];
 }
 
 // A question in the chat: one line with its answer, which opens onto all of it.
-export function AskedLine({ t, question, answers, index, markdown }: { t: Translate; question: Question; answers: Answer | undefined; index: number; markdown(text: string): ReactNode }): JSX.Element {
+export function AskedLine({
+  t,
+  question,
+  answers,
+  index,
+  markdown,
+}: {
+  t: Translate
+  question: Question
+  answers: Answer | undefined
+  index: number
+  markdown(text: string): ReactNode
+}): JSX.Element {
   const [open, setOpen] = useState(false)
   const own = answers?.find((a) => a.index === index)
   const answer = !answers ? t('ask.waiting') : own ? [...own.selected, ...(own.other ? [own.other] : [])].join(' · ') : t('ask.skipped')

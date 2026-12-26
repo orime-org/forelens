@@ -52,8 +52,20 @@ export function cameraMarks(camera: Camera, seen: THREE.PerspectiveCamera): Came
   part(new THREE.CylinderGeometry(0.09, 0.06, 0.12, 24), 0, 0, -0.06).rotation.x = -Math.PI / 2
   for (const z of [0.08, 0.26]) part(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 24), 0, 0.18, z).rotation.z = Math.PI / 2
 
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const
-  const edges = corners.flatMap(([x, y], i) => [[0, 0, 0], [x, y, -1], [x, y, -1], [...corners[(i + 1) % 4]!, -1]].flat())
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const
+  const edges = corners.flatMap(([x, y], i) =>
+    [
+      [0, 0, 0],
+      [x, y, -1],
+      [x, y, -1],
+      [...corners[(i + 1) % 4]!, -1],
+    ].flat(),
+  )
   const view = new LineSegments2(new LineSegmentsGeometry().setPositions(edges), viewLine)
   view.renderOrder = 7
   group.add(body, view)

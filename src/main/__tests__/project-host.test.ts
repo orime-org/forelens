@@ -66,7 +66,9 @@ describe('what the user changes in the window', () => {
     host.open(root)
     for (const sceneId of ['../../other/scenes/reading', 'reading/..', '']) {
       expect(() => host.addWaiver(root, sceneId, waiver), sceneId).toThrow(/not a scene of this project/)
-      expect(() => host.applyOperation(root, sceneId, { op: 'go', id: 'x', entityId: 'lin', yawDeg: 10, startFrame: 0 }), sceneId).toThrow(/not a scene of this project/)
+      expect(() => host.applyOperation(root, sceneId, { op: 'go', id: 'x', entityId: 'lin', yawDeg: 10, startFrame: 0 }), sceneId).toThrow(
+        /not a scene of this project/,
+      )
     }
     host.close()
   })

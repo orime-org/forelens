@@ -22,7 +22,18 @@ export const BreakdownSchema = z.object({
         light: z.string().optional(),
         music: z.string().optional(),
         states: z.array(StateSchema).optional().catch(undefined),
-        shots: z.array(z.object({ title: z.string().min(1), description: z.string().default(''), acting: z.array(ActingSchema.omit({ shot: true })).optional().catch(undefined) })).default([]),
+        shots: z
+          .array(
+            z.object({
+              title: z.string().min(1),
+              description: z.string().default(''),
+              acting: z
+                .array(ActingSchema.omit({ shot: true }))
+                .optional()
+                .catch(undefined),
+            }),
+          )
+          .default([]),
         script: z.array(z.object({ type: z.enum(['sceneHeading', 'action', 'character', 'dialogue']), text: z.string() })).default([]),
       }),
     )
@@ -40,11 +51,14 @@ export function unreadIn(raw: unknown, read: unknown, at = ''): string[] {
   if (Array.isArray(raw)) return raw.flatMap((x, i) => unreadIn(x, Array.isArray(read) ? read[i] : undefined, `${at}[${i}]`))
   if (raw === null || typeof raw !== 'object') return []
   const known = (read ?? {}) as Record<string, unknown>
-  return Object.entries(raw).flatMap(([k, v]) => (v === null || v === undefined ? [] : known[k] === undefined ? [`${at}.${k}`.replace(/^\./, '')] : unreadIn(v, known[k], `${at}.${k}`)))
+  return Object.entries(raw).flatMap(([k, v]) =>
+    v === null || v === undefined ? [] : known[k] === undefined ? [`${at}.${k}`.replace(/^\./, '')] : unreadIn(v, known[k], `${at}.${k}`),
+  )
 }
 
 // A scene's summary as the project keeps it: what happens in it, then a numbered line for each planned shot.
-export const summaryOf = (s: Pick<Breakdown['scenes'][number], 'summary' | 'shots'>): string => [s.summary, ...s.shots.map((shot, n) => `${n + 1}. ${shot.title}${shot.description ? `: ${shot.description}` : ''}`)].filter(Boolean).join('\n')
+export const summaryOf = (s: Pick<Breakdown['scenes'][number], 'summary' | 'shots'>): string =>
+  [s.summary, ...s.shots.map((shot, n) => `${n + 1}. ${shot.title}${shot.description ? `: ${shot.description}` : ''}`)].filter(Boolean).join('\n')
 
 export const BREAKDOWN_FENCE = 'forelens-breakdown'
 const BLOCK = new RegExp('```' + BREAKDOWN_FENCE + '\\s*([\\s\\S]*?)```')
@@ -73,8 +87,16 @@ export function statesProblem(b: Breakdown): string | null {
     const of = x.of === undefined ? undefined : first(x.name, x.of)
     return [
       ...(names.has(x.name) ? [] : [`"${x.name}" in ${x.scene} is no character, place or prop of the breakdown`]),
-      ...(one.changes === x.changes && one.stays === x.stays && one.of === x.of && (one.pictured ?? true) === (x.pictured ?? true) ? [] : [`${x.name} as "${x.state}" is described otherwise in ${x.scene} than in ${one.scene}: one state is one look, so give it the same words, or another name when it differs`]),
-      ...(x.of === undefined || (of && of.of === undefined && x.of !== x.state) ? [] : [`${x.name} as "${x.state}" is a change of "${x.of}", which ${of ? 'is itself a change of another state' : 'no scene names'}: "of" names a state drawn from the base picture, such as an age, or is left out`]),
+      ...(one.changes === x.changes && one.stays === x.stays && one.of === x.of && (one.pictured ?? true) === (x.pictured ?? true)
+        ? []
+        : [
+            `${x.name} as "${x.state}" is described otherwise in ${x.scene} than in ${one.scene}: one state is one look, so give it the same words, or another name when it differs`,
+          ]),
+      ...(x.of === undefined || (of && of.of === undefined && x.of !== x.state)
+        ? []
+        : [
+            `${x.name} as "${x.state}" is a change of "${x.of}", which ${of ? 'is itself a change of another state' : 'no scene names'}: "of" names a state drawn from the base picture, such as an age, or is left out`,
+          ]),
       ...(x.shots?.some((n) => n > x.last) ? [`${x.scene} has no shot ${x.shots.find((n) => n > x.last)}`] : []),
     ]
   })

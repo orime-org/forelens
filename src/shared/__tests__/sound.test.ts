@@ -45,7 +45,11 @@ describe('soundRows', () => {
 
 describe('soundRows with a missing file', () => {
   it('marks a clip whose length is unknown, one second wide', () => {
-    expect(soundRows(sounds, { music: 10, line: 2 }, 24, 240)[1]).toEqual({ track: 'sfx', speaker: null, blocks: [{ label: 'rustle', startFrame: 84, endFrame: 108, missing: true }] })
+    expect(soundRows(sounds, { music: 10, line: 2 }, 24, 240)[1]).toEqual({
+      track: 'sfx',
+      speaker: null,
+      blocks: [{ label: 'rustle', startFrame: 84, endFrame: 108, missing: true }],
+    })
   })
 })
 

@@ -5,7 +5,11 @@ import { encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
 // The clips of a scene one after another, each whole or from one second to another, as one H.264 MP4 the size of the
 // largest clip. A clip's sound is kept unless
 // `ownSound` is false, and `laid` is heard with it.
-export async function joinVideos(clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined }[], ownSound = true, laid: { bytes: Uint8Array; at: number; volume: number }[] = []): Promise<Uint8Array> {
+export async function joinVideos(
+  clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined }[],
+  ownSound = true,
+  laid: { bytes: Uint8Array; at: number; volume: number }[] = [],
+): Promise<Uint8Array> {
   let seconds = 0
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null }[] = []
   for (const [i, { bytes, from = 0, to }] of clips.entries()) {

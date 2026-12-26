@@ -46,13 +46,23 @@ export function ResultsDrawer({ ws, dispatch, sceneId, t, onClose, onNote, onVer
             {t('results.running', { title })}
           </p>
         ))}
-        {files !== null && groups.length === 0 && running.length === 0 && <p className="hint" data-testid="results-none">{t('results.none')}</p>}
+        {files !== null && groups.length === 0 && running.length === 0 && (
+          <p className="hint" data-testid="results-none">
+            {t('results.none')}
+          </p>
+        )}
         {groups.map(({ kind, results }) => (
           <section key={kind} data-testid={`results-${kind}`}>
             <h4>{t(`made.${kind}`)}</h4>
             <div className="made-list">
               {results.map((r) => (
-                <MadeRow key={r.file.path} file={r.file} title={r.title} about={r.notes > 0 ? t('results.notes', { count: r.notes }) : ''} onOpen={() => (r.versionId ? onVersion(r.versionId) : openFile?.({ path: r.file.path }))} />
+                <MadeRow
+                  key={r.file.path}
+                  file={r.file}
+                  title={r.title}
+                  about={r.notes > 0 ? t('results.notes', { count: r.notes }) : ''}
+                  onOpen={() => (r.versionId ? onVersion(r.versionId) : openFile?.({ path: r.file.path }))}
+                />
               ))}
             </div>
           </section>

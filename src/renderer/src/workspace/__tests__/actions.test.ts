@@ -19,16 +19,44 @@ describe('words for actions and refusals', () => {
   it('names a door swinging, a bird flying and a person turning by how each moves', () => {
     const door = b.written.scene.tracks.door!.find((o) => o.id === 'doorSwing')!
     expect(actionName(door, b, zh)).toBe('转动')
-    expect(actionName(b.written.scene.tracks.lin!.find((o) => o.id === 'linTurn')!, b, zh)).toBe('转身')
+    expect(
+      actionName(
+        b.written.scene.tracks.lin!.find((o) => o.id === 'linTurn')!,
+        b,
+        zh,
+      ),
+    ).toBe('转身')
     const bird = { ...b, shapes: { ...b.shapes, lin: { ...b.shapes.lin!, mover: 'bird' as const } } }
-    expect(actionName(b.written.scene.tracks.lin!.find((o) => o.id === 'linWalk')!, bird, zh)).toBe('飞过去')
+    expect(
+      actionName(
+        b.written.scene.tracks.lin!.find((o) => o.id === 'linWalk')!,
+        bird,
+        zh,
+      ),
+    ).toBe('飞过去')
   })
 
   it("shows a prefab's own pace as written and the built-in ones in the user's language", () => {
     expect(paceName('limp', en)).toBe('limp')
     expect(paceName('brisk', zh)).toBe('快走')
     const own = { ...b, shapes: { ...b.shapes, lin: { ...b.shapes.lin!, paces: { limp: 0.6 } } } }
-    expect(paceText({ op: 'go', id: 'x', entityId: 'lin', path: [[0, 0, 0], [1, 0, 0]], pace: 'limp', startFrame: 0 }, own, en)).toBe('limp')
+    expect(
+      paceText(
+        {
+          op: 'go',
+          id: 'x',
+          entityId: 'lin',
+          path: [
+            [0, 0, 0],
+            [1, 0, 0],
+          ],
+          pace: 'limp',
+          startFrame: 0,
+        },
+        own,
+        en,
+      ),
+    ).toBe('limp')
   })
 
   it('says a refused change in the user language, naming shots by place and camera and actions by who does what', () => {
@@ -45,7 +73,9 @@ describe('words for actions and refusals', () => {
     expect(text).toContain('第 4 个镜头（cam-b）')
     expect(text).toContain('第 5 个镜头（cam-f）')
     expect(text).not.toMatch(/s4|s5|shot/)
-    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linTurn' }, 'x'), b, zh)).toBe('Lin · 坐下, Lin · 转身跟着Lin · 走过去，不能删掉它')
+    expect(refusalText(new Refusal('followed', { action: 'linWalk', actions: 'linSit,linTurn' }, 'x'), b, zh)).toBe(
+      'Lin · 坐下, Lin · 转身跟着Lin · 走过去，不能删掉它',
+    )
     expect(refusalText(new Error('disk full'), b, zh)).toBeNull()
   })
 })
@@ -57,7 +87,13 @@ describe('the speed an action moves at when none is written', () => {
     expect(speedInUse(op('mei', 'meiApproach'), b)).toBe(1)
     expect(speedInUse(op('lin', 'linTurn'), b)).toBe(67)
     expect(speedInUse(op('door', 'doorSwing'), b)).toBe(36)
-    const slower = { ...b, world: { ...b.world, speeds: { ...b.world.speeds, turnSpeed: 40, paces: { ...b.world.speeds.paces, person: { ...b.world.speeds.paces.person, slow: 0.8 } } } } }
+    const slower = {
+      ...b,
+      world: {
+        ...b.world,
+        speeds: { ...b.world.speeds, turnSpeed: 40, paces: { ...b.world.speeds.paces, person: { ...b.world.speeds.paces.person, slow: 0.8 } } },
+      },
+    }
     expect(speedInUse(op('mei', 'meiApproach'), slower)).toBe(0.8)
     expect(speedInUse(op('lin', 'linTurn'), slower)).toBe(40)
   })
@@ -95,13 +131,32 @@ describe('refusals about shots and sounds', () => {
   it('names shots of another edit version by that version, its places and its cameras', () => {
     let error: unknown
     try {
-      resolveCut({ id: 'cut-2', shots: [{ shotId: 'x1', startFrame: 0, cameraId: 'cam-f' }, { shotId: 'x2', startFrame: 0, cameraId: 'cam-a' }] }, {}, 100)
+      resolveCut(
+        {
+          id: 'cut-2',
+          shots: [
+            { shotId: 'x1', startFrame: 0, cameraId: 'cam-f' },
+            { shotId: 'x2', startFrame: 0, cameraId: 'cam-a' },
+          ],
+        },
+        {},
+        100,
+      )
     } catch (e) {
       error = e
     }
     expect(error).toBeInstanceOf(Refusal)
     const v = visitorSample()
-    const versions = [{ id: 'cut-2', shots: [{ shotId: 'x1', startFrame: 0, cameraId: 'cam-f' }, { shotId: 'x2', startFrame: 0, cameraId: 'cam-a' }] }, VISITOR_SECOND_CUT]
+    const versions = [
+      {
+        id: 'cut-2',
+        shots: [
+          { shotId: 'x1', startFrame: 0, cameraId: 'cam-f' },
+          { shotId: 'x2', startFrame: 0, cameraId: 'cam-a' },
+        ],
+      },
+      VISITOR_SECOND_CUT,
+    ]
     expect(refusalText(error, v, zh, versions)).toBe('剪辑 cut-2：第 2 个镜头（cam-a）和第 1 个镜头（cam-f）会落在同一帧')
     expect(refusalText(new Refusal('shotsTogether', { shot: 'v2', other: 'v1', version: v.written.cut.id }, 'x'), v, zh, versions)).not.toContain('剪辑')
   })
@@ -131,7 +186,11 @@ describe('the path drawn for dragging', () => {
     const walk = b.written.scene.tracks.lin!.find((o) => o.id === 'linWalk')! as Extract<IntentOperation, { op: 'go' }>
     const start = (b.scene.tracks.lin!.find((o) => o.op === 'move' && o.id === 'linWalk') as { keys: { position: number[] }[] }).keys[0]!.position
     expect(shownPath(b, { ...walk, path: [[9, 0, 9], ...walk.path!.slice(1)] })).toEqual([start, ...walk.path!.slice(1)])
-    expect(shownPath(b, b.written.scene.tracks.lin!.find((o) => o.id === 'linTurn')!)).toBeNull()
+    expect(
+      shownPath(
+        b,
+        b.written.scene.tracks.lin!.find((o) => o.id === 'linTurn')!,
+      ),
+    ).toBeNull()
   })
 })
-
