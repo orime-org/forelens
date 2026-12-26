@@ -548,7 +548,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
           <PageView ws={ws} page={page} t={t} highlight={highlight} onFiles={(files) => take(attachmentsFrom(files), 'assets')} filesDragged={dropZone !== null} onClose={() => dispatch({ type: 'setUi', ui: { pageId: null } })} onAnnotate={(note, at) => annotateAt({ kind: 'page', pageId: page.id, ...note }, at, note.elementText ? { quote: note.elementText } : {})} onPin={openNote} />
         ) : !scene || !scene.files ? (
           <div className="stage-empty" data-testid="no-scenes">{t('scene.none')}</div>
-        ) : !bundle || !buffers ? (
+        ) : !bundle ? (
           <div className="stage-empty" />
         ) : (
           <div className="stage">
@@ -648,7 +648,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             <Timeline
               bundle={bundle}
               entities={scene.files.scene.entities}
-              soundDurations={durationsOf(buffers)}
+              soundDurations={durationsOf(buffers ?? {})}
               frame={frame}
               playState={playState}
               editVersions={scene.files.scene.editVersions}
