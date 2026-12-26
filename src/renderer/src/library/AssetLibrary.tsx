@@ -6,8 +6,10 @@ import { useKeptPlace } from './kept-place.js'
 import { LIBRARY_KINDS, libraryCards, scenesOf, type LibraryCard, type LibraryKind } from '../app/library.js'
 import { attachmentsFrom, FILE_ICON } from '../app/files.js'
 import { FILM_STYLES } from '../../../shared/film-styles.js'
+import { COSTUMES } from '../../../shared/costumes.js'
 import { SHOT_LIBRARY } from '../../../shared/shot-library.js'
 import { ShotGallery, type Retake } from './ShotGallery.js'
+import { CostumeGallery } from './CostumeGallery.js'
 import { StyleGallery } from './StyleGallery.js'
 
 // With everything on show, a kind shows its newest and leads to the rest.
@@ -30,10 +32,10 @@ interface Props {
 // each person, place, thing and file.
 export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: openedFor, onAsk }: Props): JSX.Element {
   const picker = useRef<HTMLInputElement>(null)
-  const [kind, setKind] = useState<LibraryKind | 'all' | 'styles' | 'shots'>(openedFor ? 'shots' : 'all')
+  const [kind, setKind] = useState<LibraryKind | 'all' | 'styles' | 'shots' | 'costumes'>(openedFor ? 'shots' : 'all')
   const list = useKeptPlace(kind)
   const [retake, setRetake] = useState(openedFor)
-  const files = kind !== 'styles' && kind !== 'shots'
+  const files = kind !== 'styles' && kind !== 'shots' && kind !== 'costumes'
   const [query, setQuery] = useState('')
   const [sceneId, setSceneId] = useState('')
 
@@ -80,7 +82,7 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: 
   return (
     <div className={`library${dropping ? ' dropping' : ''}`} data-testid="asset-library" data-drop="assets">
       <div className="library-bar">
-        {/* The styles and the shots by name are few and belong to no scene. */}
+        {/* The styles, shots and costumes that come with ForeLens belong to no scene. */}
         {files && <input type="search" data-testid="assets-search" placeholder={t('assets.search')} value={query} onChange={(e) => setQuery(e.target.value)} />}
         {files && <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
           <option value="">{t('assets.anyScene')}</option>
@@ -114,12 +116,18 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: 
           {t('assets.shots')}
           <span>{SHOT_LIBRARY.length}</span>
         </button>
+        <button data-testid="assets-kind-costumes" className={kind === 'costumes' ? 'on' : ''} onClick={() => setKind('costumes')}>
+          {t('assets.costumes')}
+          <span>{COSTUMES.length}</span>
+        </button>
       </nav>
       <div className="library-body" ref={list}>
         {kind === 'styles' ? (
           <StyleGallery t={t} onAsk={onAsk} />
         ) : kind === 'shots' ? (
           <ShotGallery ws={ws} t={t} retake={retake} onRetake={setRetake} onAsk={onAsk} />
+        ) : kind === 'costumes' ? (
+          <CostumeGallery t={t} people={[...new Set([...ws.agents.filter((a) => a.template === 'actor').map((a) => a.name), ...cards.filter((c) => c.kind === 'characters').map((c) => c.title)])]} onAsk={onAsk} />
         ) : cards.length === 0 ? (
           <p className="none">
             {t('assets.empty')} · {t('assets.drop')}

@@ -13,6 +13,7 @@ import ja from '../../locales/ja.json' with { type: 'json' }
 import ko from '../../locales/ko.json' with { type: 'json' }
 import zhCN from '../../locales/zh-CN.json' with { type: 'json' }
 import zhTW from '../../locales/zh-TW.json' with { type: 'json' }
+import { COSTUME_GROUPS, COSTUMES } from '../shared/costumes.js'
 import { FILM_STYLES, STYLE_GROUPS } from '../shared/film-styles.js'
 import { SHOT_GROUPS, SHOT_LIBRARY } from '../shared/shot-library.js'
 
@@ -42,7 +43,14 @@ const SHOTS = [
   ...SHOT_GROUPS.flatMap((group) => ['', `## ${words(`shot.group.${group}`)}`, '', ...SHOT_LIBRARY.filter((s) => s.group === group).map((s) => `- **${s.id}** (${namesOf(`shot.${s.id}`)}): ${s.words}${s.place ? ' Camera: place_camera.' : ''}`)]),
   '',
 ].join('\n')
-const FILES = { ...Object.fromEntries(Object.entries(SKILLS).map(([name, text]) => [`${name}/SKILL.md`, text])), 'art-direction/styles.md': STYLES, 'storyboard/shots.md': SHOTS }
+const COSTUME_LIST = [
+  '# The costumes that come with ForeLens',
+  '',
+  'One line each: **its id** (its names; who it is cut for): what it is. It is long: search it for a word of a name or of what is worn.',
+  ...COSTUME_GROUPS.flatMap((group) => ['', `## ${words(`costume.group.${group}`)}`, '', ...COSTUMES.filter((c) => c.group === group).map((c) => `- **${c.id}** (${namesOf(`costume.${c.id}`)}; ${namesOf(`costume.kind.${c.kind}`)}; ${c.who}): ${c.look}`)]),
+  '',
+].join('\n')
+const FILES = { ...Object.fromEntries(Object.entries(SKILLS).map(([name, text]) => [`${name}/SKILL.md`, text])), 'art-direction/styles.md': STYLES, 'art-direction/costumes.md': COSTUME_LIST, 'storyboard/shots.md': SHOTS }
 const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads

@@ -1063,6 +1063,14 @@ test('the user picks a style by its picture, on the card of the question and in 
   const root = seededProject()
   const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
   saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, {
+    scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }],
+    script: { sections: [] },
+    assets: [],
+    agents: [{ id: 'actor-mei', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: '', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
+    tasks: [],
+  })
   const { app, win } = await launch({ project: root, userData })
   const styles = ['ink-wash', 'felt-puppet']
   writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['ask_user', { questions: [{ header: 'Style', question: 'Which style?', multiSelect: false, options: styles.map((style) => ({ label: t(`style.${style}`), style })) }] }]]))
@@ -1086,7 +1094,7 @@ test('the user picks a style by its picture, on the card of the question and in 
   const within = (card: Locator): Promise<number> => card.evaluate((el) => Math.round(el.getBoundingClientRect().top))
   // Where a card was when it was clicked: the list may still move while the click is on its way.
   await win.evaluate(() => document.addEventListener('click', (e) => (document.body.dataset.clickedAt = String(Math.round(((e.target as Element).closest('.library-card') ?? document.body).getBoundingClientRect().top))), true))
-  for (const kind of ['style', 'shot']) {
+  for (const kind of ['style', 'shot', 'costume']) {
     await win.getByTestId(`assets-kind-${kind}s`).click()
     const last = win.getByTestId(`${kind}-gallery`).locator('.library-card').last()
     await last.scrollIntoViewIfNeeded()
@@ -1102,6 +1110,15 @@ test('the user picks a style by its picture, on the card of the question and in 
   await win.getByTestId('style-ink-wash').click()
   await win.getByTestId('style-try').click()
   await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('style.try.ask', { name: t('style.ink-wash') }) })).toHaveCount(1)
+  // A costume is found by its name, and given to somebody of the film.
+  await win.getByTestId('assets-kind-costumes').click()
+  await win.getByTestId('costume-search').fill(t('costume.rc-qipao-teal'))
+  await win.getByTestId('costume-sex').selectOption('woman')
+  await win.getByTestId('costume-rc-qipao-teal').click()
+  const who = 'Mei'
+  await win.getByTestId('costume-who').selectOption(who)
+  await win.getByTestId('costume-use').click()
+  await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('costume.use.ask', { who, name: t('costume.rc-qipao-teal') }) })).toHaveCount(1)
   await app.close()
 })
 
@@ -1126,11 +1143,12 @@ test('the user picks another way to film a shot from pictures of their own scene
   await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('shot.over-shoulder') })).toHaveCount(1)
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
 
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }]]))
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }], ['take_costume', { costume: 'rc-qipao-teal' }]]))
   await win.getByTestId('rail-filming').click()
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   await expect.poll(() => existsSync(join(root, 'renders/reading/s2-as-over-shoulder.jpg')), { timeout: 30_000 }).toBe(true)
+  await expect.poll(() => existsSync(join(root, 'assets/costumes/rc-qipao-teal.jpg')), { timeout: 30_000 }).toBe(true)
   await app.close()
 })
 

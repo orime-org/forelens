@@ -19,5 +19,6 @@ export const THIRD_PARTY = [
 export const COPIED = [
   // Its notice asks for its author in the list the user sees.
   { name: 'Blockout', author: 'Sam Wasserman (wassermanproductions.com)', license: 'Apache-2.0' },
+  { name: 'Shisei', author: 'wquguru', license: 'CC0-1.0' },
   { name: 'Universal Animation Library', author: 'Quaternius', license: 'CC0-1.0' },
 ] as const

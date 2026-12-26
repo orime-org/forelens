@@ -2422,6 +2422,24 @@ button.annotating-on {
   min-height: 0;
   object-fit: cover;
 }
+.library-costumes > .shot-choices {
+  margin-bottom: var(--spacing-xl);
+}
+.library-costumes .library-grid {
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-avatar) * 3), 1fr));
+}
+.library-costumes .library-card {
+  contain-intrinsic-height: auto 210px;
+}
+.library-costumes .library-picture {
+  aspect-ratio: 3 / 4;
+}
+.costume-shown > img {
+  max-width: 560px;
+}
+.costume-shown small {
+  color: var(--color-on-surface-muted);
+}
 .shot-head {
   display: flex;
   flex-direction: column;

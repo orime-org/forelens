@@ -38,6 +38,8 @@ What the user picks is a beginning. Take over its medium, how people are drawn, 
 
 Clothes say who someone is, what they can afford, what they want to be taken for and how they are today. Give each main person a shape and colour that is theirs and that stands out from the places they are in; let two people who belong together, or do not, show it. When someone changes, something they wear or carry changes.
 
+ForeLens comes with a library of costumes, hats and bags of many times, countries and trades: `costumes.md`, beside this file, one line each. The user picks from it by looking, and names one as their interface does; search the file for that name. For a period, a people or a trade, search it yourself before you describe clothes from memory. Write the costume's id and its words into the person's description, and add what makes it theirs: how worn it is, what is missing, mended or stained, how it sits on this body. When the look the film needs is not there, describe it in words. Clothes somebody wears only for a time are a state, with the costume's id in what changes.
+
 ## Writing it down
 
 The film's "style" goes word for word into the prompt of every picture and video, so:

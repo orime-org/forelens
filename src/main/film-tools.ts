@@ -7,6 +7,7 @@ import { resolveSegments } from '../shared/edit-version.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { CameraSchema } from '../shared/camera.js'
 import { LOOKS } from '../shared/look.js'
+import { COSTUMES } from '../shared/costumes.js'
 import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
@@ -771,6 +772,16 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'Takes one picture out of a clip of the project, at a second of it or its last one, into renders/frames/: the moment a next shot goes on from. It costs nothing.',
       z.object({ file: z.string().describe('A video file in the project folder'), at: z.number().nonnegative().optional().describe('Seconds; left out, its last picture') }),
       async ({ file, at }) => `Took ${keep(`renders/frames/${basename(file).replace(/\.\w+$/, '')}-${at ?? 'last'}.jpg`, await studio.window({ kind: 'takeFrame', root, file, at: at ?? null }), [file])}.`,
+    ),
+    tool(
+      'take_costume',
+      'Puts the picture of a costume, hat or bag of the costume library into the project, for `images` when the person who wears it is drawn: on one sheet from the front, the front three-quarter, the side and the back. Its id, names and words are in costumes.md of the art-direction skill. It costs nothing.',
+      z.object({ costume: z.string().describe('Its id in costumes.md') }),
+      async ({ costume }) => {
+        const c = COSTUMES.find((x) => x.id === costume)
+        if (!c) throw new Error(`There is no costume "${costume}". Search costumes.md of the art-direction skill for a word of it; the id is the bold word at the start of a line.`)
+        return `Took ${keep(`assets/costumes/${c.id}.jpg`, await studio.window({ kind: 'costumePicture', costume: c.id }))}: ${c.look}.`
+      },
     ),
     tool(
       'library',

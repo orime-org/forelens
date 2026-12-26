@@ -35,6 +35,8 @@ ForeLens holds to this. It asks for the base picture in `images`, refuses one th
 5. Look at each picture closely and hold it against the script and the style. When it is right, say so with add_to_library (`in_use`), and it goes into every clip from then on; when it is not, make it again. Nobody waits for the user here: they see every picture in ForeLens and pin a note on what they want different, and then that picture is changed and what was made from it is made again. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
 6. Then the states the plan has for them, and further views, each drawn from the base picture, which goes into `images`: say only what changes and that all the rest stays.
 
+When somebody's description names a costume of the library by its id, `take_costume` puts its picture into the project; give that file in `images` beside whatever else the picture is drawn from. Say in the prompt that {{ref:images:N}} shows the clothes alone, from several sides: cut, cloth, colours and fastenings are taken from it exactly, as worn by this person, with the wear the description gives; the grey ground and the empty neck and sleeves are not. It is drawn in the film's style like everything else.
+
 One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.
 
 ## The style
