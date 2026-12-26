@@ -442,7 +442,7 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
     const major = points.filter((p) => !p.startsWith('- [minor]')).join('\n')
     const minor = points.filter((p) => p.startsWith('- [minor]')).length
     const before = called ? notedBefore(root, called) : ''
-    const parts = [open ? `${text('gen.looked.wrong')}\n${weighed(open, text)}` : points.length === 0 && text('gen.looked.right'), major && `${text('gen.looked.small')}\n${weighed(major, text)}`, minor > 0 && studio.text('gen.looked.minor', { count: minor }), before && `${text('gen.looked.before')}\n${weighed(before, text)}`].filter(Boolean)
+    const parts = [open ? `${text('gen.looked.wrong')}\n${weighed(open, text)}` : points.length === 0 && text('gen.looked.right'), major && `${text(media === 'image' && made.shows ? 'gen.looked.picture' : 'gen.looked.small')}\n${weighed(major, text)}`, minor > 0 && studio.text('gen.looked.minor', { count: minor }), before && `${text('gen.looked.before')}\n${weighed(before, text)}`].filter(Boolean)
     return `${parts.join('\n\n')}${unheard}`
   } catch (error) {
     return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })
