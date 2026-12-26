@@ -275,8 +275,9 @@ export type Acting = z.infer<typeof ActingSchema>
 
 // Someone or something that looks otherwise in a scene than on their base picture: another age, other clothes, hurt, wet,
 // a room after the fire. `of`: the state it is a change of, when that is not the base; `shots`: the planned shots it is
-// so in, counted from 1, left out for the whole scene.
-export const StateSchema = z.object({ name: z.string().min(1), state: z.string().min(1), changes: z.string().min(1), stays: z.string().min(1), of: z.string().min(1).optional(), shots: z.array(z.number().int().positive()).min(1).optional() })
+// so in, counted from 1, left out for the whole scene; `pictured` false: only where it is, how it is turned or opened, or
+// the light on it is another, which the white model and the words carry, so it needs no picture of its own.
+export const StateSchema = z.object({ name: z.string().min(1), state: z.string().min(1), changes: z.string().min(1), stays: z.string().min(1), of: z.string().min(1).optional(), shots: z.array(z.number().int().positive()).min(1).optional(), pictured: z.boolean().optional() })
 export type State = z.infer<typeof StateSchema>
 
 export const WorkspaceSceneSchema = z.object({

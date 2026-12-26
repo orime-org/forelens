@@ -313,7 +313,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               const silent = plan.scenes.flatMap((s) => s.shots.flatMap((shot, i) => (shot.acting ? [] : [`${s.title}, shot ${i + 1}`])))
               if (silent.length > 0) return { text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`, error: true }
               const unsaid = plan.scenes.filter((s) => !s.states).map((s) => s.title)
-              if (unsaid.length > 0) return { text: `Nothing was written. "states" is missing in: ${unsaid.join('; ')}. It names every character, place and thing that looks otherwise in the scene than on their base picture, as [{"name", "state", "changes", "stays", "of", "shots"}], and is empty when all look as on it.`, error: true }
+              if (unsaid.length > 0) return { text: `Nothing was written. "states" is missing in: ${unsaid.join('; ')}. It names every character, place and thing that looks otherwise in the scene than on their base picture, as [{"name", "state", "changes", "stays", "of", "shots", "pictured"}], and is empty when all look as on it.`, error: true }
               const unclear = statesProblem(plan)
               if (unclear) return { text: `Nothing was written. ${unclear}`, error: true }
               const now = planIn(loadRecords(run.cwd))

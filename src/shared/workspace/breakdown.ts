@@ -73,7 +73,7 @@ export function statesProblem(b: Breakdown): string | null {
     const of = x.of === undefined ? undefined : first(x.name, x.of)
     return [
       ...(names.has(x.name) ? [] : [`"${x.name}" in ${x.scene} is no character, place or prop of the breakdown`]),
-      ...(one.changes === x.changes && one.stays === x.stays && one.of === x.of ? [] : [`${x.name} as "${x.state}" is described otherwise in ${x.scene} than in ${one.scene}: one state is one look, so give it the same words, or another name when it differs`]),
+      ...(one.changes === x.changes && one.stays === x.stays && one.of === x.of && (one.pictured ?? true) === (x.pictured ?? true) ? [] : [`${x.name} as "${x.state}" is described otherwise in ${x.scene} than in ${one.scene}: one state is one look, so give it the same words, or another name when it differs`]),
       ...(x.of === undefined || (of && of.of === undefined && x.of !== x.state) ? [] : [`${x.name} as "${x.state}" is a change of "${x.of}", which ${of ? 'is itself a change of another state' : 'no scene names'}: "of" names a state drawn from the base picture, such as an age, or is left out`]),
       ...(x.shots?.some((n) => n > x.last) ? [`${x.scene} has no shot ${x.shots.find((n) => n > x.last)}`] : []),
     ]

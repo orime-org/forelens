@@ -59,7 +59,10 @@ export function filesInState(library: Library, name: string, state: string | nul
   const of = used.filter((a) => a.state === (state ?? undefined)).map((a) => fileOf(a.url!))
   if (media === 'audio') return of.length > 0 || state === null ? of : filesInState(library, name, null, 'audio')
   const base = baseOf(library, name)
-  return state === null ? (base ? [base] : []) : of
+  if (state === null) return base ? [base] : []
+  const planned = stateOf(library, name, state)
+  // Its look is that of the picture it comes from.
+  return of.length === 0 && planned?.pictured === false && planned.of !== state ? filesInState(library, name, planned.of ?? null) : of
 }
 
 const nameIn = (block: string): string => block.replace(/[(（].*$/, '').trim()

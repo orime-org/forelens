@@ -11,7 +11,7 @@ import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
 const picture = (shows: string, file: string, more: object = {}): Library['assets'][number] => ({ id: file, kind: 'reference', label: shows, name: shows, media: 'image', step: 'ready', source: 'generated', trial: false, owner: null, url: `forelens-file://project/${encodeURI(file)}`, ...more }) as Library['assets'][number]
 const states = [{ name: 'Table', state: 'on its side', changes: 'lies on its long side', stays: 'the wood and the scratches', shots: [2] }, { name: 'Boy', state: 'old', changes: 'grey hair', stays: 'the eyes' }, { name: 'Boy', state: 'old, in a coat', of: 'old', changes: 'a coat', stays: 'the face' }]
-const film = (...assets: Library['assets']): Library => ({ assets, agents: [], script: { sections: [] }, scenes: [{ id: 's1', title: 'One', summary: 'The Table stands by the door', set: { name: 'Shop' } }, { id: 's2', title: 'Two', summary: 'the Table falls', set: { name: 'Shop' }, states }] }) as unknown as Library
+const film = (...assets: Library['assets']): Library => ({ assets, agents: [], script: { sections: [] }, scenes: [{ id: 's1', title: 'One', summary: 'The Table stands by the door', set: { name: 'Shop' } }, { id: 's2', title: 'Two', summary: 'the Table falls', set: { name: 'Shop' }, states: structuredClone(states) }] }) as unknown as Library
 const base = picture('Table', 'generated/table.png', { base: true })
 const fallen = picture('Table', 'generated/fallen.png', { state: 'on its side' })
 const made: Made[] = [
@@ -41,6 +41,14 @@ describe('one base picture, and what is drawn from it', () => {
     expect(pictureProblem(film(base), ['Table'], {}, ['s2'])).toContain('no picture of: Table as "on its side"')
     const several = film(picture('Table', 'a.png'), picture('Table', 'b.png'))
     expect(pictureProblem(several, ['Table'], { images: ['a.png', 'b.png'] }, ['s1'])).toContain('none is the base picture of: Table (a.png, b.png)')
+  })
+  it('asks for no picture of what only stands elsewhere or lies otherwise', () => {
+    const library = film(base)
+    library.scenes[1]!.states![0]!.pictured = false
+    expect(pictureProblem(library, ['Table'], { images: ['generated/table.png'] }, ['s2'])).toBeNull()
+    expect(pictureProblem(library, ['Table'], { images: [] }, ['s2'])).toContain('generated/table.png')
+    library.scenes[1]!.states![0]!.pictured = true
+    expect(pictureProblem(library, ['Table'], { images: ['generated/table.png'] }, ['s2'])).toContain('no picture of')
   })
   it('draws every other picture from the base picture itself', () => {
     const library = film(base, fallen, picture('Boy', 'boy.png'))

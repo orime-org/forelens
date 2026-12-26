@@ -207,7 +207,7 @@ export function libraryText(library: Library): string {
     if (file) lines.push(`  - ${file}${a.media === 'audio' ? ' (voice)' : ''}: ${a.step === 'ready' ? 'in use' : 'not in use'}${a.media === 'image' && baseOf(library, name) === file ? ', base picture' : ''}${a.state ? `, as "${a.state}"` : ''}`)
     groups.set(name, lines)
   }
-  for (const s of library.scenes) for (const x of s.states ?? []) groups.get(x.name)?.push(`  - in scene "${s.title}"${x.shots ? `, shots ${x.shots.join(', ')}` : ''}: as "${x.state}"${x.of ? `, drawn from "${x.of}"` : ''}; changes: ${x.changes}; stays: ${x.stays}`)
+  for (const s of library.scenes) for (const x of s.states ?? []) groups.get(x.name)?.push(`  - in scene "${s.title}"${x.shots ? `, shots ${x.shots.join(', ')}` : ''}: as "${x.state}"${x.of ? `, drawn from "${x.of}"` : ''}${x.pictured === false ? ', needs no picture of its own' : ''}; changes: ${x.changes}; stays: ${x.stays}`)
   const speakers = speakersIn(library, library.scenes.map((s) => s.id))
   const has = (name: string, media: 'image' | 'audio'): boolean => library.assets.some((a) => a.url && a.media === media && subjectOf(a) === name)
   const named = [...groups].map(([name, lines]) => [...lines, ...(has(name, 'image') ? [] : ['  - no picture yet']), ...(speakers.includes(name) && !has(name, 'audio') ? ['  - has lines in the script, no voice yet'] : [])].join('\n'))
