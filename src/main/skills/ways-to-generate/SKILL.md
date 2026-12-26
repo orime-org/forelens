@@ -61,7 +61,7 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 | Someone in the wrong place, turned or walking the wrong way, a thing too large, a cut too late | the white model when it shows the same; else the prompt, which does not say which pillar is who or tells another movement |
 | Two people further apart than in the white model, or the camera gone round to the front | the white model when it has them closer than people stand: the model moves them to where they would. About an arm's length and a half (1 to 1.2 m) between two who talk or hand something over. Else the prompt, which does not say from which side the shot is seen |
 | A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
-| A hand on the wrong side of a door, a pane or a table, or passing through it | the words, which do not say the side and what is in front of the hand; or the picture of the thing, which shows only one of its sides |
+| A hand on the wrong side of a door, a pane or a table, or passing through it | the words, which do not say the side and what is in front of the hand, or ask to see a hand that the wood hides; or the picture of the thing, which shows only one of its sides |
 | Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 

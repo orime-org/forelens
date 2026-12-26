@@ -164,7 +164,7 @@ ${WHITE_MODEL}
 
 ${TEST}
 
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. What the plan says and the words leave out is open: the model never sees the plan.
+A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. Hold that against the picture of the thing too: a grip that sits on wood hides the hand on its far side, also where the white model has a pane. Words that ask to see a hand something solid hides ask for what cannot be, and it comes out on the near side: that is severe. What the plan says and the words leave out is open: the model never sees the plan.
 
 Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
 
