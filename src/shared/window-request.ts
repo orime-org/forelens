@@ -1,3 +1,5 @@
+import type { WearShelf } from './wear.js'
+
 // Where the set is seen from, in metres.
 export interface SetView {
   from: [number, number, number]
@@ -31,8 +33,8 @@ export type WindowRequest =
   | { kind: 'placeCamera'; root: string; sceneId: string; shotId: string; library: string; who: string | null; other: string | null }
   // A JPEG of a clip at a second of it, or its last picture.
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
-  // A JPEG of a costume of the library from all its sides.
-  | { kind: 'costumePicture'; costume: string }
+  // A JPEG of a costume or hairstyle of the library from all its sides.
+  | { kind: 'wearPicture'; shelf: WearShelf; id: string }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept.
   | { kind: 'joinVideos'; root: string; clips: ClipPart[]; ownSound: boolean; sounds: LaidSound[] }
   // A WAV file of what is heard in a sound or video file from one second to another.

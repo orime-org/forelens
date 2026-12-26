@@ -2422,16 +2422,16 @@ button.annotating-on {
   min-height: 0;
   object-fit: cover;
 }
-.library-costumes > .shot-choices {
+:is(.library-costume, .library-hair) > .shot-choices {
   margin-bottom: var(--spacing-xl);
 }
-.library-costumes .library-grid {
+.library-costume .library-grid {
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-avatar) * 3), 1fr));
 }
-.library-costumes .library-card {
+.library-costume .library-card {
   contain-intrinsic-height: auto 210px;
 }
-.library-costumes .library-picture {
+.library-costume .library-picture {
   aspect-ratio: 3 / 4;
 }
 .costume-shown > img {

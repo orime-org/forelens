@@ -1094,7 +1094,7 @@ test('the user picks a style by its picture, on the card of the question and in 
   const within = (card: Locator): Promise<number> => card.evaluate((el) => Math.round(el.getBoundingClientRect().top))
   // Where a card was when it was clicked: the list may still move while the click is on its way.
   await win.evaluate(() => document.addEventListener('click', (e) => (document.body.dataset.clickedAt = String(Math.round(((e.target as Element).closest('.library-card') ?? document.body).getBoundingClientRect().top))), true))
-  for (const kind of ['style', 'shot', 'costume']) {
+  for (const kind of ['style', 'shot', 'costume', 'hair']) {
     await win.getByTestId(`assets-kind-${kind}s`).click()
     const last = win.getByTestId(`${kind}-gallery`).locator('.library-card').last()
     await last.scrollIntoViewIfNeeded()
@@ -1143,12 +1143,12 @@ test('the user picks another way to film a shot from pictures of their own scene
   await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('shot.over-shoulder') })).toHaveCount(1)
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
 
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }], ['take_costume', { costume: 'rc-qipao-teal' }]]))
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }], ['take_from_library', { id: 'rc-qipao-teal' }], ['take_from_library', { id: 'hime-cut' }]]))
   await win.getByTestId('rail-filming').click()
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
   await expect.poll(() => existsSync(join(root, 'renders/reading/s2-as-over-shoulder.jpg')), { timeout: 30_000 }).toBe(true)
-  await expect.poll(() => existsSync(join(root, 'assets/costumes/rc-qipao-teal.jpg')), { timeout: 30_000 }).toBe(true)
+  await expect.poll(() => ['costumes/rc-qipao-teal', 'hairstyles/hime-cut'].every((f) => existsSync(join(root, `assets/${f}.jpg`))), { timeout: 30_000 }).toBe(true)
   await app.close()
 })
 

@@ -7,7 +7,6 @@ import { resolveSegments } from '../shared/edit-version.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
 import { CameraSchema } from '../shared/camera.js'
 import { LOOKS } from '../shared/look.js'
-import { COSTUMES } from '../shared/costumes.js'
 import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
@@ -20,6 +19,7 @@ import { assetOf, drawnFromProblem, listed as listedFiles, madeForScene, madeOut
 import { loadSpending } from './spending.js'
 import { feelingProblem } from '../shared/workspace/acting.js'
 import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
+import { WEAR } from '../shared/wear.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { placeNotes } from './scene-store.js'
@@ -774,13 +774,14 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       async ({ file, at }) => `Took ${keep(`renders/frames/${basename(file).replace(/\.\w+$/, '')}-${at ?? 'last'}.jpg`, await studio.window({ kind: 'takeFrame', root, file, at: at ?? null }), [file])}.`,
     ),
     tool(
-      'take_costume',
-      'Puts the picture of a costume, hat or bag of the costume library into the project, for `images` when the person who wears it is drawn: on one sheet from the front, the front three-quarter, the side and the back. Its id, names and words are in costumes.md of the art-direction skill. It costs nothing.',
-      z.object({ costume: z.string().describe('Its id in costumes.md') }),
-      async ({ costume }) => {
-        const c = COSTUMES.find((x) => x.id === costume)
-        if (!c) throw new Error(`There is no costume "${costume}". Search costumes.md of the art-direction skill for a word of it; the id is the bold word at the start of a line.`)
-        return `Took ${keep(`assets/costumes/${c.id}.jpg`, await studio.window({ kind: 'costumePicture', costume: c.id }))}: ${c.look}.`
+      'take_from_library',
+      'Puts the picture of a costume, hat, bag or hairstyle that comes with ForeLens into the project, for `images` when the person who wears it is drawn: on one sheet from the front, the side and the back. Its id, names and words are in costumes.md or hairstyles.md of the art-direction skill. It costs nothing.',
+      z.object({ id: z.string().describe('Its id in costumes.md or hairstyles.md') }),
+      async ({ id }) => {
+        const shelf = (['costume', 'hair'] as const).find((s) => WEAR[s].all.some((x) => x.id === id))
+        if (!shelf) throw new Error(`There is no "${id}". Search costumes.md or hairstyles.md of the art-direction skill for a word of it; the id is the bold word at the start of a line.`)
+        const file = keep(`assets/${shelf === 'costume' ? 'costumes' : 'hairstyles'}/${id}.jpg`, await studio.window({ kind: 'wearPicture', shelf, id }))
+        return `Took ${file}: ${WEAR[shelf].all.find((x) => x.id === id)!.look}.`
       },
     ),
     tool(
