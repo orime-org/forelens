@@ -82,6 +82,7 @@
   "setup.worker.chatgpt.hint": "Uses your ChatGPT account, or the key set in Codex",
   "setup.gatewayKey": "Orime Token API key",
   "setup.gatewayKey.hint": "Used to generate images, sound and video. You can preview without one.",
+  "setup.gatewayKey.get": "No key yet? Get one",
   "setup.sample": "Look at the sample first",
   "setup.start": "Start",
   "dialog.cancel": "Cancel",

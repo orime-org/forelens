@@ -82,6 +82,7 @@
   "setup.worker.chatgpt.hint": "用你的 ChatGPT 帳號，或你在 Codex 裡填的 key",
   "setup.gatewayKey": "Orime Token API key",
   "setup.gatewayKey.hint": "生成圖片、聲音和影片要用。沒有它也能先做預演。",
+  "setup.gatewayKey.get": "還沒有 key？去申請",
   "setup.sample": "先看範例",
   "setup.start": "開始使用",
   "dialog.cancel": "取消",

@@ -82,6 +82,7 @@
   "setup.worker.chatgpt.hint": "내 ChatGPT 계정이나 Codex에 설정한 key를 사용합니다",
   "setup.gatewayKey": "Orime Token API key",
   "setup.gatewayKey.hint": "이미지, 소리, 동영상을 생성할 때 사용합니다. 없어도 미리보기를 할 수 있습니다.",
+  "setup.gatewayKey.get": "키가 없나요? 발급받기",
   "setup.sample": "먼저 샘플 보기",
   "setup.start": "시작하기",
   "dialog.cancel": "취소",

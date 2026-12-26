@@ -2,6 +2,9 @@ import { useEffect, useState, type JSX } from 'react'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 
+// Asks somebody without an account to sign in or sign up first, then shows where keys are made.
+const GET_KEY = 'https://token.orime.ai/keys'
+
 interface Props {
   t: Translate
   // A new key as typed; the dialog saves it.
@@ -59,6 +62,18 @@ export function GatewayKeyField({ t, value, onChange, hint, error }: Props): JSX
         )}
       </div>
       <span className={`hint${error ? ' error' : ''}`}>{error ?? hint}</span>
+      {(saved === null || changing) && (
+        <a
+          data-testid="gateway-key-get"
+          href={GET_KEY}
+          onClick={(e) => {
+            e.preventDefault()
+            void bridge.openLink(GET_KEY)
+          }}
+        >
+          {t('setup.gatewayKey.get')}
+        </a>
+      )}
     </section>
   )
 }

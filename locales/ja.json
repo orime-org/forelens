@@ -82,6 +82,7 @@
   "setup.worker.chatgpt.hint": "自分の ChatGPT アカウント、または Codex に設定した key を使います",
   "setup.gatewayKey": "Orime Token API key",
   "setup.gatewayKey.hint": "画像・音声・動画の生成に使います。なくてもプレビューできます。",
+  "setup.gatewayKey.get": "キーをお持ちでない方はこちらで取得",
   "setup.sample": "まずサンプルを見る",
   "setup.start": "始める",
   "dialog.cancel": "キャンセル",
