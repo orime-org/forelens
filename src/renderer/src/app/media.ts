@@ -3,7 +3,8 @@ import { cutOf, toBundle, type SceneBundle } from '../../../shared/scene-file.js
 import { readingSample } from '../../../shared/samples/reading.js'
 import { bridge } from '../bridge.js'
 import { loadSoundBuffers, type SoundBuffers } from '../engine/sound.js'
-import { shownNames, type Workspace } from './workspace.js'
+import { shownNames } from './crew.js'
+import type { Workspace } from './workspace.js'
 
 // One audio context for the window; sounds of every scene decode into it.
 let sharedContext: AudioContext | null = null

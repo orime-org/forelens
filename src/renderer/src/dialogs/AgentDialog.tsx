@@ -1,7 +1,8 @@
 import { useMemo, useState, type JSX } from 'react'
 import { JoiningSchema, type Agent, type Template } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem } from '../app/crew.js'
+import type { NewAgent, Workspace, WorkspaceAction } from '../app/workspace.js'
 import { AvatarPicker } from './AvatarPicker.js'
 import { Dialog } from './Dialog.js'
 

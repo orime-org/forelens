@@ -4,7 +4,8 @@ import type { Asset } from '../../../../shared/workspace/records.js'
 import { createTranslator } from '../../i18n.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import { libraryCards, resultsOf, scenesOf } from '../library.js'
-import { workspaceReducer, type Workspace } from '../workspace.js'
+import { workspaceReducer } from '../workspace-reducer.js'
+import type { Workspace } from '../workspace.js'
 
 const t = createTranslator('zh-CN')
 const made = (id: string, fields: Partial<Asset>): Asset => ({

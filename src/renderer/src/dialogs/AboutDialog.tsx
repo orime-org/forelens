@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import type { Release } from '../../../shared/release.js'
 import { bridge, messageOf } from '../bridge.js'
 import type { Translate } from '../i18n.js'
-import { useLinks } from '../workspace/AgentPanel.js'
+import { useLinks } from '../workspace/ChatMarkdown.js'
 import { Dialog } from './Dialog.js'
 
 const LICENSE_URL = 'https://github.com/orime-org/forelens/blob/main/LICENSE'

@@ -30,7 +30,9 @@ const KeptRecordsSchema = z.object({
   pages: z.array(PageSchema).default([]),
 })
 import { titleOf } from '../../../shared/made-files.js'
-import { makeWorkspace, startingCrew, workspaceReducer, type Text, type Workspace } from './workspace.js'
+import { makeWorkspace, type Text, type Workspace } from './workspace.js'
+import { startingCrew } from './crew.js'
+import { workspaceReducer } from './workspace-reducer.js'
 
 // The last part of a path, which names the file or folder.
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path

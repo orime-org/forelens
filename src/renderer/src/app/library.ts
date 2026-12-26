@@ -3,7 +3,8 @@ import type { Annotation, Asset } from '../../../shared/workspace/records.js'
 import { fileOf, isCharacter, isPlace, seenIn } from '../../../shared/workspace/pictures.js'
 import { madeName } from './made-name.js'
 import { sceneLabel, type Translate } from '../i18n.js'
-import { pictured, sceneVersions, shownNames, type Workspace } from './workspace.js'
+import { pictured, sceneVersions, type Workspace } from './workspace.js'
+import { shownNames } from './crew.js'
 
 // The kinds the library is laid out by. A picture that shows nobody by name is one of the film's own pictures.
 export const LIBRARY_KINDS = ['characters', 'places', 'things', 'pictures', 'videos', 'sounds', 'yours'] as const

@@ -15,7 +15,8 @@ import {
   type WorkspaceRecords,
 } from '../../../shared/workspace/records.js'
 import { fileName } from '../app/folder.js'
-import { isOpen, makeWorkspace, workspaceReducer, type Text, type Workspace } from '../app/workspace.js'
+import { isOpen, makeWorkspace, type Text, type Workspace } from '../app/workspace.js'
+import { workspaceReducer } from '../app/workspace-reducer.js'
 import { samplePageHtml } from './pages.js'
 import { sampleMediaUrl } from './media.js'
 

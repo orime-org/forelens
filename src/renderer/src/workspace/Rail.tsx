@@ -1,7 +1,8 @@
 import { Fragment, type JSX } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import type { Translate } from '../i18n.js'
-import { isAsking, isAway, isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isAsking, isOpen, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isAway, railOf } from '../app/crew.js'
 import { Avatar } from './Avatar.js'
 
 interface Props {

@@ -12,6 +12,7 @@
     "no-empty": "error",
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "destructuredArrayIgnorePattern": "^_", "ignoreRestSiblings": true }],
     "import/no-cycle": "error",
+    "max-lines": ["error", { "max": 800, "skipComments": true, "skipBlankLines": true }],
     "react/rules-of-hooks": "error",
     // Interface text comes from locales/; only signs and the owner's name stand in the markup itself.
     "react/jsx-no-literals": ["error", { "allowedStrings": ["·", "/", "→", "›", "‹", "×", "?", "© 2026 Orime, Inc.", "Apache License 2.0"] }],
@@ -62,9 +63,9 @@
       "rules": { "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/main/**", "**/renderer/**"], "message": "preload only passes messages; types it needs are in src/shared." }] }] }
     },
     {
-      // A test may hold one side against the other.
+      // A test may hold one side against the other, and a table of cases may be long.
       "files": ["**/__tests__/**", "e2e/**"],
-      "rules": { "no-restricted-imports": "off" }
+      "rules": { "no-restricted-imports": "off", "max-lines": "off" }
     }
   ],
   "ignorePatterns": ["out", "release", "src/shared/vendor", "test-results", "e2e/fixtures"]

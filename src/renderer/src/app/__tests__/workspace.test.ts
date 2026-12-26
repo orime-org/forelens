@@ -5,13 +5,9 @@ import type { PhysicsProblem } from '../../../../shared/physics.js'
 import { REAL_WORLD } from '../../../../shared/world.js'
 import { openProblems, physicsEntries, physicsMarks } from '../physics-marks.js'
 import { ASSET_STEPS } from '../../../../shared/workspace/records.js'
+import { newProjectWorkspace, workspaceReducer } from '../workspace-reducer.js'
 import {
-  newProjectWorkspace,
-  workspaceReducer,
   annotationTarget,
-  isAway,
-  shownNames,
-  railOf,
   resultPage,
   nameOf,
   sceneVersions,
@@ -25,12 +21,9 @@ import {
   sceneJob,
   pinOf,
   shownCutId,
-  firstGraphemes,
-  avatarColor,
-  avatarLetter,
-  byTemplate,
   type Workspace,
 } from '../workspace.js'
+import { isAway, shownNames, railOf, firstGraphemes, avatarColor, avatarLetter, byTemplate } from '../crew.js'
 
 const text = (key: string): string => key
 const sample = (): Workspace => sampleWorkspace(text)

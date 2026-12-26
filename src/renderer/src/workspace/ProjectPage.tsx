@@ -1,14 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Maximize, MessageSquarePlus, X } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
-import type { PhysicsProblem, Waiver } from '../../../shared/physics.js'
-import type { IntentOperation } from '../../../shared/operations.js'
-import type { Maker } from '../../../shared/edit-version.js'
-import { editTracks, withShotMaker } from '../../../shared/scene-file.js'
-import { refusalText, shownPath, withDuration, writtenActions } from './actions.js'
+import { shownPath, withDuration, writtenActions } from './actions.js'
 import { sceneLabel, type Locale, type Translate } from '../i18n.js'
+import { defaultDirector } from '../app/crew.js'
 import {
-  defaultDirector,
   nameOf,
   pinOf,
   resultPage,
@@ -24,15 +20,16 @@ import { shownMoment } from '../app/shown-moment.js'
 import { usePhysics } from '../app/physics.js'
 import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
 import type { Anchor } from '../dialogs/pointed-dialog.js'
-import { bridge, messageOf } from '../bridge.js'
-import { fileOf } from '../../../shared/workspace/pictures.js'
+import { bridge } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
-import { drawShotEnds, type ShotEnds } from '../engine/cover.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { ProblemBox } from './ProblemBox.js'
 import { Rail } from './Rail.js'
+import { useShotEnds } from './shot-ends.js'
+import { useSceneEdits } from './scene-edits.js'
+import { StatusBar } from './StatusBar.js'
 import { Stage, type FreeRig, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
 import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
@@ -94,11 +91,9 @@ export function ProjectPage({
   const editPath = useMemo(() => (pathOp && bundle ? shownPath(bundle, pathOp) : null), [bundle, pathOp])
   const physicsOf = usePhysics(ws)
   const physics = sceneId ? physicsOf(sceneId) : undefined
+  const { actionRefused, setActionRefused, keepWithReason, editAction, setShotMaker, removeReason } = useSceneEdits(ws, sceneId, bundle, dispatch, t)
   // The person or thing whose action check the inspector shows; none shows the whole scene's.
   const [inspected, setInspected] = useState<string | null>(null)
-  // Why the last change to an action was not saved, shown in the inspector until the next change.
-  const [actionRefused, setActionRefused] = useState<string | null>(null)
-  useEffect(() => setActionRefused(null), [sceneId])
   // The shot of the film the library was opened for.
   const [retake, setRetake] = useState<Retake | null>(null)
   // The library covers the stage, so nothing goes on playing behind it.
@@ -168,37 +163,7 @@ export function ProjectPage({
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
 
-  // The pictures each shot begins and ends on, of the preview and of every finished film shown so far, drawn a moment
-  // after the last change; the old ones stay until then.
-  const [drawnEnds, setDrawnEnds] = useState<Record<string, ShotEnds[]>>({})
-  const filmShown = finalPlays ? final!.videoUrl : null
-  const shotEnds = drawnEnds[filmShown ?? 'preview'] ?? []
-  useEffect(() => setDrawnEnds({}), [sceneId])
-  useEffect(() => {
-    if (!bundle) return
-    let gone = false
-    const root = ws.project.root
-    // The window may play the project's videos by address, but reads their bytes through the app.
-    const film =
-      filmShown === null
-        ? null
-        : () =>
-            root && filmShown.startsWith('forelens-file:')
-              ? bridge.readProjectFile(root, fileOf(filmShown))
-              : fetch(filmShown).then(async (r) => new Uint8Array(await r.arrayBuffer()))
-    const timer = setTimeout(
-      () =>
-        void drawShotEnds(bundle, film).then(
-          (ends) => gone || setDrawnEnds((all) => ({ ...all, [filmShown ?? 'preview']: ends })),
-          (error: unknown) => console.error('the pictures of the shots could not be drawn', error),
-        ),
-      300,
-    )
-    return () => {
-      gone = true
-      clearTimeout(timer)
-    }
-  }, [bundle, filmShown])
+  const shotEnds = useShotEnds(bundle, ws.project.root, sceneId, finalPlays ? final!.videoUrl : null)
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
@@ -404,55 +369,6 @@ export function ProjectPage({
     dispatch({ type: 'setUi', ui: { look: 'preview' } })
     setProblemBox({ mark, anchor })
   }
-  // A project folder keeps the reason on disk first, so the window never shows one that was not saved.
-  async function keepWithReason(p: PhysicsProblem, reason: string): Promise<void> {
-    if (!sceneId) return
-    // The reason names the action the problem lies in, so it moves with that action when an earlier one changes.
-    const overlap = (id: string): number => Math.min(bundle!.spans[id]!.endFrame, p.endFrame + 1) - Math.max(bundle!.spans[id]!.startFrame, p.startFrame)
-    const opId = bundle
-      ? [...writtenActions(bundle).values()]
-          .filter((o) => o.entityId === p.entityId && o.id !== undefined && bundle.spans[o.id] && overlap(o.id) > 0)
-          .sort((a, b) => overlap(b.id!) - overlap(a.id!))[0]?.id
-      : undefined
-    const waiver: Waiver = {
-      id: crypto.randomUUID(),
-      rule: p.rule,
-      entityId: p.entityId,
-      ...(opId ? { opId } : {}),
-      startFrame: p.startFrame,
-      endFrame: p.endFrame,
-      reason,
-    }
-    if (ws.project.root) await bridge.addWaiver(ws.project.root, sceneId, waiver)
-    dispatch({ type: 'addWaiver', sceneId, waiver })
-  }
-  // A changed action goes into the project folder first and is shown once it is there; one the reader would refuse
-  // is not saved, and the reason is shown.
-  async function editAction(op: IntentOperation): Promise<void> {
-    const files = ws.scenes.find((s) => s.id === sceneId)?.files
-    if (!sceneId || !files) return
-    try {
-      const file = editTracks(ws.project.format, files.scene, files.prefabs, { set: op })
-      if (ws.project.root) await bridge.applyOperation(ws.project.root, sceneId, op)
-      setActionRefused(null)
-      dispatch({ type: 'setSceneFile', sceneId, file })
-    } catch (error) {
-      setActionRefused((bundle && refusalText(error, bundle, t, files.scene.editVersions)) ?? messageOf(error))
-    }
-  }
-  // Who makes a shot of the finished film goes into the project folder first, as a changed action does.
-  async function setShotMaker(inScene: string, cutId: string, shotId: string, maker: Maker): Promise<void> {
-    const files = ws.scenes.find((s) => s.id === inScene)?.files
-    if (!files) return
-    if (ws.project.root) await bridge.setShotMaker(ws.project.root, inScene, cutId, shotId, maker)
-    dispatch({ type: 'setSceneFile', sceneId: inScene, file: withShotMaker(files.scene, cutId, shotId, maker) })
-  }
-  async function removeReason(waiverId: string): Promise<void> {
-    if (!sceneId) return
-    if (ws.project.root) await bridge.removeWaiver(ws.project.root, sceneId, waiverId)
-    dispatch({ type: 'removeWaiver', sceneId, waiverId })
-  }
-
   // Dropped files go where the pointer is: the annotation box, the agent panel, or else the asset library.
   const zoneOf = (target: EventTarget | null): 'chat' | 'note' | 'assets' => {
     const el = (target as HTMLElement | null)?.closest('[data-drop]')
@@ -504,43 +420,18 @@ export function ProjectPage({
   const latestNote = ws.notifications.at(-1)
   const page = ws.ui.pageId ? ws.pages.find((p) => p.id === ws.ui.pageId) : null
 
-  const statusBar = (() => {
-    // A change to an action that was not saved says why on the picture, wherever it was made.
-    if (actionRefused)
-      return (
-        <div className="genbar refused" data-testid="action-refused">
-          <span>
-            <span className="problem-dot" />
-            {t('action.refused', { reason: actionRefused })}
-          </span>
-          <button onClick={() => setActionRefused(null)}>{t('dialog.close')}</button>
-        </div>
-      )
-    if (ws.ui.look !== 'final' || !sceneId) return null
-    if (job)
-      return (
-        <div className="genbar" data-testid="genbar">
-          <span className="shimmer">{t(job.verifying ? 'generation.status.verifying' : 'generation.status.generating', { version: job.version })}</span>
-        </div>
-      )
-    if (versions.length === 0)
-      return (
-        <div className="genbar" data-testid="genbar">
-          <span>{t('generation.notYet')}</span>
-          <button data-testid="generate-scene" onClick={() => dispatch({ type: 'generateScene', sceneId })}>
-            {t('generation.generateScene')}
-          </button>
-        </div>
-      )
-    if (stale && stale.staleReason)
-      return (
-        <div className="genbar" data-testid="genbar">
-          <span>{t('generation.staleLine', { reason: t(`generation.stale.${stale.staleReason}`) })}</span>
-          <button onClick={() => dispatch({ type: 'generateScene', sceneId })}>{t('generation.regenerate')}</button>
-        </div>
-      )
-    return null
-  })()
+  const statusBar = (
+    <StatusBar
+      t={t}
+      refused={actionRefused}
+      onClose={() => setActionRefused(null)}
+      look={ws.ui.look}
+      job={job}
+      versions={versions.length}
+      stale={stale}
+      onGenerate={sceneId ? () => dispatch({ type: 'generateScene', sceneId }) : null}
+    />
+  )
 
   return (
     <div

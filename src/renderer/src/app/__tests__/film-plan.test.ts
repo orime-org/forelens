@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { instructionsFor, turnMessage } from '../agent-runs.js'
 import { BreakdownSchema } from '../../../../shared/workspace/breakdown.js'
-import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
+import { newProjectWorkspace, workspaceReducer } from '../workspace-reducer.js'
 import { plannedShots } from '../../../../shared/workspace/acting.js'
 import { decodeText, paperName } from '../../script/papers.js'
 import { WHITE_MODEL } from '../../../../shared/white-model.js'

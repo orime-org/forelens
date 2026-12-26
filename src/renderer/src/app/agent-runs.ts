@@ -9,7 +9,8 @@ import { listed, madeForScene, traced } from '../../../shared/workspace/roots.js
 import { actingGaps } from '../../../shared/workspace/acting.js'
 import { BREAKDOWN_FENCE, splitReply } from '../../../shared/workspace/breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
-import { defaultDirector, isBlank, type Workspace, type WorkspaceAction } from './workspace.js'
+import { defaultDirector } from './crew.js'
+import { isBlank, type Workspace, type WorkspaceAction } from './workspace.js'
 import { WHITE_MODEL } from '../../../shared/white-model.js'
 import { FILMING_MAX, type Agent, type Attachment, type Task } from '../../../shared/workspace/records.js'
 
