@@ -72,13 +72,13 @@ The person: <age, build, face, hair, glasses, marks, each with its side and plac
 Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.
 ```
 
-The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead. What a person carries is a thing with a sheet of its own. Another outfit in a later scene is another picture: make it from the first with an edit model.
+The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead. What a person carries is a thing with a sheet of its own; what they wear on the body through a clip, a rucksack, a delivery box, is on the figure's back in this picture as well, or in one made from it for those scenes. Another outfit in a later scene is another picture: make it from the first with an edit model.
 
 In the video's prompt, say where on the picture each mark is that the shot shows: "the pattern on her nape and her gold tooth from the heads and the close-up on the right".
 
 ## A thing
 
-The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial. A thing that is taken hold of shows each part a hand takes, on the side it is on: a door is shown from both sides, with the grip there is on each, of the kind the white model has. What moves in the film is drawn at rest, a door shut, a lid down, seen straight on from each side: this picture settles only what it looks like, and the white-model video which way and how far it opens. Drawn half open from two sides, the same door opens one way in one view and the other way in the next, and every clip is then given a door that contradicts the white model. One picture settles a thing for every clip it is in; two of the same thing that differ in a grip, a bell or a frame are never given together, and when a second one is needed it is made from the first with an edit model.
+The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial. A thing that is taken hold of shows each part a hand takes, on the side it is on: a door is shown from both sides, with the grip there is on each, of the kind the white model has. It stands alone on the plain ground, also when it is drawn by code: a door in its frame without the wall, the lamp and the street around it, since whatever else is in the picture comes into the clip with it. What moves in the film is drawn at rest, a door shut, a lid down, seen straight on from each side: this picture settles only what it looks like, and the white-model video which way and how far it opens. Drawn half open from two sides, the same door opens one way in one view and the other way in the next, and every clip is then given a door that contradicts the white model. One picture settles a thing for every clip it is in; two of the same thing that differ in a grip, a bell or a frame are never given together, and when a second one is needed it is made from the first with an edit model.
 
 ```
 Prop reference sheet of one single <thing>. <the film's style>
@@ -106,7 +106,7 @@ The room is closed: walls, floor and ceiling fill the whole picture, nothing is 
 The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
 ```
 
-A place outdoors is made the same way; say what is far off in place of walls and ceiling. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
+A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
 
 ## One moment of a shot
 
