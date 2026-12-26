@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { filesInState, pictureProblem, statesIn, thingsIn, type Library, type Made } from '../../shared/workspace/pictures.js'
 import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
-import { placeInLibrary } from '../film-tools.js'
+import { placeInLibrary } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 

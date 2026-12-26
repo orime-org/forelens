@@ -1,17 +1,8 @@
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import {
-  type AgentEvent,
-  agentStatus,
-  agentWorkdir,
-  answerAsk,
-  followTask,
-  handBackJobs,
-  prepareProgram,
-  runAgent,
-  sayToAgent,
-  stopAgent,
-  stopAgents,
-} from './agent-runner.js'
+import type { AgentEvent } from './agent-run.js'
+import { agentStatus, prepareProgram } from './agent-programs.js'
+import { agentWorkdir, answerAsk, followTask, runAgent } from './agent-runner.js'
+import { handBackJobs, sayToAgent, stopAgent, stopAgents } from './agent-work.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
@@ -25,7 +16,7 @@ import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
 import { photographPage, photographWhole, serveShotPages } from './shot-pages.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
-import type { Studio } from './film-tools.js'
+import type { Studio } from './studio.js'
 import { textFor } from './text.js'
 import { fromSample, PrefabSchema, SceneFileSchema } from '../shared/scene-file.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'

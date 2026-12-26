@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stoppable } from '../agent-tools.js'
-import { handBackJobs, outlasting, stopAgent, stopAgents, type AgentEvent } from '../agent-runner.js'
+import { handBackJobs, outlasting, stopAgent, stopAgents } from '../agent-work.js'
+import type { AgentEvent } from '../agent-run.js'
 import { submitTask } from '../gateway.js'
 import { keptJobs } from '../kept-jobs.js'
 import type { Task } from '../../shared/workspace/records.js'
@@ -169,7 +170,7 @@ describe('a call in which somebody judges', () => {
 
     // The next start of ForeLens knows only what the project keeps.
     vi.resetModules()
-    const next = await import('../agent-runner.js')
+    const next = await import('../agent-work.js')
     next.handBackJobs(
       { cwd, projectId: '/p' },
       (key, values) => `${key} ${values?.['title']}`,

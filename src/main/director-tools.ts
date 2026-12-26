@@ -1,0 +1,133 @@
+import { z } from 'zod'
+import { mediaOf } from '../shared/made-files.js'
+import { TableSchema, PlanSchema, type ToolAnswer } from './agent-tools.js'
+import { filmNotJudged, restingOn } from './film-library.js'
+import { notHeldYet } from './studio.js'
+import type { Judge } from './judging.js'
+import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
+import { baseOf, fileOf, picturesOf, readLibrary } from '../shared/workspace/pictures.js'
+import { statesProblem, unreadIn } from '../shared/workspace/breakdown.js'
+import { beingJudged } from './gateway.js'
+import { loadRecords } from './chat-log.js'
+import { existsSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import type { AgentRun, AgentEvent } from './agent-run.js'
+
+// The film's plan, written once somebody who did not write it has judged it stage by stage.
+export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signal: AbortSignal, emit: (event: AgentEvent) => void): Promise<ToolAnswer> {
+  const args = PlanSchema.safeParse(raw)
+  if (!args.success) return { text: z.prettifyError(args.error), error: true }
+  const { plan, meant } = args.data
+  const unread = unreadIn((raw as { plan: unknown }).plan, plan)
+  if (unread.length > 0)
+    return {
+      text: `Nothing was written. These stand where nothing reads them, or in another shape: ${unread.join(', ')}. Each shot has its own "acting": [{"name", "does", "feels"}].`,
+      error: true,
+    }
+  if (plan.original && (relative(run.cwd, resolve(run.cwd, plan.original)).startsWith('..') || !existsSync(resolve(run.cwd, plan.original))))
+    return {
+      text: `Nothing was written. There is no file ${plan.original} in the project: write the original into assets/originals first.`,
+      error: true,
+    }
+  if (plan.scenes.length === 0) {
+    if (!plan.original) return { text: 'Nothing was written: there are no scenes in it.', error: true }
+    emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
+    return { text: 'The original is in its place in the project, and the user can read it there. Nothing else of the film was changed.' }
+  }
+  const silent = plan.scenes.flatMap((s) => s.shots.flatMap((shot, i) => (shot.acting ? [] : [`${s.title}, shot ${i + 1}`])))
+  if (silent.length > 0)
+    return {
+      text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`,
+      error: true,
+    }
+  const unsaid = plan.scenes.filter((s) => !s.states).map((s) => s.title)
+  if (unsaid.length > 0)
+    return {
+      text: `Nothing was written. "states" is missing in: ${unsaid.join('; ')}. It names every character, place and thing that looks otherwise in the scene than on their base picture, as [{"name", "state", "changes", "stays", "of", "shots", "pictured"}], and is empty when all look as on it.`,
+      error: true,
+    }
+  const unclear = statesProblem(plan)
+  if (unclear) return { text: `Nothing was written. ${unclear}`, error: true }
+  const now = planIn(loadRecords(run.cwd))
+  const given = planOf(plan)
+  const library = readLibrary(loadRecords(run.cwd))
+  const pictureOf = (name: string): string | undefined =>
+    baseOf(library, name) ??
+    picturesOf(library, name)
+      .map((a) => fileOf(a.url!))
+      .at(-1)
+  const whole = {
+    ...given,
+    shared: given.shared.map((x) => ({ ...x, picture: pictureOf(x.name) })),
+    style: given.style || now.style,
+    music: given.music || now.music,
+    scenes: given.scenes.map((s) => {
+      const same = now.scenes.find((x) => x.title === s.title)
+      return { ...s, light: s.light || (same?.light ?? ''), music: s.music || (same?.music ?? ''), place: s.place || (same?.place ?? '') }
+    }),
+  }
+  // One stage after the other: nobody plans the look of a script that does not work, or shots in a look that is not settled.
+  const small: string[] = []
+  for (const [stage, review] of [
+    ['the script', reviewScript],
+    ['the look and sound of the film', reviewLook],
+    ['the shots', reviewPlan],
+  ] as const) {
+    const { open, left } = await review(run.cwd, whole, judge, meant, signal)
+    if (open)
+      return {
+        text: `Nothing was written yet. Somebody who did not write it judged ${stage} and found:\n${open}\nSettle each in the words themselves and call write_plan again${stage === 'the shots' ? '' : '; what comes after it is judged once this holds'}. What only the user can decide, or what goes against something they asked for, you ask them.`,
+      }
+    if (left) small.push(left)
+  }
+  emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
+  const rests = restingOn(run.cwd, now, whole)
+  return {
+    text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}${rests ? `\n\n${rests}` : ''}`,
+  }
+}
+
+// The film's task table, as long as nothing in it is called done that is not. `names`: the crew's.
+export function writeTable(run: AgentRun, raw: unknown, names: string[], emit: (event: AgentEvent) => void): ToolAnswer {
+  const args = TableSchema.safeParse(raw)
+  if (!args.success) return { text: z.prettifyError(args.error), error: true }
+  const stranger = args.data.rows.find((r) => r.who && !names.includes(r.who))
+  if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names.join(', ')}.`, error: true }
+  const missing = args.data.rows
+    .flatMap((r) => r.files ?? [])
+    .find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
+  if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
+  // The user judges what is made by looking at it and pinning notes on it, and is never kept waiting with it.
+  const waits = args.data.rows.find((r) => r.state === 'awaiting_user' && r.files?.some(mediaOf))
+  if (waits)
+    return {
+      text: `"${waits.title}" does not wait for the user: only the script, the film's plan and, at the end, the whole film do. They see what is made in ForeLens and pin notes on it. When it is right by your own look, mark it done and go on at once with what comes next; when not, send it back.`,
+      error: true,
+    }
+  const unheld =
+    run.studio &&
+    args.data.rows
+      .filter((r) => r.state === 'done')
+      .flatMap((r) => r.files ?? [])
+      .flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
+  if (unheld) return { text: unheld, error: true }
+  const early = args.data.rows.find((r) => r.state === 'done' && r.files?.some((f) => beingJudged(run.cwd).includes(f.replace(/^\.\//, ''))))
+  if (early)
+    return {
+      text: `"${early.title}" is not done yet: somebody who did not make it is still looking at it. Their report comes by itself; go on with something else until then.`,
+      error: true,
+    }
+  const faulty = args.data.rows
+    .filter((r) => r.state === 'done')
+    .flatMap((r) => (r.files ?? []).map((f) => [r.title, f.replace(/^\.\//, '')] as const))
+    .find(([, f]) => wrongWith(run.cwd, f))
+  if (faulty)
+    return {
+      text: `"${faulty[0]}" is not done: somebody who did not make ${faulty[1]} found it wrong:\n${wrongWith(run.cwd, faulty[1])}\nHave it mended and made again. When the user has said that it is good as it is, put that down with accept_result first.`,
+      error: true,
+    }
+  const unseen = args.data.rows.every((r) => r.state === 'done') ? filmNotJudged(run.cwd) : null
+  if (unseen) return { text: unseen, error: true }
+  emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
+  return { text: 'The user sees the table now.' }
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
-import { unnamedReferences, whoIsWhichColor } from '../film-tools.js'
+import { unnamedReferences } from '../clip-input.js'
+import { whoIsWhichColor } from '../scene-words.js'
 
 const input = {
   prompt: 'The blue pillar in {{ref:videos:1}} is Lin in {{ref:images:1}}.',

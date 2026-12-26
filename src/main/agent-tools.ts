@@ -190,7 +190,11 @@ export interface Tool {
   description: string
   inputSchema: unknown
   // The signal says that the agent no longer waits for the answer.
-  run(args: unknown, signal: AbortSignal): Promise<{ text: string; error?: boolean }>
+  run(args: unknown, signal: AbortSignal): Promise<ToolAnswer>
+}
+export interface ToolAnswer {
+  text: string
+  error?: boolean
 }
 interface Run {
   secret: string

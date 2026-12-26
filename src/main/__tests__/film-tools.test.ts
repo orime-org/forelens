@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
-import { actionFrames, sceneFields, shapeProblem, strangers } from '../film-tools.js'
+import { actionFrames, sceneFields, strangers } from '../scene-words.js'
+import { shapeProblem } from '../clip-input.js'
 
 describe('what the filming agent is told about scene files', () => {
   it('names every kind of action with its fields', () => {

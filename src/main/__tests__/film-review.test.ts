@@ -18,7 +18,7 @@ import {
   wrongWith,
   type Plan,
 } from '../film-review.js'
-import { subjectOfMade } from '../film-tools.js'
+import { subjectOfMade } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 
 let root: string

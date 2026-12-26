@@ -1,0 +1,190 @@
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+import { resolveSegments } from '../shared/edit-version.js'
+import { mediaOf, titleOf } from '../shared/made-files.js'
+import { FINAL_OF, SAMPLE_DAYS, STORY_VIDEO } from '../shared/film-models.js'
+import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
+import { roleOf } from '../shared/workspace/roots.js'
+import { clipsBeside, madeOfStretch } from '../shared/workspace/white-model.js'
+import { madeFiles, madeFrom, sampleOf } from './made-by.js'
+import { fileSeconds, hear } from './gateway.js'
+import { loadRecords } from './chat-log.js'
+import type { Studio } from './studio.js'
+import { whoIsWhichColor } from './scene-words.js'
+
+// The reference files of a video, by the list they are given in, and how a prompt names each of them.
+const REFERENCES = ['images', 'videos', 'audios'] as const
+export const referenceFiles = (input: Record<string, unknown>): { mark: string; list: (typeof REFERENCES)[number]; n: number; file: string }[] =>
+  REFERENCES.flatMap((list) =>
+    (Array.isArray(input[list]) ? (input[list] as unknown[]) : []).map((file, i) => ({ mark: `{{ref:${list}:${i + 1}}}`, list, n: i + 1, file: String(file) })),
+  )
+
+// Reference files the prompt says nothing about: the model would have to guess who or what they show.
+export const unnamedReferences = (input: Record<string, unknown>): string[] =>
+  (input['prompt'] ? referenceFiles(input) : []).filter((r) => !String(input['prompt']).includes(r.mark)).map((r) => `${r.mark} (${r.file})`)
+
+// The input of a clip's full size, with what the gateway reckons its price by; throws when the clip cannot be brought to it.
+export function finalInput(root: string, model: string, input: Record<string, unknown>, wanted: string | undefined): Record<string, unknown> {
+  const file = String(input['draft'] ?? '').replace(/^\.?\//, '')
+  if (!sampleOf(root, file))
+    throw new Error(
+      `Give in \`draft\` the file of the clip to bring to its full size, as it was generated (generated/….mp4)${file ? `; ${file} is no sample` : ''}.`,
+    )
+  if (!wanted)
+    throw new Error(
+      `The full size of ${file} is the same clip and costs several times as much, so it is made only when the user has asked for it, and never on your own. Say in \`full_size_wanted\` what they said.`,
+    )
+  if (Date.now() - statSync(join(root, file)).mtimeMs > SAMPLE_DAYS * 86_400_000)
+    throw new Error(
+      `${file} is older than ${SAMPLE_DAYS} days, and the model keeps no sample longer: it can only be generated again, which gives another clip. Tell the user.`,
+    )
+  const read = madeFrom(root, file)
+    .filter((f) => /\.(mp4|mov)$/i.test(f))
+    .reduce((sum, f) => sum + fileSeconds(root, f), 0)
+  return {
+    ...input,
+    draft: file,
+    duration: Math.round(fileSeconds(root, file)),
+    ...(model === FINAL_OF[STORY_VIDEO] ? { video_seconds: Math.ceil(read) } : {}),
+  }
+}
+
+// What the video models take: https://docs.byteplus.com/docs/en/modelark/create-video-generation-task-api.md
+export function shapeProblem(pictures: { file: string; width: number; height: number }[]): string | null {
+  const wrong = pictures.filter(({ width: w, height: h }) => Math.min(w, h) < 300 || Math.max(w, h) > 6000 || w / h < 0.4 || w / h > 2.5)
+  if (wrong.length === 0) return null
+  return `The video model turns these pictures down: ${wrong.map((p) => `${p.file} (${p.width}x${p.height})`).join(', ')}. Each side has to be 300 to 6000 pixels long, and the width 0.4 to 2.5 times the height. Cut it wider out of the picture it came from, or enlarge it evenly.`
+}
+
+export async function pictureSizes(root: string, input: Record<string, unknown>): Promise<{ file: string; width: number; height: number }[]> {
+  const files = ['image', 'end_image', 'images'].flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string' && !/^[a-z]+:/i.test(f))
+  if (files.length === 0) return []
+  const { nativeImage } = await import('electron')
+  // One it cannot read has no size here, and is left to the model.
+  return files.flatMap((file) => {
+    const image = nativeImage.createFromPath(resolve(root, file))
+    return image.isEmpty() ? [] : [{ file, ...image.getSize() }]
+  })
+}
+
+// Sheets of nine pictures each, put into the project; their paths, each with what it shows.
+async function sheets<T>(
+  keep: (file: string, bytes: Uint8Array) => string,
+  stem: string,
+  moments: T[],
+  shoot: (nine: T[]) => Promise<Uint8Array>,
+  name: (m: T) => string,
+): Promise<string[]> {
+  const made: string[] = []
+  for (let i = 0; i < moments.length; i += 9) {
+    const nine = moments.slice(i, i + 9)
+    made.push(`${keep(`${stem}-${i / 9 + 1}.jpg`, await shoot(nine))} (${nine.map(name).join(', ')}, left to right, then down)`)
+  }
+  return made
+}
+// So many of them, spread evenly, when there are more.
+export const spread = (all: number[], most: number): number[] =>
+  all.length <= most ? all : Array.from({ length: most }, (_, i) => all[Math.round((i * (all.length - 1)) / (most - 1))]!)
+export const edges = (segments: { startFrame: number; endFrame: number }[]): number[] =>
+  segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1])
+
+// The files a generation is given, said in words, and pictures of what they hold for somebody who cannot watch a video.
+export async function givenFiles(
+  root: string,
+  studio: Studio,
+  keep: (file: string, bytes: Uint8Array) => string,
+  given: { mark: string; file: string }[],
+): Promise<{ files: string[]; pictures: string[] }> {
+  const { assets } = readLibrary(loadRecords(root))
+  const files: string[] = []
+  const pictures: string[] = []
+  for (const { mark, file: raw } of given) {
+    const file = raw.replace(/^\.?\//, '')
+    const of = assets.find((a) => a.url && fileOf(a.url).normalize() === file.normalize())
+    const who = of && subjectOf(of)
+    const white = madeOfStretch([file])
+    if (mediaOf(file) === 'image') pictures.push(file)
+    if (white) {
+      const b = studio.bundle(root, white.scene)
+      const segments = resolveSegments(b.cut, b.scene.lengthFrames).filter((x) => x.startFrame < white.to && x.endFrame > white.from)
+      const shown = spread(edges(segments), 27)
+      pictures.push(
+        ...(await sheets(
+          keep,
+          `renders/${white.scene}/words`,
+          shown,
+          (frames) => studio.window({ kind: 'whiteFrames', root, sceneId: white.scene, frames }),
+          (f) => `${((f - white.from) / b.fps).toFixed(1)} s`,
+        )),
+      )
+      files.push(`${mark} ${file}: the white-model video of the scene. In it: ${whoIsWhichColor(b)}`)
+    } else
+      files.push(
+        `${mark} ${file}${who ? `: ${mediaOf(file) === 'audio' ? 'the voice' : 'a picture'} of ${who}; here it is ${roleOf(readLibrary(loadRecords(root)), file)}` : ''}`,
+      )
+  }
+  return { files, pictures }
+}
+
+// What is heard in a file; null when there is no sound in it.
+export async function heardIn(root: string, studio: Studio, file: string, by: { key: string; agentId: string }): Promise<string | null> {
+  const own = mediaOf(file) === 'audio' && /\.(wav|mp3)$/i.exec(file)?.[1]?.toLowerCase()
+  const bytes = own ? readFileSync(join(root, file)) : await studio.window({ kind: 'takeSound', root, file, from: 0, to: null }).catch(() => null)
+  return (
+    bytes &&
+    (await hear(
+      root,
+      by.key,
+      { bytes, format: own === 'mp3' ? 'mp3' : 'wav' },
+      { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) },
+    ))
+  )
+}
+
+// Sheets of a clip's pictures at these seconds.
+export const clipSheets = (
+  root: string,
+  studio: Studio,
+  keep: (file: string, bytes: Uint8Array) => string,
+  stem: string,
+  file: string,
+  moments: number[],
+): Promise<string[]> =>
+  sheets(
+    keep,
+    stem,
+    moments,
+    async (nine) => {
+      const taken: Uint8Array[] = []
+      for (const at of nine) taken.push(await studio.window({ kind: 'takeFrame', root, file, at }))
+      return studio.window({ kind: 'sheetOf', root, pictures: taken })
+    },
+    (at) => `${at} s`,
+  )
+
+// Pictures of the clips of the same scene that one made from these files is cut to, each with what it is.
+export async function besideIt(
+  root: string,
+  studio: Studio,
+  keep: (file: string, bytes: Uint8Array) => string,
+  from: string[],
+  but: string[] = [],
+): Promise<string[]> {
+  const stretch = madeOfStretch(from.map((f) => f.replace(/^\.?\//, '')))
+  if (!stretch) return []
+  const { fps } = studio.bundle(root, stretch.scene)
+  const pictures: string[] = []
+  for (const { file, side, at } of clipsBeside(stretch, madeFiles(root), but)) {
+    if (!existsSync(join(root, file))) continue
+    const last = fileSeconds(root, file) - 1 / fps
+    // From the cut away, a second apart: something may be hidden or turned from the camera right at it.
+    const moments = [0, 1, 2]
+      .map((s) => at / fps + (side === 'before' ? -s : s))
+      .filter((t) => t >= 0 && t <= last)
+      .map((t) => Math.round(t * 100) / 100)
+      .sort((x, y) => x - y)
+    const taken = await clipSheets(root, studio, keep, `renders/looked/${basename(file).replace(/\.\w+$/, '')}-${side}`, file, moments)
+    pictures.push(...taken.map((p) => `${p}: not this clip but the one of the same scene it is cut to, right ${side} it`))
+  }
+  return pictures
+}
