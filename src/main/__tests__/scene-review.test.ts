@@ -72,6 +72,28 @@ describe('who is in front of what', () => {
   })
 })
 
+describe('where somebody is from what is near them', () => {
+  // The chair in the middle, Mei to one side of it and nearer a camera at +z, a table beyond her.
+  const said = (camera: number): string[] => {
+    const b = readingSample()
+    b.scene.startState.transforms['chair'] = { position: [0, 0, 0], yawDeg: 0 }
+    b.scene.startState.transforms['mei'] = { position: [0.5, 0, 0.5], yawDeg: 0 }
+    b.scene.tracks = {}
+    b.cameras = b.cameras.map(({ id, sensor }) => ({ id, sensor, position: [0, 1.4, camera], target: [0, 1, 0], focalLength: 24 }))
+    b.room = null
+    return changesOf(b).relations.filter((c) => /\(mei\) from .*\(chair\)/.test(c))
+  }
+
+  it('is told across the picture, in depth and in height, for every shot', () => {
+    expect(said(4)).toHaveLength(readingSample().cut.shots.length)
+    for (const c of said(4)) expect(c).toMatch(/as the camera sees it: to the right of it in the picture; nearer the camera than it; the top of them higher than its seat.*in depth 0\.50 m, in height \d\.\d+ m\)\. They face towards the camera\.$/)
+  })
+
+  it('turns round with the camera', () => {
+    for (const c of said(-4)) expect(c).toMatch(/to the left of it in the picture; farther from the camera than it; .*They face away from the camera\.$/)
+  })
+})
+
 describe('a cut that leaves out time', () => {
   it('is a change of its own, with where everyone was and is', () => {
     const b = readingSample()

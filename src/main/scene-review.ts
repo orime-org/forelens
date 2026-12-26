@@ -41,8 +41,10 @@ export interface Change {
 
 // Every change of place, turn, height, state, holder and reach in a scene, in order, and what stands still. `contacts`:
 // where each hand is while it is on something, which the white model cannot show. `covers`: who is in front of what as the
-// camera sees it, which a video model does not reliably read from the white model by itself.
-export function changesOf(b: SceneBundle): { setting: string; changes: Change[]; contacts: string[]; covers: string[] } {
+// camera sees it, which a video model does not reliably read from the white model by itself. `relations`: where each person
+// is from what is near them, one thing related to another in one frame of reference as ISO 24617-7 puts a spatial
+// relation, here the camera's, along all three axes: across the picture, in depth and in height.
+export function changesOf(b: SceneBundle): { setting: string; changes: Change[]; contacts: string[]; covers: string[]; relations: string[] } {
   const s = physicsScene(b)
   const { fps } = b
   const n = b.scene.lengthFrames
@@ -183,7 +185,60 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
         })
     }).sort((p, q) => p.at - q.at).map((r) => r.text)
   })
-  return { setting, contacts, covers, changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })) }
+  const relations = segments.flatMap((x, i) =>
+    s.ids.filter((id) => s.isPerson(id)).flatMap((person) => {
+      const at = (id: string, f: number): THREE.Vector3 => all[f]!.poses[id]!.position
+      const flat = (a: THREE.Vector3, c: THREE.Vector3): THREE.Vector2 => new THREE.Vector2(c.x - a.x, c.z - a.z)
+      const theirs = (o: string, f: number): boolean => s.heldBy(o, f)?.entityId === person || s.heldBy(person, f)?.entityId === o
+      // People, and what one walks round: neither a small thing, a mat nor a lamp overhead.
+      const stands = (o: string, f: number): boolean => {
+        const [w, h, d] = sizeOf(o, f) as [number, number, number]
+        return s.isPerson(o) || (h > 0.3 && Math.max(w, d) > 0.3 && s.heightOf(o, f) < s.heightOf(person, f) + sizeOf(person, f)[1]!)
+      }
+      const near = (f: number): string[] => s.ids.filter((o) => o !== person && stands(o, f) && !theirs(o, f) && distance(s.solid(person, f), s.solid(o, f)) < 0.8)
+      const runs = new Map<string, { from: number; to: number; said: string; across: number[]; deep: number[]; high: number[]; faces: string[] }[]>()
+      for (let f = x.startFrame; f < x.endFrame; f++) {
+        const mine = look.place(f, person)
+        if (!mine || look.seen(f)[person] === 0) continue
+        const beside = near(f)
+        for (const o of beside) {
+          const its = look.place(f, o)
+          if (!its || look.seen(f)[o] === 0) continue
+          const [across, deep, high] = [mine.across - its.across, mine.deep - its.deep, s.heightOf(person, f) + sizeOf(person, f)[1]! - s.heightOf(o, f) - sizeOf(o, f)[1]!]
+          const between = beside.filter((q) => q !== o && flat(at(person, f), at(o, f)).normalize().dot(flat(at(person, f), at(q, f)).normalize()) < -0.8)
+          // What one sits on is measured up to its seat, without its back.
+          const top = b.shapes[o]!.attachPoints['seat'] && !s.isPerson(o) ? 'seat' : 'top'
+          const said = [
+            Math.abs(across) < 3 ? 'in line with it across the picture' : `to the ${across < 0 ? 'left' : 'right'} of it in the picture`,
+            Math.abs(deep) < 0.1 ? 'as far from the camera as it' : `${deep < 0 ? 'nearer the camera than' : 'farther from the camera than'} it`,
+            `the top of them ${Math.abs(high) < 0.05 ? 'as high as' : high > 0 ? 'higher than' : 'lower than'} its ${top}`,
+            ...(between.length > 0 ? [`between it and ${between.map(name).join(' and ')}`] : []),
+          ].join('; ')
+          const of = runs.get(o) ?? []
+          runs.set(o, of)
+          const last = of.at(-1)
+          if (last?.said === said && f - last.to === 1) {
+            last.to = f
+            last.across.push(across)
+            last.deep.push(deep)
+            last.high.push(high)
+            last.faces.push(mine.faces)
+          } else of.push({ from: f, to: f, said, across: [across], deep: [deep], high: [high], faces: [mine.faces] })
+        }
+      }
+      const reach = (values: number[], digits: number): string => {
+        const [least, most] = [Math.min(...values.map(Math.abs)), Math.max(...values.map(Math.abs))].map((v) => v.toFixed(digits)) as [string, string]
+        return least === most ? least : `${least}-${most}`
+      }
+      return [...runs].flatMap(([o, of]) =>
+        of
+          // Passed in a moment, it is part of the way there.
+          .filter((r) => r.to - r.from >= fps / 4)
+          .map((r) => ({ at: r.from, text: `shot ${i + 1}, ${span(r.from, r.to)}: ${name(person)} from ${name(o)}, as the camera sees it: ${r.said} (across ${reach(r.across, 0)}% of the picture's width, in depth ${reach(r.deep, 2)} m, in height ${reach(r.high, 2)} m). They face ${r.faces[0] === r.faces.at(-1) ? r.faces[0] : `${r.faces[0]} at first and ${r.faces.at(-1)} at the end`}.` })),
+      )
+    }).sort((p, q) => p.at - q.at).map((r) => r.text),
+  )
+  return { setting, contacts, covers, relations, changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })) }
 }
 
 interface View {
@@ -196,6 +251,10 @@ interface View {
   before(f: number, hand: THREE.Vector3): string[] | null
   // What one sees through.
   clear(id: string): boolean
+  // Where the middle of something is for the camera: across the picture from its left edge, in per cent of its width,
+  // and how far away, in metres along the floor; and which way it faces in the picture. null when it is behind the
+  // camera or there is none.
+  place(f: number, id: string): { across: number; deep: number; faces: string } | null
 }
 function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
   const segments = resolveSegments(b.cut, b.scene.lengthFrames)
@@ -212,7 +271,10 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
       })
   const clear = (id: string): boolean => b.shapes[id]!.glass === true || b.shapes[id]!.look === 'window'
   const ray = new THREE.Raycaster()
-  const shoot = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[] } | null => {
+  // The frame asked for last is kept: each is asked about for one thing after another.
+  let latest: { f: number; shot: ReturnType<typeof film> } | null = null
+  const shoot = (f: number): ReturnType<typeof film> => (latest?.f === f ? latest : (latest = { f, shot: film(f) })).shot
+  const film = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[] } | null => {
     const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
     if (!spec) return null
     const pose = cameraPose(spec, f)
@@ -276,10 +338,26 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
     // Two that overlap, as somebody on their seat, are each before some of the other: the one before more is in front.
     return [...share].filter(([pair, v]) => v >= 15 && v > (share.get(pair.split('\n').reverse().join('\n')) ?? 0)).map(([pair, v]) => [pair, Math.round(v)])
   }
+  const place = (f: number, id: string): { across: number; deep: number; faces: string } | null => {
+    const camera = shoot(f)?.camera
+    if (!camera) return null
+    const middle = all[f]!.poses[id]!.position.clone().add(new THREE.Vector3(0, sizeOf(id, f)[1]! / 2, 0))
+    const on = middle.clone().project(camera)
+    if (on.z > 1) return null
+    // Along the floor also for a camera that looks down.
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
+    const ahead = new THREE.Vector3(0, 1, 0).cross(right)
+    const front = new THREE.Vector3(0, 0, 1).applyQuaternion(all[f]!.poses[id]!.quaternion)
+    const [aside, away] = [front.dot(right), front.dot(ahead)]
+    // Eight ways: a part under 22.5° does not count.
+    const ways = [...(Math.abs(aside) > 0.38 ? [`to the ${aside < 0 ? 'left' : 'right'} of the picture`] : []), ...(Math.abs(away) > 0.38 ? [away < 0 ? 'towards the camera' : 'away from the camera'] : [])]
+    return { across: (on.x + 1) * 50, deep: middle.sub(camera.position).dot(ahead), faces: ways.join(' and ') }
+  }
   return {
     seen,
     covered,
     clear,
+    place,
     before: (f, hand) => {
       const shot = shoot(f)
       const hits = shot && onTheWay(shot.camera, hand, [...shot.bodies, ...walls])
@@ -343,16 +421,16 @@ export interface ReviewWork {
 
 const MOST_PICTURES = 27
 
-// Where the hands are, who is in front of what, and what causes each change of the scene as it is now, as far as it was judged.
+// Where the hands are, who is where from what and in front of what, and what causes each change of the scene as it is now, as far as it was judged.
 export function causesOf(root: string, sceneId: string, bundle: SceneBundle): string[] {
-  const { changes, contacts, covers } = changesOf(bundle)
+  const { changes, contacts, covers, relations } = changesOf(bundle)
   const { verdicts } = readReview(root, sceneId) ?? { verdicts: {} as Kept['verdicts'] }
-  return [...contacts, ...covers, ...changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`)]
+  return [...contacts, ...relations, ...covers, ...changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`)]
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
 export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, judge, pictures, signal }: ReviewWork): Promise<string> {
-  const { setting, changes, contacts, covers } = changesOf(bundle)
+  const { setting, changes, contacts, covers, relations } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
     // Whatever changes in the scene can change what a shot shows.
@@ -391,6 +469,6 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     judge,
     signal,
   })
-  if (open.length === 0) return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}${covers.length > 0 ? `\nWho is in front of what as the camera sees it, which the prompt has to say in every shot:\n${covers.map((c) => `- ${c}`).join('\n')}` : ''}`
+  if (open.length === 0) return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}${relations.length > 0 ? `\nWhere each person is from what is near them, in all three directions, which the prompt has to say in every shot and where it changes:\n${relations.map((c) => `- ${c}`).join('\n')}` : ''}${covers.length > 0 ? `\nWho is in front of what as the camera sees it, which the prompt has to say in every shot:\n${covers.map((c) => `- ${c}`).join('\n')}` : ''}`
   return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again: what you changed goes on without a second look, so be sure of it yourself, and what you left as it was is judged again.`
 }
