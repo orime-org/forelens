@@ -425,7 +425,7 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
       if (same) {
         for (const frame of edges(segments)) {
           const at = Math.round(second(frame) * 100) / 100
-          pictures.push(`${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: stretch!.scene, camera: null, frame, over: file, at }))} (${at} s, with the outlines of the white model in red)`)
+          pictures.push(`${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: stretch!.scene, camera: null, frame, over: file, at }))} (${at} s: the white model at the left, the clip with its outlines in red at the right)`)
         }
         causes.push(...causesOf(root, stretch!.scene, b))
       }
@@ -586,14 +586,14 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'photograph_shot',
-      'One still of a scene through a shot\'s camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. With `over`, a picture made of that moment, or a clip at second `at`, comes back with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.',
+      'One still of a scene through a shot\'s camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. With `over`, a picture made of that moment, or a clip at second `at`, comes back beside the white model, with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way, and who is in front of what. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.',
       z.object({ scene: z.string(), frame: z.number().int().nonnegative(), camera: z.string().optional().describe('A camera id; left out, the one on air at that frame'), over: z.string().optional().describe('A picture or a clip in the project folder'), at: z.number().nonnegative().optional().describe('The second of the clip; left out, its last picture') }),
       async ({ scene, frame, camera, over, at }) => {
         const b = studio.bundle(root, scene)
         if (frame >= b.scene.lengthFrames) throw new Error(`this scene has ${b.scene.lengthFrames} frames`)
         const bytes = await studio.window({ kind: 'photographShot', root, sceneId: scene, camera: camera ?? null, frame, over: over ?? null, at: at ?? null })
         const file = keep(over ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined) : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}.jpg`, bytes)
-        return over ? `Took ${file}. Open it and look: where the red lines and the picture part, it is the picture that is wrong.` : `Took ${file}.`
+        return over ? `Took ${file}. Open it and look: where the red lines and the picture part, or somebody is in front of a thing that covers them in the white model at the left, it is the picture that is wrong.` : `Took ${file}.`
       },
     ),
     tool(

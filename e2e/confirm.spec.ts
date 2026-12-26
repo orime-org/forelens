@@ -184,6 +184,9 @@ test('pictures and videos are made without a question once every step before the
   expect(over).toContain('renders/compared/Frame-')
   expect(last).toContain(`renders/frames/${name}-last.jpg`)
   for (const file of [`renders/${scene}/cut-frame-10.jpg`, `renders/compared/${name}-0.25.jpg`, `renders/frames/${name}-last.jpg`]) expect(readFileSync(join(root, file)).length).toBeGreaterThan(5000)
+  // The white model at the left, the picture with its outlines at the right.
+  const shape = (file: string): Promise<number> => win.evaluate(async (data) => createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob()).then((p) => p.width / p.height), readFileSync(join(root, file)).toString('base64'))
+  expect(await shape(`renders/compared/${name}-0.25.jpg`)).toBeCloseTo(2 * (await shape(`renders/${scene}/cut-frame-10.jpg`)))
   expect(paired).toContain('they now see a card')
   await expect(win.getByTestId('ask-card')).toContainText('From this frame, please')
   await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()

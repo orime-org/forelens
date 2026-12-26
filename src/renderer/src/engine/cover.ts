@@ -168,13 +168,14 @@ export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: S
 }
 
 // One frame of a scene, through one camera or the one that is on air then, for a picture of that moment to be painted
-// over: as the preview shows it, where a table looks like a table, in even daylight. With a picture, that picture with
-// the outlines of the white model drawn over it: what stands elsewhere or in another size shows at a glance.
+// over: as the preview shows it, where a table looks like a table, in even daylight. With a picture, the white model at the
+// left and at the right that picture with the outlines of the white model drawn over it: what stands elsewhere or in
+// another size shows by the lines, who is in front of what only by the white model itself.
 export async function photographShot(bundle: SceneBundle, cameraId: string | null, frame: number, over?: Uint8Array): Promise<Uint8Array> {
   const { width, height } = bundle
   const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: over ? 'white' : 'preview' })
   await world.ready
-  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  const canvas = Object.assign(document.createElement('canvas'), { width: over ? width * 2 : width, height })
   const renderer = createExportRenderer(document.createElement('canvas'), width, height)
   if (!over) forPreview(renderer)
   try {
@@ -189,8 +190,8 @@ export async function photographShot(bundle: SceneBundle, cameraId: string | nul
       const picture = await createImageBitmap(new Blob([over as BlobPart]))
       // A picture of another shape is cut to the film's, as the video model does with it.
       const scale = Math.max(width / picture.width, height / picture.height)
-      g.drawImage(picture, (width - picture.width * scale) / 2, (height - picture.height * scale) / 2, picture.width * scale, picture.height * scale)
-      g.drawImage(await createImageBitmap(lines), 0, 0)
+      g.drawImage(picture, (picture.width - width / scale) / 2, (picture.height - height / scale) / 2, width / scale, height / scale, width, 0, width, height)
+      g.drawImage(await createImageBitmap(lines), width, 0)
     }
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
     if (!blob) throw new Error('the picture of the shot could not be made')
