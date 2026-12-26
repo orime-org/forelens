@@ -56,7 +56,7 @@ export type AgentEvent =
   | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null. `cut`: ForeLens was closed before it was over.
-  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed' | 'cut'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
+  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed' | 'stopped' | 'cut'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
@@ -417,12 +417,13 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
 // Work that goes on after the run that started it: its report goes back to the agent as a message. `keep`: what the
 // project keeps of it until it is over, for work that nothing else takes up again.
 const going = new Set<string>()
+const stoppedJobs = new Set<string>()
 let quitting = false
 function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, { jobId = randomUUID(), reportTo, made, keep }: { jobId?: string; reportTo?: Task['reportTo'] | null | undefined; made?: JobFor | undefined; keep?: { cwd: string; asked?: string | undefined; reportTo: Task['reportTo'] } }): void {
   // What a job starts belongs to the agent whose job it is.
   const agentId = parent.agentId.replace(/\.job-.*$/, '')
   const job: KeptJob = { id: jobId, agentId, title, ...(keep?.asked ? { asked: keep.asked } : {}), ...(keep?.reportTo ? { reportTo: keep.reportTo } : {}) }
-  const report = (state: 'started' | 'done' | 'failed', text: string): void => {
+  const report = (state: 'started' | 'done' | 'failed' | 'stopped', text: string): void => {
     // Work cut off by quitting is not over.
     if (quitting) return
     if (state === 'started') going.add(jobId)
@@ -433,7 +434,7 @@ function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: st
   report('started', '')
   work(jobId).then(
     (text) => report('done', text),
-    (error: unknown) => report('failed', error instanceof Error ? error.message : String(error)),
+    (error: unknown) => (stoppedJobs.delete(jobId) ? report('stopped', '') : report('failed', error instanceof Error ? error.message : String(error))),
   )
 }
 // Work that was cut off when ForeLens was closed goes back to its agent, who sees what of it is there and does the rest.
@@ -622,6 +623,7 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
 }
 
 export function stopAgent(runId: string): void {
+  if (going.has(runId)) stoppedJobs.add(runId)
   for (const { stop } of calls.get(runId) ?? []) stop.abort()
   running.get(runId)?.kill()
 }

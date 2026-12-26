@@ -624,6 +624,7 @@
   "agent.backgroundStarted": "背景開始：{title}",
   "agent.backgroundDone": "背景做完了：{title}",
   "agent.backgroundFailed": "背景沒做成：{title}",
+  "agent.backgroundStopped": "背景已停止：{title}",
   "agent.backgroundCut": "ForeLens 關閉時沒做完，現在接著做：{title}",
   "agent.cutReport": "ForeLens 關閉時這件事還沒做完：{title}\n\n先看已經做出來的有哪些，再把剩下的做完。當時要做的是：\n\n{asked}",
   "chat.tool.assign": "正在派工作",

@@ -93,7 +93,7 @@ describe('a call in which somebody judges', () => {
     expect(stopped).not.toHaveBeenCalled()
   })
 
-  it('ends when the user stops the turn, or later the job it became', () => {
+  it('ends when the user stops the turn, or later the job it became', async () => {
     const inTurn = called()
     stopAgent('run-generate')
     inTurn.left.abort()
@@ -103,6 +103,8 @@ describe('a call in which somebody judges', () => {
     after.left.abort()
     stopAgent(after.events[0]!.runId)
     expect(after.stopped).toHaveBeenCalled()
+    after.judged.resolve({ text: 'aborted', error: true })
+    await vi.waitFor(() => expect(after.events[1]).toMatchObject({ kind: 'background', state: 'stopped' }))
   })
 
   it('leaves other calls as they are', () => {
