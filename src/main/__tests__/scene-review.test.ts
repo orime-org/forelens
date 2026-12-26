@@ -52,6 +52,26 @@ describe('a hand on a door', () => {
   })
 })
 
+describe('who is in front of what', () => {
+  // A chair in the middle, Mei on one side of it, seen along z.
+  const said = (camera: number): string[] => {
+    const b = readingSample()
+    b.scene.startState.transforms['chair'] = { position: [0, 0, 0], yawDeg: 0 }
+    b.scene.startState.transforms['mei'] = { position: [0, 0, 0.6], yawDeg: 0 }
+    b.scene.tracks = {}
+    b.cameras = b.cameras.map(({ id, sensor }) => ({ id, sensor, position: [0, 1.4, camera], target: [0, 1, 0], focalLength: 24 }))
+    b.room = null
+    return changesOf(b).covers.filter((c) => /\(mei\)/.test(c) && /\(chair\)/.test(c))
+  }
+
+  it('is told for every shot as the camera sees it', () => {
+    const near = said(4)
+    expect(near).toHaveLength(readingSample().cut.shots.length)
+    for (const c of near) expect(c).toMatch(/^shot \d, frames .*\(mei\) is nearer the camera than .*\(chair\) and stands before \d+% of it\.$/)
+    for (const c of said(-4)) expect(c).toMatch(/\(chair\) is nearer the camera than .*\(mei\)/)
+  })
+})
+
 describe('a cut that leaves out time', () => {
   it('is a change of its own, with where everyone was and is', () => {
     const b = readingSample()
