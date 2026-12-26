@@ -20,7 +20,7 @@ import { WHITE_MODEL } from '../shared/white-model.js'
 const ASPECTS = {
   place: 'Place and space: where everyone and everything seen stands or lies, on which side, how far from what, and what is in front, behind and between',
   body: 'Bodies and movement: how each person stands, sits or holds themselves as it begins; every movement from its beginning to its end, with its side, its direction, its pace, which hand or foot and what it touches; what makes each thing move; how it all ends',
-  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, what shows it in eyes, brow, mouth, breath, hands and voice, and when it changes',
+  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, what shows it in eyes, brow, mouth, breath, hands and voice, as far as the camera sees or hears them there (from behind: shoulders, back, head), and when it changes',
   looks: 'Looks: people, clothes, places and things as far as they are seen: shape, material, colour, state, number',
   light: 'Light, colour and style: where the light comes from, how bright and warm it is, what lies in the dark, whether it changes, and what kind of picture it is',
   camera: 'Camera: how close it is, from which side and height, what the frame cuts off, how it moves, from where to where and how fast, and how the shot joins the ones beside it',
