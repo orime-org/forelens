@@ -27,6 +27,7 @@ import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
 import { FilmView } from '../film/FilmView.js'
 import { PageView } from '../pages/PageView.js'
 import { AssetLibrary } from '../library/AssetLibrary.js'
+import type { Retake } from '../library/ShotGallery.js'
 import { InspectorDrawer } from '../drawers/InspectorDrawer.js'
 import { ResultsDrawer } from '../drawers/ResultsDrawer.js'
 import { AgentDialog } from '../dialogs/AgentDialog.js'
@@ -74,9 +75,12 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
   // Why the last change to an action was not saved, shown in the inspector until the next change.
   const [actionRefused, setActionRefused] = useState<string | null>(null)
   useEffect(() => setActionRefused(null), [sceneId])
+  // The shot of the film the library was opened for.
+  const [retake, setRetake] = useState<Retake | null>(null)
   // The library covers the stage, so nothing goes on playing behind it.
   useEffect(() => {
     if (drawer === 'assets') setPlay(null)
+    else setRetake(null)
   }, [drawer])
   useEffect(() => {
     if (drawer !== 'inspector') setInspected(null)
@@ -663,6 +667,10 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
               onSetFinal={(cutId) => dispatch({ type: 'setFinalCut', sceneId: scene.id, cutId })}
               onBlock={(b, at) => annotateAt({ kind: 'timeline', sceneId: scene.id, row: b.row, startFrame: b.startFrame, endFrame: b.endFrame, frame: b.frame, label: b.label }, at, { quote: `${moment(b.frame)} · ${b.rowName} · ${b.label}` })}
               onMark={openNote}
+              onRetake={(shotId) => {
+                setRetake({ sceneId: scene.id, shotId })
+                setDrawer('assets')
+              }}
               physics={physics && 'report' in physics ? physicsMarks(physics.report) : []}
               onProblem={openProblem}
               onInspect={(entityId) => {
@@ -678,7 +686,7 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
             />
           </div>
         )}
-        {drawer === 'assets' && <AssetLibrary ws={ws} t={t} dropping={dropZone === 'assets'} onAdd={(files) => dispatch({ type: 'addUploads', files })} onClose={() => setDrawer(null)} onOpen={openAsset} onAsk={(text) => {
+        {drawer === 'assets' && <AssetLibrary ws={ws} t={t} dropping={dropZone === 'assets'} onAdd={(files) => dispatch({ type: 'addUploads', files })} onClose={() => setDrawer(null)} onOpen={openAsset} retake={retake} onAsk={(text) => {
           const agentId = defaultDirector(ws).id
           dispatch({ type: 'send', agentId, text, attachments: [] })
           dispatch({ type: 'selectAgent', agentId, tab: 'chat' })

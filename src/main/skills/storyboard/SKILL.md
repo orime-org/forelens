@@ -23,6 +23,10 @@ Ask what must be seen, how close we should be to this person now, and what they 
 - **What is in front, behind and left empty.** A doorway, a window, a back in the foreground, the empty chair can say what no line does.
 - **Movement** has a cause: someone moves, something is found, a feeling closes in. It begins on one picture and ends on another that means more. Everything else stands still, and stillness is strong.
 
+`shots.md`, beside this file, holds the shots ForeLens knows by name, with what each is for and how it is made. It is a store to think with, not a list to get through: know first what the viewer needs, then see whether one of them gives it better than what you had, and change it to fit. Write its name with the shot where you use one, so that whoever places the camera can start from `place_camera`, which puts it round the people as they stand in the white model.
+
+The user sees the same shots as pictures and can pick one for a shot of the film ("film scene 1, shot 3 as over the shoulder"). Then it is theirs: write it into the plan's shot, bring the shots beside it in line (sizes, side, who looks where), and have the scene's camera placed with `place_camera` under that very id and person. If it breaks something they care about, say so with the shot made, not instead of making it.
+
 Do not spend the closest shot early, or on everything. When all is close, nothing is.
 
 ## Joining shots

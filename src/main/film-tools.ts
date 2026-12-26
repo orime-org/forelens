@@ -5,7 +5,9 @@ import { z } from 'zod'
 import type { AskUser } from '../shared/ask-user.js'
 import { resolveSegments } from '../shared/edit-version.js'
 import { colorName, entityColors } from '../shared/entity-colors.js'
+import { CameraSchema } from '../shared/camera.js'
 import { LOOKS } from '../shared/look.js'
+import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf, type ShotFrame } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, FINAL_OF, isFinal, modelProblem, SAMPLE_DAYS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
@@ -49,6 +51,9 @@ export interface Studio {
   // it is right and goes into every clip they are in.
   addToLibrary(root: string, item: { file: string; title: string; shows?: string; inUse?: boolean; scenes?: string[] }): void
 }
+
+// What the window answers to placeCamera.
+const PlacedSchema = z.object({ placed: z.object({ who: z.string().nullable(), other: z.string().nullable(), camera: CameraSchema, behind: z.array(z.string()) }).nullable(), sheet: z.string().nullable() })
 
 const tool = <T extends z.ZodType>(name: string, description: string, args: T, run: (a: z.infer<T>, signal: AbortSignal) => Promise<string> | string): Tool => ({
   name,
@@ -589,6 +594,34 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const bytes = await studio.window({ kind: 'photographShot', root, sceneId: scene, camera: camera ?? null, frame, over: over ?? null, at: at ?? null })
         const file = keep(over ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined) : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}.jpg`, bytes)
         return over ? `Took ${file}. Open it and look: where the red lines and the picture part, it is the picture that is wrong.` : `Took ${file}.`
+      },
+    ),
+    tool(
+      'place_camera',
+      'Works out where the camera stands to film a shot of the final cut as one of the shots that come with ForeLens (shots.md of the storyboard skill), round the people as they stand and move in this scene and past what is in the way, and takes six pictures through it. It answers with the camera as the scene file has it; nothing is changed until you write that into the scene. Begin a camera with it and adjust it to the set and the shot; when the user has picked a shot themself, this is the very picture they picked, so keep it.',
+      z.object({
+        scene: z.string(),
+        shot: z.string().describe('The id of a shot of the final cut (shotId)'),
+        as: z.enum(SHOT_LIBRARY.filter((s) => s.place).map((s) => s.id)).describe('The id of the shot in shots.md'),
+        who: z.string().optional().describe('The id of the person, or of the thing, it is of; left out, whoever is most seen in the shot now'),
+        other: z.string().optional().describe('In a shot of two, the other one: whose shoulder it is, who is looked at, where a whip pan begins; left out, whoever is nearest'),
+      }),
+      async ({ scene, shot, as, who, other }) => {
+        const b = studio.bundle(root, scene)
+        if (!b.cut.shots.some((s) => s.shotId === shot)) throw new Error(`the final cut has no shot ${shot}; it has ${b.cut.shots.map((s) => s.shotId).join(', ')}`)
+        for (const id of [who, other]) if (id !== undefined && !b.scene.entities[id]) throw new Error(`there is no ${id} in this scene; it has ${Object.keys(b.scene.entities).join(', ')}`)
+        const { placed, sheet } = PlacedSchema.parse(JSON.parse(Buffer.from(await studio.window({ kind: 'placeCamera', root, sceneId: scene, shotId: shot, library: as, who: who ?? null, other: other ?? null })).toString()))
+        if (!placed) throw new Error(`${as} needs ${['over-shoulder', 'face-to-face'].includes(as) ? 'two people' : 'somebody'} in the scene`)
+        const file = sheet === null ? null : keep(`renders/${scene}/${shot}-as-${as}.jpg`, Buffer.from(sheet, 'base64'))
+        const { behind, camera } = placed
+        const used = b.cut.shots.filter((s) => s.cameraId === camera.id)
+        return [
+          `${as}, of ${placed.who ?? 'the place'}${placed.other && ['over-shoulder', 'face-to-face', 'point-of-view', 'whip-pan'].includes(as) ? ` and ${placed.other}` : ''}.${file ? ` Six pictures from its beginning to its end: ${file}. Look at them.` : ''}`,
+          behind.length > 0 ? `From the best place there is, this still stands in the way: ${behind.join(', ')}. Move it, or choose another shot.` : 'Nothing stands in the way.',
+          ...(used.length > 1 ? [`Camera ${camera.id} films ${used.map((s) => s.shotId).join(', ')} too: give this shot a camera of its own.`] : []),
+          'The camera:',
+          JSON.stringify(camera),
+        ].join('\n')
       },
     ),
     tool(

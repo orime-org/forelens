@@ -1,9 +1,9 @@
 import { useRef, useState, type CSSProperties, type JSX, type PointerEvent } from 'react'
-import { CornerDownRight, Equal, Pause, Play } from 'lucide-react'
+import { CornerDownRight, Equal, Pause, Play, Video } from 'lucide-react'
 import { soundRows } from '../../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle, SceneFile } from '../../../shared/scene-file.js'
-import type { EditVersion } from '../../../shared/edit-version.js'
+import { resolveSegments, type EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import type { ShotEnds } from '../engine/cover.js'
@@ -44,6 +44,8 @@ interface Props {
   onSetFinal(cutId: string): void
   onBlock(block: TimelineBlock, at: { x: number; y: number }): void
   onMark(annotation: Annotation): void
+  // Another way to film a shot of the final cut.
+  onRetake(shotId: string): void
   physics: PhysicsMark[]
   onProblem(mark: PhysicsMark, at: Anchor): void
   // Opens the action check of the person or thing a row belongs to.
@@ -203,6 +205,7 @@ export function Timeline(props: Props): JSX.Element {
                 const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
                 const pace = first && action ? paceText(action, bundle, t) : null
                 const ends = row.kind === 'cut' ? props.shotEnds.find((s) => s.startFrame === b.startFrame) : undefined
+                const retaken = row.kind === 'cut' && bundle.cut.id === props.finalCutId ? resolveSegments(bundle.cut, bundle.scene.lengthFrames).find((s) => s.startFrame === b.startFrame)?.shotId : undefined
                 const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
@@ -214,6 +217,7 @@ export function Timeline(props: Props): JSX.Element {
                     title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('.block-grip')) return
+                      if (retaken && (e.target as HTMLElement).closest('.block-retake')) return props.onRetake(retaken)
                       // The playhead goes to where the click was, so the picture above is what the note is about. A key
                       // has no place on the block: that is its beginning.
                       const at = e.detail === 0 ? b.startFrame : Math.min(Math.max(frameAt(e.clientX), b.startFrame), b.endFrame - 1)
@@ -230,6 +234,11 @@ export function Timeline(props: Props): JSX.Element {
                       <span className="shot-ends" data-testid="shot-ends">
                         {[ends?.first, ends?.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
                       </span>
+                    )}
+                    {retaken && (
+                      <i className="block-retake" data-testid={`retake-${retaken}`} title={t('shot.change')}>
+                        <Video />
+                      </i>
                     )}
                     {first && action && durationOf(action) !== null && (
                       <i
