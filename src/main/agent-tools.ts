@@ -116,8 +116,8 @@ export const PLAN_TOOL = {
   name: 'write_plan',
   description:
     'Writes the breakdown of the film into the project: its plan, the script, the scenes with their shots, the people, places and props. ' +
-    'First somebody who did not write it judges it, one stage after the other: the script, whether the story works; the look and sound of the film; the shots, whether two people who cannot ask would make the same scenes from the words, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes, and judges only what is new since the last time. ' +
-    'What is found is severe, major or minor. While something severe or major is open, nothing is written, and the stage after it is not judged: settle each point in the words, bring what rests on it in line, and call it again. Minor things are noted and hold nothing up. After three rounds that did not settle it, ForeLens asks the user by itself. ' +
+    'First somebody who did not write it judges it, one stage after the other: the script, whether the story works; the look and sound of the film; the shots, whether two people who cannot ask would make the same scenes from the words, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes. Every scene is judged once: what you change afterwards goes in without a second look. ' +
+    'What is found is severe, major or minor. Only what is severe, because it contradicts itself or could never happen, is sent back: nothing is written until you have settled it in the words, brought what rests on it in line, and called it again. Everything else is noted and holds nothing up: the user reads it, and sees it with the sample. Do not write the plan again for it. ' +
     'It takes the place of the breakdown before, so give the whole of it every time.',
   inputSchema: z.toJSONSchema(PlanSchema, { io: 'input' }),
 }

@@ -47,6 +47,13 @@ test('on the finished film every shot shows pictures of the film, and those of t
 test('a note on a block is about the moment that was clicked, and who it goes to is apart from the files it names', async () => {
   const { win } = await launch({ project: seededProject() })
   const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  // The row of notes is there before the first note, and a click in it starts one on that moment.
+  await expect(win.getByTestId('marks-add')).toHaveText(t('timeline.addNote'))
+  await win.screenshot({ path: test.info().outputPath('empty-row.png') })
+  await win.getByTestId('marks-add').click()
+  await expect(win.getByTestId('annotation-text')).toBeVisible()
+  await win.keyboard.press('Escape')
+  await expect(win.getByTestId('annotation-text')).toHaveCount(0)
   const shot = win.locator('.timeline-block.track-camera').nth(1)
   const b = (await shot.boundingBox())!
   const x = b.x + b.width * 0.6

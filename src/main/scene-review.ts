@@ -12,7 +12,7 @@ import { poses, sizeAt } from '../shared/pose.js'
 import { wallAt, wallPieces, WALLS } from '../shared/room.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { verticalFov } from '../shared/vendor/blockout/camera.js'
-import { blocksIn } from '../shared/review.js'
+import { heldBackBy } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
 import { distance } from './physics-geometry.js'
 import { physicsScene } from './physics-scene.js'
@@ -39,8 +39,9 @@ export interface Change {
   frames: number[]
 }
 
-// Every change of place, turn, height, state, holder and reach in a scene, in order, and what stands still.
-export function changesOf(b: SceneBundle): { setting: string; changes: Change[] } {
+// Every change of place, turn, height, state, holder and reach in a scene, in order, and what stands still. `contacts`:
+// where each hand is while it is on something, which the white model cannot show.
+export function changesOf(b: SceneBundle): { setting: string; changes: Change[]; contacts: string[] } {
   const s = physicsScene(b)
   const { fps } = b
   const n = b.scene.lengthFrames
@@ -52,7 +53,8 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[] 
   const round = (v: number): number => Math.round(v * 100) / 100
   const sizeOf = (id: string, f: number): number[] => sizeAt(b.shapes[id]!, all[f]!.frames[id]!)
   const segments = resolveSegments(b.cut, n)
-  const seen = viewOf(b, s.ids, all, sizeOf)
+  const look = viewOf(b, s.ids, all, sizeOf)
+  const { seen } = look
   const facing = (id: string, f: number): number => {
     const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(all[f]!.poses[id]!.quaternion)
     return Math.round(THREE.MathUtils.radToDeg(Math.atan2(ahead.x, ahead.z)))
@@ -111,12 +113,62 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[] 
     ...s.ids.map((id) => `- ${name(id)}${b.shapes[id]!.fixed ? ', fixed to the building' : ''}: ${b.shapes[id]!.size.join(' x ')}. ${around(id, 0)}`),
     ...(segments.length > 0 ? ['', 'How much of each is seen in the picture on the first, middle and last frame of each shot, in per cent:', ...segments.map((x, i) => `- shot ${i + 1}: ${s.ids.map((id) => `${name(id)} ${[x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1].map((f) => seen(f)[id]).join('/')}`).join(', ')}`)] : []),
   ].join('\n')
-  return { setting, changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })) }
+  // Which side of a leaf (a door, a pane, a board) a place is on: thin one way, large both others. 0 beside it, where
+  // one can take hold of either.
+  const sideOf = (id: string, f: number, p: THREE.Vector3): number => {
+    const size = sizeOf(id, f)
+    const thin = size.indexOf(Math.min(...size))
+    if (size[thin]! > 0.15 || size.some((v, i) => i !== thin && v < 0.3)) return 0
+    const { position, quaternion } = all[f]!.poses[id]!
+    const local = p.clone().sub(position).applyQuaternion(quaternion.clone().invert())
+    if ([0, 2].some((i) => i !== thin && Math.abs(local.getComponent(i)) > size[i]! / 2)) return 0
+    return Math.sign(local.getComponent(thin) - (thin === 1 ? size[1]! / 2 : 0))
+  }
+  // The frames a hand is on one point, however many actions keep it there.
+  const held = new Map<string, { person: string; id: string; point: string; limb: string; frames: Set<number> }>()
+  for (const { person, id, point, limb, from, to } of s.reaches) {
+    if (!point || limb === 'head') continue
+    const key = [person, limb, id, point].join('\n')
+    const one = held.get(key) ?? { person, id, point, limb, frames: new Set() }
+    held.set(key, one)
+    for (let f = Math.max(0, from); f <= Math.min(to, n - 1); f++) one.frames.add(f)
+  }
+  const contacts = [...held.values()].flatMap(({ person, id, point, limb, frames }) => {
+    const at = b.shapes[id]!.attachPoints[point]
+    if (!at) return []
+    const where = (f: number): string => {
+      const { position, quaternion } = all[f]!.poses[id]!
+      const hand = new THREE.Vector3(...at.position).applyQuaternion(quaternion).add(position)
+      const [own, theirs] = [sideOf(id, f, hand), sideOf(id, f, all[f]!.poses[person]!.position)]
+      const side = own * theirs === 0 ? '' : own === theirs ? `on the side of it where ${name(person)} is; ` : `on the side of it away from ${name(person)}; `
+      const before = look.before(f, hand)
+      if (!before) return `${side}outside the picture`
+      // A bowl or a bicycle is taken for a box here, which would hide the hand on its rim or grip.
+      const between = before.filter((o) => o !== id || own !== 0)
+      return `${side}${between.length > 0 ? `the camera sees it behind ${between.map((o) => `${name(o)}${look.clear(o) ? ' (glass)' : ''}`).join(' and ')}` : 'nothing between it and the camera'}`
+    }
+    const runs: { from: number; to: number; said: string }[] = []
+    for (const f of [...frames].sort((x, y) => x - y)) {
+      const said = where(f)
+      const last = runs.at(-1)
+      if (last?.said === said && last.to === f - 1) last.to = f
+      else runs.push({ from: f, to: f, said })
+    }
+    return [`${name(person)}'s ${limb} on ${name(id)} (${point}): ${runs.map((x) => `${span(x.from, x.to)} ${x.said}`).join('. Then ')}.`]
+  })
+  return { setting, contacts, changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })) }
 }
 
-// How much of everything the camera on air sees on a frame, in per cent: from a grid of points on each body, those that
-// are in the picture with nothing in the way.
-function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): (f: number) => Record<string, number> {
+interface View {
+  // How much of everything the camera on air sees on a frame, in per cent: from a grid of points on each body, those
+  // that are in the picture with nothing in the way.
+  seen(f: number): Record<string, number>
+  // What lies between the camera and a hand, glass included; null when the hand is outside the picture.
+  before(f: number, hand: THREE.Vector3): string[] | null
+  // What one sees through.
+  clear(id: string): boolean
+}
+function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
   const segments = resolveSegments(b.cut, b.scene.lengthFrames)
   const box = (w: number, h: number, d: number): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(w, h, d))
   const walls = !b.room
@@ -131,20 +183,15 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
       })
   const clear = (id: string): boolean => b.shapes[id]!.glass === true || b.shapes[id]!.look === 'window'
   const ray = new THREE.Raycaster()
-  const kept = new Map<number, Record<string, number>>()
-  return (f) => {
-    const known = kept.get(f)
-    if (known) return known
+  const shoot = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[] } | null => {
     const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
-    const seen: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]))
-    kept.set(f, seen)
-    if (!spec) return seen
+    if (!spec) return null
     const pose = cameraPose(spec, f)
     const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(verticalFov(spec.sensor, pose.focalLength, b.width / b.height)), b.width / b.height, 0.05, 200)
     camera.position.set(...pose.position)
     camera.lookAt(...pose.target)
     camera.updateMatrixWorld(true)
-    const bodies = ids.filter((id) => !clear(id)).map((id) => {
+    const bodies = ids.map((id) => {
       const [w, h, d] = sizeOf(id, f) as [number, number, number]
       const mesh = box(w, h, d)
       mesh.geometry.translate(0, h / 2, 0)
@@ -154,20 +201,45 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
       mesh.updateMatrixWorld()
       return mesh
     })
+    return { camera, bodies }
+  }
+  // Everything on the way from the camera to a point, nearest first; null when the point is outside the picture.
+  const onTheWay = (camera: THREE.PerspectiveCamera, p: THREE.Vector3, things: THREE.Object3D[]): THREE.Intersection[] | null => {
+    const on = p.clone().project(camera)
+    if (Math.abs(on.x) > 1 || Math.abs(on.y) > 1 || on.z > 1) return null
+    const way = p.clone().sub(camera.position)
+    ray.set(camera.position, way.clone().normalize())
+    ray.far = way.length() - 0.02
+    return ray.intersectObjects(things)
+  }
+  const kept = new Map<number, Record<string, number>>()
+  const seen = (f: number): Record<string, number> => {
+    const known = kept.get(f)
+    if (known) return known
+    const now: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]))
+    kept.set(f, now)
+    const shot = shoot(f)
+    if (!shot) return now
+    const solid = [...shot.bodies.filter((m) => !clear(m.name)), ...walls]
     for (const id of ids) {
       const [w, h, d] = sizeOf(id, f) as [number, number, number]
       const points = [-0.3, 0, 0.3].flatMap((x) => [0.1, 0.35, 0.6, 0.9].flatMap((y) => [-0.3, 0.3].map((z) => new THREE.Vector3(x * w, y * h, z * d).applyQuaternion(all[f]!.poses[id]!.quaternion).add(all[f]!.poses[id]!.position))))
-      const open = points.filter((p) => {
-        const on = p.clone().project(camera)
-        if (Math.abs(on.x) > 1 || Math.abs(on.y) > 1 || on.z > 1) return false
-        const way = p.clone().sub(camera.position)
-        ray.set(camera.position, way.clone().normalize())
-        ray.far = way.length() - 0.02
-        return !ray.intersectObjects([...bodies, ...walls]).some((hit) => hit.object.name !== id)
-      })
-      seen[id] = Math.round((100 * open.length) / points.length)
+      const open = points.filter((p) => onTheWay(shot.camera, p, solid)?.every((hit) => hit.object.name === id))
+      now[id] = Math.round((100 * open.length) / points.length)
     }
-    return seen
+    return now
+  }
+  return {
+    seen,
+    clear,
+    before: (f, hand) => {
+      const shot = shoot(f)
+      const hits = shot && onTheWay(shot.camera, hand, [...shot.bodies, ...walls])
+      if (!hits) return null
+      // A grip, a post or a wire hides no hand: what does is wider than one both ways.
+      const wide = (id: string): boolean => sizeOf(id, f).filter((v) => v > 0.12).length > 1
+      return [...new Set(hits.filter((hit) => !hit.object.name || wide(hit.object.name)).map((hit) => hit.object.name || 'a wall'))]
+    },
   }
 }
 
@@ -223,23 +295,25 @@ export interface ReviewWork {
 
 const MOST_PICTURES = 27
 
-// What causes each change of the scene as it is now, as far as it was judged.
+// Where the hands are, and what causes each change of the scene as it is now, as far as it was judged.
 export function causesOf(root: string, sceneId: string, bundle: SceneBundle): string[] {
+  const { changes, contacts } = changesOf(bundle)
   const { verdicts } = readReview(root, sceneId) ?? { verdicts: {} as Kept['verdicts'] }
-  return changesOf(bundle).changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`)
+  return [...contacts, ...changes.map((c) => `${c.text.split('\n')[0]}${verdicts[c.key]?.holds ? ` Its cause: ${verdicts[c.key]!.found}` : ''}`)]
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
 export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, judge, pictures, signal }: ReviewWork): Promise<string> {
-  const { setting, changes } = changesOf(bundle)
+  const { setting, changes, contacts } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
     // Whatever changes in the scene can change what a shot shows.
     key: createHash('sha256').update(`${mark}\n${words}`).digest('hex').slice(0, 16),
     text: `Planned shot ${i + 1}: ${words}`,
+    place: `shot ${i + 1}`,
     frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
   }))
-  const questions = [...changes, ...shots]
+  const questions = [...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
   const reasons = [...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`), ...meant]
   const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
   const { verdicts, open, left, note } = await judgeOpen({
@@ -248,7 +322,7 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     keep: (kept, whole) => {
       const file = reviewFile(root, sceneId)
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: blocksIn(kept), ...kept } satisfies Review, null, 1))
+      writeFileSync(file, JSON.stringify({ mark: whole ? mark : '', broken: heldBackBy(kept).length, ...kept } satisfies Review, null, 1))
     },
     instructions: JUDGE,
     message: async (asked) => {
@@ -269,6 +343,6 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     judge,
     signal,
   })
-  if (open.length === 0) return `Every one of the ${changes.length} changes of scene ${sceneId} has a cause and could be filmed${planned.length > 0 ? `, and the ${planned.length} planned shots are all told by it` : ''}.${left.length > 0 ? ` Small things, to be mended when you next change the scene and not before:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)!.found}`).join('\n')}`
-  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again; only what changed is judged anew.`
+  if (open.length === 0) return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}`
+  return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again: what you changed goes on without a second look, so be sure of it yourself, and what you left as it was is judged again.`
 }

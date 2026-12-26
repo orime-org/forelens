@@ -23,6 +23,10 @@ Ask what must be seen, how close we should be to this person now, and what they 
 - **What is in front, behind and left empty.** A doorway, a window, a back in the foreground, the empty chair can say what no line does.
 - **Movement** has a cause: someone moves, something is found, a feeling closes in. It begins on one picture and ends on another that means more. Everything else stands still, and stillness is strong.
 
+`shots.md`, beside this file, holds the shots ForeLens knows by name, with what each is for and how it is made. It is a store to think with, not a list to get through: know first what the viewer needs, then see whether one of them gives it better than what you had, and change it to fit. Write its name with the shot where you use one, so that whoever places the camera can start from `place_camera`, which puts it round the people as they stand in the white model.
+
+The user sees the same shots as pictures and can pick one for a shot of the film ("film scene 1, shot 3 as over the shoulder"). Then it is theirs: write it into the plan's shot, bring the shots beside it in line (sizes, side, who looks where), and have the scene's camera placed with `place_camera` under that very id and person. If it breaks something they care about, say so with the shot made, not instead of making it.
+
 Do not spend the closest shot early, or on everything. When all is close, nothing is.
 
 ## Joining shots
@@ -41,7 +45,7 @@ A shot lasts until it has been read and felt. A wide one needs longer than a clo
 
 ## Writing a shot down
 
-The white model, the pictures and the clip are as good as these words and no better. Whoever builds from them cannot ask you, and what you leave open they make up. So for each shot imagine two people building it apart from each other, and write until both would build the same. Go through all that is seen and heard: where everyone and everything is, and how far from what; each body, from how it stands at the beginning to how it ends, with sides, directions, hands and what they touch; what everyone feels and what shows it; what things look like; the light; the camera; what comes first, next and last, in how many seconds; the words, the sounds, the music or none. What nobody would notice you leave out: exact metres, lens numbers, frames.
+The white model, the pictures and the clip are as good as these words and no better. Whoever builds from them cannot ask you, and what you leave open they make up. So for each shot imagine two people building it apart from each other, and write until both would build the same. Go through all that is seen and heard: where everyone and everything is, and how far from what; each body, from how it stands at the beginning to how it ends, with sides, directions, hands, what they touch and on which side of it (a hand that carries something puts it down, or shifts it, before it opens a door); what everyone feels and what shows it; what things look like; the light; the camera; what comes first, next and last, in how many seconds; the words, the sounds, the music or none. What nobody would notice you leave out: exact metres, lens numbers, frames.
 
 `write_plan` has somebody who did not write it do just that, before the user sees the plan, after judging the script and the look.
 

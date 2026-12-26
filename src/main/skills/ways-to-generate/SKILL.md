@@ -9,18 +9,18 @@ The film is settled in 3D, where changing it costs nothing, and generated once. 
 
 ## The steps
 
-No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. Each step is judged by somebody who did not do it, whom ForeLens brings by itself: you do not see what you left out. What they find is severe (it could not happen, or the story is lost), major (a viewer sees at once that it is not what was asked) or minor (seen only on a close look). Severe and major are mended and judged again; for minor nothing is made again. After three rounds that did not settle it ForeLens asks the user. Otherwise nobody waits for the user: they look at what is there and pin notes on it.
+No step begins before the one above it has passed. generate checks this and turns a clip down that skips one. Each step is judged by somebody who did not do it, whom ForeLens brings by itself: you do not see what you left out. What they find is severe (it could not happen, contradicts itself, or the story is lost), major (a viewer sees at once that it is not what was asked) or minor (seen only on a close look). Up to the sample each step is judged once and only severe is sent back; once you have changed it, it goes on. The rest is noted and comes to the user with the sample, which costs little and is there in minutes: get there soon. Major is mended before the full size. When something severe was made three times and is still there, ForeLens asks the user. Otherwise nobody waits for the user: they look at what is there and pin notes on it.
 
 | Step | Passed when |
 |---|---|
 | 0. The plan | `write_plan`, by the director: the script works as a story, the look is settled and the same in every scene, and from the words of each shot two people who cannot ask would make the same, in space, movement, feeling, looks, light, camera, time and sound |
-| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has found the cause of every change in it, none is left that could not be filmed, and each planned shot is told by what is seen |
-| 2. The white model | `record_video`, kind white, the whole final cut, watched by you. Any change to the scene afterwards asks for a new review and a new recording |
+| 1. The set and the performance in 3D | check_scene has nothing open; sizes, walks, turns, hands and things are right to your own eye in every shot; then `review_scene`: someone who did not build the scene has looked for the cause of every change in it, and nothing is left that could not be filmed or contradicts the plan |
+| 2. The white model | `record_video`, kind white, the whole final cut, watched by you. Any change to the scene afterwards asks for `review_scene` again, which does not judge a second time, and a new recording |
 | 3. The pictures and voices | everyone, every place and thing seen has a picture and everyone who speaks a voice, each judged on its own, all looked at and in use (the reference-pictures and voices-and-sound skills) |
-| 4. The sample | the prompt judged by generate: nothing a viewer would notice is left to chance. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
-| 5. The check | the clip looked at and listened to by somebody who did not make it, against the plan, the prompt and the white model (below). While something severe or major is open, nothing is made from it: mend it where it comes from and make it again. When the user says it is good as it is, `accept_result` puts that down |
+| 4. The sample | the prompt judged by generate, once: nothing in it contradicts itself or cannot happen. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
+| 5. The check | the clip looked at and listened to by somebody who did not make it, against the plan, the prompt and the white model (below). While something severe is open, nothing is made from it: mend it where it comes from and make it again. What is major goes to the user with the clip. When the user says it is good as it is, `accept_result` puts that down |
 | The film | every scene has its video: `review_film`, by the director, judges it as a whole, across the scenes, before the user is asked to agree to it |
-| 6. The full size | only when the user has asked for it larger |
+| 6. The full size | only when the user has asked for it larger, and nothing major is left in the sample |
 
 Going back is part of it: what is wrong in a later step is mended in the step it comes from, and everything after it is done again.
 
@@ -54,17 +54,18 @@ When a clip is back, ForeLens has put the outlines of its white model over the b
 
 ## When a clip is wrong
 
-Never send the same input again. Say what is wrong, find the step it comes from, mend it there, then generate with `again`:
+Never send the same input again. Say what is wrong, find the step it comes from, mend it there and leave the rest of the words as they are, since they made what is right, then generate with `again`:
 
 | Wrong | Comes from |
 |---|---|
 | Someone in the wrong place, turned or walking the wrong way, a thing too large, a cut too late | the white model when it shows the same; else the prompt, which does not say which pillar is who or tells another movement |
 | Two people further apart than in the white model, or the camera gone round to the front | the white model when it has them closer than people stand: the model moves them to where they would. About an arm's length and a half (1 to 1.2 m) between two who talk or hand something over. Else the prompt, which does not say from which side the shot is seen |
 | A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
+| A hand on the wrong side of a door, a pane or a table, or passing through it | the words, which do not say the side and what is in front of the hand; or the picture of the thing, which shows only one of its sides |
 | Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 
-When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not.
+When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.
 
 ## The full size
 

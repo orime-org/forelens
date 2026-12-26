@@ -4,6 +4,9 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { SetView } from '../../../shared/window-request.js'
 import { filmFrames } from './join-videos.js'
 import { createExportRenderer, forPreview } from './renderers.js'
+import { corners } from './set-corners.js'
+import { poseCamera } from './camera-view.js'
+import { placeShot, segmentOf, type PlacedShot, type ShotOf } from './shot-cameras.js'
 import type { DrawnAs } from './scene-graph.js'
 import { buildWorld } from './world.js'
 
@@ -54,6 +57,52 @@ export interface ShotEnds {
   startFrame: number
   first: string | null
   last: string | null
+}
+
+// A shot of the cut filmed as each of these shots of the library, one after the other: where its camera would stand and
+// `count` pictures from its beginning to its end, or the one in its middle. `take` gets each as it is ready and answers false to stop.
+export async function drawPlaced(bundle: SceneBundle, shotId: string, libraryIds: string[], of: Partial<ShotOf>, { width, count }: { width: number; count(placed: PlacedShot): number }, take: (id: string, placed: PlacedShot | null, pictures: string[]) => boolean): Promise<void> {
+  const world = buildWorld(bundle, { grid: false })
+  const { startFrame, endFrame } = segmentOf(bundle, shotId)
+  const height = Math.round((width * bundle.height) / bundle.width)
+  const renderer = forPreview(createExportRenderer(document.createElement('canvas'), width, height))
+  const seen = new THREE.PerspectiveCamera(50, bundle.width / bundle.height, 0.05, 200)
+  try {
+    await world.ready
+    for (const id of libraryIds) {
+      const placed = placeShot(world, bundle, shotId, id, of)
+      const n = placed ? count(placed) : 0
+      const frames = n === 1 ? [Math.floor((startFrame + endFrame) / 2)] : Array.from({ length: n }, (_, i) => Math.round(startFrame + ((endFrame - 1 - startFrame) * i) / (n - 1)))
+      const pictures = frames.map((frame) => {
+        world.show(frame)
+        poseCamera(seen, placed!.camera, frame)
+        renderer.render(world.scene, seen)
+        return renderer.domElement.toDataURL('image/jpeg', 0.8)
+      })
+      if (!take(id, placed, pictures)) return
+      // The window answers clicks between two of them.
+      await new Promise((next) => setTimeout(next))
+    }
+  } finally {
+    world.dispose()
+    renderer.dispose()
+  }
+}
+
+// For an agent: the camera of one shot of the library, with six pictures through it on one sheet, as text.
+export async function placeCamera(bundle: SceneBundle, shotId: string, libraryId: string, of: ShotOf): Promise<Uint8Array> {
+  let answer: { placed: PlacedShot | null; sheet: string | null } = { placed: null, sheet: null }
+  let pictures: string[] = []
+  await drawPlaced(bundle, shotId, [libraryId], of, { width: 640, count: () => 6 }, (_, placed, drawn) => {
+    answer = { placed, sheet: null }
+    pictures = drawn
+    return false
+  })
+  if (pictures.length > 0) {
+    const sheet = await sheetOf(await Promise.all(pictures.map(async (p) => new Uint8Array(await (await fetch(p)).arrayBuffer()))))
+    answer.sheet = btoa(Array.from(sheet, (b) => String.fromCharCode(b)).join(''))
+  }
+  return new TextEncoder().encode(JSON.stringify(answer))
 }
 
 // The white model at these frames, on one picture, each with its frame number.
@@ -163,37 +212,4 @@ function outlines({ data, width, height }: ImageData): ImageData {
       for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) lines.data.set([255, 40, 40, 255], ((y + dy) * width + x + dx) * 4)
     }
   return lines
-}
-
-type Thing = { node: THREE.Object3D; box: THREE.Box3 }
-type Stand = { from: THREE.Vector3; at: THREE.Vector3 }
-
-// The four high corners of the set, those that see the most things first; of two that see as much, the one opposite
-// the first.
-function corners(all: Thing[], bundle: SceneBundle): Stand[] {
-  const centre = (t: Thing): THREE.Vector3 => t.box.getCenter(new THREE.Vector3())
-  const middleOf = (list: number[]): number => list.sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0
-  const heart = new THREE.Vector3(middleOf(all.map((t) => centre(t).x)), 0, middleOf(all.map((t) => centre(t).z)))
-  // What stands far off, such as the other end of a phone call, is another place.
-  const things = all.filter((t) => t.box.distanceToPoint(heart) < 8)
-  const box = things.reduce((b, t) => b.union(t.box), new THREE.Box3())
-  if (box.isEmpty()) box.set(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 2, 2))
-  const at = box.getCenter(new THREE.Vector3()).setY(Math.min(box.min.y + 0.8, box.max.y))
-  if (bundle.room) box.set(new THREE.Vector3(...bundle.room.min), new THREE.Vector3(...bundle.room.max)).expandByScalar(-0.25)
-  else box.expandByVector(new THREE.Vector3(1.2, 0, 1.2)).max.setY(Math.max(box.max.y - 0.2, 2.4))
-  const ray = new THREE.Raycaster()
-  const seen = (from: THREE.Vector3): number =>
-    things.filter((t) => {
-      ray.set(from, centre(t).sub(from).normalize())
-      const hit = ray.intersectObjects(things.map((x) => x.node), true)[0]
-      for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent) if (o === t.node) return true
-      return false
-    }).length
-  const stands = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, z]) => {
-    const from = new THREE.Vector3(x ? box.max.x : box.min.x, box.max.y, z ? box.max.z : box.min.z)
-    return { from, at, sees: seen(from) }
-  })
-  const first = stands.reduce((a, b) => (b.sees > a.sees ? b : a))
-  const second = stands.filter((s) => s !== first).sort((a, b) => b.sees - a.sees || b.from.distanceTo(first.from) - a.from.distanceTo(first.from))[0]!
-  return [first, second]
 }

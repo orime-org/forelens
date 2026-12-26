@@ -12,13 +12,14 @@ import { WEB_TOOLS } from './web.js'
 import { filmNotJudged, filmTools, lookAtMade, notHeldYet, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
 import { whileSending } from './allowance.js'
+import { keepJob, keptJobs, type KeptJob } from './kept-jobs.js'
 import type { Judge } from './judging.js'
 import type { Stage } from '../shared/review.js'
 import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
 import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
 import { writeProjectRules } from './project-rules.js'
-import { beingJudged, filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
+import { beingJudged, filesIn, setWaiting, submitTask, waitForTask, waitingTasks, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
 import { loadProjectWorker, loadRecords } from './chat-log.js'
 import { acpTally, claudeTally, codexTally, recordSpending, type Tally } from './spending.js'
@@ -54,8 +55,8 @@ export type AgentEvent =
   // The director wrote the film's plan, script and shots.
   | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
-  // `reportTo`: for a generation, who handed out the work it belongs to, or null.
-  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
+  // `reportTo`: for a generation, who handed out the work it belongs to, or null. `cut`: ForeLens was closed before it was over.
+  | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed' | 'stopped' | 'cut'; report: string; reportTo?: Task['reportTo'] | null; for?: JobFor }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
@@ -224,7 +225,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     const project = { cwd: run.cwd, projectId: run.projectId }
     const card = { agentId: run.agentId, reportTo: run.reportTo }
     const key = run.studio!.gatewayKey()
-    if (running.has(run.runId)) return submitGeneration(project, key, { ...card, callId: randomUUID(), inTurn: true }, generation, run.studio!, emit)
+    if (running.has(run.runId)) return submitGeneration(project, key, { ...card, callId: randomUUID(), ...(run.background ? {} : { inTurn: true as const }) }, generation, run.studio!, emit)
     const [callId] = [...calls].find(([, all]) => [...all].some((c) => c.stop.signal === signal))!
     // What is paid for cannot be stopped any more.
     jobs.delete(callId)
@@ -322,7 +323,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
                 if (left) small.push(left)
               }
               emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
-              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Small things, for when you next change it:\n${small.join('\n')}` : ' Nothing in it is open.'}` }
+              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}` }
             },
           },
         ]
@@ -413,14 +414,41 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
   else runAcp(run, start, run.background ? null : ask, emit)
 }
 
-// Work that goes on after the run that started it: its report goes back to the agent as a message.
-function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, jobId: string = randomUUID(), reportTo?: Task['reportTo'] | null, made?: JobFor): void {
-  const report = (state: 'started' | 'done' | 'failed', text: string): void => emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId: parent.agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }), ...(made ? { for: made } : {}) })
+// Work that goes on after the run that started it: its report goes back to the agent as a message. `keep`: what the
+// project keeps of it until it is over, for work that nothing else takes up again.
+const going = new Set<string>()
+const stoppedJobs = new Set<string>()
+let quitting = false
+function inBackground(parent: Pick<AgentRun, 'projectId' | 'agentId'>, title: string, work: (jobId: string) => Promise<string>, emit: (event: AgentEvent) => void, { jobId = randomUUID(), reportTo, made, keep }: { jobId?: string; reportTo?: Task['reportTo'] | null | undefined; made?: JobFor | undefined; keep?: { cwd: string; asked?: string | undefined; reportTo: Task['reportTo'] } }): void {
+  // What a job starts belongs to the agent whose job it is.
+  const agentId = parent.agentId.replace(/\.job-.*$/, '')
+  const job: KeptJob = { id: jobId, agentId, title, ...(keep?.asked ? { asked: keep.asked } : {}), ...(keep?.reportTo ? { reportTo: keep.reportTo } : {}) }
+  const report = (state: 'started' | 'done' | 'failed' | 'stopped', text: string): void => {
+    // Work cut off by quitting is not over.
+    if (quitting) return
+    if (state === 'started') going.add(jobId)
+    else going.delete(jobId)
+    if (keep) keepJob(keep.cwd, job, state === 'started')
+    emit({ runId: jobId, kind: 'background', projectId: parent.projectId, agentId, title, state, report: text, ...(reportTo === undefined ? {} : { reportTo }), ...(made ? { for: made } : {}) })
+  }
   report('started', '')
   work(jobId).then(
     (text) => report('done', text),
-    (error: unknown) => report('failed', error instanceof Error ? error.message : String(error)),
+    (error: unknown) => (stoppedJobs.delete(jobId) ? report('stopped', '') : report('failed', error instanceof Error ? error.message : String(error))),
   )
+}
+// Work that was cut off when ForeLens was closed goes back to its agent, who sees what of it is there and does the rest.
+// A generation already at the gateway is followed there instead.
+export function handBackJobs(run: Project, text: Studio['text'], emit: (event: AgentEvent) => void): void {
+  const followed = new Set(waitingTasks(run.cwd).map((w) => w.job))
+  for (const job of keptJobs(run.cwd)) {
+    if (going.has(job.id)) continue
+    keepJob(run.cwd, job, false)
+    if (followed.has(job.id)) continue
+    const event = { runId: job.id, kind: 'background' as const, projectId: run.projectId, agentId: job.agentId, title: job.title, reportTo: job.reportTo ?? null }
+    emit({ ...event, state: 'started', report: '' })
+    emit({ ...event, state: 'cut', report: text('agent.cutReport', { title: job.title, asked: job.asked ?? '' }).trim() })
+  }
 }
 
 type Project = Pick<AgentRun, 'cwd' | 'projectId'>
@@ -466,13 +494,14 @@ async function fetched(run: Project, key: string, task: WaitingTask, studio: Stu
 const madeFor = ({ scene, scenes }: { scene?: string | undefined; scenes?: string[] | undefined }): JobFor => ({ ...(scene ? { scene } : {}), scenes: [...new Set([...(scene ? [scene] : []), ...(scenes ?? [])])] })
 export function followTask(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): void {
   if (following.has(task.id)) return
-  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, task.job ?? task.id, task.reportTo ?? null, madeFor(task))
+  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, { jobId: task.job ?? task.id, reportTo: task.reportTo ?? null, made: madeFor(task) })
 }
 
 // Submits a generation, whether or not the agent that asked for it is still at work. `reportTo`: who handed out the work
 // it belongs to. `inTurn`: the agent asked for it just now, so the window counts it to the turn that is going on.
+const askedIn = (input: unknown): string | undefined => z.object({ prompt: z.string() }).safeParse(input).data?.prompt
 export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, generation: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
-  inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio), emit, card.callId, card.inTurn ? undefined : (card.reportTo ?? null), madeFor(generation))
+  inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio), emit, { jobId: card.callId, reportTo: card.inTurn ? undefined : (card.reportTo ?? null), made: madeFor(generation), keep: { cwd: run.cwd, asked: askedIn(generation.input), reportTo: card.reportTo } })
 }
 async function generateNow(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Studio): Promise<string> {
   let id: string
@@ -523,7 +552,7 @@ interface Call {
   carryOn(): void
 }
 const calls = new Map<string, Set<Call>>()
-export function outlasting(run: Pick<AgentRun, 'runId' | 'projectId' | 'agentId' | 'reportTo' | 'text'>, tool: Tool, emit: (event: AgentEvent) => void): Tool {
+export function outlasting(run: Pick<AgentRun, 'runId' | 'cwd' | 'projectId' | 'agentId' | 'reportTo' | 'text'>, tool: Tool, emit: (event: AgentEvent) => void): Tool {
   const stage = OUTLASTING[tool.name]
   if (!stage) return tool
   return {
@@ -552,7 +581,7 @@ export function outlasting(run: Pick<AgentRun, 'runId' | 'projectId' | 'agentId'
               calls.delete(jobId)
             }
           }
-          inBackground(job, job.title, answered, emit, jobId, run.reportTo ?? null, stage === 'words' ? madeFor({ scene, scenes }) : undefined)
+          inBackground(job, job.title, answered, emit, { jobId, reportTo: run.reportTo ?? null, made: stage === 'words' ? madeFor({ scene, scenes }) : undefined, keep: { cwd: run.cwd, asked: askedIn(z.object({ input: z.unknown() }).safeParse(raw).data?.input), reportTo: run.reportTo } })
         },
       }
       const end = (): void => {
@@ -590,10 +619,11 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
         if (e.kind === 'done') resolve(e.text)
         if (e.kind === 'error') reject(new Error(e.message))
       })
-    }).finally(() => jobs.delete(jobId)), emit)
+    }).finally(() => jobs.delete(jobId)), emit, { keep: { cwd: parent.cwd, asked: brief, reportTo: parent.reportTo } })
 }
 
 export function stopAgent(runId: string): void {
+  if (going.has(runId)) stoppedJobs.add(runId)
   for (const { stop } of calls.get(runId) ?? []) stop.abort()
   running.get(runId)?.kill()
 }
@@ -602,6 +632,7 @@ export const sayToAgent = async (runId: string, text: string): Promise<boolean> 
 
 // The agents' programs are processes of their own and go on by themselves once the app is gone.
 export function stopAgents(): void {
+  quitting = true
   for (const { stop } of [...calls.values()].flatMap((c) => [...c])) stop.abort()
   for (const child of running.values()) child.kill()
   for (const { stop } of preparing.values()) stop.abort()

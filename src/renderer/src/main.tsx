@@ -5,4 +5,5 @@ import './theme/tokens.css'
 import './app.css'
 import './workspace.css'
 
+if (navigator.userAgent.includes('Macintosh')) document.documentElement.classList.add('mac')
 createRoot(document.getElementById('root')!).render(<App />)

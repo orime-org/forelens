@@ -5,6 +5,8 @@ import type { Workspace } from '../app/workspace.js'
 import { LIBRARY_KINDS, libraryCards, scenesOf, type LibraryCard, type LibraryKind } from '../app/library.js'
 import { attachmentsFrom, FILE_ICON } from '../app/files.js'
 import { FILM_STYLES } from '../../../shared/film-styles.js'
+import { SHOT_LIBRARY } from '../../../shared/shot-library.js'
+import { ShotGallery, type Retake } from './ShotGallery.js'
 import { StyleGallery } from './StyleGallery.js'
 
 // With everything on show, a kind shows its newest and leads to the rest.
@@ -17,16 +19,20 @@ interface Props {
   onAdd(files: Attachment[]): void
   onClose(): void
   onOpen(assetId: string): void
-  // What the user asks of the director about a style.
+  // The shot of the film the library was opened for, to film it another way.
+  retake: Retake | null
+  // What the user asks of the director about a style or a shot.
   onAsk(text: string): void
 }
 
 // Everything the film is made from, over the whole main area with the chat beside it: the kinds at the left, a card for
 // each person, place, thing and file.
-export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, onAsk }: Props): JSX.Element {
+export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: openedFor, onAsk }: Props): JSX.Element {
   const picker = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const [kind, setKind] = useState<LibraryKind | 'all' | 'styles'>('all')
+  const [kind, setKind] = useState<LibraryKind | 'all' | 'styles' | 'shots'>(openedFor ? 'shots' : 'all')
+  const [retake, setRetake] = useState(openedFor)
+  const files = kind !== 'styles' && kind !== 'shots'
   const [query, setQuery] = useState('')
   const [sceneId, setSceneId] = useState('')
   useEffect(() => {
@@ -76,9 +82,9 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, onAsk }:
   return (
     <div className={`library${dropping ? ' dropping' : ''}`} data-testid="asset-library" data-drop="assets">
       <div className="library-bar">
-        {/* The styles are few and belong to no scene. */}
-        {kind !== 'styles' && <input type="search" data-testid="assets-search" placeholder={t('assets.search')} value={query} onChange={(e) => setQuery(e.target.value)} />}
-        {kind !== 'styles' && <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
+        {/* The styles and the shots by name are few and belong to no scene. */}
+        {files && <input type="search" data-testid="assets-search" placeholder={t('assets.search')} value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {files && <select data-testid="assets-scene" value={sceneId} onChange={(e) => setSceneId(e.target.value)}>
           <option value="">{t('assets.anyScene')}</option>
           {ws.scenes.map((s, i) => (
             <option key={s.id} value={s.id}>
@@ -87,7 +93,7 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, onAsk }:
           ))}
         </select>}
         <span className="sp" />
-        {kind !== 'styles' && <button title={t('assets.drop')} onClick={() => picker.current?.click()}>
+        {files && <button title={t('assets.drop')} onClick={() => picker.current?.click()}>
           {t('assets.pick')}
         </button>}
         <input ref={picker} type="file" multiple hidden onChange={(e) => onAdd(attachmentsFrom([...(e.target.files ?? [])]))} />
@@ -106,10 +112,16 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, onAsk }:
           {t('assets.styles')}
           <span>{FILM_STYLES.length}</span>
         </button>
+        <button data-testid="assets-kind-shots" className={kind === 'shots' ? 'on' : ''} onClick={() => setKind('shots')}>
+          {t('assets.shots')}
+          <span>{SHOT_LIBRARY.length}</span>
+        </button>
       </nav>
       <div className="library-body" ref={list}>
         {kind === 'styles' ? (
           <StyleGallery t={t} onAsk={onAsk} />
+        ) : kind === 'shots' ? (
+          <ShotGallery ws={ws} t={t} retake={retake} onRetake={setRetake} onAsk={onAsk} />
         ) : cards.length === 0 ? (
           <p className="none">
             {t('assets.empty')} · {t('assets.drop')}

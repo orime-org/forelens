@@ -78,7 +78,7 @@ In the video's prompt, say where on the picture each mark is that the shot shows
 
 ## A thing
 
-The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial.
+The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial. A thing that is taken hold of shows each part a hand takes, on the side it is on: a door is shown from both sides, with the grip there is on each, of the kind the white model has. What moves in the film is drawn at rest, a door shut, a lid down, seen straight on from each side: this picture settles only what it looks like, and the white-model video which way and how far it opens. Drawn half open from two sides, the same door opens one way in one view and the other way in the next, and every clip is then given a door that contradicts the white model. One picture settles a thing for every clip it is in; two of the same thing that differ in a grip, a bell or a frame are never given together, and when a second one is needed it is made from the first with an edit model.
 
 ```
 Prop reference sheet of one single <thing>. <the film's style>
@@ -116,7 +116,7 @@ Describe each body part by part, as above. The white model settles only where so
 
 ## Look before you hand it over
 
-The report of a picture says what somebody who did not make it found wrong in it. Open it and look yourself at each place they name; what is so, you mend before it is put in use.
+The report of a picture says what somebody who did not make it found wrong in it. Open it and look yourself at each place they name. With nothing severe wrong in it, put it in use and go on: a sample made from it costs little and shows whether the rest matters. Make it again for something major once at most, and only when people would take what it shows for somebody or something else: another face, other clothes, another door. Where a camera stands, how a thing leans or how bright a lamp is comes from the white model and the words of the clip, not from this picture.
 
 Open each picture when it comes back and hold it against your list: everything the person is recognised by is there and right, on the right side; every head is the same person, the bodies wear the same clothes; every neck, shoulder, elbow and hand could be a real person's; the furniture where the set has it; both views one room; no blank edge around a place, since the video model films that too. What is wrong you say in your reply, with the change you would make.
 

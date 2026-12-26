@@ -27,6 +27,8 @@ export type WindowRequest =
   // A JPEG of one frame of a scene, through one camera or the final cut's; with `over`, that picture of the project, or
   // the clip at second `at`, with the white model's outlines on it.
   | { kind: 'photographShot'; root: string; sceneId: string; camera: string | null; frame: number; over: string | null; at: number | null }
+  // Where the camera of a shot stands to film it as a shot of the library, with six pictures of it: JSON, not a picture.
+  | { kind: 'placeCamera'; root: string; sceneId: string; shotId: string; library: string; who: string | null; other: string | null }
   // A JPEG of a clip at a second of it, or its last picture.
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept.

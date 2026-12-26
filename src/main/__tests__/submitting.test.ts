@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stoppable } from '../agent-tools.js'
-import { outlasting, stopAgent, type AgentEvent } from '../agent-runner.js'
+import { handBackJobs, outlasting, stopAgent, stopAgents, type AgentEvent } from '../agent-runner.js'
 import { submitTask } from '../gateway.js'
+import { keptJobs } from '../kept-jobs.js'
 import type { Task } from '../../shared/workspace/records.js'
 
 // The alpha of the one dot in the picture that is read.
@@ -63,6 +64,7 @@ it('lets the director stop any work, another agent its own, and nobody the turn 
 })
 
 describe('a call in which somebody judges', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'forelens-jobs-'))
   // The agent's program lets go of the call when `left` is aborted; `judged` is what the judging comes to.
   const called = (name = 'generate') => {
     const [events, left] = [[] as AgentEvent[], new AbortController()]
@@ -70,7 +72,7 @@ describe('a call in which somebody judges', () => {
     const judged = new Promise<{ text: string; error?: boolean }>((done) => (resolve = done))
     const reportTo = { agentId: 'director', brief: 'Film it' }
     const stopped = vi.fn()
-    const tool = outlasting({ runId: `run-${name}`, projectId: '/p', agentId: 'filming.job-1', reportTo, text }, { name, description: '', inputSchema: {}, run: (_raw, signal) => (signal.addEventListener('abort', stopped), judged) }, (e) => events.push(e))
+    const tool = outlasting({ runId: `run-${name}`, cwd, projectId: '/p', agentId: 'filming.job-1', reportTo, text }, { name, description: '', inputSchema: {}, run: (_raw, signal) => (signal.addEventListener('abort', stopped), judged) }, (e) => events.push(e))
     return { events, left, judged: { resolve }, stopped, reportTo, answer: tool.run({ title: 'Paper', scenes: ['s1'] }, left.signal) }
   }
 
@@ -91,7 +93,7 @@ describe('a call in which somebody judges', () => {
     expect(stopped).not.toHaveBeenCalled()
   })
 
-  it('ends when the user stops the turn, or later the job it became', () => {
+  it('ends when the user stops the turn, or later the job it became', async () => {
     const inTurn = called()
     stopAgent('run-generate')
     inTurn.left.abort()
@@ -101,6 +103,8 @@ describe('a call in which somebody judges', () => {
     after.left.abort()
     stopAgent(after.events[0]!.runId)
     expect(after.stopped).toHaveBeenCalled()
+    after.judged.resolve({ text: 'aborted', error: true })
+    await vi.waitFor(() => expect(after.events[1]).toMatchObject({ kind: 'background', state: 'stopped' }))
   })
 
   it('leaves other calls as they are', () => {
@@ -108,5 +112,32 @@ describe('a call in which somebody judges', () => {
     left.abort()
     expect(events).toEqual([])
     expect(stopped).toHaveBeenCalled()
+  })
+  it('goes back to its agent when ForeLens was closed before it was over', async () => {
+    const quiet = called('write_plan')
+    quiet.left.abort()
+    quiet.judged.resolve({ text: 'Accepted' })
+    await vi.waitFor(() => expect(quiet.events).toHaveLength(2))
+    expect(keptJobs(cwd).filter((j) => j.id === quiet.events[0]!.runId)).toEqual([])
+
+    const cut = called()
+    cut.left.abort()
+    const { runId } = cut.events[0]!
+    const back: AgentEvent[] = []
+    const reopened = (): void => handBackJobs({ cwd, projectId: '/p' }, (key, values) => `${key} ${values?.['title']}`, (e) => back.push(e))
+    // It still goes on while ForeLens is open.
+    reopened()
+    expect(back).toEqual([])
+    stopAgents()
+    cut.judged.resolve({ text: 'stopped', error: true })
+    await new Promise((done) => setImmediate(done))
+    expect(cut.events).toHaveLength(1)
+
+    // The next start of ForeLens knows only what the project keeps.
+    vi.resetModules()
+    const next = await import('../agent-runner.js')
+    next.handBackJobs({ cwd, projectId: '/p' }, (key, values) => `${key} ${values?.['title']}`, (e) => back.push(e))
+    expect(back.filter((e) => e.runId === runId)).toMatchObject([{ state: 'started' }, { state: 'cut', title: 'Paper', agentId: 'filming', reportTo: cut.reportTo, report: 'agent.cutReport Paper' }])
+    expect(keptJobs(cwd)).toEqual([])
   })
 })

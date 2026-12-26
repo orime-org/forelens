@@ -1,9 +1,9 @@
 import { useRef, useState, type CSSProperties, type JSX, type PointerEvent } from 'react'
-import { CornerDownRight, Equal, Pause, Play } from 'lucide-react'
+import { CornerDownRight, Equal, Pause, Play, Video } from 'lucide-react'
 import { soundRows } from '../../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../../shared/timeline.js'
 import type { SceneBundle, SceneFile } from '../../../shared/scene-file.js'
-import type { EditVersion } from '../../../shared/edit-version.js'
+import { resolveSegments, type EditVersion } from '../../../shared/edit-version.js'
 import type { Annotation, LightCue } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
 import type { ShotEnds } from '../engine/cover.js'
@@ -44,6 +44,8 @@ interface Props {
   onSetFinal(cutId: string): void
   onBlock(block: TimelineBlock, at: { x: number; y: number }): void
   onMark(annotation: Annotation): void
+  // Another way to film a shot of the final cut.
+  onRetake(shotId: string): void
   physics: PhysicsMark[]
   onProblem(mark: PhysicsMark, at: Anchor): void
   // Opens the action check of the person or thing a row belongs to.
@@ -129,7 +131,7 @@ export function Timeline(props: Props): JSX.Element {
       <div className="tracks">
         <div className="names">
           <div className="row ruler" />
-          {marks.length > 0 && <div className="row name marks">{t('timeline.notes')}</div>}
+          <div className="row name marks">{t('timeline.notes')}</div>
           {rows.map((row) => (
             <div className={`row name${placed.has(row.key) ? ' spoken' : ''}`} key={row.key} style={tall(row)} title={row.name}>
               {row.kind === 'cut' && editVersions.length > 1 ? (
@@ -162,7 +164,7 @@ export function Timeline(props: Props): JSX.Element {
           ref={lanes}
           data-testid="timeline-lanes"
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest('.timeline-block, .physics-mark, .mark')) return
+            if ((e.target as HTMLElement).closest('.timeline-block, .physics-mark, .mark, .marks-add')) return
             e.currentTarget.setPointerCapture(e.pointerId)
             seek(e)
           }}
@@ -175,7 +177,20 @@ export function Timeline(props: Props): JSX.Element {
               </span>
             ))}
           </div>
-          {marks.length > 0 && <div className="row marks">
+          <div className="row marks">
+            {/* A click anywhere in this row is a note on that moment: on the shot that is on then. */}
+            <button className="marks-add" data-testid="marks-add" title={t('timeline.addNote')} onClick={(e) => {
+              const at = e.detail === 0 ? frame : Math.min(Math.max(frameAt(e.clientX), 0), length - 1)
+              const cut = rows.find((r) => r.kind === 'cut')!
+              const shot = cut.blocks.find((b) => b.startFrame <= at && at < b.endFrame)
+              if (!shot) return
+              props.onFrame(at)
+              props.onBlock({ row: cut.key, rowName: cut.name, startFrame: shot.startFrame, endFrame: shot.endFrame, frame: at, label: blockText(shot, bundle, t, written) }, { x: e.clientX, y: e.clientY })
+            }}>
+              {marks.length === 0 && t('timeline.addNote')}
+            </button>
+            {/* The playhead's piece in this row, which covers the long one, so that a note's number stays readable on it. */}
+            <div className="marks-line" style={{ left: pct(frame) }} />
             {marks.map((m) => {
               const on = m.annotation.on
               const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? (on.frame ?? on.startFrame) : null
@@ -186,7 +201,7 @@ export function Timeline(props: Props): JSX.Element {
                 </button>
               )
             })}
-          </div>}
+          </div>
           {rows.map((row) => (
             <div className="row" key={row.key} style={tall(row)}>
               {row.blocks.map((b, n) => {
@@ -203,6 +218,7 @@ export function Timeline(props: Props): JSX.Element {
                 const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
                 const pace = first && action ? paceText(action, bundle, t) : null
                 const ends = row.kind === 'cut' ? props.shotEnds.find((s) => s.startFrame === b.startFrame) : undefined
+                const retaken = row.kind === 'cut' && bundle.cut.id === props.finalCutId ? resolveSegments(bundle.cut, bundle.scene.lengthFrames).find((s) => s.startFrame === b.startFrame)?.shotId : undefined
                 const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
@@ -214,6 +230,7 @@ export function Timeline(props: Props): JSX.Element {
                     title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('.block-grip')) return
+                      if (retaken && (e.target as HTMLElement).closest('.block-retake')) return props.onRetake(retaken)
                       // The playhead goes to where the click was, so the picture above is what the note is about. A key
                       // has no place on the block: that is its beginning.
                       const at = e.detail === 0 ? b.startFrame : Math.min(Math.max(frameAt(e.clientX), b.startFrame), b.endFrame - 1)
@@ -230,6 +247,11 @@ export function Timeline(props: Props): JSX.Element {
                       <span className="shot-ends" data-testid="shot-ends">
                         {[ends?.first, ends?.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
                       </span>
+                    )}
+                    {retaken && (
+                      <i className="block-retake" data-testid={`retake-${retaken}`} title={t('shot.change')}>
+                        <Video />
+                      </i>
                     )}
                     {first && action && durationOf(action) !== null && (
                       <i

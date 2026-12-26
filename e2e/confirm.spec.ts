@@ -41,10 +41,10 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await first.win.getByTestId('rail-filming').click()
   await first.win.getByTestId('composer').fill('go')
   await first.win.getByTestId('send').click()
-  // The turns the agent has finished, and those of whoever judges the words before and the picture after a generation.
+  // The turns the agent has finished, and those of whoever looks at a picture once it is made; nobody judges its words.
   const spending = join(root, '.forelens/spending.jsonl')
   const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
-  await expect.poll(turns, { timeout: 20_000 }).toBe(3)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(1)
   await expect(first.win.getByTestId('ask-place')).toHaveText('1 / 2')
   await expect(first.win.getByTestId('ask-card')).toContainText(t('gen.confirm.reached', { spent: '0.00', every: '0' }).replaceAll('**', ''))
   await expect(first.win.getByTestId('tab-chat')).toHaveText(`${t('agent.tab.chat')}2`)
@@ -63,7 +63,7 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await expect(mark).toHaveText('?')
   await win.getByTestId('composer').fill(`${'line\n'.repeat(60)}Is it being made?`)
   await win.getByTestId('send').click()
-  await expect.poll(turns, { timeout: 20_000 }).toBe(4)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(2)
   await expect(mark).toHaveText('?')
   const card = win.getByTestId('ask-card')
   await expect(card).toBeInViewport()
@@ -83,8 +83,8 @@ test('a generation confirmed after the agent finished and ForeLens was closed is
   await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
   await expect(card).toHaveCount(0)
   await expect(win.getByText(`→ ${t('gen.confirm.no')}`)).toBeVisible()
-  // The agent answered the report of the picture, and then the refusal.
-  await expect.poll(turns, { timeout: 20_000 }).toBe(7)
+  // Somebody looked at the picture; the agent answered the report of it, and then the refusal.
+  await expect.poll(turns, { timeout: 20_000 }).toBe(5)
   await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
   expect(await submitted(app)).toHaveLength(1)
   // Both answers are kept with their cards.
@@ -131,7 +131,7 @@ test('pictures and videos are made without a question once every step before the
   // No other model, no clip before its scene's white model was judged, and none that is not given it.
   const [other, notYet, unjudged, judged, recorded] = await call(['generate', { title: 'Clip', model: 'wan-3.0-reference-to-video', input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }], ['record_video', { scene, kind: 'white' }], ['review_scene', { scene }], ['record_video', { scene, kind: 'white' }])
   expect(unjudged).toContain('Nobody has judged yet')
-  expect(judged).toContain('could be filmed')
+  expect(judged).toContain('Nothing keeps scene reading from going on')
   expect(other).toContain('is none of them')
   const white = /renders\/\S+\/cut-white-[0-9a-f]{8}\.mp4/.exec(recorded!)![0]
   expect(notYet).toContain('Nobody has judged yet')
@@ -344,8 +344,8 @@ test('the task table the director writes stands in its tasks tab, changes with t
 
   // What somebody who did not make it found stands under the table, each round of it.
   mkdirSync(join(root, '.forelens/reviews'), { recursive: true })
-  const round = { at: '2026-01-01T00:00:00.000Z', severe: 0, major: 2, minor: 0 }
-  writeFileSync(join(root, '.forelens/reviews/plan-1.json'), JSON.stringify({ stage: 'shots', title: 'Kitchen', rounds: 2, history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', major: 1 }], left: [{ weight: 'major', mend: 'Which way does Mei turn?' }], verdicts: {} }))
+  const round = { at: '2026-01-01T00:00:00.000Z', severe: 2, major: 1, minor: 0 }
+  writeFileSync(join(root, '.forelens/reviews/plan-1.json'), JSON.stringify({ stage: 'shots', title: 'Kitchen', rounds: 2, history: [round, { ...round, at: '2026-01-01T00:05:00.000Z', severe: 1 }], left: [{ weight: 'severe', mend: 'Which way does Mei turn?' }, { weight: 'major', mend: 'What does Mei feel?' }], verdicts: {} }))
 
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
@@ -354,6 +354,7 @@ test('the task table the director writes stands in its tasks tab, changes with t
   const review = again.win.getByTestId('review')
   await expect(review).toContainText(`${t('review.stage.shots')} · Kitchen`)
   await expect(review).toContainText(t('review.in_progress', { count: 1 }))
+  await expect(review).toContainText(t('review.noted', { count: 1 }))
   await expect(review.getByText('Which way does Mei turn?')).toBeVisible()
   await again.win.locator('.task-table-head').click()
   await again.win.getByTestId('rail-filming').click()
@@ -1079,5 +1080,51 @@ test('the user picks a style by its picture, on the card of the question and in 
   await win.getByTestId('style-ink-wash').click()
   await win.getByTestId('style-try').click()
   await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('style.try.ask', { name: t('style.ink-wash') }) })).toHaveCount(1)
+  await app.close()
+})
+
+test('the user picks another way to film a shot from pictures of their own scene, and an agent gets the camera of it', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root })
+  const block = win.locator('.timeline-block').filter({ has: win.getByTestId('retake-s2') })
+  await block.hover()
+  await win.getByTestId('retake-s2').click()
+  await expect(win.getByTestId('shot-where')).toHaveValue('reading/s2')
+  await expect(win.getByTestId('shot-over-shoulder').getByTestId('filmed')).toHaveCount(1, { timeout: 60_000 })
+  await expect(win.getByTestId('shot-candle').getByTestId('filmed')).toHaveCount(0)
+  await win.getByTestId('shot-over-shoulder').click()
+  await expect(win.getByTestId('shot-filmed')).toBeVisible({ timeout: 30_000 })
+  await win.getByTestId('shot-use').click()
+  await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('shot.over-shoulder') })).toHaveCount(1)
+  await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
+
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_camera', { scene: 'reading', shot: 's2', as: 'over-shoulder' }]]))
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'renders/reading/s2-as-over-shoulder.jpg')), { timeout: 30_000 }).toBe(true)
+  await app.close()
+})
+
+test('what was not over when ForeLens was closed goes on when the project is opened again: a turn, and work in the background', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const at = new Date().toISOString()
+  const task = { id: 't1', source: 'message', assignedBy: 'user', agentId: 'director', content: 'Hand out scene 2', status: 'in_progress', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, { scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }], script: { sections: [] }, assets: [], agents: [], tasks: [task] })
+  writeFileSync(join(root, '.forelens/jobs.json'), JSON.stringify([{ id: 'j1', agentId: 'filming', title: 'Build the kitchen', asked: 'Two chairs and a table' }]))
+
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  await expect(win.getByText(t('agent.backgroundCut', { title: 'Build the kitchen' }))).toBeVisible()
+  await win.screenshot({ path: test.info().outputPath('cut.png') })
+  // Both agents took their work up by themselves.
+  const spending = join(root, '.forelens/spending.jsonl')
+  await expect.poll(() => (existsSync(spending) ? readFileSync(spending, 'utf8') : ''), { timeout: 20_000 }).toMatch(/"agentId":"director"[^]*"agentId":"filming"|"agentId":"filming"[^]*"agentId":"director"/)
+  expect(JSON.parse(readFileSync(join(root, '.forelens/jobs.json'), 'utf8'))).toEqual([])
+  await expect.poll(() => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { tasks: { status: string }[] }).tasks.map((k) => k.status)).toEqual(['done', 'done'])
   await app.close()
 })

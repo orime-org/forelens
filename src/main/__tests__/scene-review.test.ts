@@ -29,6 +29,29 @@ describe('the changes of a scene', () => {
   })
 })
 
+describe('a hand on a door', () => {
+  // The door shut across the middle of the picture, Mei on one side of it, and the camera looking at it along z.
+  const said = (camera: number, handle: number, glass: boolean): string => {
+    const b = readingSample()
+    b.shapes['door'] = { ...b.shapes['door']!, size: [0.9, 2.1, 0.05], glass, look: 'door', attachPoints: { ...b.shapes['door']!.attachPoints, handle: { position: [0.3, 1, handle], rotationDeg: [0, 0, 0] } } }
+    b.scene.startState.transforms['door'] = { position: [0, 0, 0], yawDeg: 0 }
+    b.scene.startState.transforms['mei'] = { position: [0.2, 0, -0.4], yawDeg: 0 }
+    b.scene.tracks = { mei: [{ op: 'reach', entityId: 'mei', limb: 'hand_l', target: { entityId: 'door', point: 'handle' }, startFrame: 0, frames: 30, onFrame: 10 }] }
+    b.cameras = b.cameras.map(({ id, sensor }) => ({ id, sensor, position: [0, 1.4, camera], target: [0, 1, 0], focalLength: 24 }))
+    b.room = null
+    const { contacts } = changesOf(b)
+    expect(contacts).toHaveLength(1)
+    return contacts[0]!
+  }
+
+  it('is told with its side, and with what the camera sees it behind', () => {
+    expect(said(3, -0.07, true)).toMatch(/hand_l on Door \(door\) \(handle\): frames 10-30 .* on the side of it where Mei \(mei\) is; the camera sees it behind Door \(door\) \(glass\)\.$/)
+    expect(said(3, 0.07, true)).toMatch(/on the side of it away from Mei \(mei\); nothing between it and the camera\.$/)
+    expect(said(-3, 0.07, false)).toMatch(/away from Mei \(mei\); the camera sees it behind .*Door \(door\)\.$/)
+    expect(said(3, -0.07, false)).toMatch(/the camera sees it behind Door \(door\)\.$/)
+  })
+})
+
 describe('a cut that leaves out time', () => {
   it('is a change of its own, with where everyone was and is', () => {
     const b = readingSample()
@@ -43,12 +66,12 @@ describe('a cut that leaves out time', () => {
 describe('reviewing a scene', () => {
   it('says how it stands once every change is judged, for the scene as it is then', async () => {
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBeNull()
-    expect(await work(everythingHolds)).toMatch(/could be filmed/)
+    expect(await work(everythingHolds)).toMatch(/Nothing keeps scene reading from going on.*a hand/s)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBe(0)
     expect(brokenChanges(root, 'reading', 'bbbbbbbb')).toBeNull()
   })
 
-  it('counts what does not hold and has only that and what is new judged again', async () => {
+  it('counts what does not hold, and has it judged again only when it comes as it was', async () => {
     const said = await work(async (_, message, { take }) => void take({ verdicts: numbers(message).map((n) => (n === 2 ? { n, found: 'nothing', holds: false, weight: 'severe', noticed: 'It moves by itself.', mend: 'principle 1: move it later' } : { n, found: 'a hand', holds: true })) }))
     expect(said).toMatch(/^1 of the .*principle 1: move it later/s)
     expect(brokenChanges(root, 'reading', 'aaaaaaaa')).toBe(1)

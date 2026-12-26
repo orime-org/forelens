@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { plannedShots } from '../shared/workspace/acting.js'
 import { summaryOf, type Breakdown } from '../shared/workspace/breakdown.js'
 import { ActingSchema, ScriptSchema, type Acting } from '../shared/workspace/records.js'
-import { blocksIn, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
+import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
 import { WHITE_MODEL } from '../shared/white-model.js'
@@ -20,7 +20,7 @@ import { WHITE_MODEL } from '../shared/white-model.js'
 const ASPECTS = {
   place: 'Place and space: where everyone and everything seen stands or lies, on which side, how far from what, and what is in front, behind and between',
   body: 'Bodies and movement: how each person stands, sits or holds themselves as it begins; every movement from its beginning to its end, with its side, its direction, its pace, which hand or foot and what it touches; what makes each thing move; how it all ends',
-  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, what shows it in eyes, brow, mouth, breath, hands and voice, and when it changes',
+  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, what shows it in eyes, brow, mouth, breath, hands and voice, as far as the camera sees or hears them there (from behind: shoulders, back, head), and when it changes',
   looks: 'Looks: people, clothes, places and things as far as they are seen: shape, material, colour, state, number',
   light: 'Light, colour and style: where the light comes from, how bright and warm it is, what lies in the dark, whether it changes, and what kind of picture it is',
   camera: 'Camera: how close it is, from which side and height, what the frame cuts off, how it moves, from where to where and how fast, and how the shot joins the ones beside it',
@@ -164,7 +164,7 @@ ${WHITE_MODEL}
 
 ${TEST}
 
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. What the plan says and the words leave out is open: the model never sees the plan.
+A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. What the plan says and the words leave out is open: the model never sees the plan.
 
 Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
 
@@ -174,7 +174,7 @@ ${WHITE_MODEL}
 
 For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Red lines in a picture are the outlines of the white model at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. And whatever was asked, it has to be possible. Everything follows from these principles:
 ${PRINCIPLES}
-Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck?
+Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck? Follow each touch from its first picture to its last: it is the same hand on the same part of the thing, on the side where the person is, and it is in front of or behind the thing's edge, pane or grip as it would be there. A hand that is on this side of a door in one picture and on the other in the next has passed through it.
 
 Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. A difference nobody watching would notice is no fault.
 
@@ -227,15 +227,16 @@ export async function reviewScript(root: string, plan: Plan, judge: Judge, meant
   const scenes = plan.scenes.filter((s) => s.script)
   if (scenes.length === 0) return { open: '', left: '' }
   const whole = scenes.map((s) => s.script)
+  const place = (about: string): string => [about, ...scenes.map((s) => s.title)].join('\n')
   const questions = [
     ...scenes.flatMap((s) => [
       { key: hash('purpose', s.script), text: `Scene "${s.title}": it is needed. Something is different at its end from its beginning (what somebody knows, wants, feels or has), and without it the film would lack that.` },
       { key: hash('people', s.script), text: `Scene "${s.title}": everyone in it wants something and feels something, which can be told from what they do and say, and what changes it is there to see or hear.` },
       { key: hash('lines', s.script), text: `Scene "${s.title}": every line is what this person, of this age, trade and mood, would say to this other one now, and can be said out loud; it does not explain to the viewer what both of them know.` },
     ]),
-    { key: hash('story', ...whole), text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.' },
-    ...(scenes.length > 1 ? [{ key: hash('between', ...whole), text: BETWEEN }] : []),
-    { key: hash('length', ...whole), text: 'Its length: what is done and said fits in the time the film or scene is meant to have, as far as one is named, with neither a rush nor an empty stretch.' },
+    { key: hash('story', ...whole), place: place('story'), text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.' },
+    ...(scenes.length > 1 ? [{ key: hash('between', ...whole), place: place('between'), text: BETWEEN }] : []),
+    { key: hash('length', ...whole), place: place('length'), text: 'Its length: what is done and said fits in the time the film or scene is meant to have, as far as one is named, with neither a rush nor an empty stretch.' },
     ...(plan.original ? [{ key: hash('original', plan.original, ...whole), text: 'What it is made from: the people, their relations and the events taken over from the original are as they are there, and what differs is meant.' }] : []),
   ]
   const { open, left, note } = await judgeOpen({
@@ -264,12 +265,13 @@ export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: 
   const scenes = plan.scenes.map((s) => `- "${s.title}"${s.place ? `, at ${s.place}` : ''}. Light: ${s.light || '(nothing said)'} Music: ${s.music || '(nothing said)'}`)
   if (!plan.style && !plan.music && !plan.scenes.some((s) => s.light || s.music || s.shots.length > 0)) return { open: '', left: '' }
   const all = hash(filmText(plan), ...scenes)
+  const place = (about: string): string => [about, ...plan.scenes.map((s) => s.title)].join('\n')
   const questions = [
     { key: hash('picture', plan.style), text: 'What kind of picture it is: medium, time and place, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film.' },
     { key: hash('colour', plan.style), text: 'Colour and light of the film: which colours lead and which are kept out, how bright, how hard, how warm, and what that is like in the dark parts.' },
     { key: hash('sound', plan.music), text: 'Music and sound: which instruments, mood and pace, where in the film music comes in, where it ends, and where there is none.' },
-    { key: hash('scenes', all), text: 'The scenes with each other: the light and music of every one are said, agree with its place and hour, with the scene before and after it, and with the look of the whole film.' },
-    { key: hash('story', all, ...plan.scenes.map((s) => s.script)), text: 'With the story: nothing in the look, light or music tells the viewer something else than the script does in that scene.' },
+    { key: hash('scenes', all), place: place('scenes'), text: 'The scenes with each other: the light and music of every one are said, agree with its place and hour, with the scene before and after it, and with the look of the whole film.' },
+    { key: hash('story', all, ...plan.scenes.map((s) => s.script)), place: place('story'), text: 'With the story: nothing in the look, light or music tells the viewer something else than the script does in that scene.' },
   ]
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, 'look', 'look', ''),
@@ -289,9 +291,9 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
   const unseen = plan.shared.filter((x) => !x.picture)
   const planned = plan.scenes.filter((s) => s.shots.length > 0)
   const work = [
-    ...(planned.length > 1 && !part ? [{ title: '', said: 'From scene to scene', name: 'plan-between', stage: 'shots' as const, questions: [{ key: hash('between', everyScene(planned), shared), text: BETWEEN }], about: `${everyScene(planned)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` }] : []),
+    ...(planned.length > 1 && !part ? [{ title: '', said: 'From scene to scene', name: 'plan-between', stage: 'shots' as const, questions: [{ key: hash('between', everyScene(planned), shared), place: planned.map((s) => s.title).join('\n'), text: BETWEEN }], about: `${everyScene(planned)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` }] : []),
     ...(unseen.length > 0
-      ? [{ title: '', said: 'People, places and things', name: 'plan-shared', stage: 'cast' as const, questions: unseen.map((x) => ({ key: hash(filmText(plan), x.name, x.words), text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
+      ? [{ title: '', said: 'People, places and things', name: 'plan-shared', stage: 'cast' as const, questions: unseen.map((x) => ({ key: hash(filmText(plan), x.name, x.words), place: x.name, text: `${x.name}: ${x.words || '(nothing said)'}\n    Would two makers draw the same one: shape, age, build, face, hair, clothes, material, colour, wear, size, and the one thing they are known by? For a place also what stands where, its doors and windows, and its light.` })), about: `What the scenes of the film share, and what every picture and clip is made from:\n${shared}` }]
       : []),
     ...planned.map((s) => ({ title: s.title, said: `Scene "${s.title}"`, name: `plan-${hash(s.title)}`, stage: 'shots' as const, questions: planQuestions(plan, s), about: `${sceneText(s)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}` })),
   ]
@@ -315,7 +317,6 @@ export interface Words {
   title: string
   // What the user knows it as, where the title is an id.
   called?: string | undefined
-  modality: string
   input: Record<string, unknown>
   // What the model is given besides the words, a line for each file, and pictures of what they hold for the judge.
   files: string[]
@@ -326,25 +327,24 @@ export interface Words {
   causes: string[]
 }
 
-// Judges the words of a generation. A thing made again under the same name goes on from what was settled before.
+// Judges the words of a clip. A picture or a sound is there sooner than its words are judged, and costs less: it is
+// looked at when it is made. A thing made again under the same name goes on from what was settled before.
 export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found> {
   const text = Object.entries(w.input).filter(([, v]) => typeof v === 'string').map(([k, v]) => (k === 'prompt' || k === 'text' ? v : `${k}: ${String(v)}`)).join('\n')
   const shots = w.whole ? w.plan.scenes.flatMap((s) => s.shots) : []
   const parts: Question[] =
-    w.modality === 'audio'
-      ? Object.entries(HEARD).map(([id, about]) => ({ key: hash(w.title, id), text: `${about}.` }))
-      : shots.length > 0
-        ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
-        : (w.modality === 'video' ? OF_CLIP : OF_PICTURE).map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
+    shots.length > 0
+      ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
+      : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
   const questions = [...parts, { key: hash(text, ...w.files), text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.' }]
   const { open, left, note } = await judgeOpen({
-    ...keptIn(root, `words-${hash(w.modality, w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
+    ...keptIn(root, `words-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
     questions,
     words: text,
     instructions: WORDS_JUDGE,
     message: (asked) =>
       [
-        `It is for: ${w.title} (${w.modality}).`,
+        `It is for: ${w.title}, a clip.`,
         ...Object.entries(w.input).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').map(([k, v]) => `${k}: ${String(v)}`),
         ...(w.files.length > 0 ? ['', 'The files it is given:', ...w.files.map((f) => `- ${f}`)] : []),
         ...(w.pictures.length > 0 ? ['', `Open these first: ${w.pictures.join(', ')}.`] : []),
@@ -366,6 +366,10 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
   })
   return { open: told(open, note), left: told(left) }
 }
+
+// What was seen before a scene had its sample and held nothing back, for the user to look at with the sample.
+export const notedBefore = (root: string, scene: string): string =>
+  told(reviewsOf(root).filter((r) => r.title === scene && once(r.stage)).flatMap((r) => r.left.filter((x) => x.weight === 'major' && !x.accepted).map((x) => ({ text: r.stage, ...x }))))
 
 export interface Look {
   // What it is made to be, a scene or a person, by which its tries are counted together; `cast`: a picture or voice of
@@ -435,12 +439,14 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
   return { open: told(open), left: told(left) }
 }
 
-// What was found wrong with a file that was made and has not been let go; null when nothing holds it back.
-export function wrongWith(root: string, file: string): string | null {
+// What was found wrong with a file that was made and has not been let go; null when nothing holds it back. `strict`: from
+// being made in its full size, which waits for more than what is made next.
+export function wrongWith(root: string, file: string, strict?: boolean): string | null {
   if (!existsSync(folder(root))) return null
   for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
     const l = looked(join(folder(root), name))
-    if (l?.files.includes(file) && blocksIn(l) > 0) return told(l.left.filter((x) => x.weight !== 'minor').map((x) => ({ text: l.title, ...x })))
+    const wrong = l?.files.includes(file) ? heldBackBy(l, strict) : []
+    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.title, ...x })))
   }
   return null
 }
@@ -452,7 +458,7 @@ export function letGo(root: string, file: string): boolean {
     for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
       const at = join(folder(root), name)
       const l = looked(at)
-      if (!l?.files.includes(file) || blocksIn(l) === 0) continue
+      if (!l?.files.includes(file) || heldBackBy(l, true).length === 0) continue
       writeFileSync(at, JSON.stringify({ ...l, rounds: 0, left: l.left.map((x) => ({ ...x, accepted: true })) }, null, 1))
       found = true
     }
@@ -464,8 +470,8 @@ export function letGo(root: string, file: string): boolean {
 export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
-  if (!l || l.rounds < ROUNDS || blocksIn(l) === 0 || !judge.user) return null
-  const { goOn, said } = await judge.user({ stage: l.stage, title: l.title, left: l.left.filter((x) => x.weight !== 'minor').map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) }, signal)
+  if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
+  const { goOn, said } = await judge.user({ stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) }, signal)
   if (goOn) for (const f of l.files) letGo(root, f)
   else writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
   if (goOn) return `Not generated: it has been made ${ROUNDS} times, so the user was asked, and takes ${l.files.join(', ')} as it is. Go on with that.`
@@ -484,7 +490,7 @@ const filmMark = (files: string[]): string => hash(...files)
 // Whether the film, made of these files, has been judged as it is and nothing holds it back.
 export function filmHolds(root: string, files: string[]): boolean {
   const { known } = keptIn(root, 'film', 'film', '')
-  return Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && blocksIn(known) === 0
+  return Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && heldBackBy(known).length === 0
 }
 export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], judge: Judge, meant: string[] = [], signal?: AbortSignal): Promise<Found> {
   const mark = filmMark(scenes.map((s) => s.file))
