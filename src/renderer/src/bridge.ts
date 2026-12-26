@@ -34,7 +34,7 @@ interface ForeLensBridge {
   // A file of the open project folder, a change to its scenes or models, and the folder watched for them.
   readProjectFile(root: string, file: string): Promise<Uint8Array>
   // A scene's own file in the project folder, made empty when missing, and read back.
-  addScene(root: string, id: string): Promise<void>
+  addScene(root: string, id: string, place: { id: string; name: string } | null): Promise<void>
   sceneBundle(id: string): Promise<SceneBundle>
   watchProject(root: string | null): Promise<void>
   onProjectChanged(listener: () => void): () => void

@@ -9,7 +9,7 @@ import { decodeWav } from '../../shared/sound.js'
 import type { IntentOperation, Operation } from '../../shared/operations.js'
 import type { Waiver } from '../../shared/physics.js'
 import { REAL_WORLD } from '../../shared/world.js'
-import { openSceneProject, seedProject } from '../scene-store.js'
+import { addScene, openSceneProject, placeNotes, seedProject } from '../scene-store.js'
 
 const root = (): string => join(mkdtempSync(join(tmpdir(), 'forelens-scene-')), 'reading')
 
@@ -24,6 +24,43 @@ describe('scene project on disk', () => {
     const { audioFiles: _audio, ...expected } = readingSample()
     expect(p.bundle('reading')).toEqual(expected)
     p.close()
+  })
+
+  it('shows one place in every scene played there, and keeps what a scene changes to that scene', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const shop = { id: 'set-shop', name: 'Shop' }
+    addScene(dir, 'one', shop)
+    addScene(dir, 'two', shop)
+    const json = (file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
+    const save = (file: string, value: unknown): void => writeFileSync(join(dir, file), JSON.stringify(value))
+    const place = 'world/places/set-shop.json'
+    const room = { min: [-2, 0, -2], max: [2, 3, 2], openings: [] }
+    const chair = (x: number) => ({ transforms: { chair: { position: [x, 0, 0], yawDeg: 0 } }, propStates: {}, attachments: {} })
+    save(place, { ...json(place), entities: { chair: { prefab: 'chair', name: 'Chair' } }, startState: chair(1), room })
+    const p = openSceneProject(dir)
+    const at = (scene: string): number => p.bundle(scene).scene.startState.transforms['chair']!.position[0]
+    expect([at('one'), at('two')]).toEqual([1, 1])
+    expect(p.bundle('two').room).toMatchObject({ min: room.min, max: room.max })
+
+    // Moved in the place: moved in both. Moved in one scene: only there.
+    save(place, { ...json(place), startState: chair(1.5) })
+    save('scenes/two/scene.json', { ...json('scenes/two/scene.json'), startState: chair(0) })
+    expect([at('one'), at('two')]).toEqual([1.5, 0])
+
+    // An action on the place's chair is written into the scene, and the place's things are not.
+    p.createTask({ id: 't', source: 'user', assignedBy: 'user', agentId: 'user', content: 'pull it out' })
+    p.applyOperation('one', 't', { op: 'move', entityId: 'chair', keys: [{ frame: 0, position: [1.5, 0, 0], yawDeg: 0 }, { frame: 10, position: [1.7, 0, 0], yawDeg: 0 }] })
+    expect(json('scenes/one/scene.json')).toMatchObject({ place: 'set-shop', entities: {} })
+    expect(json('scenes/one/scene.json')).not.toHaveProperty('room')
+    p.close()
+
+    const scenes = [{ id: 'one', title: 'One', place: 'Shop' }, { id: 'two', title: 'Two', place: 'Shop' }, { id: 'reading', title: 'Reading', place: 'Shop' }]
+    expect(placeNotes(dir, 'two', scenes)).toMatch(/shared with "One" \(one\)[^]*this scene alone: chair\.[^]*built more than once: "Reading" \(reading\) is played there too/)
+    expect(placeNotes(dir, 'reading', scenes.map((s) => ({ ...s, place: s.id === 'reading' ? 'Street' : s.place })))).toBe('')
+    // Added again, a scene and its place stay as they are.
+    addScene(dir, 'two', shop)
+    expect(json('scenes/two/scene.json').startState.transforms.chair.position[0]).toBe(0)
   })
 
   it('keeps an applied operation and its change record after reopening', () => {

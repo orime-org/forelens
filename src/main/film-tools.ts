@@ -13,12 +13,13 @@ import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, FINAL_OF, isFinal, modelProblem, SAMPLE_DAYS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import { GenerationSchema, type GenerationRequest } from '../shared/workspace/records.js'
-import { PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
+import { PlaceFileSchema, PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, picturesInUse, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library, type Made } from '../shared/workspace/pictures.js'
 import { feelingProblem } from '../shared/workspace/acting.js'
 import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
+import { placeNotes } from './scene-store.js'
 import { brokenChanges, causesOf, changesOf, reviewScene } from './scene-review.js'
 import { askBeforeNext, filmHolds, letGo, lookAt, notedBefore, planIn, reviewFilm, reviewPlan, reviewWords, shotText, wrongWith, type FilmScene } from './film-review.js'
 import type { Judge } from './judging.js'
@@ -128,7 +129,7 @@ const HOW_SCENES_ARE_DRAWN = [
 
 // Every field a scene file and a prefab file may hold, from the same rules the files are read by.
 const fields = (schema: z.ZodType): string => JSON.stringify(z.toJSONSchema(schema, { io: 'input' })).replaceAll(',"maximum":9007199254740991', '')
-export const sceneFields = (): string => `Every field of a scene file (JSON Schema):\n${fields(SceneFileSchema)}\n\nEvery field of a prefab file, world/prefabs/<name>.json (JSON Schema; "size" is width, height and depth in metres):\n${fields(PrefabSchema)}`
+export const sceneFields = (): string => `Every field of a scene file (JSON Schema):\n${fields(SceneFileSchema)}\n\nEvery field of a prefab file, world/prefabs/<name>.json (JSON Schema; "size" is width, height and depth in metres):\n${fields(PrefabSchema)}\n\nEvery field of a place file, world/places/<place>.json (JSON Schema):\n${fields(PlaceFileSchema)}`
 
 // When every action with an id takes place, worked out from what it starts after and how fast it goes.
 export function actionFrames(b: SceneBundle): string {
@@ -274,6 +275,11 @@ export function strangers(b: SceneBundle, records: unknown): string {
   const unknown = Object.keys(b.scene.entities).filter((id) => b.scene.entities[id]!.kind === 'character' && !cast.includes(id) && !cast.includes(b.names[id]!))
   if (cast.length === 0 || unknown.length === 0) return ''
   return `Names: ${unknown.map((id) => `"${b.names[id]}" (${id})`).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not the name of a character with an actor, who are: ${cast.join(', ')}. If one of these is meant, set the entity's "name" to exactly that, in the same script and spelling: it is how ForeLens finds the actor and the name the user reads above the person's head. Someone without an actor, such as a passer-by, keeps a name in the language of the script.\n`
+}
+
+function sharedPlace(root: string, scene: string): string {
+  const said = placeNotes(root, scene, readLibrary(loadRecords(root)).scenes.map(({ id, title, set }) => ({ id, title, place: set?.name ?? null })))
+  return said && `${said}\n`
 }
 
 // The movements the user is shown as problems on the timeline, with how to settle each.
@@ -488,7 +494,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       async ({ scene }) => {
         const b = studio.bundle(root, scene)
         const shots = b.cut.shots.map((s, i) => `${s.shotId} (camera ${s.cameraId}, made by ${s.madeBy === 'code' ? 'code: render_shot' : 'a video model'}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`)
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${motionProblems(b, studio.text)}`
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${motionProblems(b, studio.text)}`
       },
     ),
     tool(

@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('forelens', {
   getProjectState: () => ipcRenderer.invoke('project:state'),
   getProjectStart: () => ipcRenderer.invoke('project:start'),
   readProjectFile: (root: string, file: string) => ipcRenderer.invoke('project:readFile', root, file),
-  addScene: (root: string, id: string) => ipcRenderer.invoke('project:addScene', root, id),
+  addScene: (root: string, id: string, place: { id: string; name: string } | null) => ipcRenderer.invoke('project:addScene', root, id, place),
   sceneBundle: (id: string) => ipcRenderer.invoke('project:sceneBundle', id),
   watchProject: (root: string | null) => ipcRenderer.invoke('project:watch', root),
   onProjectChanged: (listener: () => void) => {

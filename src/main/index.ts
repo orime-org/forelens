@@ -18,10 +18,10 @@ import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './film-tools.js'
 import { textFor } from './text.js'
 import { fromSample, PrefabSchema, SceneFileSchema } from '../shared/scene-file.js'
-import { emptySample } from '../shared/samples/empty.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
+import { addScene } from './scene-store.js'
 import { appendChat, loadAskEvery, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveAskEvery, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
@@ -253,16 +253,13 @@ void app.whenReady().then(() => {
     shell.showItemInFolder(path)
     return null
   })
-  // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json,
+  // A scene of its own for each scene the director breaks the story into: an empty 3D space at scenes/<id>/scene.json, sharing its place with the scenes played there too,
   // with the built-in white models (people, furniture, buildings and everyday things) in world/prefabs for the agents to place.
-  ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown) => {
+  ipcMain.handle('project:addScene', (_event, rawRoot: unknown, rawId: unknown, rawPlace: unknown) => {
     const root = z.string().parse(rawRoot)
-    const id = z.string().regex(/^[A-Za-z0-9_-]+$/).parse(rawId)
+    const id = z.string().regex(/^[A-Za-z0-9_-]+$/)
     placeBuiltIns(root)
-    const file = join(root, 'scenes', id, 'scene.json')
-    if (existsSync(file)) return
-    mkdirSync(dirname(file), { recursive: true })
-    writeJsonAtomic(file, { ...fromSample(emptySample()).file, id })
+    addScene(root, id.parse(rawId), z.object({ id, name: z.string().min(1) }).nullable().parse(rawPlace))
   })
   ipcMain.handle('project:madeFrom', (_event, root: unknown, file: unknown) => madeFrom(z.string().parse(root), z.string().parse(file)))
   ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
@@ -292,7 +289,7 @@ void app.whenReady().then(() => {
         .sort()
         .join('|')
     }
-    const now = (): string => stamp(join(rawRoot, 'scenes')) + '#' + stamp(join(rawRoot, 'models'))
+    const now = (): string => ['scenes', 'world', 'models'].map((dir) => stamp(join(rawRoot, dir))).join('#')
     let last = now()
     polling = setInterval(() => {
       if (event.sender.isDestroyed()) return void (polling && clearInterval(polling))

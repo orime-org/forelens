@@ -265,7 +265,7 @@ export function App(): JSX.Element {
       const key = `${projectRoot}\n${scene.id}`
       if (scene.files || made.current.has(key)) continue
       made.current.add(key)
-      void bridge.addScene(projectRoot, scene.id).then(() => loadScene(projectRoot, scene.id))
+      void bridge.addScene(projectRoot, scene.id, scene.set).then(() => loadScene(projectRoot, scene.id))
     }
   }, [ws, loadScene])
   // Start on the home page opens the new-project dialog; creating makes the project folder where the user picked and

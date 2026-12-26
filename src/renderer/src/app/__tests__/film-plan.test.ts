@@ -55,6 +55,15 @@ describe('the film plan', () => {
     })
     expect(told).toEqual(ws.agents.map((a) => [a.template, a.template === 'director']))
   })
+  it('gives scenes played in one place the same place, also one that comes later', () => {
+    const scene = (title: string, place: string) => ({ title, summary: '', place, shots: [] })
+    const first = apply({ scenes: [scene('One', 'Shop'), scene('Two', 'Street'), scene('Three', 'Shop')] })
+    const ids = (ws: typeof first) => ws.scenes.map((s) => s.set!.id)
+    expect(ids(first)[0]).toBe(ids(first)[2])
+    expect(ids(first)[0]).not.toBe(ids(first)[1])
+    const later = apply({ scenes: [scene('One', 'Shop'), scene('Two', 'Street'), scene('Three', 'Shop'), scene('Four', 'Street')] }, first)
+    expect(ids(later)).toEqual([...ids(first), ids(first)[1]])
+  })
   it('keeps the original by its place in the project, also before there are scenes', () => {
     const start = newProjectWorkspace('a story', text)
     const ws = { ...start, project: { ...start.project, root: '/films/watch' } }

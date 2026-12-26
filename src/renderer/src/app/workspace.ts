@@ -748,6 +748,9 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
   const original = path && root && path.startsWith(root) ? path.slice(root.length) : path?.replace(/^\.\//, '')
   if (original && original !== ws.project.original) ws = { ...ws, project: { ...ws.project, original } }
   if (b.scenes.length === 0) return ws
+  // Scenes played in one place share its id, and with it what stands there (world/places).
+  const places = new Map(ws.scenes.flatMap((s) => (s.set ? [[s.set.name, s.set.id] as const] : [])))
+  const placeId = (name: string): string => places.get(name) ?? places.set(name, newId('set')).get(name)!
   const scenes = b.scenes.map((s, i): Workspace['scenes'][number] => {
     const same = ws.scenes.find((x) => x.title === s.title) ?? (i === 0 && ws.scenes.length === 1 ? ws.scenes[0] : undefined)
     return {
@@ -758,7 +761,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       nobodyIn: s.shots.flatMap((shot, n) => (shot.acting?.length === 0 ? [n + 1] : [])),
       music: s.music ?? same?.music ?? '',
       light: s.light ?? same?.light ?? '',
-      set: s.place ? { id: same?.set?.id ?? newId('set'), name: s.place } : (same?.set ?? null),
+      set: s.place ? { id: placeId(s.place), name: s.place } : (same?.set ?? null),
       files: same?.files ?? null,
       lightCues: same?.lightCues ?? [],
     }

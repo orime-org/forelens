@@ -61,13 +61,27 @@ export const SceneLightSchema = z.object({
 })
 export type SceneLight = z.infer<typeof SceneLightSchema>
 
+const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) }))
+
+// world/places/<id>.json: a place, kept once for every scene that is played there.
+export const PlaceFileSchema = z.object({
+  name: z.string().min(1).describe('What the place is called in the film'),
+  entities: EntitiesSchema.default({}).describe('What stands there in every scene: furniture, doors, lamps; no people and nothing one scene brings in'),
+  startState: StartStateSchema.default({ transforms: {}, propStates: {}, attachments: {} }).describe('Where each of it stands when nobody has moved it'),
+  room: RoomSchema.nullable().default(null),
+  models: z.array(SceneModelSchema).default([]),
+  lights: z.array(SceneLightSchema).default([]),
+})
+export type PlaceFile = z.infer<typeof PlaceFileSchema>
+
 export const SceneFileSchema = z
   .object({
     id: z.string().min(1),
     // Left out, the scene ends with its last action.
     lengthFrames: z.number().int().positive().optional(),
     // A prefab id names its file in world/prefabs.
-    entities: z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) })),
+    entities: EntitiesSchema,
+    place: z.string().regex(FILE_SAFE_ID).optional().describe('The place it is played in: world/places/<this>.json. All that stands there is in the scene without being written here; what is written here as well counts for this scene alone, such as a chair that stands pulled out from an earlier scene. "room" and "lights" left out are those of the place.'),
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(StoredOperationSchema)),
     cameras: z.array(CameraSchema),
@@ -105,6 +119,25 @@ export const SceneFileSchema = z
     })
   })
 export type SceneFile = z.infer<typeof SceneFileSchema>
+
+// A scene with all that stands in its place, as if it were written in the scene itself. The scene has the last word.
+export function inPlace({ place: _, ...file }: SceneFile, place: PlaceFile): SceneFile {
+  const own = file.startState
+  // Standing somewhere and being fixed to something are two answers to one question: the scene's takes the place's away.
+  const without = <T>(all: Record<string, T>, said: Record<string, unknown>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => !(id in said)))
+  return {
+    ...file,
+    entities: { ...place.entities, ...file.entities },
+    startState: {
+      transforms: { ...without(place.startState.transforms, own.attachments), ...own.transforms },
+      propStates: { ...place.startState.propStates, ...own.propStates },
+      attachments: { ...without(place.startState.attachments, own.transforms), ...own.attachments },
+    },
+    room: file.room !== undefined ? file.room : place.room,
+    models: [...place.models.filter((m) => !file.models.some((x) => x.id === m.id)), ...file.models],
+    lights: file.lights.length > 0 ? file.lights : place.lights,
+  }
+}
 
 // What the user or an agent wrote, before frames are worked out: what a scene file stores.
 export interface WrittenScene {
