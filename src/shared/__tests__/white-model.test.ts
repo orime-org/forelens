@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../film-models.js'
-import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
+import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
 
 const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({ id, mark: 'aaaaaaaa', problems: 0, broken: 0, seconds: 12, mixed: false, ...more })
 const whole = (id: string, mark = 'aaaaaaaa'): string => recordingFile(id, undefined, 'white', '', mark)
@@ -46,5 +46,18 @@ describe('the white model before a clip', () => {
     expect(modelProblem(STORY_VIDEO)).toBeNull()
     expect(modelProblem('wan-3.0-reference-to-video')).toContain('wan-3.0-reference-to-video is none of them')
     expect(modelProblem('toString')).not.toBeNull()
+  })
+})
+
+describe('the clips one is cut to', () => {
+  const clip = (file: string, scene: string, from: number, to: number) => ({ file, from: [recordingFile(scene, undefined, 'white', `-${from}-${to}`, 'aaaaaaaa')] })
+
+  it('are the last made of the same scene that show the frame before and the frame after', () => {
+    const made = [clip('old.mp4', 's1', 0, 100), clip('whole.mp4', 's1', 72, 360), clip('other.mp4', 's2', 0, 360), { file: 'still.png', from: clip('x', 's1', 0, 360).from }, clip('own.mp4', 's1', 156, 300)]
+    expect(clipsBeside({ scene: 's1', from: 156, to: 300 }, made, ['own.mp4'])).toEqual([
+      { file: 'whole.mp4', side: 'before', at: 83 },
+      { file: 'whole.mp4', side: 'after', at: 228 },
+    ])
+    expect(clipsBeside({ scene: 's1', from: 0, to: 360 }, made)).toEqual([])
   })
 })

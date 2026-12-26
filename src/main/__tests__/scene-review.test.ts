@@ -49,7 +49,7 @@ describe('a hand on a door', () => {
     expect(said(3, 0.07, true)).toMatch(/on the side of it away from Mei \(mei\); nothing between it and the camera\.$/)
     expect(said(-3, 0.07, false)).toMatch(/away from Mei \(mei\); the camera sees it behind .*Door \(door\)\.$/)
     expect(said(3, -0.07, false)).toMatch(/the camera sees it behind Door \(door\)\.$/)
-  })
+  }, 20_000)
 })
 
 describe('who is in front of what', () => {

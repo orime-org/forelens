@@ -16,7 +16,7 @@ import { GenerationSchema, type GenerationRequest } from '../shared/workspace/re
 import { PlaceFileSchema, PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, picturesInUse, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library, type Made } from '../shared/workspace/pictures.js'
 import { feelingProblem } from '../shared/workspace/acting.js'
-import { madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
+import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { placeNotes } from './scene-store.js'
@@ -398,6 +398,23 @@ const clipSheets = (root: string, studio: Studio, keep: (file: string, bytes: Ui
     return studio.window({ kind: 'sheetOf', root, pictures: taken })
   }, (at) => `${at} s`)
 
+// Pictures of the clips of the same scene that one made from these files is cut to, each with what it is.
+async function besideIt(root: string, studio: Studio, keep: (file: string, bytes: Uint8Array) => string, from: string[], but: string[] = []): Promise<string[]> {
+  const stretch = madeOfStretch(from.map((f) => f.replace(/^\.?\//, '')))
+  if (!stretch) return []
+  const { fps } = studio.bundle(root, stretch.scene)
+  const pictures: string[] = []
+  for (const { file, side, at } of clipsBeside(stretch, madeFiles(root), but)) {
+    if (!existsSync(join(root, file))) continue
+    const last = fileSeconds(root, file) - 1 / fps
+    // From the cut away, a second apart: something may be hidden or turned from the camera right at it.
+    const moments = [0, 1, 2].map((s) => at / fps + (side === 'before' ? -s : s)).filter((t) => t >= 0 && t <= last).map((t) => Math.round(t * 100) / 100).sort((x, y) => x - y)
+    const taken = await clipSheets(root, studio, keep, `renders/looked/${basename(file).replace(/\.\w+$/, '')}-${side}`, file, moments)
+    pictures.push(...taken.map((p) => `${p}: not this clip but the one of the same scene it is cut to, right ${side} it`))
+  }
+  return pictures
+}
+
 export interface MadeThing {
   title: string
   prompt: string
@@ -461,7 +478,7 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
     const beside = media === 'image' && made.shows ? picturesInUse(readLibrary(loadRecords(root)), made.shows).filter((f) => !files.includes(f) && !made.from.includes(f)) : []
     const given = [...made.from.filter((f) => mediaOf(f) === 'image'), ...beside].map((file) => ({ mark: '', file }))
     const called = made.scene && readLibrary(loadRecords(root)).scenes.find((s) => s.id === made.scene)?.title
-    const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: (await givenFiles(root, studio, keep, given)).files, plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
+    const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: [...(await givenFiles(root, studio, keep, given)).files, ...(media === 'video' ? await besideIt(root, studio, keep, made.from, files) : [])], plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
     const points = left ? left.split(/\n(?=- \[)/) : []
     const major = points.filter((p) => !p.startsWith('- [minor]')).join('\n')
     const minor = points.filter((p) => p.startsWith('- [minor]')).length
@@ -813,7 +830,9 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           // A picture or a sound is there sooner than its words are judged, and costs less: it is looked at when it is made.
           if (listed?.modality === 'video') {
             const single = ['image', 'end_image', 'video', 'audio'].flatMap((name) => (typeof input[name] === 'string' ? [{ mark: `\`${name}\``, file: input[name] }] : []))
-            const given = await givenFiles(root, studio, keep, [...referenceFiles(input), ...single])
+            const sent = [...referenceFiles(input), ...single]
+            const given = await givenFiles(root, studio, keep, sent)
+            given.pictures.push(...(await besideIt(root, studio, keep, sent.map((x) => x.file))))
             const seen = await reviewWords(root, { title: shows ?? scene ?? title, called: shows ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title, input, ...given, plan, whole: scene !== undefined, causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])) }, judge, signal)
             if (seen.open) throw new Error(`${studio.text('gen.words.wrong')}\n${weighed(seen.open, studio.text)}\n\n${studio.text('gen.words.next')}`)
             if (seen.left) left = `\nNoted in the prompt, for when it is written again; nothing waits for it:\n${seen.left}`

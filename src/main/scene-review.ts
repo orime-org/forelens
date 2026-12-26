@@ -198,9 +198,10 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
       const near = (f: number): string[] => s.ids.filter((o) => o !== person && stands(o, f) && !theirs(o, f) && distance(s.solid(person, f), s.solid(o, f)) < 0.8)
       const runs = new Map<string, { from: number; to: number; said: string; across: number[]; deep: number[]; high: number[]; faces: string[] }[]>()
       for (let f = x.startFrame; f < x.endFrame; f++) {
-        const mine = look.place(f, person)
-        if (!mine || look.seen(f)[person] === 0) continue
         const beside = near(f)
+        // What is seen of everything takes far longer to work out than who is near, so it is asked last.
+        const mine = beside.length > 0 ? look.place(f, person) : null
+        if (!mine || look.seen(f)[person] === 0) continue
         for (const o of beside) {
           const its = look.place(f, o)
           if (!its || look.seen(f)[o] === 0) continue

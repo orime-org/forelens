@@ -58,6 +58,7 @@ First list what this character is recognised by, from the script, the plan and w
 - What is only seen from one side needs that side: a pattern shaved into the back of the head, a braid, a tattoo between the shoulders, a tail, a scar on the left cheek. Add the head from the side and from behind, or the side the mark is on.
 - What is small, or hidden most of the time, needs a close-up of its own on the same picture: a gold tooth with the lips open, a ring, an eye of another colour, an embroidered badge, the lining of a coat.
 - What changes in the film needs each state: glasses on and off, a hood up and down, the few expressions the story lives on.
+- What lies on them for a time (snow, rain, mud, blood, a tear) belongs to how they look, like a button: settle once where it is, how far it goes and how thick, side by side with each piece of clothing ("a patch of snow a hand wide and a finger thick on the top of each shoulder, a thin line along the front edge of the cap's peak, none on the crown, the sleeves or the front"), write that into what the character is in the plan, and give the same words to every picture. Every view on the picture shows exactly that: the bodies, the large heads, the back. What only changes with time (it melts, it is brushed off) is another state, with a picture of its own, and the shot in which it changes says so.
 - Someone plain needs none of this: the outfit from three sides and one large face are enough.
 
 All of it goes on one picture, so that every clip gets the whole person. Give the room to what matters most, and keep every part large enough to read. 16:9, 2k, a text-to-image model, or an edit model when there is a picture to go by. A prompt that works, with the parts in angle brackets yours to plan:
@@ -73,6 +74,8 @@ Soft even light. No text, no labels, no frame, no other people, nothing held in 
 ```
 
 The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead. What a person carries is a thing with a sheet of its own; what they wear on the body through a clip, a rucksack, a delivery box, is on the figure's back in this picture as well, or in one made from it for those scenes. Another outfit in a later scene is another picture: make it from the first with an edit model.
+
+There is one picture in use for each state of a person, and every clip in which they are in that state is made from that one. When it has to be made again, for a bag that was missing, edit the picture in use and not another one made from it, say what is added and that all else stays as it is, and then hold the two side by side, view by view: cap, both shoulders, sleeves, back, shoes, and what lies on each. A clip made from the old one is cut beside clips made from the new one: where the two differ in anything seen there, the new picture is wrong, or that clip is made again too.
 
 In the video's prompt, say where on the picture each mark is that the shot shows: "the pattern on her nape and her gold tooth from the heads and the close-up on the right".
 

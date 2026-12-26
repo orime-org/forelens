@@ -68,6 +68,19 @@ export function madeOfStretch(from: string[]): { scene: string; from: number; to
   return null
 }
 
+// The clips of the same scene that a clip of this stretch is cut to, before it and after it: of each side the last one
+// made that shows the frame next to it. `at`: that frame, counted from where the clip begins.
+export function clipsBeside(stretch: { scene: string; from: number; to: number }, made: Made[], but: string[] = []): { file: string; side: 'before' | 'after'; at: number }[] {
+  const others = made.flatMap((m) => {
+    const of = /\.mp4$/i.test(m.file) && !but.includes(m.file) ? madeOfStretch(m.from ?? []) : null
+    return of?.scene === stretch.scene ? [{ file: m.file, ...of }] : []
+  })
+  return ([['before', stretch.from - 1], ['after', stretch.to]] as const).flatMap(([side, frame]) => {
+    const next = others.findLast((o) => frame >= o.from && frame < o.to)
+    return next ? [{ file: next.file, side, at: frame - next.from }] : []
+  })
+}
+
 // The shots of a clip that no picture of it was held against the white model in. `at`: the seconds of the clip that
 // were held.
 export function shotsNotHeld(shots: { shotId: string; startFrame: number; endFrame: number }[], stretch: { from: number; to: number }, at: number[], fps: number): string[] {
