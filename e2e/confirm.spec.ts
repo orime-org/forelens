@@ -1191,8 +1191,29 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
   const page = (words: string): void =>
     writeFileSync(
       join(root, 'pages', 'Which cup.html'),
-      `<h1>Which cup</h1><p class="lead">${words}</p><img src="/generated/cup.svg"><video src="../generated/film.mp4" controls></video><p><a href="/generated/other%20film.mp4">the other film</a></p><script>fetch('http://127.0.0.1:9/').catch(() => (document.title = 'no network'))</script>`,
+      `<h1>Which cup</h1><p class="lead">${words}</p><img src="/generated/cup.svg"><video src="../generated/film.mp4" controls></video><audio src="/generated/tone.wav" controls></audio><video class="low" style="height: 90px" src="/generated/other%20film.mp4" controls></video><p><a href="/generated/other%20film.mp4">the other film</a></p><script>fetch('http://127.0.0.1:9/').catch(() => (document.title = 'no network'))</script>`,
     )
+  // Two seconds of silence.
+  const wav = Buffer.alloc(44 + 32_000)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + 32_000, 4)
+  wav.write('WAVEfmt ', 8)
+  for (const [at, value] of [
+    [16, 16],
+    [24, 8000],
+    [28, 16_000],
+    [40, 32_000],
+  ] as const)
+    wav.writeUInt32LE(value, at)
+  for (const [at, value] of [
+    [20, 1],
+    [22, 1],
+    [32, 2],
+    [34, 16],
+  ] as const)
+    wav.writeUInt16LE(value, at)
+  wav.write('data', 36)
+  writeFileSync(join(root, 'generated', 'tone.wav'), wav)
   page('Take the white cup.')
   appendChat(root, {
     id: 'm1',
@@ -1231,7 +1252,7 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
   await note('A chip here')
   await expect(dialog.locator('.pin')).toHaveCount(1)
 
-  const film = inside.locator('video')
+  const film = inside.locator('video').first()
   await film.evaluate(async (el: HTMLVideoElement) => {
     if (el.readyState < 1) await new Promise((done) => el.addEventListener('loadedmetadata', done))
     el.currentTime = 1
@@ -1257,10 +1278,30 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
       ]),
     )
 
+  // A sound and a low video are all controls: a button beside them takes the note, at the moment they stand at.
+  const seconds = (file: string): unknown => kept().find((on) => (on as { path: string }).path === file)
+  for (const [player, file] of [
+    ['audio', 'generated/tone.wav'],
+    ['video.low', 'generated/other film.mp4'],
+  ] as const) {
+    await inside.locator(player).evaluate(async (el: HTMLMediaElement) => {
+      if (el.readyState < 1) await new Promise((done) => el.addEventListener('loadedmetadata', done))
+      el.currentTime = 1
+      await new Promise((done) => el.addEventListener('seeked', done, { once: true }))
+    })
+    await inside.locator(player).hover()
+    await win.getByTestId('player-annotate').click()
+    await note('Softer')
+    await expect.poll(() => seconds(file)).toEqual(expect.objectContaining({ page: at, seconds: 1 }))
+  }
+  await inside.locator('.lead').hover()
+  await expect(win.getByTestId('player-annotate')).toHaveCount(0)
+  await expect(dialog.getByTestId('file-note')).toHaveCount(5)
+
   // The agent writes it again: what is open shows it, and the notes stay.
   page('Take the blue cup.')
   await expect(inside.locator('.lead')).toHaveText('Take the blue cup.')
-  await expect(dialog.getByTestId('file-note')).toHaveCount(3)
+  await expect(dialog.getByTestId('file-note')).toHaveCount(5)
   await win.keyboard.press('Escape')
   await win.getByTestId('message').filter({ hasText: 'A chip here' }).getByTestId('note-source').click()
   await expect(inside.locator('.lead')).toHaveText('Take the blue cup.')

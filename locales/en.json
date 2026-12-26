@@ -360,7 +360,7 @@
   "file.sayAt": "Ask, or say what should change at {seconds} s",
   "file.pointAt": "Click the picture to point at something, or ask or say here what should change at {seconds} s",
   "file.sayText": "Select words to note them, or ask or say here what should change in the whole file",
-  "file.sayPage": "Select words or click a picture or video to pin a note, or ask about the whole page or say what to change here",
+  "file.sayPage": "Select words or click a picture or video, or the Note button on a sound, to pin a note, or ask about the whole page or say what to change here",
   "file.seconds": "{seconds} s",
   "money.usd": "${amount}",
   "results.title": "Results",

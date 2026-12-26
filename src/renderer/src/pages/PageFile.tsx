@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { Annotation, AnnotationOn, Attachment } from '../../../shared/workspace/records.js'
-import type { FromPage, PageNotes, PagePlace, ToPage } from '../../../shared/page-bridge.js'
+import type { Box, FromPage, PageNotes, PagePlace, ToPage } from '../../../shared/page-bridge.js'
 import type { Translate } from '../i18n.js'
 import { shownMoment } from '../app/shown-moment.js'
 import { madeName } from '../app/made-name.js'
@@ -31,6 +31,7 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
   const [html, setHtml] = useState<string | null>(null)
   const [address, setAddress] = useState<string | null>(null)
   const [words, setWords] = useState<(FromPage & { forelens: 'selected' })['words']>(null)
+  const [player, setPlayer] = useState<(FromPage & { forelens: 'player' })['player']>(null)
   const [places, setPlaces] = useState(NOTHING_PLACED)
 
   useEffect(() => {
@@ -70,6 +71,7 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
   }
   const ready = (): void => {
     setWords(null)
+    setPlayer(null)
     tell({ forelens: 'notes', notes: told })
     goTo()
   }
@@ -77,12 +79,22 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
   useEffect(() => tell({ forelens: 'notes', notes: told }), [toldKey])
   useEffect(goTo, [highlight])
 
+  const inWindow = (at: { x: number; y: number }): { x: number; y: number } => {
+    const box = frame.current!.getBoundingClientRect()
+    return { x: box.left + at.x, y: box.top + at.y }
+  }
+  // A note on a moment of what plays takes that picture along, when there is one.
+  const noteMoment = (file: string, place: { x: number; y: number }, seconds: number, at: { x: number; y: number }, box: Box | null): void => {
+    const on: AnnotationOn = { kind: 'file', path: file, page: path, ...place, seconds }
+    if (!box) return onAnnotate(on, at, {})
+    const corner = inWindow(box)
+    void shownMoment(new DOMRect(corner.x, corner.y, box.width, box.height), at, `${madeName(t, file)} ${seconds.toFixed(1)}s`).then((shown) =>
+      onAnnotate(on, at, { shown }),
+    )
+  }
   const hear = (message: FromPage): void => {
-    const inWindow = (at: { x: number; y: number }): { x: number; y: number } => {
-      const box = frame.current!.getBoundingClientRect()
-      return { x: box.left + at.x, y: box.top + at.y }
-    }
     if (message.forelens === 'selected') setWords(message.words)
+    if (message.forelens === 'player') setPlayer(message.player)
     if (message.forelens === 'placed') setPlaces(message.places)
     if (message.forelens === 'open') onLink(message.href)
     if (message.forelens === 'mark') {
@@ -92,12 +104,8 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
     if (message.forelens === 'pointed') {
       const { file, x, y, seconds, box } = message
       const at = inWindow(message.at)
-      const on: AnnotationOn = { kind: 'file', path: file, page: path, x, y, ...(seconds === undefined ? {} : { seconds }) }
-      if (seconds === undefined) return onAnnotate(on, at, {})
-      const corner = inWindow(box)
-      void shownMoment(new DOMRect(corner.x, corner.y, box.width, box.height), at, `${madeName(t, file)} ${seconds.toFixed(1)}s`).then((shown) =>
-        onAnnotate(on, at, { shown }),
-      )
+      if (seconds === undefined) onAnnotate({ kind: 'file', path: file, page: path, x, y }, at, {})
+      else noteMoment(file, { x, y }, seconds, at, box)
     }
   }
   const latest = useRef(hear)
@@ -119,6 +127,20 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
         const at = places[a.id]
         return at && <Pin key={a.id} pin={pinOf(ws, a)} lit={highlight.has(a.id)} at={at} onOpen={onPin} />
       })}
+      {player && player.box.y > 0 && (
+        <button
+          className="selection-note on-page primary"
+          data-testid="player-annotate"
+          style={{ left: player.box.x + player.box.width, top: Math.max(player.box.y, 36) }}
+          onClick={() => {
+            const { file, seconds, box, picture } = player
+            noteMoment(file, { x: 1, y: 0 }, seconds, inWindow({ x: box.x + box.width, y: box.y }), picture ? box : null)
+            setPlayer(null)
+          }}
+        >
+          {t('annotation.selection')}
+        </button>
+      )}
       {words && words.box.y + words.box.height > 0 && (
         <button
           className="selection-note on-page primary"

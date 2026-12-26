@@ -360,7 +360,7 @@
   "file.sayAt": "對 {seconds} 秒這裡提問，或者說說要改什麼",
   "file.pointAt": "在畫面上點一下指著說，或者在這裡對 {seconds} 秒提問、說要改什麼",
   "file.sayText": "選中文字可以批註，或者在這裡對整份檔案提問、說要改什麼",
-  "file.sayPage": "選取文字，或在圖片、影片上點一下，就能批註；也可以在這裡對整頁提問、說要改什麼",
+  "file.sayPage": "選取文字，在圖片、影片上點一下，或點聲音上的「批註」，就能批註；也可以在這裡對整頁提問、說要改什麼",
   "file.seconds": "{seconds} 秒",
   "money.usd": "${amount}",
   "results.title": "結果展示",
