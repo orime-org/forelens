@@ -292,6 +292,7 @@
   "timeline.clickToAnnotate": "click to add a note",
   "timeline.light": "Light",
   "timeline.notes": "Notes",
+  "timeline.addNote": "Click a moment here to leave a note on it",
   "timeline.finalCut": "{cut} (final)",
   "timeline.setFinal": "Make final",
   "film.title": "Whole film",

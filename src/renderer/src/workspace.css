@@ -1885,8 +1885,21 @@ button.annotating-on {
 .row.marks {
   position: sticky;
   top: var(--spacing-timeline-row);
-  z-index: 1;
+  z-index: 3;
   background: var(--color-surface-panel);
+}
+.marks-add {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 0 var(--spacing-sm);
+  border: none;
+  border-radius: 0;
+  background: none;
+  font: var(--font-caption);
+  color: var(--color-on-surface-muted);
 }
 
 /* whole film */

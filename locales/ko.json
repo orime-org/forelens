@@ -292,6 +292,7 @@
   "timeline.clickToAnnotate": "클릭해서 메모",
   "timeline.light": "조명",
   "timeline.notes": "메모",
+  "timeline.addNote": "이 줄에서 원하는 순간을 클릭해 메모를 남기세요",
   "timeline.finalCut": "{cut}(확정)",
   "timeline.setFinal": "확정본으로 지정",
   "film.title": "작품 전체",

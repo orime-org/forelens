@@ -292,6 +292,7 @@
   "timeline.clickToAnnotate": "点一下批注",
   "timeline.light": "灯光",
   "timeline.notes": "批注",
+  "timeline.addNote": "点这一行的任意时刻，给那一刻写批注",
   "timeline.finalCut": "{cut}（定稿）",
   "timeline.setFinal": "设为定稿",
   "film.title": "全片",

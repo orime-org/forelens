@@ -559,7 +559,8 @@ button,
 .track-music {
   --track: var(--color-track-music);
 }
-.playhead {
+.playhead,
+.marks-line {
   position: absolute;
   top: 0;
   bottom: 0;

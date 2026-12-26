@@ -131,7 +131,7 @@ export function Timeline(props: Props): JSX.Element {
       <div className="tracks">
         <div className="names">
           <div className="row ruler" />
-          {marks.length > 0 && <div className="row name marks">{t('timeline.notes')}</div>}
+          <div className="row name marks">{t('timeline.notes')}</div>
           {rows.map((row) => (
             <div className={`row name${placed.has(row.key) ? ' spoken' : ''}`} key={row.key} style={tall(row)} title={row.name}>
               {row.kind === 'cut' && editVersions.length > 1 ? (
@@ -164,7 +164,7 @@ export function Timeline(props: Props): JSX.Element {
           ref={lanes}
           data-testid="timeline-lanes"
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest('.timeline-block, .physics-mark, .mark')) return
+            if ((e.target as HTMLElement).closest('.timeline-block, .physics-mark, .mark, .marks-add')) return
             e.currentTarget.setPointerCapture(e.pointerId)
             seek(e)
           }}
@@ -177,7 +177,20 @@ export function Timeline(props: Props): JSX.Element {
               </span>
             ))}
           </div>
-          {marks.length > 0 && <div className="row marks">
+          <div className="row marks">
+            {/* A click anywhere in this row is a note on that moment: on the shot that is on then. */}
+            <button className="marks-add" data-testid="marks-add" title={t('timeline.addNote')} onClick={(e) => {
+              const at = e.detail === 0 ? frame : Math.min(Math.max(frameAt(e.clientX), 0), length - 1)
+              const cut = rows.find((r) => r.kind === 'cut')!
+              const shot = cut.blocks.find((b) => b.startFrame <= at && at < b.endFrame)
+              if (!shot) return
+              props.onFrame(at)
+              props.onBlock({ row: cut.key, rowName: cut.name, startFrame: shot.startFrame, endFrame: shot.endFrame, frame: at, label: blockText(shot, bundle, t, written) }, { x: e.clientX, y: e.clientY })
+            }}>
+              {marks.length === 0 && t('timeline.addNote')}
+            </button>
+            {/* The playhead's piece in this row, which covers the long one, so that a note's number stays readable on it. */}
+            <div className="marks-line" style={{ left: pct(frame) }} />
             {marks.map((m) => {
               const on = m.annotation.on
               const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? (on.frame ?? on.startFrame) : null
@@ -188,7 +201,7 @@ export function Timeline(props: Props): JSX.Element {
                 </button>
               )
             })}
-          </div>}
+          </div>
           {rows.map((row) => (
             <div className="row" key={row.key} style={tall(row)}>
               {row.blocks.map((b, n) => {
