@@ -72,7 +72,7 @@ describe('the film plan', () => {
     expect(named.scenes).toBe(ws.scenes)
     expect(apply({ ...planned, original: '' }, named).project.original).toBe('assets/originals/Watch-0a1b2c3d.txt')
     expect(apply(planned, ws).project.original).toBeUndefined()
-    expect(paperName(named.project.original!)).toBe('Watch.txt')
+    expect(paperName(named.project.original!)).toBe('Watch')
   })
   it('reads the planned shots back, and a novel in the older Chinese encoding', () => {
     const { summary } = apply({ scenes: [{ title: 'Letter', summary: 'She waits.', shots: [{ title: 'Wide', description: 'the room' }, { title: 'Hand' }] }] }).scenes[0]!

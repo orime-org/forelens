@@ -633,6 +633,7 @@ test('an original the director writes stands in its place, and the rest of the f
   await win.getByTestId('tab-output').click()
   await win.getByTestId('paper-original').click()
   await expect(win.getByTestId('original-text')).toHaveText('Snow fell.')
+  await expect(win.locator('.paper-page h3')).toHaveText('Noodles')
   // Changed in its file, it shows the new words without being opened again.
   await tell('Snow fell all night.')
   await expect(win.getByTestId('original-text')).toHaveText('Snow fell all night.')
