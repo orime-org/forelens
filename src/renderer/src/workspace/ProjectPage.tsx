@@ -86,7 +86,10 @@ export function ProjectPage({ ws, freeRig, dispatch, t, locale, drawer, setDrawe
     if (drawer !== 'inspector') setInspected(null)
   }, [drawer])
   const [problemBox, setProblemBox] = useState<{ mark: PhysicsMark; anchor: Anchor } | null>(null)
-  const [frame, setFrame] = useState(0)
+  const [at, setFrame] = useState(0)
+  // Never past the scene's last frame: a shorter scene is on screen before the frame of the one before it is let go, and
+  // an agent may shorten the open one.
+  const frame = bundle ? Math.min(at, bundle.scene.lengthFrames - 1) : at
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
   const [play, setPlay] = useState<{ from: number; token: number } | null>(null)
   const startPlay = (from: number): void => setPlay({ from, token: ++playCount })

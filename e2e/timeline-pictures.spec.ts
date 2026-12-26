@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { saveRecords } from '../src/main/chat-log.js'
@@ -113,4 +113,22 @@ test('a character in the library shows look, voice and what they do and feel in 
   await expect(win.locator('.paper-page li').nth(1).getByTestId('acting')).toContainText('Mei folds the cloth, slower')
   await expect(win.locator('.paper-page li').nth(0).getByTestId('acting')).toHaveCount(0)
   await win.screenshot({ path: test.info().outputPath('shots.png') })
+})
+
+test('a scene shorter than the one before it opens from the end of that one', async () => {
+  const root = seededProject()
+  const long = JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { editVersions: { shots: unknown[] }[] }
+  mkdirSync(join(root, 'scenes/short'))
+  writeFileSync(join(root, 'scenes/short/scene.json'), JSON.stringify({ ...long, id: 'short', lengthFrames: 48, tracks: {}, sounds: [], editVersions: [{ ...long.editVersions[0]!, shots: long.editVersions[0]!.shots.slice(0, 1) }] }))
+  const listed = (id: string): object => ({ id, title: id, summary: '', music: '', light: '', set: null, lightCues: [] })
+  saveRecords(root, { scenes: [listed('reading'), listed('short')], script: { sections: [] }, assets: [], agents: [], tasks: [] })
+  const { win, errors } = await launch({ project: root })
+  await win.getByTestId('scene-reading').click()
+  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.mouse.click(lanes.x + lanes.width - 4, lanes.y + 6)
+  await expect.poll(async () => (await win.locator('.playhead').boundingBox())!.x).toBeGreaterThan(lanes.x + lanes.width / 2)
+  await win.getByTestId('scene-short').click()
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  await expect.poll(async () => (await win.locator('.playhead').boundingBox())!.x).toBeLessThan(lanes.x + 8)
+  expect(errors.filter((e) => e.includes('outside the scene'))).toEqual([])
 })
