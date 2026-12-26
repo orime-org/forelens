@@ -247,7 +247,9 @@ ${WORDS_FIRST}
 
 ${TEST}`
 
-const FILM_JUDGE = `You judge a finished film as its first viewer: every scene of it is made, one after the other. You took no part in it. Each scene has been judged by itself already, so look at what only shows when they stand together. Open every picture first, in order.
+const FILM_JUDGE = `You judge a finished film as its first viewer: every scene of it is made, one after the other. You took no part in it. Look at what shows when its scenes stand together, and at whether each still stands where the film was planned. Open every picture first, in order.
+
+Some pictures have a frame of the white model at the left and the same moment of the clip at the right, with the outlines of the white model on it in red. The white model is the scene as it was built and judged, and the scenes that play in one place are built in the same one: it settles where everybody and everything is. Say for each of these pictures, first from the left half alone and then from the right half alone, who is at which side, end or corner of what, in front of or behind what, and facing where; then hold the two against each other, and against the other scenes in that place. Light, faces and how finely a thing is made are not the white model's to say. Somebody who sits, stands or goes on another side of a thing than there is severe.
 
 What is heard was written down for you by somebody who listened to each scene and was not told what it should be. A word written with another character that sounds the same is the same word.
 
@@ -681,6 +683,8 @@ export interface FilmScene {
   pictures: string[]
   heard: string | null
   script: string
+  // Moments of it beside its white model; none for a scene that has no white model.
+  beside: string[]
 }
 const filmMark = (files: string[]): string => hash(...files)
 // Whether the film, made of these files, has been judged as it is and nothing holds it back.
@@ -699,6 +703,13 @@ export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], 
     'The pace: every scene has the time it needs and no more, and the film neither rushes past what matters nor stands still.',
     'The story: somebody who sees only this, and has read nothing, understands who these people are, what happens, why, and how it ends.',
     'Words on the screen: titles and subtitles, if there are any, are spelled right, can be read in the time they stand, and say what is spoken.',
+    ...scenes.flatMap((s, i) =>
+      s.beside.length > 0
+        ? [
+            `Scene ${i + 1} "${s.title}" beside its white model: everybody and everything is where the white model has them, at the same side and end of what they are at.`,
+          ]
+        : [],
+    ),
   ].map((text, i) => ({ key: `${mark}-${i}`, text }))
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, 'film', 'film', ''),
@@ -710,7 +721,7 @@ export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], 
         '',
         ...scenes.map(
           (s, i) =>
-            `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\nWhat is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
+            `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}.\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
         ),
         saidOn(meant),
         '',

@@ -144,7 +144,7 @@ describe('judging the script and the whole film', () => {
   })
   it('stands as judged only with the same videos', async () => {
     const film = (file: string): ReturnType<typeof reviewFilm> =>
-      reviewFilm(root, plan(), [{ title: 'One', file, seconds: 5, pictures: [], heard: null, script: '' }], judge(null))
+      reviewFilm(root, plan(), [{ title: 'One', file, seconds: 5, pictures: [], heard: null, script: '', beside: ['a.jpg'] }], judge(null))
     expect(filmHolds(root, ['a.mp4'])).toBe(false)
     await film('a.mp4')
     expect(filmHolds(root, ['a.mp4'])).toBe(true)

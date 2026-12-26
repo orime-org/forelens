@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { CameraSchema } from '../shared/camera.js'
+import { resolveSegments } from '../shared/edit-version.js'
 import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
@@ -454,7 +455,19 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           const seconds = fileSeconds(root, file)
           const last = Math.max(0, seconds - 0.1)
           const moments = [...new Set(Array.from({ length: 9 }, (_, n) => Math.round(((last * n) / 8) * 100) / 100))]
+          // The start of every shot, whatever the clip was made from and whenever: one made before its scene was built, or
+          // brought by the user, was never held against it.
+          const b = studio.bundle(root, s.id)
+          const beside: string[] = []
+          for (const shot of Object.keys(b.scene.entities).length > 0 ? resolveSegments(b.cut, b.scene.lengthFrames) : []) {
+            const at = Math.round((shot.startFrame / b.fps) * 100) / 100
+            if (at < last)
+              beside.push(
+                `${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: s.id, camera: null, frame: shot.startFrame, over: file, at }))} (${at} s)`,
+              )
+          }
           film.push({
+            beside,
             title: s.title,
             file,
             seconds,
