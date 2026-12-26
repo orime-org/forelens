@@ -644,15 +644,15 @@ describe('a row of the task table that waits for the user', () => {
   })
 })
 
-describe('a generation waiting for the user to confirm it', () => {
-  const card = { questions: [{ header: 'Confirm', question: 'Generate it?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }
+describe('a question waiting for the user', () => {
+  const card = { questions: [{ header: 'Q', question: 'Make it at night?', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] }
   const asked = (): Workspace => {
     const ws = newProjectWorkspace('A girl reads a letter', text)
     const director = byTemplate(ws, 'director')!
     const filming = byTemplate(ws, 'filming')!
     const given = workspaceReducer(ws, { type: 'assign', from: director.id, agentName: filming.name, title: 'Scene 1', content: 'Make scene 1' })
     const taskId = given.tasks.at(-1)!.id
-    const waiting = workspaceReducer(given, { type: 'agentAsk', agentId: filming.id, taskId, callId: 'c1', card, generation: { title: 'Scene 1', model: 'm', input: {} } })
+    const waiting = workspaceReducer(given, { type: 'agentAsk', agentId: filming.id, taskId, callId: 'c1', card })
     return workspaceReducer(waiting, { type: 'taskStatus', taskId, status: 'done' })
   }
 
@@ -690,7 +690,7 @@ describe('a generation waiting for the user to confirm it', () => {
     const message = ws.messages.find((m) => m.ask)!
     const next = workspaceReducer(ws, { type: 'answerLate', message: { ...message, ask: { ...message.ask!, answers: [{ index: 0, selected: ['No'], other: 'more rain' }] } } })
     expect(next.tasks.at(-1)).toMatchObject({ agentId: message.agentId, status: 'queued', reportTo: { brief: 'Make scene 1' } })
-    expect(next.messages.at(-1)).toMatchObject({ from: 'user', text: 'Generate it?\n→ No · more rain' })
+    expect(next.messages.at(-1)).toMatchObject({ from: 'user', text: 'Make it at night?\n→ No · more rain' })
   })
 })
 

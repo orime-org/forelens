@@ -3,7 +3,7 @@ import type { Maker } from '../../shared/edit-version.js'
 import type { WindowRequest } from '../../shared/window-request.js'
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
 import type { AskUser } from '../../shared/ask-user.js'
-import type { ChatMessage, CrewMember, GenerationRequest, Spending, Step, Task } from '../../shared/workspace/records.js'
+import type { ChatMessage, CrewMember, Spending, Step, Task } from '../../shared/workspace/records.js'
 import type { Breakdown } from '../../shared/workspace/breakdown.js'
 import type { Release } from '../../shared/release.js'
 import type { Settings } from '../../shared/settings.js'
@@ -54,7 +54,7 @@ interface ForeLensBridge {
   stopAgent(runId: string): Promise<void>
   // The user's answers to a card of questions an agent asked.
   // The card's message with the answers in it; resolves to whether anybody took them.
-  answerAgent(root: string | null, projectId: string, message: ChatMessage, reportTo: Task['reportTo']): Promise<boolean>
+  answerAgent(root: string | null, message: ChatMessage): Promise<boolean>
   // The chat with each agent, kept in the project folder as one JSONL file per agent.
   // Goes on waiting for the generations the project was closed in the middle of; their reports come as agent events.
   resumeGenerating(root: string, projectId: string): Promise<void>
@@ -79,8 +79,6 @@ interface ForeLensBridge {
   projectName(root: string): Promise<string>
   setProjectName(root: string, name: string): Promise<string>
   // The amount in US dollars after which the user is asked before another generation; null: never.
-  loadAskEvery(root: string): Promise<number | null>
-  saveAskEvery(root: string, usd: number | null): Promise<void>
   setProjectWorker(root: string, worker: NonNullable<AppSettings['worker']>): Promise<void>
   // Opens a link from the chat outside the app window.
   takeFile(root: string, name: string, from: string | Uint8Array): Promise<{ path: string; url: string }>
@@ -91,7 +89,7 @@ interface ForeLensBridge {
   openLink(href: string, here: boolean): Promise<string | LinkedFile | OwnRecord | null>
   // The files of the project a generated file is made from.
   madeFrom(root: string, file: string): Promise<string[]>
-  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'heard' } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] } | { runId: string; kind: 'stopWork'; taskIds: string[] } | { runId: string; kind: 'steps'; steps: Step[] } | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed' | 'stopped' | 'cut'; report: string; reportTo?: Task['reportTo'] | null; for?: { scene?: string; scenes: string[] } } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'outOfDate'; root: string; files: string[]; is: boolean } | { runId: string; kind: 'library'; root: string; url: string; title: string; shows?: string; inUse?: boolean; scenes?: string[]; base?: true; state?: string; out?: string[] } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
+  onAgentEvent(listener: (event: { runId: string; kind: 'delta'; text: string } | { runId: string; kind: 'done'; text: string } | { runId: string; kind: 'error'; message: string } | { runId: string; kind: 'ask'; callId: string; card: AskUser } | { runId: string; kind: 'thinking'; text: string } | { runId: string; kind: 'heard' } | { runId: string; kind: 'tool'; tool: string | null } | { runId: string; kind: 'assign'; agent: string; title: string; task: string } | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] } | { runId: string; kind: 'stopWork'; taskIds: string[] } | { runId: string; kind: 'steps'; steps: Step[] } | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown } | { runId: string; kind: 'background'; projectId: string; agentId: string; title: string; state: 'started' | 'done' | 'failed' | 'stopped' | 'cut'; report: string; reportTo?: Task['reportTo'] | null; for?: { scene?: string; scenes: string[] } } | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null } | { runId: string; kind: 'outOfDate'; root: string; files: string[]; is: boolean } | { runId: string; kind: 'library'; root: string; url: string; title: string; shows?: string; inUse?: boolean; scenes?: string[]; base?: true; state?: string; out?: string[] } | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }) => void): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
   onWindowRequest(listener: (id: string, request: WindowRequest) => void): () => void
   replyWindow(id: string, bytes: Uint8Array | null, error: string | null): Promise<void>

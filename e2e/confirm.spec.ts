@@ -2,7 +2,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readd
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator } from '@playwright/test'
-import { appendChat, saveAskEvery, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
+import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { encodeWav } from '../src/shared/sound.js'
 import { launch, seededProject } from './launch.js'
@@ -25,70 +25,81 @@ const standInGateway = (app: ElectronApplication): Promise<void> =>
   })
 const submitted = (app: ElectronApplication): Promise<string[]> => app.evaluate(() => (globalThis as unknown as { submitted: string[] }).submitted)
 
-test('a generation confirmed after the agent finished and ForeLens was closed is submitted once, and a refusal reaches the agent', async () => {
+// Questions the filming agent asked before ForeLens was closed, still without an answer.
+const askedBefore = (root: string, ...questions: string[]): void =>
+  questions.forEach((question, i) => appendChat(root, { id: `ask-${i}`, agentId: 'filming', from: 'filming', text: '', attachments: [], ask: { callId: `ask-${i}`, card: { questions: [{ header: 'Q', question, multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] } }, at: `2026-01-01T00:00:0${i}.000Z` }))
+
+test('questions ForeLens was closed on wait until each is answered, and every answer reaches the agent', async () => {
   test.setTimeout(90_000)
   const root = seededProject()
-  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
   saveProjectWorker(root, 'claude')
-  // Every generation asks.
-  saveAskEvery(root, 0)
-  const ask = (title: string): unknown => ['generate', { title, model: 'seedream-v5.5-edit', input: { prompt: title }, feelings: [] }]
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([ask('Harbour'), ask('Street')]))
-
-  const first = await launch({ project: root, userData })
-  await standInGateway(first.app)
-  await first.app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
-  await first.win.getByTestId('rail-filming').click()
-  await first.win.getByTestId('composer').fill('go')
-  await first.win.getByTestId('send').click()
-  // The turns the agent has finished, and those of whoever looks at a picture once it is made; nobody judges its words.
-  const spending = join(root, '.forelens/spending.jsonl')
-  const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
-  await expect.poll(turns, { timeout: 20_000 }).toBe(1)
-  await expect(first.win.getByTestId('ask-place')).toHaveText('1 / 2')
-  await expect(first.win.getByTestId('ask-card')).toContainText(t('gen.confirm.reached', { spent: '0.00', every: '0' }).replaceAll('**', ''))
-  await expect(first.win.getByTestId('tab-chat')).toHaveText(`${t('agent.tab.chat')}2`)
-  await expect(first.win.getByTestId('asked')).toHaveCount(2)
-  expect(await submitted(first.app)).toEqual([])
-  const log = (): string => readFileSync(join(root, '.forelens/agents', readdirSync(join(root, '.forelens/agents')).find((f) => f.startsWith('filming') && f.endsWith('.jsonl'))!), 'utf8')
-  await expect.poll(() => existsSync(join(root, '.forelens/agents')) && log()).toContain('Street')
-  await first.app.close()
-  rmSync(join(root, 'e2e-calls.json'), { force: true })
-
-  const { app, win } = await launch({ project: root, userData })
-  await standInGateway(app)
+  askedBefore(root, 'Harbour?', 'Street?')
+  const { app, win } = await launch({ project: root })
   await win.getByTestId('rail-filming').click()
+  await expect(win.getByTestId('ask-place')).toHaveText('1 / 2')
+  await expect(win.getByTestId('asked')).toHaveCount(2)
   // The mark stays whatever else is said, until every question is answered; the question stays above the message box.
   const mark = win.getByTestId('rail-filming').locator('.rail-asking')
   await expect(mark).toHaveText('?')
+  const spending = join(root, '.forelens/spending.jsonl')
+  const turns = (): number => (existsSync(spending) ? readFileSync(spending, 'utf8').split('\n').filter((line) => line.includes('"kind":"agent"')).length : 0)
   await win.getByTestId('composer').fill(`${'line\n'.repeat(60)}Is it being made?`)
   await win.getByTestId('send').click()
-  await expect.poll(turns, { timeout: 20_000 }).toBe(2)
+  await expect.poll(turns, { timeout: 20_000 }).toBe(1)
   await expect(mark).toHaveText('?')
   const card = win.getByTestId('ask-card')
   await expect(card).toBeInViewport()
   await card.getByTestId('ask-next').click()
-  await expect(card).toContainText('Street')
+  await expect(card).toContainText('Street?')
   await card.getByTestId('ask-previous').click()
-  await expect(card).toContainText('Harbour')
+  await expect(card).toContainText('Harbour?')
   // One click answers and brings up the next question; a double click does not answer that one too.
-  await card.getByRole('button', { name: t('gen.confirm.yes'), exact: true }).dblclick()
-  await expect(card).toContainText('Street')
-  await expect(win.getByTestId('asked').nth(0)).toContainText(t('gen.confirm.yes'))
+  await card.getByRole('button', { name: 'Yes', exact: true }).dblclick()
+  await expect(card).toContainText('Street?')
+  await expect(win.getByTestId('asked').nth(0)).toContainText('Yes')
   await expect(win.getByTestId('asked').nth(1)).toContainText(t('ask.waiting'))
-  await expect(win.getByText(t('agent.backgroundDone', { title: 'Harbour' }))).toBeVisible()
+  await expect(win.getByText('→ Yes')).toBeVisible()
+  await expect.poll(turns, { timeout: 20_000 }).toBe(2)
+
+  await card.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(card).toHaveCount(0)
+  await expect(win.getByText('→ No')).toBeVisible()
+  await expect.poll(turns, { timeout: 20_000 }).toBe(3)
+  await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
+  // Both answers are kept with their cards.
+  const folder = join(root, '.forelens/agents')
+  const log = readFileSync(join(folder, readdirSync(folder).find((f) => f.startsWith('filming') && f.endsWith('.jsonl'))!), 'utf8')
+  expect(log.split('\n').filter((line) => line.includes('"answers"'))).toHaveLength(2)
+  await app.close()
+})
+
+test('a generation is submitted once and at once, and a balance that is used up is said with where to add to it', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root, userData })
+  await standInGateway(app)
+  await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  await win.getByTestId('rail-filming').click()
+  const generate = async (title: string): Promise<void> => {
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['generate', { title, model: 'seedream-v5.5-edit', input: { prompt: title }, feelings: [] }]]))
+    await win.getByTestId('composer').fill('go')
+    await win.getByTestId('send').click()
+  }
+  await generate('Harbour')
+  await expect(win.getByText(t('agent.backgroundDone', { title: 'Harbour' }))).toBeVisible({ timeout: 30_000 })
+  await expect(win.getByTestId('ask-card')).toHaveCount(0)
   expect((await submitted(app)).map((body) => JSON.parse(body) as unknown)).toEqual([{ model: 'seedream-v5.5-edit', input: { prompt: 'Harbour' } }])
   expect(readdirSync(join(root, 'generated'))).toHaveLength(1)
+  rmSync(join(root, 'e2e-calls.json'), { force: true })
+  await expect(win.getByTestId('stop')).toHaveCount(0)
 
-  await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
-  await expect(card).toHaveCount(0)
-  await expect(win.getByText(`→ ${t('gen.confirm.no')}`)).toBeVisible()
-  // Somebody looked at the picture; the agent answered the report of it, and then the refusal.
-  await expect.poll(turns, { timeout: 20_000 }).toBe(5)
-  await expect(mark.filter({ hasText: '?' })).toHaveCount(0)
-  expect(await submitted(app)).toHaveLength(1)
-  // Both answers are kept with their cards.
-  expect(log().split('\n').filter((line) => line.includes('"answers"'))).toHaveLength(2)
+  await app.evaluate(() => {
+    const usual = globalThis.fetch
+    globalThis.fetch = async (url, init) => (String(url).endsWith('/v1/tasks') && init?.method === 'POST' ? Response.json({ error: 'balance' }, { status: 402 }) : usual(url, init))
+  })
+  await generate('Street')
+  await expect(win.getByTestId('agent-panel')).toContainText(t('gen.noBalance', { url: 'https://token.orime.ai/billing' }), { timeout: 30_000 })
   await app.close()
 })
 
@@ -173,8 +184,7 @@ test('pictures and videos are made without a question once every step before the
   const [lone] = await call(['generate', { title: 'Clip', model: 'kling-v4.5-preview-image-to-video', input: { prompt: 'x', image: first }, scenes: [scene], not_seen: ['Attic'], without_white_model: 'From this frame, please', seconds: 4 }])
   expect(lone).toContain(`${first} was generated by itself`)
   await frame('Second', [first])
-  // And until it has been held against the white model of its shot. From here on every generation asks.
-  saveAskEvery(root, 0)
+  // And until it has been held against the white model of its shot.
   const fromFrame: [string, unknown] = ['generate', { title: 'Clip', model: 'kling-v4.5-preview-image-to-video', input: { prompt: 'Mei, calm', image: first }, scenes: [scene], not_seen: ['Attic'], without_white_model: 'From this frame, please', feelings: [{ name: 'Mei', words: 'calm' }], seconds: 4 }]
   const clip = white.replace('cut-white-', 'cut-white-0-12-')
   const name = clip.split('/').pop()!.replace('.mp4', '')
@@ -187,16 +197,12 @@ test('pictures and videos are made without a question once every step before the
   // The white model at the left, the picture with its outlines at the right.
   const shape = (file: string): Promise<number> => win.evaluate(async (data) => createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob()).then((p) => p.width / p.height), readFileSync(join(root, file)).toString('base64'))
   expect(await shape(`renders/compared/${name}-0.25.jpg`)).toBeCloseTo(2 * (await shape(`renders/${scene}/cut-frame-10.jpg`)))
-  expect(paired).toContain('they now see a card')
-  await expect(win.getByTestId('ask-card')).toContainText('From this frame, please')
-  await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
+  expect(paired).toContain('is being generated')
   const mei1 = { ...withWhite({ prompt: 'Mei is {{ref:images:1}}, calm' }), images: [mei] }
   const [without, unfelt, offered] = await call(['generate', { title: 'Clip', model, input: withWhite({ prompt: 'x' }), scenes: [scene], not_seen: ['Attic'], seconds: 4 }], ['generate', { title: 'Clip', model, input: mei1, scenes: [scene], not_seen: ['Attic'], feelings: [], seconds: 4 }], ['generate', { title: 'Clip', model, input: mei1, scenes: [scene], not_seen: ['Attic'], feelings: [{ name: 'Mei', words: 'calm' }], seconds: 4 }])
   expect(unfelt).toContain('`feelings` leaves out: Mei')
   expect(without).toContain(`missing: Mei (${mei})`)
   expect(offered).not.toContain('missing')
-  await expect(win.getByTestId('ask-card')).toContainText(t('gen.notSeen', { names: 'Attic' }))
-  await win.getByTestId('ask-card').getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
 
   // A clip with her line in it waits for her voice, a stretch of a sound in the project that is hers in every clip.
   const spoken = (audios: string[]): [string, unknown] => ['generate', { title: 'Clip', model, input: { videos: [white], prompt: `{{ref:videos:1}} Mei is {{ref:images:1}} ${audios.map((_, i) => `{{ref:audios:${i + 1}}}`).join(' ')} and says calmly: "He promised."`, images: [mei], ...(audios.length > 0 ? { audios } : {}) }, scenes: [scene], not_seen: ['Attic'], feelings: [{ name: 'Mei', words: 'says calmly' }], seconds: 4 }]
@@ -212,7 +218,7 @@ test('pictures and videos are made without a question once every step before the
   await expect(win.getByTestId('asset-library').locator('.library-card', { hasText: t('asset.voice', { name: 'Mei' }) })).toBeVisible()
   const [mute, heard] = await call(spoken([]), spoken([voice]))
   expect(mute).toContain(`missing: Mei (${voice})`)
-  expect(heard).toContain('they now see a card')
+  expect(heard).toContain('is being generated')
 
   // What is said about the picture says in the chat which picture it was, and leads back to it.
   await tile.first().click()
@@ -534,27 +540,18 @@ test('what the user says to an agent at work reaches it in the same turn, and st
 test('what an agent writes after an earlier question was answered stands below the answer, which says that it waits', async () => {
   const root = seededProject()
   saveProjectWorker(root, 'claude')
-  saveAskEvery(root, 0)
-  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
-  const { app, win } = await launch({ project: root, userData })
-  await standInGateway(app)
-  await app.evaluate(({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')), join(userData, 'gateway-key.bin'))
+  askedBefore(root, 'Harbour?')
+  const { app, win } = await launch({ project: root })
   const panel = win.getByTestId('agent-panel')
-  const say = async (text: string): Promise<void> => {
-    await win.getByTestId('composer').fill(text)
-    await win.getByTestId('send').click()
-  }
   await win.getByTestId('rail-filming').click()
-  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['generate', { title: 'Harbour', model: 'seedream-v5.5-edit', input: { prompt: 'Harbour' }, feelings: [] }]]))
-  await say('go')
   const card = win.getByTestId('ask-card')
   await expect(card).toBeVisible({ timeout: 30_000 })
-  await expect(win.getByTestId('stop')).toHaveCount(0)
 
   writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['say', 'Before it.\n\n'], ['until', 'e2e-on'], ['say', 'After it.'], ['until', 'e2e-end']]))
-  await say('again')
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
   await expect(panel).toContainText('Before it.')
-  await card.getByRole('button', { name: t('gen.confirm.no'), exact: true }).click()
+  await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect(panel.getByTestId('unread')).toHaveText(t('chat.unreadTurn'))
   // That it is at work shows below the answer at once.
   await expect(panel.getByTestId('message').last()).toContainText(t('chat.thinkingNow'))

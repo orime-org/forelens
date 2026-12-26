@@ -11,7 +11,7 @@ import { programOf, type AgentStatus, type Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { affectedBy, filmNotJudged, filmTools, lookAtMade, notHeldYet, restingOn, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
-import { whileSending } from './allowance.js'
+import { whileSending } from './asked-once.js'
 import { keepJob, keptJobs, type KeptJob } from './kept-jobs.js'
 import type { Judge } from './judging.js'
 import type { Stage } from '../shared/review.js'
@@ -39,7 +39,7 @@ export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
   | { runId: string; kind: 'done'; text: string }
   | { runId: string; kind: 'error'; message: string }
-  | { runId: string; kind: 'ask'; callId: string; card: AskUser; generation?: GenerationRequest }
+  | { runId: string; kind: 'ask'; callId: string; card: AskUser }
   | { runId: string; kind: 'thinking'; text: string }
   | { runId: string; kind: 'tool'; tool: AgentTool | null }
   // The agent has read the first of the messages said to it in the middle of its turn that it had not read yet.
@@ -216,10 +216,6 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
     emit({ runId: run.runId, kind: 'ask', callId, card })
     signal?.addEventListener('abort', () => asking.delete(callId))
     return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, signal, answer }))
-  }
-  const offer = (card: AskUser, generation: GenerationRequest): void => {
-    if (!running.has(run.runId)) throw new Error('The prompt holds, but the user has to be asked before this is paid for, and your reply had ended. Call generate again with the same input; it is not judged again.')
-    emit({ runId: run.runId, kind: 'ask', callId: randomUUID(), card, generation })
   }
   const submit = (generation: GenerationRequest, signal: AbortSignal): Promise<string> | void => {
     const project = { cwd: run.cwd, projectId: run.projectId }
@@ -400,7 +396,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
             },
           ]),
     // The director checks; shooting and making is the crew's.
-    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { offer, submit }).filter((t) => !run.director || DIRECTORS.includes(t.name)) : []),
+    ...(run.studio ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { submit }).filter((t) => !run.director || DIRECTORS.includes(t.name)) : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
   ]
@@ -507,19 +503,19 @@ export function followTask(run: Project, key: string, task: WaitingTask, studio:
 // Submits a generation, whether or not the agent that asked for it is still at work. `reportTo`: who handed out the work
 // it belongs to. `inTurn`: the agent asked for it just now, so the window counts it to the turn that is going on.
 const askedIn = (input: unknown): string | undefined => z.object({ prompt: z.string() }).safeParse(input).data?.prompt
-export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, generation: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
+function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, generation: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
   inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio), emit, { jobId: card.callId, reportTo: card.inTurn ? undefined : (card.reportTo ?? null), made: madeFor(generation), keep: { cwd: run.cwd, asked: askedIn(generation.input), reportTo: card.reportTo } })
 }
-async function generateNow(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, state, scenes, costUsd }: GenerationRequest, studio: Studio): Promise<string> {
+async function generateNow(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, state, scenes }: GenerationRequest, studio: Studio): Promise<string> {
   let id: string
   try {
     if (!key) throw new Error(studio.text('gen.noKey'))
-    id = await whileSending(card.callId, run.cwd, title, costUsd ?? 0, () => submitTask(run.cwd, key, model, input, studio.text))
+    id = await whileSending(card.callId, run.cwd, title, () => submitTask(run.cwd, key, model, input, studio.text))
   } catch (error) {
     if (scene) studio.realVideo(run.cwd, scene, null)
     throw error
   }
-  return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(state ? { state } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
+  return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(state ? { state } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}) }, studio)
 }
 
 // Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.

@@ -20,7 +20,6 @@ import {
   type Task,
   type WorkspaceRecords,
   type ChatMessage,
-  type GenerationRequest,
 } from '../../../shared/workspace/records.js'
 
 // Looks up interface text; the store writes a few generated sentences (an unnamed agent's name, a files-only message).
@@ -92,7 +91,7 @@ export type WorkspaceAction =
   | { type: 'backgroundProgress'; jobId: string; said: string; doing: string }
   // A scene's real video an agent put together: the scene's newest finished version.
   | { type: 'addRealVideo'; sceneId: string; url: string | null }
-  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser; generation?: GenerationRequest }
+  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
   | { type: 'agentAnswered'; callId: string; answers: Answer }
   // Nobody was waiting for the answer to a card any more: it goes to the agent as a message.
   | { type: 'answerLate'; message: ChatMessage }
@@ -688,14 +687,13 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       return action.status === 'done' ? goOn(next, action.taskId) : next
     }
     case 'agentAsk':
-      return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card, ...(action.generation ? { generation: action.generation } : {}) }, at: now() }] }
+      return { ...ws, messages: [...ws.messages, { id: action.callId, agentId: action.agentId, from: action.agentId, text: '', attachments: [], taskId: action.taskId, ask: { callId: action.callId, card: action.card }, at: now() }] }
     case 'agentAnswered':
       return { ...ws, messages: ws.messages.map((m) => (m.ask?.callId === action.callId ? { ...m, ask: { ...m.ask, answers: action.answers } } : m)) }
     case 'answerLate': {
       const { agentId, taskId, ask } = action.message
       const text = ask!.answers!.map((a) => `${ask!.card.questions[a.index]!.question}\n→ ${[...a.selected, ...(a.other ? [a.other] : [])].join(' · ')}`).join('\n\n')
-      const next = ask!.generation?.scene ? workspaceReducer(ws, { type: 'addRealVideo', sceneId: ask!.generation.scene, url: null }) : ws
-      return handOver(next, agentId, 'user', text, undefined, ws.tasks.find((k) => k.id === taskId)?.reportTo, `${ask!.callId}-answer`)
+      return handOver(ws, agentId, 'user', text, undefined, ws.tasks.find((k) => k.id === taskId)?.reportTo, `${ask!.callId}-answer`)
     }
     case 'loadSceneFiles':
       return { ...ws, scenes: ws.scenes.map((s) => (s.id === action.sceneId ? { ...s, files: action.files } : s)) }

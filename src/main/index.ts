@@ -1,13 +1,11 @@
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { type AgentEvent, agentStatus, agentWorkdir, answerAsk, followTask, handBackJobs, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents, submitGeneration } from './agent-runner.js'
+import { type AgentEvent, agentStatus, agentWorkdir, answerAsk, followTask, handBackJobs, prepareProgram, runAgent, sayToAgent, stopAgent, stopAgents } from './agent-runner.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
-import { saidYesToSpending } from './allowance.js'
 import { loadSpending } from './spending.js'
 import { madeFrom } from './made-by.js'
 import { ownRecord } from './own-records.js'
-import { saidYes } from '../shared/ask-user.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
 import { reviewsOf } from './film-review.js'
@@ -22,7 +20,7 @@ import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
 import { writeJsonAtomic } from './project-store.js'
 import { addScene } from './scene-store.js'
-import { appendChat, loadAskEvery, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveAskEvery, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
+import { appendChat, loadChat, loadCover, loadProjectName, loadProjectWorker, loadRecords, rewriteAnswer, saveCover, saveProjectName, saveProjectWorker, saveRecords } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -191,28 +189,17 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:name', (_event, root: unknown) => loadProjectName(z.string().parse(root)))
   // Resolves to the name the project goes by from now on: its folder's when none was typed.
   ipcMain.handle('project:setName', (_event, root: unknown, name: unknown) => saveProjectName(z.string().parse(root), z.string().parse(name)))
-  ipcMain.handle('project:askEvery', (_event, root: unknown) => loadAskEvery(z.string().parse(root)))
-  ipcMain.handle('project:setAskEvery', (_event, root: unknown, usd: unknown) => saveAskEvery(z.string().parse(root), z.number().nonnegative().nullable().parse(usd)))
   ipcMain.handle('project:setWorker', (_event, root: unknown, rawWorker: unknown) => {
     const worker = WorkerSchema.parse(rawWorker)
     saveProjectWorker(z.string().parse(root), worker)
     saveSettings(dir, { ...loadSettings(dir), worker })
   })
-  // The user's answer to a card, kept with its message. Resolves to whether it was taken: by the agent still waiting for
-  // it, or, for a confirmed generation, by submitting it.
-  ipcMain.handle('agent:answer', (event, rawRoot: unknown, projectId: unknown, rawMessage: unknown, reportTo: unknown) => {
+  // The user's answer to a card, kept with its message. Resolves to whether the agent was still waiting for it.
+  ipcMain.handle('agent:answer', (_event, rawRoot: unknown, rawMessage: unknown) => {
     const root = z.string().nullable().parse(rawRoot)
     const message = ChatMessageSchema.parse(rawMessage)
-    const { callId, card, generation, answers } = message.ask!
     if (root) rewriteAnswer(root, message)
-    if (!generation || !root) return answerAsk(callId, answers!)
-    if (!saidYes(card, answers!)) return false
-    windowContents = event.sender
-    saidYesToSpending(root)
-    submitGeneration({ cwd: root, projectId: z.string().parse(projectId) }, loadGatewayKey(dir), { callId, agentId: message.agentId, reportTo: ReportToSchema.optional().parse(reportTo) }, generation, studio, (e) => {
-      if (!event.sender.isDestroyed()) event.sender.send('agent:event', e)
-    })
-    return true
+    return answerAsk(message.ask!.callId, message.ask!.answers!)
   })
   ipcMain.handle('agent:say', (_event, runId: unknown, text: unknown) => sayToAgent(z.string().parse(runId), z.string().parse(text)))
   ipcMain.handle('agent:stop', (_event, runId: unknown) => stopAgent(z.string().parse(runId)))

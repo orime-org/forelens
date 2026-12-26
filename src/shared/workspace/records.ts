@@ -90,8 +90,8 @@ export const StepSchema = z
 export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
-// a picture is of; `scenes`: the scenes it is made for; `costUsd`: its estimate, when there is one.
-export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), state: z.string().min(1).optional(), scenes: z.array(Id).optional(), costUsd: z.number().optional() })
+// a picture is of; `scenes`: the scenes it is made for.
+export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), state: z.string().min(1).optional(), scenes: z.array(Id).optional() })
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
@@ -104,8 +104,7 @@ export const ChatMessageSchema = z.object({
   taskId: Id.optional(),
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
-  // `generation`: what ForeLens submits when the user confirms the card.
-  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, generation: GenerationRequestSchema.optional(), answers: AnswerSchema.optional() }).optional(),
+  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, answers: AnswerSchema.optional() }).optional(),
   // What the agent thought before it replied, and for how long once it stopped.
   thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
   // The tool the agent is using while its reply is being written.

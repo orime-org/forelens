@@ -39,23 +39,6 @@ export function priceText(m: GatewayModel | undefined): string {
   return `${tiers.length > 0 ? tiers.map((x) => `${tier(x)} $${usd(x.price)}`).join(', ') : `$${usd(price)}`} ${unit ?? ''}`.trim()
 }
 
-// What one unit costs with this input, and the resolution it is for: the tier the input asks for, a parameter left out
-// counting as the model's default. When the input does not settle it, the dearest tier it could be.
-export function priceOf(m: GatewayModel, input: Record<string, unknown>): { price: number; resolution?: string } | null {
-  if (m.pricing?.price === undefined) return null
-  const asked = (name: string): string | undefined => {
-    const v = input[name] ?? m.input_schema?.properties?.[name]?.default
-    return v === undefined || v === null || v === '' ? undefined : String(v).toLowerCase()
-  }
-  const resolution = asked('resolution')
-  const fits = (name: string, v: unknown): boolean => v === undefined || asked(name) === undefined || asked(name) === String(v).toLowerCase()
-  const open = (m.pricing.tiers ?? []).filter((x) => fits('resolution', x.resolution) && fits('audio', x.audio) && Object.entries(x.options ?? {}).every(([k, v]) => fits(k, v)))
-  // A tier without a resolution is the price of the resolutions no other tier names.
-  const named = resolution === undefined ? [] : open.filter((x) => x.resolution !== undefined)
-  const prices = (named.length > 0 ? named : open).map((x) => x.price)
-  return { price: prices.length > 0 ? Math.max(...prices) : m.pricing.price, ...(resolution === undefined ? {} : { resolution }) }
-}
-
 // Whoever makes the picture fetches these files over the internet and gives up on a slow one. Half of what was made from
 // a picture of 6 MB failed that way, and nothing made from small ones. As a JPEG of the same size in pixels it is a
 // tenth of that; one with see-through parts goes as it is.
@@ -128,6 +111,7 @@ export async function submitTask(root: string, key: string, model: string, input
     .catch((error: unknown) => {
       throw new Error(text(neverSent(error) ? 'gen.notSent' : 'gen.maybeSent', { reason: networkReason(error) }))
     })
+  if (r.status === 402) throw new Error(text('gen.noBalance', { url: `${GATEWAY}/billing` }))
   if (!r.ok) throw new Error(`the gateway refused the task (${r.status}): ${answer}`)
   return (JSON.parse(answer) as { id: string }).id
 }
@@ -168,18 +152,6 @@ export const filesIn = (root: string, input: Record<string, unknown>): string[] 
     return file && !file.startsWith('..') && existsSync(join(root, file)) ? [file.split(sep).join('/')] : []
   })
 
-// How long the clip will be: the duration asked for, or the model's own when left out; a model without that parameter
-// follows its reference video, so that video's length.
-export function clipSeconds(root: string, m: GatewayModel, input: Record<string, unknown>): number {
-  const parameter = m.input_schema?.properties?.['duration']
-  if (input['duration'] !== undefined || parameter) return Number(input['duration'] ?? parameter?.default) || 0
-  const videos = Object.values(input).flat().filter((v): v is string => typeof v === 'string' && /\.(mp4|mov)$/i.test(v))
-  return videos.reduce((longest, v) => {
-    const file = resolve(root, v)
-    return file.startsWith(resolve(root) + sep) && existsSync(file) ? Math.max(longest, movieSeconds(readFileSync(file))) : longest
-  }, 0)
-}
-
 export const fileSeconds = (root: string, file: string): number => (existsSync(join(root, file)) ? movieSeconds(readFileSync(join(root, file))) : 0)
 
 // The length an MP4 or MOV file states in its movie header; 0 when it states none.
@@ -211,9 +183,9 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
 // `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
-// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to. `costUsd`: its estimate. `got`: its result is in, and somebody
+// the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to.  `got`: its result is in, and somebody
 // who did not make it is looking at it.
-const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), state: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), costUsd: z.number().optional(), got: z.object({ report: z.string(), files: z.array(z.string()) }).optional() }))
+const WaitingSchema = z.array(z.object({ id: z.string(), title: z.string(), agentId: z.string(), scene: z.string().optional(), shows: z.string().optional(), state: z.string().optional(), scenes: z.array(z.string()).optional(), model: z.string().optional(), job: z.string().optional(), from: z.array(z.string()).optional(), prompt: z.string().optional(), reportTo: ReportToSchema.optional(), got: z.object({ report: z.string(), files: z.array(z.string()) }).optional() }))
 export type WaitingTask = z.infer<typeof WaitingSchema>[number]
 export function waitingTasks(root: string): WaitingTask[] {
   try {
@@ -266,7 +238,7 @@ export async function waitForTask(root: string, key: string, { id, title, agentI
         lines.push(`generated/${name}`)
         saved.push(`generated/${name}`)
       }
-      const report = `${[...(task.cost !== undefined ? [text('gen.done.cost', { cost: usd(task.cost) })] : []), text('gen.done')].join('\n\n')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
+      const report = `${text('gen.done')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
       return { report, files: saved, ...(sample ? { sample } : {}) }
     }
     if (Date.now() > end) throw new Error(`task ${id} did not finish within two hours`)

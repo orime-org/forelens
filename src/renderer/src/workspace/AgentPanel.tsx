@@ -641,7 +641,7 @@ function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Ag
   const answer = (m: Asked, answers: Answer): void => {
     dispatch({ type: 'agentAnswered', callId: m.ask.callId, answers })
     const message = { ...m, ask: { ...m.ask, answers } }
-    void bridge.answerAgent(ws.project.root, ws.project.id, message, ws.tasks.find((k) => k.id === m.taskId)?.reportTo).then((taken) => taken || dispatch({ type: 'answerLate', message }))
+    void bridge.answerAgent(ws.project.root, message).then((taken) => taken || dispatch({ type: 'answerLate', message }))
   }
   return (
     <div className="composer-area">

@@ -90,16 +90,16 @@ export const madeForScene = (library: Library, made: Made[], id: string): string
 
 const SMALL = /^renders\/(looked|compared|frames)\/|\/(review|words|set)-\d|-(sheet|frame-\d+)\.jpg$/
 // Files as lines of a list, each with what it is; what an agent only took to check its own work is left out.
-export const listed = (library: Library, files: string[], more: (file: string) => string = () => ''): string[] =>
+export const listed = (library: Library, files: string[]): string[] =>
   files.filter((f) => !SMALL.test(f)).map((f) => {
     const scenes = assetOf(library, f)?.scenes ?? []
     const role = roleOf(library, f)
     const what = [role, scenes.length > 0 && `for ${scenes.map((id) => `"${library.scenes.find((s) => s.id === id)?.title ?? id}"`).join(', ')}`].filter(Boolean).join('; ')
-    return `- ${f}${what ? ` (${what})` : ''}${more(f)}`
+    return `- ${f}${what ? ` (${what})` : ''}`
   })
 
 // Where a file comes from, step by step back to its roots, and everything that was made from it.
-export function traced(library: Library, made: Made[], file: string, more?: (file: string) => string): string {
+export function traced(library: Library, made: Made[], file: string): string {
   const back: string[] = []
   const told = new Set([file])
   const walk = (f: string, depth: number): void => {
@@ -112,7 +112,7 @@ export function traced(library: Library, made: Made[], file: string, more?: (fil
   }
   walk(file, 0)
   const role = roleOf(library, file)
-  const out = listed(library, madeOutOf(made, [file]), more)
+  const out = listed(library, madeOutOf(made, [file]))
   const old = replacedIn(library, made, file)
   return [
     `${file}${role ? ` is ${role}` : ''}.`,
