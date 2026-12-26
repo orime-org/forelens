@@ -19,7 +19,7 @@ const standInGateway = (app: ElectronApplication): Promise<void> =>
       if (pathname === '/v1/files') return Response.json({ url: 'https://files.test/up.png' })
       if (pathname === '/v1/tasks' && init?.method === 'POST') return Response.json({ id: `task-${seen.push(String(init.body))}` })
       if (pathname.startsWith('/v1/tasks/')) return Response.json({ status: 'succeeded', cost: 0.04, outputs: [{ type: 'file', url: 'https://files.test/a.png', content_type: 'image/png' }] })
-      if (pathname === '/a.png') return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0)))
+      if (pathname === '/a.png') return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAeAAAAFoAQAAAACnTBWNAAAAWklEQVR42u3LMQ0AAAwDoPo33YrYt8BPehBZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZlmVZluX/eTQSEI13UiwzAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0)))
       throw new Error(`no network in this case: ${String(url)}`)
     }
   })

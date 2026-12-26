@@ -277,6 +277,24 @@ export function strangers(b: SceneBundle, records: unknown): string {
   return `Names: ${unknown.map((id) => `"${b.names[id]}" (${id})`).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not the name of a character with an actor, who are: ${cast.join(', ')}. If one of these is meant, set the entity's "name" to exactly that, in the same script and spelling: it is how ForeLens finds the actor and the name the user reads above the person's head. Someone without an actor, such as a passer-by, keeps a name in the language of the script.\n`
 }
 
+// What the video models take: https://docs.byteplus.com/docs/en/modelark/create-video-generation-task-api.md
+export function shapeProblem(pictures: { file: string; width: number; height: number }[]): string | null {
+  const wrong = pictures.filter(({ width: w, height: h }) => Math.min(w, h) < 300 || Math.max(w, h) > 6000 || w / h < 0.4 || w / h > 2.5)
+  if (wrong.length === 0) return null
+  return `The video model turns these pictures down: ${wrong.map((p) => `${p.file} (${p.width}x${p.height})`).join(', ')}. Each side has to be 300 to 6000 pixels long, and the width 0.4 to 2.5 times the height. Cut it wider out of the picture it came from, or enlarge it evenly.`
+}
+
+async function pictureSizes(root: string, input: Record<string, unknown>): Promise<{ file: string; width: number; height: number }[]> {
+  const files = ['image', 'end_image', 'images'].flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string' && !/^[a-z]+:/i.test(f))
+  if (files.length === 0) return []
+  const { nativeImage } = await import('electron')
+  // One it cannot read has no size here, and is left to the model.
+  return files.flatMap((file) => {
+    const image = nativeImage.createFromPath(resolve(root, file))
+    return image.isEmpty() ? [] : [{ file, ...image.getSize() }]
+  })
+}
+
 function sharedPlace(root: string, scene: string): string {
   const said = placeNotes(root, scene, readLibrary(loadRecords(root)).scenes.map(({ id, title, set }) => ({ id, title, place: set?.name ?? null })))
   return said && `${said}\n`
@@ -756,6 +774,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
         const listed = (await listModels()).find((m) => m.id === model)
         if (listed?.modality === 'video' && !isFinal(model)) {
+          const shapes = shapeProblem(await pictureSizes(root, input))
+          if (shapes) throw new Error(shapes)
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
           const library = readLibrary(records)
           if (scenes.length === 0 && speakersIn(library, library.scenes.map((s) => s.id), String(input['prompt'] ?? '')).length > 0) throw new Error('Lines of the script are spoken in this clip, so it belongs to the story: name its scenes in `scenes`.')

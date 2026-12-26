@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
-import { actionFrames, sceneFields, strangers } from '../film-tools.js'
+import { actionFrames, sceneFields, shapeProblem, strangers } from '../film-tools.js'
 
 describe('what the filming agent is told about scene files', () => {
   it('names every kind of action with its fields', () => {
@@ -22,5 +22,12 @@ describe('what the filming agent is told about scene files', () => {
     const b = readingSample()
     const [id, span] = Object.entries(b.spans)[0]!
     expect(actionFrames(b)).toMatch(new RegExp(`${id} \\(\\w+\\) ${span.startFrame}-`))
+  })
+
+  it('names the pictures the video model would turn down for their size', () => {
+    const at = (width: number, height: number) => shapeProblem([{ file: 'a.png', width, height }])
+    expect([at(300, 300), at(6000, 2400), at(400, 1000)]).toEqual([null, null, null])
+    expect(at(576, 296)).toContain('a.png (576x296)')
+    expect([at(6001, 3000), at(1000, 390), at(300, 800)]).not.toContain(null)
   })
 })
