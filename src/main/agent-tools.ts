@@ -109,7 +109,7 @@ export const TABLE_TOOL = {
 }
 
 export const PlanSchema = z.object({
-  plan: BreakdownSchema.describe('The whole of it, every scene, also what stays as it was; "original" can come alone, before there are scenes'),
+  plan: BreakdownSchema.describe('The whole of it, every scene, also what stays as it was; "original" can come alone at any time, and the rest then stays as it was'),
   meant: z.array(z.string().min(1)).default([]).describe('What is so on purpose, each with the reason: lines and turns of the story that are the user\'s own, what they want decided by chance'),
 })
 export const PLAN_TOOL = {
@@ -118,7 +118,7 @@ export const PLAN_TOOL = {
     'Writes the breakdown of the film into the project: its plan, the script, the scenes with their shots, the people, places and props. ' +
     'First somebody who did not write it judges it, one stage after the other: the script, whether the story works; the look and sound of the film; the shots, whether two people who cannot ask would make the same scenes from the words, in space, movement, feeling, looks, light, camera, time and sound, and whether it could happen at all. ForeLens brings that agent itself; it takes some minutes. Every scene is judged once: what you change afterwards goes in without a second look. ' +
     'What is found is severe, major or minor. Only what is severe, because it contradicts itself or could never happen, is sent back: nothing is written until you have settled it in the words, brought what rests on it in line, and called it again. Everything else is noted and holds nothing up: the user reads it, and sees it with the sample. Do not write the plan again for it. ' +
-    'It takes the place of the breakdown before, so give the whole of it every time.',
+    'It takes the place of the breakdown before, so give the whole of it every time; only "original" can come alone, and is not judged.',
   inputSchema: z.toJSONSchema(PlanSchema, { io: 'input' }),
 }
 

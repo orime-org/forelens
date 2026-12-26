@@ -304,6 +304,12 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               const { plan, meant } = args.data
               const unread = unreadIn((raw as { plan: unknown }).plan, plan)
               if (unread.length > 0) return { text: `Nothing was written. These stand where nothing reads them, or in another shape: ${unread.join(', ')}. Each shot has its own "acting": [{"name", "does", "feels"}].`, error: true }
+              if (plan.original && (relative(run.cwd, resolve(run.cwd, plan.original)).startsWith('..') || !existsSync(resolve(run.cwd, plan.original)))) return { text: `Nothing was written. There is no file ${plan.original} in the project: write the original into assets/originals first.`, error: true }
+              if (plan.scenes.length === 0) {
+                if (!plan.original) return { text: 'Nothing was written: there are no scenes in it.', error: true }
+                emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
+                return { text: 'The original is in its place in the project, and the user can read it there. Nothing else of the film was changed.' }
+              }
               const silent = plan.scenes.flatMap((s) => s.shots.flatMap((shot, i) => (shot.acting ? [] : [`${s.title}, shot ${i + 1}`])))
               if (silent.length > 0) return { text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`, error: true }
               const unsaid = plan.scenes.filter((s) => !s.states).map((s) => s.title)

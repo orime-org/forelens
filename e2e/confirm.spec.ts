@@ -608,6 +608,39 @@ test('words of any film document take a note, which names the document and leads
   await expect.poll(marked).toEqual(['reading'])
 })
 
+test('an original the director writes stands in its place, and the rest of the film stays as it was', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, { scenes: [{ id: scene, title: 'One', summary: 'They meet.', music: '', light: '', set: null, lightCues: [] }], script: { sections: [{ sceneId: scene, blocks: [{ type: 'action', text: 'She stops.' }] }] }, assets: [], agents: [], tasks: [] })
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('rail-director').click()
+  const tell = async (story: string | null): Promise<string> => {
+    const file = 'assets/originals/Noodles.txt'
+    mkdirSync(join(root, 'assets/originals'), { recursive: true })
+    if (story !== null) writeFileSync(join(root, file), story)
+    rmSync(join(root, 'e2e-answers.json'), { force: true })
+    writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['write_plan', { plan: { original: story === null ? 'assets/originals/Gone.txt' : file } }]]))
+    await win.getByTestId('tab-chat').click()
+    await win.getByTestId('composer').fill('Write the original')
+    await win.getByTestId('send').click()
+    await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+    await expect(win.getByTestId('stop')).toHaveCount(0)
+    return readFileSync(join(root, 'e2e-answers.json'), 'utf8')
+  }
+  expect(await tell(null)).toContain('There is no file assets/originals/Gone.txt')
+  expect(await tell('Snow fell.')).toContain('The original is in its place')
+  await win.getByTestId('tab-output').click()
+  await win.getByTestId('paper-original').click()
+  await expect(win.getByTestId('original-text')).toHaveText('Snow fell.')
+  // Changed in its file, it shows the new words without being opened again.
+  await tell('Snow fell all night.')
+  await expect(win.getByTestId('original-text')).toHaveText('Snow fell all night.')
+  await win.getByTestId('paper-tab-script').click()
+  await expect(win.getByText('She stops.')).toBeVisible()
+  await app.close()
+})
+
 test('the script, the plan and the shots are read and noted, never written in', async () => {
   const root = seededProject()
   saveProjectWorker(root, 'claude')

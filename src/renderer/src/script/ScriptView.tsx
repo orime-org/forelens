@@ -95,21 +95,19 @@ function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   )
 }
 
-// A text is shown as it is; any other file opens in the program the system picks.
-function Original({ root, path, t }: { root: string; path: string; t: Translate }): JSX.Element {
+// A text is shown as it is; any other file opens in the program the system picks. `since`: read again when this changes.
+function Original({ root, path, since, t }: { root: string; path: string; since: unknown; t: Translate }): JSX.Element {
   const readable = /\.(txt|md|markdown)$/i.test(path)
   const [text, setText] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
-    setText(null)
-    setProblem(null)
     if (!readable) return
     let gone = false
-    bridge.readProjectFile(root, path).then((bytes) => gone || setText(decodeText(bytes)), () => gone || setProblem('link.missing'))
+    bridge.readProjectFile(root, path).then((bytes) => gone || (setText(decodeText(bytes)), setProblem(null)), () => gone || (setText(null), setProblem('link.missing')))
     return () => {
       gone = true
     }
-  }, [root, path])
+  }, [root, path, since])
   return (
     <>
       <h3>{paperName(path)}</h3>
@@ -150,7 +148,7 @@ export function ScriptView({ ws, paper, shown, onPaper, dispatch, t, onClose, on
           <ScriptDocument script={ws.script} onAnnotate={onAnnotate} marks={marks} shown={shown} t={t} />
         ) : (
           <Notable className="paper-page" key={paper} marks={marks} shown={shown} onAnnotate={onAnnotate} t={t}>
-            {paper === 'original' && (original && ws.project.root ? <Original root={ws.project.root} path={original} t={t} /> : empty('paper.noOriginalHint'))}
+            {paper === 'original' && (original && ws.project.root ? <Original key={original} root={ws.project.root} path={original} since={ws.tasks} t={t} /> : empty('paper.noOriginalHint'))}
             {paper === 'plan' && (style || ws.scenes.length > 0 ? <FilmPlan ws={ws} t={t} /> : empty('paper.noPlanHint'))}
             {paper === 'shots' && (ws.scenes.some((s) => plannedShots(s.summary).shots.length > 0) ? <Shots ws={ws} t={t} /> : empty('paper.noShotsHint'))}
           </Notable>

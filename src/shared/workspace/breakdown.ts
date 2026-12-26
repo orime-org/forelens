@@ -6,7 +6,7 @@ import { ActingSchema, ScriptFormatSchema, StateSchema } from './records.js'
 // people, places and props the film needs. It comes as a fenced block at the end of a reply.
 const Item = z.object({ name: z.string().min(1), description: z.string().default('') })
 export const BreakdownSchema = z.object({
-  // The file the film is made from; can come alone, before there are any scenes.
+  // The file the film is made from; can come alone, and the rest of the film then stays as it is.
   original: z.string().optional().catch(undefined),
   format: ScriptFormatSchema.optional().catch(undefined),
   // The film's plan the user agreed on; what a reply leaves out stays as it was.
