@@ -1,7 +1,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { appendChat, saveAskEvery, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { encodeWav } from '../src/shared/sound.js'
@@ -1077,6 +1077,25 @@ test('the user picks a style by its picture, on the card of the question and in 
 
   await win.getByTestId('open-assets').click()
   await win.getByTestId('assets-kind-styles').click()
+  // The user goes through them one by one: coming back from one, the list is where it was.
+  const body = win.locator('.library-body')
+  const top = (): Promise<number> => body.evaluate((el) => Math.round(el.scrollTop))
+  const within = (card: Locator): Promise<number> => card.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+  // Where a card was when it was clicked: the list may still move while the click is on its way.
+  await win.evaluate(() => document.addEventListener('click', (e) => (document.body.dataset.clickedAt = String(Math.round(((e.target as Element).closest('.library-card') ?? document.body).getBoundingClientRect().top))), true))
+  for (const kind of ['style', 'shot']) {
+    await win.getByTestId(`assets-kind-${kind}s`).click()
+    const last = win.getByTestId(`${kind}-gallery`).locator('.library-card').last()
+    await last.scrollIntoViewIfNeeded()
+    expect(await top()).toBeGreaterThan(200)
+    await last.click()
+    const at = Number(await win.locator('body').getAttribute('data-clicked-at'))
+    expect(await top()).toBe(0)
+    await win.getByTestId(`${kind}-back`).click()
+    await expect.poll(async () => Math.abs((await within(last)) - at)).toBeLessThanOrEqual(2)
+  }
+  await win.getByTestId('assets-kind-styles').click()
+  await expect.poll(top).toBeGreaterThan(200)
   await win.getByTestId('style-ink-wash').click()
   await win.getByTestId('style-try').click()
   await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('style.try.ask', { name: t('style.ink-wash') }) })).toHaveCount(1)
@@ -1096,6 +1115,10 @@ test('the user picks another way to film a shot from pictures of their own scene
   await expect(win.getByTestId('shot-candle').getByTestId('filmed')).toHaveCount(0)
   await win.getByTestId('shot-over-shoulder').click()
   await expect(win.getByTestId('shot-filmed')).toBeVisible({ timeout: 30_000 })
+  // What was drawn is still there when the user comes back to the list.
+  await win.getByTestId('shot-back').click()
+  expect(await win.getByTestId('shot-over-shoulder').getByTestId('filmed').count()).toBe(1)
+  await win.getByTestId('shot-over-shoulder').click()
   await win.getByTestId('shot-use').click()
   await expect(win.getByTestId('agent-panel').getByTestId('message').filter({ hasText: t('shot.over-shoulder') })).toHaveCount(1)
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })

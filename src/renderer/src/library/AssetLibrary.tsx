@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { Asset, Attachment } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import type { Workspace } from '../app/workspace.js'
+import { useKeptPlace } from './kept-place.js'
 import { LIBRARY_KINDS, libraryCards, scenesOf, type LibraryCard, type LibraryKind } from '../app/library.js'
 import { attachmentsFrom, FILE_ICON } from '../app/files.js'
 import { FILM_STYLES } from '../../../shared/film-styles.js'
@@ -29,15 +30,12 @@ interface Props {
 // each person, place, thing and file.
 export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: openedFor, onAsk }: Props): JSX.Element {
   const picker = useRef<HTMLInputElement>(null)
-  const list = useRef<HTMLDivElement>(null)
   const [kind, setKind] = useState<LibraryKind | 'all' | 'styles' | 'shots'>(openedFor ? 'shots' : 'all')
+  const list = useKeptPlace(kind)
   const [retake, setRetake] = useState(openedFor)
   const files = kind !== 'styles' && kind !== 'shots'
   const [query, setQuery] = useState('')
   const [sceneId, setSceneId] = useState('')
-  useEffect(() => {
-    list.current?.scrollTo({ top: 0 })
-  }, [kind])
 
   const cards = useMemo(() => libraryCards(ws, t), [ws.assets, ws.agents, ws.scenes, t])
   const found = useMemo(() => {
