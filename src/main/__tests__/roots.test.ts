@@ -6,6 +6,7 @@ import { filesInState, pictureProblem, statesIn, thingsIn, type Library, type Ma
 import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
 import { placeInLibrary } from '../film-tools.js'
+import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
 const picture = (shows: string, file: string, more: object = {}): Library['assets'][number] => ({ id: file, kind: 'reference', label: shows, name: shows, media: 'image', step: 'ready', source: 'generated', trial: false, owner: null, url: `forelens-file://project/${encodeURI(file)}`, ...more }) as Library['assets'][number]
@@ -75,6 +76,16 @@ describe('one base picture, and what is drawn from it', () => {
     const told = traced(film(base, fallen), made, 'generated/two.mp4')
     expect(told).toContain('- generated/fallen.png (Table as "on its side", which differs from the base picture in this: lies on its long side')
     expect(told).toContain('- renders/s2/real-1.mp4')
+  })
+  it('tells with a note where the thing came from and what it went into', () => {
+    const files = made.map((m, i) => ({ path: m.file, url: '', at: i, ...(m.from ? { from: m.from } : {}) })).reverse()
+    const ws = (on: object): Parameters<typeof noteTrace>[0] => ({ ...film(base, fallen), generations: [], annotations: [{ id: 'n', taskId: 't', text: 'the table is another one', on }] }) as unknown as Parameters<typeof noteTrace>[0]
+    const onClip = noteTrace(ws({ kind: 'file', path: 'generated/two.mp4', seconds: 2 }), 't', files)
+    expect(onClip).toContain('- generated/table.png (the base picture of Table)')
+    expect(onClip).toContain('Made from it, and affected by every change of it:\n- renders/s2/real-1.mp4')
+    expect(noteTrace(ws({ kind: 'scene', sceneId: 's2' }), 't', files)).toContain('- generated/two.mp4')
+    expect(noteTrace(ws({ kind: 'script', quote: 'a' }), 't', files)).toBe('')
+    expect(noteTrace(ws({ kind: 'scene', sceneId: 's2' }), 'other', files)).toBe('')
   })
   it('keeps where a file came from when it is noted again', () => {
     const root = mkdtempSync(join(tmpdir(), 'forelens-roots-'))

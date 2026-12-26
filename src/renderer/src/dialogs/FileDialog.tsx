@@ -194,6 +194,12 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                   </div>
                 </div>
               )}
+              {(base || asset?.state || (shows !== null && asset?.step !== 'ready')) && (
+                <div className="made-from" data-testid="file-role">
+                  <b>{base ? t('file.base') : asset!.state ? t('file.state', { state: asset!.state }) : t('file.notInUse')}</b>
+                  <span className="hint">{base ? t('file.baseHint') : asset!.state && asset!.step !== 'ready' ? t('file.notInUse') : state ? t('file.stateHint', { changes: state.changes, stays: state.stays }) : null}</span>
+                </div>
+              )}
               {card?.kind === 'characters' && (
                 <div className="character" data-testid="character">
                   <b>{t('file.voice')}</b>
@@ -208,12 +214,6 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                 </div>
               )}
               {usedIn.length > 0 && <span className="hint" data-testid="file-used-in">{t('file.usedIn', { scenes: usedIn.join(' · ') })}</span>}
-              {(base || asset?.state || (shows !== null && asset?.step !== 'ready')) && (
-                <div className="made-from" data-testid="file-role">
-                  <b>{base ? t('file.base') : asset!.state ? t('file.state', { state: asset!.state }) : t('file.notInUse')}</b>
-                  <span className="hint">{base ? t('file.baseHint') : asset!.state && asset!.step !== 'ready' ? t('file.notInUse') : state ? t('file.stateHint', { changes: state.changes, stays: state.stays }) : null}</span>
-                </div>
-              )}
               {([['made-from', 'file.madeFrom', from], ['made-into', 'file.madeInto', into]] as const).map(([id, called, files]) => files.length > 0 && (
                 <div key={id} className="made-from" data-testid={id}>
                   <b>{t(called)}</b>
