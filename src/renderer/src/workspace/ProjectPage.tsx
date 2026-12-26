@@ -12,6 +12,7 @@ import {
   sceneVersions,
   shownCutId,
   versionInUse,
+  versionShown,
   type PreviewView,
   type Workspace,
   type WorkspaceAction,
@@ -22,6 +23,7 @@ import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-mar
 import type { Anchor } from '../dialogs/pointed-dialog.js'
 import { bridge } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
+import { useSteady } from '../app/steady.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
@@ -155,15 +157,14 @@ export function ProjectPage({
   const sceneOrder = ws.scenes.map((s) => s.id)
   const versions = sceneId ? sceneVersions(ws, sceneId) : []
   const inUse = sceneId ? versionInUse(ws, sceneId) : null
-  // The version picked for each scene stays picked while the user moves around the film.
-  const final = versions.find((g) => g.id === (sceneId ? ws.ui.finalBySceneId[sceneId] : undefined)) ?? inUse
+  const final = sceneId ? versionShown(ws, sceneId) : null
   const pickFinal = (scene: string, generationId: string): void =>
     dispatch({ type: 'setUi', ui: { finalBySceneId: { ...ws.ui.finalBySceneId, [scene]: generationId } } })
   const job = sceneId ? sceneJob(ws, sceneId) : null
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
 
-  const shotEnds = useShotEnds(bundle, ws.project.root, sceneId, finalPlays ? final!.videoUrl : null)
+  const [shotEnds, nextFilm] = useShotEnds(ws, bundle, sceneId, finalPlays ? final!.videoUrl : null)
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
@@ -309,7 +310,7 @@ export function ProjectPage({
     onNotificationHandled()
   }, [openedNotification])
 
-  const actions: PanelActions = {
+  const actions = useSteady<PanelActions>({
     stopAgent: onStopAgent,
     look: lookAtTask,
     openTaskSource,
@@ -319,7 +320,7 @@ export function ProjectPage({
     openPage,
     openAsset,
     editAgent: (agent) => setAgentDialog({ agent }),
-  }
+  })
 
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
   const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] } = {}): void => {
@@ -644,7 +645,6 @@ export function ProjectPage({
                 bundle={bundle}
                 freeRig={freeRig}
                 frame={frame}
-                playing={playing}
                 look={ws.ui.look}
                 view={ws.ui.preview}
                 versions={versions}
@@ -654,7 +654,9 @@ export function ProjectPage({
                 annotating={ws.ui.annotating}
                 pins={sceneAnnotations.map((a) => pinOf(ws, a))}
                 highlight={highlight}
-                playToken={play?.token ?? 0}
+                started={play}
+                nextVideo={nextFilm}
+                still={finalPlays ? (shotEnds[0]?.first ?? null) : null}
                 t={t}
                 onView={(view) => dispatch({ type: 'setUi', ui: { preview: view } })}
                 onFinal={(id) => pickFinal(scene.id, id)}

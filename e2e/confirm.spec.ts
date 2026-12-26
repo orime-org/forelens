@@ -1737,3 +1737,34 @@ test('what was not over when ForeLens was closed goes on when the project is ope
     .toEqual(['done', 'done'])
   await app.close()
 })
+
+test('a finished scene played on from the one before it begins at its first picture, loaded ahead', async () => {
+  const { app, win } = await launch({ scene: 'receiving' })
+  await win.getByTestId('look-final').click()
+  await expect.poll(() => win.getByTestId('next-video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.mouse.click(lanes.x + lanes.width * 0.9, lanes.y + 6)
+  await win.evaluate(() => {
+    const seen: [string, number, number][] = []
+    Object.assign(window, { seen })
+    setInterval(() => {
+      const v = document.querySelector<HTMLVideoElement>('[data-testid="final-video"]')
+      if (v) seen.push([v.src, v.currentTime, v.readyState])
+    }, 30)
+  })
+  await win
+    .getByRole('button', { name: t('timeline.continue') })
+    .or(win.getByRole('button', { name: t('timeline.play') }))
+    .first()
+    .click()
+  await expect(win.getByTestId('scene-reading')).toHaveClass(/ on/, { timeout: 15000 })
+  await win.waitForTimeout(1000)
+  const seen = await win.evaluate(() => (window as unknown as { seen: [string, number, number][] }).seen)
+  const next = seen.filter(([src]) => src.includes('reading'))
+  expect(next[0]![1]).toBeLessThan(0.3)
+  expect(next[0]![2]).toBeGreaterThan(0)
+  expect(next.at(-1)![1]).toBeGreaterThan(0.5)
+  expect(next.at(-1)![1]).toBeLessThan(2)
+  await expect(win.getByTestId('scene-reading')).toHaveClass(/ on/)
+  await app.close()
+})

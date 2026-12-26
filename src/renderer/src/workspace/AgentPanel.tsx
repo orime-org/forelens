@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import { timeFormat } from '../app/time-format.js'
 import { ArrowDown, ArrowUp, Check, ChevronRight } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
@@ -49,7 +49,8 @@ interface Props {
   highlight: ReadonlySet<string>
 }
 
-export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Props): JSX.Element {
+// Drawn again only when what it shows changes, not for every frame the stage plays.
+export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Props): JSX.Element {
   const agent = ws.agents.find((a) => a.id === ws.ui.selectedAgentId) ?? ws.agents[0]!
   const isDirector = agent.template === 'director'
   const tasks = isDirector ? ws.tasks : ws.tasks.filter((k) => k.agentId === agent.id)
@@ -139,7 +140,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
   )
-}
+})
 
 // A file the user sent opens like a link to it.
 function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element {

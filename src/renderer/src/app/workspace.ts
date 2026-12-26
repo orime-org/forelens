@@ -309,6 +309,10 @@ export function versionInUse(ws: Workspace, sceneId: string): Generation | null 
   return delivered.find((g) => g.status === 'ready') ?? delivered[0] ?? null
 }
 
+// The finished version on screen for a scene. The one picked stays picked while the user moves around the film.
+export const versionShown = (ws: Workspace, sceneId: string): Generation | null =>
+  sceneVersions(ws, sceneId).find((g) => g.id === ws.ui.finalBySceneId[sceneId]) ?? versionInUse(ws, sceneId)
+
 const sameTarget = (a: Generation['target'], b: Generation['target']): boolean =>
   a.kind === b.kind && (a.kind === 'music' || a.sceneId === (b as { sceneId: string }).sceneId)
 

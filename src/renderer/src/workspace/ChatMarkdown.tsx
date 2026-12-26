@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { isValidElement, memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type { Translate } from '../i18n.js'
 import Markdown, { type Components, type Options } from 'react-markdown'
@@ -80,10 +80,15 @@ export const useLinks = (t: Translate): Components =>
   )
 
 // Bold and italics are found beside Chinese, Japanese and Korean punctuation too, where plain Markdown shows the stars.
-export function ChatMarkdown({ links, text, rehypePlugins }: { links: Components; text: string } & Pick<Options, 'rehypePlugins'>): JSX.Element {
+// A long chat holds hundreds of these, and only the one being written changes.
+export const ChatMarkdown = memo(function ChatMarkdown({
+  links,
+  text,
+  rehypePlugins,
+}: { links: Components; text: string } & Pick<Options, 'rehypePlugins'>): JSX.Element {
   return (
     <Markdown remarkPlugins={[remarkGfm, remarkCjkFriendly]} rehypePlugins={rehypePlugins} components={links}>
       {text}
     </Markdown>
   )
-}
+})

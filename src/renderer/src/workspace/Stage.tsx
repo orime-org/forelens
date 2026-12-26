@@ -58,7 +58,6 @@ const holdStill = (controls: MapControls, still: boolean): void => {
 interface Props {
   bundle: SceneBundle
   frame: number
-  playing: boolean
   look: Look
   view: PreviewView
   freeRig: FreeRig
@@ -74,8 +73,13 @@ interface Props {
   pins: ReturnType<typeof pinOf>[]
   // Ids lit for a few seconds after Take a look: entities and annotations.
   highlight: ReadonlySet<string>
-  // Changes each time playback is started, so starting over from the same frame restarts the video.
-  playToken: number
+  // Where playback was started from; the token changes on every start, so starting over from the same frame restarts the
+  // video. Null while nothing plays.
+  started: { from: number; token: number } | null
+  // The finished film that plays after this one, loaded ahead.
+  nextVideo: string | null
+  // The film's first picture, when it is at hand, until the film itself is loaded.
+  still: string | null
   t: Translate
   onView(view: PreviewView): void
   onFinal(generationId: string): void
@@ -113,6 +117,8 @@ export function Stage(props: Props): JSX.Element {
   const laidOut = useRef(false)
   const video = useRef<HTMLVideoElement>(null)
   const pipVideo = useRef<HTMLVideoElement>(null)
+  // The finished films with a picture to show.
+  const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set())
   const [labels, setLabels] = useState<Label[]>([])
   const aspect = bundle.width / bundle.height
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
@@ -364,20 +370,26 @@ export function Stage(props: Props): JSX.Element {
   const fps = bundle.fps
   useEffect(() => {
     const v = video.current
-    if (v && finalVideo && !props.playing && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
-  }, [frame, fps, props.playing, finalVideo])
+    if (v && finalVideo && !props.started && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
+  }, [frame, fps, props.started, finalVideo])
+  // The token counts as started whichever film plays it: a new start begins where it was asked to, not at the frame the
+  // scene before it ended on, and a change of version while playing carries on.
+  const startedToken = useRef(0)
   useEffect(() => {
     const v = video.current
     if (!v || !finalVideo) return
-    if (!props.playing) return v.pause()
-    v.currentTime = frame / fps
+    if (!props.started) return v.pause()
+    const from = (startedToken.current === props.started.token ? frame : props.started.from) / fps
+    // A film loaded ahead stands at its beginning; moving it there again would take its picture away for a moment.
+    if (Math.abs(v.currentTime - from) > 0.5 / fps) v.currentTime = from
+    startedToken.current = props.started.token
     void v.play()
     let id = requestAnimationFrame(function tick() {
       props.onFinalFrame(Math.min(bundle.scene.lengthFrames - 1, Math.floor(v.currentTime * fps)), v.ended)
       if (!v.ended) id = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(id)
-  }, [props.playing, props.playToken, finalVideo])
+  }, [props.started, finalVideo])
   useEffect(() => {
     const v = pipVideo.current
     if (v && Math.abs(v.currentTime - frame / fps) > 1 / fps) v.currentTime = frame / fps
@@ -493,7 +505,24 @@ export function Stage(props: Props): JSX.Element {
           }}
         >
           <div className="viewer-surface" ref={surface} />
-          {finalVideo && <video ref={video} className="final-video" src={finalVideo} data-testid="final-video" />}
+          {finalVideo &&
+            [...new Set([finalVideo, props.nextVideo])].map(
+              (url) =>
+                url && (
+                  <video
+                    key={url}
+                    ref={url === finalVideo ? video : null}
+                    className="final-video"
+                    hidden={url !== finalVideo}
+                    src={url}
+                    preload="auto"
+                    poster={url === finalVideo ? (props.still ?? undefined) : undefined}
+                    onLoadedData={() => setLoaded((all) => new Set(all).add(url))}
+                    data-testid={url === finalVideo ? 'final-video' : 'next-video'}
+                  />
+                ),
+            )}
+          {finalVideo && !loaded.has(finalVideo) && <span className="film-loading" data-testid="film-loading" />}
           <span className="viewport-label viewer-name">{viewerLabel}</span>
           {labels
             .filter((l) => l.visible)

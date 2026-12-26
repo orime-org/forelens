@@ -1705,6 +1705,23 @@ button.annotating-on {
   object-fit: contain;
   background: var(--color-viewport);
 }
+/* A film still loading: a ring that turns, not shown for one that comes at once. */
+.film-loading {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  margin: auto;
+  width: calc(var(--spacing-xl) * 2);
+  height: calc(var(--spacing-xl) * 2);
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: var(--rounded-full);
+  opacity: 0;
+  animation: turn 1.2s linear infinite, appear 0.2s 0.3s forwards;
+}
+@keyframes appear {
+  to { opacity: 1; }
+}
 /* What Take a look points at, lit for a few seconds. */
 .entity-label.highlighted,
 .pin.highlighted,
