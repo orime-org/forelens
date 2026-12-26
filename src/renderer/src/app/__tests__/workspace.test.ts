@@ -243,7 +243,7 @@ describe('the bounds of a piece of work in a chat', () => {
     say(filming.id, 'How is it going?')
     turn(filming.id, 'Still working')
     expect(done(filming.id)).toEqual([])
-    act({ type: 'backgroundDone', jobId: 'j', agentId: filming.id, title: 'Picture', report: 'Ready', failed: false })
+    act({ type: 'backgroundDone', jobId: 'j', agentId: filming.id, title: 'Picture', report: 'Ready', state: 'done' })
     expect(done(filming.id)).toEqual([])
     turn(filming.id, 'It is right')
     expect(done(filming.id)).toEqual(['It is right'])

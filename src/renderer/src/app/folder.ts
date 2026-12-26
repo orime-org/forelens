@@ -28,8 +28,8 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
       agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
       ...(records?.withoutActor ? { withoutActor: records.withoutActor } : {}),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when
-      // ForeLens closed; it ends as failed, and its agent takes new messages again.
-      tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'failed' as const, result: text('task.interrupted') } : k)) : [],
+      // ForeLens closed; its agent takes it up again, told so by the result it carries.
+      tasks: records ? records.tasks.map((k) => (k.status === 'in_progress' ? { ...k, status: 'queued' as const, result: text('task.interrupted') } : k)) : [],
       messages: await bridge.loadChat(root),
       queue: [],
       annotations: records ? records.annotations : [],

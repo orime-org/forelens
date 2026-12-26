@@ -84,7 +84,7 @@ export type WorkspaceAction =
   // Work the director handed to an agent of the crew, by that agent's name.
   | { type: 'assign'; from: string; agentName: string; title: string; content: string }
   // Work an agent sent to run in the background finished (or failed); it goes back to that agent to check and report.
-  | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; failed: boolean; reportTo?: Task['reportTo'] }
+  | { type: 'backgroundDone'; jobId: string; agentId: string; title: string; report: string; state: 'done' | 'failed' | 'cut'; reportTo?: Task['reportTo'] }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }
   | { type: 'backgroundStarted'; jobId: string; agentId: string; title: string; reportTo?: Task['reportTo']; for?: { scene?: string; scenes: string[] } }
@@ -716,7 +716,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       })
       // What a removed agent had running is the director's to look at.
       const agentId = ws.agents.some((a) => a.id === action.agentId) ? action.agentId : defaultDirector(ws).id
-      return handOver({ ...ws, messages }, agentId, 'background', action.report, ws.text(action.failed ? 'agent.backgroundFailed' : 'agent.backgroundDone', { title: action.title }), action.reportTo, `done-${action.jobId}`)
+      return handOver({ ...ws, messages }, agentId, 'background', action.report, ws.text(({ done: 'agent.backgroundDone', failed: 'agent.backgroundFailed', cut: 'agent.backgroundCut' } as const)[action.state], { title: action.title }), action.reportTo, `done-${action.jobId}`)
     }
     case 'reportBack': {
       if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws

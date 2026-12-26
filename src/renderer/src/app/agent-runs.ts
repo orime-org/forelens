@@ -151,7 +151,9 @@ const withFiles = (text: string, files: Attachment[]): string => (files.length >
 export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations' | 'steps' | 'scenes' | 'script'>, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   const task = ws.tasks.find((k) => k.id === taskId)
-  if (!said) return task?.content ?? ''
+  // A turn that was going on when ForeLens was closed is taken again.
+  const again = task?.result ? 'ForeLens was closed before you were done with what follows. See first how much of it is there already, and do only the rest; ask again what you were still waiting to hear from the user.\n\n' : ''
+  if (!said) return again + (task?.content ?? '')
   // Which job it was stands in the note; several can come back one after another.
   const about = said.from === 'background' && said.note ? `${said.note}\n\n` : ''
   const note = ws.annotations.find((a) => a.taskId === taskId)
@@ -160,7 +162,7 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
   const gaps = isDirector ? actingGaps(ws.scenes, ws.script) : []
   const table = !isDirector ? '' : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}${s.files ? `: ${s.files.join(', ')}` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
   const acting = gaps.length === 0 ? '' : `\n\nStill missing from the acting, which every picture, clip and voice is made from; work it out from the story and put it in with your next breakdown, before anything is generated:\n${gaps.map((g) => `- ${g}`).join('\n')}`
-  return about + withFiles(text, said.attachments) + table + acting
+  return again + about + withFiles(text, said.attachments) + table + acting
 }
 
 // The part of a reply still being written that the user reads: a breakdown block, which
@@ -250,7 +252,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           } else {
             const reportTo = jobReports.current.get(e.runId)
             jobReports.current.delete(e.runId)
-            dispatchTo(e.projectId, { type: 'backgroundDone', jobId: e.runId, agentId: e.agentId, title: e.title, report: e.report, failed: e.state === 'failed', ...(reportTo ? { reportTo } : {}) })
+            dispatchTo(e.projectId, { type: 'backgroundDone', jobId: e.runId, agentId: e.agentId, title: e.title, report: e.report, state: e.state, ...(reportTo ? { reportTo } : {}) })
           }
           return
         }

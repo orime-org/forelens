@@ -1107,3 +1107,24 @@ test('the user picks another way to film a shot from pictures of their own scene
   await expect.poll(() => existsSync(join(root, 'renders/reading/s2-as-over-shoulder.jpg')), { timeout: 30_000 }).toBe(true)
   await app.close()
 })
+
+test('what was not over when ForeLens was closed goes on when the project is opened again: a turn, and work in the background', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const at = new Date().toISOString()
+  const task = { id: 't1', source: 'message', assignedBy: 'user', agentId: 'director', content: 'Hand out scene 2', status: 'in_progress', undoable: false, seen: false, needsConfirm: false, createdAt: at, updatedAt: at }
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  saveRecords(root, { scenes: [{ id: scene, title: 'One', summary: '', music: '', light: '', set: null, lightCues: [] }], script: { sections: [] }, assets: [], agents: [], tasks: [task] })
+  writeFileSync(join(root, '.forelens/jobs.json'), JSON.stringify([{ id: 'j1', agentId: 'filming', title: 'Build the kitchen', asked: 'Two chairs and a table' }]))
+
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  await expect(win.getByText(t('agent.backgroundCut', { title: 'Build the kitchen' }))).toBeVisible()
+  await win.screenshot({ path: test.info().outputPath('cut.png') })
+  // Both agents took their work up by themselves.
+  const spending = join(root, '.forelens/spending.jsonl')
+  await expect.poll(() => (existsSync(spending) ? readFileSync(spending, 'utf8') : ''), { timeout: 20_000 }).toMatch(/"agentId":"director"[^]*"agentId":"filming"|"agentId":"filming"[^]*"agentId":"director"/)
+  expect(JSON.parse(readFileSync(join(root, '.forelens/jobs.json'), 'utf8'))).toEqual([])
+  await expect.poll(() => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { tasks: { status: string }[] }).tasks.map((k) => k.status)).toEqual(['done', 'done'])
+  await app.close()
+})
