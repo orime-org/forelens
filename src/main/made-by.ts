@@ -5,13 +5,10 @@ import type { Made } from '../shared/workspace/pictures.js'
 // Who made which file, and for a generated one from which files of the project, a line each time one is written: the
 // files themselves do not say.
 const makersFile = (root: string): string => join(root, '.forelens', 'made-by.jsonl')
-export function noteMaker(root: string, file: string, agentId: string, from?: string[], sample?: string, asIs?: true): void {
+export function noteMaker(root: string, file: string, agentId: string, from?: string[], more: Pick<Made, 'sample' | 'asIs' | 'stands'> = {}): void {
   mkdirSync(join(root, '.forelens'), { recursive: true })
   // A background job works for the agent that started it.
-  appendFileSync(
-    makersFile(root),
-    JSON.stringify({ file, by: agentId.replace(/\.job-.*$/, ''), ...(from ? { from } : {}), ...(sample ? { sample } : {}), ...(asIs ? { asIs } : {}) }) + '\n',
-  )
+  appendFileSync(makersFile(root), JSON.stringify({ file, by: agentId.replace(/\.job-.*$/, ''), ...(from ? { from } : {}), ...more }) + '\n')
 }
 // Each file once, in the order they were made; what a later line says of a file is added to what is known of it.
 export function madeFiles(root: string): (Made & { by: string })[] {

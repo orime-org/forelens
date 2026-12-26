@@ -5,7 +5,7 @@ test('says what a file is by where the tools write it', () => {
   expect(madeOf('renders/s1/cut-white.mp4')).toEqual({ kind: 'white', scene: 's1' })
   expect(madeOf('renders/s1/r2-depth-24-96.mp4')).toEqual({ kind: 'depth', scene: 's1', title: 'r2 24-96' })
   expect(madeOf('renders/s1/real-1798023005864.mp4')).toEqual({ kind: 'real', scene: 's1' })
-  expect(madeOf('renders/s1/set-2.jpg')).toEqual({ kind: 'set', scene: 's1' })
+  for (const still of ['set-2', 'set-2-0a1b2c3d']) expect(madeOf(`renders/s1/${still}.jpg`)).toEqual({ kind: 'set', scene: 's1' })
   expect(madeOf('renders/s1/title-code.mp4')).toEqual({ kind: 'code', scene: 's1', title: 'title' })
   expect(madeOf('renders/s1/refs/shot-02.mp4')).toEqual({ kind: 'video', scene: 's1', title: 'shot-02' })
   expect(madeOf('renders/previz-v2.mp4')).toEqual({ kind: 'video', title: 'previz-v2' })

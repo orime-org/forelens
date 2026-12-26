@@ -7,7 +7,8 @@ import type { ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import type { SceneBundle } from '../shared/scene-file.js'
-import type { Made } from '../shared/workspace/pictures.js'
+import type { Library, Made } from '../shared/workspace/pictures.js'
+import { standsIn, type Placed } from '../shared/workspace/standing.js'
 import { madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFrom } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
@@ -130,6 +131,17 @@ export function namesInSet(studio: Studio, root: string, sceneId: string): strin
     return []
   }
 }
+
+// These scenes with their places, as their sets are now; one without a set is left out.
+export const placedIn = (studio: Studio, root: string, library: Library, ids: string[]): Placed[] =>
+  library.scenes.flatMap((s) => {
+    if (!ids.includes(s.id) || !s.set) return []
+    try {
+      return [{ id: s.id, title: s.title, place: s.set.name, stands: standsIn(studio.bundle(root, s.id)) }]
+    } catch {
+      return []
+    }
+  })
 
 // Whether a scene has a set with cameras, which a picture of it can be held against.
 export function hasCameras(studio: Studio, root: string, sceneId: string): boolean {

@@ -13,7 +13,7 @@ What no picture shows, the video model makes up, differently in every clip. That
 
 Each person, place and thing has exactly one base picture. Everything else that shows them, another view, another state, the picture of a moment, is drawn from that one file, and never from a picture that was drawn from it: each copy differs a little, a copy of a copy more, and after two of them the snow on the shoulders is another one. When a picture came out wrong, go back to the base picture and draw it again from there.
 
-How they look otherwise for a time is a state of the plan, with what changes and what stays, and the scenes and shots it holds in (`library` lists them). A state the plan has with "pictured": false, a chair drawn out or a bowl pushed along, looks as on the base picture: draw none for it, give the base picture, and take where it stands from the white model. Every other is one picture per state, drawn from the base picture with `shows` and `state`: the prompt gives what changes in the words of the plan, says part by part what stays, and that all else is as in {{ref:images:1}}. When the plan says that a state is a change of another ("of"), that one's picture is the source. What is over goes back to the base picture; it needs no new one.
+How they look otherwise for a time is a state of the plan, with what changes and what stays, and the scenes and shots it holds in (`library` lists them). A state the plan has with "pictured": false, a chair drawn out or a bowl pushed along, looks as on the base picture: draw none for it and give the base picture, which shows the thing alone. The picture of the place is another matter: it shows its furniture where it stood when it was painted, and has to be of the set as it is now (below, "A place"). Every other is one picture per state, drawn from the base picture with `shows` and `state`: the prompt gives what changes in the words of the plan, says part by part what stays, and that all else is as in {{ref:images:1}}. When the plan says that a state is a change of another ("of"), that one's picture is the source. What is over goes back to the base picture; it needs no new one.
 
 | | Base picture | States, each drawn from it |
 |---|---|---|
@@ -37,7 +37,7 @@ ForeLens holds to this. It asks for the base picture in `images`, refuses one th
 
 When somebody's description names a costume or hairstyle of the library by its id, `take_from_library` puts its picture into the project; give that file in `images` beside whatever else the picture is drawn from. Of a costume, say in the prompt that {{ref:images:N}} shows the clothes alone, from several sides: cut, cloth, colours and fastenings are taken from it exactly, as worn by this person, with the wear the description gives; the grey ground and the empty neck and sleeves are not. Of a hairstyle, that {{ref:images:N}} shows the hair alone on a blank display head, from the front, the side and the back: cut, length, parting, texture and how it is tied are taken from it exactly, in the colour the description gives; the grey head is not this person's, whose face, skin and build come from their own words. It is drawn in the film's style like everything else.
 
-One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.
+One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd. A table and its chair are two things, on two pictures: on one, the distance between them comes into every clip, and nobody can stand where the picture leaves no room.
 
 ## The style
 
@@ -113,7 +113,7 @@ The same <thing> shown side by side at the same scale on a plain pale background
 The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
 
 1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that look towards each other are worth more than two alike: each shows what is behind the camera of the other, and together they show every wall, so that a shot and the shot turned round from it are both covered; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
-2. First view: an edit model with `images: [set-1.jpg]`:
+2. First view: an edit model with `images: [the first still]`:
 
 ```
 Turn {{ref:images:1}}, a rough 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
@@ -121,14 +121,14 @@ Keep every object exactly where it is, at the same size and turned the same way,
 The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model has no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
 ```
 
-3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, set-2.jpg]`:
+3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, the second still]`:
 
 ```
 {{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a rough 3D model of it seen from another corner: it settles only where everything stands and how large it is, and none of its colours is to be seen. <each thing in it, looking as in {{ref:images:1}}>.
 The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
 ```
 
-A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
+A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. When only furniture stands elsewhere, in this scene or from now on, the base picture stays and a view is drawn from it: `photograph_set` again, the still that sees what the clip sees, the base picture in `images` for what everything looks like, `shows` the place, put in use; the clip is given that view in place of the base picture. ForeLens knows from each still where the furniture stood, and turns down a picture of the place that has it elsewhere. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
 
 ## One moment of a shot
 

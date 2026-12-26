@@ -17,6 +17,7 @@ import {
   speakersIn,
   voiceProblem,
 } from '../shared/workspace/pictures.js'
+import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
 import { drawnFromProblem } from '../shared/workspace/roots.js'
 import { feelingProblem } from '../shared/workspace/acting.js'
 import { whiteModelProblem } from '../shared/workspace/white-model.js'
@@ -39,6 +40,7 @@ import {
   namesInSet,
   comparedFile,
   hasCameras,
+  placedIn,
   planProblem,
   weighed,
 } from './studio.js'
@@ -250,7 +252,12 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             (name) => !not_seen.includes(name),
           )
           // The user who asked for words alone was told what is lost; everything else is made from the pictures.
-          const problem = free && model === WORDS_VIDEO ? null : pictureProblem(library, seen, input, scenes)
+          const placed = placedIn(studio, root, library, scenes).filter((s) => seen.includes(s.place))
+          const problem =
+            free && model === WORDS_VIDEO
+              ? null
+              : (standingProblem(library, madeFiles(root), placed, input) ??
+                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
           if (problem) throw new Error(problem)
           const silent =
             free && model !== STORY_VIDEO
@@ -279,7 +286,10 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const seen = [...new Set([...named, ...(scenes ? thingsIn(library, scenes, [], String(input['prompt'] ?? '')) : [])])].filter(
             (name) => !not_seen.includes(name),
           )
-          const problem = pictureProblem(library, seen, input, scenes)
+          const placed = placedIn(studio, root, library, scenes ?? []).filter((s) => seen.includes(s.place))
+          const problem =
+            standingProblem(library, madeFiles(root), placed, input) ??
+            pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed))
           if (problem) throw new Error(problem)
         }
         if (!isFinal(model)) {

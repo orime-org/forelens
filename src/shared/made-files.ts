@@ -70,7 +70,7 @@ export function madeOf(path: string): { kind: MadeKind; title?: string; scene?: 
     return { kind: recorded[2] as 'white' | 'depth', scene, ...(title ? { title } : {}) }
   }
   if (media === 'video' && /^real-\d+$/.test(name)) return { kind: 'real', scene }
-  if (media === 'image' && /^set-\d$/.test(name)) return { kind: 'set', scene }
+  if (media === 'image' && /^set-\d(-[0-9a-f]{8})?$/.test(name)) return { kind: 'set', scene }
   const code = /^(.+)-code(-\d)?$/.exec(name)
   if (code) return { kind: 'code', scene, title: code[1]! }
   return { kind: media, scene, title: titleOf(path) }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
@@ -12,6 +13,7 @@ import { listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } fr
 import { madeOfStretch, recordingFile, whiteModelNotRight } from '../shared/workspace/white-model.js'
 import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
+import { standsIn } from '../shared/workspace/standing.js'
 import { placeNotes } from './scene-store.js'
 import { reviewScene } from './scene-review.js'
 import { letGo, planIn, reviewFilm, shotText, type FilmScene } from './film-review.js'
@@ -218,13 +220,19 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       async ({ scene, views }) => {
         const b = studio.bundle(root, scene)
         const files: string[] = []
-        for (const corner of [0, 1] as const)
-          files.push(
-            keep(
-              `renders/${scene}/set-${corner + 1}.jpg`,
-              await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) }),
-            ),
+        // Another name as soon as the set or the view is another: what was painted over a still can be held against it.
+        const mark = createHash('sha256')
+          .update(sceneMark(b) + JSON.stringify(views ?? null))
+          .digest('hex')
+          .slice(0, 8)
+        for (const corner of [0, 1] as const) {
+          const file = keep(
+            `renders/${scene}/set-${corner + 1}-${mark}.jpg`,
+            await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) }),
           )
+          noteMaker(root, file, agentId, undefined, { stands: standsIn(b) })
+          files.push(file)
+        }
         return `Took ${files.join(' and ')}. The things of this set, as far as they are in the picture: ${
           Object.entries(b.scene.entities)
             .flatMap(([id, e]) => (e.kind === 'character' ? [] : [b.names[id] ?? id]))
@@ -422,7 +430,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const file = raw.replace(/^\.?\//, '')
         const old = replacedIn(readLibrary(loadRecords(root)), madeFiles(root), file).length > 0
         if (old) {
-          noteMaker(root, file, agentId, undefined, undefined, true)
+          noteMaker(root, file, agentId, undefined, { asIs: true })
           studio.outOfDate(root, [file], false)
         }
         return letGo(root, file) || old ? `${file} is taken as it is.` : `Nothing holds ${file} back.`

@@ -303,7 +303,7 @@ async function fetched(run: Project, key: string, task: WaitingTask, studio: Stu
   try {
     const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
     for (const file of files) {
-      noteMaker(run.cwd, file, task.agentId, task.from, sample)
+      noteMaker(run.cwd, file, task.agentId, task.from, sample ? { sample } : {})
       studio.addToLibrary(run.cwd, {
         file,
         title: task.title,

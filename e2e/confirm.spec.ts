@@ -260,10 +260,10 @@ test('pictures and videos are made without a question once every step before the
     ['generate', { title: 'Clip', model, input: { prompt: 'x' }, scenes: [scene], seconds: 4 }],
   )
   expect(blind).toContain(`missing: ${white}`)
-  expect(stills).toContain('set-1.jpg')
+  expect(stills).toMatch(/set-1-[0-9a-f]{8}\.jpg/)
   expect(noPictures).toContain('There is no picture of: Mei, Attic')
   expect(noScenes).toContain('which scenes')
-  for (const n of [1, 2]) expect(readFileSync(join(root, `renders/${scene}/set-${n}.jpg`)).length).toBeGreaterThan(5000)
+  for (const [still] of stills!.matchAll(/renders\/\S+\.jpg/g)) expect(readFileSync(join(root, still)).length).toBeGreaterThan(5000)
 
   await call([
     'generate',

@@ -149,7 +149,7 @@ describe('one base picture, and what is drawn from it', () => {
     const root = mkdtempSync(join(tmpdir(), 'forelens-roots-'))
     noteMaker(root, 'b.png', 'filming', ['a.png'])
     noteMaker(root, 'b.png', 'director')
-    noteMaker(root, 'b.png', 'filming', undefined, undefined, true)
+    noteMaker(root, 'b.png', 'filming', undefined, { asIs: true })
     expect(madeFrom(root, 'b.png')).toEqual(['a.png'])
     expect(madeFiles(root)).toEqual([{ file: 'b.png', by: 'filming', from: ['a.png'], asIs: true }])
     rmSync(root, { recursive: true })

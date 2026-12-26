@@ -133,6 +133,9 @@ export function thingsIn(library: Library, sceneIds: string[], inSet: string[], 
   })
 }
 
+// Where the furniture of a set stands: across the floor in metres and the way it faces in degrees, by the thing's id.
+export type Stands = Record<string, { name: string; at: [number, number, number] }>
+
 // A file the crew made: the files of the project it was generated from, unknown for one made before they were noted.
 export interface Made {
   file: string
@@ -141,6 +144,8 @@ export interface Made {
   sample?: string
   // The user takes it as it is, also when something it was made from has changed since.
   asIs?: true
+  // For a still of a set: where its furniture stood.
+  stands?: Stands
 }
 
 // The first and last frames given for a clip that a model made.
@@ -180,15 +185,19 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
 }
 
 // Why a picture or video of these people, places and things cannot be made yet; null when each has the picture it is seen
-// by in these scenes, its base picture or that of its state there, and the input carries it. A clip that starts from a
+// by in these scenes, its base picture or that of its state there, or a view of a place as its set is now (`asNow`), and
+// the input carries it. A clip that starts from a
 // picture or goes on from a clip (`image`, `video`) shows them already.
-export function pictureProblem(library: Library, seen: string[], input: Record<string, unknown>, sceneIds: string[] = []): string | null {
+export function pictureProblem(library: Library, seen: string[], input: Record<string, unknown>, sceneIds: string[] = [], asNow: string[] = []): string | null {
   const wanted = seen.flatMap((name) =>
     statesIn(library, name, sceneIds).map((state) => ({
       name,
       state,
       called: state === null ? name : `${name} as "${state}"`,
-      files: filesInState(library, name, state),
+      files: [
+        ...filesInState(library, name, state),
+        ...picturesOf(library, name).flatMap((a) => (a.state === (state ?? undefined) && asNow.includes(fileOf(a.url!)) ? [fileOf(a.url!)] : [])),
+      ],
     })),
   )
   const without = wanted.filter((w) => w.files.length === 0)
