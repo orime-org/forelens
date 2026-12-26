@@ -83,6 +83,7 @@
   "setup.gatewayKey": "Orime Token API key",
   "setup.gatewayKey.hint": "生成图片、声音和视频要用。没有它也能先做预演。",
   "setup.gatewayKey.get": "还没有 key？去申请",
+  "setup.gatewayKey.usage": "去 Orime Token 查看用量和余额",
   "setup.sample": "先看示例",
   "setup.start": "开始用",
   "dialog.cancel": "取消",

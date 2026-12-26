@@ -83,6 +83,7 @@
   "setup.gatewayKey": "Orime Token API key",
   "setup.gatewayKey.hint": "Used to generate images, sound and video. You can preview without one.",
   "setup.gatewayKey.get": "No key yet? Get one",
+  "setup.gatewayKey.usage": "See usage and balance on Orime Token",
   "setup.sample": "Look at the sample first",
   "setup.start": "Start",
   "dialog.cancel": "Cancel",
