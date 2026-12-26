@@ -6,6 +6,7 @@ import {
   AnnotationSchema,
   AssetSchema,
   GenerationSchema,
+  KeptLookSchema,
   PageSchema,
   ScriptSchema,
   StepSchema,
@@ -16,8 +17,7 @@ import {
 // What the window writes into .forelens/records.json; scenes are kept without their files, read from scenes/ instead.
 // Agents of a kind no longer offered (records kept before the crew was settled on four kinds) are left out.
 const KeptAgentsSchema = z.preprocess((value) => (Array.isArray(value) ? value.filter((a) => AgentSchema.safeParse(a).success) : value), z.array(AgentSchema))
-const KeptRecordsSchema = z.object({
-  look: z.object({ style: z.string(), music: z.string(), original: z.string().optional() }).optional(),
+const KeptRecordsSchema = KeptLookSchema.extend({
   scenes: z.array(WorkspaceSchema.shape.scenes.element.omit({ files: true })),
   script: ScriptSchema,
   assets: z.array(AssetSchema),

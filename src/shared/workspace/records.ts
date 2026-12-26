@@ -417,3 +417,9 @@ export const WorkspaceSchema = z.object({
   notifications: z.array(NotificationSchema),
 })
 export type WorkspaceRecords = z.infer<typeof WorkspaceSchema>
+
+// Where the plan of the whole film stands in .forelens/records.json: written and read back by the window, and read by
+// whoever judges the work against it.
+export const KeptLookSchema = z.object({
+  look: z.object({ style: z.string().default(''), music: z.string().default(''), original: z.string().optional() }).optional(),
+})

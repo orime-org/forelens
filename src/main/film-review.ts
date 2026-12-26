@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { plannedShots } from '../shared/workspace/acting.js'
 import { summaryOf, type Breakdown } from '../shared/workspace/breakdown.js'
-import { ActingSchema, ScriptSchema, type Acting, StateSchema, type State } from '../shared/workspace/records.js'
+import { ActingSchema, KeptLookSchema, ScriptSchema, type Acting, StateSchema, type State } from '../shared/workspace/records.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
@@ -85,8 +85,7 @@ export function planOf(b: Breakdown): Plan {
   }
 }
 
-const RecordsSchema = z.object({
-  project: z.object({ original: z.string().optional(), style: z.string().default(''), music: z.string().default('') }),
+const RecordsSchema = KeptLookSchema.extend({
   scenes: z.array(
     z.object({
       id: z.string(),
@@ -101,13 +100,13 @@ const RecordsSchema = z.object({
   ),
   script: ScriptSchema,
 })
-// The plan as the project keeps it; `ids`: only these scenes.
+// The plan as the project keeps it; `ids`: only these scenes. Records that cannot be read stop the work: judged against
+// an empty plan, everything holds.
 export function planIn(records: unknown, ids?: string[]): Plan {
-  const read = RecordsSchema.safeParse(records)
-  if (!read.success) return { style: '', music: '', scenes: [], shared: [] }
-  const { project, scenes, script } = read.data
+  if (records === null) return { style: '', music: '', scenes: [], shared: [] }
+  const { look, scenes, script } = RecordsSchema.parse(records)
   return {
-    ...project,
+    ...(look ?? { style: '', music: '' }),
     scenes: scenes
       .filter((s) => !ids || ids.includes(s.id))
       .map((s) => {
@@ -474,6 +473,10 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
   return { open: say('open'), left: say('left') }
 }
 
+// Shot by shot nobody sees a thing that is on a back in one and on a chair in the next, so each is followed through all.
+const HELD =
+  'What holds each thing, and what moves it: take every person and every thing that is worn, carried, handled or moved, one by one, from the first second to the last and across every cut, and write its way into found: what holds it (a shoulder, a hand, a table, a hook, the floor), and at which second that changes. Nothing moves, comes off or lands by itself. For a thing that stays, the words say what it stays on, and no phrase can be taken for it going somewhere: "comes to rest", "lands", "is now at" of a pack that is to stay on a back has it leave the back. For one that changes, they say which hand or what else takes it, from where, by which way, where it is set down and when it is let go, in the seconds there are. And each person does what they do as anybody would with what they have on and in their hands: what is in the way of it is taken off or put down first. The model follows such a phrase or finds a way of its own in the middle of the shot, and a thing is then on somebody in one picture and elsewhere in the next: that is severe. Severe is not what stays where it is as anybody would take it, though nobody says so.'
+
 export interface Words {
   title: string
   // What the user knows it as, where the title is an id.
@@ -502,6 +505,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
   const questions = [
     ...parts,
+    { key: hash('held', text), text: HELD },
     {
       key: hash(text, ...w.files),
       text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
@@ -543,7 +547,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
 export const notedBefore = (root: string, scene: string): string =>
   told(
     reviewsOf(root)
-      .filter((r) => r.title === scene && once(r.stage))
+      .filter((r) => r.title === scene && (once(r.stage) || r.stage === 'words'))
       .flatMap((r) => r.left.filter((x) => x.weight === 'major' && !x.accepted).map((x) => ({ text: r.stage, ...x }))),
   )
 

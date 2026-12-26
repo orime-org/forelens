@@ -9,6 +9,7 @@ import {
   letGo,
   lookAt,
   notedBefore,
+  planIn,
   planOf,
   reviewFilm,
   reviewPlan,
@@ -111,17 +112,36 @@ describe('judging a plan', () => {
   })
 })
 
+describe('the plan as the project keeps it', () => {
+  const kept = {
+    look: { style: 'ink', music: 'none' },
+    scenes: [{ id: 'a', title: 'One', summary: '1. Table. Mei sits.', acting: [{ shot: 1, name: 'Mei', does: 'sits', feels: 'calm' }] }],
+    script: { sections: [] },
+  }
+  it('is read with its style, its scenes and their shots', () => {
+    const read = planIn(kept)
+    expect(read).toMatchObject({ style: 'ink', music: 'none', scenes: [{ title: 'One' }] })
+    expect(read.scenes[0]!.shots).toHaveLength(1)
+  })
+  it('stops the work when it cannot be read, since against an empty plan everything holds', () => {
+    expect(() => planIn({ ...kept, script: undefined })).toThrow()
+    expect(planIn(null).scenes).toEqual([])
+  })
+})
+
 describe('judging the words for a model', () => {
   const review = (prompt: string, by: Judge): ReturnType<typeof reviewWords> =>
     reviewWords(root, { title: 'Mei', input: { prompt }, files: [], pictures: [], plan: plan(), whole: false, causes: [] }, by)
-  it('judges them once: other words go through, the same ones are judged again', async () => {
+  it('judges what was changed in them again, and what still stands as it was only once', async () => {
     const wrong = judge(/Light/, ['Mei sits'], 'severe')
     expect((await review('Mei sits, calm', wrong)).open).toContain('which hand')
     const light = Number(/^(\d+)\. Light/m.exec(told[0]!)![1])
     expect((await review('Mei sits, calm', wrong)).open).toContain('which hand')
     expect(asked[1]).toEqual([light])
-    expect((await review('Mei stands, a lamp from the left', wrong)).open).toBe('')
-    expect(asked).toHaveLength(2)
+    // Written anew, the light is judged again, and with it what goes through the whole clip.
+    expect((await review('Mei sits, a lamp from the left', judge(null, ['Mei sits']))).open).toBe('')
+    const [held, whole] = [/^(\d+)\. What holds each thing/m, /^(\d+)\. All of it together/m].map((q) => Number(q.exec(told[0]!)![1]))
+    expect(asked[2]).toEqual([light, held, whole])
   })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)

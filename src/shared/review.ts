@@ -5,9 +5,10 @@ import { z } from 'zod'
 export const STAGES = ['script', 'look', 'shots', 'cast', 'white', 'words', 'sample', 'film'] as const
 export type Stage = (typeof STAGES)[number]
 
-// Words and white models are looked at once: the sample that comes after them is made in minutes and costs little, and
-// shows the user more than another round of judging would. A picture, voice or clip is looked at each time it is made.
-const ONCE: readonly Stage[] = ['script', 'look', 'shots', 'white', 'words']
+// The plan and the white model are looked at once: the sample that comes after them is made in minutes and costs little,
+// and shows the user more than another round of judging would. The words a clip is made from are what the model gets, so
+// whatever is changed in them is looked at again; and a picture, voice or clip each time it is made.
+const ONCE: readonly Stage[] = ['script', 'look', 'shots', 'white']
 export const once = (stage: Stage): boolean => ONCE.includes(stage)
 
 // How heavy a fault is.
