@@ -267,7 +267,7 @@ for (const background of [false, true]) test(`the plan the director writes${back
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   const shot = { title: 'Wide', description: 'Mei at the table', acting: [{ name: 'Mei', does: 'sits still', feels: 'calm' }] }
-  const calls = [{ title: 'Kitchen', shots: [{ ...shot, acting: [{ who: 'Mei' }] }] }, { title: 'Kitchen', shots: [shot] }].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
+  const calls = [{ title: 'Kitchen', states: [], shots: [{ ...shot, acting: [{ who: 'Mei' }] }] }, { title: 'Kitchen', states: [], shots: [shot] }].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
   writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(background ? [['next', calls], ['run_in_background', { title: 'Plan', brief: 'Write it' }]] : calls))
   const { app, win } = await launch({ project: root, userData: mkdtempSync(join(tmpdir(), 'forelens-')) })
   await win.getByTestId('rail-director').click()

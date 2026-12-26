@@ -3,6 +3,9 @@ import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { ASPECTS, aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
 import { programOf } from '../../../shared/agents.js'
+import type { MadeFile } from '../../../shared/made-files.js'
+import { fileOf } from '../../../shared/workspace/pictures.js'
+import { listed, madeForScene, traced } from '../../../shared/workspace/roots.js'
 import { actingGaps } from '../../../shared/workspace/acting.js'
 import { BREAKDOWN_FENCE, splitReply } from '../../../shared/workspace/breakdown.js'
 import { toolText } from '../workspace/ThinkingFold.js'
@@ -13,7 +16,7 @@ import { FILMING_MAX, type Agent, type Attachment, type Task } from '../../../sh
 
 const MAKERS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
 
-const BREAKDOWN = `The breakdown is the whole of the film as you have it: the plan, the script, the scenes with their shots, the people, places and props. Whenever you have one, or change it, put it into the project with write_plan; nothing you only say in a reply is in the project. ForeLens fills the scene list, the papers and the asset library from it and adds an actor for each character. Write its names and text in the user's language. Scenes and shots are shown with their numbers, so a title holds none. Every shot has its own "acting", with "does" and "feels" filled for everyone seen or heard in it, calm people too; an empty "acting" says that nobody is. "format" of the script is mainland or hollywood, "aspect" one of ${ASPECTS.join(', ')}; "missing" holds what the user still has to bring.`
+const BREAKDOWN = `The breakdown is the whole of the film as you have it: the plan, the script, the scenes with their shots, the people, places and props. Whenever you have one, or change it, put it into the project with write_plan; nothing you only say in a reply is in the project. ForeLens fills the scene list, the papers and the asset library from it and adds an actor for each character. Write its names and text in the user's language. Scenes and shots are shown with their numbers, so a title holds none. Every shot has its own "acting", with "does" and "feels" filled for everyone seen or heard in it, calm people too; an empty "acting" says that nobody is. Every scene has its own "states", empty when everyone and everything looks as on their base picture. "format" of the script is mainland or hollywood, "aspect" one of ${ASPECTS.join(', ')}; "missing" holds what the user still has to bring.`
 
 // Where the skills that come with ForeLens are, for an agent that does not find them by itself.
 const skill = (name: string): string => `the ${name} skill (.claude/skills/${name}/SKILL.md in the project folder; Codex: .agents/skills)`
@@ -36,6 +39,7 @@ const PLAN = [
   'What the user has settled is settled: do it their way, also where you would have done otherwise. When something they want contradicts itself or the story, or cannot happen or be made the way they put it, say what does not go together, what they would see, and what you propose, and let them decide before you write on. What they have not settled you find out before you ask: look up with web_search how films of this kind and this length are done, several of them, and offer what holds there with the reason in a sentence, so that they choose between things that work.',
   '1. Ask, with one ask_user card, for what the user has not said yet: the visual style (two to four that suit this story, the one you recommend first, those of the ForeLens library with their id in "style" so that the user sees them) and the shape of the picture (' + ASPECTS.join(', ') + '; say what each you offer suits, such as a cinema screen or a phone). Take what they already said as settled.',
   '2. Write the plan, in words for what can be seen and heard, as fine as the film shall be: the white model, the pictures and the clips can be no better than these words, and whatever they leave open is made up by whoever comes next. Two people who cannot ask each other would build the same scene from them. For the film, "style": medium (live action, 3D animation, 2D animation…), time and place, colours, texture; "aspect"; "music": its mood and instruments, where in the film it comes in and where it stays silent. For each scene, "light": where it comes from, how bright and how warm it is, how it changes; "music": what it does in this scene, and whether it goes on over from the scene before or into the next; "shots": for each, the size of the shot, where the camera is and how it moves, and what happens in it, with an "acting" entry for every character seen or heard: "does", their movement from the beginning of the shot to its end, and "feels", what they feel, how strongly, and what shows it in eyes, brow, mouth, breath, hands and voice. Nobody is ever without a feeling, and calm is one: "calm, the shoulders low, blinking slowly, the voice level". When the original or the script does not say it, work it out from what has just happened to them and what they want, and write it down: left open, each picture, clip and voice makes up another, and the user pays for the draw. A character is their look, their voice and this: the user sees the three together in the asset library.',
+  'Everyone and everything in the film has one look they always go back to, settled once in their description and drawn in one base picture. What looks otherwise for a time is a state, and you write it into "states" of every scene it is seen in: "name" and "state", the same words each time; "changes", what is different, where on them and how much; "stays", what it is still known by; "shots" when it holds for some shots only; "of" when it is a change of another state, such as clothes worn at one age. It is the same for people, places and things. A person: as a child and in old age (the shape of the eyes, the bones of the face, the ears, a mark stay; height, build, skin and hair change), in other clothes, hurt, wet, dirty. A place: a table kicked over and lying on its side, a window broken, the room after the fire. A thing: a knife drawn from its sheath, the blade wet with juice, a letter torn. Go through the script for each act that leaves something changed, and follow it from the shot it happens in, through every scene after it, to the shot it is put right in, where the look goes back to the base picture; time that passes unseen between two scenes says itself whether it is put right. What moves within a shot and leaves nothing changed is acting and no state.',
   '3. Write it into the project with write_plan. Somebody who did not write it judges the script, then the look, then the shots: what does not work or could not happen, what the words leave open, where they contradict each other; settle what is severe in the words and call it again; it goes in then, and the rest is only noted. What only the user can decide goes into the card.',
   '4. Show the whole plan in the "detail" of an ask_user card, the film first and then scene by scene, and let the user agree or say what to change. Change it, write it again, and show it again until they agree.',
   '5. Then hand out the work.',
@@ -45,6 +49,7 @@ const PLAN = [
 const IN_LINE = [
   'The screenplay, the plan and the shots tell one film and always agree with each other. You alone write them: the user pins notes on their words, or says what they want different, and you make the change. Whenever anything in one of them changes, for whatever reason (a note, a wish said to any agent, your own rewrite), go through the other two for everything that rests on it, and bring them in line in the same breakdown, and write it with write_plan. A line cut changes the shot it was said in; a scene moved to the night changes its heading, its light and every shot that shows the sky; a new shot can need words, a prop or a place. The original alone is never changed.',
   'Then look at what was made from them: have the agents responsible change the sets, the performance, the lines on the timeline and the cameras that no longer fit, naming the scenes and what is different. Pictures and videos that no longer fit are made again too, once what they are made from is right; tell the user which ones.',
+  'Mend every fault where it came in. A note of the user or a finding shows it in a clip, and it can have come in at any step before: the words of the plan, a base picture, a state, a voice, the white model, the prompt, the clip itself. `trace` shows the steps something came from and everything made from each; go back to the first one that is wrong, have that mended, and then everything that rests on it made again, in order, and nothing else. A base picture that is exchanged takes with it every picture drawn from it and every clip they are in; ForeLens lists them and lets none of them be used further. Tell the user in a sentence at which step it came in, what is made again because of it, and what stays as it is.',
   'Words the user gives in a note go in as they wrote them. When a note goes against something else they agreed to, ask which holds. Tell them in a few sentences what else you changed because of it.',
   'Your breakdown replaces all of it, so before you send one, read how it stands now in .forelens/records.json ("project", "scenes" with "summary" holding the shots and "acting" what each character does and feels in them, "script"), and carry over every word you do not mean to change. Never write in that file.',
 ].join('\n')
@@ -165,6 +170,20 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
   return again + about + withFiles(text, said.attachments) + table + acting
 }
 
+// Where what the user pinned a note on comes from and what was made from it, so that a fault is mended where it came in
+// and everything that rests on that with it. Empty for a note on words, and for what is not a note.
+export function noteTrace(ws: Pick<Workspace, 'annotations' | 'assets' | 'scenes' | 'script' | 'agents' | 'generations'>, taskId: string, files: MadeFile[]): string {
+  const on = ws.annotations.find((a) => a.taskId === taskId)?.on
+  if (!on) return ''
+  const url = on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId)?.url : 'generationId' in on ? ws.generations.find((g) => g.id === on.generationId)?.videoUrl : null
+  const file = on.kind === 'file' ? on.path : url?.startsWith('forelens-file:') ? fileOf(url) : null
+  // Oldest first, as they were made.
+  const made = [...files].sort((a, b) => a.at - b.at).map((f) => ({ file: f.path, ...(f.from ? { from: f.from } : {}) }))
+  if (file && made.some((m) => m.file.normalize() === file.normalize())) return `\n\nWhere it comes from and what it went into. When the note asks for a change, find the step the fault came in at, mend it there, and have everything that rests on that step made again; tell the user which step it was and what is made again because of it:\n${traced(ws, made, file)}`
+  const of = 'sceneId' in on && on.sceneId ? listed(ws, madeForScene(ws, made, on.sceneId)) : []
+  return of.length > 0 ? `\n\nMade of this scene so far, in the order it was made. When the note asks for a change, have everything of it that shows what changes made again, from the first step on, and tell the user what that is:\n${of.join('\n')}` : ''
+}
+
 // The part of a reply still being written that the user reads: a breakdown block, which
 // an agent whose session began before write_plan can still send, is cut off as soon as it starts.
 const shownWhileWriting = (raw: string): string => {
@@ -222,7 +241,11 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
     () =>
       bridge.onAgentEvent((e) => {
         if (e.kind === 'library') {
-          dispatchTo(e.root, { type: 'addToLibrary', files: [{ url: e.url, title: e.title, ...(e.shows === undefined ? {} : { shows: e.shows }), ...(e.inUse === undefined ? {} : { inUse: e.inUse }), ...(e.scenes ? { scenes: e.scenes } : {}) }] })
+          dispatchTo(e.root, { type: 'addToLibrary', files: [{ url: e.url, title: e.title, ...(e.shows === undefined ? {} : { shows: e.shows }), ...(e.inUse === undefined ? {} : { inUse: e.inUse }), ...(e.scenes ? { scenes: e.scenes } : {}), ...(e.base ? { base: e.base } : {}), ...(e.state ? { state: e.state } : {}), ...(e.out ? { out: e.out } : {}) }] })
+          return
+        }
+        if (e.kind === 'outOfDate') {
+          dispatchTo(e.root, { type: 'outOfDate', files: e.files, is: e.is })
           return
         }
         if (e.kind === 'realVideo') {
@@ -398,7 +421,8 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
     running.current.set(runId, { part: 0, unread: [], projectId, agentId: task.agentId, taskId: task.id, ...(task.reportTo ? { reportTo: task.reportTo } : {}), fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'), jobs: 0, raw: '', thinking: '', tool: null, startedAt: Date.now(), assigned: [] })
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
-    const message = turnMessage(ws, task.id)
+    const said = turnMessage(ws, task.id)
+    const root = ws.project.root
     const history = ws.messages
       .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
       .map((m) => `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`)
@@ -412,6 +436,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
     }
     const start = async (): Promise<void> => {
       const why = running.current.get(runId)?.stopped ? t('agent.stopped') : await missing()
+      const message = said + (root && ws.annotations.some((a) => a.taskId === task.id) ? noteTrace(ws, task.id, await bridge.madeFiles(root)) : '')
       if (why === null && !running.current.get(runId)?.stopped) return bridge.runAgent({ runId, program, projectId, agentId: task.agentId, root: ws.project.root, instructions: instructionsFor(ws, task.agentId), message, history, crew: ws.agents, director: ws.agents.find((a) => a.id === task.agentId)?.template === 'director', ...(task.reportTo ? { reportTo: task.reportTo } : {}) })
       running.current.delete(runId)
       fail(why ?? t('agent.stopped'))

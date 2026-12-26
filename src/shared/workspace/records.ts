@@ -91,7 +91,7 @@ export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
 // a picture is of; `scenes`: the scenes it is made for; `costUsd`: its estimate, when there is one.
-export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), scenes: z.array(Id).optional(), costUsd: z.number().optional() })
+export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), state: z.string().min(1).optional(), scenes: z.array(Id).optional(), costUsd: z.number().optional() })
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
@@ -180,6 +180,10 @@ export const AssetSchema = z.object({
   name: z.string().min(1).optional(),
   // The scenes it was made for, as the agent said when it had it made.
   scenes: z.array(Id).optional(),
+  // The one picture everything else of whom it shows is drawn from.
+  base: z.literal(true).optional(),
+  // How they look in it, when that is not as on the base picture: a state of the plan.
+  state: z.string().min(1).optional(),
   url: z.string().nullable(),
   media: z.enum(['image', 'video', 'audio', 'model']),
   source: z.enum(['user', 'generated', 'needed']),
@@ -270,6 +274,12 @@ export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.re
 export const ActingSchema = z.object({ shot: z.number().int().positive(), name: z.string().min(1), does: z.string().default(''), feels: z.string().default('') })
 export type Acting = z.infer<typeof ActingSchema>
 
+// Someone or something that looks otherwise in a scene than on their base picture: another age, other clothes, hurt, wet,
+// a room after the fire. `of`: the state it is a change of, when that is not the base; `shots`: the planned shots it is
+// so in, counted from 1, left out for the whole scene.
+export const StateSchema = z.object({ name: z.string().min(1), state: z.string().min(1), changes: z.string().min(1), stays: z.string().min(1), of: z.string().min(1).optional(), shots: z.array(z.number().int().positive()).min(1).optional() })
+export type State = z.infer<typeof StateSchema>
+
 export const WorkspaceSceneSchema = z.object({
   id: Id,
   title: z.string().min(1),
@@ -277,6 +287,8 @@ export const WorkspaceSceneSchema = z.object({
   acting: z.array(ActingSchema).optional(),
   // The planned shots, counted from 1, of which it is said that nobody is seen in them.
   nobodyIn: z.array(z.number().int().positive()).optional(),
+  // Who and what looks otherwise here; everyone and everything else is as on their base picture.
+  states: z.array(StateSchema).optional(),
   music: z.string(),
   // The scene's light as the director's plan puts it: where it comes from, how bright and warm it is, how it changes.
   light: z.string().default(''),

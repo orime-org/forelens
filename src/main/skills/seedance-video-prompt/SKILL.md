@@ -27,7 +27,7 @@ Read its parameters with list_models and its `model` argument before you fill in
 2. The scene's script: actions and lines; and what each character does and feels in each shot, under `acting` of the scene in `.forelens/records.json`.
 3. The white-model video of the final cut (record_video). Its answer says which colour each person and thing is.
 4. The voice in use of each character who has a line in this clip.
-5. One picture for each person and each thing that matters and is seen in this clip, and one or two of the place. Leave out what is not seen. Up to 5 people hold best; past 8 likenesses start to slip.
+5. The base picture of each person, each thing that matters and the place seen in this clip, or that of the state the plan has them in here (`library` says which); both, when it changes within the clip. A further view of the place can go beside it. Leave out what is not seen. For each one in a state the prompt says what is different from the base picture, where and how much, in the words of the plan, and from which second on when it changes: "the table of {{ref:images:3}} lies on its side from 4 s on, its top towards the door". Up to 5 people hold best; past 8 likenesses start to slip.
 
 The order in the input is the number in the prompt: the first of `images` is `{{ref:images:1}}`, the first of `videos` is `{{ref:videos:1}}`, the first of `audios` is `{{ref:audios:1}}`. ForeLens turns down an input with a file the prompt does not name.
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ASPECTS } from '../picture.js'
-import { ActingSchema, ScriptFormatSchema } from './records.js'
+import { ActingSchema, ScriptFormatSchema, StateSchema } from './records.js'
 
 // What the director sends back after reading the user's material: the scenes with their shots and script, and the
 // people, places and props the film needs. It comes as a fenced block at the end of a reply.
@@ -21,6 +21,7 @@ export const BreakdownSchema = z.object({
         place: z.string().default(''),
         light: z.string().optional(),
         music: z.string().optional(),
+        states: z.array(StateSchema).optional().catch(undefined),
         shots: z.array(z.object({ title: z.string().min(1), description: z.string().default(''), acting: z.array(ActingSchema.omit({ shot: true })).optional().catch(undefined) })).default([]),
         script: z.array(z.object({ type: z.enum(['sceneHeading', 'action', 'character', 'dialogue']), text: z.string() })).default([]),
       }),
@@ -59,4 +60,23 @@ export function splitReply(text: string): { text: string; breakdown: Breakdown |
   } catch {
     return { text: shown, breakdown: null }
   }
+}
+
+// What does not add up in the states of a plan: a state is the same words wherever it is named, belongs to somebody or
+// something of the film, and goes back to the base picture in one step or two.
+export function statesProblem(b: Breakdown): string | null {
+  const all = b.scenes.flatMap((s) => (s.states ?? []).map((x) => ({ ...x, scene: s.title, last: s.shots.length })))
+  const names = new Set([...b.characters, ...b.places, ...b.props].map((x) => x.name).concat(b.scenes.map((s) => s.place)))
+  const first = (name: string, state: string): (typeof all)[number] | undefined => all.find((x) => x.name === name && x.state === state)
+  const wrong = all.flatMap((x) => {
+    const one = first(x.name, x.state)!
+    const of = x.of === undefined ? undefined : first(x.name, x.of)
+    return [
+      ...(names.has(x.name) ? [] : [`"${x.name}" in ${x.scene} is no character, place or prop of the breakdown`]),
+      ...(one.changes === x.changes && one.stays === x.stays && one.of === x.of ? [] : [`${x.name} as "${x.state}" is described otherwise in ${x.scene} than in ${one.scene}: one state is one look, so give it the same words, or another name when it differs`]),
+      ...(x.of === undefined || (of && of.of === undefined && x.of !== x.state) ? [] : [`${x.name} as "${x.state}" is a change of "${x.of}", which ${of ? 'is itself a change of another state' : 'no scene names'}: "of" names a state drawn from the base picture, such as an age, or is left out`]),
+      ...(x.shots?.some((n) => n > x.last) ? [`${x.scene} has no shot ${x.shots.find((n) => n > x.last)}`] : []),
+    ]
+  })
+  return wrong.length > 0 ? `The states do not add up: ${[...new Set(wrong)].join('; ')}.` : null
 }

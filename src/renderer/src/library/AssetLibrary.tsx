@@ -134,13 +134,15 @@ export function AssetLibrary({ ws, t, dropping, onAdd, onClose, onOpen, retake: 
   )
 }
 
+// A card shows the base picture, which the others are drawn from, else the newest.
 function Card({ card, t, onOpen }: { card: LibraryCard; t: Translate; onOpen(assetId: string): void }): JSX.Element {
   const newest = card.versions[0]!
+  const cover = card.versions.find((a) => a.base) ?? newest
   const n = card.versions.length
   return (
-    <button className="library-card" data-testid={`asset-${newest.id}`} title={card.title} onClick={() => newest.url && onOpen(newest.id)}>
+    <button className="library-card" data-testid={`asset-${newest.id}`} title={card.title} onClick={() => cover.url && onOpen(cover.id)}>
       <span className="library-picture">
-        <Cover asset={newest} />
+        <Cover asset={cover} />
       </span>
       <b>{card.title}</b>
       <small>{n > 1 && t(card.kind === 'places' ? 'assets.views' : 'assets.versions', { n })}</small>

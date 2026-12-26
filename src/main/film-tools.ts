@@ -14,14 +14,16 @@ import { FILM_MODELS, FINAL_OF, isFinal, modelProblem, SAMPLE_DAYS, STORY_VIDEO,
 import type { WindowRequest } from '../shared/window-request.js'
 import { GenerationSchema, type GenerationRequest } from '../shared/workspace/records.js'
 import { PlaceFileSchema, PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
-import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, picturesInUse, readLibrary, seenIn, speakersIn, subjectOf, voiceProblem, type Library, type Made } from '../shared/workspace/pictures.js'
+import { fileOf, generatedFrames, isCharacter, isPlace, loneFrames, pictureProblem, baseOf, filesInState, picturesInUse, picturesOf, readLibrary, stateOf, thingsIn, voicesInUse, seenIn, speakersIn, subjectOf, voiceProblem, type Library, type Made } from '../shared/workspace/pictures.js'
+import { assetOf, drawnFromProblem, listed as listedFiles, madeForScene, madeOutOf, replacedIn, roleOf, traced } from '../shared/workspace/roots.js'
+import { loadSpending } from './spending.js'
 import { feelingProblem } from '../shared/workspace/acting.js'
 import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteModelNotRight, whiteModelProblem, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, noteMaker, sampleOf } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { placeNotes } from './scene-store.js'
 import { brokenChanges, causesOf, changesOf, reviewScene } from './scene-review.js'
-import { askBeforeNext, filmHolds, letGo, lookAt, notedBefore, planIn, reviewFilm, reviewPlan, reviewWords, shotText, wrongWith, type FilmScene } from './film-review.js'
+import { askBeforeNext, filmHolds, letGo, lookAt, notedBefore, planIn, reviewFilm, reviewPlan, reviewWords, shotText, wrongWith, type FilmScene, type Plan } from './film-review.js'
 import type { Judge } from './judging.js'
 import { clipSeconds, fileSeconds, hear, listModels, priceOf, priceText, beingJudged, usd, waitingTasks, type GatewayModel } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -49,8 +51,11 @@ export interface Studio {
   // any more, so the scene stops saying that one is being generated.
   realVideo(root: string, sceneId: string, file: string | null): void
   // A file of the project goes into the asset library, where the user sees it: `shows`, who or what it is of; `inUse`,
-  // it is right and goes into every clip they are in.
-  addToLibrary(root: string, item: { file: string; title: string; shows?: string; inUse?: boolean; scenes?: string[] }): void
+  // it is right and goes into every clip they are in; `base`, it is the one picture the rest of them is drawn from;
+  // `state`, how they look in it; `out`, the files of them that are no longer in use.
+  addToLibrary(root: string, item: { file: string; title: string; shows?: string; inUse?: boolean; scenes?: string[]; base?: true; state?: string; out?: string[] }): void
+  // Something these files were made from is no longer in use (`is`), or the user takes them as they are.
+  outOfDate(root: string, files: string[], is: boolean): void
 }
 
 // What the window answers to placeCamera.
@@ -228,10 +233,10 @@ function heldClip(studio: Studio, root: string, made: Made): boolean {
 }
 
 // The names of the people standing in a scene's set; none when the scene has no set yet.
-function peopleInSet(studio: Studio, root: string, sceneId: string): string[] {
+function namesInSet(studio: Studio, root: string, sceneId: string): string[] {
   try {
     const b = studio.bundle(root, sceneId)
-    return Object.keys(b.scene.entities).flatMap((id) => (b.scene.entities[id]!.kind === 'character' ? [b.names[id] ?? id] : []))
+    return Object.keys(b.scene.entities).map((id) => b.names[id] ?? id)
   } catch {
     return []
   }
@@ -258,9 +263,10 @@ export function libraryText(library: Library): string {
       continue
     }
     const lines = groups.get(name) ?? [`${name} (${isPlace(library, name) ? 'place' : isCharacter(library, name) ? 'character' : 'thing'})${a.label === name ? '' : `: ${a.label.replace(`${name}: `, '')}`}`]
-    if (file) lines.push(`  - ${file}${a.media === 'audio' ? ' (voice)' : ''}: ${a.step === 'ready' ? 'in use' : 'not in use'}`)
+    if (file) lines.push(`  - ${file}${a.media === 'audio' ? ' (voice)' : ''}: ${a.step === 'ready' ? 'in use' : 'not in use'}${a.media === 'image' && baseOf(library, name) === file ? ', base picture' : ''}${a.state ? `, as "${a.state}"` : ''}`)
     groups.set(name, lines)
   }
+  for (const s of library.scenes) for (const x of s.states ?? []) groups.get(x.name)?.push(`  - in scene "${s.title}"${x.shots ? `, shots ${x.shots.join(', ')}` : ''}: as "${x.state}"${x.of ? `, drawn from "${x.of}"` : ''}; changes: ${x.changes}; stays: ${x.stays}`)
   const speakers = speakersIn(library, library.scenes.map((s) => s.id))
   const has = (name: string, media: 'image' | 'audio'): boolean => library.assets.some((a) => a.url && a.media === media && subjectOf(a) === name)
   const named = [...groups].map(([name, lines]) => [...lines, ...(has(name, 'image') ? [] : ['  - no picture yet']), ...(speakers.includes(name) && !has(name, 'audio') ? ['  - has lines in the script, no voice yet'] : [])].join('\n'))
@@ -378,7 +384,7 @@ async function givenFiles(root: string, studio: Studio, keep: (file: string, byt
       const shown = spread(edges(segments), 27)
       pictures.push(...(await sheets(keep, `renders/${white.scene}/words`, shown, (frames) => studio.window({ kind: 'whiteFrames', root, sceneId: white.scene, frames }), (f) => `${((f - white.from) / b.fps).toFixed(1)} s`)))
       files.push(`${mark} ${file}: the white-model video of the scene. In it: ${whoIsWhichColor(b)}`)
-    } else files.push(`${mark} ${file}${who ? `: ${mediaOf(file) === 'audio' ? 'the voice' : 'a picture'} of ${who}` : ''}`)
+    } else files.push(`${mark} ${file}${who ? `: ${mediaOf(file) === 'audio' ? 'the voice' : 'a picture'} of ${who}; here it is ${roleOf(readLibrary(loadRecords(root)), file)}` : ''}`)
   }
   return { files, pictures }
 }
@@ -475,9 +481,11 @@ export async function lookAtMade(root: string, studio: Studio, judge: Judge, mad
     // A sound nobody could listen to cannot be judged.
     if (media === 'audio' && heard.length === 0) return unheard.trim()
     // Every picture of one person or place shows the same one.
-    const beside = media === 'image' && made.shows ? picturesInUse(readLibrary(loadRecords(root)), made.shows).filter((f) => !files.includes(f) && !made.from.includes(f)) : []
-    const given = [...made.from.filter((f) => mediaOf(f) === 'image'), ...beside].map((file) => ({ mark: '', file }))
-    const called = made.scene && readLibrary(loadRecords(root)).scenes.find((s) => s.id === made.scene)?.title
+    const library = readLibrary(loadRecords(root))
+    const beside = media === 'image' && made.shows ? picturesInUse(library, made.shows).filter((f) => !files.includes(f) && !made.from.includes(f)) : []
+    const base = made.shows ? baseOf(library, made.shows) : null
+    const given = [...new Set([...(base && media === 'image' ? [base] : []), ...made.from.filter((f) => mediaOf(f) === 'image'), ...beside])].filter((f) => !files.includes(f)).map((file) => ({ mark: '', file }))
+    const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
     const { open, left } = await lookAt(root, { subject: subjectOfMade(made, media), cast: !!made.shows, title: made.shows ?? called ?? made.title, files, prompt: made.prompt, pictures, heard: heard.length > 0 ? heard.join('\n\n') : null, given: [...(await givenFiles(root, studio, keep, given)).files, ...(media === 'video' ? await besideIt(root, studio, keep, made.from, files) : [])], plan: planIn(loadRecords(root), made.scenes), shots, causes }, judge)
     const points = left ? left.split(/\n(?=- \[)/) : []
     const major = points.filter((p) => !p.startsWith('- [minor]')).join('\n')
@@ -504,6 +512,96 @@ export function filmFiles(records: unknown): { id: string; title: string; file: 
     return { id, title, file: newest && fileOf(newest.videoUrl!) }
   })
 }
+// Why these files cannot be used: something they were made from is not in use any more. Null when none is out of date.
+function outOfDate(root: string, files: string[], itself = false): string | null {
+  const library = readLibrary(loadRecords(root))
+  const made = madeFiles(root)
+  const old = [...new Set(files.map((f) => f.replace(/^\.?\//, '')))].flatMap((f) => {
+    const from = replacedIn(library, made, f, itself)
+    return from.length > 0 ? [`- ${f}: ${from.map((x) => `${x.file === f ? 'it' : x.file} is a picture or voice of ${x.name}${x.state ? ` as "${x.state}"` : ''} that is not in use; in use: ${(assetOf(library, x.file)?.media === 'audio' ? voicesInUse(library, x.name) : filesInState(library, x.name, x.state ?? null)).join(', ') || baseOf(library, x.name) || 'none'}`).join('; ')}`] : []
+  })
+  return old.length > 0 ? `Out of date:\n${old.join('\n')}\nBeside what is made from the pictures in use now, it would show another person, place or thing. Make it again from those, beginning with the first step (\`trace\` lists them), or, when the user has said that it is good as it is, put that down with accept_result.` : null
+}
+
+// Pictures nobody can tell the origin of: neither given by the user, nor made with a tool here, nor said where they were
+// cut from.
+const ofUnknownOrigin = (root: string, files: string[]): string[] => {
+  const known = new Map(madeFiles(root).map((m) => [m.file, m.from]))
+  const { assets } = readLibrary(loadRecords(root))
+  return files.map((f) => f.replace(/^\.?\//, '')).filter((f) => !/^[a-z]+:/i.test(f) && !/^(assets|generated)\//.test(f) && known.get(f) === undefined && !assets.some((a) => a.base && a.url && fileOf(a.url) === f))
+}
+
+// Where a file that something was found wrong with comes from, and what else was made from the same: a fault is mended at
+// the step it came in at, and everything that rests on that step with it. Empty when nothing was found.
+export function affectedBy(root: string, files: string[]): string {
+  const wrong = files.filter((f) => wrongWith(root, f, true))
+  if (wrong.length === 0) return ''
+  const library = readLibrary(loadRecords(root))
+  const made = madeFiles(root)
+  const from = [...new Set(wrong.flatMap((f) => madeFrom(root, f)))]
+  if (from.length === 0) return ''
+  const rest = madeOutOf(made, from.filter((f) => assetOf(library, f))).filter((f) => !files.includes(f))
+  return [
+    'It was made from the following. Find the step the fault came in at and mend it there, not further down:',
+    ...listedFiles(library, from),
+    ...(rest.length > 0 ? ['When one of the pictures or voices is what is wrong, this was made from them too and is made again with it:', ...listedFiles(library, rest, costOf(root))] : []),
+  ].join('\n')
+}
+
+// What was made from words of the plan that are different now, scene by scene; empty when nothing was.
+export function restingOn(root: string, before: Plan, now: Plan): string {
+  const library = readLibrary(loadRecords(root))
+  const made = madeFiles(root)
+  const film = before.style !== now.style
+  const parts = library.scenes.flatMap((s) => {
+    const [was, is] = [before, now].map((p) => p.scenes.find((x) => x.title === s.title))
+    if (!was || !is || (!film && JSON.stringify(was) === JSON.stringify(is))) return []
+    const files = listedFiles(library, madeForScene(library, made, s.id), costOf(root))
+    return files.length > 0 ? [`Scene "${s.title}":\n${files.join('\n')}`] : []
+  })
+  return parts.length > 0 ? `${film ? 'The style of the film' : 'What these scenes are made from'} is different now. Made from the words before, in the order it was made; go through it from the first step on, have what no longer fits made again with everything after it, and leave the rest:\n${parts.join('\n')}` : ''
+}
+
+// What was charged for a generated file, as an end to its line. A file is named after the end of its task's id.
+function costOf(root: string): (file: string) => string {
+  const charged = loadSpending(root).flatMap((x) => (x.kind === 'generation' && x.costUsd ? [x] : []))
+  return (file) => {
+    const id = /-([0-9a-f]{8})-\d+\.\w+$/.exec(file)?.[1]
+    const cost = id && charged.find((x) => x.id.endsWith(id))?.costUsd
+    return cost ? `: cost US$${cost.toFixed(2)}` : ''
+  }
+}
+
+// Where a file goes in the library, and which files of the same person, place or thing go out of use for it; or why it
+// cannot go there. A picture is the base, or was drawn from it.
+export function placeInLibrary(library: Library, made: Made[], file: string, { shows, in_use, state, base, because }: { shows?: string | undefined; in_use?: boolean | undefined; state?: string | undefined; base?: true | undefined; because?: string | undefined }): string | { name: string | null; out: string[]; base?: true; state?: string } {
+  const there = assetOf(library, file)
+  const name = shows === undefined ? ((there && subjectOf(there)) ?? null) : shows || null
+  const as = state ?? there?.state
+  const kept = { name, out: [], ...(as === undefined ? {} : { state: as }) }
+  if (!name) return base || state ? 'Say in `shows` whom or what it is of.' : { name, out: [] }
+  if (state !== undefined && !stateOf(library, name, state)) return `The plan knows no state "${state}" of ${name}. The director writes it into "states" of the scenes, with what changes and what stays; pass it on.`
+  const old = baseOf(library, name)
+  if (in_use === undefined) return base ? 'A base picture is in use: say `in_use` too.' : kept
+  const sound = /\.(mp3|wav|m4a)$/i.test(file)
+  const others = library.assets.filter((a) => a.url && a !== there && a.step === 'ready' && subjectOf(a) === name && a.media === (sound ? 'audio' : 'image'))
+  const inState = others.filter((a) => a.state === as).map((a) => fileOf(a.url!))
+  const resting = as === undefined ? [] : others.filter((a) => a.state && stateOf(library, name, a.state)?.of === as).map((a) => fileOf(a.url!))
+  if (sound) return { ...kept, out: in_use ? inState : [] }
+  if (!in_use) return file === old && others.length > 0 ? `${file} is the base picture of ${name}, and the others in use were drawn from it. Put the one that takes its place in use instead, with \`base\` and \`because\`.` : { ...kept, out: resting }
+  if (file === old) return { ...kept, base: true, out: base ? others.filter((a) => !a.state && !madeOutOf(made, [file]).includes(fileOf(a.url!))).map((a) => fileOf(a.url!)) : [] }
+  const all = others.map((a) => fileOf(a.url!))
+  if (base && as !== undefined) return 'A state is never the base picture.'
+  if (base && all.length > 0 && !because) return `${old ? `${old} is the base picture of ${name}` : `${all.join(', ')} are in use`}. Say in \`because\` why this one takes its place: everything made from what goes out of use is made again with it.`
+  if (base || all.length === 0) return as === undefined ? { ...kept, base: true, out: all } : `${name} has no base picture in use yet, and "${as}" is drawn from it. Make that first.`
+  if (!old) return `Several pictures of ${name} are in use and none is the base: ${all.join(', ')}. Name one first, with \`base\` and \`because\`.`
+  const from = made.findLast((m) => m.file === file)?.from ?? []
+  const of = as === undefined ? undefined : stateOf(library, name, as)?.of
+  const source = of ? filesInState(library, name, of)[0] : old
+  if (!source || !from.includes(source)) return `This picture was not drawn from ${source ?? `${name} as "${of}"`}, so it shows another ${name} in small things nobody asked for. ${madeOutOf(made, [source ?? old]).includes(file) ? 'It is a copy of a copy. ' : ''}Make it again with generate, with ${source ?? old} in \`images\` and what changes in the words. When you cut it out of that file yourself, say so in \`cut_from\`; when it is to be the base picture from now on, say \`base\` and \`because\`.`
+  return { ...kept, out: as === undefined ? [] : [...inState, ...resting] }
+}
+
 // Why the film cannot be called finished yet; null as long as scenes are still to be made, and once it was judged whole.
 export function filmNotJudged(root: string): string | null {
   const files = filmFiles(loadRecords(root)).flatMap((s) => s.file ?? [])
@@ -516,8 +614,9 @@ export function filmNotJudged(root: string): string | null {
 const FILE_INPUTS = ['images', 'image', 'end_image', 'videos', 'video', 'audios', 'audio', 'max_images']
 
 export function filmTools(root: string, studio: Studio, agentId: string, judge: Judge, make?: { offer(card: AskUser, generation: GenerationRequest): void; submit(generation: GenerationRequest, signal: AbortSignal): Promise<string> | void }): Tool[] {
-  const keep = (file: string, bytes: Uint8Array): string => {
-    noteMaker(root, file, agentId)
+  // `from`: the files of the project it is made from; none for what ForeLens draws from the scene.
+  const keep = (file: string, bytes: Uint8Array, from: string[] = []): string => {
+    noteMaker(root, file, agentId, from.map((f) => f.replace(/^\.?\//, '')))
     return write(root, file, bytes)
   }
   const tools: Tool[] = [
@@ -576,7 +675,9 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth', from, to: end })
         const stretch = from > 0 || end < b.scene.lengthFrames ? `-${from}-${end}` : ''
         const file = keep(recordingFile(scene, camera, kind, stretch, sceneMark(b)), bytes)
-        return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${kind === 'white' ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.` : ''}`
+        const earlier = kind === 'white' ? madeFiles(root).filter((m) => madeOfStretch(m.from ?? [])?.scene === scene && !m.from!.some((f) => f.endsWith(`-${sceneMark(b)}.mp4`))) : []
+        const before = earlier.length > 0 ? `\nMade from the scene as it was before its last change; see for each whether what changed is seen in it, and have those made again:\n${listedFiles(readLibrary(loadRecords(root)), earlier.map((m) => m.file), costOf(root)).join('\n')}` : ''
+        return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${kind === 'white' ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.${before}` : ''}`
       },
     ),
     tool(
@@ -669,7 +770,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'take_frame',
       'Takes one picture out of a clip of the project, at a second of it or its last one, into renders/frames/: the moment a next shot goes on from. It costs nothing.',
       z.object({ file: z.string().describe('A video file in the project folder'), at: z.number().nonnegative().optional().describe('Seconds; left out, its last picture') }),
-      async ({ file, at }) => `Took ${keep(`renders/frames/${basename(file).replace(/\.\w+$/, '')}-${at ?? 'last'}.jpg`, await studio.window({ kind: 'takeFrame', root, file, at: at ?? null }))}.`,
+      async ({ file, at }) => `Took ${keep(`renders/frames/${basename(file).replace(/\.\w+$/, '')}-${at ?? 'last'}.jpg`, await studio.window({ kind: 'takeFrame', root, file, at: at ?? null }), [file])}.`,
     ),
     tool(
       'library',
@@ -680,20 +781,58 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     tool(
       'add_to_library',
       'Keeps the asset library in order, which is your work and not the user\'s: puts a file of the project folder into it, says who or what a picture shows or whose voice a sound is, corrects that when it is wrong, and says which one is in use. The user looks at everything here and pins notes on what they want different. Pictures and clips made with generate are there by themselves.',
-      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), shows: z.string().optional().describe('The character, place or thing it is a picture of, or the character whose voice it is, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), in_use: z.boolean().optional().describe('true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before. false when it is no longer wanted, such as after a note of the user') }),
+      z.object({ file: z.string().describe('Its path in the project folder'), title: z.string().min(1).max(60).describe('What it is, in the user\'s language'), cut_from: z.string().optional().describe('For a file you made yourself out of another one of the project, by cropping, resizing or taking a part: that file. Without it nobody can tell where it comes from, and nothing can be made from it'), state: z.string().optional().describe('How they look or sound in it, when that is not as on their base picture: a state the plan names. generate puts it down by itself'), base: z.literal(true).optional().describe('This is their base picture, the one everything else of them is drawn from. The first one put in use is it by itself; say it to name one where several are in use, or to exchange it, with `because`'), because: z.string().min(1).optional().describe('Why another picture becomes the base: what the user said, or what is wrong in the old one'), shows: z.string().optional().describe('The character, place or thing it is a picture of, or the character whose voice it is, named exactly as `library` has it; an empty string when it shows none of them. Left out, that stays as it is'), in_use: z.boolean().optional().describe('true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before of the same state. false when it is no longer wanted, such as after a note of the user') }),
       ({ file, ...rest }) => {
-        const path = relative(root, resolve(root, file))
+        const path = relative(root, resolve(root, file)).split(sep).join('/')
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
-        if (!path.startsWith(`assets${sep}`)) noteMaker(root, path.split(sep).join('/'), agentId)
-        studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows === undefined ? {} : { shows: rest.shows }), ...(rest.in_use === undefined ? {} : { inUse: rest.in_use }) })
-        return `${path} is in the asset library${rest.shows ? ` as ${/\.(mp3|wav|m4a)$/i.test(path) ? 'the voice' : 'a picture'} of ${rest.shows}` : ''}${rest.in_use ? ', in use' : ''}.`
+        const made = madeFiles(root)
+        const before = made.find((m) => m.file === path)
+        const cut = rest.cut_from?.replace(/^\.?\//, '')
+        if (cut && !existsSync(join(root, cut))) throw new Error(`there is no ${cut} in the project folder`)
+        const library = readLibrary(loadRecords(root))
+        const place = placeInLibrary(library, cut ? [...made, { file: path, from: [cut] }] : made, path, rest)
+        if (typeof place === 'string') throw new Error(place)
+        if (cut || (!before && !path.startsWith('assets/'))) noteMaker(root, path, agentId, cut ? [cut] : undefined)
+        const { name, out, ...kept } = place
+        const rests = out.length > 0 ? madeOutOf(made, out).filter((f) => f !== path) : []
+        const affected = listedFiles(library, rests, costOf(root))
+        studio.addToLibrary(root, { file: path, title: rest.title, ...(rest.shows === undefined ? {} : { shows: rest.shows }), ...(rest.in_use === undefined ? {} : { inUse: rest.in_use, out }), ...kept })
+        if (rests.length > 0) studio.outOfDate(root, rests, true)
+        const sound = /\.(mp3|wav|m4a)$/i.test(path)
+        return [
+          `${path} is in the asset library${name ? ` as ${sound ? 'the voice' : kept.base ? 'the base picture' : 'a picture'} of ${name}${kept.state ? ` as "${kept.state}"` : ''}` : ''}${rest.in_use ? ', in use' : ''}.`,
+          ...(out.length > 0 ? [`No longer in use: ${out.join(', ')}.`] : []),
+          ...(affected.length > 0 ? [`Out of date with that, since it was made from what is no longer in use; none of it can be used or joined into the film any more:\n${affected.join('\n')}\nMake again what the film still needs of it, in this order: the pictures, then the clips, scene by scene. Before the first clip, tell the user in a sentence what changed and which scenes are made again because of it.`] : []),
+        ].join('\n')
+      },
+    ),
+    tool(
+      'trace',
+      'Says where something comes from, step by step back to the base picture, the recording and the words it was made from, and everything that was made from it since, scene by scene. Call it before you change anything: for every note of the user and every fault somebody found, it tells at which step the fault came in, which is where it is mended, and what else rests on that step, which is all made again with it. It costs nothing.',
+      z.object({ of: z.string().min(1).describe('A file of the project, the name of a character, place or thing as `library` has it, or a scene id') }),
+      ({ of }) => {
+        const library = readLibrary(loadRecords(root))
+        const made = madeFiles(root)
+        const scene = library.scenes.find((s) => s.id === of || s.title === of)
+        if (scene) return `Made of scene "${scene.title}", and to be looked at when anything in it changes, in the order it was made:\n${listedFiles(library, madeForScene(library, made, scene.id), costOf(root)).join('\n') || '- nothing yet'}`
+        const files = [...picturesInUse(library, of), ...voicesInUse(library, of)]
+        if (files.length > 0) return files.map((f) => traced(library, made, f, costOf(root))).join('\n\n')
+        return traced(library, made, of.replace(/^\.?\//, ''), costOf(root))
       },
     ),
     tool(
       'accept_result',
       'Puts down that the user takes a picture, clip or sound as it is, although the one who looked at it found something wrong with it: nothing holds it back any more. Only when the user has said so themself.',
       z.object({ file: z.string().describe('Its path in the project folder'), user_said: z.string().min(1).describe('What the user said, in their own words') }),
-      ({ file }) => (letGo(root, file.replace(/^\.?\//, '')) ? `${file} is taken as it is.` : `Nothing holds ${file} back.`),
+      ({ file: raw }) => {
+        const file = raw.replace(/^\.?\//, '')
+        const old = replacedIn(readLibrary(loadRecords(root)), madeFiles(root), file).length > 0
+        if (old) {
+          noteMaker(root, file, agentId, undefined, undefined, true)
+          studio.outOfDate(root, [file], false)
+        }
+        return letGo(root, file) || old ? `${file} is taken as it is.` : `Nothing holds ${file} back.`
+      },
     ),
     tool(
       'review_film',
@@ -702,6 +841,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       async ({ meant }, signal) => {
         const scenes = filmFiles(loadRecords(root))
         const without = scenes.filter((s) => !s.file)
+        const old = outOfDate(root, scenes.flatMap((s) => s.file ?? []))
+        if (old) throw new Error(old)
         if (scenes.length === 0 || without.length > 0) throw new Error(`There is no finished video yet of: ${without.map((s) => s.title).join(', ') || 'any scene'}.`)
         const plan = planIn(loadRecords(root))
         const key = studio.gatewayKey()
@@ -737,7 +878,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'Takes what is heard in a sound or video file of the project, from one second to another, into a WAV file in audio/: a stretch where a character speaks alone, to be their voice, or the whole sound of a clip, to have it taken apart. It costs nothing.',
       z.object({ file: z.string().describe('A sound or video file in the project folder'), name: z.string().min(1).max(60).describe('What it is, in the user\'s language; the file is named after it'), from: z.number().nonnegative().default(0).describe('Seconds'), to: z.number().positive().optional().describe('Seconds; left out, to its end') }),
       async ({ file, name, from, to }) => {
-        const out = keep(`audio/${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'sound'}-${Date.now()}.wav`, await studio.window({ kind: 'takeSound', root, file, from, to: to ?? null }))
+        const out = keep(`audio/${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'sound'}-${Date.now()}.wav`, await studio.window({ kind: 'takeSound', root, file, from, to: to ?? null }), [file])
         return `Took ${out}.`
       },
     ),
@@ -751,8 +892,10 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         own_sound: z.boolean().default(true).describe('false: the clips\' own sound is left out, when `sounds` holds the parts of it that stay (its voices and effects without its music)'),
       }),
       async ({ scene, clips, sounds, own_sound }) => {
+        const old = outOfDate(root, [...clips.map((c) => (typeof c === 'string' ? c : c.file)), ...sounds.map((x) => x.file)])
+        if (old) throw new Error(old)
         const bytes = await studio.window({ kind: 'joinVideos', root, clips: clips.map((c) => (typeof c === 'string' ? { file: c } : c)), ownSound: own_sound, sounds })
-        const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes)
+        const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes, [...clips.map((c) => (typeof c === 'string' ? c : c.file)), ...sounds.map((x) => x.file)])
         const called = readLibrary(loadRecords(root)).scenes.find((s) => s.id === scene)?.title ?? scene
         studio.addToLibrary(root, { file, title: `${studio.text('made.real')} · ${called}`, scenes: [scene] })
         studio.realVideo(root, scene, file)
@@ -767,15 +910,18 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'generate',
       'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Only when the project has spent the amount the user set does a card ask them first; the answer to this call says so. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body what carries its weight, how each leg, arm and hand is held and what it touches, how the head is turned and where the eyes look, and what each person feels at that moment with what shows it in eyes, brow, mouth, breath, hands and voice, calm included (the reference-pictures skill, "The words settle it"): it is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has nothing open for the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before a video is submitted ForeLens has somebody who did not write the prompt judge it once, which takes some minutes: only what contradicts itself or cannot happen is sent back, and once you have changed it, it goes through. A picture or a sound is submitted at once and looked at when it is there. Until this call has answered nothing is being generated yet, so do not say that it is; when your reply ends before that, it goes on by itself and the answer comes to you as a new message. ' +
         'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one. It says too what somebody who did not make it found when they looked at it.',
-      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), shows: z.string().optional().describe('For a picture: the one character, place or thing it is of, named exactly as `library` has it'), scenes: z.array(z.string()).optional().describe('The ids of the scenes it is made for, by which the user finds it in the asset library; a sheet of a character, place or thing needs none. For a video, always: all the scenes it shows any part of. Empty only when nobody, no place and no line of the film is in it, or for the recording of a character\'s voice'), without_white_model: z.string().min(1).optional().describe('Only when the user themself asked for this clip to be made without the white model, after you told them what that means: camera, paths and timing are then the model\'s own, and so are faces and voices unless pictures carry them. What they said, in their words. Never your own choice'), again: z.string().min(1).optional().describe('For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user\'s language'), full_size_wanted: z.string().min(1).optional().describe('Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice'), not_seen: z.array(z.string()).optional().describe('Characters or places of those scenes that are not to be seen in it, and characters the prompt only speaks of'), feelings: z.array(z.object({ name: z.string().min(1).describe('Who, named exactly as in the script'), shot: z.number().int().positive().optional().describe('The planned shot it is for, counted from 1; for a clip that is a whole scene (`scene`), one entry for every shot of its "acting" and everyone in it'), words: z.string().min(1).describe('The piece of the prompt that says what they feel there and what shows it, exactly as it stands in the prompt') })).optional().describe('Always, for a picture, a video and a sound alike: what everyone seen or heard in it feels, calm included. Empty only when nobody is'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
+      z.object({ title: z.string().min(1).max(60).describe('What is generated, in the user\'s language'), model: z.string().min(1), input: z.record(z.string(), z.unknown()).describe('The model\'s parameters, e.g. prompt, duration, resolution, images, videos'), scene: z.string().optional().describe('The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound'), shows: z.string().optional().describe('For a picture: the one character, place or thing it is of, named exactly as `library` has it. When they have a base picture, that file goes into `images`, since every other picture of them is drawn from it and from no other'), state: z.string().optional().describe('With `shows`, for a picture of them in a state of the plan ("states" of a scene: another age, other clothes, hurt, wet, a place after the fire): its name there. Left out for the base picture itself and for another view of the same look'), new_base: z.string().min(1).optional().describe('With `shows`, only to replace their base picture: what is wrong in it, or what the user said. Everything made from the old one is made again'), scenes: z.array(z.string()).optional().describe('The ids of the scenes it is made for, by which the user finds it in the asset library; a sheet of a character, place or thing needs none. For a video, always: all the scenes it shows any part of. Empty only when nobody, no place and no line of the film is in it, or for the recording of a character\'s voice'), without_white_model: z.string().min(1).optional().describe('Only when the user themself asked for this clip to be made without the white model, after you told them what that means: camera, paths and timing are then the model\'s own, and so are faces and voices unless pictures carry them. What they said, in their words. Never your own choice'), again: z.string().min(1).optional().describe('For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user\'s language'), full_size_wanted: z.string().min(1).optional().describe('Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice'), not_seen: z.array(z.string()).optional().describe('Characters, places or things of those scenes that are not to be seen in it, and characters the prompt only speaks of'), feelings: z.array(z.object({ name: z.string().min(1).describe('Who, named exactly as in the script'), shot: z.number().int().positive().optional().describe('The planned shot it is for, counted from 1; for a clip that is a whole scene (`scene`), one entry for every shot of its "acting" and everyone in it'), words: z.string().min(1).describe('The piece of the prompt that says what they feel there and what shows it, exactly as it stands in the prompt') })).optional().describe('Always, for a picture, a video and a sound alike: what everyone seen or heard in it feels, calm included. Empty only when nobody is'), seconds: z.number().positive().optional().describe('How long the clip will be, when the input has no duration and names no local reference video') }),
       (made, signal) => askedOnce(root, made.title, async () => {
-        const { title, model, input: asked, seconds, scene, shows, scenes = scene ? [scene] : undefined, not_seen = [], without_white_model: free, full_size_wanted: wanted, again, feelings } = made
+        const { title, model, input: asked, seconds, scene, shows, not_seen = [], state, new_base: anew, without_white_model: free, full_size_wanted: wanted, again, feelings } = made
         if (scene) studio.bundle(root, scene)
         const wrong = modelProblem(model)
         if (wrong) throw new Error(wrong)
         const key = studio.gatewayKey()
         if (!key) return studio.text('gen.noKey')
         const records = loadRecords(root)
+        // A picture of a state is for the scenes the plan has it in.
+        const inState = state ? readLibrary(records).scenes.filter((s) => s.states?.some((x) => x.name === shows && x.state === state)).map((s) => s.id) : []
+        const scenes = made.scenes ?? (scene ? [scene] : inState.length > 0 ? inState : undefined)
         // Every clip is a sample first, which the user sees before its full size is paid for.
         const input = isFinal(model) ? finalInput(root, model, asked, wanted) : model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked
         const unnamed = unnamedReferences(input)
@@ -786,6 +932,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         // A picture or clip found wrong is wrong in everything made from it.
         const faulty = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string').map((f) => f.replace(/^\.?\//, '')).flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
         if (faulty.length > 0) throw new Error(`Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first, or, when the user has said that one is good as it is, put that down with accept_result.`)
+        const files = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string')
+        const unknown = ofUnknownOrigin(root, [...FILE_INPUTS.slice(0, 3).flatMap((name) => input[name])].filter((f): f is string => typeof f === 'string'))
+        if (unknown.length > 0) throw new Error(`Nobody can tell where these come from: ${unknown.join(', ')}. For one you cut out of another file, say so with add_to_library (\`cut_from\`); a still of the scene you take again with photograph_shot or photograph_set; anything else is made with generate.`)
+        const old = outOfDate(root, [...files, ...(isFinal(model) ? [String(input['draft'])] : [])].filter((f) => !(anew && shows && picturesOf(readLibrary(records), shows).some((a) => fileOf(a.url!) === f.replace(/^\.?\//, '')))), true)
+        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input) : null
+        if (rooted) throw new Error(rooted)
+        if (old) throw new Error(old)
         const draft = isFinal(model) ? wrongWith(root, String(input['draft']), true) : null
         if (draft) throw new Error(`The full size shows everything the sample shows, and this is still wrong in it:\n${draft}\nMend it and make a new sample first, or, when the user has said that it is good as it is, put that down with accept_result.`)
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
@@ -801,11 +954,12 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             const problem = whiteModelProblem(scenes.map((id) => staged(root, studio.bundle(root, id), id)), input, model, [...madeFiles(root), ...coming], madeFiles(root).filter((m) => heldClip(studio, root, m)).map((m) => m.file), again)
             if (problem) throw new Error(problem)
           }
-          const seen = [...new Set(scenes.flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))))].filter((name) => !not_seen.includes(name))
+          const things = scenes.length > 0 ? thingsIn(library, scenes, scenes.flatMap((id) => namesInSet(studio, root, id)), String(input['prompt'] ?? '')) : []
+          const seen = [...new Set([...scenes.flatMap((id) => seenIn(library, id, namesInSet(studio, root, id))), ...things])].filter((name) => !not_seen.includes(name))
           // The user who asked for words alone was told what is lost; everything else is made from the pictures.
-          const problem = free && model === WORDS_VIDEO ? null : pictureProblem(library, seen, input)
+          const problem = free && model === WORDS_VIDEO ? null : pictureProblem(library, seen, input, scenes)
           if (problem) throw new Error(problem)
-          const silent = free && model !== STORY_VIDEO ? null : voiceProblem(library, speakersIn(library, scenes, String(input['prompt'] ?? '')), input, !!listed.input_schema?.properties?.['audios'])
+          const silent = free && model !== STORY_VIDEO ? null : voiceProblem(library, speakersIn(library, scenes, String(input['prompt'] ?? '')), input, !!listed.input_schema?.properties?.['audios'], scenes)
           if (silent) throw new Error(silent)
           const lone = seen.length > 0 ? loneFrames(library, madeFiles(root), input) : []
           if (lone.length > 0) throw new Error(`${lone.join(', ')} was generated by itself. Shots whose frames know nothing of each other each show another room and other things, and cannot be cut together. Make it again over its own still from photograph_shot, with a finished frame of another shot in this place in \`images\` for what everything looks like, as the ways-to-generate skill says.`)
@@ -813,10 +967,18 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           const unseen = compared.filter((f) => !existsSync(join(root, f.on)))
           if (unseen.length > 0 && scenes.some((id) => hasCameras(studio, root, id))) throw new Error(`Not held against the white model yet: ${unseen.map((f) => f.file).join(', ')}. Call photograph_shot with the scene, the frame it shows and the picture as \`over\`, open what comes back, and look at every person and thing: in its place, at its size, turned the right way. A video copies what is wrong in its frame. Make a frame that does not fit again, then call generate.`)
         }
+        // A moment of a shot shows the same people and place as every clip.
+        if (listed?.modality === 'image' && !shows) {
+          const library = readLibrary(records)
+          const named = [...(feelings ?? []).map((f) => f.name), ...(scenes ?? []).flatMap((id) => library.scenes.find((s) => s.id === id)?.set?.name ?? [])].filter((name) => isCharacter(library, name) || isPlace(library, name))
+          const seen = [...new Set([...named, ...(scenes ? thingsIn(library, scenes, [], String(input['prompt'] ?? '')) : [])])].filter((name) => !not_seen.includes(name))
+          const problem = pictureProblem(library, seen, input, scenes)
+          if (problem) throw new Error(problem)
+        }
         if (!isFinal(model)) {
           const library = readLibrary(records)
           // Who stands in the set is known for a clip; for a picture, whom it is of and whom its words name.
-          const people = listed?.modality === 'video' ? (scenes ?? []).flatMap((id) => seenIn(library, id, peopleInSet(studio, root, id))) : shows ? [shows] : []
+          const people = listed?.modality === 'video' ? (scenes ?? []).flatMap((id) => seenIn(library, id, namesInSet(studio, root, id))) : shows ? [shows] : []
           const problem = feelingProblem(library, { scenes: listed?.modality === 'video' ? (scenes ?? []) : [], people, absent: not_seen, whole: scene !== undefined }, input, feelings)
           if (problem) throw new Error(problem)
         }
@@ -840,7 +1002,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         }
         const long = listed ? clipSeconds(root, listed, input) || (seconds ?? 0) : 0
         const costUsd = listed ? estimateUsd(listed, input, long) : null
-        const request: GenerationRequest = { title, model, input, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(costUsd === null ? {} : { costUsd }) }
+        const request: GenerationRequest = { title, model, input, ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(state ? { state } : {}), ...(scenes ? { scenes } : {}), ...(costUsd === null ? {} : { costUsd }) }
         if (!hasToAsk(root, costUsd)) {
           // Asked for in a turn that is over, it is one piece of work with its judging, and has one report.
           signal.throwIfAborted()

@@ -53,4 +53,6 @@ Describe each place and person so that two people would draw the same one: shape
 
 ## Keeping it
 
+Settle for each person, place and thing the one look they always go back to: that is what their base picture shows. Whatever makes them look otherwise for a time (an age, other clothes, a wound, an overturned table, a drawn knife with juice on it) is a state in the plan, with what changes and what stays, from the shot it begins in to the one it ends in.
+
 Whenever a picture comes back, hold it beside the ones in use: same surface, same palette, same light for the same hour, same world? A picture that is beautiful and does not belong is wrong. Change the picture; do not let the film drift towards it. When the look itself should change, change its words first, with the user, and say which pictures no longer fit.

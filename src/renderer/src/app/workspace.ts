@@ -127,6 +127,8 @@ export type WorkspaceAction =
   | { type: 'addUploads'; files: Attachment[] }
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
+  // Something these files of the project were made from is no longer in use, or the user takes them as they are.
+  | { type: 'outOfDate'; files: string[]; is: boolean }
   | { type: 'setSteps'; steps: Step[] }
   // The user agrees to a row that waits for them, or says what to change in it.
   | { type: 'answerStep'; title: string; change?: string }
@@ -475,28 +477,40 @@ export interface LibraryFile {
   inUse?: boolean
   // The scenes it was made for.
   scenes?: string[]
+  // It is the base picture of whom it shows; how they look in it, when that is not as on the base picture.
+  base?: true
+  state?: string
+  // The files of the project that go out of use for it. Left out, the one it takes the place of.
+  out?: string[]
 }
 
-function putInLibrary(ws: Workspace, { url, title, shows, inUse, scenes }: LibraryFile): Workspace {
+function putInLibrary(ws: Workspace, { url, title, shows, inUse, scenes, base, state, out }: LibraryFile): Workspace {
   const there = ws.assets.find((a) => a.url === url)
   const before = there?.name
   const name = shows === undefined ? before : shows || undefined
   const moved = name !== before
   const media: Asset['media'] = /\.(mp4|webm|mov)$/i.test(url) ? 'video' : /\.(mp3|wav|m4a)$/i.test(url) ? 'audio' : 'image'
-  const { name: _before, ...rest }: Asset = there ?? { id: newId('asset'), kind: media === 'video' ? 'video' : media === 'audio' ? 'sound' : 'reference', owner: null, label: title, url, media, source: 'generated', step: 'ready', trial: false }
+  const { name: _before, base: _base, state: was, ...rest }: Asset = there ?? { id: newId('asset'), kind: media === 'video' ? 'video' : media === 'audio' ? 'sound' : 'reference', owner: null, label: title, url, media, source: 'generated', step: 'ready', trial: false }
   const described = ws.assets.find((a) => a.url !== url && subjectOf(a) === name)
   const asset: Asset = {
     ...rest,
     ...(scenes ? { scenes } : {}),
+    ...(base || (!moved && inUse !== false && there?.base) ? { base: true as const } : {}),
+    ...((state ?? (moved ? undefined : was)) ? { state: state ?? was! } : {}),
     ...(name ? { name } : {}),
     ...(moved ? { label: name ? (described?.label ?? name) : title } : {}),
     ...(moved && there?.kind !== 'upload' && media !== 'audio' ? { kind: name && isPlace(ws, name) ? 'location' : 'reference' } : {}),
     step: !name || (inUse ?? (!moved && rest.step === 'ready')) ? 'ready' : 'verifying',
   }
-  // A place has a picture from each side; of a character or thing one is used, so another takes its turn away. The same
-  // goes for a voice, which takes the place of no picture.
-  const instead = name !== undefined && inUse === true && !isPlace(ws, name)
-  const others = ws.assets.flatMap((a) => (a === there || (name !== undefined && media === 'image' && a.source === 'needed' && a.owner === null && subjectOf(a) === name) ? [] : [instead && a.url && a.media === media && subjectOf(a) === name ? { ...a, step: 'verifying' as const } : a]))
+  // The main process says which others go out of use, since it knows what was drawn from what. Without its word, a picture
+  // or voice takes the place of the one of the same state; a place has a picture from each side.
+  const gone = (a: Asset): boolean => (out ? !!a.url?.startsWith('forelens-file:') && out.includes(fileOf(a.url)) : name !== undefined && inUse === true && !isPlace(ws, name) && !!a.url && a.media === media && subjectOf(a) === name && a.state === asset.state && a.base === asset.base)
+  const others = ws.assets.flatMap((a) => {
+    if (a === there || (name !== undefined && media === 'image' && a.source === 'needed' && a.owner === null && subjectOf(a) === name)) return []
+    if (!gone(a)) return [a]
+    const { base: _was, ...kept } = a
+    return [{ ...kept, step: 'verifying' as const }]
+  })
   // Whom the file showed until now still needs a picture.
   const left = moved && there && before && media === 'image' && !others.some((a) => a.media === 'image' && subjectOf(a) === before) ? [{ id: newId('asset'), kind: isPlace(ws, before) ? ('location' as const) : ('reference' as const), owner: null, name: before, label: there.label, url: null, media: 'image' as const, source: 'needed' as const, step: 'awaiting_confirm' as const, trial: false }] : []
   return { ...ws, assets: there ? [...ws.assets.flatMap((a) => (a === there ? [asset] : others.filter((o) => o.id === a.id))), ...left] : [...others, asset] }
@@ -619,6 +633,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'addToLibrary':
       return action.files.reduce(putInLibrary, ws)
+    case 'outOfDate':
+      return {
+        ...ws,
+        generations: ws.generations.map((g) => {
+          if (!g.videoUrl?.startsWith('forelens-file:') || !action.files.includes(fileOf(g.videoUrl)) || !['ready', 'stale'].includes(g.status)) return g
+          const { staleReason: _reason, ...rest } = g
+          return action.is ? { ...rest, status: 'stale' as const, staleReason: 'lookChanged' as const } : { ...rest, status: 'ready' as const }
+        }),
+      }
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
     // points at the kept one. `url`: empty when it could not be kept.
     case 'fileTaken': {
@@ -759,6 +782,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       summary: summaryOf(s),
       acting: s.shots.flatMap((shot, n) => (shot.acting ?? []).map((a) => ({ shot: n + 1, ...a }))),
       nobodyIn: s.shots.flatMap((shot, n) => (shot.acting?.length === 0 ? [n + 1] : [])),
+      states: s.states ?? same?.states ?? [],
       music: s.music ?? same?.music ?? '',
       light: s.light ?? same?.light ?? '',
       set: s.place ? { id: placeId(s.place), name: s.place } : (same?.set ?? null),

@@ -52,6 +52,8 @@ The white model, the pictures and the clip are as good as these words and no bet
 
 Someone else should be able to place the camera from your words without asking, and the user should see it as they read: how close, where the camera stands and which way it looks (from behind the counter, over her shoulder, at the height of the table), how it moves if it does, what happens in it from beginning to end, about how long. Put in what this shot gives that the ones beside it do not; when you cannot say it, leave the shot out.
 
+Whatever a shot leaves changed goes on into the next: a table kicked over lies there until somebody rights it, a drawn knife stays drawn, juice stays on the blade until it is wiped. Write such a change as a state of the person, place or thing, with the shots and scenes it holds in, and the shot that ends it.
+
 For everyone seen or heard in it, write apart what they do and what they feel, in every shot: nobody is without a feeling, and whoever is calm, waits or only listens has theirs written too. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and what gives it away: the eyes, the breath, the hands, the voice. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower, and does not look up" does.
 
 ## Before you show it

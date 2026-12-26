@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
-import { viewedAs, type LinkedFile } from '../../../shared/made-files.js'
-import { fileAddress, fileOf } from '../../../shared/workspace/pictures.js'
+import { isCheck, viewedAs, type LinkedFile } from '../../../shared/made-files.js'
+import { baseOf, fileAddress, fileOf, stateOf } from '../../../shared/workspace/pictures.js'
 import type { Annotation, AnnotationOn, Asset, Attachment } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { shownMoment } from '../app/shown-moment.js'
@@ -58,13 +58,19 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
   const voice = voices.findLast((a) => a.step === 'ready') ?? voices.at(-1)
   const acting = card?.kind === 'characters' ? ws.scenes.flatMap((s, i) => (s.acting ?? []).filter((a) => a.name === card.name).map((a) => ({ scene: sceneLabel(t, i, s.title), a }))) : []
 
-  // What it was generated from.
+  // What it was generated from, and what was made from it since.
   const [from, setFrom] = useState<string[]>([])
+  const [into, setInto] = useState<string[]>([])
   const [notOpened, open] = useOpenLink()
   const root = ws.project.root
   useEffect(() => {
-    if (root && path) void bridge.madeFrom(root, path).then(setFrom)
+    if (!root || !path) return
+    void bridge.madeFrom(root, path).then(setFrom)
+    void bridge.madeFiles(root).then((files) => setInto(files.filter((f) => f.from?.includes(path) && !isCheck(f.path)).map((f) => f.path)))
   }, [root, path])
+  const shows = asset && media === 'image' ? pictured(ws, asset) : null
+  const base = shows !== null && path !== undefined && baseOf(ws, shows) === path
+  const state = shows !== null && asset?.state ? stateOf(ws, shows, asset.state) : undefined
 
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const [now, setNow] = useState(0)
@@ -202,16 +208,22 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                 </div>
               )}
               {usedIn.length > 0 && <span className="hint" data-testid="file-used-in">{t('file.usedIn', { scenes: usedIn.join(' · ') })}</span>}
-              {from.length > 0 && (
-                <div className="made-from" data-testid="made-from">
-                  <b>{t('file.madeFrom')}</b>
-                  {from.map((source) => {
+              {(base || asset?.state || (shows !== null && asset?.step !== 'ready')) && (
+                <div className="made-from" data-testid="file-role">
+                  <b>{base ? t('file.base') : asset!.state ? t('file.state', { state: asset!.state }) : t('file.notInUse')}</b>
+                  <span className="hint">{base ? t('file.baseHint') : asset!.state && asset!.step !== 'ready' ? t('file.notInUse') : state ? t('file.stateHint', { changes: state.changes, stays: state.stays }) : null}</span>
+                </div>
+              )}
+              {([['made-from', 'file.madeFrom', from], ['made-into', 'file.madeInto', into]] as const).map(([id, called, files]) => files.length > 0 && (
+                <div key={id} className="made-from" data-testid={id}>
+                  <b>{t(called)}</b>
+                  {files.map((source) => {
                     const kind = viewedAs(source)
                     return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
                   })}
                   {notOpened && <span className="hint">{t(notOpened)}</span>}
                 </div>
-              )}
+              ))}
               {list}
               <textarea {...line} />
               <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>

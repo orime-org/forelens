@@ -73,6 +73,13 @@ function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
           <section key={s.id} data-scene={s.id}>
             <h4>{sceneLabel(t, i, s.title)}</h4>
             {about && <div>{about}</div>}
+            {s.states?.map((x) => (
+              <div key={x.name + x.state} className="acting" data-testid="state">
+                <b>{x.name}</b> {x.state}
+                {x.shots && ` (${x.shots.map((n) => t('file.shot', { n })).join(' · ')})`}
+                <div className="feels">{t('file.stateHint', { changes: x.changes, stays: x.stays })}</div>
+              </div>
+            ))}
             <ol>
               {shots.map((shot, n) => (
                 <li key={n}>

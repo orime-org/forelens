@@ -129,6 +129,7 @@ void app.whenReady().then(() => {
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text: (key, values = {}) => textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
     addToLibrary: (root, { file, ...rest }) => windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
+    outOfDate: (root, files, is) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is }),
     realVideo: (root, sceneId, file) => windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
   const pickFolder = async (sender: Electron.WebContents, properties: NonNullable<Electron.OpenDialogOptions['properties']>, defaultPath?: string): Promise<string | null> => {

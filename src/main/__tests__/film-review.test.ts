@@ -99,7 +99,7 @@ describe('judging the words for a model', () => {
 
 describe('judging the script and the whole film', () => {
   it('asks about each scene and the whole story once, and about a scene that is new', async () => {
-    const script = (...lines: string[]): Plan => ({ ...plan(), scenes: lines.map((line, i) => ({ title: `Scene ${i + 1}`, about: '', place: '', light: '', music: '', shots: [], script: line })) })
+    const script = (...lines: string[]): Plan => ({ ...plan(), scenes: lines.map((line, i) => ({ title: `Scene ${i + 1}`, about: '', place: '', light: '', music: '', shots: [], states: [], script: line })) })
     expect((await reviewScript(root, script('A door', 'Hello'), judge(/every line/, [], 'severe'))).open).toContain('which hand')
     expect(asked[0]).toHaveLength(9)
     expect((await reviewScript(root, script('A gate', 'Hi'), judge(null))).open).toBe('')

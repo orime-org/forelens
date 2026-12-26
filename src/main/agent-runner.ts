@@ -9,15 +9,15 @@ import { claudeLimits, codexLimits } from './agent-limits.js'
 import { env, GROUP, lines, rpc, RpcError, run, stopper } from './agent-process.js'
 import { programOf, type AgentStatus, type Program } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
-import { filmNotJudged, filmTools, lookAtMade, notHeldYet, type Studio } from './film-tools.js'
+import { affectedBy, filmNotJudged, filmTools, lookAtMade, notHeldYet, restingOn, type Studio } from './film-tools.js'
 import { noteMaker } from './made-by.js'
 import { whileSending } from './allowance.js'
 import { keepJob, keptJobs, type KeptJob } from './kept-jobs.js'
 import type { Judge } from './judging.js'
 import type { Stage } from '../shared/review.js'
 import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
-import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
-import { unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
+import { baseOf, fileOf, picturesOf, readLibrary } from '../shared/workspace/pictures.js'
+import { statesProblem, unreadIn, type Breakdown } from '../shared/workspace/breakdown.js'
 import { writeProjectRules } from './project-rules.js'
 import { beingJudged, filesIn, setWaiting, submitTask, waitForTask, waitingTasks, type WaitingTask } from './gateway.js'
 import type { CrewMember, GenerationRequest, Step, Task } from '../shared/workspace/records.js'
@@ -191,7 +191,7 @@ export interface AgentRun {
 }
 
 // What the director has of the film tools.
-const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page']
+const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'trace']
 const BACKGROUND_NOTE = 'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
 
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
@@ -310,10 +310,14 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
               if (unread.length > 0) return { text: `Nothing was written. These stand where nothing reads them, or in another shape: ${unread.join(', ')}. Each shot has its own "acting": [{"name", "does", "feels"}].`, error: true }
               const silent = plan.scenes.flatMap((s) => s.shots.flatMap((shot, i) => (shot.acting ? [] : [`${s.title}, shot ${i + 1}`])))
               if (silent.length > 0) return { text: `Nothing was written. "acting" is missing in: ${silent.join('; ')}. It names everyone seen or heard in the shot with what they do and feel, and is empty when nobody is.`, error: true }
+              const unsaid = plan.scenes.filter((s) => !s.states).map((s) => s.title)
+              if (unsaid.length > 0) return { text: `Nothing was written. "states" is missing in: ${unsaid.join('; ')}. It names every character, place and thing that looks otherwise in the scene than on their base picture, as [{"name", "state", "changes", "stays", "of", "shots"}], and is empty when all look as on it.`, error: true }
+              const unclear = statesProblem(plan)
+              if (unclear) return { text: `Nothing was written. ${unclear}`, error: true }
               const now = planIn(loadRecords(run.cwd))
               const given = planOf(plan)
-              const { assets } = readLibrary(loadRecords(run.cwd))
-              const pictureOf = (name: string): string | undefined => assets.filter((a) => a.url && a.media === 'image' && subjectOf(a) === name).map((a) => fileOf(a.url!)).at(-1)
+              const library = readLibrary(loadRecords(run.cwd))
+              const pictureOf = (name: string): string | undefined => baseOf(library, name) ?? picturesOf(library, name).map((a) => fileOf(a.url!)).at(-1)
               const whole = { ...given, shared: given.shared.map((x) => ({ ...x, picture: pictureOf(x.name) })), style: given.style || now.style, music: given.music || now.music, scenes: given.scenes.map((s) => { const same = now.scenes.find((x) => x.title === s.title); return { ...s, light: s.light || (same?.light ?? ''), music: s.music || (same?.music ?? ''), place: s.place || (same?.place ?? '') } }) }
               // One stage after the other: nobody plans the look of a script that does not work, or shots in a look that is not settled.
               const small: string[] = []
@@ -323,7 +327,8 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
                 if (left) small.push(left)
               }
               emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
-              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}` }
+              const rests = restingOn(run.cwd, now, whole)
+              return { text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}${rests ? `\n\n${rests}` : ''}` }
             },
           },
         ]
@@ -472,14 +477,16 @@ async function lookedAt(run: Project, key: string, task: WaitingTask, studio: St
   // Judged by the one who does the project's work, who can be another than when it was asked for.
   const worker = loadProjectWorker(run.cwd)
   const looked = worker && task.prompt ? await lookAtMade(run.cwd, studio, judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text }), { title: task.title, prompt: task.prompt, from: task.from ?? [], scenes: madeFor(task).scenes, scene: task.scene, shows: task.shows }, files, { key, agentId: task.agentId }) : ''
-  return looked ? `${report}\n\n${looked}` : report
+  // Whoever mends it is told at once where the fault can have come in, and what else rests on that.
+  const affected = looked ? affectedBy(run.cwd, files) : ''
+  return looked ? `${report}\n\n${looked}${affected ? `\n\n${affected}` : ''}` : report
 }
 async function fetched(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<{ report: string; files: string[] }> {
   try {
     const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
     for (const file of files) {
       noteMaker(run.cwd, file, task.agentId, task.from, sample)
-      studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}), ...(task.scenes ? { scenes: task.scenes } : {}) })
+      studio.addToLibrary(run.cwd, { file, title: task.title, ...(task.shows ? { shows: task.shows } : {}), ...(task.state ? { state: task.state } : {}), ...(task.scenes ? { scenes: task.scenes } : {}) })
     }
     // The app itself shows the clip: the agent may be busy, or waiting for the user, for a long time.
     const clip = task.scene ? files.find((f) => /\.(mp4|webm|mov)$/.test(f)) : undefined
@@ -503,7 +510,7 @@ const askedIn = (input: unknown): string | undefined => z.object({ prompt: z.str
 export function submitGeneration(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo']; inTurn?: true }, generation: GenerationRequest, studio: Studio, emit: (event: AgentEvent) => void): void {
   inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio), emit, { jobId: card.callId, reportTo: card.inTurn ? undefined : (card.reportTo ?? null), made: madeFor(generation), keep: { cwd: run.cwd, asked: askedIn(generation.input), reportTo: card.reportTo } })
 }
-async function generateNow(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, scenes, costUsd }: GenerationRequest, studio: Studio): Promise<string> {
+async function generateNow(run: Project, key: string | null, card: { callId: string; agentId: string; reportTo?: Task['reportTo'] }, { title, model, input, scene, shows, state, scenes, costUsd }: GenerationRequest, studio: Studio): Promise<string> {
   let id: string
   try {
     if (!key) throw new Error(studio.text('gen.noKey'))
@@ -512,7 +519,7 @@ async function generateNow(run: Project, key: string | null, card: { callId: str
     if (scene) studio.realVideo(run.cwd, scene, null)
     throw error
   }
-  return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
+  return follow(run, key, { id, title, model, agentId: card.agentId, job: card.callId, from: filesIn(run.cwd, input), ...(typeof input['prompt'] === 'string' ? { prompt: input['prompt'] } : {}), ...(scene ? { scene } : {}), ...(shows ? { shows } : {}), ...(state ? { state } : {}), ...(scenes ? { scenes } : {}), ...(card.reportTo ? { reportTo: card.reportTo } : {}), ...(costUsd === undefined ? {} : { costUsd }) }, studio)
 }
 
 // Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.
