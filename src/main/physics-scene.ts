@@ -28,6 +28,7 @@ export type PhysicsScene = ReturnType<typeof physicsScene>
 
 // Every frame of a scene as solids, and what the rules ask about them: who carries what, who can touch what, and what
 // is under whom.
+// oxlint-disable-next-line typescript/explicit-module-boundary-types -- its many questions are typed where each is written
 export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) {
   const ids = Object.keys(scene.entities)
   const { gravity, tolerance } = world

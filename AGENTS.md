@@ -29,7 +29,9 @@ ForeLens is an open-source (Apache-2.0), local-first desktop app for film previs
 
 ## Code
 
+- **`pnpm lint` (oxlint, `.oxlintrc.json`) and `pnpm format:check` (oxfmt) pass before a commit, and CI fails without them; `pnpm format` lays the files out.** A rule is switched off in that file with its reason, never worked round in the code.
 - **TypeScript is strict: no `any` (use `unknown`), no `var`, no `require()`.**
+- **Each part of `src/` imports only what it may, and lint enforces it.** `shared` runs in every process and knows no Node, no React and none of the others; `renderer` reaches Node only through the preload API; `main` takes nothing of the window's code; `preload` passes messages and holds types from `shared` only. Code two parts need goes into `shared`. No import goes round in a circle.
 - **Identifiers, comments, log lines, test names and assertion messages are English.** Tests of multilingual behaviour may contain other scripts.
 - **Time is an integer frame plus the project frame rate, never floating seconds.**
 - **A comment says only why the code is the way it is, when the code cannot say it.**

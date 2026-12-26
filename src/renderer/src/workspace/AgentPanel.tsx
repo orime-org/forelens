@@ -133,7 +133,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}
-        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} />}
         {tab === 'tasks' && (
           <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />
         )}
@@ -278,21 +278,7 @@ function ToTop({ t }: { t: Translate }): JSX.Element {
   )
 }
 
-function Chat({
-  ws,
-  agent,
-  t,
-  who,
-  actions,
-  dispatch,
-}: {
-  ws: Workspace
-  agent: Agent
-  t: Translate
-  who(id: string): string
-  actions: PanelActions
-  dispatch(action: WorkspaceAction): void
-}): JSX.Element {
+function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions }): JSX.Element {
   const links = useLinks(t)
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)

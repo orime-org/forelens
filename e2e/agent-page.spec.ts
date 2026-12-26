@@ -365,7 +365,7 @@ test('a pin stays on what it marks however the page scrolls or is drawn again', 
     // Drawn again from the top: the pin goes back with it.
     await page.evaluate(() => {
       const s = document.getElementById('s')!
-      s.outerHTML = s.outerHTML
+      s.replaceWith(s.cloneNode(true))
     })
     await expect.poll(async () => Math.abs(await onTarget()), { message: name }).toBeLessThan(3)
   }

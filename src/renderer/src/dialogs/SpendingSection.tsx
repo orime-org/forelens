@@ -63,7 +63,7 @@ export function SpendingSection(props: Props): JSX.Element {
   )
 }
 
-interface DialogProps extends Omit<Props, 'root'> {
+interface DialogProps extends Omit<Props, 'root' | 'locale'> {
   calls: Call[]
   callTotals: string
   made: Generation[]
@@ -75,7 +75,7 @@ interface DialogProps extends Omit<Props, 'root'> {
 }
 
 // Every agent call with its tokens and every generation with its cost, newest first, on a tab each.
-function SpendingDialog({ t, locale, nameOf, calls, callTotals, made, madeTotals, number, usd, shown, onClose }: DialogProps): JSX.Element {
+function SpendingDialog({ t, nameOf, calls, callTotals, made, madeTotals, number, usd, shown, onClose }: DialogProps): JSX.Element {
   const [tab, setTab] = useState<'calls' | 'generations'>(calls.length > 0 && !made.some((g) => g.id === shown) ? 'calls' : 'generations')
   const time = timeFormat()
   const named = useRef<HTMLTableRowElement>(null)

@@ -403,7 +403,7 @@ describe("the project's default speeds", () => {
     const base: SceneIntent = {
       id: 's',
       lengthFrames: 0,
-      entities: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { kind: 'character' as const, clips: [], attachPoints: [], states: [] }])),
+      entities: Object.fromEntries(Object.keys(things).map((id) => [id, { kind: 'character' as const, clips: [], attachPoints: [], states: [] }])),
       startState: {
         transforms: Object.fromEntries(Object.entries(things).map(([id, t]) => [id, { position: t.at, yawDeg: 0 }])),
         propStates: {},

@@ -370,7 +370,7 @@ function clearance(world: World, bundle: SceneBundle, of: (string | null)[]): (f
       return Array<string>(4).fill('wall')
     const inside = solid.find(({ mesh, id }) => {
       if (id === 'wall') return false
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox()
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
       return mesh.geometry.boundingBox!.distanceToPoint(mesh.worldToLocal(from.clone())) < 0.03
     })
     if (inside) return Array<string>(4).fill(inside.id)

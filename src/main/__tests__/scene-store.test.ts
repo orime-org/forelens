@@ -252,7 +252,8 @@ describe('scene project on disk', () => {
     })
     p.close()
     const after = JSON.parse(readFileSync(path, 'utf8')) as { tracks: Record<string, unknown> }
-    for (const id of Object.keys(before.tracks)) if (id !== 'letter') expect(after.tracks[id], id).toEqual(before.tracks[id])
+    const others = (tracks: Record<string, unknown>): [string, unknown][] => Object.entries(tracks).filter(([id]) => id !== 'letter')
+    expect(others(after.tracks)).toEqual(others(before.tracks))
   })
 
   it('refuses to seed a film the reader would refuse, and writes no scene', () => {

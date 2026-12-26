@@ -895,7 +895,7 @@ describe('things moving freely, keyed on every frame', () => {
 
   it('lets a ball bounce lower each time with a key on every frame', () => {
     const keys: [number, Vec3][] = []
-    let [t0, h, frame] = [0, 1.2, 0]
+    let [h, frame] = [1.2, 0]
     for (let bounce = 0; bounce < 4; bounce++) {
       const v = bounce === 0 ? 0 : Math.sqrt(2 * 9.81 * h)
       const seconds = bounce === 0 ? Math.sqrt((2 * h) / 9.81) : (2 * v) / 9.81
@@ -903,7 +903,6 @@ describe('things moving freely, keyed on every frame', () => {
       for (let i = 0; i < frames; i++) keys.push([frame + i, [0, cm(Math.max(0, (bounce === 0 ? h : 0) + v * (i / 24) - (9.81 * (i / 24) ** 2) / 2)), 0]])
       frame += frames
       h *= 0.6
-      t0 += seconds
     }
     keys.push([frame, [0, 0, 0]])
     expect(details(check({ ball: { shape: CUP, at: [0, 1.2, 0] } }, [move('ball', ...keys)], { frames: frame + 24 }))).toEqual([])
