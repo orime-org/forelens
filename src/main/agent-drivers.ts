@@ -162,6 +162,9 @@ export function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void
       'mcp_servers.forelens.tool_timeout_sec=86400',
       '-c',
       'mcp_servers.forelens.default_tools_approval_mode="approve"',
+      // Left alone, Codex sends one call at a time, and those still waiting behind a slow one are lost when the turn ends.
+      '-c',
+      'mcp_servers.forelens.supports_parallel_tool_calls=true',
       ...codexLimits(run.cwd),
     ],
     { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...GROUP },
