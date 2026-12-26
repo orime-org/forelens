@@ -164,7 +164,7 @@ ${WHITE_MODEL}
 
 ${TEST}
 
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. What the plan says and the words leave out is open: the model never sees the plan.
+A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. What the plan says and the words leave out is open: the model never sees the plan.
 
 Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
 
@@ -174,7 +174,7 @@ ${WHITE_MODEL}
 
 For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Red lines in a picture are the outlines of the white model at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. And whatever was asked, it has to be possible. Everything follows from these principles:
 ${PRINCIPLES}
-Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck?
+Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck? Follow each touch from its first picture to its last: it is the same hand on the same part of the thing, on the side where the person is, and it is in front of or behind the thing's edge, pane or grip as it would be there. A hand that is on this side of a door in one picture and on the other in the next has passed through it.
 
 Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. A difference nobody watching would notice is no fault.
 

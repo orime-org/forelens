@@ -3,8 +3,8 @@ import { lookOf } from '../look.js'
 import { SceneLightSchema } from '../scene-file.js'
 
 describe('what a prop is drawn as', () => {
-  it('is told by the last word of its prefab\'s name that names a thing', () => {
-    expect(['chair', 'reading-chair', 'lobby-coffee-table', 'floor-lamp', 'old-floor-lamp', 'dalio-toast', 'lobby-sofa-seat'].map(lookOf)).toEqual(['chair', 'chair', 'table', 'floor-lamp', 'floor-lamp', undefined, 'sofa'])
+  it('is told by the last word of its prefab\'s name, so that a part of a door is not drawn as a door', () => {
+    expect(['chair', 'reading-chair', 'lobby-coffee-table', 'floor-lamp', 'old-floor-lamp', 'toast', 'shop-door', 'shop-door-pull', 'door-bell'].map(lookOf)).toEqual(['chair', 'chair', 'table', 'floor-lamp', 'floor-lamp', undefined, 'door', undefined, undefined])
   })
 })
 

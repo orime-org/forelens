@@ -10,7 +10,7 @@ import { cameraPose, type Camera } from '../../../shared/camera.js'
 const ON_AIR = 0xff5c5c
 const OFF_AIR = 0x7db8ff
 const PATH_PX = 4
-const VIEW_PX = 2
+const VIEW_PX = 1
 // How far in front of the camera the lines of what it sees end, in metres.
 const VIEW_METRES = 0.9
 

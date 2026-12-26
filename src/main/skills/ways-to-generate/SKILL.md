@@ -54,17 +54,18 @@ When a clip is back, ForeLens has put the outlines of its white model over the b
 
 ## When a clip is wrong
 
-Never send the same input again. Say what is wrong, find the step it comes from, mend it there, then generate with `again`:
+Never send the same input again. Say what is wrong, find the step it comes from, mend it there and leave the rest of the words as they are, since they made what is right, then generate with `again`:
 
 | Wrong | Comes from |
 |---|---|
 | Someone in the wrong place, turned or walking the wrong way, a thing too large, a cut too late | the white model when it shows the same; else the prompt, which does not say which pillar is who or tells another movement |
 | Two people further apart than in the white model, or the camera gone round to the front | the white model when it has them closer than people stand: the model moves them to where they would. About an arm's length and a half (1 to 1.2 m) between two who talk or hand something over. Else the prompt, which does not say from which side the shot is seen |
 | A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
+| A hand on the wrong side of a door, a pane or a table, or passing through it | the words, which do not say the side and what is in front of the hand; or the picture of the thing, which shows only one of its sides |
 | Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 
-When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not.
+When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.
 
 ## The full size
 

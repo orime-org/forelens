@@ -120,8 +120,8 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
   const reaches = Object.values(scene.tracks)
     .flat()
     .flatMap((o) => {
-      if (o.op === 'reach' && 'entityId' in o.target) return [{ person: o.entityId, id: o.target.entityId, point: o.target.point, from: contactOf(o), to: o.startFrame + o.frames }]
-      if (o.op === 'change_state' && o.actor !== undefined) return [{ person: o.actor, id: o.entityId, point: undefined, from: o.startFrame, to: o.endFrame }]
+      if (o.op === 'reach' && 'entityId' in o.target) return [{ person: o.entityId, id: o.target.entityId, point: o.target.point, limb: o.limb as string, from: contactOf(o), to: o.startFrame + o.frames }]
+      if (o.op === 'change_state' && o.actor !== undefined) return [{ person: o.actor, id: o.entityId, point: undefined, limb: 'hand', from: o.startFrame, to: o.endFrame }]
       return []
     })
   const touched = (id: string, f: number): boolean =>

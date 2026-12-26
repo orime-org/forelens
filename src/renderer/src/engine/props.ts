@@ -29,7 +29,13 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
   const wood = (color = 0x8a6242): THREE.Material => surface(color, 0.6)
   const seatY = shape.attachPoints['seat']?.position[1] ?? Math.min(h, 0.45)
 
-  // A glass door is drawn as a pane in its frame.
+  // A door has a handle on each side: at its point `handle`, else opposite the hinge, which is on the -X side.
+  const small = Math.min(1, w / 0.6)
+  const handle = shape.attachPoints['handle']?.position
+  const grip = [handle?.[0] ?? w / 2 - 0.05 * small, handle?.[1] ?? Math.min(1, h * 0.48)] as const
+  const metal = surface(0xb9b2a4, 0.3, { metalness: 0.8 })
+
+  // A glass door is drawn as a pane in its frame, with an upright bar to hold.
   switch (shape.glass ? 'window' : look) {
     case 'table':
     case 'desk': {
@@ -114,9 +120,8 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
       block([w, h, d], [0, 0, 0], wood(0x8f6a4a), 0.004)
       for (const side of [-1, 1]) {
         for (const [y, tall] of [[0.12, 0.34], [0.54, 0.38]] as const) block([w * 0.7, h * tall, 0.012], [0, h * y, side * (d / 2 + 0.002)], wood(0x7b593d), 0.006)
-        // The hinge is on the -X side, so the handle is on the other.
-        block([0.12, 0.02, 0.02], [w / 2 - 0.1, Math.min(1, h * 0.48), side * (d / 2 + 0.045)], surface(0xb9b2a4, 0.3, { metalness: 0.8 }))
-        block([0.02, 0.02, 0.05], [w / 2 - 0.05, Math.min(1, h * 0.48), side * (d / 2 + 0.02)], surface(0xb9b2a4, 0.3, { metalness: 0.8 }))
+        block([0.12 * small, 0.02 * small, 0.02 * small], [grip[0] - 0.05 * small, grip[1], side * (d / 2 + 0.045 * small)], metal)
+        block([0.02 * small, 0.02 * small, 0.05 * small], [grip[0], grip[1], side * (d / 2 + 0.02 * small)], metal)
       }
       break
     }
@@ -126,6 +131,11 @@ export function propMeshes(look: Look | undefined, shape: Shape, own: THREE.Mate
       add(new THREE.BoxGeometry(w - bar, h - bar, 0.006), surface(0xcfe3ee, 0.05, { transparent: true, opacity: 0.3 }), [0, h / 2, 0])
       for (const x of look === 'window' ? [-1, 0, 1] : [-1, 1]) block([bar, h, d], [x * (w / 2 - bar / 2), 0, 0], frame)
       for (const y of [0, h - bar]) block([w, bar, d], [0, y, 0], frame)
+      if (look === 'door')
+        for (const side of [-1, 1]) {
+          block([0.025 * small, 0.3 * small, 0.025 * small], [grip[0], grip[1] - 0.15 * small, side * (d / 2 + 0.05 * small)], metal)
+          for (const y of [-0.12, 0.1]) block([0.02 * small, 0.02 * small, 0.05 * small], [grip[0], grip[1] + y * small, side * (d / 2 + 0.025 * small)], metal)
+        }
       break
     }
     case 'screen': {
