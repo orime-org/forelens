@@ -140,7 +140,18 @@ export async function photographPage(
     const pictures: Uint8Array[] = []
     const marks: Uint8Array[] = []
     for (const at of frames) {
-      const picture = await take(at)
+      let picture = await take(at)
+      // On a busy computer the first picture can be caught before all of the page has reached the screen.
+      if (at === frames[0])
+        for (let n = 0; n < 10; n++) {
+          await win.webContents.executeJavaScript(
+            'new Promise((painted) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(painted)), 100))',
+          )
+          const next = await win.webContents.capturePage()
+          const settled = samePicture(markOf(picture.toBitmap(), size), markOf(next.toBitmap(), size))
+          picture = next
+          if (settled) break
+        }
       pictures.push(new Uint8Array(picture.toJPEG(95)))
       marks.push(markOf(picture.toBitmap(), size))
     }
