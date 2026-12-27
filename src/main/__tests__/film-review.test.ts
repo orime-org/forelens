@@ -339,7 +339,7 @@ describe('judging what was made', () => {
     await paint('2.png', judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, view, judge(null))).toBeNull()
     await paint('3.png', judge(/Light/))
-    expect(await askBeforeNext(root, view, judge(null))).toContain('Put that one in use')
+    expect(await askBeforeNext(root, view, judge(null))).toContain('put the one that is more like it in use')
   })
   it('holds a moment against the place, the people and the other cameras of its scene, also when nobody names the scene', () => {
     const picture = (name: string, file: string, more: object = {}): object => ({
