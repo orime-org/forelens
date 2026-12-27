@@ -63,7 +63,6 @@ The interface comes in five languages, and you can switch at any time in Setting
 
 ## Not there yet
 
-- Exporting the whole film as one video. Scenes are exported one at a time.
 - Film music across scenes.
 - Ready-made downloads for macOS, Windows and Linux.
 - Stand-in voices for lines on Windows and Linux.

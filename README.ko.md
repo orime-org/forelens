@@ -63,7 +63,6 @@ pnpm dev
 
 ## 아직 안 되는 것
 
-- 작품 전체를 영상 하나로 내보내기(지금은 장면별로 내보냅니다)
 - 여러 장면에 걸친 음악
 - macOS, Windows, Linux용 설치 파일
 - Windows와 Linux에서의 대사 임시 음성
