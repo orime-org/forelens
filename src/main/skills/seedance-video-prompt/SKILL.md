@@ -44,7 +44,7 @@ The order in the input is the number in the prompt: the first of `images` is `{{
 
 ## The prompt, in this order
 
-Write it in the user's language when that is Chinese or English, otherwise in English. Lines of dialogue stay in the language they are spoken in.
+Write it in the user's language when that is Chinese or English, otherwise in English. Lines of dialogue stay in the language they are spoken in. Each stands once, word for word, in double quotes, also in Chinese ("老板，还有面吗？"): that is how the model tells what is spoken from what is only told.
 
 1. **What each file is for.** One line a file. For the white model: "Refer to {{ref:videos:1}} only for the camera, the cuts, the positions, the paths and the timing", and to none of its grey look. Then map every colour to its picture: "the red pillar in {{ref:videos:1}} is Wang in {{ref:images:1}}". A pillar is a whole person; its beak shows where they face.
 2. **One sentence for the whole clip**: who, where, what happens, style, how the camera moves.
