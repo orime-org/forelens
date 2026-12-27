@@ -7,6 +7,7 @@ import {
   askBeforeNext,
   filmHolds,
   letGo,
+  letGoInWords,
   lookAt,
   lookAtDrawn,
   notedBefore,
@@ -149,6 +150,19 @@ describe('judging the words for a model', () => {
     expect((await review('Mei sits, a lamp from the left', judge(null, ['Mei sits']))).open).toBe('')
     const [held, whole] = [/^(\d+)\. What holds each thing/m, /^(\d+)\. All of it together/m].map((q) => Number(q.exec(told[0]!)![1]))
     expect(asked[2]).toEqual([light, held, whole])
+  })
+  it('asks the user at the next call from a chat, without judging the same words again, and keeps what they take', async () => {
+    const wrong = judge(/Light/, undefined, 'severe')
+    for (let i = 0; i < 3; i++) await review('Mei sits, calm', wrong)
+    expect((await review('Mei sits, calm', Object.assign(judge(/Light/, undefined, 'severe'), { user: async () => ({ goOn: true, said: '' }) }))).open).toBe('')
+    expect(asked).toHaveLength(3)
+    // Other words are judged anew, by somebody who is told what the user takes.
+    await review('Mei stands', judge(null))
+    expect(told.at(-1)).toMatch(/takes them as they are:\n- .*which hand/)
+    expect(letGoInWords(root, 'Mei', 'the bell on the lintel')).toBe(true)
+    expect(letGoInWords(root, 'Tom', 'the bell')).toBe(false)
+    await review('Mei stands up', judge(null))
+    expect(told.at(-1)).toContain('- the bell on the lintel')
   })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)

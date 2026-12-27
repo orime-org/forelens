@@ -38,9 +38,11 @@ export const KeptSchema = ReviewRecordSchema.extend({
   verdicts: z.record(z.string(), VerdictSchema),
   // The places that were looked at, for the stages that are looked at once.
   seen: z.array(z.string()).catch([]),
+  // What the user takes as it is, in words: it holds nothing back, however the work is changed around it.
+  taken: z.array(z.string()).catch([]),
 })
 export type Kept = z.infer<typeof KeptSchema>
-export const unjudged = (stage: Stage, title: string): Kept => ({ stage, title, history: [], left: [], rounds: 0, verdicts: {}, seen: [] })
+export const unjudged = (stage: Stage, title: string): Kept => ({ stage, title, history: [], left: [], rounds: 0, verdicts: {}, seen: [], taken: [] })
 
 export interface Question {
   // What is judged, as it is now: with the same key it needs no second judgement once it holds.
@@ -127,7 +129,7 @@ export async function judgeOpen({
   }
   const missing = (): number[] => asked.filter((q) => !verdicts.has(q.key)).map((q) => q.n)
   const not = (): (Fault & { n: number })[] => numbered.flatMap((q) => (verdicts.get(q.key)?.holds === false ? [{ ...q, ...verdicts.get(q.key)! }] : []))
-  let { history, rounds } = known
+  let { history, rounds, taken } = known
   const save = (): void =>
     keep(
       {
@@ -142,6 +144,7 @@ export async function judgeOpen({
         })),
         verdicts: Object.fromEntries(verdicts),
         seen: seen(),
+        taken,
       },
       missing().length === 0,
     )
@@ -156,6 +159,11 @@ export async function judgeOpen({
       ...(last.length > 0
         ? [
             `This was judged before, and then these did not hold:\n${last.map((l) => `- [${l.weight}] ${l.mend}`).join('\n')}\nSee first whether each of them is settled now, and what the change brought with it; then judge the rest.`,
+          ]
+        : []),
+      ...(taken.length > 0
+        ? [
+            `The user knows of these and takes them as they are:\n${taken.map((x) => `- ${x}`).join('\n')}\nNone of them is a fault any more, however it would be put now: weigh what else you find by itself.`,
           ]
         : []),
     ].join('\n\n')
@@ -202,6 +210,7 @@ export async function judgeOpen({
     if (judge.user) {
       const { goOn, said } = await judge.user({ stage: known.stage, title: known.title, left: wrong }, signal)
       rounds = 0
+      if (goOn) taken = [...taken, ...wrong.map((q) => [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '))]
       // Let go as it stands now: other words are judged anew.
       if (goOn) for (const q of wrong) verdicts.set(q.key, { ...verdicts.get(q.key)!, accepted: true, ...(given === null ? {} : { words: [given] }) })
       save()
@@ -211,7 +220,7 @@ export async function judgeOpen({
           ? ''
           : `The user was asked about these after ${ROUNDS} rounds and wants them mended.`
     } else
-      note = `This was round ${rounds}, so the user is asked now, which cannot be done from the background: change nothing more, end, and report these points as they are. Whoever gave you the work calls this same tool again, and ForeLens asks the user.`
+      note = `This was round ${rounds}, so ForeLens asks the user now, on a card that only comes up when this same tool is called from a chat. In your chat, call it again with the same input before you write anything: there is nothing for the user to choose until then. In a job in the background, change nothing more, end, and report these points as they are, for whoever gave you the work to make that call.`
   }
   return { verdicts, open: not().filter(blocks), left: not().filter((q) => !blocks(q)), note }
 }

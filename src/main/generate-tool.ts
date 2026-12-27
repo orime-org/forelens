@@ -357,7 +357,10 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               judge,
               signal,
             )
-            if (seen.open) throw new Error(`${studio.text('gen.words.wrong')}\n${weighed(seen.open, studio.text)}\n\n${studio.text('gen.words.next')}`)
+            if (seen.open)
+              throw new Error(
+                `${studio.text('gen.words.wrong')}\n${weighed(seen.open, studio.text)}${seen.asked ? '' : `\n\n${studio.text('gen.words.next')}`}`,
+              )
             if (seen.left) left = `\nNoted in the prompt, for when it is written again; nothing waits for it:\n${seen.left}`
           }
         }

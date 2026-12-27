@@ -17,7 +17,7 @@ import { madeFiles, noteMaker } from './made-by.js'
 import { standsIn } from '../shared/workspace/standing.js'
 import { placeNotes } from './scene-store.js'
 import { reviewScene } from './scene-review.js'
-import { letGo, lookAtDrawn, planIn, reviewFilm, shotText, type FilmScene } from './film-review.js'
+import { letGo, letGoInWords, lookAtDrawn, planIn, reviewFilm, shotText, type FilmScene } from './film-review.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, listModels, priceText } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -499,12 +499,19 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'accept_result',
-      'Puts down that the user takes a picture, clip or sound as it is, although the one who looked at it found something wrong with it: nothing holds it back any more. Only when the user has said so themself.',
+      'Puts down that the user takes something as it is, although the one who looked at it found it wrong, so that it holds nothing back any more: a picture, clip or sound (`file`), or single points in a prompt that was turned down (`clip` and `point`, one call for each point), which stay taken when the prompt is changed. Only when the user has said so themself.',
       z.object({
-        file: z.string().describe('Its path in the project folder'),
+        file: z.string().optional().describe('Its path in the project folder'),
+        clip: z.string().optional().describe('The title of the scene whose prompt was turned down, or of the clip when it is of no scene'),
+        point: z.string().optional().describe('What the user takes as it is: the thing, what was found about it, and how they want it'),
         user_said: z.string().min(1).describe('What the user said, in their own words'),
       }),
-      ({ file: raw }) => {
+      ({ file: raw, clip, point, user_said }) => {
+        if (clip && point)
+          return letGoInWords(root, clip, `${point} (the user: "${user_said}")`)
+            ? `Put down. The next review of the prompt of "${clip}" is told.`
+            : `No prompt of "${clip}" was judged yet.`
+        if (!raw) throw new Error('say in `file` what the user takes as it is, or in `clip` and `point` what in a prompt')
         const file = raw.replace(/^\.?\//, '')
         const old = replacedIn(readLibrary(loadRecords(root)), madeFiles(root), file).length > 0
         if (old) {

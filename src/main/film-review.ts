@@ -502,7 +502,7 @@ export interface Words {
 
 // Judges the words of a clip. A picture or a sound is there sooner than its words are judged, and costs less: it is
 // looked at when it is made. A thing made again under the same name goes on from what was settled before.
-export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found> {
+export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found & { asked: boolean }> {
   const text = Object.entries(w.input)
     .filter(([, v]) => typeof v === 'string')
     .map(([k, v]) => (k === 'prompt' || k === 'text' ? v : `${k}: ${String(v)}`))
@@ -549,7 +549,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     judge,
     signal,
   })
-  return { open: told(open, note), left: told(left) }
+  return { open: told(open, note), left: told(left), asked: note !== '' }
 }
 
 // What was seen before a scene had its sample and held nothing back, for the user to look at with the sample.
@@ -674,6 +674,20 @@ export function letGo(root: string, file: string): boolean {
       writeFileSync(at, JSON.stringify({ ...l, rounds: 0, left: l.left.map((x) => ({ ...x, accepted: true })) }, null, 1))
       found = true
     }
+  return found
+}
+
+// The user takes something in the words of a clip as it is: it is judged again with that known; false when they were never judged.
+export function letGoInWords(root: string, clip: string, point: string): boolean {
+  if (!existsSync(folder(root))) return false
+  let found = false
+  for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('words-'))) {
+    const at = join(folder(root), name)
+    const read = KeptSchema.safeParse(JSON.parse(readFileSync(at, 'utf8')))
+    if (!read.success || read.data.title !== clip) continue
+    writeFileSync(at, JSON.stringify({ ...read.data, rounds: 0, taken: [...read.data.taken, point] }, null, 1))
+    found = true
+  }
   return found
 }
 
