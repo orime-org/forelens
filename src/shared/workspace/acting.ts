@@ -76,7 +76,7 @@ export function feelingProblem(
     ...wanted.filter((a) => !feelings.some((f) => f.name === a.name && f.shot === a.shot)).map((a) => `${a.name} in shot ${a.shot} ("${a.feels}")`),
   ]
   if (missing.length > 0)
-    return `\`feelings\` leaves out: ${missing.join('; ')}. Write into the prompt what each feels at that moment and what shows it, of what is seen or heard of them there (eyes, brow, mouth, breath, hands, voice; from behind the shoulders, the back and the head), then give those words here. Who is only spoken of, not seen or heard, goes into not_seen.`
+    return `\`feelings\` leaves out: ${missing.join('; ')}. Write into the prompt what each feels at that moment and one sign that shows it, of what is seen or heard of them there (from behind the shoulders, the back or the head), then give those words here. Who is only spoken of, not seen or heard, goes into not_seen.`
   const strange = feelings.filter((f) => !words.includes(f.words.replace(/\s+/g, ' ').trim()))
   if (strange.length > 0)
     return `These words are not in the prompt: ${strange.map((f) => `"${f.words}" (${f.name})`).join('; ')}. \`feelings\` holds pieces of the prompt as they stand in it: write what is felt into the prompt itself.`
