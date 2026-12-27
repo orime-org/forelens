@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BreakdownSchema, unreadIn } from '../../shared/workspace/breakdown.js'
 import {
   askBeforeNext,
@@ -19,6 +19,7 @@ import {
   wrongWith,
   type Plan,
 } from '../film-review.js'
+import { appendChat } from '../chat-log.js'
 import { subjectOfMade } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 
@@ -216,6 +217,23 @@ describe('judging what was made', () => {
     for (const file of ['4.png', '5.png', '6.png']) await made(file, judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, 'image Mei', user(true))).toContain('takes 6.png as it is')
     expect(wrongWith(root, '6.png')).toBeNull()
+  })
+  it('does not ask a user who has said what is wrong since the third try', async () => {
+    const asked = vi.fn(async () => ({ goOn: false, said: '' }))
+    const asks: Judge = Object.assign(judge(null), { user: asked })
+    const say = (id: string, at: string): void =>
+      appendChat(root, { id, agentId: 'director', from: 'user', text: 'The bag falls by itself.', attachments: [], at })
+    say('before', '2026-01-01T00:00:00.000Z')
+    const thrice = async (): Promise<void> => {
+      for (const file of ['1.png', '2.png', '3.png']) await made(file, judge(/Light/, [], 'severe'))
+    }
+    await thrice()
+    expect(await askBeforeNext(root, 'image Mei', asks)).toBeNull()
+    expect(asked).toHaveBeenCalledTimes(1)
+    await thrice()
+    say('after', new Date(Date.now() + 1000).toISOString())
+    expect(await askBeforeNext(root, 'image Mei', asks)).toBeNull()
+    expect(asked).toHaveBeenCalledTimes(1)
   })
   it('counts the tries of one moment whatever each is called, and ends them once nothing severe is left', async () => {
     const still = 'renders/one/cam-c-frame-212.jpg'

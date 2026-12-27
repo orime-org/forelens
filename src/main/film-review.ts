@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { plannedShots } from '../shared/workspace/acting.js'
 import { summaryOf, type Breakdown } from '../shared/workspace/breakdown.js'
 import { ActingSchema, KeptLookSchema, ScriptSchema, type Acting, StateSchema, type State } from '../shared/workspace/records.js'
+import { loadChat } from './chat-log.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
@@ -668,6 +669,12 @@ export async function askBeforeNext(root: string, subject: string, judge: Judge,
   if (l && !again && subject.startsWith('moment ') && l.history.length > 1 && heldBackBy(l).length === 0)
     return `Not generated: this moment has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. Use that one and go on to the sample, where what is left shows in movement. When the user wants it otherwise, or a picture it is made from has changed since, say that in \`again\`.`
   if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
+  // They have seen what came back and spoken since: that is the answer, and asking again would only make them wait.
+  const last = l.history.at(-1)?.at ?? ''
+  if (loadChat(root).some((m) => m.from === 'user' && m.at > last)) {
+    writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
+    return null
+  }
   const { goOn, said } = await judge.user(
     { stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) },
     signal,
