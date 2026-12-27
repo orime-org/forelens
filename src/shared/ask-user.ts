@@ -27,7 +27,10 @@ export const AskUserSchema = z.object({
     .min(1)
     .max(4),
 })
-export type AskUser = z.infer<typeof AskUserSchema>
+// `renewed`: a card of ForeLens's own, put to the user anew whenever it is needed again, so it falls away once nobody
+// waits for its answer.
+export const CardSchema = AskUserSchema.extend({ renewed: z.literal(true).optional() })
+export type AskUser = z.infer<typeof CardSchema>
 export const AnswerSchema = z.array(
   z.object({ index: z.number().int().min(0).max(3), selected: z.array(z.string()).max(5), other: z.string().trim().min(1).max(500).optional() }),
 )

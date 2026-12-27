@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
+import type { ChatMessage } from '../shared/workspace/records.js'
 import {
   ASK_DIRECTOR_TOOL,
   ASK_USER_TOOL,
@@ -54,6 +55,8 @@ const BACKGROUND_NOTE =
 
 // The cards an agent is waiting at, by call id. Whether it still was says if the answer reached it.
 const asking = new Map<string, { runId: string; signal: AbortSignal | undefined; answer(answers: Answer): void }>()
+// Without the cards ForeLens put up in a turn that is over.
+export const stillAsked = (messages: ChatMessage[]): ChatMessage[] => messages.filter((m) => !m.ask?.card.renewed || m.ask.answers || asking.has(m.ask.callId))
 export function answerAsk(callId: string, answers: Answer): boolean {
   const card = asking.get(callId)
   asking.delete(callId)
@@ -102,6 +105,7 @@ export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void)
   const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left }, signal) => {
     const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
     const card: AskUser = {
+      renewed: true,
       questions: [
         {
           header: run.text('review.ask.header'),

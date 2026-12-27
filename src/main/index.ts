@@ -1,7 +1,7 @@
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { AgentEvent } from './agent-run.js'
 import { agentStatus, prepareProgram } from './agent-programs.js'
-import { agentWorkdir, answerAsk, followTask, runAgent } from './agent-runner.js'
+import { agentWorkdir, answerAsk, followTask, runAgent, stillAsked } from './agent-runner.js'
 import { handBackJobs, sayToAgent, stopAgent, stopAgents } from './agent-work.js'
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
@@ -225,7 +225,7 @@ void app.whenReady().then(() => {
     for (const task of waiting) followTask(run, key, task, studio, emit)
   })
   ipcMain.handle('chat:append', (_event, root: unknown, message: unknown) => appendChat(z.string().parse(root), ChatMessageSchema.parse(message)))
-  ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)))
+  ipcMain.handle('chat:load', (_event, root: unknown) => chatWithFiles(z.string().parse(root)).then(stillAsked))
   ipcMain.handle('project:takeFile', (_event, root: unknown, name: unknown, from: unknown) =>
     takeFile(z.string().parse(root), z.string().min(1).parse(name), z.union([z.string().min(1), z.instanceof(Uint8Array)]).parse(from)),
   )

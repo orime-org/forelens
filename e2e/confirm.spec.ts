@@ -70,6 +70,19 @@ test('questions ForeLens was closed on wait until each is answered, and every an
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   askedBefore(root, 'Harbour?', 'Street?')
+  // A card of ForeLens's own review is put up anew when it is needed, so the one it was closed on is gone.
+  appendChat(root, {
+    id: 'ask-review',
+    agentId: 'filming',
+    from: 'filming',
+    text: '',
+    attachments: [],
+    ask: {
+      callId: 'ask-review',
+      card: { renewed: true, questions: [{ header: 'Q', question: 'Good enough?', multiSelect: false, options: [{ label: 'Again' }] }] },
+    },
+    at: '2026-01-01T00:00:09.000Z',
+  })
   const { app, win } = await launch({ project: root })
   await win.getByTestId('rail-filming').click()
   await expect(win.getByTestId('ask-place')).toHaveText('1 / 2')

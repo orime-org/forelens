@@ -2,7 +2,7 @@ import { WorkerSchema } from '../agents.js'
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
 import { mediaOf } from '../made-files.js'
-import { AnswerSchema, AskUserSchema } from '../ask-user.js'
+import { AnswerSchema, CardSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
@@ -119,7 +119,7 @@ export const ChatMessageSchema = z.object({
   taskId: Id.optional(),
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
-  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, answers: AnswerSchema.optional() }).optional(),
+  ask: z.object({ callId: z.string().min(1), card: CardSchema, answers: AnswerSchema.optional() }).optional(),
   // What the agent thought before it replied, and for how long once it stopped.
   thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
   // The tool the agent is using while its reply is being written.
