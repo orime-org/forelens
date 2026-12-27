@@ -32,13 +32,13 @@ describe('exportPlan', () => {
 describe('exportFileName', () => {
   it('names the file after the scene, the target and the time', () => {
     const at = new Date('2026-12-12T07:10:05Z')
-    expect(exportFileName('reading', { kind: 'cut' }, at)).toBe('reading-cut-20261212-071005.mp4')
-    expect(exportFileName('reading', { kind: 'camera', cameraId: 'cam-b' }, at)).toBe('reading-cam-b-20261212-071005.mp4')
+    expect(exportFileName({ kind: 'cut', sceneId: 'reading' }, at)).toBe('reading-cut-20261212-071005.mp4')
+    expect(exportFileName({ kind: 'camera', sceneId: 'reading', cameraId: 'cam-b' }, at)).toBe('reading-cam-b-20261212-071005.mp4')
   })
 
   it('refuses ids that could leave the exports folder', () => {
-    expect(() => exportFileName('../x', { kind: 'cut' }, new Date())).toThrow(/unsafe/)
-    expect(() => exportFileName('reading', { kind: 'camera', cameraId: 'a/b' }, new Date())).toThrow(/unsafe/)
+    expect(() => exportFileName({ kind: 'cut', sceneId: '../x' }, new Date())).toThrow(/unsafe/)
+    expect(() => exportFileName({ kind: 'camera', sceneId: 'reading', cameraId: 'a/b' }, new Date())).toThrow(/unsafe/)
   })
 })
 
@@ -50,5 +50,13 @@ describe('roomBounds', () => {
   it('is a room around the origin for a scene with no entities', () => {
     const empty = { ...readingSample().scene, entities: {}, startState: { transforms: {}, attachments: {}, propStates: {} }, tracks: {} }
     expect(roomBounds(empty)).toEqual({ min: [-2, 0, -2], max: [2, 2.8, 2], openings: [] })
+  })
+})
+
+describe('the name of a whole film', () => {
+  it('is what the project is called, without what a file name cannot hold', () => {
+    const at = new Date('2026-12-12T07:10:05Z')
+    expect(exportFileName({ kind: 'film', title: '../面馆: 夜 / 1' }, at)).toBe('面馆-夜-1-20261212-071005.mp4')
+    expect(exportFileName({ kind: 'film', title: '…' }, at)).toBe('film-20261212-071005.mp4')
   })
 })

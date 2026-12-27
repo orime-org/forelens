@@ -124,13 +124,13 @@ export class ProjectHost {
     saveSettings(this.userData, { ...loadSettings(this.userData), lastProject: null })
   }
 
-  saveExport(root: string, sceneId: string, rawTarget: unknown, bytes: Uint8Array): string {
+  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array): string {
     const folder = resolve(root)
     if (!this.opened.has(folder)) throw new Error(`exports are saved only into a project opened in this run: ${folder}`)
     const target: ExportTarget = ExportTargetSchema.parse(rawTarget)
     const dir = join(folder, 'exports')
     mkdirSync(dir, { recursive: true })
-    const file = join(dir, exportFileName(sceneId, target, new Date()))
+    const file = join(dir, exportFileName(target, new Date()))
     writeFileAtomic(file, bytes)
     return file
   }

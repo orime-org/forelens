@@ -442,17 +442,25 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('project:reopen', (_event, root: unknown): ProjectOpenResult => opened(host.reopen(z.string().parse(root))))
   ipcMain.handle('project:close', () => host.close())
+  // The files exported in this run: the window may have the system show these, and no other.
+  const saved = new Set<string>()
+  const remember = (file: string): string => {
+    saved.add(file)
+    return file
+  }
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
-  ipcMain.handle('export:save', async (event, root: unknown, rawSceneId: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
+  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
-    const sceneId = z.string().parse(rawSceneId)
-    if (typeof root === 'string') return host.saveExport(root, sceneId, target, bytes)
+    if (typeof root === 'string') return remember(host.saveExport(root, target, bytes))
     const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
-      defaultPath: exportFileName(sceneId, ExportTargetSchema.parse(target), new Date()),
+      defaultPath: exportFileName(ExportTargetSchema.parse(target), new Date()),
     })
     if (picked.canceled || !picked.filePath) return null
     writeFileAtomic(picked.filePath, bytes)
-    return picked.filePath
+    return remember(picked.filePath)
+  })
+  ipcMain.handle('export:show', (_event, file: unknown) => {
+    if (saved.has(z.string().parse(file))) shell.showItemInFolder(file as string)
   })
   // Shown by the system only while the window is not in front; a click brings it back and opens what it points at.
   ipcMain.handle('app:notify', (event, raw: unknown) => {

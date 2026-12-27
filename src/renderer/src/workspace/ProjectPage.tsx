@@ -827,7 +827,7 @@ export function ProjectPage({
       {spending && ws.project.root && (
         <SpendingRecords t={t} locale={locale} root={ws.project.root} nameOf={(id) => nameOf(ws, id)} shown={spending.id} onClose={() => setSpending(null)} />
       )}
-      {filmExport && <FilmExportDialog ws={ws} t={t} onClose={() => setFilmExport(false)} />}
+      {filmExport && <FilmExportDialog ws={ws} job={sceneExport} t={t} onClose={() => setFilmExport(false)} />}
       {note && (
         <AnnotationBox
           ws={ws}

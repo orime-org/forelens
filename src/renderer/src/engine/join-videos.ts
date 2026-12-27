@@ -19,18 +19,21 @@ export async function filmLevel(bytes: Uint8Array, spoken: Span[]): Promise<numb
   return ownLevel(spoken)({ sound, at: 0, from: 0, to: sound?.duration ?? 0 })
 }
 
-// The clips of a scene one after another, each whole or from one second to another, as one H.264 MP4 the size of the
-// largest clip. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
-// (`spoken`, in seconds of the whole), and `laid` is heard with it: music goes down by itself under the voices.
+// The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
+// of `frame`. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
+// (`spoken`, in seconds of the whole, and each clip's own, in seconds of the clip), and `laid` is heard with it: music goes down by itself under the voices.
 export async function joinVideos(
-  clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined }[],
+  clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined; spoken?: Span[] }[],
   ownSound = true,
   laid: { bytes: Uint8Array; at: number; volume: number; music: boolean }[] = [],
-  spoken: Span[] = [],
+  lines: Span[] = [],
+  frame?: { width: number; height: number },
+  onProgress?: (seconds: number) => void,
 ): Promise<Uint8Array> {
   let seconds = 0
+  const spoken = [...lines]
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null }[] = []
-  for (const [i, { bytes, from = 0, to }] of clips.entries()) {
+  for (const [i, { bytes, from = 0, to, spoken: own = [] }] of clips.entries()) {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error(`clip ${i + 1} has no video`)
@@ -38,9 +41,11 @@ export async function joinVideos(
     const end = Math.min(whole, to ?? whole)
     if (from >= end) throw new Error(`clip ${i + 1} is ${whole.toFixed(1)} seconds long: there is nothing of it from ${from} to ${end.toFixed(1)}`)
     parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null })
+    spoken.push(...own.map((s) => ({ from: s.from + seconds - from, to: s.to + seconds - from })))
     seconds += end - from
   }
-  const { displayWidth: width, displayHeight: height } = parts.map((p) => p.track).reduce((a, b) => (b.displayWidth > a.displayWidth ? b : a))
+  const largest = parts.map((p) => p.track).reduce((a, b) => (b.displayWidth > a.displayWidth ? b : a))
+  const { width, height } = frame ?? { width: largest.displayWidth, height: largest.displayHeight }
   // What is laid under them moves with the clips, so that it stays as loud beside them as it was asked for.
   const levels = levelsAmong([...parts.map(ownLevel(spoken)), null])
   const under = levels.at(-1)!
@@ -55,12 +60,17 @@ export async function joinVideos(
   }
   return encodeCanvas({ width, height }, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds, spoken) : null, async (context, add) => {
     for (const { track, at, from, to } of parts) {
+      // A model's 16:9 is a few pixels off: such a clip fills the frame. One of another shape stands in it whole.
+      const shape = track.displayWidth / track.displayHeight / (width / height)
+      const fit = Math.abs(shape - 1) < 0.05 ? 'cover' : 'contain'
       for await (const sample of new VideoSampleSink(track).samples(from, to)) {
-        sample.draw(context, 0, 0, width, height)
+        context.fillRect(0, 0, width, height)
+        sample.drawWithFit(context, { fit })
         // The first picture may have begun before `from`.
         const begins = Math.max(from, sample.timestamp)
         const ends = Math.min(to, sample.timestamp + sample.duration)
         if (ends > begins) await add(at + begins - from, ends - begins)
+        onProgress?.(at + ends - from)
         sample.close()
       }
     }

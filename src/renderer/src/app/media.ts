@@ -30,6 +30,12 @@ export function sceneBundle(ws: Workspace, sceneId: string, cutId?: string): Sce
   return { ...bundle, cut, names: shownNames(ws, scene.files.scene.entities) }
 }
 
+// The sounds of a scene, decoded; its lines without a voice of their own are read by the computer.
+export const sceneSounds = (bundle: SceneBundle, source: Workspace['project']['source']): Promise<SoundBuffers> =>
+  loadSoundBuffers(audioContext(), bundle.sounds, ({ file, text, speaker, voice }) =>
+    !file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file),
+  )
+
 export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { bundle: SceneBundle | null; buffers: SoundBuffers | null } {
   const cutId = ws && sceneId ? ws.ui.cutBySceneId[sceneId] : undefined
   const files = ws?.scenes.find((s) => s.id === sceneId)?.files
@@ -42,9 +48,7 @@ export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { b
   useEffect(() => {
     if (!bundle || !source) return
     let live = true
-    void loadSoundBuffers(audioContext(), bundle.sounds, ({ file, text, speaker, voice }) =>
-      !file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file),
-    ).then((b) => live && setBuffers({ key, buffers: b }))
+    void sceneSounds(bundle, source).then((b) => live && setBuffers({ key, buffers: b }))
     return () => {
       live = false
     }

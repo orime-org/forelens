@@ -449,11 +449,8 @@ test('the whole film shows the script and every shot, and a shot jumps to its mo
   await expect(firstShot).toContainText(t('film.final'))
   await expect(firstShot).not.toContainText(t('film.finalOld'))
   await win.getByTestId('film-export').click()
-  await expect(win.getByTestId('film-export-mp4')).toBeDisabled()
+  await expect(win.getByTestId('film-export-mp4')).toBeEnabled()
   await expect(win.getByTestId('film-export-edit')).toBeDisabled()
-  // Both disabled buttons look disabled, the primary one included.
-  const look = (id: string): Promise<string> => win.getByTestId(id).evaluate((el) => `${getComputedStyle(el).color} ${getComputedStyle(el).borderColor}`)
-  expect(await look('film-export-mp4')).toBe(await look('film-export-edit'))
   await win.keyboard.press('Escape')
   await win.locator('[data-testid^="shot-"]').nth(1).click()
   await expect(win.getByTestId('viewer')).toBeVisible()

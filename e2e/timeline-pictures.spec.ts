@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { saveRecords } from '../src/main/chat-log.js'
@@ -180,4 +181,48 @@ test('a scene shorter than the one before it opens from the end of that one', as
   await expect(win.getByTestId('viewer')).toBeVisible()
   await expect.poll(async () => (await win.locator('.playhead').boundingBox())!.x).toBeLessThan(lanes.x + 8)
   expect(errors.filter((e) => e.includes('outside the scene'))).toEqual([])
+})
+
+test('the whole film is exported as one file: the finished video of a scene, and the preview of one that has none', async () => {
+  const root = seededProject()
+  const first = readdirSync(join(root, 'scenes'))[0]!
+  cpSync(join(root, 'scenes', first), join(root, 'scenes', 'second'), { recursive: true })
+  const file = join(root, 'scenes', 'second', 'scene.json')
+  writeFileSync(file, readFileSync(file, 'utf8').replace(`"id": "${first}"`, '"id": "second"'))
+  mkdirSync(join(root, 'renders', first), { recursive: true })
+  copyFileSync('src/renderer/src/sample/media/reading-v2.mp4', join(root, 'renders', first, 'real-1.mp4'))
+  const scene = { summary: '', music: '', light: '', set: null, lightCues: [] }
+  saveRecords(root, {
+    scenes: [
+      { ...scene, id: first, title: 'One' },
+      { ...scene, id: 'second', title: 'Two' },
+    ],
+    script: { sections: [] },
+    assets: [],
+    agents: [],
+    tasks: [],
+    generations: [
+      {
+        id: 'g1',
+        target: { kind: 'scene', sceneId: first },
+        version: 1,
+        status: 'ready',
+        mode: 'delivery',
+        costUsd: 0,
+        videoUrl: `forelens-file://project/renders/${first}/real-1.mp4`,
+      },
+    ],
+  })
+  const { win } = await launch({ project: root })
+  await win.getByTestId('scene-film').click()
+  await win.locator('button[data-testid=film-export]').click()
+  await expect(win.locator('.export-table')).toContainText(t('filmExport.previewStandIn'))
+  await win.getByTestId('film-export-mp4').click()
+  await expect(win.getByTestId('film-export-result')).toContainText(t('export.done', { file: '' }).trim(), { timeout: 60_000 })
+  await win.screenshot({ path: test.info().outputPath('export.png') })
+  const [film] = readdirSync(join(root, 'exports'))
+  const seconds = (path: string): number =>
+    Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=duration', '-of', 'csv=p=0', path], { encoding: 'utf8' }))
+  const { lengthFrames } = readingSample().scene
+  expect(seconds(join(root, 'exports', film!))).toBeCloseTo(seconds(join(root, 'renders', first, 'real-1.mp4')) + lengthFrames / 24, 1)
 })

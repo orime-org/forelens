@@ -14,7 +14,7 @@ const film = (): string => {
   seedProject(root, readingSample())
   return root
 }
-const target = { kind: 'cut' } as const
+const target = { kind: 'cut', sceneId: SCENE_ID } as const
 const bytes = new Uint8Array([1, 2, 3])
 
 describe('what the user changes in the window', () => {
@@ -142,7 +142,7 @@ describe('the project host', () => {
     const second = film()
     host.open(first)
     host.open(second)
-    const file = host.saveExport(first, SCENE_ID, target, bytes)
+    const file = host.saveExport(first, target, bytes)
     expect(file.startsWith(join(first, 'exports'))).toBe(true)
     expect(readdirSync(join(first, 'exports'))).toHaveLength(1)
     host.close()
@@ -151,7 +151,7 @@ describe('the project host', () => {
   it('refuses to write an export into a folder it never opened', () => {
     const host = new ProjectHost(userData())
     host.start()
-    expect(() => host.saveExport(mkdtempSync(join(tmpdir(), 'elsewhere-')), SCENE_ID, target, bytes)).toThrow()
+    expect(() => host.saveExport(mkdtempSync(join(tmpdir(), 'elsewhere-')), target, bytes)).toThrow()
   })
 
   it('reopens a folder opened earlier in this run, and no other', () => {

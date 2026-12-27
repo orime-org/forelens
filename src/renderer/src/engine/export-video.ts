@@ -1,9 +1,20 @@
 import type * as THREE from 'three'
 import { FloatType, MeshDepthMaterial, Vector2, WebGLRenderTarget } from 'three'
-import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeVideo, getFirstEncodableAudioCodec, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
-import { exportPlan, type ExportProblemCode, type ExportTarget } from '../../../shared/export-plan.js'
+import {
+  AudioBufferSource,
+  BufferTarget,
+  CanvasSource,
+  canEncodeVideo,
+  getFirstEncodableAudioCodec,
+  Mp4OutputFormat,
+  Output,
+  QUALITY_HIGH,
+  type AudioCodec,
+} from 'mediabunny'
+import { exportPlan, type ExportProblemCode, type SceneTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { createExportRenderer } from './renderers.js'
+import { createExportRenderer, forPreview } from './renderers.js'
+import type { DrawnAs } from './scene-graph.js'
 import { mixSounds, type SoundBuffers } from './sound.js'
 import { buildWorld, type World } from './world.js'
 
@@ -22,19 +33,33 @@ export class ExportProblem extends Error {
   }
 }
 
-// Renders every frame in order at the project size and encodes it to H.264 MP4 with the sound tracks mixed in.
-export async function exportVideo(bundle: SceneBundle, target: ExportTarget, sounds: SoundBuffers, onProgress: (done: number) => void): Promise<Uint8Array> {
-  const { width, height, fps } = bundle
+// The sound format this computer exports in; it throws when it can encode no sound, or no picture of this size.
+export async function exportCodec({ width, height }: { width: number; height: number }): Promise<AudioCodec> {
   if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
-  const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
-  if (!audioCodec) throw new ExportProblem('noAudioEncoder')
+  const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
+  if (!codec) throw new ExportProblem('noAudioEncoder')
+  return codec
+}
+
+// Renders every frame in order at the project size and encodes it to H.264 MP4 with the sound tracks mixed in.
+// It is the white model a video model reads, or the preview people watch.
+export async function exportVideo(
+  bundle: SceneBundle,
+  target: SceneTarget,
+  sounds: SoundBuffers,
+  onProgress: (done: number) => void,
+  as: DrawnAs = 'white',
+): Promise<Uint8Array> {
+  const { width, height, fps } = bundle
+  const audioCodec = await exportCodec(bundle)
   const plan = exportPlan(bundle, target)
-  const world = buildWorld(bundle, { grid: false, as: 'white' })
+  const world = buildWorld(bundle, { grid: false, as })
   await world.ready
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const renderer = createExportRenderer(canvas, width, height)
+  if (as === 'preview') forPreview(renderer)
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
   output.addVideoTrack(source, { frameRate: fps })
@@ -124,7 +149,7 @@ function depthPass(world: World): {
 
 // The white-model or depth video of a scene, or of its frames `from` up to `to`, with no sound, for a model to generate
 // the real video from.
-export async function recordVideo(bundle: SceneBundle, target: ExportTarget, depth: boolean, from = 0, to = bundle.scene.lengthFrames): Promise<Uint8Array> {
+export async function recordVideo(bundle: SceneBundle, target: SceneTarget, depth: boolean, from = 0, to = bundle.scene.lengthFrames): Promise<Uint8Array> {
   const { width, height, fps } = bundle
   if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
   const plan = exportPlan(bundle, target)

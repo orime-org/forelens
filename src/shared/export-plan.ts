@@ -5,26 +5,38 @@ import type { SceneBundle } from './scene-file.js'
 
 // The renderer sends this to the main process, which checks it before writing a file.
 export const ExportTargetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('cut') }),
-  z.object({ kind: z.literal('camera'), cameraId: z.string().min(1) }),
+  z.object({ kind: z.literal('cut'), sceneId: z.string() }),
+  z.object({ kind: z.literal('camera'), sceneId: z.string(), cameraId: z.string().min(1) }),
+  // The whole film, called what the project is called.
+  z.object({ kind: z.literal('film'), title: z.string() }),
 ])
 export type ExportTarget = z.infer<typeof ExportTargetSchema>
+// What of one scene is drawn: its final cut, or one camera.
+export type SceneTarget = { kind: 'cut' } | { kind: 'camera'; cameraId: string }
 
 // Every known reason this computer cannot export; each has a sentence `export.problem.<code>` in every locale.
 export const EXPORT_PROBLEM_CODES = ['noVideoEncoder', 'noAudioEncoder'] as const
 export type ExportProblemCode = (typeof EXPORT_PROBLEM_CODES)[number]
 
 // The camera used for each frame of an export.
-export function exportPlan(bundle: SceneBundle, target: ExportTarget): string[] {
+export function exportPlan(bundle: SceneBundle, target: SceneTarget): string[] {
   const length = bundle.scene.lengthFrames
   if (target.kind === 'cut') return Array.from({ length }, (_, t) => cameraAt(bundle.cut, length, t))
   if (!bundle.cameras.some((c) => c.id === target.cameraId)) throw new Error(`${target.cameraId} is not a camera in this scene`)
   return Array.from({ length }, () => target.cameraId)
 }
 
-export function exportFileName(sceneId: string, target: ExportTarget, at: Date): string {
+export function exportFileName(target: ExportTarget, at: Date): string {
+  const stamp = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+  if (target.kind === 'film')
+    return `${
+      target.title
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 60) || 'film'
+    }-${stamp}.mp4`
+  const { sceneId } = target
   const part = target.kind === 'cut' ? 'cut' : target.cameraId
   if (!FILE_SAFE_ID.test(sceneId) || !FILE_SAFE_ID.test(part)) throw new Error(`unsafe id in export name: ${sceneId}/${part}`)
-  const stamp = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
   return `${sceneId}-${part}-${stamp}.mp4`
 }
