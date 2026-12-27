@@ -324,7 +324,15 @@ async function lookedAt(run: Project, key: string, task: WaitingTask, studio: St
           run.cwd,
           studio,
           judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text }),
-          { title: task.title, prompt: task.prompt, from: task.from ?? [], scenes: madeFor(task).scenes, scene: task.scene, shows: task.shows },
+          {
+            title: task.title,
+            prompt: task.prompt,
+            from: task.from ?? [],
+            scenes: madeFor(task).scenes,
+            scene: task.scene,
+            shows: task.shows,
+            anew: task.anew,
+          },
           files,
           { key, agentId: task.agentId },
         )
@@ -383,7 +391,7 @@ async function generateNow(
   run: Project,
   key: string | null,
   card: { callId: string; agentId: string; reportTo?: Task['reportTo'] },
-  { title, model, input, scene, shows, state, scenes }: GenerationRequest,
+  { title, model, input, scene, shows, state, anew, scenes }: GenerationRequest,
   studio: Studio,
 ): Promise<string> {
   let id: string
@@ -408,6 +416,7 @@ async function generateNow(
       ...(scene ? { scene } : {}),
       ...(shows ? { shows } : {}),
       ...(state ? { state } : {}),
+      ...(anew ? { anew } : {}),
       ...(scenes ? { scenes } : {}),
       ...(card.reportTo ? { reportTo: card.reportTo } : {}),
     },

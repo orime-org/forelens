@@ -173,7 +173,7 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
   // The frames a hand is on one point, however many actions keep it there.
   const held = new Map<string, { person: string; id: string; point: string; limb: string; frames: Set<number> }>()
   for (const { person, id, point, limb, from, to } of s.reaches) {
-    if (!point || limb === 'head') continue
+    if (!point) continue
     const key = [person, limb, id, point].join('\n')
     const one = held.get(key) ?? { person, id, point, limb, frames: new Set() }
     held.set(key, one)

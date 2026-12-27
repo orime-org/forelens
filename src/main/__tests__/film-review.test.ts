@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,8 +23,9 @@ import {
 import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
-import { besideMoment, scenesOfStills, subjectOfMade } from '../look-at-made.js'
+import { besideMoment, notForUse, scenesOfStills, subjectOfMade } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
+import type { Studio } from '../studio.js'
 
 let root: string
 let asked: number[][]
@@ -307,14 +308,59 @@ describe('judging what was made', () => {
     writeFileSync(join(root, still), 'the camera moved')
     expect(subject('Mei at the table')).not.toBe(first)
   })
+  it('has a picture drawn by code held against the set and the place before it goes into use', async () => {
+    const at = (file: string): string => {
+      mkdirSync(join(root, file, '..'), { recursive: true })
+      writeFileSync(join(root, file), 'x')
+      return file
+    }
+    const [still, door] = [at('renders/one/set-1-15259ce9.jpg'), at('renders/door.png')]
+    noteMaker(root, still, 'filming')
+    at('.forelens/x')
+    const shop = { id: 'a', kind: 'location', label: 'Shop', name: 'Shop', media: 'image', step: 'ready', source: 'generated', trial: false, owner: null }
+    writeFileSync(
+      join(root, '.forelens/records.json'),
+      JSON.stringify({
+        scenes: [{ id: 'one', title: 'One', set: { name: 'Shop' } }],
+        script: { sections: [] },
+        assets: [
+          { ...shop, url: 'forelens-file://project/generated/shop.png' },
+          { ...shop, id: 'b', kind: 'reference', label: 'Door', name: 'Door', step: 'verifying', url: 'forelens-file://project/renders/door.png' },
+        ],
+        agents: [],
+      }),
+    )
+    const studio = {
+      text: (key: string) => key,
+      bundle: () => ({ scene: { entities: { d: { kind: 'prop' } } }, names: { d: 'Door' }, shapes: { d: { size: [0.9, 2.1, 0.05] } } }),
+    } as unknown as Studio
+    const use = (by: Judge, file = door): ReturnType<typeof notForUse> => notForUse(root, studio, by, file, { title: 'Door', shows: 'Door' }, 'filming')
+    expect(await use(judge(/Light/, [], 'severe'))).toContain('severe')
+    for (const given of [`The white model of "Shop": ${still}`, 'In use beside it: generated/shop.png', 'Door 0.9 x 2.1 x 0.05'])
+      expect(told[0]).toContain(given)
+    // Not looked at again until it is drawn again; what generate made was looked at when it came.
+    expect(await use(judge(null))).toContain('severe')
+    expect(await use(judge(null), 'generated/door.png')).toBeNull()
+    expect(asked).toHaveLength(1)
+    utimesSync(join(root, door), new Date(), new Date(Date.now() + 2000))
+    expect(await use(judge(null))).toBeNull()
+    expect(asked).toHaveLength(2)
+  })
   it('counts the views of a place painted over one still of its set, and takes the second when nothing severe is wrong with it', async () => {
     const still = 'renders/one/set-1-15259ce9.jpg'
     mkdirSync(join(root, 'renders/one'), { recursive: true })
     writeFileSync(join(root, still), 'the set')
+    mkdirSync(join(root, '.forelens'), { recursive: true })
+    writeFileSync(
+      join(root, '.forelens/records.json'),
+      JSON.stringify({ scenes: [{ id: 'one', title: 'One', set: { name: 'Shop' } }], script: { sections: [] }, assets: [], agents: [] }),
+    )
     const from = [still, 'generated/shop.png']
     const view = subjectOfMade(root, { title: 'The shop', shows: 'Shop', from }, 'image')
     expect(subjectOfMade(root, { title: 'The floor of the shop', from }, 'image')).toBe(view)
     expect(subjectOfMade(root, { title: 'The shop', shows: 'Shop', from: [] }, 'image')).not.toBe(view)
+    // The door drawn beside that still is no view of the shop.
+    expect(subjectOfMade(root, { title: 'The door', shows: 'Door', from }, 'image')).toBe('image Door')
     const paint = (file: string, by: Judge): ReturnType<typeof lookAt> =>
       lookAt(
         root,

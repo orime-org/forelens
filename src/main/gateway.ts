@@ -255,7 +255,7 @@ async function download(outputs: NonNullable<TaskState['outputs']>): Promise<({ 
 
 // The tasks a project is waiting for, kept in its folder so that they are waited for again after ForeLens was closed.
 const waitingFile = (root: string): string => join(root, '.forelens', 'generating.json')
-// `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
+// `scene`: the scene the clip is the whole real video of. `shows`: who or what the picture is of. `anew`: why it is to be their base picture in place of the old one. `scenes`: the scenes it is made for. `job`: the background job the chat shows it as, when it is not
 // the task's own id. `from`: the project's files it is made from. `reportTo`: who handed out the work it belongs to.  `got`: its result is in, and somebody
 // who did not make it is looking at it.
 const WaitingSchema = z.array(
@@ -266,6 +266,7 @@ const WaitingSchema = z.array(
     scene: z.string().optional(),
     shows: z.string().optional(),
     state: z.string().optional(),
+    anew: z.string().optional(),
     scenes: z.array(z.string()).optional(),
     model: z.string().optional(),
     job: z.string().optional(),

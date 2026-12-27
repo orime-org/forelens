@@ -73,6 +73,27 @@ describe('a hand on a door', () => {
   }, 20_000)
 })
 
+describe('a look', () => {
+  it('is no hand on what is looked at', () => {
+    const b = readingSample()
+    b.scene.tracks = {
+      mei: [{ op: 'reach', entityId: 'mei', limb: 'head', target: { entityId: 'chair', point: 'seat' }, startFrame: 0, frames: 30 }],
+      chair: [
+        {
+          op: 'move',
+          entityId: 'chair',
+          keys: [
+            { frame: 0, position: [0, 0, 0], yawDeg: 0 },
+            { frame: 20, position: [1, 0, 0], yawDeg: 0 },
+          ],
+        },
+      ] as never,
+    }
+    const moved = changesOf(b).changes.find((c) => /\(chair\) changes place/.test(c.text))
+    expect(moved?.text).toContain("Nobody's hand is on it")
+  })
+})
+
 describe('who is in front of what', () => {
   // A chair in the middle, Mei on one side of it, seen along z.
   const said = (camera: number): string[] => {

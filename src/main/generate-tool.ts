@@ -361,6 +361,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           ...(scene ? { scene } : {}),
           ...(shows ? { shows } : {}),
           ...(state ? { state } : {}),
+          ...(anew ? { anew } : {}),
           ...(scenes ? { scenes } : {}),
         }
         // Asked for in a turn that is over, it is one piece of work with its judging, and has one report.

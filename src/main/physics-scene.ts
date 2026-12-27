@@ -135,7 +135,8 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
   const reaches = Object.values(scene.tracks)
     .flat()
     .flatMap((o) => {
-      if (o.op === 'reach' && 'entityId' in o.target)
+      // A person's head turned to something is a look, and no hand on it; a creature takes hold and pushes with its head.
+      if (o.op === 'reach' && !(o.limb === 'head' && isPillar(o.entityId)) && 'entityId' in o.target)
         return [{ person: o.entityId, id: o.target.entityId, point: o.target.point, limb: o.limb as string, from: contactOf(o), to: o.startFrame + o.frames }]
       if (o.op === 'change_state' && o.actor !== undefined)
         return [{ person: o.actor, id: o.entityId, point: undefined, limb: 'hand', from: o.startFrame, to: o.endFrame }]

@@ -105,6 +105,7 @@ export const GenerationRequestSchema = z.object({
   scene: Id.optional(),
   shows: z.string().min(1).optional(),
   state: z.string().min(1).optional(),
+  anew: z.string().min(1).optional(),
   scenes: z.array(Id).optional(),
 })
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>

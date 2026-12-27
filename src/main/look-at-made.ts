@@ -1,18 +1,29 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { resolveSegments } from '../shared/edit-version.js'
 import { mediaOf } from '../shared/made-files.js'
-import { baseOf, filesInState, picturesInUse, readLibrary, seenIn, statesIn, thingsIn, type Library } from '../shared/workspace/pictures.js'
+import {
+  baseOf,
+  filesInState,
+  isCharacter,
+  isPlace,
+  picturesInUse,
+  readLibrary,
+  seenIn,
+  statesIn,
+  thingsIn,
+  type Library,
+} from '../shared/workspace/pictures.js'
 import { roleOf } from '../shared/workspace/roots.js'
 import { viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
-import { lookAt, notedBefore, planIn } from './film-review.js'
+import { lookAt, lookedSince, notedBefore, planIn, wrongWith } from './film-review.js'
 import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
-import { madeFiles } from './made-by.js'
+import { madeFiles, madeFrom } from './made-by.js'
 import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
 
@@ -23,6 +34,8 @@ export interface MadeThing {
   scenes: string[]
   scene?: string | undefined
   shows?: string | undefined
+  // Why it takes the place of the base picture there is.
+  anew?: string | undefined
 }
 // What several tries are tries of. A picture of one moment of a scene is painted over the still of it, and is told by
 // that still whatever each try is called; a still that shows something else since is another subject.
@@ -55,8 +68,41 @@ export function besideMoment(
   }
   return [...settled.map((file) => ({ mark: '', file })), ...[...others.values()].map((file) => ({ mark: 'Another moment of the same scene:', file }))]
 }
+// What the picture of a place or thing is held against besides its base picture: the set it stands in as the white model
+// has it, with the size of everything there, and the pictures in use of the place and of what stands in it. A clip is
+// given all of them, and where they build one thing differently it takes now this one and now that.
+export function besideCast(root: string, studio: Studio, library: Library, name: string): { given: { mark: string; file: string }[]; sizes: string[] } {
+  if (isCharacter(library, name)) return { given: [], sizes: [] }
+  const scenes = library.scenes.filter(({ id, set }) => set && (set.name === name || thingsIn(library, [id], namesInSet(studio, root, id)).includes(name)))
+  const stills = madeFiles(root).filter((m) => SET.test(m.file) && existsSync(join(root, m.file)))
+  const given: { mark: string; file: string }[] = []
+  const sizes: string[] = []
+  for (const place of new Set(scenes.map((s) => s.set!.name))) {
+    const { id } = scenes.find((s) => s.set!.name === place)!
+    const of = stills.filter((m) => m.file.startsWith(`renders/${id}/`))
+    for (const n of [1, 2]) {
+      const still = of.findLast((m) => m.file.includes(`/set-${n}`))
+      if (still) given.push({ mark: `The white model of "${place}":`, file: still.file })
+    }
+    const names = place === name ? thingsIn(library, [id], namesInSet(studio, root, id)) : [place]
+    given.push(...names.flatMap((x) => picturesInUse(library, x)).map((file) => ({ mark: 'In use beside it:', file })))
+    try {
+      const { scene, names: called, shapes } = studio.bundle(root, id)
+      const built = Object.entries(scene.entities).flatMap(([e, { kind }]) =>
+        kind === 'character' ? [] : [`${called[e] ?? e} ${shapes[e]!.size.join(' x ')}`],
+      )
+      if (built.length > 0) sizes.push(`What stands in the white model of "${place}", width x height x depth in metres: ${built.join('; ')}`)
+    } catch {
+      // no set yet, so nothing it could go against
+    }
+  }
+  return { given, sizes }
+}
 export function subjectOfMade(root: string, m: Pick<MadeThing, 'title' | 'scene' | 'shows' | 'from'>, media: string): string {
-  const still = media === 'image' && !m.scene ? m.from.find((f) => (SET.test(f) || (!m.shows && STILL.test(f))) && existsSync(join(root, f))) : undefined
+  // A thing drawn beside the still of the set it stands in is no view of the place.
+  const thing = !!m.shows && !isPlace(readLibrary(loadRecords(root)), m.shows)
+  const still =
+    media === 'image' && !m.scene ? m.from.find((f) => ((!thing && SET.test(f)) || (!m.shows && STILL.test(f))) && existsSync(join(root, f))) : undefined
   if (still)
     return `${SET.test(still) ? 'view' : 'moment'} ${still} ${createHash('sha256')
       .update(readFileSync(join(root, still)))
@@ -134,13 +180,15 @@ export async function lookAtMade(
     const base = made.shows ? baseOf(library, made.shows) : null
     const own = [...new Set([...(base && media === 'image' ? [base] : []), ...made.from.filter((f) => mediaOf(f) === 'image'), ...beside])]
       .filter((f) => !files.includes(f))
-      .map((file) => ({ mark: '', file }))
+      .map((file) => ({ mark: file === base && made.anew ? `Until now, and to be replaced because "${made.anew}", so that much may differ:` : '', file }))
+    const set = media === 'image' && made.shows ? besideCast(root, studio, library, made.shows) : { given: [], sizes: [] }
     const inSet = made.scenes.flatMap((id) => namesInSet(studio, root, id))
     const moment = media === 'image' && !made.shows ? besideMoment(root, library, made.scenes, inSet, made.prompt, made.from) : []
     // Furniture that was moved since the base picture was made is where these have it.
     if (moment.length > 0)
       moment.push(...viewsAsNow(library, madeFiles(root), placedIn(studio, root, library, made.scenes)).map((file) => ({ mark: '', file })))
-    const given = [...own, ...moment.filter((m, i) => !files.includes(m.file) && ![...own, ...moment.slice(0, i)].some((x) => x.file === m.file))]
+    const around = [...moment, ...set.given]
+    const given = [...own, ...around.filter((m, i) => !files.includes(m.file) && ![...own, ...around.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
     const { open, left } = await lookAt(
       root,
@@ -152,7 +200,11 @@ export async function lookAtMade(
         prompt: made.prompt,
         pictures,
         heard: heard.length > 0 ? heard.join('\n\n') : null,
-        given: [...(await givenFiles(root, studio, keep, given)).files, ...(media === 'video' ? await besideIt(root, studio, keep, made.from, files) : [])],
+        given: [
+          ...(await givenFiles(root, studio, keep, given)).files,
+          ...set.sizes,
+          ...(media === 'video' ? await besideIt(root, studio, keep, made.from, files) : []),
+        ],
         plan: planIn(loadRecords(root), made.scenes),
         shots,
         causes,
@@ -173,4 +225,34 @@ export async function lookAtMade(
   } catch (error) {
     return studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })
   }
+}
+
+// Why a picture that was drawn by code or cut out of a file cannot go into use; null when nothing severe is wrong with
+// it. One that came back from generate was looked at then; the user's own files are theirs.
+export async function notForUse(
+  root: string,
+  studio: Studio,
+  judge: Judge,
+  file: string,
+  as: { title: string; shows: string; cut?: string | undefined; anew?: string | undefined },
+  agentId: string,
+): Promise<string | null> {
+  if (mediaOf(file) !== 'image' || /^(assets|generated)\//.test(file)) return null
+  if (!lookedSince(root, file, statSync(join(root, file)).mtimeMs))
+    await lookAtMade(
+      root,
+      studio,
+      judge,
+      {
+        title: as.title,
+        prompt: `(${as.cut ? `Cut out of ${as.cut}` : 'Drawn by code'}, so there are no words. It is to be the picture of ${as.shows} that every clip is given.)`,
+        from: as.cut ? [as.cut] : madeFrom(root, file),
+        scenes: [],
+        shows: as.shows,
+        anew: as.anew,
+      },
+      [file],
+      { key: '', agentId },
+    )
+  return wrongWith(root, file)
 }
