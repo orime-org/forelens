@@ -47,7 +47,7 @@ import {
 } from './studio.js'
 import { finalInput, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
-import { scenesOfStills, subjectOfMade } from './look-at-made.js'
+import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
 
 // Generates with a model of the gateway, once everything that can be known before it is paid for has been checked.
 export const generateTool = (root: string, studio: Studio, judge: Judge, keep: Keep, make: Submitting): Tool =>
@@ -336,6 +336,13 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
                 sent.map((x) => x.file),
               )),
             )
+            const before = tryBefore(
+              root,
+              subjectOfMade(root, { title, scene, shows, from: [] }, 'video'),
+              sent.map((x) => x.file),
+            )
+            given.files.push(...before.files)
+            given.pictures.push(...before.pictures)
             const seen = await reviewWords(
               root,
               {

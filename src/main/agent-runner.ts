@@ -145,7 +145,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
             .join('\n')
             .slice(0, 12_000),
           multiSelect: false,
-          options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }],
+          options: (left.some((f) => f.weight === 'severe') ? [again, goOn] : [goOn, again]).map((label) => ({ label })),
         },
       ],
     }

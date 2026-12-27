@@ -23,7 +23,7 @@ import {
 import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
-import { besideMoment, notForUse, scenesOfStills, subjectOfMade } from '../look-at-made.js'
+import { besideMoment, notForUse, scenesOfStills, subjectOfMade, tryBefore } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 import type { Studio } from '../studio.js'
 
@@ -243,6 +243,19 @@ describe('judging what was made', () => {
     expect(wrongWith(root, '2.png', true)).toBeNull()
     await made('3.png', judge(/Light/, [], 'minor'))
     expect(wrongWith(root, '3.png', true)).toBeNull()
+  })
+  it('shows the judge of the words how the same pictures came out in the try before', async () => {
+    const looks = { cast: false, title: 'One', prompt: 'Mei', pictures: [], heard: null, given: [], plan: plan(), shots: [], causes: [] }
+    await lookAt(root, { ...looks, subject: 'video s1', files: ['generated/a.mp4'] }, judge(null))
+    noteMaker(root, 'generated/a.mp4', 'filming', ['bowl.png', 'renders/s1/cut-white-1.mp4'])
+    mkdirSync(join(root, 'renders/looked'), { recursive: true })
+    writeFileSync(join(root, 'renders/looked/a-1.jpg'), '')
+    const seen = tryBefore(root, 'video s1', ['bowl.png', 'door.png'])
+    expect(seen.files[0]).toMatch(/generated\/a\.mp4, .* made from bowl\.png too/)
+    expect(seen.pictures).toEqual([expect.stringContaining('renders/looked/a-1.jpg')])
+    // One that was made from other pictures says nothing about these.
+    expect(tryBefore(root, 'video s1', ['door.png'])).toEqual({ files: [], pictures: [] })
+    expect(tryBefore(root, 'video s2', ['bowl.png'])).toEqual({ files: [], pictures: [] })
   })
   it('asks the user before a fourth try', async () => {
     const user = (goOn: boolean, said = ''): Judge => Object.assign(judge(null), { user: async () => ({ goOn, said }) })
