@@ -92,6 +92,16 @@ describe('one base picture, and what is drawn from it', () => {
     expect(ask('Table', ['generated/table.png'], { state: 'burnt' })).toContain('knows no state "burnt"')
     expect(ask('Boy', ['boy.png'], { state: 'old, in a coat' })).toContain('of which no picture is in use yet')
     expect(ask('Lamp', [])).toBeNull()
+    // A view drawn from the base picture is mended beside it, and what comes of that is not.
+    const views = film(base, picture('Table', 'generated/view.png'), picture('Table', 'generated/mended.png'))
+    const mend = (view: string, ...more: string[]): string | null =>
+      drawnFromProblem(views, { shows: 'Table' }, { images: [view, ...more] }, [
+        { file: 'generated/view.png', from: ['generated/table.png', 'renders/s1/set-1-a.jpg'] },
+        { file: 'generated/mended.png', from: ['generated/view.png', 'generated/table.png'] },
+      ])
+    expect(mend('generated/view.png', 'generated/table.png')).toBeNull()
+    expect(mend('generated/view.png')).toContain('take out generated/view.png')
+    expect(mend('generated/mended.png', 'generated/table.png')).toContain('take out generated/mended.png')
   })
   it('takes into use only what comes from the base picture, and says what goes out', () => {
     const library = film(base, fallen)

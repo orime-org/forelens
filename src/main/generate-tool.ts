@@ -202,7 +202,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           ),
           true,
         )
-        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input) : null
+        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root)) : null
         if (rooted) throw new Error(rooted)
         if (old) throw new Error(old)
         const draft = isFinal(model) ? wrongWith(root, String(input['draft']), true) : null
