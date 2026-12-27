@@ -89,6 +89,10 @@ describe('one base picture, and what is drawn from it', () => {
     expect(ask('Table', ['generated/fallen.png'])).toContain('put it into `images`, and take out generated/fallen.png')
     expect(ask('Table', ['generated/table.png', 'generated/fallen.png'])).toContain('take out generated/fallen.png')
     expect(ask('Table', [], { anew: 'the user wants a round one' })).toBeNull()
+    expect(ask('Table', ['generated/table.png', 'renders/s1/set-1-a.jpg'], { anew: 'its drawer is missing' })).toBeNull()
+    expect(ask('Table', ['generated/shop.png', 'generated/table.png'], { anew: 'another table than in the shop' })).toContain(
+      'Take generated/table.png out of `images`',
+    )
     expect(ask('Table', ['generated/table.png'], { state: 'burnt' })).toContain('knows no state "burnt"')
     expect(ask('Boy', ['boy.png'], { state: 'old, in a coat' })).toContain('of which no picture is in use yet')
     expect(ask('Lamp', [])).toBeNull()

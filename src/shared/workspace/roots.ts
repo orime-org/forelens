@@ -42,7 +42,16 @@ export function drawnFromProblem(
   const planned = state === undefined ? undefined : stateOf(library, shows, state)
   if (state !== undefined && !planned)
     return `The plan knows no state "${state}" of ${shows}. How somebody or something looks otherwise than on their base picture, in which scenes, what changes and what stays, is written by the director into "states" of the scenes, and is the same words for everyone: pass it on with ask_director or in your report.`
-  if (anew) return state === undefined ? null : 'A state is never the base picture. Leave `new_base` out.'
+  if (anew) {
+    if (state !== undefined) return 'A state is never the base picture. Leave `new_base` out.'
+    // Beside another source, the picture that is to go comes into the new one.
+    const left = givenImages(input)
+      .slice(1)
+      .filter((f) => picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+    return left.length === 0
+      ? null
+      : `Take ${left.join(', ')} out of \`images\`: the new base picture of ${shows} is to replace it, and all that a picture shows comes into what is made from it, whatever the prompt says it is for. Say in words what you wanted from it. Only when that picture itself is mended does it go in, as the first one.`
+  }
   const base = baseOf(library, shows)
   if (!base) {
     if (picturesInUse(library, shows).length > 1)
