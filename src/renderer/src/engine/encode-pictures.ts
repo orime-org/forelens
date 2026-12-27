@@ -11,6 +11,7 @@ import {
   Output,
   QUALITY_HIGH,
 } from 'mediabunny'
+import { limit, ratio, together, type Span } from '../../../shared/loudness.js'
 
 const SAMPLE_RATE = 48000
 
@@ -30,19 +31,49 @@ export async function soundOf(bytes: Uint8Array): Promise<AudioBuffer | null> {
   return whole
 }
 
+export const channelsOf = (sound: AudioBuffer): Float32Array[] => Array.from({ length: sound.numberOfChannels }, (_, c) => sound.getChannelData(c))
+
+// A sound that begins or ends in the middle of a wave clicks.
+const EDGE = 0.01
+
+// While somebody speaks a sound is `duck` decibels lower, and between two lines half as much.
+function duckUnder(gain: AudioParam, volume: number, duck: number, spoken: Span[]): void {
+  let now = volume
+  const go = (from: number, to: number, decibels: number): void => {
+    gain.setValueAtTime(now, Math.max(0, from))
+    now = volume * ratio(decibels)
+    gain.linearRampToValueAtTime(now, Math.max(EDGE, to))
+  }
+  for (const [i, s] of spoken.entries()) {
+    go(s.from - 0.3, s.from, duck)
+    go(s.to, s.to + 0.6, i === spoken.length - 1 ? 0 : duck / 2)
+  }
+}
+
 // The sounds, each from its second on and as loud as its volume, whole or `seconds` of it from its own second `from`, as
-// one sound of `seconds`.
-export function soundTogether(
-  sounds: { sound: AudioBuffer; at: number; volume?: number; from?: number; seconds?: number }[],
+// one sound of `seconds`. One with a `duck` goes down by it in the seconds that are `spoken`.
+export async function soundTogether(
+  sounds: { sound: AudioBuffer; at: number; volume?: number; from?: number; seconds?: number; duck?: number }[],
   seconds: number,
+  spoken: Span[] = [],
 ): Promise<AudioBuffer> {
   const mix = new OfflineAudioContext(2, Math.max(1, Math.round(seconds * SAMPLE_RATE)), SAMPLE_RATE)
-  for (const { sound, at, volume = 1, from = 0, seconds: part = sound.duration } of sounds) {
+  for (const { sound, at, volume = 1, from = 0, seconds: part = sound.duration, duck = 0 } of sounds) {
     const source = new AudioBufferSourceNode(mix, { buffer: sound })
-    source.connect(new GainNode(mix, { gain: volume })).connect(mix.destination)
+    const loud = new GainNode(mix, { gain: volume })
+    if (duck < 0) duckUnder(loud.gain, volume, duck, together(spoken))
+    const edges = new GainNode(mix, { gain: 0 })
+    const end = Math.min(seconds, at + Math.min(part, sound.duration - from))
+    edges.gain.setValueAtTime(0, at)
+    edges.gain.linearRampToValueAtTime(1, at + EDGE)
+    edges.gain.setValueAtTime(1, Math.max(at + EDGE, end - EDGE))
+    edges.gain.linearRampToValueAtTime(0, Math.max(at + EDGE * 2, end))
+    source.connect(loud).connect(edges).connect(mix.destination)
     source.start(at, from, part)
   }
-  return mix.startRendering()
+  const mixed = await mix.startRendering()
+  limit(channelsOf(mixed), SAMPLE_RATE)
+  return mixed
 }
 
 // An H.264 MP4 of what `draw` paints on the canvas, with a sound; `draw` calls `add` after each picture.

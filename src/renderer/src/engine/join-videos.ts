@@ -1,14 +1,32 @@
 import { ALL_FORMATS, BufferSource, Input, VideoSampleSink, type InputVideoTrack } from 'mediabunny'
 import { encodeWav } from '../../../shared/sound.js'
-import { encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
+import { duckOf, levelOf, levelsAmong, ratio, type Span } from '../../../shared/loudness.js'
+import { channelsOf, encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
+
+const ownLevel =
+  (spoken: Span[]) =>
+  ({ sound, at, from, to }: { sound: AudioBuffer | null; at: number; from: number; to: number }): number | null =>
+    sound &&
+    levelOf(
+      channelsOf(sound).map((c) => c.subarray(from * sound.sampleRate, to * sound.sampleRate)),
+      sound.sampleRate,
+      spoken.map((s) => ({ from: s.from - at, to: s.to - at })),
+    )
+
+// By how many decibels a film has to be moved for its voices to stand where those of all films do; null when it has none.
+export async function filmLevel(bytes: Uint8Array, spoken: Span[]): Promise<number | null> {
+  const sound = spoken.length > 0 ? await soundOf(bytes) : null
+  return ownLevel(spoken)({ sound, at: 0, from: 0, to: sound?.duration ?? 0 })
+}
 
 // The clips of a scene one after another, each whole or from one second to another, as one H.264 MP4 the size of the
-// largest clip. A clip's sound is kept unless
-// `ownSound` is false, and `laid` is heard with it.
+// largest clip. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
+// (`spoken`, in seconds of the whole), and `laid` is heard with it: music goes down by itself under the voices.
 export async function joinVideos(
   clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined }[],
   ownSound = true,
-  laid: { bytes: Uint8Array; at: number; volume: number }[] = [],
+  laid: { bytes: Uint8Array; at: number; volume: number; music: boolean }[] = [],
+  spoken: Span[] = [],
 ): Promise<Uint8Array> {
   let seconds = 0
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null }[] = []
@@ -23,13 +41,19 @@ export async function joinVideos(
     seconds += end - from
   }
   const { displayWidth: width, displayHeight: height } = parts.map((p) => p.track).reduce((a, b) => (b.displayWidth > a.displayWidth ? b : a))
-  const sounds: Parameters<typeof soundTogether>[0] = parts.flatMap(({ sound, at, from, to }) => (sound ? [{ sound, at, from, seconds: to - from }] : []))
-  for (const [i, { bytes, at, volume }] of laid.entries()) {
+  // What is laid under them moves with the clips, so that it stays as loud beside them as it was asked for.
+  const levels = levelsAmong([...parts.map(ownLevel(spoken)), null])
+  const under = levels.at(-1)!
+  const sounds: Parameters<typeof soundTogether>[0] = parts.flatMap(({ sound, at, from, to }, i) =>
+    sound ? [{ sound, at, from, seconds: to - from, volume: ratio(levels[i]!) }] : [],
+  )
+  for (const [i, { bytes, at, volume, music }] of laid.entries()) {
     const sound = await soundOf(bytes)
     if (!sound) throw new Error(`sound ${i + 1} has no sound in it`)
-    sounds.push({ sound, at, volume })
+    const loud = volume * ratio(under)
+    sounds.push({ sound, at, volume: loud, duck: music && loud > 0 ? duckOf(channelsOf(sound), sound.sampleRate, 20 * Math.log10(loud)) : 0 })
   }
-  return encodeCanvas({ width, height }, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds) : null, async (context, add) => {
+  return encodeCanvas({ width, height }, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds, spoken) : null, async (context, add) => {
     for (const { track, at, from, to } of parts) {
       for await (const sample of new VideoSampleSink(track).samples(from, to)) {
         sample.draw(context, 0, 0, width, height)

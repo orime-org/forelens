@@ -4,6 +4,7 @@ import { basename, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { CameraSchema } from '../shared/camera.js'
 import { resolveSegments } from '../shared/edit-version.js'
+import { spokenSpans } from '../shared/loudness.js'
 import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
@@ -605,7 +606,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'place_real_video',
-      "Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene's real video and shows it as the scene's newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. The voices-and-sound skill says when.",
+      "Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene's real video and shows it as the scene's newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. ForeLens makes the clips equally loud by their voices, takes the clicks off the joins and turns music down while a line of the timeline is said. The voices-and-sound skill says when.",
       z.object({
         scene: z.string(),
         clips: z
@@ -626,7 +627,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             z.object({
               file: z.string().describe('A sound or video file in the project folder'),
               at: z.number().nonnegative().default(0).describe('The second of the finished video it starts at'),
-              volume: z.number().min(0).max(4).default(1).describe('How loud: 1 as it is, 0.5 half'),
+              volume: z.number().min(0).max(4).default(1).describe('How loud: 1 as it is, 0.5 half; of music, how loud where nobody speaks'),
+              music: z.boolean().default(false).describe('true for music: it goes down by itself under every line and comes back after it'),
             }),
           )
           .default([]),
@@ -636,6 +638,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           .describe("false: the clips' own sound is left out, when `sounds` holds the parts of it that stay (its voices and effects without its music)"),
       }),
       async ({ scene, clips, sounds, own_sound }) => {
+        const b = studio.bundle(root, scene)
         const old = outOfDate(root, [...clips.map((c) => (typeof c === 'string' ? c : c.file)), ...sounds.map((x) => x.file)])
         if (old) throw new Error(old)
         const bytes = await studio.window({
@@ -644,6 +647,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           clips: clips.map((c) => (typeof c === 'string' ? { file: c } : c)),
           ownSound: own_sound,
           sounds,
+          spoken: spokenSpans(b.sounds, b.fps),
         })
         const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes, [
           ...clips.map((c) => (typeof c === 'string' ? c : c.file)),

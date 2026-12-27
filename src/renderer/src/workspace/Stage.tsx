@@ -78,6 +78,8 @@ interface Props {
   started: { from: number; token: number } | null
   // The finished film that plays after this one, loaded ahead.
   nextVideo: string | null
+  // How loud this film plays, so that every scene of the whole film is equally loud.
+  volume: number
   // The film's first picture, when it is at hand, until the film itself is loaded.
   still: string | null
   t: Translate
@@ -372,6 +374,9 @@ export function Stage(props: Props): JSX.Element {
     const v = video.current
     if (v && finalVideo && !props.started && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
   }, [frame, fps, props.started, finalVideo])
+  useEffect(() => {
+    if (video.current) video.current.volume = props.volume
+  }, [props.volume, finalVideo])
   // The token counts as started whichever film plays it: a new start begins where it was asked to, not at the frame the
   // scene before it ended on, and a change of version while playing carries on.
   const startedToken = useRef(0)

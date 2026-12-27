@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { fileOf } from '../../../shared/workspace/pictures.js'
 import { sceneBundle } from '../app/media.js'
 import { versionShown, type Workspace } from '../app/workspace.js'
-import { bridge } from '../bridge.js'
 import { drawShotEnds, type ShotEnds } from '../engine/cover.js'
+import { bytesOf, useFilmVolume } from './film-volume.js'
 
 type Drawn = Record<string, ShotEnds[]>
 const NONE: ShotEnds[] = []
@@ -21,14 +20,7 @@ function useDrawn(
   useEffect(() => {
     if (!bundle || !sceneId) return
     let gone = false
-    // The window may play the project's videos by address, but reads their bytes through the app.
-    const bytes =
-      film === null
-        ? null
-        : () =>
-            root && film.startsWith('forelens-file:')
-              ? bridge.readProjectFile(root, fileOf(film))
-              : fetch(film).then(async (r) => new Uint8Array(await r.arrayBuffer()))
+    const bytes = film === null ? null : () => bytesOf(root, film)
     const timer = setTimeout(
       () =>
         void drawShotEnds(bundle, bytes).then(
@@ -53,8 +45,13 @@ function filmAfter(ws: Workspace, sceneId: string | null): { sceneId: string; fi
 
 // The pictures each shot begins and ends on, of the preview or the finished film on screen, drawn a moment after the
 // last change; the old ones stay until then. Those of the finished film played next are drawn ahead,
-// and that film's address comes with them.
-export function useShotEnds(ws: Workspace, bundle: SceneBundle | null, sceneId: string | null, film: string | null): [ShotEnds[], nextFilm: string | null] {
+// and that film's address comes with them, and how loud the one on screen plays.
+export function useShotEnds(
+  ws: Workspace,
+  bundle: SceneBundle | null,
+  sceneId: string | null,
+  film: string | null,
+): [ShotEnds[], nextFilm: string | null, volume: number] {
   const next = film === null ? null : filmAfter(ws, sceneId)
   const [drawn, setDrawn] = useState<Drawn>({})
   const keep = (key: string, ends: ShotEnds[]): void => setDrawn((all) => ({ ...all, [key]: ends }))
@@ -63,5 +60,5 @@ export function useShotEnds(ws: Workspace, bundle: SceneBundle | null, sceneId: 
   const nextBundle = useMemo(() => (nextId ? sceneBundle(ws, nextId) : null), [nextId, nextFiles, nextId && ws.ui.cutBySceneId[nextId], ws.project.format])
   useDrawn(bundle, ws.project.root, sceneId, film, keep)
   useDrawn(nextBundle, ws.project.root, nextId, next?.film ?? null, keep)
-  return [(sceneId && drawn[keyOf(sceneId, film)]) || NONE, next?.film ?? null]
+  return [(sceneId && drawn[keyOf(sceneId, film)]) || NONE, next?.film ?? null, useFilmVolume(ws, film === null ? null : sceneId)]
 }

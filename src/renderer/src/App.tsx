@@ -251,7 +251,7 @@ export function App(): JSX.Element {
                             ? Promise.all([
                                 Promise.all(request.clips.map(async (clip) => ({ ...clip, bytes: await bridge.readProjectFile(request.root, clip.file) }))),
                                 Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) }))),
-                              ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds))
+                              ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds, request.spoken))
                             : request.kind === 'takeSound'
                               ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
                               : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>

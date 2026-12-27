@@ -164,7 +164,7 @@ export function ProjectPage({
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
 
-  const [shotEnds, nextFilm] = useShotEnds(ws, bundle, sceneId, finalPlays ? final!.videoUrl : null)
+  const [shotEnds, nextFilm, volume] = useShotEnds(ws, bundle, sceneId, finalPlays ? final!.videoUrl : null)
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
@@ -656,6 +656,7 @@ export function ProjectPage({
                 highlight={highlight}
                 started={play}
                 nextVideo={nextFilm}
+                volume={volume}
                 still={finalPlays ? (shotEnds[0]?.first ?? null) : null}
                 t={t}
                 onView={(view) => dispatch({ type: 'setUi', ui: { preview: view } })}

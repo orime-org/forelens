@@ -105,6 +105,8 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
     'aac',
     join(root, 'shots/clip.mp4'),
   ])
+  const line = sample.sounds.find((x) => x.id === 'lin-line')!.startFrame / 24
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=440:duration=25:sample_rate=48000`, join(root, 'shots/score.wav')])
   const render = (file: string, more: object = {}): [string, object] => ['render_shot', { scene: 'reading', shot: 's3', page: file, ...more }]
   writeFileSync(
     join(root, 'e2e-calls.json'),
@@ -170,6 +172,8 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
         ),
       ),
       render('shots/title.html'),
+      // Music goes down while the line of the scene is said; the clip under it stays as it is.
+      ['place_real_video', { scene: 'reading', clips: Array(4).fill('shots/clip.mp4'), sounds: [{ file: 'shots/score.wav', music: true }], own_sound: false }],
     ]),
   )
   await win.getByTestId('scene-reading').click()
@@ -226,6 +230,9 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
   expect(answers[17]).not.toContain('came out otherwise')
   expect(answers[18]).toContain('Another picture than in the last rendering: none.')
   expect(answers[19]).toContain('came out otherwise: the page adds something up')
+  const scored = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[21]!)![0])
+  expect(loudness(scored, 1)).toBeCloseTo(loudness(join(root, 'shots/score.wav'), 1), 0)
+  expect(loudness(scored, 1) - loudness(scored, line + 0.5)).toBeGreaterThan(3)
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')

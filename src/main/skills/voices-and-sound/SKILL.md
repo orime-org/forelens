@@ -46,11 +46,15 @@ The stand-in voice of the previz only shows when a line is said and how long it 
 Ask first: does this music go on after this clip ends?
 
 - **No**, it belongs to this clip: write it into the prompt, in the words of the plan: instruments, mood, tempo, where it comes in, how loud beside the voices, where it stops.
-- **Yes**: clips made apart each make up a piece of their own, and at the cut one breaks off and another begins. Say in each of these prompts that no music is heard (no BGM, no score, no instruments, no melody), at the beginning and at the end, make one piece for the whole stretch with `lyria-3-pro-music`, and lay it under with `place_real_video` and its `sounds`, quieter where someone speaks.
+- **Yes**: clips made apart each make up a piece of their own, and at the cut one breaks off and another begins. Say in each of these prompts that no music is heard (no BGM, no score, no instruments, no melody), at the beginning and at the end, make one piece for the whole stretch with `lyria-3-pro-music`, and lay it under with `place_real_video` and its `sounds`, `music` true. It goes down by itself under every line of the timeline and comes back after it, so `volume` only says how loud it is where nobody speaks.
 
 ## Filling a gap, taking apart
 
-`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks (`sfx-1.6-text-to-audio`). Clips made apart each make up the sound of the room, so tell that of a place in the same words in every clip there. Where the plan has the next scene heard before it is seen, take its sound out of the next clip with `take_sound` and lay it under the last second or two before the cut.
+`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks (`sfx-1.6-text-to-audio`).
+
+How loud the whole is, is ForeLens's work: joined clips are made equally loud by their voices, a clip nobody speaks in keeps its place beside them, joins do not click, and the scenes of the film play equally loud one after another. The mix a clip came with stays as it is. So do not even out a clip by `volume`; when a voice is drowned inside a clip, take the clip apart as below. ForeLens knows when somebody speaks from the lines on the timeline: keep them where they are said in the finished clip.
+
+Clips made apart each make up the sound of the room, so tell that of a place in the same words in every clip there. Where the plan has the next scene heard before it is seen, take its sound out of the next clip with `take_sound` and lay it under the last second or two before the cut.
 
 A clip whose picture and acting are right but whose sound is not: do not throw it away. `take_sound` gets its whole sound; `seed-audio-1.5-stem-separation` takes it apart into voices, effects and music; then `place_real_video` with `own_sound` false and, in `sounds`, the parts that stay together with what replaces the rest. That is how music which came uninvited is removed, or changed, without touching a word. Do this only with a clip that has music: where there is none, the part named music can be a second copy of the voice, so leave it out.
 
