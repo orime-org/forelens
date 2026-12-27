@@ -101,7 +101,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .min(1)
         .optional()
         .describe(
-          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
+          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
         ),
       full_size_wanted: z
         .string()

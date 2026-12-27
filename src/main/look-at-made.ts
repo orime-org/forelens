@@ -27,6 +27,8 @@ export interface MadeThing {
 // What several tries are tries of. A picture of one moment of a scene is painted over the still of it, and is told by
 // that still whatever each try is called; a still that shows something else since is another subject.
 const STILL = /^renders\/([^/]+)\/([^/]+)-frame-\d+\.jpg$/
+// So is a view of a place, over the still of its set; it is told by that still too, and not counted with the other views.
+const SET = /^renders\/[^/]+\/set-[^/]*\.jpg$/
 // The scenes whose stills these files hold: a picture painted over one shows that scene, whether or not anybody says so.
 export const scenesOfStills = (library: Pick<Library, 'scenes'>, files: string[]): string[] => [
   ...new Set(files.flatMap((f) => library.scenes.flatMap((s) => (STILL.exec(f)?.[1] === s.id ? [s.id] : [])))),
@@ -54,9 +56,9 @@ export function besideMoment(
   return [...settled.map((file) => ({ mark: '', file })), ...[...others.values()].map((file) => ({ mark: 'Another moment of the same scene:', file }))]
 }
 export function subjectOfMade(root: string, m: Pick<MadeThing, 'title' | 'scene' | 'shows' | 'from'>, media: string): string {
-  const still = media === 'image' && !m.scene && !m.shows ? m.from.find((f) => STILL.test(f) && existsSync(join(root, f))) : undefined
+  const still = media === 'image' && !m.scene ? m.from.find((f) => (SET.test(f) || (!m.shows && STILL.test(f))) && existsSync(join(root, f))) : undefined
   if (still)
-    return `moment ${still} ${createHash('sha256')
+    return `${SET.test(still) ? 'view' : 'moment'} ${still} ${createHash('sha256')
       .update(readFileSync(join(root, still)))
       .digest('hex')
       .slice(0, 8)}`

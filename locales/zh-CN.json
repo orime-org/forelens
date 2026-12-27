@@ -765,7 +765,7 @@
   "review.ask.goOn": "就这样，往下做",
   "review.ask.again": "继续改",
   "gen.looked.small": "还看到这些，不耽误往下做。你对着结果看，哪一处要改就说：",
-  "gen.looked.picture": "还看到这些。图里有什么，用它拍的每条片子里就有什么，所以先改图，再拍片：",
+  "gen.looked.picture": "还看到这些。图里有什么，用它拍的每条片子里就有什么，所以先改一次图再拍片；改过还剩下的，到样片里看：",
   "gen.looked.minor": "没参与制作的 Agent 另外记下 {count} 处要停下画面细看才看得出的，列在「总任务」里。",
   "gen.looked.before": "做样片之前记下的，可以对着样片看：",
   "gen.looked.unheard": "声音没能审：{reason}",

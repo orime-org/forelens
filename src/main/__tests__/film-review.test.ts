@@ -307,6 +307,40 @@ describe('judging what was made', () => {
     writeFileSync(join(root, still), 'the camera moved')
     expect(subject('Mei at the table')).not.toBe(first)
   })
+  it('counts the views of a place painted over one still of its set, and takes the second when nothing severe is wrong with it', async () => {
+    const still = 'renders/one/set-1-15259ce9.jpg'
+    mkdirSync(join(root, 'renders/one'), { recursive: true })
+    writeFileSync(join(root, still), 'the set')
+    const from = [still, 'generated/shop.png']
+    const view = subjectOfMade(root, { title: 'The shop', shows: 'Shop', from }, 'image')
+    expect(subjectOfMade(root, { title: 'The floor of the shop', from }, 'image')).toBe(view)
+    expect(subjectOfMade(root, { title: 'The shop', shows: 'Shop', from: [] }, 'image')).not.toBe(view)
+    const paint = (file: string, by: Judge): ReturnType<typeof lookAt> =>
+      lookAt(
+        root,
+        {
+          subject: view,
+          cast: true,
+          title: 'Shop',
+          prompt: 'the shop',
+          files: [file],
+          pictures: [file],
+          heard: null,
+          given: [],
+          plan: plan(),
+          shots: [],
+          causes: [],
+        },
+        by,
+      )
+    await paint('1.png', judge(/Light/))
+    expect(await askBeforeNext(root, view, judge(null))).toBeNull()
+    // Something severe is mended first.
+    await paint('2.png', judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, view, judge(null))).toBeNull()
+    await paint('3.png', judge(/Light/))
+    expect(await askBeforeNext(root, view, judge(null))).toContain('Put that one in use')
+  })
   it('holds a moment against the place, the people and the other cameras of its scene, also when nobody names the scene', () => {
     const picture = (name: string, file: string, more: object = {}): object => ({
       id: file,
