@@ -16,6 +16,7 @@ import {
   thingsIn,
   seenIn,
   speakersIn,
+  onlyTimbre,
   voiceProblem,
 } from '../shared/workspace/pictures.js'
 import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
@@ -163,7 +164,9 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         const painted = shows ? [] : scenesOfStills(readLibrary(records), filesIn(root, asked))
         const scenes = painted.length > 0 ? [...new Set([...(told ?? []), ...painted])] : told
         // Every clip is a sample first, which the user sees before its full size is paid for.
-        const input = isFinal(model) ? finalInput(root, model, asked, wanted) : model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked
+        const input = isFinal(model)
+          ? finalInput(root, model, asked, wanted)
+          : onlyTimbre(readLibrary(records), model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked)
         const unnamed = unnamedReferences(input)
         if (unnamed.length > 0)
           throw new Error(

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { fileOf, loneFrames, pictureProblem, pictureTooMany, readLibrary, seenIn, speakersIn, voiceProblem, type Library } from '../workspace/pictures.js'
+import {
+  fileOf,
+  loneFrames,
+  onlyTimbre,
+  pictureProblem,
+  pictureTooMany,
+  readLibrary,
+  seenIn,
+  speakersIn,
+  voiceProblem,
+  type Library,
+} from '../workspace/pictures.js'
 
 const url = (file: string): string => `forelens-file://project/${file.split('/').map(encodeURIComponent).join('/')}`
 const picture = (name: string, file: string, step: 'ready' | 'verifying'): Library['assets'][number] => ({
@@ -82,6 +93,11 @@ describe('the pictures a video is made from', () => {
     for (const input of [{ audios: ['./audio/林.wav'] }, { video: 'generated/before.mp4' }, { generate_audio: false }])
       expect(voiceProblem(agreed, ['林'], input, true)).toBeNull()
     expect(voiceProblem(spoken(), [], {}, false)).toBeNull()
+    // The words of the recording stay out of the clip, told once; music given beside it is taken as it is.
+    const told = onlyTimbre(agreed, { prompt: '{{ref:audios:2}}是林', audios: ['audio/song.wav', './audio/林.wav'] })
+    expect(told['prompt']).toMatch(/^\{\{ref:audios:2\}\}是林\n\{\{ref:audios:2\}\} 只取音色/)
+    expect(onlyTimbre(agreed, told)).toBe(told)
+    expect(String(onlyTimbre(agreed, { prompt: 'Lin', audios: ['audio/林.wav'] })['prompt'])).toContain('only the timbre from {{ref:audios:1}}')
     // A voice is no picture.
     expect(pictureProblem(agreed, ['林'], {})).toContain('no picture of: 林')
   })

@@ -279,6 +279,20 @@ export const givenImages = (input: Record<string, unknown>): string[] =>
     .filter((x): x is string => typeof x === 'string')
     .map((x) => x.replace(/^\.?\//, ''))
 
+// A recording that gives a character's voice says words of its own, and the model has spoken them in place of the line.
+// So that nobody has to think of it, the prompt is told each time that they are not to be heard.
+export function onlyTimbre(library: Library, input: Record<string, unknown>): Record<string, unknown> {
+  const prompt = input['prompt']
+  if (typeof prompt !== 'string' || !Array.isArray(input['audios'])) return input
+  const voices = library.assets.filter((a) => a.media === 'audio' && a.url && isCharacter(library, subjectOf(a) ?? '')).map((a) => fileOf(a.url!))
+  const marks = input['audios'].flatMap((file, i) => (voices.includes(String(file).replace(/^\.?\//, '')) ? [`{{ref:audios:${i + 1}}}`] : []))
+  if (marks.length === 0) return input
+  const told = /\p{Script=Han}/u.test(prompt)
+    ? `${marks.join('、')} 只取音色，录音里说的话一句也不要；片中只说上面写的台词。`
+    : `Take only the timbre from ${marks.join(', ')}: none of the words spoken in a recording is heard, only the lines written above.`
+  return prompt.includes(told) ? input : { ...input, prompt: `${prompt}\n${told}` }
+}
+
 // Why a video in which these characters speak cannot be made yet; null when the input carries the voice in use of each.
 // A clip that goes on from a finished one (`video`) has their voices from it, and a silent one needs none.
 export function voiceProblem(
