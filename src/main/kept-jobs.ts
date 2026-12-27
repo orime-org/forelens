@@ -5,7 +5,9 @@ import { ReportToSchema } from '../shared/workspace/records.js'
 
 // The background work of a project that is not over, kept in its folder so that the agent hears of it when ForeLens was
 // closed meanwhile. `asked`: what was to be done, in the words of who started it.
-const JobsSchema = z.array(z.object({ id: z.string(), agentId: z.string(), title: z.string(), asked: z.string().optional(), reportTo: ReportToSchema.optional() }))
+const JobsSchema = z.array(
+  z.object({ id: z.string(), agentId: z.string(), title: z.string(), asked: z.string().optional(), reportTo: ReportToSchema.optional() }),
+)
 export type KeptJob = z.infer<typeof JobsSchema>[number]
 
 const file = (root: string): string => join(root, '.forelens', 'jobs.json')

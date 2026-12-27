@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { BrowserWindow, protocol } from 'electron'
 import { withThree } from '../shared/shot-page.js'
 import { styled } from './agent-pages.js'
+import { markOf, samePicture } from './drawn-shot.js'
 import { pathOf, serveFile } from './serve-file.js'
 
 // A web page an agent wrote to draw a shot, photographed frame by frame: ForeLens tells the page which frame it is,
@@ -24,7 +25,9 @@ export function serveShotPages(root: () => string | null): void {
     const found = await (path.startsWith('~three/') ? serveFile(THREE_DIR, path.slice('~three/'.length), request) : serveFile(open, path, request))
     if (!found.ok || !/\.html?$/i.test(path)) return found
     const page = await found.text()
-    return new Response(new URL(request.url).hostname === 'read' ? styled(page) : withThree(page), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP } })
+    return new Response(new URL(request.url).hostname === 'read' ? styled(page) : withThree(page), {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP },
+    })
   })
 }
 
@@ -32,11 +35,14 @@ export function serveShotPages(root: () => string | null): void {
 // does the rest, and may be async. Two animation frames later the page has been painted.
 async function drawFrame(at: { frame: number; seconds: number; fps: number }, first: boolean): Promise<string | null> {
   try {
-    const page = window as unknown as { renderFrame?: (at: unknown) => unknown }
+    const page = window as unknown as { renderFrame?: (at: unknown) => unknown; forelensAt?: (at: unknown) => void }
+    page.forelensAt?.(at)
     const videos = [...document.querySelectorAll('video')]
     if (first) {
-      await document.fonts.ready
-      if (!page.renderFrame && videos.length === 0 && document.getAnimations().length === 0) return 'the page has nothing that moves: define window.renderFrame, which ForeLens calls for every frame'
+      // Also those only a canvas writes with, which would load at their first letter and be too late for it.
+      await Promise.all([...document.fonts].map((f) => f.load().catch(() => console.error(`the font ${f.family} could not be loaded`))))
+      if (!page.renderFrame && videos.length === 0 && document.getAnimations().length === 0)
+        return 'the page has nothing that moves: define window.renderFrame, which ForeLens calls for every frame'
     }
     await page.renderFrame?.(at)
     for (const a of document.getAnimations()) {
@@ -61,6 +67,23 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
       ),
     )
     await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
+    // The words that can be read in this picture, a block of them at a time: none of it faded by more than half.
+    const blocks = new Map<Element, boolean>()
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      let block = texts.currentNode.parentElement!
+      if (!texts.currentNode.textContent!.trim() || block.closest('script, style')) continue
+      let clear = 1
+      for (let e: Element | null = block; e; e = e.parentElement) clear *= Number(getComputedStyle(e).opacity)
+      const seen = clear >= 0.5 && block.checkVisibility({ visibilityProperty: true })
+      while (getComputedStyle(block).display.startsWith('inline') && block.parentElement) block = block.parentElement
+      const { width, height, left, top } = block.getBoundingClientRect()
+      const inside = width > 0 && height > 0 && left < innerWidth && top < innerHeight && left + width > 0 && top + height > 0
+      blocks.set(block, (blocks.get(block) ?? true) && seen && inside)
+    }
+    const read = ((window as unknown as { forelensRead?: Map<string, number> }).forelensRead ??= new Map())
+    const now = [...blocks].flatMap(([block, seen]) => (seen ? [block.textContent!.replace(/\s+/g, ' ').trim()] : []))
+    for (const text of new Set(now)) read.set(text, (read.get(text) ?? 0) + 1)
     return null
   } catch (error) {
     return error instanceof Error ? (error.stack ?? error.message) : String(error)
@@ -70,12 +93,25 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
 // How long one frame may take, its loading included, before the page counts as stuck.
 const FRAME_MS = 60_000
 
-// `frames` holds what the page is told for each frame. The answer has a JPEG for each, and what the page logged as
-// wrong.
+// `frames` holds what the page is told for each frame. The answer has a JPEG and a mark for each, what the page logged as
+// wrong, for its words in how many of the frames they can be read (words drawn on a canvas are not known), and which of
+// the frames in `again` came out as another picture when they were drawn once more, each after another frame than before.
 // ponytail: every picture is kept in memory until the video is encoded, about 0.4 MB each at 1080p; stream them to the
 // encoder when shots of minutes are rendered.
-export async function photographPage(page: string, frames: { frame: number; seconds: number; fps: number }[], size: { width: number; height: number }): Promise<{ pictures: Uint8Array[]; problems: string[] }> {
-  const win = new BrowserWindow({ show: false, frame: false, useContentSize: true, enableLargerThanScreen: true, ...size, webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false } })
+export async function photographPage(
+  page: string,
+  frames: { frame: number; seconds: number; fps: number }[],
+  size: { width: number; height: number },
+  again: number[] = [],
+): Promise<{ pictures: Uint8Array[]; marks: Uint8Array[]; problems: string[]; texts: { text: string; frames: number }[]; unsteady: number[] }> {
+  const win = new BrowserWindow({
+    show: false,
+    frame: false,
+    useContentSize: true,
+    enableLargerThanScreen: true,
+    ...size,
+    webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false },
+  })
   const problems: string[] = []
   win.webContents.on('console-message', ({ level, message }) => {
     if ((level === 'error' || level === 'warning') && problems.length < 20) problems.push(message)
@@ -84,20 +120,45 @@ export async function photographPage(page: string, frames: { frame: number; seco
   win.webContents.setFrameRate(60)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const said = (): string => (problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : '')
-  const inTime = <T,>(work: Promise<T>, what: string): Promise<T> => {
+  const inTime = <T>(work: Promise<T>, what: string): Promise<T> => {
     let timer: NodeJS.Timeout
-    return Promise.race([work, new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`${what} took longer than ${FRAME_MS / 1000} seconds${said()}`)), FRAME_MS)))]).finally(() => clearTimeout(timer))
+    return Promise.race([
+      work,
+      new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`${what} took longer than ${FRAME_MS / 1000} seconds${said()}`)), FRAME_MS))),
+    ]).finally(() => clearTimeout(timer))
   }
   try {
     await inTime(win.loadURL(`${SCHEME}://shot/${page.split('/').map(encodeURIComponent).join('/')}`), 'loading the page')
-    const pictures: Uint8Array[] = []
-    for (const at of frames) {
-      const wrong = (await inTime(win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)}, ${at === frames[0]})`), `frame ${at.frame}`)) as string | null
+    const take = async (at: (typeof frames)[number]): Promise<Electron.NativeImage> => {
+      const wrong = (await inTime(
+        win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)}, ${at === frames[0]})`),
+        `frame ${at.frame}`,
+      )) as string | null
       if (wrong) throw new Error(`frame ${at.frame}: ${wrong}${said()}`)
-      const picture = await win.webContents.capturePage()
-      pictures.push(new Uint8Array(picture.toJPEG(95)))
+      return win.webContents.capturePage()
     }
-    return { pictures, problems }
+    const pictures: Uint8Array[] = []
+    const marks: Uint8Array[] = []
+    for (const at of frames) {
+      let picture = await take(at)
+      // On a busy computer the first picture can be caught before all of the page has reached the screen.
+      if (at === frames[0])
+        for (let n = 0; n < 10; n++) {
+          await win.webContents.executeJavaScript(
+            'new Promise((painted) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(painted)), 100))',
+          )
+          const next = await win.webContents.capturePage()
+          const settled = samePicture(markOf(picture.toBitmap(), size), markOf(next.toBitmap(), size))
+          picture = next
+          if (settled) break
+        }
+      pictures.push(new Uint8Array(picture.toJPEG(95)))
+      marks.push(markOf(picture.toBitmap(), size))
+    }
+    const read = (await win.webContents.executeJavaScript('[...window.forelensRead]')) as [string, number][]
+    const unsteady: number[] = []
+    for (const i of again) if (!samePicture(marks[i]!, markOf((await take(frames[i]!)).toBitmap(), size))) unsteady.push(i)
+    return { pictures, marks, problems, texts: read.map(([text, seen]) => ({ text, frames: seen })), unsteady }
   } finally {
     win.destroy()
   }
@@ -118,7 +179,15 @@ const READ_HEIGHT = 8000
 // A page written for the user to read, all of its height in one picture, for the agent that wrote it to look at. What
 // could not be loaded is among the problems.
 export async function photographWhole(page: string): Promise<{ picture: Uint8Array; problems: string[] }> {
-  const win = new BrowserWindow({ show: false, frame: false, useContentSize: true, enableLargerThanScreen: true, width: READ_WIDTH, height: 1000, webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false } })
+  const win = new BrowserWindow({
+    show: false,
+    frame: false,
+    useContentSize: true,
+    enableLargerThanScreen: true,
+    width: READ_WIDTH,
+    height: 1000,
+    webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false },
+  })
   const problems: string[] = []
   win.webContents.on('console-message', ({ level, message, sourceId }) => {
     if ((level === 'error' || level === 'warning') && problems.length < 20) problems.push([message, decodeURIComponent(sourceId)].filter(Boolean).join(' '))

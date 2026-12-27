@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { scriptFormat, type Script } from '../../../../shared/workspace/records.js'
 import { sampleWorkspace } from '../../sample/project.js'
 import { splitReply } from '../../../../shared/workspace/breakdown.js'
-import { workspaceReducer, type Workspace } from '../workspace.js'
+import { workspaceReducer } from '../workspace-reducer.js'
+import type { Workspace } from '../workspace.js'
 
 const script = (...lines: string[]): Script => ({ sections: [{ sceneId: null, blocks: lines.map((text) => ({ type: 'action', text })) }] })
-const reply = (format?: string) => splitReply('ok\n```forelens-breakdown\n' + JSON.stringify({ ...(format ? { format } : {}), scenes: [{ title: 'Office' }] }) + '\n```').breakdown!
+const reply = (format?: string) =>
+  splitReply('ok\n```forelens-breakdown\n' + JSON.stringify({ ...(format ? { format } : {}), scenes: [{ title: 'Office' }] }) + '\n```').breakdown!
 const apply = (ws: Workspace, format?: string): Workspace => workspaceReducer(ws, { type: 'applyBreakdown', breakdown: reply(format) })
 
 describe('the script format', () => {
@@ -18,7 +20,10 @@ describe('the script format', () => {
   })
 
   it('stays with the project when a breakdown names none', () => {
-    const set = apply(sampleWorkspace((key) => key), 'hollywood')
+    const set = apply(
+      sampleWorkspace((key) => key),
+      'hollywood',
+    )
     expect(set.script.format).toBe('hollywood')
     expect(apply(set).script.format).toBe('hollywood')
     expect(apply(set, 'mainland').script.format).toBe('mainland')

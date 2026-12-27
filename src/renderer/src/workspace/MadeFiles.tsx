@@ -5,7 +5,8 @@ import type { Agent } from '../../../shared/workspace/records.js'
 import { fileOf } from '../../../shared/workspace/pictures.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { madeName } from '../app/made-name.js'
-import { byTemplate, type Workspace } from '../app/workspace.js'
+import { byTemplate } from '../app/crew.js'
+import type { Workspace } from '../app/workspace.js'
 import { FILE_ICON } from '../app/files.js'
 import { bridge } from '../bridge.js'
 
@@ -57,7 +58,9 @@ export function useMadeFiles(ws: Workspace, agent: Agent): MadeFile[] | null {
   const files = useProjectFiles(ws.project.root)
   const filming = byTemplate(ws, 'filming')?.id
   const library = new Set(ws.assets.flatMap((a) => (a.url?.startsWith('forelens-file:') ? [fileOf(a.url).normalize()] : [])))
-  return files && files.filter((f) => (!isCheck(f.path) || library.has(f.path.normalize())) && (ws.agents.some((a) => a.id === f.by) ? f.by : filming) === agent.id)
+  return (
+    files && files.filter((f) => (!isCheck(f.path) || library.has(f.path.normalize())) && (ws.agents.some((a) => a.id === f.by) ? f.by : filming) === agent.id)
+  )
 }
 
 // One file in a list: how it looks, what it is called and when it was made (`at` 0: not known).
@@ -68,11 +71,28 @@ export function MadeRow({ file, title, about, onOpen }: { file: MadeFile; title:
   const src = file.at ? `${file.url}?at=${file.at}` : file.url
   return (
     <button className="made-row" title={file.path} onClick={onOpen}>
-      <span className="file-thumb">{media === 'image' ? <img src={src} loading="lazy" alt="" /> : media === 'video' ? <><video src={src} preload="metadata" muted /><span className="file-thumb-kind"><Icon /></span></> : <Icon />}</span>
+      <span className="file-thumb">
+        {media === 'image' ? (
+          <img src={src} loading="lazy" alt="" />
+        ) : media === 'video' ? (
+          <>
+            <video src={src} preload="metadata" muted />
+            <span className="file-thumb-kind">
+              <Icon />
+            </span>
+          </>
+        ) : (
+          <Icon />
+        )}
+      </span>
       <span className="made-words">
         <span className="made-title">
           <span className="made-line">{title}</span>
-          {file.at > 0 && <span className="at" data-testid="made-time">{timeFormat().format(file.at)}</span>}
+          {file.at > 0 && (
+            <span className="at" data-testid="made-time">
+              {timeFormat().format(file.at)}
+            </span>
+          )}
         </span>
         <span className="hint made-line">{about}</span>
       </span>

@@ -90,7 +90,10 @@ export async function launch(options: Options = {}): Promise<Launched> {
       shared = { ...started, home: started.win.url() }
     }
     const { app, win, userData } = shared
-    await app.evaluate((_electron, settings) => (globalThis as unknown as { forelensRestart: (s: string | null) => void }).forelensRestart(settings), remembered)
+    await app.evaluate(
+      (_electron, settings) => (globalThis as unknown as { forelensRestart: (s: string | null) => void }).forelensRestart(settings),
+      remembered,
+    )
     shared.errors.length = 0
     // Back to the app's own page: a case may have taken the window to another (the measuring page).
     await win.goto(shared.home)
@@ -106,7 +109,7 @@ export async function launch(options: Options = {}): Promise<Launched> {
       const setup = win.getByTestId('setup-sample')
       const sample = win.getByTestId('project-card-sample')
       await expect(setup.or(sample).first()).toBeVisible()
-      await (await setup.isVisible() ? setup : sample).click()
+      await ((await setup.isVisible()) ? setup : sample).click()
       // The sample opens on its first scene; the spikes and most cases measure the reading scene.
       await win.getByTestId(`scene-${options.scene ?? 'reading'}`).click()
     }

@@ -7,7 +7,11 @@ import type { Translate } from '../i18n.js'
 export function ThinkingFold({ t, text, ms, running }: { t: Translate; text: string; ms?: number; running: boolean }): JSX.Element {
   const [open, setOpen] = useState(false)
   const seconds = ms === undefined ? undefined : Math.max(1, Math.round(ms / 1000))
-  const label = running ? t('chat.thinkingNow') : seconds === undefined ? t('chat.thinking') : t('chat.thinkingFor', { m: Math.floor(seconds / 60), s: seconds % 60 })
+  const label = running
+    ? t('chat.thinkingNow')
+    : seconds === undefined
+      ? t('chat.thinking')
+      : t('chat.thinkingFor', { m: Math.floor(seconds / 60), s: seconds % 60 })
   return (
     <div className="thinking-fold" data-testid="thinking-fold">
       <button className="thinking-toggle" aria-expanded={open} disabled={!text} onClick={() => setOpen(!open)}>
@@ -19,7 +23,28 @@ export function ThinkingFold({ t, text, ms, running }: { t: Translate; text: str
   )
 }
 
-const NAMED_TOOLS = ['command', 'writeFile', 'readFile', 'web', 'plan', 'assign', 'passOn', 'crew', 'stopWork', 'background', 'check', 'review', 'record', 'shoot', 'render', 'generate', 'library', 'place', 'sound', 'guide']
+const NAMED_TOOLS = [
+  'command',
+  'writeFile',
+  'readFile',
+  'web',
+  'plan',
+  'assign',
+  'passOn',
+  'crew',
+  'stopWork',
+  'background',
+  'check',
+  'review',
+  'record',
+  'shoot',
+  'render',
+  'generate',
+  'library',
+  'place',
+  'sound',
+  'guide',
+]
 export const toolText = (t: Translate, tool: string): string => (NAMED_TOOLS.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool }))
 
 // What the agent or its background job is doing now.

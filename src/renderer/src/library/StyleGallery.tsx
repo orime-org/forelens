@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { FILM_STYLES, STYLE_GROUPS, type FilmStyle } from '../../../shared/film-styles.js'
 import type { Translate } from '../i18n.js'
+import { useKeptPlace } from './kept-place.js'
 
 const files = import.meta.glob<string>('../assets/styles/*.jpg', { eager: true, query: '?url', import: 'default' })
 export const stylePicture = (id: string): string | undefined => files[`../assets/styles/${id}.jpg`]
@@ -11,10 +12,11 @@ export const styleName = (t: Translate, id: string): string => t(`style.${id}`)
 // user can ask for; what they ask goes out in their own words, so the director works from it as from any other wish.
 export function StyleGallery({ t, onAsk }: { t: Translate; onAsk(text: string, use: string | null): void }): JSX.Element {
   const [shown, setShown] = useState<FilmStyle | null>(null)
+  const page = useKeptPlace(shown ? null : 'all')
   if (shown) {
     const name = styleName(t, shown.id)
     return (
-      <div className="style-shown" data-testid="style-shown">
+      <div ref={page} className="style-shown" data-testid="style-shown">
         <button data-testid="style-back" onClick={() => setShown(null)}>
           <ChevronLeft />
           {t('style.back')}
@@ -34,7 +36,7 @@ export function StyleGallery({ t, onAsk }: { t: Translate; onAsk(text: string, u
     )
   }
   return (
-    <div data-testid="style-gallery">
+    <div ref={page} data-testid="style-gallery">
       {STYLE_GROUPS.map((group) => {
         const all = FILM_STYLES.filter((s) => s.group === group)
         return (

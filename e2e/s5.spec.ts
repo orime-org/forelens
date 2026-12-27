@@ -28,7 +28,9 @@ test('S5: the ID pass finds the same people and props in each sampled picture as
   }
   const pictures = await win.evaluate((s) => (window as unknown as { forelensMeasure: Measure }).forelensMeasure.s5Pictures(s, 960, 540), samples)
   mkdirSync(PICTURE_DIR, { recursive: true })
-  pictures.forEach((url, i) => writeFileSync(join(PICTURE_DIR, `${samples[i]!.camera}-${String(samples[i]!.frame).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1]!, 'base64')))
+  pictures.forEach((url, i) =>
+    writeFileSync(join(PICTURE_DIR, `${samples[i]!.camera}-${String(samples[i]!.frame).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1]!, 'base64')),
+  )
   const results = await win.evaluate((s) => (window as unknown as { forelensMeasure: Measure }).forelensMeasure.s5(s), samples)
   await app.close()
 
@@ -56,7 +58,11 @@ test('S5: the engine finds the same people and props in each shot of the final c
   const cast = await win.evaluate(() => (window as unknown as { forelensMeasure: { s5Shots(): Promise<Record<string, string[]>> } }).forelensMeasure.s5Shots())
   const sample = prototypeScene()
   const shotFrames = resolveSegments(sample.cut, sample.scene.lengthFrames).flatMap((seg) =>
-    Array.from({ length: Math.ceil((seg.endFrame - seg.startFrame) / 2) }, (_, i) => ({ shot: seg.shotId, frame: seg.startFrame + i * 2, camera: seg.cameraId })),
+    Array.from({ length: Math.ceil((seg.endFrame - seg.startFrame) / 2) }, (_, i) => ({
+      shot: seg.shotId,
+      frame: seg.startFrame + i * 2,
+      camera: seg.cameraId,
+    })),
   )
   type Pictures = { s5Pictures(s: { frame: number; camera: string }[], w: number, h: number): Promise<string[]> }
   const pictures = await win.evaluate(
@@ -64,7 +70,12 @@ test('S5: the engine finds the same people and props in each shot of the final c
     shotFrames.map(({ frame, camera }) => ({ frame, camera })),
   )
   mkdirSync(SHOT_PICTURE_DIR, { recursive: true })
-  pictures.forEach((url, i) => writeFileSync(join(SHOT_PICTURE_DIR, `${shotFrames[i]!.shot}-${String(shotFrames[i]!.frame).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1]!, 'base64')))
+  pictures.forEach((url, i) =>
+    writeFileSync(
+      join(SHOT_PICTURE_DIR, `${shotFrames[i]!.shot}-${String(shotFrames[i]!.frame).padStart(3, '0')}.png`),
+      Buffer.from(url.split(',')[1]!, 'base64'),
+    ),
+  )
   await app.close()
   const labels = JSON.parse(readFileSync(SHOT_LABELS, 'utf8')) as Record<string, string[]>
   report('s5-shots.json', { cast, labels })

@@ -17,3 +17,8 @@ This product includes software from Blockout
 The people of the preview (src/renderer/src/engine/assets/person.glb) are
 from the Universal Animation Library by Quaternius (https://quaternius.com),
 dedicated to the public domain under CC0 1.0.
+
+The costume library (src/renderer/src/assets/costumes and
+src/shared/costumes.json) is from Shisei by wquguru
+(https://github.com/wquguru/shisei), dedicated to the public domain under
+CC0 1.0.

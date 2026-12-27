@@ -4,7 +4,10 @@ import { cameraAt } from './edit-version.js'
 import type { SceneBundle } from './scene-file.js'
 
 // The renderer sends this to the main process, which checks it before writing a file.
-export const ExportTargetSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('cut') }), z.object({ kind: z.literal('camera'), cameraId: z.string().min(1) })])
+export const ExportTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('cut') }),
+  z.object({ kind: z.literal('camera'), cameraId: z.string().min(1) }),
+])
 export type ExportTarget = z.infer<typeof ExportTargetSchema>
 
 // Every known reason this computer cannot export; each has a sentence `export.problem.<code>` in every locale.

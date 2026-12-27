@@ -51,7 +51,9 @@ test('S1: scrubbing for 10 s with every camera and every person of the reading s
           if (t - first > 11_000) return done({ frames, idleFrames })
           const phase = (step++ % 240) / 240
           const x = phase < 0.5 ? phase * 2 : 2 - phase * 2
-          lanes.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1, clientX: box.x + 1 + x * (box.width - 2), clientY: box.y + 8 }))
+          lanes.dispatchEvent(
+            new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 1, clientX: box.x + 1 + x * (box.width - 2), clientY: box.y + 8 }),
+          )
           requestAnimationFrame(tick)
         }
         requestAnimationFrame(tick)

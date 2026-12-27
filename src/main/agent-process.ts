@@ -82,7 +82,10 @@ export interface Rpc {
 }
 
 // JSON-RPC over a program's stdin and stdout, as Codex's app server and the Agent Client Protocol speak it.
-export function rpc(child: ChildProcess, on: { notification(method: string, params: Record<string, unknown>): void; request?(method: string, params: Record<string, unknown>): Promise<unknown> }): Rpc {
+export function rpc(
+  child: ChildProcess,
+  on: { notification(method: string, params: Record<string, unknown>): void; request?(method: string, params: Record<string, unknown>): Promise<unknown> },
+): Rpc {
   let nextId = 0
   const pending = new Map<number, { resolve(result: Record<string, unknown>): void; reject(error: Error): void }>()
   let stderr = ''
@@ -103,7 +106,11 @@ export function rpc(child: ChildProcess, on: { notification(method: string, para
       const answer = on.request?.(method, params) ?? Promise.reject(new RpcError(`unknown method ${method}`, -32601))
       answer.then(
         (result) => send({ id, result }),
-        (error: unknown) => send({ id, error: { code: error instanceof RpcError ? (error.code ?? -32603) : -32603, message: error instanceof Error ? error.message : String(error) } }),
+        (error: unknown) =>
+          send({
+            id,
+            error: { code: error instanceof RpcError ? (error.code ?? -32603) : -32603, message: error instanceof Error ? error.message : String(error) },
+          }),
       )
       return
     }
@@ -111,7 +118,10 @@ export function rpc(child: ChildProcess, on: { notification(method: string, para
     if (!waiting) return
     pending.delete(id as number)
     const error = message['error'] as { message?: string; code?: number; data?: unknown } | undefined
-    const details = typeof error?.data === 'string' ? error.data : (error?.data as { details?: unknown; message?: unknown } | undefined)?.details ?? (error?.data as { message?: unknown } | undefined)?.message
+    const details =
+      typeof error?.data === 'string'
+        ? error.data
+        : ((error?.data as { details?: unknown; message?: unknown } | undefined)?.details ?? (error?.data as { message?: unknown } | undefined)?.message)
     if (error) waiting.reject(new RpcError([error.message ?? 'error', typeof details === 'string' ? details : ''].filter(Boolean).join(': '), error.code))
     else waiting.resolve((message['result'] as Record<string, unknown> | null) ?? {})
   })

@@ -56,7 +56,16 @@ interface Props {
   formatSeconds(seconds: number): string
 }
 
-const TRACK_CLASS = { cut: 'track-camera', character: 'track-character', prop: 'track-prop', dialogue: 'track-dialogue', narration: 'track-dialogue', sfx: 'track-sound', music: 'track-music', light: 'track-light' } as const
+const TRACK_CLASS = {
+  cut: 'track-camera',
+  character: 'track-character',
+  prop: 'track-prop',
+  dialogue: 'track-dialogue',
+  narration: 'track-dialogue',
+  sfx: 'track-sound',
+  music: 'track-music',
+  light: 'track-light',
+} as const
 
 // The cut's row is as tall as this many others: its shots show their first and last picture.
 const CUT_LINES = 3
@@ -98,14 +107,34 @@ export function Timeline(props: Props): JSX.Element {
   }
   // A line names its speaker as the script does; the person in the scene has that name in the scene file.
   const speakerId = (speaker: string): string | undefined => Object.keys(entities).find((id) => entities[id]!.name === speaker)
-  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({ key: `sound-${r.track}${r.speaker ? `-${r.speaker}` : ''}`, speaker: r.speaker, name: r.speaker ? `${bundle.names[speakerId(r.speaker) ?? ''] ?? r.speaker} · ${t(`timeline.${r.track}`)}` : t(`timeline.${r.track}`), kind: r.track, blocks: r.blocks }))
+  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({
+    key: `sound-${r.track}${r.speaker ? `-${r.speaker}` : ''}`,
+    speaker: r.speaker,
+    name: r.speaker ? `${bundle.names[speakerId(r.speaker) ?? ''] ?? r.speaker} · ${t(`timeline.${r.track}`)}` : t(`timeline.${r.track}`),
+    kind: r.track,
+    blocks: r.blocks,
+  }))
   // What someone in the scene says is right under what they do; other voices and sounds come last.
   const acted = timelineRows(bundle.scene, bundle.cut)
   const under = (entityId: string): typeof heard => heard.filter((h) => h.speaker !== null && speakerId(h.speaker) === entityId)
   const placed = new Set(acted.flatMap((r) => (r.entityId ? under(r.entityId).map((h) => h.key) : [])))
   const rows = [
-    ...acted.flatMap((r) => [{ key: r.entityId ?? 'cut', entityId: r.entityId, name: r.kind === 'cut' ? t('timeline.cut') : bundle.names[r.entityId!] ?? r.entityId!, kind: r.kind, blocks: r.blocks }, ...(r.entityId ? under(r.entityId) : [])]),
-    { key: 'light', name: t('timeline.light'), kind: 'light' as const, blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })) },
+    ...acted.flatMap((r) => [
+      {
+        key: r.entityId ?? 'cut',
+        entityId: r.entityId,
+        name: r.kind === 'cut' ? t('timeline.cut') : (bundle.names[r.entityId!] ?? r.entityId!),
+        kind: r.kind,
+        blocks: r.blocks,
+      },
+      ...(r.entityId ? under(r.entityId) : []),
+    ]),
+    {
+      key: 'light',
+      name: t('timeline.light'),
+      kind: 'light' as const,
+      blocks: lightCues.map((c) => ({ label: c.description, startFrame: c.startFrame, endFrame: c.endFrame })),
+    },
     ...heard.filter((h) => !placed.has(h.key)),
   ]
     // Light and sounds have a row once there is something in it.
@@ -126,7 +155,9 @@ export function Timeline(props: Props): JSX.Element {
           {t('timeline.time', { current: formatSeconds(frame / bundle.fps), total: formatSeconds(length / bundle.fps) })}
         </span>
         <span className="hint">{t('timeline.frame', { frame })}</span>
-        <span className="hint timeline-tip" title={t('timeline.annotateTip')}>{t('timeline.annotateTip')}</span>
+        <span className="hint timeline-tip" title={t('timeline.annotateTip')}>
+          {t('timeline.annotateTip')}
+        </span>
       </div>
       <div className="tracks">
         <div className="names">
@@ -150,7 +181,12 @@ export function Timeline(props: Props): JSX.Element {
                   )}
                 </span>
               ) : 'entityId' in row && row.entityId ? (
-                <button className="row-name" data-testid={`row-${row.entityId}`} title={t('physics.inspect', { name: row.name })} onClick={() => props.onInspect(row.entityId!)}>
+                <button
+                  className="row-name"
+                  data-testid={`row-${row.entityId}`}
+                  title={t('physics.inspect', { name: row.name })}
+                  onClick={() => props.onInspect(row.entityId!)}
+                >
                   {row.name}
                 </button>
               ) : (
@@ -179,14 +215,29 @@ export function Timeline(props: Props): JSX.Element {
           </div>
           <div className="row marks">
             {/* A click anywhere in this row is a note on that moment: on the shot that is on then. */}
-            <button className="marks-add" data-testid="marks-add" title={t('timeline.addNote')} onClick={(e) => {
-              const at = e.detail === 0 ? frame : Math.min(Math.max(frameAt(e.clientX), 0), length - 1)
-              const cut = rows.find((r) => r.kind === 'cut')!
-              const shot = cut.blocks.find((b) => b.startFrame <= at && at < b.endFrame)
-              if (!shot) return
-              props.onFrame(at)
-              props.onBlock({ row: cut.key, rowName: cut.name, startFrame: shot.startFrame, endFrame: shot.endFrame, frame: at, label: blockText(shot, bundle, t, written) }, { x: e.clientX, y: e.clientY })
-            }}>
+            <button
+              className="marks-add"
+              data-testid="marks-add"
+              title={t('timeline.addNote')}
+              onClick={(e) => {
+                const at = e.detail === 0 ? frame : Math.min(Math.max(frameAt(e.clientX), 0), length - 1)
+                const cut = rows.find((r) => r.kind === 'cut')!
+                const shot = cut.blocks.find((b) => b.startFrame <= at && at < b.endFrame)
+                if (!shot) return
+                props.onFrame(at)
+                props.onBlock(
+                  {
+                    row: cut.key,
+                    rowName: cut.name,
+                    startFrame: shot.startFrame,
+                    endFrame: shot.endFrame,
+                    frame: at,
+                    label: blockText(shot, bundle, t, written),
+                  },
+                  { x: e.clientX, y: e.clientY },
+                )
+              }}
+            >
               {marks.length === 0 && t('timeline.addNote')}
             </button>
             {/* The playhead's piece in this row, which covers the long one, so that a note's number stays readable on it. */}
@@ -196,7 +247,14 @@ export function Timeline(props: Props): JSX.Element {
               const at = on.kind === 'picture' ? on.frame : on.kind === 'timeline' ? (on.frame ?? on.startFrame) : null
               if (at === null) return null
               return (
-                <button key={m.annotation.id} className={`mark${m.done ? ' done' : ''}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`} style={{ left: pct(at) }} title={m.annotation.text} data-testid={`mark-${m.annotation.id}`} onClick={() => props.onMark(m.annotation)}>
+                <button
+                  key={m.annotation.id}
+                  className={`mark${m.done ? ' done' : ''}${props.highlight.has(m.annotation.id) ? ' highlighted' : ''}`}
+                  style={{ left: pct(at) }}
+                  title={m.annotation.text}
+                  data-testid={`mark-${m.annotation.id}`}
+                  onClick={() => props.onMark(m.annotation)}
+                >
                   {m.number}
                 </button>
               )
@@ -208,17 +266,16 @@ export function Timeline(props: Props): JSX.Element {
                 const opId = 'opId' in b ? b.opId : undefined
                 const action = opId !== undefined ? written.get(opId) : undefined
                 const text =
-                  'missing' in b && b.missing
-                    ? t('timeline.soundMissing', { sound: b.label })
-                    : 'entityId' in row
-                      ? blockText(b, bundle, t, written)
-                      : b.label
+                  'missing' in b && b.missing ? t('timeline.soundMissing', { sound: b.label }) : 'entityId' in row ? blockText(b, bundle, t, written) : b.label
                 // The first block of an action carries its marks; a walk's clip and its move share the action.
                 const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
                 const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
                 const pace = first && action ? paceText(action, bundle, t) : null
                 const ends = row.kind === 'cut' ? props.shotEnds.find((s) => s.startFrame === b.startFrame) : undefined
-                const retaken = row.kind === 'cut' && bundle.cut.id === props.finalCutId ? resolveSegments(bundle.cut, bundle.scene.lengthFrames).find((s) => s.startFrame === b.startFrame)?.shotId : undefined
+                const retaken =
+                  row.kind === 'cut' && bundle.cut.id === props.finalCutId
+                    ? resolveSegments(bundle.cut, bundle.scene.lengthFrames).find((s) => s.startFrame === b.startFrame)?.shotId
+                    : undefined
                 const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
                 // A block too short for its label ends in an ellipsis; the full label shows on hover.
                 return (
@@ -235,10 +292,17 @@ export function Timeline(props: Props): JSX.Element {
                       // has no place on the block: that is its beginning.
                       const at = e.detail === 0 ? b.startFrame : Math.min(Math.max(frameAt(e.clientX), b.startFrame), b.endFrame - 1)
                       props.onFrame(at)
-                      props.onBlock({ row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, frame: at, label: text }, { x: e.clientX, y: e.clientY })
+                      props.onBlock(
+                        { row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, frame: at, label: text },
+                        { x: e.clientX, y: e.clientY },
+                      )
                     }}
                   >
-                    {follows && <i className="block-follows" title={t(`action.${follows}Hint`)}>{follows === 'after' ? <CornerDownRight /> : <Equal />}</i>}
+                    {follows && (
+                      <i className="block-follows" title={t(`action.${follows}Hint`)}>
+                        {follows === 'after' ? <CornerDownRight /> : <Equal />}
+                      </i>
+                    )}
                     <span className="block-text">
                       {text}
                       {pace && <span className="block-pace">{pace}</span>}
@@ -284,7 +348,10 @@ export function Timeline(props: Props): JSX.Element {
                       key={`${m.startFrame}-${m.endFrame}-${m.stale?.id ?? ''}`}
                       className={`physics-mark${m.stale ? ' stale' : m.problems[0]!.waiver ? ' kept' : ''}`}
                       data-testid={`physics-${m.entityId}`}
-                      style={{ left: `calc(${pct(m.startFrame)} + ${pct(Math.min(m.endFrame + 1, length) - m.startFrame)} / 2)`, width: pct(Math.min(m.endFrame + 1, length) - m.startFrame) }}
+                      style={{
+                        left: `calc(${pct(m.startFrame)} + ${pct(Math.min(m.endFrame + 1, length) - m.startFrame)} / 2)`,
+                        width: pct(Math.min(m.endFrame + 1, length) - m.startFrame),
+                      }}
                       title={m.stale ? t('physics.reason.stale') : t(`physics.rule.${m.problems[0]!.detail}`)}
                       onClick={(e) => props.onProblem(m, anchorOf(e.currentTarget))}
                     />

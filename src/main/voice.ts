@@ -97,7 +97,7 @@ function wavData(b: Buffer): { rate: number; bytesPerSecond: number; start: numb
   if (b.length < 12 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WAVE') return null
   let rate = 0
   let bytesPerSecond = 0
-  for (let at = 12; at + 8 <= b.length; ) {
+  for (let at = 12; at + 8 <= b.length;) {
     const tag = b.toString('latin1', at, at + 4)
     const size = b.readUInt32LE(at + 4)
     if (tag === 'fmt ' && at + 20 <= b.length) {
@@ -119,7 +119,7 @@ export async function wavSeconds(path: string): Promise<number | null> {
 // `say` ends every line with half a second of silence, which would make the line look longer than it is said.
 function trimmed(b: Buffer): Uint8Array {
   const found = wavData(b)
-  if (!found) throw new Error('the computer\'s voice wrote no WAV file')
+  if (!found) throw new Error("the computer's voice wrote no WAV file")
   const samples = Float32Array.from({ length: Math.floor(found.size / 2) }, (_, i) => b.readInt16LE(found.start + i * 2) / 32767)
   const last = samples.findLastIndex((x) => Math.abs(x) > 0.005)
   return encodeWav(samples.subarray(0, Math.min(samples.length, last + 1 + Math.round(found.rate * 0.05))), found.rate)

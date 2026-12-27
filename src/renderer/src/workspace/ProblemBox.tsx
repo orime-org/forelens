@@ -55,7 +55,13 @@ export function ProblemBox({ mark, anchor, names, t, onReason, onRemoveReason, o
   }
   const facts: [string, string][] = [
     [t('physics.label.where'), t('physics.frames', { from: startFrame, to: endFrame })],
-    ...(words ? ([[t('physics.label.found'), words.found], [t('physics.label.limit'), words.limit], [t('physics.label.fix'), words.fix]] as [string, string][]) : []),
+    ...(words
+      ? ([
+          [t('physics.label.found'), words.found],
+          [t('physics.label.limit'), words.limit],
+          [t('physics.label.fix'), words.fix],
+        ] as [string, string][])
+      : []),
     ...(waiver ? ([[t('physics.label.reason'), waiver.reason]] as [string, string][]) : []),
   ]
   return (
@@ -99,7 +105,12 @@ export function ProblemBox({ mark, anchor, names, t, onReason, onRemoveReason, o
       {problem && !waiver && (
         <label className="problem-reason">
           <span className="hint">{t('physics.reason.hint')}</span>
-          <textarea data-testid="problem-reason" value={reason} placeholder={t('physics.reason.placeholder')} onChange={(e) => setReasons({ ...reasons, [at]: e.target.value })} />
+          <textarea
+            data-testid="problem-reason"
+            value={reason}
+            placeholder={t('physics.reason.placeholder')}
+            onChange={(e) => setReasons({ ...reasons, [at]: e.target.value })}
+          />
         </label>
       )}
       {failed && <p className="status-error">{t('physics.reason.failed', { reason: failed })}</p>}

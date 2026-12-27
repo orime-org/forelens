@@ -94,7 +94,11 @@ export class ProjectHost {
     if ('problem' in result) return result.problem
     try {
       const settings = loadSettings(this.userData)
-      saveSettings(this.userData, { ...settings, lastProject: result.root, recentProjects: [result.root, ...settings.recentProjects.filter((r) => r !== result.root)] })
+      saveSettings(this.userData, {
+        ...settings,
+        lastProject: result.root,
+        recentProjects: [result.root, ...settings.recentProjects.filter((r) => r !== result.root)],
+      })
     } catch (error) {
       result.project.close()
       throw error

@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 160,
+  "trailingComma": "all",
+  "ignorePatterns": ["**/*.{css,html,json,jsonc,md,mjs,js,cjs,yml,yaml,toml}", "src/shared/vendor", "out", "release", "e2e/fixtures"]
+}

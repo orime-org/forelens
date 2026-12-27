@@ -12,7 +12,10 @@ const rect = { x: 0, y: 0, width: 1600, height: 900 }
 function setup(frame: number, cameraId: string): ReturnType<typeof labelPositions> {
   const g = buildSceneGraph(s.scene, s.shapes)
   applyFrame(g, evaluateFrame(s.scene, frame))
-  const camera = buildThreeCamera(s.cameras.find((c) => c.id === cameraId)!, 16 / 9)
+  const camera = buildThreeCamera(
+    s.cameras.find((c) => c.id === cameraId)!,
+    16 / 9,
+  )
   return labelPositions(g, s.names, camera, rect)
 }
 
@@ -22,7 +25,10 @@ describe('labelPositions', () => {
     expect(lin.name).toBe('Lin')
     expect(lin.visible).toBe(true)
     const head = new THREE.Vector3(...s.scene.startState.transforms.lin!.position).setY(1.65)
-    const camera = buildThreeCamera(s.cameras.find((c) => c.id === 'cam-a')!, 16 / 9)
+    const camera = buildThreeCamera(
+      s.cameras.find((c) => c.id === 'cam-a')!,
+      16 / 9,
+    )
     const ndc = head.project(camera)
     expect(lin.y).toBeLessThan(((1 - ndc.y) / 2) * rect.height)
     expect(lin.x).toBeGreaterThan(0)
@@ -53,7 +59,10 @@ describe('labelPositions', () => {
     const standing = setup(10, 'cam-a').find((l) => l.id === 'lin')!
     const seated = setup(155, 'cam-a').find((l) => l.id === 'lin')!
     expect(seated.visible && standing.visible).toBe(true)
-    const camera = buildThreeCamera(s.cameras.find((c) => c.id === 'cam-a')!, 16 / 9)
+    const camera = buildThreeCamera(
+      s.cameras.find((c) => c.id === 'cam-a')!,
+      16 / 9,
+    )
     const g = buildSceneGraph(s.scene, s.shapes)
     applyFrame(g, evaluateFrame(s.scene, 155))
     const top = new THREE.Vector3(...evaluateFrame(s.scene, 155).lin!.position).setY(1.2 + 0.15).project(camera)
@@ -93,7 +102,11 @@ describe('declutter', () => {
   it('finishes when a name lands a hair inside the box of the one it was lifted above', () => {
     // Positions met in a short window: Letter sits 20 px above Chair, but floating point puts it a hair closer.
     const at = (id: string, x: number, y: number, depth: number): Label => ({ id, name: id, x, y, visible: true, depth })
-    const out = declutter([at('Lin', 245.15189813224868, 0.5310249467880603, 1), at('Chair', 248.2526463631871, -19.46897505321194, 2), at('Letter', 247.65203869580853, -39.468975053211935, 3)])
+    const out = declutter([
+      at('Lin', 245.15189813224868, 0.5310249467880603, 1),
+      at('Chair', 248.2526463631871, -19.46897505321194, 2),
+      at('Letter', 247.65203869580853, -39.468975053211935, 3),
+    ])
     expect(out.find((l) => l.id === 'Letter')!.y).toBeLessThanOrEqual(-39.46)
   })
 
@@ -114,4 +127,3 @@ describe('declutter', () => {
     expect(tao!.y).toBe(40 + LABEL_BOX_HEIGHT)
   })
 })
-

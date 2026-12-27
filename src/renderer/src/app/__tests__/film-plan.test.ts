@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { instructionsFor, turnMessage } from '../agent-runs.js'
 import { BreakdownSchema } from '../../../../shared/workspace/breakdown.js'
-import { newProjectWorkspace, workspaceReducer } from '../workspace.js'
+import { newProjectWorkspace, workspaceReducer } from '../workspace-reducer.js'
 import { plannedShots } from '../../../../shared/workspace/acting.js'
 import { decodeText, paperName } from '../../script/papers.js'
 import { WHITE_MODEL } from '../../../../shared/white-model.js'
 
 const text = (key: string): string => key
-const apply = (raw: object, ws = newProjectWorkspace('a story', text)): typeof ws => workspaceReducer(ws, { type: 'applyBreakdown', breakdown: BreakdownSchema.parse(raw) })
-const planned = { style: 'live action, muted greens', aspect: '9:16', music: 'one cello', scenes: [{ title: 'Letter', light: 'one warm lamp', music: 'silent' }] }
+const apply = (raw: object, ws = newProjectWorkspace('a story', text)): typeof ws =>
+  workspaceReducer(ws, { type: 'applyBreakdown', breakdown: BreakdownSchema.parse(raw) })
+const planned = {
+  style: 'live action, muted greens',
+  aspect: '9:16',
+  music: 'one cello',
+  scenes: [{ title: 'Letter', light: 'one warm lamp', music: 'silent' }],
+}
 
 describe('the film plan', () => {
   it('sets the look, the picture size and the light of each scene', () => {
@@ -22,7 +28,11 @@ describe('the film plan', () => {
     expect(ws.scenes[0]).toMatchObject({ light: 'one warm lamp', music: 'silent' })
   })
   it('keeps what each character does and feels in each shot', () => {
-    const ws = apply({ scenes: [{ title: 'Letter', shots: [{ title: 'Wide' }, { title: 'Hand', acting: [{ name: 'Mei', does: 'folds the cloth', feels: 'will not show it' }] }] }] })
+    const ws = apply({
+      scenes: [
+        { title: 'Letter', shots: [{ title: 'Wide' }, { title: 'Hand', acting: [{ name: 'Mei', does: 'folds the cloth', feels: 'will not show it' }] }] },
+      ],
+    })
     expect(ws.scenes[0]!.acting).toEqual([{ shot: 2, name: 'Mei', does: 'folds the cloth', feels: 'will not show it' }])
   })
   it('gives a character an actor, but not again once the user had the actor removed', () => {
@@ -48,12 +58,24 @@ describe('the film plan', () => {
     expect(instructionsFor(director, director.agents.find((a) => a.template === 'director')!.id)).toContain('no agreed plan yet')
   })
   it('goes with every message to the director as the task table stands, and to nobody else', () => {
-    const ws = workspaceReducer(newProjectWorkspace('a story', text), { type: 'setSteps', steps: [{ title: 'Pictures of Mei', who: 'Tony', state: 'awaiting_user' }] })
+    const ws = workspaceReducer(newProjectWorkspace('a story', text), {
+      type: 'setSteps',
+      steps: [{ title: 'Pictures of Mei', who: 'Tony', state: 'awaiting_user' }],
+    })
     const told = ws.agents.map((a) => {
       const said = workspaceReducer(ws, { type: 'send', agentId: a.id, text: 'go on', attachments: [] })
       return [a.template, turnMessage(said, said.messages.at(-1)!.taskId!).includes('- [awaiting_user] Pictures of Mei (Tony)')]
     })
     expect(told).toEqual(ws.agents.map((a) => [a.template, a.template === 'director']))
+  })
+  it('gives scenes played in one place the same place, also one that comes later', () => {
+    const scene = (title: string, place: string) => ({ title, summary: '', place, shots: [] })
+    const first = apply({ scenes: [scene('One', 'Shop'), scene('Two', 'Street'), scene('Three', 'Shop')] })
+    const ids = (ws: typeof first) => ws.scenes.map((s) => s.set!.id)
+    expect(ids(first)[0]).toBe(ids(first)[2])
+    expect(ids(first)[0]).not.toBe(ids(first)[1])
+    const later = apply({ scenes: [scene('One', 'Shop'), scene('Two', 'Street'), scene('Three', 'Shop'), scene('Four', 'Street')] }, first)
+    expect(ids(later)).toEqual([...ids(first), ids(first)[1]])
   })
   it('keeps the original by its place in the project, also before there are scenes', () => {
     const start = newProjectWorkspace('a story', text)
@@ -63,10 +85,11 @@ describe('the film plan', () => {
     expect(named.scenes).toBe(ws.scenes)
     expect(apply({ ...planned, original: '' }, named).project.original).toBe('assets/originals/Watch-0a1b2c3d.txt')
     expect(apply(planned, ws).project.original).toBeUndefined()
-    expect(paperName(named.project.original!)).toBe('Watch.txt')
+    expect(paperName(named.project.original!)).toBe('Watch')
   })
   it('reads the planned shots back, and a novel in the older Chinese encoding', () => {
-    const { summary } = apply({ scenes: [{ title: 'Letter', summary: 'She waits.', shots: [{ title: 'Wide', description: 'the room' }, { title: 'Hand' }] }] }).scenes[0]!
+    const { summary } = apply({ scenes: [{ title: 'Letter', summary: 'She waits.', shots: [{ title: 'Wide', description: 'the room' }, { title: 'Hand' }] }] })
+      .scenes[0]!
     expect(plannedShots(summary)).toEqual({ about: 'She waits.', shots: ['Wide: the room', 'Hand'] })
     expect(decodeText(new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]))).toBe('中文')
     expect(decodeText(new TextEncoder().encode('中文'))).toBe('中文')

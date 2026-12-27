@@ -19,6 +19,8 @@ export function GatewayKeyField({ t, value, onChange, hint, error }: Props): JSX
   useEffect(() => {
     void bridge.gatewayKeyEnd().then(setSaved, () => setSaved(null))
   }, [])
+  // Both ask somebody who is not signed in to sign in or sign up first.
+  const page = `https://token.orime.ai/${saved === null ? 'keys' : 'usage'}`
   const keep = (): void => {
     setChanging(false)
     onChange('')
@@ -59,6 +61,18 @@ export function GatewayKeyField({ t, value, onChange, hint, error }: Props): JSX
         )}
       </div>
       <span className={`hint${error ? ' error' : ''}`}>{error ?? hint}</span>
+      {saved !== undefined && (
+        <a
+          data-testid="gateway-key-link"
+          href={page}
+          onClick={(e) => {
+            e.preventDefault()
+            void bridge.openLink(page)
+          }}
+        >
+          {t(saved === null ? 'setup.gatewayKey.get' : 'setup.gatewayKey.usage')}
+        </a>
+      )}
     </section>
   )
 }

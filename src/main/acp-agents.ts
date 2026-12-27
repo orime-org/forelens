@@ -1,12 +1,37 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { accessSync, chmodSync, constants, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  closeSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { app, shell } from 'electron'
 import { z } from 'zod'
-import { binOf, readRegistry, TRIED, AgentModelSchema, modelOf, type AgentModel, type AgentStatus, type ListedAgent, type RegistryAgent } from '../shared/agents.js'
+import {
+  binOf,
+  readRegistry,
+  TRIED,
+  AgentModelSchema,
+  modelOf,
+  type AgentModel,
+  type AgentStatus,
+  type ListedAgent,
+  type RegistryAgent,
+} from '../shared/agents.js'
 import { env, GROUP, rpc, RpcError, stopper, type Rpc } from './agent-process.js'
 import { writeJsonAtomic } from './project-store.js'
 
@@ -64,7 +89,19 @@ async function agentOf(id: string): Promise<RegistryAgent> {
 }
 
 // What the agents published on npm call their own command, when it is not the agent's id.
-const COMMANDS: Record<string, string> = { 'codebuddy-code': 'codebuddy', deepagents: 'deepagents-acp', dirac: 'dirac', 'factory-droid': 'droid', 'github-copilot-cli': 'copilot', 'grok-build': 'grok', 'kimi-code': 'kimi', 'minimax-code': 'code-acp', qoder: 'qodercli', 'qwen-code': 'qwen', 'fast-agent': 'fast-agent-acp' }
+const COMMANDS: Record<string, string> = {
+  'codebuddy-code': 'codebuddy',
+  deepagents: 'deepagents-acp',
+  dirac: 'dirac',
+  'factory-droid': 'droid',
+  'github-copilot-cli': 'copilot',
+  'grok-build': 'grok',
+  'kimi-code': 'kimi',
+  'minimax-code': 'code-acp',
+  qoder: 'qodercli',
+  'qwen-code': 'qwen',
+  'fast-agent': 'fast-agent-acp',
+}
 function onPath(command: string): string | null {
   for (const dir of (env()['PATH'] ?? '').split(delimiter)) {
     const path = join(dir, process.platform === 'win32' ? `${command}.exe` : command)
@@ -90,7 +127,14 @@ function launchOf(agent: RegistryAgent): Launch | null {
 }
 
 export async function listAgents(): Promise<ListedAgent[]> {
-  return (await agents()).map((a) => ({ id: a.id, name: a.name, description: a.description, license: a.license, tried: TRIED.has(a.id), found: launchOf(a) !== null }))
+  return (await agents()).map((a) => ({
+    id: a.id,
+    name: a.name,
+    description: a.description,
+    license: a.license,
+    tried: TRIED.has(a.id),
+    found: launchOf(a) !== null,
+  }))
 }
 export const agentName = async (id: string): Promise<string> => (await agentOf(id)).name
 
@@ -102,7 +146,9 @@ export interface Preparing {
 
 const sh = (command: string, args: string[], by: Preparing, extra: NodeJS.ProcessEnv = {}): Promise<void> =>
   new Promise((done, failed) => {
-    execFile(command, args, { env: { ...env(), ...extra }, signal: by.stop.signal, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => (error ? failed(new Error(`${stdout}\n${stderr}`.trim().slice(-600) || error.message)) : done()))
+    execFile(command, args, { env: { ...env(), ...extra }, signal: by.stop.signal, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) =>
+      error ? failed(new Error(`${stdout}\n${stderr}`.trim().slice(-600) || error.message)) : done(),
+    )
   })
 
 // Downloads a file, checks it against its published checksum and unpacks it into `dir`. A download that is not an
@@ -152,7 +198,10 @@ function inside(dir: string, path: string): string {
 // a version too old for them.
 async function installNode(by: Preparing): Promise<{ node: string; npm: string }> {
   const dir = home('.node')
-  const at = (root: string): { node: string; npm: string } => (process.platform === 'win32' ? { node: join(root, 'node.exe'), npm: join(root, 'node_modules/npm/bin/npm-cli.js') } : { node: join(root, 'bin/node'), npm: join(root, 'lib/node_modules/npm/bin/npm-cli.js') })
+  const at = (root: string): { node: string; npm: string } =>
+    process.platform === 'win32'
+      ? { node: join(root, 'node.exe'), npm: join(root, 'node_modules/npm/bin/npm-cli.js') }
+      : { node: join(root, 'bin/node'), npm: join(root, 'lib/node_modules/npm/bin/npm-cli.js') }
   const ready = z.object({ root: z.string() }).safeParse(readJson(join(dir, 'installed.json'))).data
   if (ready && existsSync(at(ready.root).node)) return at(ready.root)
   const base = 'https://nodejs.org/dist/latest-v24.x'
@@ -171,7 +220,10 @@ async function installUv(by: Preparing): Promise<string> {
   const dir = home('.uv')
   const path = join(dir, process.platform === 'win32' ? 'uv.exe' : 'uv')
   if (existsSync(path)) return path
-  const [cpu, system] = [process.arch === 'arm64' ? 'aarch64' : 'x86_64', { darwin: 'apple-darwin.tar.gz', win32: 'pc-windows-msvc.zip' }[process.platform as string] ?? 'unknown-linux-gnu.tar.gz']
+  const [cpu, system] = [
+    process.arch === 'arm64' ? 'aarch64' : 'x86_64',
+    { darwin: 'apple-darwin.tar.gz', win32: 'pc-windows-msvc.zip' }[process.platform as string] ?? 'unknown-linux-gnu.tar.gz',
+  ]
   const url = `https://github.com/astral-sh/uv/releases/latest/download/uv-${cpu}-${system}`
   const sha = (await (await download(`${url}.sha256`, 'uv')).text()).match(/\w{64}/)?.[0]
   await unpack(url, sha, dir, '', by)
@@ -211,7 +263,11 @@ export async function installAgent(id: string, by: Preparing): Promise<void> {
     const bin = binOf(name, z.object({ bin: z.union([z.string(), z.record(z.string(), z.string())]) }).parse(readJson(join(root, 'package.json'))).bin)
     if (!bin) throw new Error(`${npx.package} has no command`)
     const path = inside(root, bin)
-    launch = { version: agent.version, ...(isScript(path) ? { command: js.node, args: [path, ...npx.args] } : { command: path, args: npx.args }), env: { ...npx.env, PATH } }
+    launch = {
+      version: agent.version,
+      ...(isScript(path) ? { command: js.node, args: [path, ...npx.args] } : { command: path, args: npx.args }),
+      env: { ...npx.env, PATH },
+    }
   } else {
     const bin = join(dir, 'bin')
     const pack = uvx!.package
@@ -231,7 +287,13 @@ function isScript(path: string): boolean {
   return /\.[cm]?js$/.test(path) || /^#!.*\bnode\b/.test(head.toString('latin1'))
 }
 
-const MethodSchema = z.object({ id: z.string(), name: z.string(), type: z.string().default('agent'), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}) })
+const MethodSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.string().default('agent'),
+  args: z.array(z.string()).default([]),
+  env: z.record(z.string(), z.string()).default({}),
+})
 export interface Connection {
   child: ChildProcess
   io: Rpc
@@ -249,9 +311,19 @@ export async function connect(id: string, cwd: string, on: Parameters<typeof rpc
   const io = rpc(child, on)
   const late = setTimeout(stop, 60_000)
   try {
-    const hello = await io.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, auth: { terminal: process.platform === 'darwin' } }, clientInfo: { name: 'forelens', title: 'ForeLens', version: app.getVersion() } })
-    if (hello['protocolVersion'] !== 1) throw new Error(`it speaks version ${String(hello['protocolVersion'])} of the Agent Client Protocol, and ForeLens version 1`)
-    const methods = z.array(z.unknown()).catch([]).parse(hello['authMethods']).flatMap((m) => MethodSchema.safeParse(m).data ?? []).filter((m) => m.type === 'agent' || (m.type === 'terminal' && process.platform === 'darwin'))
+    const hello = await io.request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, auth: { terminal: process.platform === 'darwin' } },
+      clientInfo: { name: 'forelens', title: 'ForeLens', version: app.getVersion() },
+    })
+    if (hello['protocolVersion'] !== 1)
+      throw new Error(`it speaks version ${String(hello['protocolVersion'])} of the Agent Client Protocol, and ForeLens version 1`)
+    const methods = z
+      .array(z.unknown())
+      .catch([])
+      .parse(hello['authMethods'])
+      .flatMap((m) => MethodSchema.safeParse(m).data ?? [])
+      .filter((m) => m.type === 'agent' || (m.type === 'terminal' && process.platform === 'darwin'))
     return { child, io, capabilities: (hello['agentCapabilities'] ?? {}) as Connection['capabilities'], methods, stop }
   } catch (error) {
     stop()
@@ -292,7 +364,8 @@ export async function opened(id: string, io: Rpc, sessionId: string, session: Re
   const model = modelOf(session)
   mkdirSync(home(id), { recursive: true })
   writeJsonAtomic(readyFile(id), { model: model ?? readReady(id)?.model ?? null })
-  if (model && pickedModel(id, model) !== model.current) await io.request('session/set_config_option', { sessionId, configId: model.option, value: pickedModel(id, model) })
+  if (model && pickedModel(id, model) !== model.current)
+    await io.request('session/set_config_option', { sessionId, configId: model.option, value: pickedModel(id, model) })
 }
 
 async function look(id: string): Promise<Known> {
@@ -325,7 +398,12 @@ export async function acpStatus(id: string): Promise<Omit<AgentStatus, 'busy' | 
   if (!launch) return { installed: false, loggedIn: false, methods: [], problem: null, model: null, outdated: false, terminal: false }
   let found = known.get(id)
   if (!found) known.set(id, (found = look(id).finally(() => known.delete(id))))
-  return { installed: true, outdated: launch.version !== '' && launch.version !== agent.version, terminal: process.platform === 'darwin' && ownArgs(agent).length > 0, ...(await found) }
+  return {
+    installed: true,
+    outdated: launch.version !== '' && launch.version !== agent.version,
+    terminal: process.platform === 'darwin' && ownArgs(agent).length > 0,
+    ...(await found),
+  }
 }
 
 // Signs in the way the user picked: the agent opens the browser itself, or asks its questions in a terminal window.
@@ -353,13 +431,17 @@ export async function openInTerminal(id: string): Promise<void> {
   if (!launch) throw new Error(`${agent.name} is not installed`)
   const by: Preparing = { percent: null, stop: new AbortController() }
   // The user may sign in there, or out, and other models come with another account.
-  await inTerminal({ ...launch, args: launch.args.slice(0, launch.args.length - ownArgs(agent).length) }, { args: [], env: {} }, by).finally(() => forgetReady(id))
+  await inTerminal({ ...launch, args: launch.args.slice(0, launch.args.length - ownArgs(agent).length) }, { args: [], env: {} }, by).finally(() =>
+    forgetReady(id),
+  )
 }
 const quoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 async function inTerminal(launch: Launch, method: { args: string[]; env: Record<string, string> }, by: Preparing): Promise<void> {
   const script = home(`.sign-in-${randomUUID()}.command`)
   const result = `${script}.exit`
-  const words = [...Object.entries({ ...launch.env, ...method.env }).map(([k, v]) => `${k}=${v}`), launch.command, ...launch.args, ...method.args].map(quoted).join(' ')
+  const words = [...Object.entries({ ...launch.env, ...method.env }).map(([k, v]) => `${k}=${v}`), launch.command, ...launch.args, ...method.args]
+    .map(quoted)
+    .join(' ')
   writeFileSync(script, `#!/bin/zsh -il\ncd ~\nenv ${words}\necho $? > ${quoted(result)}\nexit\n`, { mode: 0o700 })
   try {
     const why = await shell.openPath(script)

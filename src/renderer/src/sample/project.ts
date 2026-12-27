@@ -2,9 +2,21 @@ import { REAL_WORLD } from '../../../shared/world.js'
 import { fromSample } from '../../../shared/scene-file.js'
 import { FILM_NAMES, readingSample } from '../../../shared/samples/reading.js'
 import { receivingSample, visitorSample, VISITOR_SECOND_CUT } from '../../../shared/samples/film.js'
-import { AVATAR_COLORS, type Agent, type Asset, type ChatMessage, type Generation, type Notification, type OutputSection, type Page, type Task, type WorkspaceRecords } from '../../../shared/workspace/records.js'
+import {
+  AVATAR_COLORS,
+  type Agent,
+  type Asset,
+  type ChatMessage,
+  type Generation,
+  type Notification,
+  type OutputSection,
+  type Page,
+  type Task,
+  type WorkspaceRecords,
+} from '../../../shared/workspace/records.js'
 import { fileName } from '../app/folder.js'
-import { isOpen, makeWorkspace, workspaceReducer, type Text, type Workspace } from '../app/workspace.js'
+import { isOpen, makeWorkspace, type Text, type Workspace } from '../app/workspace.js'
+import { workspaceReducer } from '../app/workspace-reducer.js'
 import { samplePageHtml } from './pages.js'
 import { sampleMediaUrl } from './media.js'
 
@@ -56,7 +68,13 @@ function tasks(text: Text): Task[] {
   })
   return [
     task('k3', 'filming', { status: 'in_progress', source: 'annotation', annotationId: 'p3', progress: { step: 1, steps: 3 } }),
-    task('k4', 'filming', { status: 'in_progress', source: 'delegation', assignedBy: 'director', progress: { step: 2, steps: 4 }, result: text('sample.task.k4.rejected') }),
+    task('k4', 'filming', {
+      status: 'in_progress',
+      source: 'delegation',
+      assignedBy: 'director',
+      progress: { step: 2, steps: 4 },
+      result: text('sample.task.k4.rejected'),
+    }),
     task('k2', 'filming', { status: 'queued', source: 'annotation', annotationId: 'p2' }),
     task('k9', 'filming', { status: 'awaiting_user', source: 'message', result: text('sample.task.k9.suggestion') }),
     task('k7', 'filming', { status: 'verifying', source: 'delegation', assignedBy: 'director', result: text('sample.task.k7.result') }),
@@ -65,7 +83,13 @@ function tasks(text: Text): Task[] {
     task('k8', 'filming', { status: 'done', source: 'message', result: text('sample.task.k8.result'), seen: false, undoable: true }),
     task('k6', 'filming', { status: 'done', source: 'delegation', assignedBy: 'filming', result: text('sample.task.k6.result'), undoable: true }),
     task('k1', 'lin', { status: 'done', source: 'annotation', annotationId: 'p1', result: text('sample.task.k1.result'), undoable: true }),
-    task('k12', 'director', { status: 'done', source: 'annotation', annotationId: 'p4', quote: text('sample.script.reading.line'), result: text('sample.task.k12.result') }),
+    task('k12', 'director', {
+      status: 'done',
+      source: 'annotation',
+      annotationId: 'p4',
+      quote: text('sample.script.reading.line'),
+      result: text('sample.task.k12.result'),
+    }),
     task('k13', 'filming', { status: 'in_progress', source: 'delegation', assignedBy: 'director', result: text('sample.task.k13.result') }),
     task('k14', 'filming', { status: 'failed', source: 'delegation', assignedBy: 'director', result: text('sample.task.k14.result') }),
     task('k15', 'filming', { status: 'undone', source: 'message', result: text('sample.task.k15.result') }),
@@ -76,7 +100,15 @@ function tasks(text: Text): Task[] {
 }
 
 function messages(text: Text): ChatMessage[] {
-  const m = (id: string, agentId: string, from: ChatMessage['from'], extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, agentId, from, text: text(`sample.chat.${id}`), attachments: [], at: AT, ...extra })
+  const m = (id: string, agentId: string, from: ChatMessage['from'], extra: Partial<ChatMessage> = {}): ChatMessage => ({
+    id,
+    agentId,
+    from,
+    text: text(`sample.chat.${id}`),
+    attachments: [],
+    at: AT,
+    ...extra,
+  })
   return [
     m('d1', 'director', 'user', { taskId: 'k10' }),
     m('d2', 'director', 'director'),
@@ -159,37 +191,72 @@ function outputs(text: Text): Record<string, OutputSection[]> {
       s('missingReferences', { kind: 'references', assetIds: ['ref-mei'] }),
       s('style', say('art.style')),
       s('looks', say('art.looks'), { kind: 'button', action: 'openPage', label: text('sample.page.looks.title'), pageId: 'looks' }),
-      s('videoPrompt', say('aigc.videoPrompt'), { kind: 'tags', tags: [{ text: text('output.check.references', { count: 3, max: 9 }), tone: 'ok' }, { text: text('output.check.mentions'), tone: 'ok' }, { text: text('output.check.length'), tone: 'ok' }] }),
+      s('videoPrompt', say('aigc.videoPrompt'), {
+        kind: 'tags',
+        tags: [
+          { text: text('output.check.references', { count: 3, max: 9 }), tone: 'ok' },
+          { text: text('output.check.mentions'), tone: 'ok' },
+          { text: text('output.check.length'), tone: 'ok' },
+        ],
+      }),
       s('imagePrompts', { kind: 'list', items: [text('sample.output.aigc.imageMei')] }),
       s('soundPrompt', say('aigc.soundPrompt')),
       s('musicPrompt', say('aigc.musicPrompt')),
       s('library', { kind: 'button', action: 'openAssets', label: text('output.openAssets') }),
-      s('lightCues', { kind: 'derived', from: 'lightCues' }), s('lightingReferences', { kind: 'references', assetIds: ['light-lamp', 'light-window'] }), s('forAigc', say('lighting.forAigc')),
-      s('layout', say('room.layout')), s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2', 'room-3'] }), s('forAigc', say('room.forAigc')),
+      s('lightCues', { kind: 'derived', from: 'lightCues' }),
+      s('lightingReferences', { kind: 'references', assetIds: ['light-lamp', 'light-window'] }),
+      s('forAigc', say('lighting.forAigc')),
+      s('layout', say('room.layout')),
+      s('locationReferences', { kind: 'references', assetIds: ['room-1', 'room-2', 'room-3'] }),
+      s('forAigc', say('room.forAigc')),
       s('cut', { kind: 'derived', from: 'cut' }),
-      s('code', { kind: 'code', file: 'actions/cam-a-pull-back.ts', code: "export const pullBack = { camera: 'cam-a', from: 192, to: 288, distance: [2.5, 4] }" }),
-      s('checks', { kind: 'tags', tags: [{ text: text('output.check.inFrame'), tone: 'ok' }, { text: text('output.check.locks'), tone: 'ok' }] }),
+      s('code', {
+        kind: 'code',
+        file: 'actions/cam-a-pull-back.ts',
+        code: "export const pullBack = { camera: 'cam-a', from: 192, to: 288, distance: [2.5, 4] }",
+      }),
+      s('checks', {
+        kind: 'tags',
+        tags: [
+          { text: text('output.check.inFrame'), tone: 'ok' },
+          { text: text('output.check.locks'), tone: 'ok' },
+        ],
+      }),
       s('exports', say('tech.exports')),
-      s('sounds', { kind: 'derived', from: 'sounds' }), s('forAigc', say('sound.forAigc')),
-      s('music', say('music.score')), s('forAigc', say('music.forAigc')),
+      s('sounds', { kind: 'derived', from: 'sounds' }),
+      s('forAigc', say('sound.forAigc')),
+      s('music', say('music.score')),
+      s('forAigc', say('music.forAigc')),
     ],
-    lin: [s('actionTrack', { kind: 'derived', from: 'actionTrack' }), s('references', { kind: 'references', assetIds: ['ref-lin'] }), s('forAigc', say('lin.forAigc'))],
+    lin: [
+      s('actionTrack', { kind: 'derived', from: 'actionTrack' }),
+      s('references', { kind: 'references', assetIds: ['ref-lin'] }),
+      s('forAigc', say('lin.forAigc')),
+    ],
   }
 }
 
 function script(text: Text): WorkspaceRecords['script'] {
-  const scene = (id: string, blocks: WorkspaceRecords['script']['sections'][number]['blocks']): WorkspaceRecords['script']['sections'][number] => ({ sceneId: id, blocks: [{ type: 'sceneHeading', text: text(`sample.scene.${id}.title`) }, { type: 'sceneLine', text: text('sample.script.sceneLine') }, ...blocks] })
+  const scene = (id: string, blocks: WorkspaceRecords['script']['sections'][number]['blocks']): WorkspaceRecords['script']['sections'][number] => ({
+    sceneId: id,
+    blocks: [{ type: 'sceneHeading', text: text(`sample.scene.${id}.title`) }, { type: 'sceneLine', text: text('sample.script.sceneLine') }, ...blocks],
+  })
   return {
     sections: [
       scene('receiving', [{ type: 'action', text: text('sample.script.receiving.action') }]),
-      scene('reading', [{ type: 'action', text: text('sample.script.reading.action') }, { type: 'character', text: text('sample.entity.lin') }, { type: 'dialogue', text: text('sample.script.reading.line') }]),
+      scene('reading', [
+        { type: 'action', text: text('sample.script.reading.action') },
+        { type: 'character', text: text('sample.entity.lin') },
+        { type: 'dialogue', text: text('sample.script.reading.line') },
+      ]),
       scene('visitor', [{ type: 'action', text: text('sample.script.visitor.action') }]),
     ],
   }
 }
 
 // What the user said in the sample, in the chat or as a note, that an agent has not taken up.
-const said = (ws: Workspace): Set<string> => new Set(ws.messages.flatMap((m) => (m.from === 'user' && m.at !== AT && m.taskId && ws.tasks.some((k) => k.id === m.taskId && isOpen(k)) ? [m.taskId] : [])))
+const said = (ws: Workspace): Set<string> =>
+  new Set(ws.messages.flatMap((m) => (m.from === 'user' && m.at !== AT && m.taskId && ws.tasks.some((k) => k.id === m.taskId && isOpen(k)) ? [m.taskId] : [])))
 export const wantsAnswer = (ws: Workspace): boolean => ws.project.source === 'sample' && (ws.queue.length > 0 || said(ws).size > 0)
 
 // The sample as the user's own project in the folder `root`: its scenes, script and crew, with what the user said and
@@ -241,25 +308,72 @@ export function sampleWorkspace(text: Text): Workspace {
       files: { scene: { ...file, entities, editVersions }, prefabs },
       lightCues: [
         { id: `${id}-l1`, sceneId: id, startFrame: 0, endFrame: Math.floor(sample.scene.lengthFrames / 2), description: text('sample.light.lamp') },
-        { id: `${id}-l2`, sceneId: id, startFrame: Math.floor(sample.scene.lengthFrames / 2), endFrame: sample.scene.lengthFrames, description: text('sample.light.doorway') },
+        {
+          id: `${id}-l2`,
+          sceneId: id,
+          startFrame: Math.floor(sample.scene.lengthFrames / 2),
+          endFrame: sample.scene.lengthFrames,
+          description: text('sample.light.doorway'),
+        },
       ],
     }
   })
   const names = { ...Object.fromEntries(Object.keys(FILM_NAMES).map((id) => [id, text(`sample.entity.${id}`)])), [SET_ID]: text('sample.agent.room') }
   const records: WorkspaceRecords = {
-    project: { id: SAMPLE_PROJECT_ID, title: text('sample.title'), source: 'sample', root: null, style: text('sample.style'), music: '', format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD } },
+    project: {
+      id: SAMPLE_PROJECT_ID,
+      title: text('sample.title'),
+      source: 'sample',
+      root: null,
+      style: text('sample.style'),
+      music: '',
+      format: { fps: 24, width: 1920, height: 1080, world: REAL_WORLD },
+    },
     scenes,
     agents: agents(text, names),
     tasks: tasks(text),
     messages: messages(text),
     queue: [],
     annotations: [
-      { id: 'p1', on: { kind: 'picture', look: 'preview', sceneId: 'reading', frame: 24, x: 0.52, y: 0.58, entityId: 'lin', view: { kind: 'cut', cameraId: 'cam-a', cutId: 'cut-1' } }, text: text('sample.task.k1'), taskId: 'k1' },
-      { id: 'p2', on: { kind: 'picture', look: 'preview', sceneId: 'receiving', frame: 127, x: 0.6, y: 0.5, entityId: 'letter', view: { kind: 'camera', cameraId: 'cam-e' } }, text: text('sample.task.k2'), taskId: 'k2' },
+      {
+        id: 'p1',
+        on: {
+          kind: 'picture',
+          look: 'preview',
+          sceneId: 'reading',
+          frame: 24,
+          x: 0.52,
+          y: 0.58,
+          entityId: 'lin',
+          view: { kind: 'cut', cameraId: 'cam-a', cutId: 'cut-1' },
+        },
+        text: text('sample.task.k1'),
+        taskId: 'k1',
+      },
+      {
+        id: 'p2',
+        on: {
+          kind: 'picture',
+          look: 'preview',
+          sceneId: 'receiving',
+          frame: 127,
+          x: 0.6,
+          y: 0.5,
+          entityId: 'letter',
+          view: { kind: 'camera', cameraId: 'cam-e' },
+        },
+        text: text('sample.task.k2'),
+        taskId: 'k2',
+      },
       { id: 'p3', on: { kind: 'timeline', sceneId: 'receiving', row: 'cut', startFrame: 0, endFrame: 96 }, text: text('sample.task.k3'), taskId: 'k3' },
       { id: 'p4', on: { kind: 'script', quote: text('sample.script.reading.line'), sceneId: 'reading' }, text: text('sample.task.k12'), taskId: 'k12' },
       { id: 'p5', on: { kind: 'image', assetId: 'room-1', x: 0.3, y: 0.4 }, text: text('sample.task.k16'), taskId: 'k16' },
-      { id: 'p6', on: { kind: 'page', pageId: 'looks', x: 0.6, y: 120, elementText: text('sample.page.looks.title') }, text: text('sample.task.k17'), taskId: 'k17' },
+      {
+        id: 'p6',
+        on: { kind: 'page', pageId: 'looks', x: 0.6, y: 120, elementText: text('sample.page.looks.title') },
+        text: text('sample.task.k17'),
+        taskId: 'k17',
+      },
     ],
     pages: pages(text),
     steps: [],

@@ -6,7 +6,6 @@ import { launch, seededProject } from './launch.js'
 import { expect, test } from '@playwright/test'
 import { t } from './text.js'
 
-
 test('opens the main screen with the viewer, the camera thumbnails and the cut on air', async () => {
   const { app, win, errors } = await launch()
   await expect(win).toHaveTitle('ForeLens')
@@ -94,7 +93,15 @@ test('the theme setting switches the interface colours and leaves the viewport b
   const systemDark = await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
   const DARK = 'rgb(17, 19, 23)'
   const LIGHT = 'rgb(244, 245, 247)'
-  const [first, second] = systemDark ? [['dark', DARK], ['light', LIGHT]] : [['light', LIGHT], ['dark', DARK]]
+  const [first, second] = systemDark
+    ? [
+        ['dark', DARK],
+        ['light', LIGHT],
+      ]
+    : [
+        ['light', LIGHT],
+        ['dark', DARK],
+      ]
   const a = await pick(first![0]!, first![1]!)
   const b = await pick(second![0]!, second![1]!)
   expect(a.equals(b)).toBe(true)
@@ -132,13 +139,20 @@ test('a damaged scene file shows what is wrong', async () => {
 })
 
 function probe(file: string): { codec: string; width: number; height: number; frames: number; duration: number } {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' })
+  const out = execFileSync(
+    'ffprobe',
+    ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height,nb_read_frames,duration', '-of', 'json', file],
+    { encoding: 'utf8' },
+  )
   const j = JSON.parse(out) as { streams: { codec_name: string; width: number; height: number; nb_read_frames: string; duration: string }[] }
   const s = j.streams[0]!
   return { codec: s.codec_name, width: s.width, height: s.height, frames: Number(s.nb_read_frames), duration: Number(s.duration) }
 }
 
-for (const [label, button] of [['white-model video', 'export-cut'], ['one camera', 'export-cam-b']] as const) {
+for (const [label, button] of [
+  ['white-model video', 'export-cut'],
+  ['one camera', 'export-cam-b'],
+] as const) {
   test(`exports the ${label} as an 11.5 s 1920x1080 H.264 file in the project folder`, async () => {
     const root = seededProject()
     const { app, win } = await launch({ project: root })
@@ -172,17 +186,24 @@ test('the white-model video cuts where the final edit version cuts', async () =>
   const file = (await result.getAttribute('title'))!
   // ffmpeg's scene-change score for every frame; the cuts are the frames with the highest scores.
   const log = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-vf', 'scdet=threshold=0,metadata=print', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
-  const scores = [...log.matchAll(/frame:(\d+)[^\n]*\n[^\n]*lavfi\.scd\.mafd=[\d.]+\n[^\n]*lavfi\.scd\.score=([\d.]+)/g)].map((m) => ({ frame: Number(m[1]), score: Number(m[2]) }))
-  const expected = readingSample().cut.shots.slice(1).map((s) => s.startFrame)
+  const scores = [...log.matchAll(/frame:(\d+)[^\n]*\n[^\n]*lavfi\.scd\.mafd=[\d.]+\n[^\n]*lavfi\.scd\.score=([\d.]+)/g)].map((m) => ({
+    frame: Number(m[1]),
+    score: Number(m[2]),
+  }))
+  const expected = readingSample()
+    .cut.shots.slice(1)
+    .map((s) => s.startFrame)
   const ranked = [...scores].sort((a, b) => b.score - a.score)
-  const cuts = ranked.slice(0, expected.length).map((s) => s.frame).sort((a, b) => a - b)
+  const cuts = ranked
+    .slice(0, expected.length)
+    .map((s) => s.frame)
+    .sort((a, b) => a - b)
   expect(scores.length).toBeGreaterThan(200)
   expect(cuts).toEqual(expected)
   // No other frame looks like a cut: the next strongest change stays far below the weakest real cut.
   expect(ranked[expected.length]!.score).toBeLessThan(ranked[expected.length - 1]!.score / 4)
   await app.close()
 })
-
 
 test('hovering a thumbnail keeps its picture visible and Play keeps its fill', async () => {
   const { app, win } = await launch()
@@ -217,26 +238,29 @@ test('scrolling the camera list keeps every picture inside its frame', async () 
   await win.waitForTimeout(500)
   const after = (await thumb.screenshot()).toString('base64')
   // Share of pixels that changed, leaving out the right edge where the scroll bar appears.
-  const changed = await win.evaluate(async ([a, b]) => {
-    const pixels = async (png: string): Promise<ImageData> => {
-      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (ch) => ch.charCodeAt(0))], { type: 'image/png' }))
-      const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
-      c.drawImage(bitmap, 0, 0)
-      return c.getImageData(0, 0, bitmap.width, bitmap.height)
-    }
-    const [x, y] = [await pixels(a), await pixels(b)]
-    const edge = Math.round(x.width * 0.9)
-    let differ = 0
-    let total = 0
-    for (let row = 0; row < x.height; row++) {
-      for (let col = 0; col < edge; col++) {
-        const i = (row * x.width + col) * 4
-        total++
-        if (Math.max(...[0, 1, 2].map((k) => Math.abs(x.data[i + k]! - y.data[i + k]!))) > 16) differ++
+  const changed = await win.evaluate(
+    async ([a, b]) => {
+      const pixels = async (png: string): Promise<ImageData> => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (ch) => ch.charCodeAt(0))], { type: 'image/png' }))
+        const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+        c.drawImage(bitmap, 0, 0)
+        return c.getImageData(0, 0, bitmap.width, bitmap.height)
       }
-    }
-    return differ / total
-  }, [before, after] as const)
+      const [x, y] = [await pixels(a), await pixels(b)]
+      const edge = Math.round(x.width * 0.9)
+      let differ = 0
+      let total = 0
+      for (let row = 0; row < x.height; row++) {
+        for (let col = 0; col < edge; col++) {
+          const i = (row * x.width + col) * 4
+          total++
+          if (Math.max(...[0, 1, 2].map((k) => Math.abs(x.data[i + k]! - y.data[i + k]!))) > 16) differ++
+        }
+      }
+      return differ / total
+    },
+    [before, after] as const,
+  )
   expect(changed).toBeLessThan(0.01)
   await app.close()
 })

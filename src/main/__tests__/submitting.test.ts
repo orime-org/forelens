@@ -3,14 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stoppable } from '../agent-tools.js'
-import { handBackJobs, outlasting, stopAgent, stopAgents, type AgentEvent } from '../agent-runner.js'
+import { handBackJobs, outlasting, stopAgent, stopAgents } from '../agent-work.js'
+import type { AgentEvent } from '../agent-run.js'
 import { submitTask } from '../gateway.js'
 import { keptJobs } from '../kept-jobs.js'
 import type { Task } from '../../shared/workspace/records.js'
 
 // The alpha of the one dot in the picture that is read.
 const alpha = vi.hoisted(() => ({ is: 255 }))
-vi.mock('electron', () => ({ nativeImage: { createFromPath: () => ({ isEmpty: () => false, toBitmap: () => Buffer.from([9, 9, 9, alpha.is]), toJPEG: () => Buffer.from('light') }) } }))
+vi.mock('electron', () => ({
+  nativeImage: { createFromPath: () => ({ isEmpty: () => false, toBitmap: () => Buffer.from([9, 9, 9, alpha.is]), toJPEG: () => Buffer.from('light') }) },
+}))
 
 const text = (key: string, values?: Record<string, string | number>): string => `${key} ${values?.['reason'] ?? ''}`
 const lost = (cause: object): TypeError => new TypeError('fetch failed', { cause })
@@ -23,7 +26,10 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals())
 
 it('sends a submission again while no connection comes about', async () => {
-  fetched.mockRejectedValueOnce(lost({ code: 'ENOTFOUND' })).mockRejectedValueOnce(lost({ code: 'UND_ERR_CONNECT_TIMEOUT' })).mockResolvedValueOnce(new Response('{"id":"task_1"}'))
+  fetched
+    .mockRejectedValueOnce(lost({ code: 'ENOTFOUND' }))
+    .mockRejectedValueOnce(lost({ code: 'UND_ERR_CONNECT_TIMEOUT' }))
+    .mockResolvedValueOnce(new Response('{"id":"task_1"}'))
   expect(await submitTask('/p', 'k', 'm', {}, text)).toBe('task_1')
   expect(fetched).toHaveBeenCalledTimes(3)
 })
@@ -57,8 +63,28 @@ it('sends a heavy picture as a JPEG, and as it is when it is light or see-throug
 })
 
 it('lets the director stop any work, another agent its own, and nobody the turn that asks', () => {
-  const task = (id: string, agentId: string, status: Task['status'], rest: Partial<Task> = {}): Task => ({ id, agentId, status, source: 'delegation', assignedBy: 'director', content: id, undoable: false, seen: false, needsConfirm: false, createdAt: '', updatedAt: '', ...rest })
-  const tasks = [task('ask', 'director', 'in_progress'), task('a', 'tony', 'in_progress'), task('b', 'tony', 'queued'), task('result', 'tony', 'queued', { assignedBy: 'background' }), task('c', 'ann', 'queued'), task('d', 'ann', 'done')]
+  const task = (id: string, agentId: string, status: Task['status'], rest: Partial<Task> = {}): Task => ({
+    id,
+    agentId,
+    status,
+    source: 'delegation',
+    assignedBy: 'director',
+    content: id,
+    undoable: false,
+    seen: false,
+    needsConfirm: false,
+    createdAt: '',
+    updatedAt: '',
+    ...rest,
+  })
+  const tasks = [
+    task('ask', 'director', 'in_progress'),
+    task('a', 'tony', 'in_progress'),
+    task('b', 'tony', 'queued'),
+    task('result', 'tony', 'queued', { assignedBy: 'background' }),
+    task('c', 'ann', 'queued'),
+    task('d', 'ann', 'done'),
+  ]
   expect(stoppable(tasks, { agentId: 'director', director: true, runId: 'run-ask' }).map((k) => k.id)).toEqual(['a', 'b', 'c'])
   expect(stoppable(tasks, { agentId: 'ann', director: false, runId: 'run-x' }).map((k) => k.id)).toEqual(['c'])
 })
@@ -72,7 +98,11 @@ describe('a call in which somebody judges', () => {
     const judged = new Promise<{ text: string; error?: boolean }>((done) => (resolve = done))
     const reportTo = { agentId: 'director', brief: 'Film it' }
     const stopped = vi.fn()
-    const tool = outlasting({ runId: `run-${name}`, cwd, projectId: '/p', agentId: 'filming.job-1', reportTo, text }, { name, description: '', inputSchema: {}, run: (_raw, signal) => (signal.addEventListener('abort', stopped), judged) }, (e) => events.push(e))
+    const tool = outlasting(
+      { runId: `run-${name}`, cwd, projectId: '/p', agentId: 'filming.job-1', reportTo, text },
+      { name, description: '', inputSchema: {}, run: (_raw, signal) => (signal.addEventListener('abort', stopped), judged) },
+      (e) => events.push(e),
+    )
     return { events, left, judged: { resolve }, stopped, reportTo, answer: tool.run({ title: 'Paper', scenes: ['s1'] }, left.signal) }
   }
 
@@ -124,7 +154,12 @@ describe('a call in which somebody judges', () => {
     cut.left.abort()
     const { runId } = cut.events[0]!
     const back: AgentEvent[] = []
-    const reopened = (): void => handBackJobs({ cwd, projectId: '/p' }, (key, values) => `${key} ${values?.['title']}`, (e) => back.push(e))
+    const reopened = (): void =>
+      handBackJobs(
+        { cwd, projectId: '/p' },
+        (key, values) => `${key} ${values?.['title']}`,
+        (e) => back.push(e),
+      )
     // It still goes on while ForeLens is open.
     reopened()
     expect(back).toEqual([])
@@ -135,9 +170,16 @@ describe('a call in which somebody judges', () => {
 
     // The next start of ForeLens knows only what the project keeps.
     vi.resetModules()
-    const next = await import('../agent-runner.js')
-    next.handBackJobs({ cwd, projectId: '/p' }, (key, values) => `${key} ${values?.['title']}`, (e) => back.push(e))
-    expect(back.filter((e) => e.runId === runId)).toMatchObject([{ state: 'started' }, { state: 'cut', title: 'Paper', agentId: 'filming', reportTo: cut.reportTo, report: 'agent.cutReport Paper' }])
+    const next = await import('../agent-work.js')
+    next.handBackJobs(
+      { cwd, projectId: '/p' },
+      (key, values) => `${key} ${values?.['title']}`,
+      (e) => back.push(e),
+    )
+    expect(back.filter((e) => e.runId === runId)).toMatchObject([
+      { state: 'started' },
+      { state: 'cut', title: 'Paper', agentId: 'filming', reportTo: cut.reportTo, report: 'agent.cutReport Paper' },
+    ])
     expect(keptJobs(cwd)).toEqual([])
   })
 })

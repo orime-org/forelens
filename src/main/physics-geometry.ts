@@ -27,7 +27,9 @@ const box = (min: Vec3, max: Vec3): Solid => ({
 const upOf = (pose: Pose): Vector3 => new Vector3(0, 1, 0).applyQuaternion(pose.quaternion)
 // The solid standing on a pose's point, `height` tall.
 function standing(shape: RAPIER.Shape, pose: Pose, [w, h, d]: Vec3): Solid {
-  const position = upOf(pose).multiplyScalar(h / 2).add(pose.position)
+  const position = upOf(pose)
+    .multiplyScalar(h / 2)
+    .add(pose.position)
   const across = Math.hypot(w, h, d)
   return { shape, position, quaternion: pose.quaternion, bounds: new Box3().setFromCenterAndSize(position, new Vector3(across, across, across)) }
 }
@@ -57,7 +59,10 @@ function coreOf(shape: RAPIER.Shape, inset: number): RAPIER.Shape {
   let core = known.get(inset)
   if (!core) {
     if (shape instanceof RAPIER.Capsule) core = new RAPIER.Capsule(shape.halfHeight, Math.max(0.001, shape.radius - inset))
-    else if (shape instanceof RAPIER.Cuboid) core = new RAPIER.Cuboid(...([shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z].map((h) => Math.max(0.001, h - inset)) as [number, number, number]))
+    else if (shape instanceof RAPIER.Cuboid)
+      core = new RAPIER.Cuboid(
+        ...([shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z].map((h) => Math.max(0.001, h - inset)) as [number, number, number]),
+      )
     else core = shape
     known.set(inset, core)
   }
@@ -70,7 +75,18 @@ export function passesInto(from: Solid, to: Vector3, solid: Solid, inset: number
   const way = to.clone().sub(from.position)
   const swept = from.bounds.clone().union(from.bounds.clone().translate(way))
   if (!swept.intersectsBox(solid.bounds)) return false
-  const hit = coreOf(from.shape, inset).castShape(from.position, from.quaternion, way, solid.shape, solid.position, solid.quaternion, new Vector3(), 0, 1, false)
+  const hit = coreOf(from.shape, inset).castShape(
+    from.position,
+    from.quaternion,
+    way,
+    solid.shape,
+    solid.position,
+    solid.quaternion,
+    new Vector3(),
+    0,
+    1,
+    false,
+  )
   return hit !== null && hit.time_of_impact > 0
 }
 

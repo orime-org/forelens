@@ -42,6 +42,9 @@ export type FromPage =
   | { forelens: 'selected'; words: { quote: string; box: Box } | null }
   // A picture or video was pointed at: which file, where on it as shares of its size, and where that is on the page.
   | { forelens: 'pointed'; file: string; x: number; y: number; seconds?: number; at: { x: number; y: number }; box: Box }
+  // The pointer is on a player that is all controls, a sound or a very low video, which keeps the clicks: where it is,
+  // for a button beside them. `seconds`: where it stands.
+  | { forelens: 'player'; player: { file: string; seconds: number; box: Box; picture: boolean } | null }
   | { forelens: 'mark'; id: string }
   // A link was followed: a file of the project by its path, or an address.
   | { forelens: 'open'; href: string }
@@ -99,7 +102,7 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
       places[id] = point && el && seen && el.contains(seen) ? point : null
     }
     for (const note of notes?.points ?? []) {
-      const el = mediaOf(note.file).find((m) => note.seconds === undefined || !(m instanceof HTMLVideoElement) || Math.abs(m.currentTime - note.seconds) < 0.5)
+      const el = mediaOf(note.file).find((m) => note.seconds === undefined || !(m instanceof HTMLMediaElement) || Math.abs(m.currentTime - note.seconds) < 0.5)
       const box = el?.getBoundingClientRect()
       places[note.id] = box ? { x: box.left + note.x * box.width, y: box.top + note.y * box.height } : null
     }
@@ -131,8 +134,8 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
     const url = URL.canParse(address, view.baseURI) ? new URL(address, view.baseURI) : null
     return url && url.protocol === location.protocol && url.host === location.host ? decodeURIComponent(url.pathname).slice(1) : null
   }
-  const shownBy = (el: Element): string | null => (el instanceof HTMLImageElement || el instanceof HTMLVideoElement ? fileAt(el.currentSrc || el.src) : null)
-  const mediaOf = (file: string): Element[] => [...view.querySelectorAll('img, video')].filter((el) => shownBy(el)?.normalize() === file.normalize())
+  const shownBy = (el: Element): string | null => (el instanceof HTMLImageElement || el instanceof HTMLMediaElement ? fileAt(el.currentSrc || el.src) : null)
+  const mediaOf = (file: string): Element[] => [...view.querySelectorAll('img, video, audio')].filter((el) => shownBy(el)?.normalize() === file.normalize())
   const mark = (): void => {
     if (!notes || !view.body) return
     marked = notes.words.flatMap(({ id, quote }) => rangesOfWords(view.body, quote).map((range) => ({ range, id })))
@@ -153,6 +156,23 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
   view.addEventListener('scroll', tellSelection, true)
   // A player's own controls stand in the lowest part of its picture and stay the player's.
   const CONTROLS = 64
+  let player: HTMLMediaElement | null = null
+  const tellPlayer = (): void => {
+    const file = player && shownBy(player)
+    if (!notes) return
+    if (!player || !file) return tell({ forelens: 'player', player: null })
+    const { x, y, width, height } = player.getBoundingClientRect()
+    const seconds = Math.round(player.currentTime * 10) / 10
+    tell({ forelens: 'player', player: { file, seconds, box: { x, y, width, height }, picture: player instanceof HTMLVideoElement } })
+  }
+  // The button stands in the window, over the page: going onto it leaves the page without entering anything else in it.
+  addEventListener('pointerover', (e) => {
+    const on = e.target instanceof HTMLMediaElement && e.target.controls && e.target.clientHeight < 2 * CONTROLS ? e.target : null
+    if (on === player) return
+    player = on
+    tellPlayer()
+  })
+  for (const type of ['timeupdate', 'seeked', 'scroll']) view.addEventListener(type, () => player && tellPlayer(), true)
   addEventListener(
     'click',
     (e) => {
@@ -163,16 +183,26 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
         e.preventDefault()
         return tell({ forelens: 'open', href: fileAt(link.href)?.split('/').map(encodeURIComponent).join('/') ?? link.href })
       }
-      const file = shownBy(e.target)
+      const file = e.target instanceof HTMLAudioElement ? null : shownBy(e.target)
       const box = e.target.getBoundingClientRect()
       const video = e.target instanceof HTMLVideoElement ? e.target : null
       if (file && !e.target.closest('button, label, summary') && !(video?.controls && e.clientY > box.bottom - CONTROLS)) {
         e.preventDefault()
         e.stopPropagation()
         video?.pause()
-        return tell({ forelens: 'pointed', file, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height, ...(video ? { seconds: Math.round(video.currentTime * 10) / 10 } : {}), at: { x: e.clientX, y: e.clientY }, box: { x: box.x, y: box.y, width: box.width, height: box.height } })
+        return tell({
+          forelens: 'pointed',
+          file,
+          x: (e.clientX - box.left) / box.width,
+          y: (e.clientY - box.top) / box.height,
+          ...(video ? { seconds: Math.round(video.currentTime * 10) / 10 } : {}),
+          at: { x: e.clientX, y: e.clientY },
+          box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        })
       }
-      const hit = marked.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom))
+      const hit = marked.find(({ range }) =>
+        [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom),
+      )
       if (hit && getSelection()?.isCollapsed) tell({ forelens: 'mark', id: hit.id })
     },
     true,
@@ -181,7 +211,7 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
     const point = notes?.points.find((p) => p.id === id)
     const el = point ? mediaOf(point.file)[0] : marked.find((m) => m.id === id)?.range.startContainer.parentElement
     el?.scrollIntoView({ block: 'center' })
-    if (el instanceof HTMLVideoElement && point?.seconds !== undefined) el.currentTime = point.seconds
+    if (el instanceof HTMLMediaElement && point?.seconds !== undefined) el.currentTime = point.seconds
   }
 
   // The wheel goes where a real one would: to the nearest part of the page under the pointer that can scroll that way.
@@ -216,7 +246,10 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
       const el = view.elementFromPoint(message.x, message.y)
       const ground = !el || el === view.body || el === view.documentElement
       const box = el?.getBoundingClientRect()
-      const anchor = ground || !box ? null : { path: pathOf(el), x: box.width ? (message.x - box.left) / box.width : 0, y: box.height ? (message.y - box.top) / box.height : 0 }
+      const anchor =
+        ground || !box
+          ? null
+          : { path: pathOf(el), x: box.width ? (message.x - box.left) / box.width : 0, y: box.height ? (message.y - box.top) / box.height : 0 }
       tell({ forelens: 'at', ask: message.ask, text: ground ? '' : wordsOf(el), anchor })
     }
   })

@@ -20,7 +20,10 @@ async function showPage(win: Page, html: string, key = `test-${pages++}`): Promi
   await frame.evaluate(
     async (f, page) => {
       const loaded = new Promise((done) => f.addEventListener('load', done, { once: true }))
-      ;(f as HTMLIFrameElement).src = await (window as unknown as { forelens: { showPage(key: string, html: string): Promise<string> } }).forelens.showPage(page.key, page.html)
+      ;(f as HTMLIFrameElement).src = await (window as unknown as { forelens: { showPage(key: string, html: string): Promise<string> } }).forelens.showPage(
+        page.key,
+        page.html,
+      )
       await loaded
     },
     { key, html },
@@ -43,7 +46,11 @@ async function ownFilm(win: Page): Promise<void> {
   await expect(frame).not.toHaveAttribute('src', before!)
   const now = (await frame.getAttribute('src'))!
   await expect.poll(() => win.frames().some((f) => f.url() === now)).toBe(true)
-  await win.frames().find((f) => f.url() === now)!.locator('h1').waitFor()
+  await win
+    .frames()
+    .find((f) => f.url() === now)!
+    .locator('h1')
+    .waitFor()
 }
 
 // Annotates at a place in the page and gives what the note says it is about.
@@ -52,7 +59,7 @@ async function noteAt(win: Page, x: number, y: number): Promise<string> {
   await win.getByTestId('page-veil').click({ position: { x, y } })
   const quote = win.getByTestId('annotation-box').locator('.task-quote')
   await expect(win.getByTestId('annotation-text')).toBeVisible()
-  return (await quote.count()) ? (await quote.innerText()) : ''
+  return (await quote.count()) ? await quote.innerText() : ''
 }
 
 const pinY = async (win: Page): Promise<number> => (await win.getByTestId('pin-p6').boundingBox())!.y
@@ -68,7 +75,10 @@ test("an agent's page runs its own scripts", async () => {
 
 test("an agent's page cannot reach the window, the app or the disk, and cannot lead the window or itself away", async () => {
   const { app, win } = await launch()
-  const page = await showPage(win, '<!doctype html><h1>here</h1><a id="away" href="https://example.com/">away</a><a id="top" href="https://example.com/" target="_top">top</a>')
+  const page = await showPage(
+    win,
+    '<!doctype html><h1>here</h1><a id="away" href="https://example.com/">away</a><a id="top" href="https://example.com/" target="_top">top</a>',
+  )
   const reached = await page.evaluate(async () => {
     const tryIt = async (run: () => unknown): Promise<string> => {
       try {
@@ -113,7 +123,10 @@ test('a page whose script never ends leaves the rest of the app working', async 
 test("a note on an agent's page names the choice under the pointer, and the wheel still scrolls the page", async () => {
   const { app, win } = await launch()
   await ownFilm(win)
-  const page = await showPage(win, '<!doctype html><body style="margin:0"><div data-choice="red dress" style="height:200px"><b>card</b></div><div style="height:3000px">below</div></body>')
+  const page = await showPage(
+    win,
+    '<!doctype html><body style="margin:0"><div data-choice="red dress" style="height:200px"><b>card</b></div><div style="height:3000px">below</div></body>',
+  )
   await win.getByTestId('page-annotate').click()
   const veil = (await win.getByTestId('page-veil').boundingBox())!
   await win.mouse.move(veil.x + 30, veil.y + 100)
@@ -156,7 +169,11 @@ test("a page's own names, its slow pictures and its smooth scrolling leave the w
   }
   let rest: number | undefined
   for (const [name, extra] of Object.entries(pages)) {
-    const page = await showPage(win, `<!doctype html><body style="margin:0"><main><div data-choice="red dress" style="height:400px">card</div><div style="height:3000px"></div></main>${extra}</body>`, name)
+    const page = await showPage(
+      win,
+      `<!doctype html><body style="margin:0"><main><div data-choice="red dress" style="height:400px">card</div><div style="height:3000px"></div></main>${extra}</body>`,
+      name,
+    )
     // The pin stays where the page before had scrolled it until the new page says it is at its top.
     if (rest === undefined) rest = await pinY(win)
     else await expect.poll(() => pinY(win), { message: name }).toBe(rest)
@@ -190,7 +207,11 @@ test('a page keeps what it stores for the next time, apart from other pages, and
   expect(await seen(first)).toBeNull()
   await expect(first.frameLocator('iframe').locator('p')).toHaveText('inner')
   expect(await first.evaluate(() => document.compatMode)).toBe('CSS1Compat')
-  const allowed = await first.evaluate(() => ['clipboard-write', 'fullscreen', 'camera', 'clipboard-read'].map((f) => (document as unknown as { featurePolicy: { allowsFeature(name: string): boolean } }).featurePolicy.allowsFeature(f)))
+  const allowed = await first.evaluate(() =>
+    ['clipboard-write', 'fullscreen', 'camera', 'clipboard-read'].map((f) =>
+      (document as unknown as { featurePolicy: { allowsFeature(name: string): boolean } }).featurePolicy.allowsFeature(f),
+    ),
+  )
   expect(allowed).toEqual([true, true, false, false])
   expect(await seen(await showPage(win, html, 'board'))).toBeNull()
   expect(await seen(await showPage(win, html, 'looks'))).toBe('red')
@@ -220,10 +241,14 @@ test('a page that logs without end does not slow the app down', async () => {
 
 test('files that leave the page again, or are let go on it at once, leave the page working and are not lost', async () => {
   const { app, win } = await launch()
-  const page = await showPage(win, '<!doctype html><body style="margin:0"><button id="b" style="width:100vw;height:100vh" onclick="this.textContent = +this.textContent + 1">0</button></body>')
+  const page = await showPage(
+    win,
+    '<!doctype html><body style="margin:0"><button id="b" style="width:100vw;height:100vh" onclick="this.textContent = +this.textContent + 1">0</button></body>',
+  )
   const inPage = await win.context().newCDPSession(page)
   const data = { items: [], files: [join(process.cwd(), 'src/renderer/src/sample/media/ref-lin.png')], dragOperationsMask: 1 }
-  const drag = (...types: ('dragEnter' | 'dragOver' | 'dragCancel' | 'drop')[]): Promise<unknown> => Promise.all(types.map((type) => inPage.send('Input.dispatchDragEvent', { type, x: 50, y: 50, data })))
+  const drag = (...types: ('dragEnter' | 'dragOver' | 'dragCancel' | 'drop')[]): Promise<unknown> =>
+    Promise.all(types.map((type) => inPage.send('Input.dispatchDragEvent', { type, x: 50, y: 50, data })))
   await drag('dragEnter', 'dragOver', 'dragCancel')
   await expect(win.getByTestId('page-drop')).toBeVisible()
   const box = (await win.getByTestId('page-frame').boundingBox())!
@@ -241,7 +266,10 @@ test('files that leave the page again, or are let go on it at once, leave the pa
 
 test("a picture dragged about inside a page is the page's own", async () => {
   const { app, win } = await launch()
-  const page = await showPage(win, '<!doctype html><body><img id="a" draggable="true" width="80" height="80" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><div id="to" style="width:200px;height:200px">drop here</div></body>')
+  const page = await showPage(
+    win,
+    '<!doctype html><body><img id="a" draggable="true" width="80" height="80" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><div id="to" style="width:200px;height:200px">drop here</div></body>',
+  )
   // On Windows the system says such a drag carries a file; the events here say so on every system.
   const stopped = await page.evaluate(() => {
     const files = new DataTransfer()
@@ -262,7 +290,14 @@ test("a picture dragged about inside a page is the page's own", async () => {
 const shownText = (app: ElectronApplication): Promise<string> =>
   app.evaluate(async ({ BrowserWindow }) => {
     const frame = BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => !f.isDestroyed() && f.url.startsWith('forelens-page:'))
-    return frame ? String(await Promise.race([frame.executeJavaScript('document.body?.innerText').catch(() => '(replaced)'), new Promise((done) => setTimeout(() => done('(no answer)'), 500))])) : '(no frame)'
+    return frame
+      ? String(
+          await Promise.race([
+            frame.executeJavaScript('document.body?.innerText').catch(() => '(replaced)'),
+            new Promise((done) => setTimeout(() => done('(no answer)'), 500)),
+          ]),
+        )
+      : '(no frame)'
   })
 
 test('a page made again after it froze shows the new version, also after closing it', async () => {
@@ -270,9 +305,12 @@ test('a page made again after it froze shows the new version, also after closing
   await win.getByTestId('notice-look').click()
   await expect.poll(() => shownText(app)).toContain(t('sample.page.looks.title'))
   // Run by the window itself: ending the old page's process makes Playwright give the window up for crashed.
-  const inWindow = (script: string): Promise<unknown> => app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(code), script)
+  const inWindow = (script: string): Promise<unknown> =>
+    app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(code), script)
   const show = (html: string): Promise<unknown> =>
-    inWindow(`(async () => { const f = document.querySelector('[data-testid=page-frame]'); f.src = await window.forelens.showPage('looks', ${JSON.stringify(html)}) })()`)
+    inWindow(
+      `(async () => { const f = document.querySelector('[data-testid=page-frame]'); f.src = await window.forelens.showPage('looks', ${JSON.stringify(html)}) })()`,
+    )
   const looping = '<!doctype html><h1>stuck</h1><script>setTimeout(() => { for (;;); }, 300)</script>'
   await show(looping)
   await new Promise((done) => setTimeout(done, 800))
@@ -297,8 +335,10 @@ test('a pin stays on what it marks however the page scrolls or is drawn again', 
   const { app, win } = await launch()
   await ownFilm(win)
   const layouts = {
-    'a panel with a margin round it': '<main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
-    'a header above a panel': '<header style="height:60px">head</header><main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
+    'a panel with a margin round it':
+      '<main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
+    'a header above a panel':
+      '<header style="height:60px">head</header><main id="s" style="height:100vh;overflow:auto"><div style="height:200px"></div><p id="t" data-choice="CHOICE" style="height:60px">red</p><div style="height:3000px"></div></main>',
   }
   for (const [name, body] of Object.entries(layouts)) {
     const page = await showPage(win, `<!doctype html><body>${body.replace('CHOICE', name)}</body>`, name)
@@ -325,12 +365,16 @@ test('a pin stays on what it marks however the page scrolls or is drawn again', 
     // Drawn again from the top: the pin goes back with it.
     await page.evaluate(() => {
       const s = document.getElementById('s')!
-      s.outerHTML = s.outerHTML
+      s.replaceWith(s.cloneNode(true))
     })
     await expect.poll(async () => Math.abs(await onTarget()), { message: name }).toBeLessThan(3)
   }
   // A small list and a text field scrolled by the user leave other pins where they are.
-  const page = await showPage(win, '<!doctype html><h1>title</h1><div id="l" style="width:200px;height:100px;overflow:auto"><div style="height:900px">x</div></div><textarea id="a" rows="2"></textarea>', 'small')
+  const page = await showPage(
+    win,
+    '<!doctype html><h1>title</h1><div id="l" style="width:200px;height:100px;overflow:auto"><div style="height:900px">x</div></div><textarea id="a" rows="2"></textarea>',
+    'small',
+  )
   const first = win.locator('.page-body .pin[title="first"]')
   const before = (await first.boundingBox())!.y
   await page.evaluate(() => void (document.getElementById('l')!.scrollTop = 200))
@@ -363,10 +407,15 @@ test('going back from one page to the one before does not leave an empty frame',
   // The mouse's back button, then a page that goes back by itself.
   const box = (await win.getByTestId('page-frame').boundingBox())!
   const cdp = await win.context().newCDPSession(win)
-  for (const type of ['mousePressed', 'mouseReleased'] as const) await cdp.send('Input.dispatchMouseEvent', { type, x: box.x + 50, y: box.y + 50, button: 'back', clickCount: 1 })
+  for (const type of ['mousePressed', 'mouseReleased'] as const)
+    await cdp.send('Input.dispatchMouseEvent', { type, x: box.x + 50, y: box.y + 50, button: 'back', clickCount: 1 })
   await win.waitForTimeout(800)
   expect(await shownText(app)).toContain(t('sample.page.bio.title'))
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.mainFrame.frames.find((f) => f.url.startsWith('forelens-page:'))!.executeJavaScript('history.back()'))
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!
+      .webContents.mainFrame.frames.find((f) => f.url.startsWith('forelens-page:'))!
+      .executeJavaScript('history.back()'),
+  )
   await win.waitForTimeout(800)
   expect(await shownText(app)).toContain(t('sample.page.bio.title'))
   await app.close()
@@ -399,7 +448,11 @@ test('files over a page are taken, after a card was dragged on it, and over a fr
   for (const type of ['dragEnter', 'dragOver'] as const) await inPage.send('Input.dispatchDragEvent', { type, x: 50, y: 50, data })
   await expect(win.getByTestId('page-drop')).toBeVisible()
   await win.getByTestId('page-close').click()
-  await showPage(win, `<!doctype html><body style="margin:0"><iframe style="border:0;width:100vw;height:100vh" src="http://127.0.0.1:${(inner.address() as AddressInfo).port}/"></iframe></body>`, 'map')
+  await showPage(
+    win,
+    `<!doctype html><body style="margin:0"><iframe style="border:0;width:100vw;height:100vh" src="http://127.0.0.1:${(inner.address() as AddressInfo).port}/"></iframe></body>`,
+    'map',
+  )
   // Files come into the window over its bar first, and on over the page.
   const bar = (await win.locator('.page-bar').boundingBox())!
   const cdp = await win.context().newCDPSession(win)
@@ -428,7 +481,11 @@ test('a pin is shown only where its element can be seen, and finds its words aga
   }
   const pin = (text: string) => win.locator('.page-body .pin').filter({ has: win.locator(`xpath=self::*[@title="${text}"]`) })
   // Hidden by the page's own tab: no pin; shown again: the pin is back on it.
-  let page = await showPage(win, '<!doctype html><h1>t</h1><button id="b" onclick="c.hidden = !c.hidden">Props</button><div id="c"><p id="t">red dress</p></div>', 'tabs')
+  let page = await showPage(
+    win,
+    '<!doctype html><h1>t</h1><button id="b" onclick="c.hidden = !c.hidden">Props</button><div id="c"><p id="t">red dress</p></div>',
+    'tabs',
+  )
   await noteOn(page, '#t', 'tabbed')
   await expect(pin('tabbed')).toBeVisible()
   await page.locator('#b').click()
@@ -436,7 +493,11 @@ test('a pin is shown only where its element can be seen, and finds its words aga
   await page.locator('#b').click()
   await expect(pin('tabbed')).toBeVisible()
   // Scrolled under the page's header: no pin on the header.
-  page = await showPage(win, '<!doctype html><body style="margin:0"><header style="height:220px"><h1>head</h1></header><main id="m" style="height:400px;overflow:auto"><p id="t" style="margin:0">Shot 1</p><div style="height:2000px"></div></main></body>', 'clip')
+  page = await showPage(
+    win,
+    '<!doctype html><body style="margin:0"><header style="height:220px"><h1>head</h1></header><main id="m" style="height:400px;overflow:auto"><p id="t" style="margin:0">Shot 1</p><div style="height:2000px"></div></main></body>',
+    'clip',
+  )
   await noteOn(page, '#t', 'clipped')
   await expect(pin('clipped')).toBeVisible()
   await page.evaluate(() => void (document.getElementById('m')!.scrollTop = 150))

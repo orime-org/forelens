@@ -32,12 +32,15 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   const { style, music, format } = ws.project
   const rows = (words: Record<string, string>): JSX.Element => (
     <dl className="plan-rows">
-      {Object.entries(words).map(([name, text]) => text && (
-        <div key={name}>
-          <dt>{t(`plan.${name}`)}</dt>
-          <dd>{text}</dd>
-        </div>
-      ))}
+      {Object.entries(words).map(
+        ([name, text]) =>
+          text && (
+            <div key={name}>
+              <dt>{t(`plan.${name}`)}</dt>
+              <dd>{text}</dd>
+            </div>
+          ),
+      )}
     </dl>
   )
   return (
@@ -73,11 +76,22 @@ function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
           <section key={s.id} data-scene={s.id}>
             <h4>{sceneLabel(t, i, s.title)}</h4>
             {about && <div>{about}</div>}
+            {s.states?.map((x) => (
+              <div key={x.name + x.state} className="acting" data-testid="state">
+                <b>{x.name}</b> {x.state}
+                {x.shots && ` (${x.shots.map((n) => t('file.shot', { n })).join(' · ')})`}
+                <div className="feels">{t('file.stateHint', { changes: x.changes, stays: x.stays })}</div>
+              </div>
+            ))}
             <ol>
               {shots.map((shot, n) => (
                 <li key={n}>
                   {shot}
-                  {s.acting?.filter((a) => a.shot === n + 1).map((a) => <ActingLine key={a.name} who={a.name} acting={a} />)}
+                  {s.acting
+                    ?.filter((a) => a.shot === n + 1)
+                    .map((a) => (
+                      <ActingLine key={a.name} who={a.name} acting={a} />
+                    ))}
                 </li>
               ))}
             </ol>
@@ -88,21 +102,22 @@ function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
   )
 }
 
-// A text is shown as it is; any other file opens in the program the system picks.
-function Original({ root, path, t }: { root: string; path: string; t: Translate }): JSX.Element {
+// A text is shown as it is; any other file opens in the program the system picks. `since`: read again when this changes.
+function Original({ root, path, since, t }: { root: string; path: string; since: unknown; t: Translate }): JSX.Element {
   const readable = /\.(txt|md|markdown)$/i.test(path)
   const [text, setText] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
-    setText(null)
-    setProblem(null)
     if (!readable) return
     let gone = false
-    bridge.readProjectFile(root, path).then((bytes) => gone || setText(decodeText(bytes)), () => gone || setProblem('link.missing'))
+    bridge.readProjectFile(root, path).then(
+      (bytes) => gone || (setText(decodeText(bytes)), setProblem(null)),
+      () => gone || (setText(null), setProblem('link.missing')),
+    )
     return () => {
       gone = true
     }
-  }, [root, path])
+  }, [root, path, since])
   return (
     <>
       <h3>{paperName(path)}</h3>
@@ -118,7 +133,25 @@ function Original({ root, path, t }: { root: string; path: string; t: Translate 
 }
 
 // One of the film's papers across the main area, like an agent's page.
-export function ScriptView({ ws, paper, shown, onPaper, dispatch, t, onClose, onAnnotate }: { ws: Workspace; paper: Paper; shown: ReadonlySet<string>; onPaper(paper: Paper): void; dispatch(a: WorkspaceAction): void; t: Translate; onClose(): void; onAnnotate(note: TextNote, at: { x: number; y: number }): void }): JSX.Element {
+export function ScriptView({
+  ws,
+  paper,
+  shown,
+  onPaper,
+  dispatch,
+  t,
+  onClose,
+  onAnnotate,
+}: {
+  ws: Workspace
+  paper: Paper
+  shown: ReadonlySet<string>
+  onPaper(paper: Paper): void
+  dispatch(a: WorkspaceAction): void
+  t: Translate
+  onClose(): void
+  onAnnotate(note: TextNote, at: { x: number; y: number }): void
+}): JSX.Element {
   const { original, style } = ws.project
   const marks = useMemo(() => paperMarks(ws, paper, dispatch), [ws.annotations, ws.tasks, paper, dispatch])
   const empty = (key: string): JSX.Element => <p className="none">{t(key)}</p>
@@ -143,7 +176,12 @@ export function ScriptView({ ws, paper, shown, onPaper, dispatch, t, onClose, on
           <ScriptDocument script={ws.script} onAnnotate={onAnnotate} marks={marks} shown={shown} t={t} />
         ) : (
           <Notable className="paper-page" key={paper} marks={marks} shown={shown} onAnnotate={onAnnotate} t={t}>
-            {paper === 'original' && (original && ws.project.root ? <Original root={ws.project.root} path={original} t={t} /> : empty('paper.noOriginalHint'))}
+            {paper === 'original' &&
+              (original && ws.project.root ? (
+                <Original key={original} root={ws.project.root} path={original} since={ws.tasks} t={t} />
+              ) : (
+                empty('paper.noOriginalHint')
+              ))}
             {paper === 'plan' && (style || ws.scenes.length > 0 ? <FilmPlan ws={ws} t={t} /> : empty('paper.noPlanHint'))}
             {paper === 'shots' && (ws.scenes.some((s) => plannedShots(s.summary).shots.length > 0) ? <Shots ws={ws} t={t} /> : empty('paper.noShotsHint'))}
           </Notable>

@@ -1,13 +1,13 @@
 import { useMemo, useState, type JSX } from 'react'
 import { JoiningSchema, type Agent, type Template } from '../../../shared/workspace/records.js'
 import type { Translate } from '../i18n.js'
-import { agentProblem, type NewAgent, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { agentProblem } from '../app/crew.js'
+import type { NewAgent, Workspace, WorkspaceAction } from '../app/workspace.js'
 import { AvatarPicker } from './AvatarPicker.js'
 import { Dialog } from './Dialog.js'
 
 // The draft with its binding set, or without one; a binding never stays undefined on the draft.
 const withBinding = ({ boundEntityId: _old, ...rest }: NewAgent, id: string | undefined): NewAgent => (id ? { ...rest, boundEntityId: id } : rest)
-
 
 interface Props {
   ws: Workspace
@@ -21,7 +21,13 @@ interface Props {
 export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Element {
   // The director and filming agent the project started with stay: they cannot be removed or turned into another kind.
   const builtIn = agent !== null && agent.addedBy === 'default'
-  const [draft, setDraft] = useState<NewAgent>(() => ({ name: agent?.name ?? '', template: agent?.template ?? 'general', description: agent?.description ?? t('templateDescription.general'), avatar: agent?.avatar ?? { kind: 'color', value: 'green' }, ...(agent?.boundEntityId ? { boundEntityId: agent.boundEntityId } : {}) }))
+  const [draft, setDraft] = useState<NewAgent>(() => ({
+    name: agent?.name ?? '',
+    template: agent?.template ?? 'general',
+    description: agent?.description ?? t('templateDescription.general'),
+    avatar: agent?.avatar ?? { kind: 'color', value: 'green' },
+    ...(agent?.boundEntityId ? { boundEntityId: agent.boundEntityId } : {}),
+  }))
   // The characters of the script an actor can play, by name.
   const options = useMemo(() => {
     if (draft.template !== 'actor') return []
@@ -30,7 +36,8 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
     return [...names].map((n): [string, string] => [n, n])
   }, [draft.template, ws.script, ws.agents])
   const problem = agentProblem(ws, draft, agent?.id ?? null)
-  const takenBy = (id: string): Agent | undefined => (agentProblem(ws, { ...draft, boundEntityId: id }, agent?.id ?? null) === 'agent.entityTaken' ? ws.agents.find((a) => a.boundEntityId === id) : undefined)
+  const takenBy = (id: string): Agent | undefined =>
+    agentProblem(ws, { ...draft, boundEntityId: id }, agent?.id ?? null) === 'agent.entityTaken' ? ws.agents.find((a) => a.boundEntityId === id) : undefined
   const save = (): void => {
     if (problem) return
     dispatch(agent ? { type: 'editAgent', agentId: agent.id, agent: draft } : { type: 'addAgent', agent: draft })
@@ -68,7 +75,12 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
         <AvatarPicker agent={draft} t={t} onChange={(avatar) => setDraft({ ...draft, avatar })} />
         <label className="field">
           <h3>{t('agent.name')}</h3>
-          <input data-testid="agent-name" value={draft.name} placeholder={t('agent.namePlaceholder')} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <input
+            data-testid="agent-name"
+            value={draft.name}
+            placeholder={t('agent.namePlaceholder')}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+          />
         </label>
       </div>
       {agent && (
@@ -98,7 +110,9 @@ export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Ele
                 className={`choice-card${draft.template === k ? ' on' : ''}`}
                 disabled={taken}
                 title={taken ? t('agent.templateTaken') : undefined}
-                onClick={() => setDraft(withBinding({ ...draft, template: k, description: t(`templateDescription.${k}`) }, k === 'actor' ? draft.boundEntityId : undefined))}
+                onClick={() =>
+                  setDraft(withBinding({ ...draft, template: k, description: t(`templateDescription.${k}`) }, k === 'actor' ? draft.boundEntityId : undefined))
+                }
               >
                 <b>{t(`template.${k}`)}</b>
                 <span className="hint">{taken ? t('agent.taken') : t(`templateSummary.${k}`)}</span>

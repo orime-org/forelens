@@ -5,7 +5,19 @@ import type { pinOf } from '../app/workspace.js'
 // A note pinned where it was made: its number, faded once done, lit after Take a look.
 // It sits at its share of the width and height, or, on a page (`pageScroll` given), at its height in page pixels, or
 // where `at` says, in pixels.
-export function Pin({ pin, lit, pageScroll, at, onOpen }: { pin: ReturnType<typeof pinOf>; lit: boolean; pageScroll?: number; at?: { x: number; y: number } | undefined; onOpen(annotation: Annotation): void }): JSX.Element {
+export function Pin({
+  pin,
+  lit,
+  pageScroll,
+  at,
+  onOpen,
+}: {
+  pin: ReturnType<typeof pinOf>
+  lit: boolean
+  pageScroll?: number
+  at?: { x: number; y: number } | undefined
+  onOpen(annotation: Annotation): void
+}): JSX.Element {
   const on = pin.annotation.on as { x: number; y: number }
   return (
     <button

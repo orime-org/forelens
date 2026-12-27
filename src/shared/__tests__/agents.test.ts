@@ -29,7 +29,12 @@ describe('the list of agents', () => {
 
   it('finds the models an agent offers, in groups or not', () => {
     const a = { value: 'a', name: 'A' }
-    const option = (options: unknown): Record<string, unknown> => ({ configOptions: [{ id: 'mode', category: 'mode', type: 'select', currentValue: 'x', options: [] }, { id: 'm', category: 'model', type: 'select', currentValue: 'a', options }] })
+    const option = (options: unknown): Record<string, unknown> => ({
+      configOptions: [
+        { id: 'mode', category: 'mode', type: 'select', currentValue: 'x', options: [] },
+        { id: 'm', category: 'model', type: 'select', currentValue: 'a', options },
+      ],
+    })
     expect(modelOf(option([a]))).toEqual({ option: 'm', current: 'a', choices: [a] })
     expect(modelOf(option([{ group: 'g', name: 'G', options: [a] }]))).toEqual({ option: 'm', current: 'a', choices: [a] })
     expect(modelOf({})).toBeNull()

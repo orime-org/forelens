@@ -3,7 +3,8 @@ import { cutOf, toBundle, type SceneBundle } from '../../../shared/scene-file.js
 import { readingSample } from '../../../shared/samples/reading.js'
 import { bridge } from '../bridge.js'
 import { loadSoundBuffers, type SoundBuffers } from '../engine/sound.js'
-import { shownNames, type Workspace } from './workspace.js'
+import { shownNames } from './crew.js'
+import type { Workspace } from './workspace.js'
 
 // One audio context for the window; sounds of every scene decode into it.
 let sharedContext: AudioContext | null = null
@@ -41,7 +42,9 @@ export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { b
   useEffect(() => {
     if (!bundle || !source) return
     let live = true
-    void loadSoundBuffers(audioContext(), bundle.sounds, ({ file, text, speaker, voice }) => (!file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file))).then((b) => live && setBuffers({ key, buffers: b }))
+    void loadSoundBuffers(audioContext(), bundle.sounds, ({ file, text, speaker, voice }) =>
+      !file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file),
+    ).then((b) => live && setBuffers({ key, buffers: b }))
     return () => {
       live = false
     }

@@ -21,16 +21,20 @@ export function TaskTable({ root, steps, t }: { root: string | null; steps: Step
   // A long table opens at what waits for the user, else at the work that is not done yet.
   useEffect(() => {
     const row = list.current?.children[at] as HTMLElement | undefined
-    if (row) list.current!.scrollTop = (row.previousElementSibling as HTMLElement | null ?? row).offsetTop
+    if (row) list.current!.scrollTop = ((row.previousElementSibling as HTMLElement | null) ?? row).offsetTop
   }, [open, at])
   const reviews = useFromFolder(root, bridge.reviews) ?? []
   if (steps.length === 0) return null
   return (
     <section className="task-table" data-testid="task-table">
-      <button className="task-table-head" aria-expanded={open} onClick={() => {
-        localStorage.setItem(OPEN, String(!open))
-        setOpen(!open)
-      }}>
+      <button
+        className="task-table-head"
+        aria-expanded={open}
+        onClick={() => {
+          localStorage.setItem(OPEN, String(!open))
+          setOpen(!open)
+        }}
+      >
         <b>{t('table.title')}</b>
         <span>{t('table.progress', { done: steps.filter((s) => s.state === 'done').length, all: steps.length })}</span>
         {!open && now && (
@@ -49,7 +53,9 @@ export function TaskTable({ root, steps, t }: { root: string | null; steps: Step
                 <Icon className={`task-status-${s.state}`} />
                 <span>{s.title}</span>
                 <span className="hint">
-                  {(s.state === 'in_progress' || s.state === 'awaiting_user') && <span className={`task-status-${s.state}`}>{t(`task.status.${s.state}`)}</span>}
+                  {(s.state === 'in_progress' || s.state === 'awaiting_user') && (
+                    <span className={`task-status-${s.state}`}>{t(`task.status.${s.state}`)}</span>
+                  )}
                   {s.who}
                 </span>
               </li>
@@ -87,7 +93,10 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
       </summary>
       {r.history.map((h, i) => (
         <p key={h.at} className="hint">
-          {t('review.round', { round: i + 1 })} {WEIGHTS.filter((w) => h[w] > 0).map((w) => `${t(`review.weight.${w}`)} ${h[w]}`).join(', ') || t('review.nothing')}
+          {t('review.round', { round: i + 1 })}{' '}
+          {WEIGHTS.filter((w) => h[w] > 0)
+            .map((w) => `${t(`review.weight.${w}`)} ${h[w]}`)
+            .join(', ') || t('review.nothing')}
         </p>
       ))}
       {r.left.map((x, i) => (

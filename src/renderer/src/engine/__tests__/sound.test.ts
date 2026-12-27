@@ -8,10 +8,14 @@ describe('loadSoundBuffers', () => {
       if (file === 'gone.wav') throw new Error('ENOENT: gone.wav')
       return new Uint8Array(4)
     }
-    const buffers = await loadSoundBuffers(ctx, [
-      { id: 'a', track: 'music', file: 'a.wav', startFrame: 0 },
-      { id: 'b', track: 'sfx', file: 'gone.wav', startFrame: 10 },
-    ], read)
+    const buffers = await loadSoundBuffers(
+      ctx,
+      [
+        { id: 'a', track: 'music', file: 'a.wav', startFrame: 0 },
+        { id: 'b', track: 'sfx', file: 'gone.wav', startFrame: 10 },
+      ],
+      read,
+    )
     expect(Object.keys(buffers)).toEqual(['a'])
   })
 })

@@ -36,7 +36,19 @@ export function useSceneExport(t: Translate): SceneExport {
 }
 
 // This scene's white-model exports: the final cut, or one camera. It waits for the voices of the scene.
-export function SceneExportMenu({ ws, bundle, buffers, job, t }: { ws: Workspace; bundle: SceneBundle; buffers: SoundBuffers | null; job: SceneExport; t: Translate }): JSX.Element {
+export function SceneExportMenu({
+  ws,
+  bundle,
+  buffers,
+  job,
+  t,
+}: {
+  ws: Workspace
+  bundle: SceneBundle
+  buffers: SoundBuffers | null
+  job: SceneExport
+  t: Translate
+}): JSX.Element {
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const { progress, result } = job

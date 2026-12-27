@@ -1,7 +1,8 @@
 import { Fragment, type JSX } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import type { Translate } from '../i18n.js'
-import { isAsking, isAway, isOpen, railOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isAsking, isOpen, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { isAway, railOf } from '../app/crew.js'
 import { Avatar } from './Avatar.js'
 
 interface Props {
@@ -68,7 +69,11 @@ export function Rail({ ws, dispatch, t, playing, onAdd }: Props): JSX.Element {
                     playing && a.boundEntityId !== undefined && !away && <span className="rail-live" />
                   )}
                   {tasks.length > 0 && <span className={`count-badge rail-count${working > 0 ? ' turning' : ''}`}>{tasks.length}</span>}
-                  {jobs > 0 && <span className="rail-jobs" data-testid="rail-jobs">{jobs}</span>}
+                  {jobs > 0 && (
+                    <span className="rail-jobs" data-testid="rail-jobs">
+                      {jobs}
+                    </span>
+                  )}
                   {unread > 0 && <span className="unread-badge">{unread}</span>}
                 </span>
                 <span className={`rail-name${working > 0 || jobs > 0 ? ' shimmer' : ''}`}>{a.name}</span>

@@ -80,7 +80,10 @@ export function actionName(o: IntentOperation, bundle: Pick<SceneBundle, 'scene'
     case 'play_clip':
       return clipName(o.clip, t)
     case 'reach':
-      return t('timeline.reach', { limb: t(`timeline.limb.${o.limb}`), target: 'entityId' in o.target ? (names[o.target.entityId] ?? o.target.entityId) : o.target.position.join(', ') })
+      return t('timeline.reach', {
+        limb: t(`timeline.limb.${o.limb}`),
+        target: 'entityId' in o.target ? (names[o.target.entityId] ?? o.target.entityId) : o.target.position.join(', '),
+      })
     case 'change_state':
       return stateName(o.state, t)
     case 'attach':
@@ -92,7 +95,12 @@ export function actionName(o: IntentOperation, bundle: Pick<SceneBundle, 'scene'
 
 // Why a change was not saved, in the user's language: actions by who does them and what they do, shots by their
 // place in the cut and their camera. Null for anything that is not a refusal of the scene rules.
-export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written' | 'cut'>, t: Translate, versions: WrittenEditVersion[] = []): string | null {
+export function refusalText(
+  error: unknown,
+  bundle: Pick<SceneBundle, 'scene' | 'shapes' | 'names' | 'written' | 'cut'>,
+  t: Translate,
+  versions: WrittenEditVersion[] = [],
+): string | null {
   if (!(error instanceof Refusal)) return null
   const actions = writtenActions(bundle)
   const action = (id: string): string => {
@@ -121,13 +129,20 @@ export function refusalText(error: unknown, bundle: Pick<SceneBundle, 'scene' | 
 
 // Why a project's physics settings cannot be saved, in the user's language: the first scene whose actions they leave
 // unworkable, and the reason. Null when every scene can be worked out with them.
-export function worldRefusal(format: ProjectFormat, scenes: { title: string; files?: { scene: SceneFile; prefabs: Record<string, Prefab> } | null }[], world: World, t: Translate): string | null {
+export function worldRefusal(
+  format: ProjectFormat,
+  scenes: { title: string; files?: { scene: SceneFile; prefabs: Record<string, Prefab> } | null }[],
+  world: World,
+  t: Translate,
+): string | null {
   for (const { title, files } of scenes) {
     if (!files) continue
     try {
       toBundle({ ...format, world }, files.scene, files.prefabs)
     } catch (error) {
-      const reason = refusalText(error, toBundle(format, files.scene, files.prefabs), t, files.scene.editVersions) ?? (error instanceof Error ? error.message : String(error))
+      const reason =
+        refusalText(error, toBundle(format, files.scene, files.prefabs), t, files.scene.editVersions) ??
+        (error instanceof Error ? error.message : String(error))
       return t('projectSettings.sceneDoesntFit', { scene: title, reason })
     }
   }
@@ -142,4 +157,3 @@ export function shownPath(bundle: Pick<SceneBundle, 'scene'>, o: IntentOperation
   const start = move?.op === 'move' ? move.keys[0]?.position : undefined
   return start ? [start, ...o.path.slice(1)] : o.path
 }
-

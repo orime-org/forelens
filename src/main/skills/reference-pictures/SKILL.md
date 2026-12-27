@@ -9,16 +9,35 @@ A video model remembers nothing from one clip to the next. Two clips show the sa
 
 What no picture shows, the video model makes up, differently in every clip. That is the test for every picture here: **does it show everything this person, thing or place is recognised by, from every side the film will see?** You decide what that takes. The layouts and prompts below are starting points that have worked; change, add and leave out as the subject needs.
 
+## One base picture, and what is drawn from it
+
+Each person, place and thing has exactly one base picture. Everything else that shows them, another view, another state, the picture of a moment, is drawn from that one file, and never from a picture that was drawn from it: each copy differs a little, a copy of a copy more, and after two of them the snow on the shoulders is another one. When a picture came out wrong, go back to the base picture and draw it again from there.
+
+How they look otherwise for a time is a state of the plan, with what changes and what stays, and the scenes and shots it holds in (`library` lists them). A state the plan has with "pictured": false, a chair drawn out or a bowl pushed along, looks as on the base picture: draw none for it and give the base picture, which shows the thing alone. The picture of the place is another matter: it shows its furniture where it stood when it was painted, and has to be of the set as it is now (below, "A place"). Every other is one picture per state, drawn from the base picture with `shows` and `state`: the prompt gives what changes in the words of the plan, says part by part what stays, and that all else is as in {{ref:images:1}}. When the plan says that a state is a change of another ("of"), that one's picture is the source. What is over goes back to the base picture; it needs no new one.
+
+| | Base picture | States, each drawn from it |
+|---|---|---|
+| A person through their life | the age the film shows most | as a child, in old age: the shape and distance of the eyes, the bones of the face, the ears, moles and scars stay; height, proportions, skin, hair change |
+| A person in the film | the everyday outfit | other clothes, hurt, wet, muddy |
+| A place | as it stands when nothing has happened | the table on its side and the bowls on the floor, the broken window, after the fire |
+| A thing | closed, clean, at rest | the knife out of its sheath, the blade wet with juice, the letter torn |
+
+A state the plan does not have is not drawn: whether somebody is wet in a scene is the director's to write, since every scene after it depends on it. For a place, a state is also built in the white model of those scenes.
+
+ForeLens holds to this. It asks for the base picture in `images`, refuses one that was drawn from it, and takes nothing further that was made from a picture no longer in use. A base picture is exchanged only for a reason (`new_base` in generate, `base` and `because` in add_to_library), and then everything made from the old one is made again. So be sure of the base picture before anything is drawn from it.
+
 ## The order
 
 1. Call `library`: it lists who and what the film has, which pictures are there, and which are in use.
 2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so call for them together.
 3. The places, two pictures each, from the set as it is built (below), with `shows` set to the place's name.
-4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip.
+4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip. The same goes for people without a name: whoever of them is seen close or comes back is a person of the film with a picture. A crowd that comes back is told in the same words and number each time.
 5. Look at each picture closely and hold it against the script and the style. When it is right, say so with add_to_library (`in_use`), and it goes into every clip from then on; when it is not, make it again. Nobody waits for the user here: they see every picture in ForeLens and pin a note on what they want different, and then that picture is changed and what was made from it is made again. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
-6. Changing one: an edit model with the picture itself in `images`, saying only what changes and that all the rest stays.
+6. Then the states the plan has for them, and further views, each drawn from the base picture, which goes into `images`: say only what changes and that all the rest stays.
 
-One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd.
+When somebody's description names a costume or hairstyle of the library by its id, `take_from_library` puts its picture into the project; give that file in `images` beside whatever else the picture is drawn from. Of a costume, say in the prompt that {{ref:images:N}} shows the clothes alone, from several sides: cut, cloth, colours and fastenings are taken from it exactly, as worn by this person, with the wear the description gives; the grey ground and the empty neck and sleeves are not. Of a hairstyle, that {{ref:images:N}} shows the hair alone on a blank display head, from the front, the side and the back: cut, length, parting, texture and how it is tied are taken from it exactly, in the colour the description gives; the grey head is not this person's, whose face, skin and build come from their own words. It is drawn in the film's style like everything else.
+
+One picture is of one person, one thing or one place. Never put several people on one sheet: the faces come out too small to hold, and the video model takes them for one crowd. A table and its chair are two things, on two pictures: on one, the distance between them comes into every clip, and nobody can stand where the picture leaves no room.
 
 ## The style
 
@@ -48,7 +67,7 @@ A body needs the most words, since "she sits, tired" can be drawn in a hundred w
 - Every turn, look, lean, step and reach goes one of several ways. Go through your verbs, and give each its direction: to which side, over which shoulder, with which hand or foot, towards what, how far. A verb without one is left to chance.
 - Models mix up left and right. Say both the person's own side and the side of the picture: "her right arm, at the right of the picture", "the foot at the left edge of the picture".
 - A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. Describe only what a body can do.
-- Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it.
+- Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it. What looks like a label is painted as one: no colour codes, degrees Kelvin, ids or names in brackets.
 - Say "one single picture of one moment" when you describe someone from more than one side, or you may get two pictures in one.
 
 ## A character
@@ -57,7 +76,8 @@ First list what this character is recognised by, from the script, the plan and w
 
 - What is only seen from one side needs that side: a pattern shaved into the back of the head, a braid, a tattoo between the shoulders, a tail, a scar on the left cheek. Add the head from the side and from behind, or the side the mark is on.
 - What is small, or hidden most of the time, needs a close-up of its own on the same picture: a gold tooth with the lips open, a ring, an eye of another colour, an embroidered badge, the lining of a coat.
-- What changes in the film needs each state: glasses on and off, a hood up and down, the few expressions the story lives on.
+- What the hands change back and forth within a scene, glasses on and off, a hood up and down, is on the base picture both ways, and so are the few expressions the story lives on. What stays changed for a time is a state.
+- What lies on them for a time (snow, rain, mud, blood, a tear) belongs to how they look, like a button: settle once where it is, how far it goes and how thick, side by side with each piece of clothing ("a patch of snow a hand wide and a finger thick on the top of each shoulder, a thin line along the front edge of the cap's peak, none on the crown, the sleeves or the front"), write that into what the character is in the plan, and give the same words to every picture. Every view on the picture shows exactly that: the bodies, the large heads, the back. What only changes with time (it melts, it is brushed off) is another state, with a picture of its own, and the shot in which it changes says so.
 - Someone plain needs none of this: the outfit from three sides and one large face are enough.
 
 All of it goes on one picture, so that every clip gets the whole person. Give the room to what matters most, and keep every part large enough to read. 16:9, 2k, a text-to-image model, or an edit model when there is a picture to go by. A prompt that works, with the parts in angle brackets yours to plan:
@@ -72,17 +92,19 @@ The person: <age, build, face, hair, glasses, marks, each with its side and plac
 Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.
 ```
 
-The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead. What a person carries is a thing with a sheet of its own. Another outfit in a later scene is another picture: make it from the first with an edit model.
+The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead; say how many legs, wings and arms it has and how it stands, or it gets others in the next clip and rises like a person. What a person carries is a thing with a sheet of its own; what they wear on the body through a clip, a rucksack, a delivery box, is on the figure's back in this picture as well, or in one made from it for those scenes. Another outfit in a later scene is a state.
+
+When the base picture itself has to be another, for a bag that was missing in it, edit that picture and no other, say in `new_base` what is wrong with the old one, what is added and that all else stays, and hold the two side by side, view by view: cap, both shoulders, sleeves, back, shoes, and what lies on each. What was made from the old one is listed when the new one is put in use, and is made again.
 
 In the video's prompt, say where on the picture each mark is that the shot shows: "the pattern on her nape and her gold tooth from the heads and the close-up on the right".
 
 ## A thing
 
-The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial. A thing that is taken hold of shows each part a hand takes, on the side it is on: a door is shown from both sides, with the grip there is on each, of the kind the white model has. What moves in the film is drawn at rest, a door shut, a lid down, seen straight on from each side: this picture settles only what it looks like, and the white-model video which way and how far it opens. Drawn half open from two sides, the same door opens one way in one view and the other way in the next, and every clip is then given a door that contradicts the white model. One picture settles a thing for every clip it is in; two of the same thing that differ in a grip, a bell or a frame are never given together, and when a second one is needed it is made from the first with an edit model.
+The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial. A thing that is taken hold of shows each part a hand takes, on the side it is on: a door is shown from both sides, with the grip there is on each, of the kind the white model has. It stands alone on the plain ground, also when it is drawn by code: a door in its frame without the wall, the lamp and the street around it, since whatever else is in the picture comes into the clip with it. What moves in the film is drawn at rest, a door shut, a lid down, seen straight on from each side: this picture settles only what it looks like, and the white-model video which way and how far it opens. Drawn half open from two sides, the same door opens one way in one view and the other way in the next, and every clip is then given a door that contradicts the white model. One picture settles a thing for every clip it is in; two of the same thing that differ in a grip, a bell or a frame are never given together, and when a second one is needed it is drawn from the base picture.
 
 ```
 Prop reference sheet of one single <thing>. <the film's style>
-The same <thing> shown side by side at the same scale on a plain pale background: <its front, its side, its back; each state it has in the film; a close-up of each detail that matters>.
+The same <thing> shown side by side at the same scale on a plain pale background: <its front, its side, its back; a close-up of each detail that matters>.
 <size in centimetres, material, colour, wear>. Soft even light, no hands, no other objects, no text.
 ```
 
@@ -91,7 +113,7 @@ The same <thing> shown side by side at the same scale on a plain pale background
 The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
 
 1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that look towards each other are worth more than two alike: each shows what is behind the camera of the other, and together they show every wall, so that a shot and the shot turned round from it are both covered; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
-2. First view: an edit model with `images: [set-1.jpg]`:
+2. First view: an edit model with `images: [the first still]`:
 
 ```
 Turn {{ref:images:1}}, a rough 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
@@ -99,27 +121,27 @@ Keep every object exactly where it is, at the same size and turned the same way,
 The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model has no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
 ```
 
-3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, set-2.jpg]`:
+3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, the second still]`:
 
 ```
 {{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a rough 3D model of it seen from another corner: it settles only where everything stands and how large it is, and none of its colours is to be seen. <each thing in it, looking as in {{ref:images:1}}>.
 The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
 ```
 
-A place outdoors is made the same way; say what is far off in place of walls and ceiling. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
+A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. When only furniture stands elsewhere, in this scene or from now on, the base picture stays and a view is drawn from it: `photograph_set` again, the still that sees what the clip sees, the base picture in `images` for what everything looks like, `shows` the place, put in use; the clip is given that view in place of the base picture. ForeLens knows from each still where the furniture stood, and turns down a picture of the place that has it elsewhere. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
 
 ## One moment of a shot
 
-Sometimes the film needs a picture of one moment: a first frame, a last frame, a key pose. It is made by an edit model that paints over the still of that shot (`photograph_shot`), which settles who and what stands where and how large; the sheets of the people and things in it, and a finished picture of the place, go into `images` after it. How, and how it is held against the white model afterwards, is in the ways-to-generate skill, under "A clip from a first frame". Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
+A clip made from the white model needs no pictures of its moments: the white model has where everything is, the base pictures what it looks like, and every picture more is one more that can say something else. Make one only for what neither of them can show, such as a first frame for a model that takes nothing else, or a pose that came out wrong in the clip though the words were right. When it comes out wrong twice, leave it out. It is made by an edit model that paints over the still of that shot (`photograph_shot`), which settles who and what stands where and how large; the sheets of the people and things in it, and a finished picture of the place, go into `images` after it. How, and how it is held against the white model afterwards, is in the ways-to-generate skill, under "A clip from a first frame". Say in the prompt which picture gives what. Cutting people out of other pictures and pasting them in, or drawing a lifelike person with code, gives bodies that cannot be: that is never a way to make it.
 
 Describe each body part by part, as above. The white model settles only where someone stands and how large they are: say that its pillars are not a pose. A picture of a pose is followed with its mistakes, so give one only when the user has given it, with "take only the pose of {{ref:images:n}}, nothing of its looks", and let the words settle what is stiff or wrong in it.
 
 ## Look before you hand it over
 
-The report of a picture says what somebody who did not make it found wrong in it. Open it and look yourself at each place they name. With nothing severe wrong in it, put it in use and go on: a sample made from it costs little and shows whether the rest matters. Make it again for something major once at most, and only when people would take what it shows for somebody or something else: another face, other clothes, another door. Where a camera stands, how a thing leans or how bright a lamp is comes from the white model and the words of the clip, not from this picture.
+The report of a picture says what somebody who did not make it found wrong in it. Open it and look yourself at each place they name. For something severe or major make it again before a clip is made from it: what it shows comes into every clip made from it, whatever their words say. That holds for another face or another door, and as much for light: a lamp drawn too strong, or a warm glow far out over the snow, is there again in each clip whose words ask for a small one. For something major once is enough; then go on, and say what is left. What is minor waits. Only where the camera stands and where people are comes from the white model and not from this picture.
 
-Open each picture when it comes back and hold it against your list: everything the person is recognised by is there and right, on the right side; every head is the same person, the bodies wear the same clothes; every neck, shoulder, elbow and hand could be a real person's; the furniture where the set has it; both views one room; no blank edge around a place, since the video model films that too. What is wrong you say in your reply, with the change you would make.
+Open each picture when it comes back and hold it against your list: everything the person is recognised by is there and right, on the right side; every head is the same person, the bodies wear the same clothes; every neck, shoulder, elbow and hand could be a real person's; the furniture where the set has it; a thing as wide, high and deep as in the white model, or the white model is brought in line with it and the scene checked again, since a bag drawn as a box finds no room where a flat one did; both views one room; no blank edge around a place, since the video model films that too. What is wrong you say in your reply, with the change you would make.
 
 ## Then the video
 
-Every clip's `images` hold the picture in use of each person, place (all its views) and thing seen in it, always the same files, each named in the prompt. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.
+Every clip's `images` hold the base picture of each person, place and thing seen in it, or that of the state they are in there, always the same files, each named in the prompt; further views of the place go beside it. When somebody changes within the clip, both pictures go in, and the prompt says from which second on the second one holds. They go with the white-model video into the one model that takes both; the ways-to-generate skill has the steps.

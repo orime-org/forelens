@@ -1,21 +1,16 @@
-import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import { timeFormat } from '../app/time-format.js'
-import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Plus, Square } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronRight } from 'lucide-react'
 import type { Agent, Annotation, Attachment, OutputSection, Task } from '../../../shared/workspace/records.js'
-import type { Answer } from '../../../shared/ask-user.js'
 import { viewedAs, type MadeFile } from '../../../shared/made-files.js'
 import { fileAddress, subjectOf } from '../../../shared/workspace/pictures.js'
 import { aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
-import { avatarColor, givenFiles, handedOut, isBlank, isOpen, nameOf, workBounds, type Workspace, type WorkspaceAction } from '../app/workspace.js'
-import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
-import { FileTextarea } from '../app/FileTextarea.js'
-import Markdown, { type Components, type Options } from 'react-markdown'
-import remarkCjkFriendly from 'remark-cjk-friendly'
-import remarkGfm from 'remark-gfm'
-import { AgreeCard, AskCard, AskedLine, type Asked } from './AskCard.js'
+import { avatarColor } from '../app/crew.js'
+import { isBlank, isOpen, nameOf, workBounds, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { FileChip } from '../app/files.js'
+import { AskedLine } from './AskCard.js'
 import { RunLine, ThinkingFold, toolText } from './ThinkingFold.js'
-import { bridge } from '../bridge.js'
 import { Avatar } from './Avatar.js'
 import { DerivedOutput } from './DerivedOutput.js'
 import { madeName } from '../app/made-name.js'
@@ -24,6 +19,8 @@ import { PAPERS, paperName, type Paper } from '../script/papers.js'
 import { plannedShots } from '../../../shared/workspace/acting.js'
 import { PanelEdge } from './PanelEdge.js'
 import { TaskTable } from './TaskTable.js'
+import { Composer } from './Composer.js'
+import { useLinks, ChatMarkdown } from './ChatMarkdown.js'
 
 // Order of the task list: working first, finished last with the newest on top.
 const ORDER: Task['status'][] = ['awaiting_user', 'in_progress', 'verifying', 'delegated', 'queued']
@@ -52,7 +49,8 @@ interface Props {
   highlight: ReadonlySet<string>
 }
 
-export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Props): JSX.Element {
+// Drawn again only when what it shows changes, not for every frame the stage plays.
+export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Props): JSX.Element {
   const agent = ws.agents.find((a) => a.id === ws.ui.selectedAgentId) ?? ws.agents[0]!
   const isDirector = agent.template === 'director'
   const tasks = isDirector ? ws.tasks : ws.tasks.filter((k) => k.agentId === agent.id)
@@ -67,7 +65,10 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
     if (tab === 'chat' || !read.current.has(agent.id)) read.current.set(agent.id, said)
   }, [tab, agent.id, said])
   const questions = ws.messages.flatMap((m) => (m.agentId === agent.id && m.ask && !m.ask.answers ? m.ask.card.questions : [])).length
-  const waiting = questions + (isDirector ? ws.steps.filter((x) => x.state === 'awaiting_user').length : 0) + (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
+  const waiting =
+    questions +
+    (isDirector ? ws.steps.filter((x) => x.state === 'awaiting_user').length : 0) +
+    (tab === 'chat' ? 0 : Math.max(0, said - (read.current.get(agent.id) ?? said)))
   const counts = {
     tasks: {
       // The director's tab is headed by the film's task table: the same numbers as there.
@@ -82,7 +83,7 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
   const who = (id: string): string => (id === 'user' ? t('agent.you') : id === 'background' ? t('agent.background') : nameOf(ws, id))
   const templateName = t(`template.${agent.template}`)
   // The character an actor plays, said only when the actor has a name of its own.
-  const plays = agent.boundEntityId ? ws.scenes.map((s) => s.files?.scene.entities[agent.boundEntityId!]?.name).find(Boolean) ?? agent.boundEntityId : null
+  const plays = agent.boundEntityId ? (ws.scenes.map((s) => s.files?.scene.entities[agent.boundEntityId!]?.name).find(Boolean) ?? agent.boundEntityId) : null
   const bound = plays === agent.name ? null : plays
 
   return (
@@ -103,10 +104,18 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
           <button key={k} role="tab" data-testid={`tab-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
             {k === 'tasks' && isDirector ? t('agent.tab.allTasks') : t(`agent.tab.${k}`)}
             {k === 'chat' ? (
-              waiting > 0 && <span className="tab-count unread-badge" title={t('agent.tab.waiting', { count: waiting })}>{waiting}</span>
+              waiting > 0 && (
+                <span className="tab-count unread-badge" title={t('agent.tab.waiting', { count: waiting })}>
+                  {waiting}
+                </span>
+              )
             ) : (
               <>
-                {counts[k].doing > 0 && <span className={`tab-count${counts[k].turning ? ' turning' : ''}`} title={t('agent.tab.doing', { count: counts[k].doing })}>{counts[k].doing}</span>}
+                {counts[k].doing > 0 && (
+                  <span className={`tab-count${counts[k].turning ? ' turning' : ''}`} title={t('agent.tab.doing', { count: counts[k].doing })}>
+                    {counts[k].doing}
+                  </span>
+                )}
                 {counts[k].done > 0 && (
                   <span className="tab-done" title={t('agent.tab.done', { count: counts[k].done })}>
                     <Check />
@@ -122,82 +131,16 @@ export function AgentPanel({ ws, dispatch, t, actions, dropping, highlight }: Pr
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}
-        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} dispatch={dispatch} />}
-        {tab === 'tasks' && <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />}
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} />}
+        {tab === 'tasks' && (
+          <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />
+        )}
         {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
       </div>
       <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
   )
-}
-
-// Links in a reply point at files of the project or the web. One that cannot be opened says why beside it.
-function ChatLink({ href, children, t }: { href?: string | undefined; children?: ReactNode | undefined; t: Translate }): JSX.Element {
-  const [problem, open] = useOpenLink()
-  return (
-    <>
-      <a
-        href={href}
-        onClick={(event) => {
-          event.preventDefault()
-          if (href) open(href)
-        }}
-      >
-        {children}
-      </a>
-      {problem && <span className="hint"> {t(problem)}</span>}
-    </>
-  )
-}
-
-// What the agent called a block of text: the words after the fence that opens it. `text` says nothing about it.
-function blockName(block: ReactNode): string | null {
-  if (!isValidElement<{ className?: string; node?: { data?: { meta?: string | null } } }>(block)) return null
-  const first = /language-(\S+)/.exec(block.props.className ?? '')?.[1]
-  return first && !/^(text|txt|plaintext)$/i.test(first) ? [first, block.props.node?.data?.meta].filter(Boolean).join(' ') : null
-}
-
-// Text an agent sets apart to be taken as it is, such as a prompt or a command: what it is and a copy button in a bar
-// on top, the text under it wrapped to the panel and copied whole.
-function CodeBlock({ children, t }: { children?: ReactNode | undefined; t: Translate }): JSX.Element {
-  const box = useRef<HTMLPreElement>(null)
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timer)
-  }, [copied])
-  return (
-    <div className="code-block">
-      <div className="code-block-bar">
-        <span>{blockName(children) ?? t('chat.textBlock')}</span>
-        <button className="icon-button" data-testid="copy-block" title={t(copied ? 'chat.copied' : 'chat.copy')} onClick={() => void navigator.clipboard.writeText((box.current?.textContent ?? '').trimEnd()).then(() => setCopied(true))}>
-          {copied ? <Check /> : <Copy />}
-        </button>
-      </div>
-      <pre ref={box}>{children}</pre>
-    </div>
-  )
-}
-
-// Made once: a link made anew on every render would forget what it says.
-export const useLinks = (t: Translate): Components => useMemo(
-    () => ({
-      a: (link) => <ChatLink href={link.href} t={t}>{link.children}</ChatLink>,
-      img: (picture) => <ChatLink href={typeof picture.src === 'string' ? picture.src : undefined} t={t}>{picture.alt || picture.src}</ChatLink>,
-      pre: (block) => <CodeBlock t={t}>{block.children}</CodeBlock>,
-    }),
-    [t],
-  )
-
-// Bold and italics are found beside Chinese, Japanese and Korean punctuation too, where plain Markdown shows the stars.
-export function ChatMarkdown({ links, text, rehypePlugins }: { links: Components; text: string } & Pick<Options, 'rehypePlugins'>): JSX.Element {
-  return (
-    <Markdown remarkPlugins={[remarkGfm, remarkCjkFriendly]} rehypePlugins={rehypePlugins} components={links}>
-      {text}
-    </Markdown>
-  )
-}
+})
 
 // A file the user sent opens like a link to it.
 function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element {
@@ -214,10 +157,13 @@ function SentFile({ file, t }: { file: Attachment; t: Translate }): JSX.Element 
 // What a message was a note on: the words alone would not say, once the picture is closed.
 function NoteSource({ ws, t, note, quote, onOpen }: { ws: Workspace; t: Translate; note: Annotation; quote: string | undefined; onOpen(): void }): JSX.Element {
   const { on } = note
-  const asset = on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId) : on.kind === 'file' ? { url: fileAddress(on.path), media: viewedAs(on.path) } : undefined
+  const asset =
+    on.kind === 'image' ? ws.assets.find((a) => a.id === on.assetId) : on.kind === 'file' ? { url: fileAddress(on.path), media: viewedAs(on.path) } : undefined
   return (
     <button className="note-source" data-testid="note-source" onClick={onOpen}>
-      {asset?.url && (asset.media === 'video' || asset.media === 'image') && <span className="file-thumb">{asset.media === 'video' ? <video src={asset.url} muted /> : <img src={asset.url} alt="" />}</span>}
+      {asset?.url && (asset.media === 'video' || asset.media === 'image') && (
+        <span className="file-thumb">{asset.media === 'video' ? <video src={asset.url} muted /> : <img src={asset.url} alt="" />}</span>
+      )}
       <span>
         {t('annotation.selection')} · {annotationPlace(ws, on, t)}
         {quote && <span className="task-quote">{quote}</span>}
@@ -248,7 +194,7 @@ function ToTop({ t }: { t: Translate }): JSX.Element {
   )
 }
 
-function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions; dispatch(action: WorkspaceAction): void }): JSX.Element {
+function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions }): JSX.Element {
   const links = useLinks(t)
   const messages = ws.messages.filter((m) => m.agentId === agent.id)
   const end = useRef<HTMLDivElement>(null)
@@ -298,7 +244,11 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
       {messages.map((m) => {
         const task = m.taskId ? ws.tasks.find((k) => k.id === m.taskId) : undefined
         const note = m.from === 'user' && m.taskId ? ws.annotations.find((a) => a.taskId === m.taskId) : undefined
-        const running = task?.status === 'in_progress' && m.from === agent.id && !m.ask && ws.messages.filter((x) => x.taskId === m.taskId && x.from === agent.id).at(-1)?.id === m.id
+        const running =
+          task?.status === 'in_progress' &&
+          m.from === agent.id &&
+          !m.ask &&
+          ws.messages.filter((x) => x.taskId === m.taskId && x.from === agent.id).at(-1)?.id === m.id
         // One thing moves while the agent works: the tool it uses, that it is thinking, or the end of what it writes.
         const tool = running && m.tool !== 'ask' ? m.tool : undefined
         const thinkingNow = running && !m.text && !tool
@@ -309,16 +259,23 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
         const body = (
           <>
             {m.note && <span className="message-note">{m.note}</span>}
-            {m.from !== 'user' && m.from !== agent.id && !m.note && <span className="message-note">{t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}</span>}
-            {m.from === agent.id && (m.thinking || thinkingNow) && <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />}
+            {m.from !== 'user' && m.from !== agent.id && !m.note && (
+              <span className="message-note">
+                {t(ws.tasks.some((k) => k.id === m.taskId && k.source === 'report') ? 'chat.handedBackBy' : 'chat.assignedBy', { name: who(m.from) })}
+              </span>
+            )}
+            {m.from === agent.id && (m.thinking || thinkingNow) && (
+              <ThinkingFold t={t} text={m.thinking?.text ?? ''} {...(m.thinking?.ms !== undefined ? { ms: m.thinking.ms } : {})} running={thinkingNow} />
+            )}
             {note && <NoteSource ws={ws} t={t} note={note} quote={task?.quote} onOpen={() => actions.openNote(note)} />}
-            {m.text && (m.from !== 'user' ? (
-              <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
-                <ChatMarkdown links={links} text={m.text} />
-              </div>
-            ) : (
-              <span className="message-text">{m.text}</span>
-            ))}
+            {m.text &&
+              (m.from !== 'user' ? (
+                <div className={`message-text markdown${running && !tool ? ' writing' : ''}`}>
+                  <ChatMarkdown links={links} text={m.text} />
+                </div>
+              ) : (
+                <span className="message-text">{m.text}</span>
+              ))}
             {tool && <RunLine text={toolText(t, tool)} />}
             {m.ask?.card.questions.map((q, i) => (
               <AskedLine key={i} t={t} question={q} index={i} answers={m.ask!.answers} markdown={(text) => <ChatMarkdown links={links} text={text} />} />
@@ -339,7 +296,11 @@ function Chat({ ws, agent, t, who, actions, dispatch }: { ws: Workspace; agent: 
             {/* When work was asked for, and when all of it was done; nothing in between has a time. */}
             {(bound || m.from === 'user') && (
               <div className="message-foot">
-                {(m.unread || waits) && <span className="message-note" data-testid="unread">{t(m.unread ? 'chat.unread' : 'chat.unreadTurn')}</span>}
+                {(m.unread || waits) && (
+                  <span className="message-note" data-testid="unread">
+                    {t(m.unread ? 'chat.unread' : 'chat.unreadTurn')}
+                  </span>
+                )}
                 <time className="at" data-testid={bound === 'done' ? 'work-done' : 'message-time'} dateTime={m.at}>
                   {bound === 'done' && <Check className="task-status-done" />}
                   {time.format(new Date(m.at))}
@@ -390,7 +351,25 @@ function TaskWords({ t, text, result }: { t: Translate; text: string; result?: b
   )
 }
 
-function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }: { ws: Workspace; tasks: Task[]; director: boolean; t: Translate; who(id: string): string; dispatch(a: WorkspaceAction): void; actions: PanelActions; highlight: ReadonlySet<string> }): JSX.Element {
+function TaskList({
+  ws,
+  tasks,
+  director,
+  t,
+  who,
+  dispatch,
+  actions,
+  highlight,
+}: {
+  ws: Workspace
+  tasks: Task[]
+  director: boolean
+  t: Translate
+  who(id: string): string
+  dispatch(a: WorkspaceAction): void
+  actions: PanelActions
+  highlight: ReadonlySet<string>
+}): JSX.Element {
   if (tasks.length === 0) return <p className="none">{t('task.empty')}</p>
   // What waits for the user, then what is going on, then what waits its turn; what is over comes last, the newest first.
   const open = tasks.filter(isOpen).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))
@@ -470,14 +449,16 @@ function TaskList({ ws, tasks, director, t, who, dispatch, actions, highlight }:
   ]
   return (
     <>
-      {groups.filter(([, list]) => list.length > 0).map(([key, list]) => (
-        <section key={key} className="task-group">
-          <h4>
-            {t(key)} <span className="hint">{list.length}</span>
-          </h4>
-          {list.map(card)}
-        </section>
-      ))}
+      {groups
+        .filter(([, list]) => list.length > 0)
+        .map(([key, list]) => (
+          <section key={key} className="task-group">
+            <h4>
+              {t(key)} <span className="hint">{list.length}</span>
+            </h4>
+            {list.map(card)}
+          </section>
+        ))}
     </>
   )
 }
@@ -521,7 +502,9 @@ function Papers({ ws, t, open }: { ws: Workspace; t: Translate; open(paper: Pape
         {PAPERS.map((k) => (
           <button key={k} className="paper-row" data-testid={`paper-${k}`} onClick={() => open(k)}>
             <span>{t(`paper.${k}`)}</span>
-            <span className="hint" title={now[k]}>{now[k]}</span>
+            <span className="hint" title={now[k]}>
+              {now[k]}
+            </span>
             <ChevronRight />
           </button>
         ))}
@@ -599,7 +582,16 @@ function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent;
                 )
               case 'button':
                 return (
-                  <button key={i} onClick={() => (p.action === 'openScript' ? actions.openPaper('script') : p.action === 'openAssets' ? actions.openAssets() : p.pageId && actions.openPage(p.pageId))}>
+                  <button
+                    key={i}
+                    onClick={() =>
+                      p.action === 'openScript'
+                        ? actions.openPaper('script')
+                        : p.action === 'openAssets'
+                          ? actions.openAssets()
+                          : p.pageId && actions.openPage(p.pageId)
+                    }
+                  >
                     {p.label}
                   </button>
                 )
@@ -611,128 +603,5 @@ function Output({ ws, agent, files, t, actions }: { ws: Workspace; agent: Agent;
       ))}
       {files.length > 0 && <MadeFiles files={files} ws={ws} t={t} />}
     </>
-  )
-}
-
-function Composer({ ws, agent, dispatch, t, onStop }: { ws: Workspace; agent: Agent; dispatch(a: WorkspaceAction): void; t: Translate; onStop(): void }): JSX.Element {
-  const [text, setText] = useState('')
-  const [files, setFiles] = useState<Attachment[]>([])
-  const picker = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const add = (e: Event): void => setFiles((f) => joinFiles(f, (e as CustomEvent<Attachment[]>).detail))
-    window.addEventListener('forelens:chat-files', add)
-    return () => window.removeEventListener('forelens:chat-files', add)
-  }, [])
-  const queue = ws.queue.filter((q) => q.agentId === agent.id)
-  const jobs = ws.messages.filter((m) => m.agentId === agent.id).flatMap((m) => (m.job ? [{ id: m.id, ...m.job }] : []))
-  const send = (): void => {
-    if (!text.trim() && files.length === 0) return
-    dispatch({ type: 'send', agentId: agent.id, text, attachments: files })
-    setText('')
-    setFiles([])
-  }
-  // What was said to this agent from this box; a note is left out, its words are about the place it was made on.
-  const sent = [...ws.messages.filter((m) => m.agentId === agent.id && m.from === 'user' && !ws.annotations.some((a) => a.taskId === m.taskId)), ...queue]
-    .map((m) => ({ text: m.text === t('chat.filesOnly', { count: m.attachments.length }) ? '' : m.text, files: m.attachments }))
-    .reverse()
-  const working = handedOut(ws, agent.id)
-  const links = useLinks(t)
-  const asks = ws.messages.filter((m): m is Asked => m.agentId === agent.id && m.ask !== undefined && !m.ask.answers)
-  const answer = (m: Asked, answers: Answer): void => {
-    dispatch({ type: 'agentAnswered', callId: m.ask.callId, answers })
-    const message = { ...m, ask: { ...m.ask, answers } }
-    void bridge.answerAgent(ws.project.root, ws.project.id, message, ws.tasks.find((k) => k.id === m.taskId)?.reportTo).then((taken) => taken || dispatch({ type: 'answerLate', message }))
-  }
-  return (
-    <div className="composer-area">
-      {working.length > 0 && (
-        <div className="tray" data-testid="crew-tray">
-          <RunLine text={t('chat.crewWorking')} />
-          {working.map((w, i) => {
-            const name = ws.agents.find((a) => a.id === w.agentId)?.name ?? ''
-            const now = w.asking ? t('rail.asking') : w.doing || (w.tool ? toolText(t, w.tool) : '')
-            return (
-              <button key={i} className="tray-item tray-open" data-testid="crew-open" onClick={() => dispatch({ type: 'selectAgent', agentId: w.agentId, tab: 'chat' })}>
-                <span className="tray-open-text">
-                  <span className="tray-text">{t('chat.crewDoing', { name, title: w.title })}</span>
-                  {now && <span className="tray-now" title={now}>{now}</span>}
-                </span>
-                <ChevronRight />
-              </button>
-            )
-          })}
-        </div>
-      )}
-      {jobs.length > 0 && (
-        <div className="tray" data-testid="jobs-tray">
-          <RunLine text={t('chat.backgroundRunning', { count: jobs.length })} />
-          {jobs.map((j) => {
-            const now = [j.doing, j.said].filter(Boolean).join(' · ')
-            return (
-              <div key={j.id} className="tray-item">
-                <div className="tray-text">{j.title}</div>
-                {now && <div className="tray-now" title={now}>{now}</div>}
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {queue.length > 0 && (
-        <div className="tray" data-testid="queue-tray">
-          <div className="hint">{t('queue.title', { count: queue.length })}</div>
-          {queue.map((q) => (
-            <div key={q.id} className="tray-item">
-              <div className="tray-text">{q.text || t('chat.filesOnly', { count: q.attachments.length })}</div>
-              <div className="tray-actions">
-                <button
-                  data-testid="queue-withdraw"
-                  onClick={() => {
-                    // A withdrawn message goes back into the box above what is being typed (demo L1040).
-                    setText([q.text, text].filter(Boolean).join('\n'))
-                    setFiles([...files, ...q.attachments])
-                    dispatch({ type: 'removeQueued', queueId: q.id })
-                  }}
-                >
-                  {t('queue.withdraw')}
-                </button>
-                <button data-testid="queue-remove" onClick={() => dispatch({ type: 'removeQueued', queueId: q.id })}>
-                  {t('queue.remove')}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <AskCard t={t} asks={asks} markdown={(text) => <ChatMarkdown links={links} text={text} />} onAnswer={answer} />
-      {/* A question of the director comes first. */}
-      {agent.template === 'director' && asks.length === 0 && <AgreeCard t={t} steps={ws.steps.filter((s) => s.state === 'awaiting_user')} onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })} />}
-      {files.length > 0 && (
-        <div className="attachments">
-          {files.map((f) => (
-            <FileChip key={f.id} file={f} onRemove={() => setFiles(files.filter((x) => x.id !== f.id))} />
-          ))}
-        </div>
-      )}
-      <div className="composer">
-        <input ref={picker} type="file" multiple hidden onChange={(e) => {
-          setFiles(joinFiles(files, attachmentsFrom([...(e.target.files ?? [])])))
-          e.target.value = ''
-        }} />
-        <FileTextarea key={agent.id} testId="composer" sent={sent} value={text} placeholder={t('chat.placeholder', { name: agent.name })} files={files} earlier={givenFiles(ws)} onValue={setText} onFiles={setFiles} onSend={send} />
-        <div className="composer-row">
-          <button className="icon-button" title={t('chat.addFile')} onClick={() => picker.current?.click()}>
-            <Plus />
-          </button>
-          {ws.project.source !== 'sample' && ws.tasks.some((k) => k.agentId === agent.id && k.status === 'in_progress') && (
-            <button className="icon-button composer-stop" data-testid="stop" title={t('chat.stop')} onClick={onStop}>
-              <Square />
-            </button>
-          )}
-          <button className="primary icon-button composer-send" data-testid="send" disabled={!text.trim() && files.length === 0} title={t('chat.send')} onClick={send}>
-            <ArrowUp />
-          </button>
-        </div>
-      </div>
-    </div>
   )
 }

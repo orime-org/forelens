@@ -3,8 +3,12 @@
 export const PAPERS = ['original', 'script', 'plan', 'shots'] as const
 export type Paper = (typeof PAPERS)[number]
 
-// A kept file's own name, without the short code ForeLens adds to it.
-export const paperName = (path: string): string => path.split('/').pop()!.replace(/-[0-9a-f]{8}(?=\.[^.]+$)/, '')
+// What a kept paper is called: its file's name without the ending and without the short code ForeLens adds.
+export const paperName = (path: string): string =>
+  path
+    .split('/')
+    .pop()!
+    .replace(/(-[0-9a-f]{8})?\.[^.]+$/, '')
 
 // The words of a text file, also of one in the older Chinese encoding many novels are passed around in.
 export function decodeText(bytes: Uint8Array): string {

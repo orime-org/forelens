@@ -7,7 +7,8 @@ import { defineConfig } from 'electron-vite'
 const threeForShots = {
   name: 'three-for-shots',
   closeBundle: (): void => {
-    for (const part of ['build/three.module.js', 'build/three.core.js', 'examples/jsm']) cpSync(resolve(import.meta.dirname, 'node_modules/three', part), resolve(import.meta.dirname, 'out/three', part), { recursive: true })
+    for (const part of ['build/three.module.js', 'build/three.core.js', 'examples/jsm'])
+      cpSync(resolve(import.meta.dirname, 'node_modules/three', part), resolve(import.meta.dirname, 'out/three', part), { recursive: true })
   },
 }
 

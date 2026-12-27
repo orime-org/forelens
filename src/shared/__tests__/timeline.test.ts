@@ -61,16 +61,36 @@ describe('timelineRows', () => {
   })
 
   it('gives a stateless prop a row when it moves or has a problem', () => {
-    const moved = build(readingScene(), [{ op: 'move', entityId: 'chair', keys: [{ frame: 10, position: [1, 0, 0], yawDeg: 180 }, { frame: 34, position: [1.5, 0, 0], yawDeg: 180 }] }])
-    expect(timelineRows(moved, cut).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [{ label: '', move: true, startFrame: 10, endFrame: 34 }] })
+    const moved = build(readingScene(), [
+      {
+        op: 'move',
+        entityId: 'chair',
+        keys: [
+          { frame: 10, position: [1, 0, 0], yawDeg: 180 },
+          { frame: 34, position: [1.5, 0, 0], yawDeg: 180 },
+        ],
+      },
+    ])
+    expect(timelineRows(moved, cut).find((r) => r.entityId === 'chair')).toEqual({
+      kind: 'prop',
+      entityId: 'chair',
+      blocks: [{ label: '', move: true, startFrame: 10, endFrame: 34 }],
+    })
     expect(timelineRows(readingScene(), cut, new Set(['chair'])).find((r) => r.entityId === 'chair')).toEqual({ kind: 'prop', entityId: 'chair', blocks: [] })
   })
 
   it('shows only where a prop with states moves when its state never changes', () => {
-    const s = build(readingScene(), [{ op: 'move', entityId: 'letter', keys: [{ frame: 100, position: [1, 0.75, 0.2], yawDeg: 0 }, { frame: 130, position: [1.2, 0.75, 0.2], yawDeg: 0 }] }])
-    expect(timelineRows(s, cut).find((r) => r.entityId === 'letter')!.blocks).toEqual([
-      { label: '', move: true, startFrame: 100, endFrame: 130 },
+    const s = build(readingScene(), [
+      {
+        op: 'move',
+        entityId: 'letter',
+        keys: [
+          { frame: 100, position: [1, 0.75, 0.2], yawDeg: 0 },
+          { frame: 130, position: [1.2, 0.75, 0.2], yawDeg: 0 },
+        ],
+      },
     ])
+    expect(timelineRows(s, cut).find((r) => r.entityId === 'letter')!.blocks).toEqual([{ label: '', move: true, startFrame: 100, endFrame: 130 }])
   })
 
   it('leaves out a stateless prop that stays put', () => {

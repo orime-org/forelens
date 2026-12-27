@@ -23,7 +23,21 @@ function viewOf(el: Element): DOMRect {
 
 // Text the user can pin notes on: a button beside what they select, and the noted words marked. The marks are drawn
 // over the text, so the document itself never changes. An element with `data-scene` holds one scene.
-export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children, ...rest }: { marks: TextMark[]; shown?: ReadonlySet<string>; onAnnotate(note: TextNote, at: { x: number; y: number }): void; host?: RefObject<HTMLDivElement | null>; t: Translate } & HTMLAttributes<HTMLDivElement>): JSX.Element {
+export function Notable({
+  marks,
+  shown = NO_SHOWN,
+  onAnnotate,
+  host,
+  t,
+  children,
+  ...rest
+}: {
+  marks: TextMark[]
+  shown?: ReadonlySet<string>
+  onAnnotate(note: TextNote, at: { x: number; y: number }): void
+  host?: RefObject<HTMLDivElement | null>
+  t: Translate
+} & HTMLAttributes<HTMLDivElement>): JSX.Element {
   const own = useRef<HTMLDivElement>(null)
   const box = host ?? own
   const [selection, setSelection] = useState<{ note: TextNote; range: Range; x: number; y: number; bottom: number } | null>(null)
@@ -37,7 +51,17 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
       const view = viewOf(box.current)
       const sceneId = range.startContainer.parentElement?.closest<HTMLElement>('section[data-scene]')?.dataset['scene']
       const quote = s.toString().trim()
-      setSelection(quote ? { note: { quote, ...(sceneId ? { sceneId } : {}) }, range: range.cloneRange(), x: words.right, y: Math.min(Math.max(words.top, view.top + BUTTON), view.bottom), bottom: words.bottom } : null)
+      setSelection(
+        quote
+          ? {
+              note: { quote, ...(sceneId ? { sceneId } : {}) },
+              range: range.cloneRange(),
+              x: words.right,
+              y: Math.min(Math.max(words.top, view.top + BUTTON), view.bottom),
+              bottom: words.bottom,
+            }
+          : null,
+      )
     }
     document.addEventListener('selectionchange', update)
     // The button stays beside the words when the page scrolls under it.
@@ -79,7 +103,9 @@ export function Notable({ marks, shown = NO_SHOWN, onAnnotate, host, t, children
     const watch = new MutationObserver(draw)
     watch.observe(el, { childList: true, characterData: true, subtree: true })
     const click = (e: MouseEvent): void => {
-      const hit = ranges.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom))
+      const hit = ranges.find(({ range }) =>
+        [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom),
+      )
       if (hit && window.getSelection()?.isCollapsed) hit.mark.onOpen()
     }
     el.addEventListener('click', click)

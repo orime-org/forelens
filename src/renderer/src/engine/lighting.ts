@@ -21,17 +21,32 @@ const SHADOWS = 4
 // and roof throw no shadow, so a set with a ceiling is not left in the dark.
 export function previewLight(bundle: SceneBundle): THREE.Object3D[] {
   const { min, max } = bundle.room ?? roomBounds(bundle.scene)
-  const middle = new THREE.Vector3().addVectors(new THREE.Vector3(...min), new THREE.Vector3(...max)).multiplyScalar(0.5).setY(min[1])
+  const middle = new THREE.Vector3()
+    .addVectors(new THREE.Vector3(...min), new THREE.Vector3(...max))
+    .multiplyScalar(0.5)
+    .setY(min[1])
   const span = Math.hypot(max[0] - min[0], max[2] - min[2], max[1] - min[1])
   const daylight: SceneLight[] = [
     { id: 'day', kind: 'ambient', color: '#f4f7ff', brightness: 1 },
-    { id: 'key', kind: 'sun', color: '#fff0da', brightness: 1, position: [middle.x + span * 0.35, middle.y + span * 0.8, middle.z + span * 0.35], target: middle.toArray() },
+    {
+      id: 'key',
+      kind: 'sun',
+      color: '#fff0da',
+      brightness: 1,
+      position: [middle.x + span * 0.35, middle.y + span * 0.8, middle.z + span * 0.35],
+      target: middle.toArray(),
+    },
   ]
   let shadows = 0
   return (bundle.lights.length > 0 ? bundle.lights : daylight).flatMap((l): THREE.Object3D[] => {
     const power = ORDINARY[l.kind] * l.brightness
     if (l.kind === 'ambient') return [new THREE.HemisphereLight(l.color, new THREE.Color(l.color).multiply(new THREE.Color(GROUND)), power)]
-    const light = l.kind === 'sun' ? new THREE.DirectionalLight(l.color, power) : l.kind === 'lamp' ? new THREE.PointLight(l.color, power) : new THREE.SpotLight(l.color, power, 0, Math.PI / 6, 0.5)
+    const light =
+      l.kind === 'sun'
+        ? new THREE.DirectionalLight(l.color, power)
+        : l.kind === 'lamp'
+          ? new THREE.PointLight(l.color, power)
+          : new THREE.SpotLight(l.color, power, 0, Math.PI / 6, 0.5)
     light.position.set(...l.position!)
     if (shadows++ < SHADOWS) {
       light.castShadow = true
@@ -44,7 +59,10 @@ export function previewLight(bundle: SceneBundle): THREE.Object3D[] {
     light.target.position.set(...l.target!)
     if (light instanceof THREE.DirectionalLight) {
       // A sun is only a direction: it is moved back until the whole scene is in front of it.
-      const from = light.position.clone().sub(light.target.position).setLength(span * 1.5)
+      const from = light.position
+        .clone()
+        .sub(light.target.position)
+        .setLength(span * 1.5)
       light.target.position.copy(middle)
       light.position.copy(middle).add(from)
       Object.assign(light.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.1, far: span * 3 })

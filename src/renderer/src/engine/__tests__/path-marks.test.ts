@@ -12,7 +12,15 @@ const pixels = (camera: THREE.PerspectiveCamera, a: THREE.Vector3, b: THREE.Vect
 describe('the path being adjusted on the free view', () => {
   it('draws its dots and their pick areas at a size on screen that does not change with distance', () => {
     const group = new THREE.Group()
-    drawPath(group, [[0, 0, 0], [3, 0, 0], [3, 0, -20]], null)
+    drawPath(
+      group,
+      [
+        [0, 0, 0],
+        [3, 0, 0],
+        [3, 0, -20],
+      ],
+      null,
+    )
     for (const distance of [4, 30]) {
       const camera = new THREE.PerspectiveCamera(50, 1.5, 0.05, 200)
       camera.position.set(0, distance, distance)
@@ -31,7 +39,14 @@ describe('the path being adjusted on the free view', () => {
 
   it('gives every point a pick area at least 24 pixels across, the start point included', () => {
     const group = new THREE.Group()
-    drawPath(group, [[0, 0, 0], [3, 0, 0]], null)
+    drawPath(
+      group,
+      [
+        [0, 0, 0],
+        [3, 0, 0],
+      ],
+      null,
+    )
     const pick = group.children.filter((c) => c.userData.point !== undefined && c.userData.px !== undefined)
     expect(pick.map((c) => c.userData.point).sort()).toEqual([0, 1])
     for (const c of pick) expect((c.userData.px as number) * 2).toBeGreaterThanOrEqual(24)

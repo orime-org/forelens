@@ -31,7 +31,10 @@ export function drawPath(group: THREE.Group, path: Vec3[] | null, picked: number
     group.add(object)
   }
   const disc = (geometry: THREE.BufferGeometry, color: number, at: Vec3, px: number, order: number, opacity = 1): THREE.Mesh => {
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: opacity < 1, opacity }))
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: opacity < 1, opacity }),
+    )
     mesh.position.copy(lift(at))
     mesh.userData.px = px
     add(mesh, order)

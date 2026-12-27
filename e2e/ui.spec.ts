@@ -17,7 +17,8 @@ const viewerPoint = async (win: Page, fx: number, fy: number): Promise<{ x: numb
 
 // Sends a note at a point of the picture and returns its id, read from the new mark on the timeline.
 const noteAt = async (win: Page, fx: number, fy: number): Promise<string> => {
-  const marks = (): Promise<string[]> => win.locator('[data-testid^="mark-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice('mark-'.length)))
+  const marks = (): Promise<string[]> =>
+    win.locator('[data-testid^="mark-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice('mark-'.length)))
   const before = await marks()
   const at = await viewerPoint(win, fx, fy)
   await win.mouse.click(at.x, at.y)
@@ -874,7 +875,9 @@ test('switching from the final look to the preview while playing carries on', as
 test('the final look of a scene without a finished video shows the cut, and a note there goes to who keeps the thing', async () => {
   const { app, win } = await launch({ scene: 'visitor' })
   const live = (await win.getByTestId('viewer').getAttribute('data-camera'))!
-  const other = (await win.locator('[data-testid^="view-cam-"]').evaluateAll((els, onAir) => els.map((e) => e.getAttribute('data-testid')!.slice(5)).find((id) => id !== onAir), live))!
+  const other = (await win
+    .locator('[data-testid^="view-cam-"]')
+    .evaluateAll((els, onAir) => els.map((e) => e.getAttribute('data-testid')!.slice(5)).find((id) => id !== onAir), live))!
   await win.getByTestId(`view-${other}`).click()
   await expect(win.getByTestId('viewer')).toHaveAttribute('data-camera', other)
   await win.getByTestId('look-final').click()
@@ -946,7 +949,8 @@ test('a file dropped on an agent page goes into the asset library', async () => 
   const inPage = await win.context().newCDPSession(page)
   for (const type of ['dragEnter', 'dragOver'] as const) await inPage.send('Input.dispatchDragEvent', { type, x: box.width / 2, y: box.height / 2, data })
   await expect(win.getByTestId('page-drop')).toBeVisible()
-  const drag = (type: 'dragEnter' | 'dragOver' | 'drop') => cdp.send('Input.dispatchDragEvent', { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data })
+  const drag = (type: 'dragEnter' | 'dragOver' | 'drop') =>
+    cdp.send('Input.dispatchDragEvent', { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data })
   await drag('dragEnter')
   await drag('dragOver')
   await drag('drop')
@@ -986,7 +990,7 @@ test('a system notification still opens its note after an earlier attempt to ope
   await app.close()
 })
 
-test("a sample made again in another language sends its later note to the system again", async () => {
+test('a sample made again in another language sends its later note to the system again', async () => {
   const { app, win } = await launch({ ready: false, fresh: true })
   // What the window asks the system to show, recorded in place of the system notification.
   await app.evaluate(({ ipcMain }) => {

@@ -13,12 +13,19 @@ export async function loadSoundBuffers(ctx: BaseAudioContext, sounds: Sound[], r
   return buffers
 }
 
-export const durationsOf = (buffers: SoundBuffers): Record<string, number> =>
-  Object.fromEntries(Object.entries(buffers).map(([id, b]) => [id, b.duration]))
+export const durationsOf = (buffers: SoundBuffers): Record<string, number> => Object.fromEntries(Object.entries(buffers).map(([id, b]) => [id, b.duration]))
 
 // Starts every clip for playback from `fromFrame`, with `fromFrame` sounding at audio-clock time `at`.
 // Returns a function that stops them all.
-export function startSounds(ctx: BaseAudioContext, destination: AudioNode, sounds: Sound[], buffers: SoundBuffers, fps: number, fromFrame: number, at: number): () => void {
+export function startSounds(
+  ctx: BaseAudioContext,
+  destination: AudioNode,
+  sounds: Sound[],
+  buffers: SoundBuffers,
+  fps: number,
+  fromFrame: number,
+  at: number,
+): () => void {
   const sources = scheduleSounds(sounds, durationsOf(buffers), fromFrame, fps).map((s) => {
     const source = ctx.createBufferSource()
     source.buffer = buffers[s.id]!

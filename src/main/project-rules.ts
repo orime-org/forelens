@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import artDirection from './skills/art-direction/SKILL.md?raw'
+import drawnMovement from './skills/drawn-movement/SKILL.md?raw'
 import explainOnAPage from './skills/explain-on-a-page/SKILL.md?raw'
 import referencePictures from './skills/reference-pictures/SKILL.md?raw'
 import screenwriting from './skills/screenwriting/SKILL.md?raw'
@@ -15,10 +16,21 @@ import zhCN from '../../locales/zh-CN.json' with { type: 'json' }
 import zhTW from '../../locales/zh-TW.json' with { type: 'json' }
 import { FILM_STYLES, STYLE_GROUPS } from '../shared/film-styles.js'
 import { SHOT_GROUPS, SHOT_LIBRARY } from '../shared/shot-library.js'
+import { WEAR, type WearShelf } from '../shared/wear.js'
 
 // The skills that come with ForeLens, written where each program looks for a project's own: Claude Code reads
 // .claude/skills, Codex reads .agents/skills.
-const SKILLS = { 'art-direction': artDirection, 'explain-on-a-page': explainOnAPage, 'reference-pictures': referencePictures, screenwriting, 'seedance-video-prompt': seedancePrompt, storyboard, 'voices-and-sound': voicesAndSound, 'ways-to-generate': waysToGenerate }
+const SKILLS = {
+  'art-direction': artDirection,
+  'drawn-movement': drawnMovement,
+  'explain-on-a-page': explainOnAPage,
+  'reference-pictures': referencePictures,
+  screenwriting,
+  'seedance-video-prompt': seedancePrompt,
+  storyboard,
+  'voices-and-sound': voicesAndSound,
+  'ways-to-generate': waysToGenerate,
+}
 // The styles as the agents read them. The user names one as their interface does, so every language's name is there.
 const words = (key: string): string => (en as Record<string, string>)[key]!
 const namesOf = (key: string): string => [...new Set([en, zhCN, zhTW, ja, ko].map((all) => (all as Record<string, string>)[key]!))].join(' / ')
@@ -39,10 +51,38 @@ const SHOTS = [
   '# The shots that come with ForeLens',
   '',
   'Each: its id, its names, when it is used and how it is made. With "Camera: place_camera", that tool works out where the camera stands for it in a scene.',
-  ...SHOT_GROUPS.flatMap((group) => ['', `## ${words(`shot.group.${group}`)}`, '', ...SHOT_LIBRARY.filter((s) => s.group === group).map((s) => `- **${s.id}** (${namesOf(`shot.${s.id}`)}): ${s.words}${s.place ? ' Camera: place_camera.' : ''}`)]),
+  ...SHOT_GROUPS.flatMap((group) => [
+    '',
+    `## ${words(`shot.group.${group}`)}`,
+    '',
+    ...SHOT_LIBRARY.filter((s) => s.group === group).map(
+      (s) => `- **${s.id}** (${namesOf(`shot.${s.id}`)}): ${s.words}${s.place ? ' Camera: place_camera.' : ''}`,
+    ),
+  ]),
   '',
 ].join('\n')
-const FILES = { ...Object.fromEntries(Object.entries(SKILLS).map(([name, text]) => [`${name}/SKILL.md`, text])), 'art-direction/styles.md': STYLES, 'storyboard/shots.md': SHOTS }
+const wearList = (shelf: WearShelf, title: string): string =>
+  [
+    `# The ${title} that come with ForeLens`,
+    '',
+    'One line each: **its id** (its names; who it is cut for): what it is. It is long: search it for a word of a name or of what it looks like.',
+    ...WEAR[shelf].groups.flatMap((group) => [
+      '',
+      `## ${words(`${shelf}.group.${group}`)}`,
+      '',
+      ...WEAR[shelf].all
+        .filter((c) => c.group === group)
+        .map((c) => `- **${c.id}** (${namesOf(`${shelf}.${c.id}`)}; ${c.kind ? `${namesOf(`${shelf}.kind.${c.kind}`)}; ` : ''}${c.who}): ${c.look}`),
+    ]),
+    '',
+  ].join('\n')
+const FILES = {
+  ...Object.fromEntries(Object.entries(SKILLS).map(([name, text]) => [`${name}/SKILL.md`, text])),
+  'art-direction/styles.md': STYLES,
+  'art-direction/costumes.md': wearList('costume', 'costumes, hats and bags'),
+  'art-direction/hairstyles.md': wearList('hair', 'hairstyles'),
+  'storyboard/shots.md': SHOTS,
+}
 const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads

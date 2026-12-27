@@ -22,9 +22,19 @@ test('Install and Sign in in the Claude Code row make it usable and choose it', 
   // The first download breaks off; the second gives an installer that puts `claude` in ~/.local/bin.
   const claude = `case "$*" in "auth status") [ -f "$HOME/signed-in" ] && echo '{"loggedIn": true}' || { echo '{"loggedIn": false}'; exit 1; };; "auth login") sleep 1; touch "$HOME/signed-in";; esac`
   writeFileSync(join(userData, 'claude'), `#!/bin/sh\n${claude}\n`)
-  script(join(bin, 'curl'), `[ -f "$HOME/tried" ] || { touch "$HOME/tried"; echo "curl: (28) timed out" >&2; exit 28; }\necho 'sleep 1; mkdir -p "$HOME/.local/bin"; cp "${join(userData, 'claude')}" "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"'`)
+  script(
+    join(bin, 'curl'),
+    `[ -f "$HOME/tried" ] || { touch "$HOME/tried"; echo "curl: (28) timed out" >&2; exit 28; }\necho 'sleep 1; mkdir -p "$HOME/.local/bin"; cp "${join(userData, 'claude')}" "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"'`,
+  )
   // SHELL fails, so the app keeps this PATH.
-  const env = { HOME: home, USER: 'test', TMPDIR: tmpdir(), SHELL: '/usr/bin/false', PATH: `${bin}:/usr/bin:/bin`, ...(process.env['DISPLAY'] ? { DISPLAY: process.env['DISPLAY'] } : {}) }
+  const env = {
+    HOME: home,
+    USER: 'test',
+    TMPDIR: tmpdir(),
+    SHELL: '/usr/bin/false',
+    PATH: `${bin}:/usr/bin:/bin`,
+    ...(process.env['DISPLAY'] ? { DISPLAY: process.env['DISPLAY'] } : {}),
+  }
   const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-claude')
@@ -54,10 +64,25 @@ test('an agent of the registry found on this computer signs in, takes the model 
   const userData = mkdtempSync(join(tmpdir(), 'forelens-acp-'))
   const home = join(userData, 'home')
   mkdirSync(home)
-  const agent = (id: string, name: string): object => ({ id, name, version: '1.0.0', description: name, license: 'MIT', distribution: { npx: { package: id } } })
+  const agent = (id: string, name: string): object => ({
+    id,
+    name,
+    version: '1.0.0',
+    description: name,
+    license: 'MIT',
+    distribution: { npx: { package: id } },
+  })
   const registry = createServer((_, res) => res.end(JSON.stringify({ agents: [agent('stand-in', 'Stand-in'), agent('elsewhere', 'Elsewhere')] })))
   await new Promise<void>((ready) => registry.listen(0, '127.0.0.1', ready))
-  const env = { HOME: home, USER: 'test', TMPDIR: tmpdir(), SHELL: '/usr/bin/false', FORELENS_AGENT_REGISTRY: `http://127.0.0.1:${(registry.address() as AddressInfo).port}/`, PATH: [join(import.meta.dirname, 'fixtures', 'acp-bin'), dirname(process.execPath), '/usr/bin', '/bin'].join(':'), ...(process.env['DISPLAY'] ? { DISPLAY: process.env['DISPLAY'] } : {}) }
+  const env = {
+    HOME: home,
+    USER: 'test',
+    TMPDIR: tmpdir(),
+    SHELL: '/usr/bin/false',
+    FORELENS_AGENT_REGISTRY: `http://127.0.0.1:${(registry.address() as AddressInfo).port}/`,
+    PATH: [join(import.meta.dirname, 'fixtures', 'acp-bin'), dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+    ...(process.env['DISPLAY'] ? { DISPLAY: process.env['DISPLAY'] } : {}),
+  }
   const app = await electron.launch({ args: ['.', `--lang=${LANG}`, `--user-data-dir=${userData}`], env, colorScheme: null })
   const win = await app.firstWindow()
   const state = win.getByTestId('worker-state-stand-in')
@@ -78,9 +103,12 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await win.getByTestId('worker-model-stand-in').selectOption('large')
   // A gateway key is not needed until something is generated.
   mkdirSync(join(userData, 'film'))
-  await app.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
-  }, join(userData, 'film'))
+  await app.evaluate(
+    ({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+    },
+    join(userData, 'film'),
+  )
   await win.getByTestId('new-project-dir-pick').click()
   // The name is the folder's until the user types another.
   await expect(win.getByTestId('new-project-name')).toHaveValue('film')
@@ -99,7 +127,10 @@ test('an agent of the registry found on this computer signs in, takes the model 
   await win.getByTestId('project-name').fill('The Unsigned Letter')
   await win.getByTestId('project-settings-save').click()
   await expect(win.getByTestId('topbar-name')).toHaveText('The Unsigned Letter')
-  expect(JSON.parse(readFileSync(join(userData, 'film/.forelens/project.json'), 'utf8'))).toMatchObject({ name: 'The Unsigned Letter', worker: expect.any(String) })
+  expect(JSON.parse(readFileSync(join(userData, 'film/.forelens/project.json'), 'utf8'))).toMatchObject({
+    name: 'The Unsigned Letter',
+    worker: expect.any(String),
+  })
   await win.getByTestId('topbar-name').click()
   await expect(win.getByTestId('project-dir')).toHaveText(join(userData, 'film'))
   await expect(win.getByTestId('worker-pick')).toContainText('Stand-in')

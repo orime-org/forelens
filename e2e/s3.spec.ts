@@ -6,7 +6,9 @@ import { requireTestBuild } from './measure-page.js'
 import { t } from './text.js'
 const FRAME_MS = 1000 / 24
 // Each sample clip opens with a pulse at its first frame; the room tone and the line also carry one every second.
-const CLIP_STARTS = readingSample().sounds.map((s) => s.startFrame).sort((a, b) => a - b)
+const CLIP_STARTS = readingSample()
+  .sounds.map((s) => s.startFrame)
+  .sort((a, b) => a - b)
 const PULSE_FRAMES = readingPulseFrames()
 const defaultOutputLabel = async (): Promise<string> =>
   (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? ''
@@ -114,7 +116,11 @@ test('S3: after a scrub and Play, clips that start and clips already playing sou
   const { outputLatency, outputTimestamp, ...context } = latency
   // The reported output latency is a reference for the device that played (design 6.6): only the audible run keeps it,
   // and a run where the system moved the output mid-way keeps neither device's figure. Schedule errors do not depend on it.
-  if (AUDIBLE) report('s3-live-latency.json', deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp } : { outputChanged: { from: deviceBefore, to: deviceAfter } })
+  if (AUDIBLE)
+    report(
+      's3-live-latency.json',
+      deviceAfter === deviceBefore ? { device: deviceBefore, outputLatency, outputTimestamp } : { outputChanged: { from: deviceBefore, to: deviceAfter } },
+    )
   report('s3-live.json', { trials, ...context })
   // Both kinds of pulse are measured: a clip starting, and a marker inside the room tone already playing.
   expect(trials.some((t) => t.clipStart === null)).toBe(true)
@@ -122,7 +128,8 @@ test('S3: after a scrub and Play, clips that start and clips already playing sou
   expect(trials.find((t) => t.fromFrame === 170)).toMatchObject({ pulseFrame: 186, clipStart: null })
   expect(trials.some((t) => t.clipStart !== null)).toBe(true)
   for (const trial of trials) expect(Math.abs(trial.scheduleErrorMs), `from ${trial.fromFrame}`).toBeLessThan(FRAME_MS)
-  if (AUDIBLE) expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
+  if (AUDIBLE)
+    expect(deviceAfter, 'the system output changed while playing, so the latency record is void: keep one output and run S3 again').toBe(deviceBefore)
 })
 
 test('S3: after a scrub and Play, the frame where a clip starts reaches the screen within one frame of its sound', async () => {
@@ -146,17 +153,20 @@ test('S3: after a scrub and Play, the frame where a clip starts reaches the scre
     await scrubTo(win, lanes, fromFrame)
     await win.getByTestId('play').click()
     await win.waitForFunction((f) => (window as unknown as Recorder).__shown.some((s) => s.frame >= f), pulseFrame)
-    const measured = await win.evaluate(([f, refresh]) => {
-      const w = window as unknown as Recorder
-      // The clip that starts at the pulse frame begins at its first sample; clips already under way start part-way in.
-      const when = Math.min(...w.__starts.filter((s) => s.offset === 0).map((s) => s.when))
-      const out = w.__ctx.getOutputTimestamp()
-      const atSpeakers = out.performanceTime! + (when - out.contextTime!) * 1000
-      // The draw runs after the rendering update of the frame it was asked in, so the canvas is composited in the
-      // next frame, which starts at the refresh recorded here and is on screen one refresh later.
-      const shown = w.__shown.find((s) => s.frame >= f)!.at + refresh
-      return shown - atSpeakers
-    }, [pulseFrame, refreshMs] as const)
+    const measured = await win.evaluate(
+      ([f, refresh]) => {
+        const w = window as unknown as Recorder
+        // The clip that starts at the pulse frame begins at its first sample; clips already under way start part-way in.
+        const when = Math.min(...w.__starts.filter((s) => s.offset === 0).map((s) => s.when))
+        const out = w.__ctx.getOutputTimestamp()
+        const atSpeakers = out.performanceTime! + (when - out.contextTime!) * 1000
+        // The draw runs after the rendering update of the frame it was asked in, so the canvas is composited in the
+        // next frame, which starts at the refresh recorded here and is on screen one refresh later.
+        const shown = w.__shown.find((s) => s.frame >= f)!.at + refresh
+        return shown - atSpeakers
+      },
+      [pulseFrame, refreshMs] as const,
+    )
     await win.getByTestId('play').click()
     trials.push({ fromFrame, pulseFrame, pictureErrorMs: Math.round(measured * 1000) / 1000 })
   }
@@ -172,7 +182,9 @@ test('S3: after a scrub and Play, the frame where a clip starts reaches the scre
 
 // Times in seconds where the decoded audio first rises above half scale after at least 0.1 s of quiet.
 function pulseTimes(file: string): number[] {
-  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { maxBuffer: 64 * 1024 * 1024 })
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], {
+    maxBuffer: 64 * 1024 * 1024,
+  })
   const samples = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)
   const times: number[] = []
   let last = -1
@@ -193,7 +205,9 @@ interface Streams {
 }
 
 function streams(file: string): Streams {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,duration,start_time', '-of', 'json', file], { encoding: 'utf8' })
+  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,duration,start_time', '-of', 'json', file], {
+    encoding: 'utf8',
+  })
   const all = (JSON.parse(out) as { streams: { codec_type: string; codec_name: string; duration: string; start_time: string }[] }).streams
   const of = (type: string) => all.find((s) => s.codec_type === type)!
   return {

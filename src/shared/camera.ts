@@ -18,7 +18,7 @@ export const CameraSchema = z.object({
   moves: z
     .array(CameraKeySchema)
     .min(2)
-    .refine((keys) => keys.every((k, i) => i === 0 || k.frame > keys[i - 1]!.frame), 'the frames of a camera\'s moves have to go up')
+    .refine((keys) => keys.every((k, i) => i === 0 || k.frame > keys[i - 1]!.frame), "the frames of a camera's moves have to go up")
     .optional(),
 })
 export type Camera = z.infer<typeof CameraSchema>
@@ -32,7 +32,13 @@ export function cameraPose(camera: Camera, frame: number): Pose {
   let lens = camera.focalLength
   const keys = camera.moves.map((k) => ({ frame: k.frame, v: [...k.position, ...k.target, (lens = k.focalLength ?? lens)] }))
   const at = Math.min(Math.max(frame, keys[0]!.frame), keys.at(-1)!.frame)
-  const i = Math.max(0, Math.min(keys.length - 2, keys.findLastIndex((k) => k.frame <= at)))
+  const i = Math.max(
+    0,
+    Math.min(
+      keys.length - 2,
+      keys.findLastIndex((k) => k.frame <= at),
+    ),
+  )
   const [a, b] = [keys[i]!, keys[i + 1]!]
   const span = b.frame - a.frame
   const u = (at - a.frame) / span

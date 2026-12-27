@@ -1,0 +1,72 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // What AGENTS.md asks of the code and a program can see. `pnpm lint` and CI fail on any of it.
+  "plugins": ["typescript", "react", "import", "vitest", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/explicit-module-boundary-types": "error",
+    "no-var": "error",
+    "no-empty": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "destructuredArrayIgnorePattern": "^_", "ignoreRestSiblings": true }],
+    "import/no-cycle": "error",
+    "max-lines": ["error", { "max": 800, "skipComments": true, "skipBlankLines": true }],
+    "react/rules-of-hooks": "error",
+    // Interface text comes from locales/; only signs and the owner's name stand in the markup itself.
+    "react/jsx-no-literals": ["error", { "allowedStrings": ["·", "/", "→", "›", "‹", "×", "?", "© 2026 Orime, Inc.", "Apache License 2.0"] }],
+    // An effect here names what it runs on, which is often less than what it reads.
+    "react/exhaustive-deps": "off",
+    // These four are for code the React compiler rewrites, which this app does not use.
+    "react/refs": "off",
+    "react/immutability": "off",
+    "react/set-state-in-effect": "off",
+    "react/preserve-manual-memoization": "off",
+    // A list that changes while it is walked is copied first.
+    "unicorn/no-useless-spread": "off",
+    "vitest/no-focused-tests": "error",
+    "vitest/no-disabled-tests": "error",
+    // A second argument of expect() says which case failed.
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    "vitest/require-to-throw-message": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/require-mock-type-parameters": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["**/main/**", "**/renderer/**", "**/preload/**", "electron", "node:*", "react", "react-dom"], "message": "shared runs in every process: it knows none of them, no Node and no React." }] }
+        ]
+      }
+    },
+    {
+      "files": ["src/renderer/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/main/**", "electron", "node:*"], "message": "The window reaches Node and the project's files only through the preload API (bridge.ts)." }] }]
+      }
+    },
+    {
+      "files": ["src/main/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["**/renderer/**", "!**/renderer/src/theme/tokens.css?raw", "react", "react-dom"], "message": "The main process takes nothing of the window's code; what both need goes into src/shared." }] }
+        ]
+      }
+    },
+    {
+      "files": ["src/preload/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/main/**", "**/renderer/**"], "message": "preload only passes messages; types it needs are in src/shared." }] }] }
+    },
+    {
+      // A test may hold one side against the other, and a table of cases may be long.
+      "files": ["**/__tests__/**", "e2e/**"],
+      "rules": { "no-restricted-imports": "off", "max-lines": "off" }
+    }
+  ],
+  "ignorePatterns": ["out", "release", "src/shared/vendor", "test-results", "e2e/fixtures"]
+}

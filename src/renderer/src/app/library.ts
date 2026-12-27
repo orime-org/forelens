@@ -3,7 +3,8 @@ import type { Annotation, Asset } from '../../../shared/workspace/records.js'
 import { fileOf, isCharacter, isPlace, seenIn } from '../../../shared/workspace/pictures.js'
 import { madeName } from './made-name.js'
 import { sceneLabel, type Translate } from '../i18n.js'
-import { pictured, sceneVersions, shownNames, type Workspace } from './workspace.js'
+import { pictured, sceneVersions, type Workspace } from './workspace.js'
+import { shownNames } from './crew.js'
 
 // The kinds the library is laid out by. A picture that shows nobody by name is one of the film's own pictures.
 export const LIBRARY_KINDS = ['characters', 'places', 'things', 'pictures', 'videos', 'sounds', 'yours'] as const
@@ -21,7 +22,19 @@ export interface LibraryCard {
 }
 
 const kindOf = (ws: Workspace, a: Asset, name: string | null): LibraryKind =>
-  a.media === 'audio' && a.kind !== 'upload' ? 'sounds' : name !== null ? (isCharacter(ws, name) || ws.agents.some((x) => x.template === 'actor' && x.name === name) ? 'characters' : isPlace(ws, name) || a.kind === 'location' ? 'places' : 'things') : a.kind === 'upload' ? 'yours' : a.media === 'video' ? 'videos' : 'pictures'
+  a.media === 'audio' && a.kind !== 'upload'
+    ? 'sounds'
+    : name !== null
+      ? isCharacter(ws, name) || ws.agents.some((x) => x.template === 'actor' && x.name === name)
+        ? 'characters'
+        : isPlace(ws, name) || a.kind === 'location'
+          ? 'places'
+          : 'things'
+      : a.kind === 'upload'
+        ? 'yours'
+        : a.media === 'video'
+          ? 'videos'
+          : 'pictures'
 
 // The library as cards, those with the newest files first. Pictures of one name are its versions, a voice is a card of
 // its own, and files without a name are versions of each other when an agent gave them the same title.
@@ -57,7 +70,8 @@ export function scenesOf(ws: Workspace, card: LibraryCard, t: Translate): string
   })
 }
 
-export const sceneNames = (ws: Workspace, ids: string[], t: Translate): string[] => ws.scenes.flatMap((s, i) => (ids.includes(s.id) ? [sceneLabel(t, i, s.title)] : []))
+export const sceneNames = (ws: Workspace, ids: string[], t: Translate): string[] =>
+  ws.scenes.flatMap((s, i) => (ids.includes(s.id) ? [sceneLabel(t, i, s.title)] : []))
 
 // One thing made for a scene. `versionId`: a version of the scene that is no file of the project, as in the sample.
 export interface SceneResult {
@@ -69,7 +83,12 @@ export interface SceneResult {
 
 // What was made for one scene, by kind and the newest first, what is being made for it, and the notes on it all. The
 // pictures an agent only took to check its own work are not among them.
-export function resultsOf(ws: Workspace, files: MadeFile[], sceneId: string, t: Translate): { groups: { kind: 'video' | 'white' | 'image' | 'audio'; results: SceneResult[] }[]; running: string[]; notes: Annotation[] } {
+export function resultsOf(
+  ws: Workspace,
+  files: MadeFile[],
+  sceneId: string,
+  t: Translate,
+): { groups: { kind: 'video' | 'white' | 'image' | 'audio'; results: SceneResult[] }[]; running: string[]; notes: Annotation[] } {
   const inFolder = (url: string | null): string | null => (url?.startsWith('forelens-file:') ? fileOf(url).normalize() : null)
   const assets = new Map(ws.assets.flatMap((a) => (inFolder(a.url) ? [[inFolder(a.url)!, a] as const] : [])))
   const versions = sceneVersions(ws, sceneId)
@@ -89,13 +108,29 @@ export function resultsOf(ws: Workspace, files: MadeFile[], sceneId: string, t: 
     return scenesOf(ws, { key: '', kind: 'pictures', title: label, name: null, versions: [asset ?? ({ label } as Asset)] }, t).includes(sceneId)
   }
   const numbered = (version: number): string => t('filmExport.version', { version })
-  const notedOn = (path: string): Annotation[] => ws.annotations.filter((a) => (a.on.kind === 'file' ? a.on.path.normalize() === path.normalize() : a.on.kind === 'image' && a.on.assetId === assets.get(path.normalize())?.id))
-  const made = files.filter((f) => !['model', null].includes(mediaOf(f.path)) && madeHere(f)).map((file): SceneResult => {
-    const version = versionOf.get(file.path.normalize())
-    const title = assets.get(file.path.normalize())?.label ?? madeName(t, file.path)
-    return { file, title: version ? `${numbered(version.version)}${madeOf(file.path).kind === 'real' ? '' : ` · ${title}`}` : title, notes: notedOn(file.path).length }
-  })
-  const without = versions.filter((g) => !inFolder(g.videoUrl)).map((g): SceneResult => ({ file: { path: g.videoUrl!, url: g.videoUrl!, at: 0 }, title: numbered(g.version), notes: ws.annotations.filter((a) => a.on.kind === 'picture' && a.on.generationId === g.id).length, versionId: g.id }))
+  const notedOn = (path: string): Annotation[] =>
+    ws.annotations.filter((a) =>
+      a.on.kind === 'file' ? a.on.path.normalize() === path.normalize() : a.on.kind === 'image' && a.on.assetId === assets.get(path.normalize())?.id,
+    )
+  const made = files
+    .filter((f) => !['model', null].includes(mediaOf(f.path)) && madeHere(f))
+    .map((file): SceneResult => {
+      const version = versionOf.get(file.path.normalize())
+      const title = assets.get(file.path.normalize())?.label ?? madeName(t, file.path)
+      return {
+        file,
+        title: version ? `${numbered(version.version)}${madeOf(file.path).kind === 'real' ? '' : ` · ${title}`}` : title,
+        notes: notedOn(file.path).length,
+      }
+    })
+  const without = versions
+    .filter((g) => !inFolder(g.videoUrl))
+    .map((g): SceneResult => ({
+      file: { path: g.videoUrl!, url: g.videoUrl!, at: 0 },
+      title: numbered(g.version),
+      notes: ws.annotations.filter((a) => a.on.kind === 'picture' && a.on.generationId === g.id).length,
+      versionId: g.id,
+    }))
   const kindOfResult = ({ file }: SceneResult): 'video' | 'white' | 'image' | 'audio' => {
     const { kind } = madeOf(file.path)
     return kind === 'white' || kind === 'depth' ? 'white' : ((mediaOf(file.path) ?? 'video') as 'video' | 'image' | 'audio')
@@ -103,8 +138,15 @@ export function resultsOf(ws: Workspace, files: MadeFile[], sceneId: string, t: 
   const all = [...made, ...without]
   const paths = new Set(made.map((r) => r.file.path.normalize()))
   return {
-    groups: (['video', 'white', 'image', 'audio'] as const).map((kind) => ({ kind, results: all.filter((r) => kindOfResult(r) === kind) })).filter((g) => g.results.length > 0),
+    groups: (['video', 'white', 'image', 'audio'] as const)
+      .map((kind) => ({ kind, results: all.filter((r) => kindOfResult(r) === kind) }))
+      .filter((g) => g.results.length > 0),
     running: ws.messages.flatMap((m) => (m.job?.scenes?.includes(sceneId) ? [m.job.title] : [])),
-    notes: ws.annotations.filter(({ on }) => ('sceneId' in on && on.sceneId === sceneId) || (on.kind === 'file' && paths.has(on.path.normalize())) || (on.kind === 'image' && made.some((r) => assets.get(r.file.path.normalize())?.id === on.assetId))),
+    notes: ws.annotations.filter(
+      ({ on }) =>
+        ('sceneId' in on && on.sceneId === sceneId) ||
+        (on.kind === 'file' && paths.has(on.path.normalize())) ||
+        (on.kind === 'image' && made.some((r) => assets.get(r.file.path.normalize())?.id === on.assetId)),
+    ),
   }
 }

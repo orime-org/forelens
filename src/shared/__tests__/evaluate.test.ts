@@ -8,7 +8,14 @@ function build(scene: SceneData, ops: Operation[]): SceneData {
 }
 
 const reading = build(readingScene(), [
-  { op: 'move', entityId: 'lin', keys: [{ frame: 0, position: [0, 0, 0], yawDeg: 0 }, { frame: 24, position: [1, 0, 0.4], yawDeg: 90 }] },
+  {
+    op: 'move',
+    entityId: 'lin',
+    keys: [
+      { frame: 0, position: [0, 0, 0], yawDeg: 0 },
+      { frame: 24, position: [1, 0, 0.4], yawDeg: 90 },
+    ],
+  },
   { op: 'play_clip', entityId: 'lin', clip: 'walk', startFrame: 0, frames: 24, loop: true },
   { op: 'play_clip', entityId: 'lin', clip: 'sit', startFrame: 24, frames: 24 },
   { op: 'reach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, startFrame: 48, frames: 12 },
@@ -66,9 +73,7 @@ describe('evaluateFrame', () => {
   })
 
   it('detaches at the end frame and uses the start attachment before any attach', () => {
-    const s = build(cosmeticsScene(), [
-      { op: 'attach', entityId: 'bottle', to: { entityId: 'model', point: 'hand_r' }, startFrame: 84, endFrame: 120 },
-    ])
+    const s = build(cosmeticsScene(), [{ op: 'attach', entityId: 'bottle', to: { entityId: 'model', point: 'hand_r' }, startFrame: 84, endFrame: 120 }])
     expect(evaluateFrame(s, 0).bottle?.attachedTo).toEqual({ entityId: 'turntable', point: 'top' })
     expect(evaluateFrame(s, 84).bottle?.attachedTo).toEqual({ entityId: 'model', point: 'hand_r' })
     expect(evaluateFrame(s, 120).bottle?.attachedTo).toBeNull()

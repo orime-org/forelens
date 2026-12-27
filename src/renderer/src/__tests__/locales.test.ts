@@ -20,7 +20,10 @@ function sourceFiles(root: string): string[] {
 
 const dir = join(import.meta.dirname, '../../../../locales')
 const load = (code: string): Record<string, string> => JSON.parse(readFileSync(join(dir, `${code}.json`), 'utf8')) as Record<string, string>
-const CATALOG_SETS = [{ name: 'interface', path: (code: string) => code }, { name: 'sample film', path: (code: string) => `sample/${code}` }]
+const CATALOG_SETS = [
+  { name: 'interface', path: (code: string) => code },
+  { name: 'sample film', path: (code: string) => `sample/${code}` },
+]
 
 function argumentNames(message: string): string[] {
   return [...message.matchAll(/\{\s*([a-zA-Z_][\w]*)\s*[,}]/g)].map((m) => m[1]!).sort()
@@ -79,4 +82,3 @@ describe('locale catalogs', () => {
     for (const code of EXPORT_PROBLEM_CODES) expect(en, code).toHaveProperty([`export.problem.${code}`])
   })
 })
-

@@ -37,18 +37,17 @@ export function wallSpan({ min, max }: Extent, wall: Wall): [number, number] {
 
 // The white-model room: its extent, and the openings in its walls. Each opening lies on its wall, no taller than the
 // room, and openings on one wall do not overlap, so the walls drawn around them stay inside the room.
-export const RoomSchema = z
-  .object({ min: vec3, max: vec3, openings: z.array(OpeningSchema).default([]) })
-  .superRefine(({ min, max, openings }, ctx) => {
-    for (const axis of [0, 1, 2]) if (!(min[axis]! < max[axis]!)) ctx.addIssue({ code: 'custom', path: ['max', axis], message: 'the room must end after it starts on every axis' })
-    openings.forEach((o, i) => {
-      const [from, to] = wallSpan({ min, max }, o.wall)
-      if (o.from < from || o.to > to) ctx.addIssue({ code: 'custom', path: ['openings', i], message: `the opening runs past the ${o.wall} wall` })
-      if (o.height > max[1] - min[1]) ctx.addIssue({ code: 'custom', path: ['openings', i], message: 'the opening is taller than the room' })
-      const overlaps = openings.some((p, j) => j !== i && p.wall === o.wall && p.from < o.to && o.from < p.to)
-      if (overlaps) ctx.addIssue({ code: 'custom', path: ['openings', i], message: `the opening overlaps another on the ${o.wall} wall` })
-    })
+export const RoomSchema = z.object({ min: vec3, max: vec3, openings: z.array(OpeningSchema).default([]) }).superRefine(({ min, max, openings }, ctx) => {
+  for (const axis of [0, 1, 2])
+    if (!(min[axis]! < max[axis]!)) ctx.addIssue({ code: 'custom', path: ['max', axis], message: 'the room must end after it starts on every axis' })
+  openings.forEach((o, i) => {
+    const [from, to] = wallSpan({ min, max }, o.wall)
+    if (o.from < from || o.to > to) ctx.addIssue({ code: 'custom', path: ['openings', i], message: `the opening runs past the ${o.wall} wall` })
+    if (o.height > max[1] - min[1]) ctx.addIssue({ code: 'custom', path: ['openings', i], message: 'the opening is taller than the room' })
+    const overlaps = openings.some((p, j) => j !== i && p.wall === o.wall && p.from < o.to && o.from < p.to)
+    if (overlaps) ctx.addIssue({ code: 'custom', path: ['openings', i], message: `the opening overlaps another on the ${o.wall} wall` })
   })
+})
 export type RoomBounds = z.infer<typeof RoomSchema>
 
 const ROOM_MARGIN = 2
@@ -58,7 +57,9 @@ const ROOM_HEIGHT = 2.8
 export function roomBounds(scene: SceneData): RoomBounds {
   const points: Vec3[] = [
     ...Object.values(scene.startState.transforms).map((t) => t.position),
-    ...Object.values(scene.tracks).flat().flatMap((o) => (o.op === 'move' ? o.keys.map((k) => k.position) : [])),
+    ...Object.values(scene.tracks)
+      .flat()
+      .flatMap((o) => (o.op === 'move' ? o.keys.map((k) => k.position) : [])),
   ]
   if (points.length === 0) points.push([0, 0, 0])
   const xs = points.map((p) => p[0])

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
-import { viewedAs, type LinkedFile } from '../../../shared/made-files.js'
-import { fileAddress, fileOf } from '../../../shared/workspace/pictures.js'
+import { isCheck, viewedAs, type LinkedFile } from '../../../shared/made-files.js'
+import { baseOf, fileAddress, fileOf, stateOf } from '../../../shared/workspace/pictures.js'
 import type { Annotation, AnnotationOn, Asset, Attachment } from '../../../shared/workspace/records.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { shownMoment } from '../app/shown-moment.js'
 import { nameOf, pictured, pinOf, type Workspace } from '../app/workspace.js'
 import { Notable, type TextMark } from '../script/Notable.js'
 import { ActingLine } from '../script/ScriptView.js'
-import { ChatMarkdown, useLinks } from '../workspace/AgentPanel.js'
+import { ChatMarkdown, useLinks } from '../workspace/ChatMarkdown.js'
 import { madeName } from '../app/made-name.js'
 import { useOpenLink } from '../workspace/MadeFiles.js'
 import { FileChip } from '../app/files.js'
@@ -56,15 +56,24 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
   // A character is their look, their voice and what they do and feel in each shot.
   const voices = card?.kind === 'characters' ? ws.assets.filter((a) => a.media === 'audio' && a.url && pictured(ws, a) === card.name) : []
   const voice = voices.findLast((a) => a.step === 'ready') ?? voices.at(-1)
-  const acting = card?.kind === 'characters' ? ws.scenes.flatMap((s, i) => (s.acting ?? []).filter((a) => a.name === card.name).map((a) => ({ scene: sceneLabel(t, i, s.title), a }))) : []
+  const acting =
+    card?.kind === 'characters'
+      ? ws.scenes.flatMap((s, i) => (s.acting ?? []).filter((a) => a.name === card.name).map((a) => ({ scene: sceneLabel(t, i, s.title), a })))
+      : []
 
-  // What it was generated from.
+  // What it was generated from, and what was made from it since.
   const [from, setFrom] = useState<string[]>([])
+  const [into, setInto] = useState<string[]>([])
   const [notOpened, open] = useOpenLink()
   const root = ws.project.root
   useEffect(() => {
-    if (root && path) void bridge.madeFrom(root, path).then(setFrom)
+    if (!root || !path) return
+    void bridge.madeFrom(root, path).then(setFrom)
+    void bridge.madeFiles(root).then((files) => setInto(files.filter((f) => f.from?.includes(path) && !isCheck(f.path)).map((f) => f.path)))
   }, [root, path])
+  const shows = asset && media === 'image' ? pictured(ws, asset) : null
+  const base = shows !== null && path !== undefined && baseOf(ws, shows) === path
+  const state = shows !== null && asset?.state ? stateOf(ws, shows, asset.state) : undefined
 
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const [now, setNow] = useState(0)
@@ -73,16 +82,22 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
   const plays = media === 'video' || media === 'audio'
   // Pictures of the library keep their notes by the library's id, whichever file stands behind it.
   const on = (place: { x: number; y: number } | { quote: string } | null): AnnotationOn =>
-    asset && (media === 'image' || !path) ? { kind: 'image', assetId: asset.id, x: 0.5, y: 0.5, ...place } : { kind: 'file', path: path!, ...place, ...(plays ? { seconds: Math.round((player.current?.currentTime ?? 0) * 10) / 10 } : {}) }
+    asset && (media === 'image' || !path)
+      ? { kind: 'image', assetId: asset.id, x: 0.5, y: 0.5, ...place }
+      : { kind: 'file', path: path!, ...place, ...(plays ? { seconds: Math.round((player.current?.currentTime ?? 0) * 10) / 10 } : {}) }
   const say = (): void => {
     if (!text.trim()) return
     onSay(on(null), text)
     setText('')
   }
 
-  const notes = ws.annotations.filter((a) => (a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && [a.on.path, a.on.page].some((p) => p?.normalize() === path?.normalize())))
+  const notes = ws.annotations.filter((a) =>
+    a.on.kind === 'image' ? a.on.assetId === asset?.id : a.on.kind === 'file' && [a.on.path, a.on.page].some((p) => p?.normalize() === path?.normalize()),
+  )
   // A pin on a video stands there around its moment only.
-  const pins = notes.filter((a) => 'x' in a.on && a.on.x !== undefined && (media === 'image' || (a.on.kind === 'file' && Math.abs((a.on.seconds ?? 0) - now) < 0.5)))
+  const pins = notes.filter(
+    (a) => 'x' in a.on && a.on.x !== undefined && (media === 'image' || (a.on.kind === 'file' && Math.abs((a.on.seconds ?? 0) - now) < 0.5)),
+  )
   // Notes on words of a text show at the words.
   const listed = notes.filter((a) => !(a.on.kind === 'file' && a.on.quote))
   // The newest note comes into view.
@@ -104,7 +119,9 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
     onAnnotate(place, at, { shown })
   }
 
-  const placeholder = plays ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) }) : t(media === 'image' ? 'image.sayPlaceholder' : media === 'page' ? 'file.sayPage' : 'file.sayText')
+  const placeholder = plays
+    ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) })
+    : t(media === 'image' ? 'image.sayPlaceholder' : media === 'page' ? 'file.sayPage' : 'file.sayText')
   const clock = { onTimeUpdate: () => setNow(player.current?.currentTime ?? 0), onSeeked: () => setNow(player.current?.currentTime ?? 0) }
   const list = (
     <div className="file-notes" ref={noteList}>
@@ -140,20 +157,37 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
     },
   }
   return (
-    <Dialog
-      title={title}
-      testId="file-dialog"
-      className={media === 'audio' ? 'picture-dialog' : 'picture-dialog with-side'}
-      onClose={onClose}
-    >
+    <Dialog title={title} testId="file-dialog" className={media === 'audio' ? 'picture-dialog' : 'picture-dialog with-side'} onClose={onClose}>
       {problem ? (
         <p>{t(problem)}</p>
       ) : (
         <div className={`picture-review${media === 'page' ? ' page-review' : ''}`}>
           {media === 'page' ? (
-            <PageFile key={path} ws={ws} path={path!} title={title} t={t} notes={notes} highlight={highlight} onAnnotate={onAnnotate} onPin={onPin} onLink={open} />
+            <PageFile
+              key={path}
+              ws={ws}
+              path={path!}
+              title={title}
+              t={t}
+              notes={notes}
+              highlight={highlight}
+              onAnnotate={onAnnotate}
+              onPin={onPin}
+              onLink={open}
+            />
           ) : media === 'text' ? (
-            <FileText key={url} text={'text' in viewed ? (viewed.text ?? '') : ''} plain={!/\.md$/i.test(path!)} line={'line' in viewed ? viewed.line : undefined} notes={notes} ws={ws} t={t} highlight={highlight} onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })} onPin={onPin} />
+            <FileText
+              key={url}
+              text={'text' in viewed ? (viewed.text ?? '') : ''}
+              plain={!/\.md$/i.test(path!)}
+              line={'line' in viewed ? viewed.line : undefined}
+              notes={notes}
+              ws={ws}
+              t={t}
+              highlight={highlight}
+              onAnnotate={(quote, at) => onAnnotate(on({ quote }), at, { quote })}
+              onPin={onPin}
+            />
           ) : media === 'audio' ? (
             <audio className="file-sound" ref={player} src={url} controls {...clock} />
           ) : (
@@ -163,7 +197,13 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                   <img src={url} alt={title} onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 16 / 9)} />
                 ) : (
                   // Taller than its picture, so that its controls stand below it and all of the picture can be pointed at.
-                  <video ref={player} src={url} controls onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} {...clock} />
+                  <video
+                    ref={player}
+                    src={url}
+                    controls
+                    onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)}
+                    {...clock}
+                  />
                 )}
                 <div className="picture-points" data-testid="picture-points" onClick={(e) => void point(e)}>
                   {pins.map((a) => (
@@ -188,6 +228,20 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                   </div>
                 </div>
               )}
+              {(base || asset?.state || (shows !== null && asset?.step !== 'ready')) && (
+                <div className="made-from" data-testid="file-role">
+                  <b>{base ? t('file.base') : asset!.state ? t('file.state', { state: asset!.state }) : t('file.notInUse')}</b>
+                  <span className="hint">
+                    {base
+                      ? t('file.baseHint')
+                      : asset!.state && asset!.step !== 'ready'
+                        ? t('file.notInUse')
+                        : state
+                          ? t('file.stateHint', { changes: state.changes, stays: state.stays })
+                          : null}
+                  </span>
+                </div>
+              )}
               {card?.kind === 'characters' && (
                 <div className="character" data-testid="character">
                   <b>{t('file.voice')}</b>
@@ -201,16 +255,39 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                   </div>
                 </div>
               )}
-              {usedIn.length > 0 && <span className="hint" data-testid="file-used-in">{t('file.usedIn', { scenes: usedIn.join(' · ') })}</span>}
-              {from.length > 0 && (
-                <div className="made-from" data-testid="made-from">
-                  <b>{t('file.madeFrom')}</b>
-                  {from.map((source) => {
-                    const kind = viewedAs(source)
-                    return <FileChip key={source} file={{ id: source, name: madeName(t, source), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(source) }} onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))} />
-                  })}
-                  {notOpened && <span className="hint">{t(notOpened)}</span>}
-                </div>
+              {usedIn.length > 0 && (
+                <span className="hint" data-testid="file-used-in">
+                  {t('file.usedIn', { scenes: usedIn.join(' · ') })}
+                </span>
+              )}
+              {(
+                [
+                  ['made-from', 'file.madeFrom', from],
+                  ['made-into', 'file.madeInto', into],
+                ] as const
+              ).map(
+                ([id, called, files]) =>
+                  files.length > 0 && (
+                    <div key={id} className="made-from" data-testid={id}>
+                      <b>{t(called)}</b>
+                      {files.map((source) => {
+                        const kind = viewedAs(source)
+                        return (
+                          <FileChip
+                            key={source}
+                            file={{
+                              id: source,
+                              name: madeName(t, source),
+                              kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind,
+                              url: fileAddress(source),
+                            }}
+                            onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))}
+                          />
+                        )
+                      })}
+                      {notOpened && <span className="hint">{t(notOpened)}</span>}
+                    </div>
+                  ),
               )}
               {list}
               <textarea {...line} />
@@ -227,22 +304,58 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
 
 // Says on each element which line of the text it begins at, for a link to a line.
 type Tree = { position?: { start: { line: number } }; properties?: Record<string, unknown>; children?: Tree[] }
-const withLines = () => (tree: Tree): void => {
-  if (tree.position && tree.properties) tree.properties['dataLine'] = tree.position.start.line
-  tree.children?.forEach(withLines())
-}
+const withLines =
+  () =>
+  (tree: Tree): void => {
+    if (tree.position && tree.properties) tree.properties['dataLine'] = tree.position.start.line
+    tree.children?.forEach(withLines())
+  }
 
-function FileText({ text, plain, line, notes, ws, t, highlight, onAnnotate, onPin }: { text: string; plain: boolean; line: number | undefined; notes: Annotation[]; ws: Workspace; t: Translate; highlight: ReadonlySet<string>; onAnnotate(quote: string, at: { x: number; y: number }): void; onPin(a: Annotation): void }): JSX.Element {
+function FileText({
+  text,
+  plain,
+  line,
+  notes,
+  ws,
+  t,
+  highlight,
+  onAnnotate,
+  onPin,
+}: {
+  text: string
+  plain: boolean
+  line: number | undefined
+  notes: Annotation[]
+  ws: Workspace
+  t: Translate
+  highlight: ReadonlySet<string>
+  onAnnotate(quote: string, at: { x: number; y: number }): void
+  onPin(a: Annotation): void
+}): JSX.Element {
   const links = useLinks(t)
   const box = useRef<HTMLDivElement>(null)
-  const marks = useMemo(() => notes.flatMap((a): TextMark[] => (a.on.kind === 'file' && a.on.quote ? [{ id: a.id, quote: a.on.quote, done: pinOf(ws, a).done, onOpen: () => onPin(a) }] : [])), [ws.annotations, ws.tasks])
+  const marks = useMemo(
+    () =>
+      notes.flatMap((a): TextMark[] =>
+        a.on.kind === 'file' && a.on.quote ? [{ id: a.id, quote: a.on.quote, done: pinOf(ws, a).done, onOpen: () => onPin(a) }] : [],
+      ),
+    [ws.annotations, ws.tasks],
+  )
   useEffect(() => {
     if (!line || !box.current) return
     const at = [...box.current.querySelectorAll<HTMLElement>('[data-line]')].findLast((el) => Number(el.dataset['line']) <= line)
     if (at) box.current.scrollTop = at.offsetTop - box.current.offsetTop
   }, [line])
   return (
-    <Notable host={box} className={`file-text markdown${plain ? ' plain' : ''}`} data-testid="file-text" marks={marks} shown={highlight} t={t} onAnnotate={(note, at) => onAnnotate(note.quote, at)}>
+    <Notable
+      host={box}
+      className={`file-text markdown${plain ? ' plain' : ''}`}
+      data-testid="file-text"
+      marks={marks}
+      shown={highlight}
+      t={t}
+      onAnnotate={(note, at) => onAnnotate(note.quote, at)}
+    >
       {plain ? text : <ChatMarkdown links={links} text={text} rehypePlugins={[withLines]} />}
     </Notable>
   )

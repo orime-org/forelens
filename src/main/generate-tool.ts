@@ -1,0 +1,370 @@
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { z } from 'zod'
+import { FINAL_OF, isFinal, modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
+import type { GenerationRequest } from '../shared/workspace/records.js'
+import {
+  fileOf,
+  generatedFrames,
+  isCharacter,
+  isPlace,
+  loneFrames,
+  pictureProblem,
+  picturesOf,
+  readLibrary,
+  thingsIn,
+  seenIn,
+  speakersIn,
+  voiceProblem,
+} from '../shared/workspace/pictures.js'
+import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
+import { drawnFromProblem } from '../shared/workspace/roots.js'
+import { feelingProblem } from '../shared/workspace/acting.js'
+import { whiteModelProblem } from '../shared/workspace/white-model.js'
+import { madeFiles } from './made-by.js'
+import { causesOf } from './scene-review.js'
+import { askBeforeNext, planIn, reviewWords, wrongWith } from './film-review.js'
+import type { Judge } from './judging.js'
+import { filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
+import type { Tool } from './agent-tools.js'
+import { askedOnce } from './asked-once.js'
+import { loadRecords } from './chat-log.js'
+import {
+  type Studio,
+  type Keep,
+  type Submitting,
+  tool,
+  FILE_INPUTS,
+  staged,
+  heldClip,
+  namesInSet,
+  comparedFile,
+  hasCameras,
+  placedIn,
+  planProblem,
+  weighed,
+} from './studio.js'
+import { finalInput, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
+import { ofUnknownOrigin, outOfDate } from './film-library.js'
+import { scenesOfStills, subjectOfMade } from './look-at-made.js'
+
+// Generates with a model of the gateway, once everything that can be known before it is paid for has been checked.
+export const generateTool = (root: string, studio: Studio, judge: Judge, keep: Keep, make: Submitting): Tool =>
+  tool(
+    'generate',
+    'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body that goes, turns, sits or takes something what carries its weight and what each hand touches (for a picture the whole pose: the reference-pictures skill, "The words settle it"). Of what each person feels at that moment, calm included, give the feeling, its strength and the sign that shows it, and leave the playing to the model. It is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has nothing open for the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before a video is submitted ForeLens has somebody who did not write the prompt judge it once, which takes some minutes: only what contradicts itself or cannot happen is sent back, and once you have changed it, it goes through. A picture or a sound is submitted at once and looked at when it is there. Until this call has answered nothing is being generated yet, so do not say that it is; when your reply ends before that, it goes on by itself and the answer comes to you as a new message. ' +
+      'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one. It says too what somebody who did not make it found when they looked at it.',
+    z.object({
+      title: z.string().min(1).max(60).describe("What is generated, in the user's language"),
+      model: z.string().min(1),
+      input: z.record(z.string(), z.unknown()).describe("The model's parameters, e.g. prompt, duration, resolution, images, videos"),
+      scene: z
+        .string()
+        .optional()
+        .describe(
+          'The scene id, when this one clip is the whole real video of that scene: ForeLens puts it in the scene as its newest finished version as soon as it is done. Left out for one shot of several, a picture or a sound',
+        ),
+      shows: z
+        .string()
+        .optional()
+        .describe(
+          'For a picture: the one character, place or thing it is of, named exactly as `library` has it. When they have a base picture, that file goes into `images`, since every other picture of them is drawn from it and from no other',
+        ),
+      state: z
+        .string()
+        .optional()
+        .describe(
+          'With `shows`, for a picture of them in a state of the plan ("states" of a scene: another age, other clothes, hurt, wet, a place after the fire): its name there. Left out for the base picture itself and for another view of the same look',
+        ),
+      new_base: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          'With `shows`, only to replace their base picture: what is wrong in it, or what the user said. Everything made from the old one is made again',
+        ),
+      scenes: z
+        .array(z.string())
+        .optional()
+        .describe(
+          "The ids of the scenes it is made for, by which the user finds it in the asset library; a sheet of a character, place or thing needs none. For a video, always: all the scenes it shows any part of. Empty only when nobody, no place and no line of the film is in it, or for the recording of a character's voice",
+        ),
+      without_white_model: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Only when the user themself asked for this clip to be made without the white model, after you told them what that means: camera, paths and timing are then the model's own, and so are faces and voices unless pictures carry them. What they said, in their words. Never your own choice",
+        ),
+      again: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
+        ),
+      full_size_wanted: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice'),
+      not_seen: z
+        .array(z.string())
+        .optional()
+        .describe('Characters, places or things of those scenes that are not to be seen in it, and characters the prompt only speaks of'),
+      feelings: z
+        .array(
+          z.object({
+            name: z.string().min(1).describe('Who, named exactly as in the script'),
+            shot: z
+              .number()
+              .int()
+              .positive()
+              .optional()
+              .describe(
+                'The planned shot it is for, counted from 1; for a clip that is a whole scene (`scene`), one entry for every shot of its "acting" and everyone in it',
+              ),
+            words: z.string().min(1).describe('The piece of the prompt that says what they feel there and what shows it, exactly as it stands in the prompt'),
+          }),
+        )
+        .optional()
+        .describe('Always, for a picture, a video and a sound alike: what everyone seen or heard in it feels, calm included. Empty only when nobody is'),
+    }),
+    (made, signal) =>
+      askedOnce(root, made.title, async () => {
+        const {
+          title,
+          model,
+          input: asked,
+          scene,
+          shows,
+          not_seen = [],
+          state,
+          new_base: anew,
+          without_white_model: free,
+          full_size_wanted: wanted,
+          again,
+          feelings,
+        } = made
+        if (scene) studio.bundle(root, scene)
+        const wrong = modelProblem(model)
+        if (wrong) throw new Error(wrong)
+        const key = studio.gatewayKey()
+        if (!key) return studio.text('gen.noKey')
+        const records = loadRecords(root)
+        // A picture of a state is for the scenes the plan has it in.
+        const inState = state
+          ? readLibrary(records)
+              .scenes.filter((s) => s.states?.some((x) => x.name === shows && x.state === state))
+              .map((s) => s.id)
+          : []
+        const told = made.scenes ?? (scene ? [scene] : inState.length > 0 ? inState : undefined)
+        const painted = shows ? [] : scenesOfStills(readLibrary(records), filesIn(root, asked))
+        const scenes = painted.length > 0 ? [...new Set([...(told ?? []), ...painted])] : told
+        // Every clip is a sample first, which the user sees before its full size is paid for.
+        const input = isFinal(model) ? finalInput(root, model, asked, wanted) : model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked
+        const unnamed = unnamedReferences(input)
+        if (unnamed.length > 0)
+          throw new Error(
+            `the prompt does not say what these files are for: ${unnamed.join(', ')}. Name each of them in the prompt with who or what it shows and what to take from it, or leave it out.`,
+          )
+        const gone = FILE_INPUTS.flatMap((name) => input[name]).filter(
+          (f): f is string => typeof f === 'string' && !/^[a-z]+:/i.test(f) && !existsSync(resolve(root, f)),
+        )
+        const early = FILE_INPUTS.flatMap((name) => input[name]).filter(
+          (f): f is string => typeof f === 'string' && beingJudged(root).includes(f.replace(/^\.?\//, '')),
+        )
+        if (early.length > 0)
+          throw new Error(`Somebody who did not make it is still looking at ${early.join(', ')}. Their report comes by itself; make nothing from it before.`)
+        // A picture or clip found wrong is wrong in everything made from it.
+        const faulty = FILE_INPUTS.flatMap((name) => input[name])
+          .filter((f): f is string => typeof f === 'string')
+          .map((f) => f.replace(/^\.?\//, ''))
+          .flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
+        if (faulty.length > 0)
+          throw new Error(
+            `Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first, or, when the user has said that one is good as it is, put that down with accept_result.`,
+          )
+        const files = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string')
+        const unknown = ofUnknownOrigin(
+          root,
+          [...FILE_INPUTS.slice(0, 3).flatMap((name) => input[name])].filter((f): f is string => typeof f === 'string'),
+        )
+        if (unknown.length > 0)
+          throw new Error(
+            `Nobody can tell where these come from: ${unknown.join(', ')}. For one you cut out of another file, say so with add_to_library (\`cut_from\`); a still of the scene you take again with photograph_shot or photograph_set; anything else is made with generate.`,
+          )
+        const old = outOfDate(
+          root,
+          [...files, ...(isFinal(model) ? [String(input['draft'])] : [])].filter(
+            (f) => !(anew && shows && picturesOf(readLibrary(records), shows).some((a) => fileOf(a.url!) === f.replace(/^\.?\//, ''))),
+          ),
+          true,
+        )
+        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input) : null
+        if (rooted) throw new Error(rooted)
+        if (old) throw new Error(old)
+        const draft = isFinal(model) ? wrongWith(root, String(input['draft']), true) : null
+        if (draft)
+          throw new Error(
+            `The full size shows everything the sample shows, and this is still wrong in it:\n${draft}\nMend it and make a new sample first, or, when the user has said that it is good as it is, put that down with accept_result.`,
+          )
+        if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
+        const listed = (await listModels()).find((m) => m.id === model)
+        if (listed?.modality === 'video' && !isFinal(model)) {
+          const shapes = shapeProblem(await pictureSizes(root, input))
+          if (shapes) throw new Error(shapes)
+          if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
+          const library = readLibrary(records)
+          if (
+            scenes.length === 0 &&
+            speakersIn(
+              library,
+              library.scenes.map((s) => s.id),
+              String(input['prompt'] ?? ''),
+            ).length > 0
+          )
+            throw new Error('Lines of the script are spoken in this clip, so it belongs to the story: name its scenes in `scenes`.')
+          if (scenes.length > 0 && !free) {
+            const coming = waitingTasks(root)
+              .filter((w) => !w.got)
+              .map((w) => ({ file: `${w.id}.mp4`, ...(w.from ? { from: w.from } : {}) }))
+            const problem = whiteModelProblem(
+              scenes.map((id) => staged(root, studio.bundle(root, id), id)),
+              input,
+              model,
+              [...madeFiles(root), ...coming],
+              madeFiles(root)
+                .filter((m) => heldClip(studio, root, m))
+                .map((m) => m.file),
+              again,
+            )
+            if (problem) throw new Error(problem)
+          }
+          const things =
+            scenes.length > 0
+              ? thingsIn(
+                  library,
+                  scenes,
+                  scenes.flatMap((id) => namesInSet(studio, root, id)),
+                  String(input['prompt'] ?? ''),
+                )
+              : []
+          const seen = [...new Set([...scenes.flatMap((id) => seenIn(library, id, namesInSet(studio, root, id))), ...things])].filter(
+            (name) => !not_seen.includes(name),
+          )
+          // The user who asked for words alone was told what is lost; everything else is made from the pictures.
+          const placed = placedIn(studio, root, library, scenes).filter((s) => seen.includes(s.place))
+          const problem =
+            free && model === WORDS_VIDEO
+              ? null
+              : (standingProblem(library, madeFiles(root), placed, input) ??
+                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
+          if (problem) throw new Error(problem)
+          const silent =
+            free && model !== STORY_VIDEO
+              ? null
+              : voiceProblem(library, speakersIn(library, scenes, String(input['prompt'] ?? '')), input, !!listed.input_schema?.properties?.['audios'], scenes)
+          if (silent) throw new Error(silent)
+          const lone = seen.length > 0 ? loneFrames(library, madeFiles(root), input) : []
+          if (lone.length > 0)
+            throw new Error(
+              `${lone.join(', ')} was generated by itself. Shots whose frames know nothing of each other each show another room and other things, and cannot be cut together. Make it again over its own still from photograph_shot, with a finished frame of another shot in this place in \`images\` for what everything looks like, as the ways-to-generate skill says.`,
+            )
+          const compared = generatedFrames(madeFiles(root), input).map((file) => ({ file, on: comparedFile(file) }))
+          const unseen = compared.filter((f) => !existsSync(join(root, f.on)))
+          if (unseen.length > 0 && scenes.some((id) => hasCameras(studio, root, id)))
+            throw new Error(
+              `Not held against the white model yet: ${unseen.map((f) => f.file).join(', ')}. Call photograph_shot with the scene, the frame it shows and the picture as \`over\`, open what comes back, and look at every person and thing: in its place, at its size, turned the right way. A video copies what is wrong in its frame. Make a frame that does not fit again, then call generate.`,
+            )
+        }
+        // A moment of a shot shows the same people and place as every clip.
+        if (listed?.modality === 'image' && !shows) {
+          const library = readLibrary(records)
+          const named = [
+            ...(feelings ?? []).map((f) => f.name),
+            ...(scenes ?? []).flatMap((id) => library.scenes.find((s) => s.id === id)?.set?.name ?? []),
+          ].filter((name) => isCharacter(library, name) || isPlace(library, name))
+          const seen = [...new Set([...named, ...(scenes ? thingsIn(library, scenes, [], String(input['prompt'] ?? '')) : [])])].filter(
+            (name) => !not_seen.includes(name),
+          )
+          const placed = placedIn(studio, root, library, scenes ?? []).filter((s) => seen.includes(s.place))
+          const problem =
+            standingProblem(library, madeFiles(root), placed, input) ??
+            pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed))
+          if (problem) throw new Error(problem)
+        }
+        if (!isFinal(model)) {
+          const library = readLibrary(records)
+          // Who stands in the set is known for a clip; for a picture, whom it is of and whom its words name.
+          const people = listed?.modality === 'video' ? (scenes ?? []).flatMap((id) => seenIn(library, id, namesInSet(studio, root, id))) : shows ? [shows] : []
+          const problem = feelingProblem(
+            library,
+            { scenes: listed?.modality === 'video' ? (scenes ?? []) : [], people, absent: not_seen, whole: scene !== undefined },
+            input,
+            feelings,
+          )
+          if (problem) throw new Error(problem)
+        }
+        let left = ''
+        if (!isFinal(model)) {
+          const stop = await askBeforeNext(
+            root,
+            subjectOfMade(root, { title, scene, shows, from: filesIn(root, input) }, listed?.modality ?? 'image'),
+            judge,
+            signal,
+            again,
+          )
+          if (stop) throw new Error(stop)
+          const plan = planIn(records, scenes ?? [])
+          const unsettled = await planProblem(root, scenes ?? [], judge, signal)
+          if (unsettled) throw new Error(unsettled)
+          // A picture or a sound is there sooner than its words are judged, and costs less: it is looked at when it is made.
+          if (listed?.modality === 'video') {
+            const single = ['image', 'end_image', 'video', 'audio'].flatMap((name) =>
+              typeof input[name] === 'string' ? [{ mark: `\`${name}\``, file: input[name] }] : [],
+            )
+            const sent = [...referenceFiles(input), ...single]
+            const given = await givenFiles(root, studio, keep, sent)
+            given.pictures.push(
+              ...(await besideIt(
+                root,
+                studio,
+                keep,
+                sent.map((x) => x.file),
+              )),
+            )
+            const seen = await reviewWords(
+              root,
+              {
+                title: shows ?? scene ?? title,
+                called: shows ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title,
+                input,
+                ...given,
+                plan,
+                whole: scene !== undefined,
+                causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
+              },
+              judge,
+              signal,
+            )
+            if (seen.open) throw new Error(`${studio.text('gen.words.wrong')}\n${weighed(seen.open, studio.text)}\n\n${studio.text('gen.words.next')}`)
+            if (seen.left) left = `\nNoted in the prompt, for when it is written again; nothing waits for it:\n${seen.left}`
+          }
+        }
+        const request: GenerationRequest = {
+          title,
+          model,
+          input,
+          ...(scene ? { scene } : {}),
+          ...(shows ? { shows } : {}),
+          ...(state ? { state } : {}),
+          ...(scenes ? { scenes } : {}),
+        }
+        // Asked for in a turn that is over, it is one piece of work with its judging, and has one report.
+        signal.throwIfAborted()
+        const report = make.submit(request, signal)
+        if (report) return report
+        return `"${title}" is being generated. Its report, naming the files, comes to you as a new message once this reply of yours has ended: do not wait or check for it here, and do not call generate again for it. The user sees that it is being made, and sees the result by itself. End your reply; there is nothing for them to confirm.${left}`
+      }),
+  )

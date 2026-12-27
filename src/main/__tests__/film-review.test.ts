@@ -1,9 +1,29 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BreakdownSchema, unreadIn } from '../../shared/workspace/breakdown.js'
-import { askBeforeNext, filmHolds, letGo, lookAt, notedBefore, planOf, reviewFilm, reviewPlan, reviewScript, reviewsOf, reviewWords, wrongWith, type Plan } from '../film-review.js'
+import {
+  askBeforeNext,
+  filmHolds,
+  letGo,
+  lookAt,
+  lookAtDrawn,
+  notedBefore,
+  planIn,
+  planOf,
+  reviewFilm,
+  reviewPlan,
+  reviewScript,
+  reviewsOf,
+  reviewWords,
+  wrongWith,
+  type Plan,
+} from '../film-review.js'
+import { appendChat } from '../chat-log.js'
+import { noteMaker } from '../made-by.js'
+import { readLibrary } from '../../shared/workspace/pictures.js'
+import { besideMoment, scenesOfStills, subjectOfMade } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 
 let root: string
@@ -19,17 +39,29 @@ afterEach(() => rmSync(root, { recursive: true }))
 const shot = (title: string, feels = 'calm'): object => ({ title, description: 'a table', acting: [{ name: 'Mei', does: 'sits', feels }] })
 const plan = (...shots: object[]): Plan => planOf(BreakdownSchema.parse({ style: 'ink', scenes: [{ title: 'One', shots }] }))
 // Finds what `open` names not settled, and everything else settled by `words`.
-const judge = (open: RegExp | null, words: string[] = [], weight = 'major'): Judge => async (_, message, { take }) => {
-  const questions = [...message.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
-  asked.push(questions.map((q) => q.n))
-  told.push(message)
-  take({ verdicts: questions.map(({ n, text }) => (open?.test(text) ? { n, found: 'nothing', holds: false, weight, ...(weight === 'minor' ? {} : { noticed: 'She does it with no hand.' }), mend: 'which hand' } : { n, found: 'the words', words, holds: true })) })
-}
+const judge =
+  (open: RegExp | null, words: string[] = [], weight = 'major'): Judge =>
+  async (_, message, { take }) => {
+    const questions = [...message.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
+    // The one who only watches and tells is asked nothing by number.
+    if (questions.length === 0) return
+    asked.push(questions.map((q) => q.n))
+    told.push(message)
+    take({
+      verdicts: questions.map(({ n, text }) =>
+        open?.test(text)
+          ? { n, found: 'nothing', holds: false, weight, ...(weight === 'minor' ? {} : { noticed: 'She does it with no hand.' }), mend: 'which hand' }
+          : { n, found: 'the words', words, holds: true },
+      ),
+    })
+  }
 
 describe('judging a plan', () => {
   it('sends back only what is severe, and looks once: what was changed goes on, what comes again as it was is judged again', async () => {
     const two = plan(shot('Wide'), shot('Close'))
-    expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toMatch(/Scene "One":\n- \[severe\] Shot 2\. Bodies.*\n +She does it with no hand\. which hand/)
+    expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toMatch(
+      /Scene "One":\n- \[severe\] Shot 2\. Bodies.*\n +She does it with no hand\. which hand/,
+    )
     expect(asked[0]).toHaveLength(2 * 8 + 1)
     expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toContain('which hand')
     expect(asked[1]).toEqual([10])
@@ -43,7 +75,12 @@ describe('judging a plan', () => {
     expect(asked[2]).toEqual([17, 18, 19, 20, 21, 22, 23, 24])
   })
   it('holds the scenes of a whole film against each other', async () => {
-    const two = { ...plan(shot('He pushes the door into the shop')), scenes: ['One', 'Two'].flatMap((title) => plan(shot(title === 'One' ? 'He pushes the door into the shop' : 'The door opens to the street')).scenes.map((s) => ({ ...s, title }))) }
+    const two = {
+      ...plan(shot('He pushes the door into the shop')),
+      scenes: ['One', 'Two'].flatMap((title) =>
+        plan(shot(title === 'One' ? 'He pushes the door into the shop' : 'The door opens to the street')).scenes.map((s) => ({ ...s, title })),
+      ),
+    }
     expect((await reviewPlan(root, two, judge(/^From scene to scene/, [], 'severe'))).open).toMatch(/^From scene to scene:\n- \[severe\]/)
     expect(told.find((m) => m.includes('From scene to scene'))).toMatch(/into the shop.*to the street/s)
     asked = []
@@ -81,16 +118,36 @@ describe('judging a plan', () => {
   })
 })
 
+describe('the plan as the project keeps it', () => {
+  const kept = {
+    look: { style: 'ink', music: 'none' },
+    scenes: [{ id: 'a', title: 'One', summary: '1. Table. Mei sits.', acting: [{ shot: 1, name: 'Mei', does: 'sits', feels: 'calm' }] }],
+    script: { sections: [] },
+  }
+  it('is read with its style, its scenes and their shots', () => {
+    const read = planIn(kept)
+    expect(read).toMatchObject({ style: 'ink', music: 'none', scenes: [{ title: 'One' }] })
+    expect(read.scenes[0]!.shots).toHaveLength(1)
+  })
+  it('stops the work when it cannot be read, since against an empty plan everything holds', () => {
+    expect(() => planIn({ ...kept, script: undefined })).toThrow()
+    expect(planIn(null).scenes).toEqual([])
+  })
+})
+
 describe('judging the words for a model', () => {
-  const review = (prompt: string, by: Judge): ReturnType<typeof reviewWords> => reviewWords(root, { title: 'Mei', input: { prompt }, files: [], pictures: [], plan: plan(), whole: false, causes: [] }, by)
-  it('judges them once: other words go through, the same ones are judged again', async () => {
+  const review = (prompt: string, by: Judge): ReturnType<typeof reviewWords> =>
+    reviewWords(root, { title: 'Mei', input: { prompt }, files: [], pictures: [], plan: plan(), whole: false, causes: [] }, by)
+  it('judges what was changed in them again, and what still stands as it was only once', async () => {
     const wrong = judge(/Light/, ['Mei sits'], 'severe')
     expect((await review('Mei sits, calm', wrong)).open).toContain('which hand')
     const light = Number(/^(\d+)\. Light/m.exec(told[0]!)![1])
     expect((await review('Mei sits, calm', wrong)).open).toContain('which hand')
     expect(asked[1]).toEqual([light])
-    expect((await review('Mei stands, a lamp from the left', wrong)).open).toBe('')
-    expect(asked).toHaveLength(2)
+    // Written anew, the light is judged again, and with it what goes through the whole clip.
+    expect((await review('Mei sits, a lamp from the left', judge(null, ['Mei sits']))).open).toBe('')
+    const [held, whole] = [/^(\d+)\. What holds each thing/m, /^(\d+)\. All of it together/m].map((q) => Number(q.exec(told[0]!)![1]))
+    expect(asked[2]).toEqual([light, held, whole])
   })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)
@@ -99,7 +156,10 @@ describe('judging the words for a model', () => {
 
 describe('judging the script and the whole film', () => {
   it('asks about each scene and the whole story once, and about a scene that is new', async () => {
-    const script = (...lines: string[]): Plan => ({ ...plan(), scenes: lines.map((line, i) => ({ title: `Scene ${i + 1}`, about: '', place: '', light: '', music: '', shots: [], script: line })) })
+    const script = (...lines: string[]): Plan => ({
+      ...plan(),
+      scenes: lines.map((line, i) => ({ title: `Scene ${i + 1}`, about: '', place: '', light: '', music: '', shots: [], states: [], script: line })),
+    })
     expect((await reviewScript(root, script('A door', 'Hello'), judge(/every line/, [], 'severe'))).open).toContain('which hand')
     expect(asked[0]).toHaveLength(9)
     expect((await reviewScript(root, script('A gate', 'Hi'), judge(null))).open).toBe('')
@@ -109,16 +169,66 @@ describe('judging the script and the whole film', () => {
     expect(asked[1]).toEqual([7, 8, 9, 10, 11, 12])
   })
   it('stands as judged only with the same videos', async () => {
-    const film = (file: string): ReturnType<typeof reviewFilm> => reviewFilm(root, plan(), [{ title: 'One', file, seconds: 5, pictures: [], heard: null, script: '' }], judge(null))
+    const film = (file: string): ReturnType<typeof reviewFilm> =>
+      reviewFilm(root, plan(), [{ title: 'One', file, seconds: 5, pictures: [], heard: null, script: '', beside: ['a.jpg'] }], judge(null))
     expect(filmHolds(root, ['a.mp4'])).toBe(false)
     await film('a.mp4')
     expect(filmHolds(root, ['a.mp4'])).toBe(true)
     expect(filmHolds(root, ['b.mp4'])).toBe(false)
   })
+  it('has the film told by somebody who is shown nothing of the plan, and holds what they told against it', async () => {
+    const blind: string[] = []
+    const watch: Judge = async (instructions, message, answer) => {
+      if (!instructions.includes('You know nothing about it')) return judge(null)(instructions, message, answer)
+      blind.push(message)
+      answer.take({ story: 'Somebody sits at a table.', unclear: ['who she is'] })
+    }
+    const film = [{ title: 'The Letter', file: 'a.mp4', seconds: 5, pictures: ['a.jpg'], heard: 'Hello', script: 'She waits for Tom.', beside: [] }]
+    const first = await reviewFilm(root, plan(shot('Wide')), film, watch)
+    expect(first.seen).toBe('Somebody sits at a table.\n- not clear: who she is')
+    expect(blind[0]).toContain('Hello')
+    expect(blind[0]).not.toMatch(/Tom|Letter|ink|Wide/)
+    expect(told[0]).toContain('Somebody sits at a table.')
+    // The same film again: everything is settled, and nobody has to watch it.
+    expect((await reviewFilm(root, plan(shot('Wide')), film, watch)).seen).toBe('')
+    expect(blind).toHaveLength(1)
+  })
+})
+
+describe('judging a shot drawn by code', () => {
+  const look = (mark: string, by: Judge): ReturnType<typeof lookAtDrawn> =>
+    lookAtDrawn(root, { title: 'One · s1', file: 's1-code.mp4', mark, shot: 'shot 1.', pictures: ['a.jpg'], beside: [], plan: plan(shot('Map')) }, by)
+  it('judges each rendering whole, and one that is the same picture no second time', async () => {
+    expect((await look('a', judge(/^Movement/, [], 'severe'))).open).toContain('which hand')
+    expect(wrongWith(root, 's1-code.mp4')).toContain('which hand')
+    expect((await look('b', judge(null))).open).toBe('')
+    expect(asked[1]).toHaveLength(4)
+    expect(told[1]).toContain('judged before')
+    expect(wrongWith(root, 's1-code.mp4')).toBeNull()
+    await look('b', judge(null))
+    expect(asked).toHaveLength(2)
+  })
 })
 
 describe('judging what was made', () => {
-  const made = (file: string, by: Judge): ReturnType<typeof lookAt> => lookAt(root, { subject: 'image Mei', cast: true, title: 'Mei', prompt: 'Mei', files: [file], pictures: [file], heard: null, given: [], plan: plan(), shots: [], causes: [] }, by)
+  const made = (file: string, by: Judge): ReturnType<typeof lookAt> =>
+    lookAt(
+      root,
+      {
+        subject: 'image Mei',
+        cast: true,
+        title: 'Mei',
+        prompt: 'Mei',
+        files: [file],
+        pictures: [file],
+        heard: null,
+        given: [],
+        plan: plan(),
+        shots: [],
+        causes: [],
+      },
+      by,
+    )
   it('holds a wrong picture back until a right one is there or the user takes it', async () => {
     await made('1.png', judge(/Light/, [], 'severe'))
     expect(wrongWith(root, '1.png')).toContain('which hand')
@@ -144,6 +254,104 @@ describe('judging what was made', () => {
     for (const file of ['4.png', '5.png', '6.png']) await made(file, judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, 'image Mei', user(true))).toContain('takes 6.png as it is')
     expect(wrongWith(root, '6.png')).toBeNull()
+  })
+  it('does not ask a user who has said what is wrong since the third try', async () => {
+    const asked = vi.fn(async () => ({ goOn: false, said: '' }))
+    const asks: Judge = Object.assign(judge(null), { user: asked })
+    const say = (id: string, at: string): void =>
+      appendChat(root, { id, agentId: 'director', from: 'user', text: 'The bag falls by itself.', attachments: [], at })
+    say('before', '2026-01-01T00:00:00.000Z')
+    const thrice = async (): Promise<void> => {
+      for (const file of ['1.png', '2.png', '3.png']) await made(file, judge(/Light/, [], 'severe'))
+    }
+    await thrice()
+    expect(await askBeforeNext(root, 'image Mei', asks)).toBeNull()
+    expect(asked).toHaveBeenCalledTimes(1)
+    await thrice()
+    say('after', new Date(Date.now() + 1000).toISOString())
+    expect(await askBeforeNext(root, 'image Mei', asks)).toBeNull()
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+  it('counts the tries of one moment whatever each is called, and ends them once nothing severe is left', async () => {
+    const still = 'renders/one/cam-c-frame-212.jpg'
+    mkdirSync(join(root, 'renders/one'), { recursive: true })
+    writeFileSync(join(root, still), 'as it is')
+    const subject = (title: string): string => subjectOfMade(root, { title, from: ['generated/mei.png', still] }, 'image')
+    const first = subject('Mei at the table')
+    expect(subject('Mei at the table, bag mended')).toBe(first)
+    const paint = (file: string, by: Judge): ReturnType<typeof lookAt> =>
+      lookAt(
+        root,
+        {
+          subject: first,
+          cast: false,
+          title: file,
+          prompt: 'Mei',
+          files: [file],
+          pictures: [file],
+          heard: null,
+          given: [],
+          plan: plan(),
+          shots: [],
+          causes: [],
+        },
+        by,
+      )
+    await paint('1.png', judge(/Light/))
+    expect(await askBeforeNext(root, first, judge(null))).toBeNull()
+    await paint('2.png', judge(/Light/))
+    expect(await askBeforeNext(root, first, judge(null))).toContain('nothing severe is wrong with 2.png')
+    expect(await askBeforeNext(root, first, judge(null), undefined, 'The user wants the lamp lower')).toBeNull()
+    await paint('3.png', judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, first, judge(null))).toContain('Leave 3.png out')
+    writeFileSync(join(root, still), 'the camera moved')
+    expect(subject('Mei at the table')).not.toBe(first)
+  })
+  it('holds a moment against the place, the people and the other cameras of its scene, also when nobody names the scene', () => {
+    const picture = (name: string, file: string, more: object = {}): object => ({
+      id: file,
+      kind: 'reference',
+      label: name,
+      source: 'generated',
+      owner: null,
+      step: 'ready',
+      trial: false,
+      media: 'image',
+      name,
+      url: `forelens-file://project/generated/${file}`,
+      ...more,
+    })
+    const library = readLibrary({
+      scenes: [
+        { id: 'one', title: 'One', summary: 'Mei puts the bag down', set: { name: 'Shop' }, states: [] },
+        { id: 'two', title: 'Two', set: { name: 'Yard' } },
+      ],
+      script: { sections: [] },
+      assets: [
+        picture('Shop', 'shop.png', { kind: 'location', base: true }),
+        picture('Mei', 'mei.png', { base: true }),
+        picture('bag', 'bag.png', { base: true }),
+      ],
+      agents: [{ boundEntityId: 'Mei' }],
+    })
+    expect(library.assets).toHaveLength(3)
+    const from = ['renders/one/cam-c-frame-212.jpg', 'generated/mei.png']
+    expect(scenesOfStills(library, from)).toEqual(['one'])
+    mkdirSync(join(root, 'generated'), { recursive: true })
+    const painted = (file: string, still: string): void => {
+      writeFileSync(join(root, 'generated', file), '')
+      noteMaker(root, `generated/${file}`, 'filming', [still])
+    }
+    painted('c-before.png', 'renders/one/cam-c-frame-200.jpg')
+    painted('d-1.png', 'renders/one/cam-d-frame-279.jpg')
+    painted('d-2.png', 'renders/one/cam-d-frame-280.jpg')
+    painted('yard.png', 'renders/two/cam-a-frame-0.jpg')
+    expect(besideMoment(root, library, ['one'], ['Mei'], 'She lets go.', from).map((x) => x.file)).toEqual([
+      'generated/mei.png',
+      'generated/shop.png',
+      'generated/bag.png',
+      'generated/d-2.png',
+    ])
   })
 })
 

@@ -33,7 +33,11 @@ const inPicture = (placed: PlacedShot, id: string, frame: number): { head: THREE
   node.updateWorldMatrix(true, true)
   const head = node.getObjectByName('Head')!.getWorldPosition(new THREE.Vector3())
   const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(node.getWorldQuaternion(new THREE.Quaternion()))
-  return { ahead: seen.position.clone().sub(head).setY(0).normalize().dot(facing), head: head.clone().project(seen), feet: node.getWorldPosition(new THREE.Vector3()).project(seen) }
+  return {
+    ahead: seen.position.clone().sub(head).setY(0).normalize().dot(facing),
+    head: head.clone().project(seen),
+    feet: node.getWorldPosition(new THREE.Vector3()).project(seen),
+  }
 }
 
 it('finds a camera for every shot of the library that is a place for one', () => {

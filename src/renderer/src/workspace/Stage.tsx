@@ -58,7 +58,6 @@ const holdStill = (controls: MapControls, still: boolean): void => {
 interface Props {
   bundle: SceneBundle
   frame: number
-  playing: boolean
   look: Look
   view: PreviewView
   freeRig: FreeRig
@@ -74,8 +73,15 @@ interface Props {
   pins: ReturnType<typeof pinOf>[]
   // Ids lit for a few seconds after Take a look: entities and annotations.
   highlight: ReadonlySet<string>
-  // Changes each time playback is started, so starting over from the same frame restarts the video.
-  playToken: number
+  // Where playback was started from; the token changes on every start, so starting over from the same frame restarts the
+  // video. Null while nothing plays.
+  started: { from: number; token: number } | null
+  // The finished film that plays after this one, loaded ahead.
+  nextVideo: string | null
+  // How loud this film plays, so that every scene of the whole film is equally loud.
+  volume: number
+  // The film's first picture, when it is at hand, until the film itself is loaded.
+  still: string | null
   t: Translate
   onView(view: PreviewView): void
   onFinal(generationId: string): void
@@ -113,6 +119,8 @@ export function Stage(props: Props): JSX.Element {
   const laidOut = useRef(false)
   const video = useRef<HTMLVideoElement>(null)
   const pipVideo = useRef<HTMLVideoElement>(null)
+  // The finished films with a picture to show.
+  const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set())
   const [labels, setLabels] = useState<Label[]>([])
   const aspect = bundle.width / bundle.height
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
@@ -278,7 +286,16 @@ export function Stage(props: Props): JSX.Element {
     props.onView({ kind: 'free' })
   }, [goTo, free])
 
-  const pip: Pip = look === 'final' ? (finalVideo ? { kind: 'cut' } : null) : shown.kind !== 'cut' ? { kind: 'cut' } : final?.videoUrl ? { kind: 'final', generation: final } : null
+  const pip: Pip =
+    look === 'final'
+      ? finalVideo
+        ? { kind: 'cut' }
+        : null
+      : shown.kind !== 'cut'
+        ? { kind: 'cut' }
+        : final?.videoUrl
+          ? { kind: 'final', generation: final }
+          : null
 
   const draw = useCallback(() => {
     const r = renderer.current
@@ -295,7 +312,8 @@ export function Stage(props: Props): JSX.Element {
       for (const c of bundle.cameras) {
         const card = thumbs.current[c.id]
         const b = card?.getBoundingClientRect()
-        if (card && b && b.bottom > box.top - box.height && b.top < box.bottom + box.height) paintCard(r, world.scene, world.cameras[c.id]!, card, height, aspect)
+        if (card && b && b.bottom > box.top - box.height && b.top < box.bottom + box.height)
+          paintCard(r, world.scene, world.cameras[c.id]!, card, height, aspect)
       }
     }
     r.setScissorTest(false)
@@ -354,20 +372,29 @@ export function Stage(props: Props): JSX.Element {
   const fps = bundle.fps
   useEffect(() => {
     const v = video.current
-    if (v && finalVideo && !props.playing && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
-  }, [frame, fps, props.playing, finalVideo])
+    if (v && finalVideo && !props.started && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
+  }, [frame, fps, props.started, finalVideo])
+  useEffect(() => {
+    if (video.current) video.current.volume = props.volume
+  }, [props.volume, finalVideo])
+  // The token counts as started whichever film plays it: a new start begins where it was asked to, not at the frame the
+  // scene before it ended on, and a change of version while playing carries on.
+  const startedToken = useRef(0)
   useEffect(() => {
     const v = video.current
     if (!v || !finalVideo) return
-    if (!props.playing) return v.pause()
-    v.currentTime = frame / fps
+    if (!props.started) return v.pause()
+    const from = (startedToken.current === props.started.token ? frame : props.started.from) / fps
+    // A film loaded ahead stands at its beginning; moving it there again would take its picture away for a moment.
+    if (Math.abs(v.currentTime - from) > 0.5 / fps) v.currentTime = from
+    startedToken.current = props.started.token
     void v.play()
     let id = requestAnimationFrame(function tick() {
       props.onFinalFrame(Math.min(bundle.scene.lengthFrames - 1, Math.floor(v.currentTime * fps)), v.ended)
       if (!v.ended) id = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(id)
-  }, [props.playing, props.playToken, finalVideo])
+  }, [props.started, finalVideo])
   useEffect(() => {
     const v = pipVideo.current
     if (v && Math.abs(v.currentTime - frame / fps) > 1 / fps) v.currentTime = frame / fps
@@ -427,35 +454,45 @@ export function Stage(props: Props): JSX.Element {
   return (
     <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
       <div className="thumbs" onScroll={() => latestDraw.current()}>
-        {look === 'preview'
-          ? bundle.cameras.map((c) => (
-              <button
-                key={c.id}
-                data-testid={`thumb-${c.id}`}
-                className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
-                onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
-              >
-                <canvas
-                  className="card-canvas"
-                  ref={(el) => {
-                    thumbs.current[c.id] = el
-                  }}
-                />
-                <span className="viewport-label">
-                  {c.id} · {focal(c.id)}
-                </span>
-                {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
-              </button>
-            ))
-          : versions.length === 0
-            ? <p className="none">{t('viewer.noFinal')}</p>
-            : versions.map((g) => (
-                <button key={g.id} data-testid={`version-${g.version}`} className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`} onClick={() => props.onFinal(g.id)}>
-                  {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
-                  <span className="viewport-label">{t('viewer.version', { version: g.version })}{g.mode === 'trial' && ` · ${t('asset.trial')}`}</span>
-                  {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
-                </button>
-              ))}
+        {look === 'preview' ? (
+          bundle.cameras.map((c) => (
+            <button
+              key={c.id}
+              data-testid={`thumb-${c.id}`}
+              className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
+              onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
+            >
+              <canvas
+                className="card-canvas"
+                ref={(el) => {
+                  thumbs.current[c.id] = el
+                }}
+              />
+              <span className="viewport-label">
+                {c.id} · {focal(c.id)}
+              </span>
+              {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
+            </button>
+          ))
+        ) : versions.length === 0 ? (
+          <p className="none">{t('viewer.noFinal')}</p>
+        ) : (
+          versions.map((g) => (
+            <button
+              key={g.id}
+              data-testid={`version-${g.version}`}
+              className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`}
+              onClick={() => props.onFinal(g.id)}
+            >
+              {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
+              <span className="viewport-label">
+                {t('viewer.version', { version: g.version })}
+                {g.mode === 'trial' && ` · ${t('asset.trial')}`}
+              </span>
+              {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
+            </button>
+          ))
+        )}
       </div>
       <div className={`viewer-wrap${compare ? ' comparing' : ''}`}>
         <div
@@ -473,7 +510,24 @@ export function Stage(props: Props): JSX.Element {
           }}
         >
           <div className="viewer-surface" ref={surface} />
-          {finalVideo && <video ref={video} className="final-video" src={finalVideo} data-testid="final-video" />}
+          {finalVideo &&
+            [...new Set([finalVideo, props.nextVideo])].map(
+              (url) =>
+                url && (
+                  <video
+                    key={url}
+                    ref={url === finalVideo ? video : null}
+                    className="final-video"
+                    hidden={url !== finalVideo}
+                    src={url}
+                    preload="auto"
+                    poster={url === finalVideo ? (props.still ?? undefined) : undefined}
+                    onLoadedData={() => setLoaded((all) => new Set(all).add(url))}
+                    data-testid={url === finalVideo ? 'final-video' : 'next-video'}
+                  />
+                ),
+            )}
+          {finalVideo && !loaded.has(finalVideo) && <span className="film-loading" data-testid="film-loading" />}
           <span className="viewport-label viewer-name">{viewerLabel}</span>
           {labels
             .filter((l) => l.visible)
@@ -506,7 +560,9 @@ export function Stage(props: Props): JSX.Element {
             {editing && (
               <div className="genbar path-bar" data-testid="path-bar">
                 <span>{t('action.pathHint')}</span>
-                <button data-testid="path-done" onClick={props.onPathDone}>{t('action.pathDone')}</button>
+                <button data-testid="path-done" onClick={props.onPathDone}>
+                  {t('action.pathDone')}
+                </button>
               </div>
             )}
             {props.status}

@@ -38,6 +38,9 @@ export function physicsEntries(report: PhysicsReport): { mark: PhysicsMark; prob
   return physicsMarks(report).flatMap((mark): { mark: PhysicsMark; problem: PhysicsProblem | null }[] =>
     mark.stale
       ? [{ mark, problem: null }]
-      : mark.problems.map((problem) => ({ mark: { ...mark, startFrame: problem.startFrame, endFrame: problem.endFrame, problems: [problem, ...mark.problems.filter((q) => q !== problem)] }, problem })),
+      : mark.problems.map((problem) => ({
+          mark: { ...mark, startFrame: problem.startFrame, endFrame: problem.endFrame, problems: [problem, ...mark.problems.filter((q) => q !== problem)] },
+          problem,
+        })),
   )
 }

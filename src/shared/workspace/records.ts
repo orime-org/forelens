@@ -2,7 +2,7 @@ import { WorkerSchema } from '../agents.js'
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
 import { mediaOf } from '../made-files.js'
-import { AnswerSchema, AskUserSchema } from '../ask-user.js'
+import { AnswerSchema, CardSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
@@ -47,7 +47,14 @@ export type CrewMember = z.infer<typeof CrewMemberSchema>
 
 // path: where the file is on this computer, when it came from one (a drop or the picker).
 // `path`: the file on this computer, kept in the project folder; `original`: where it was when the user gave it.
-export const AttachmentSchema = z.object({ id: Id, name: z.string().min(1), kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']), url: z.string(), path: z.string().optional(), original: z.string().optional() })
+export const AttachmentSchema = z.object({
+  id: Id,
+  name: z.string().min(1),
+  kind: z.enum(['image', 'video', 'audio', 'model', 'skill', 'file']),
+  url: z.string(),
+  path: z.string().optional(),
+  original: z.string().optional(),
+})
 export type Attachment = z.infer<typeof AttachmentSchema>
 
 // The task table (src/main/project-store.ts) holds source, assigned_by, agent_id, content, status, created_at and
@@ -90,8 +97,16 @@ export const StepSchema = z
 export type Step = z.infer<typeof StepSchema>
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
-// a picture is of; `scenes`: the scenes it is made for; `costUsd`: its estimate, when there is one.
-export const GenerationRequestSchema = z.object({ title: z.string().min(1), model: z.string().min(1), input: z.record(z.string(), z.unknown()), scene: Id.optional(), shows: z.string().min(1).optional(), scenes: z.array(Id).optional(), costUsd: z.number().optional() })
+// a picture is of; `scenes`: the scenes it is made for.
+export const GenerationRequestSchema = z.object({
+  title: z.string().min(1),
+  model: z.string().min(1),
+  input: z.record(z.string(), z.unknown()),
+  scene: Id.optional(),
+  shows: z.string().min(1).optional(),
+  state: z.string().min(1).optional(),
+  scenes: z.array(Id).optional(),
+})
 export type GenerationRequest = z.infer<typeof GenerationRequestSchema>
 
 export const ChatMessageSchema = z.object({
@@ -104,15 +119,23 @@ export const ChatMessageSchema = z.object({
   taskId: Id.optional(),
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
-  // `generation`: what ForeLens submits when the user confirms the card.
-  ask: z.object({ callId: z.string().min(1), card: AskUserSchema, generation: GenerationRequestSchema.optional(), answers: AnswerSchema.optional() }).optional(),
+  ask: z.object({ callId: z.string().min(1), card: CardSchema, answers: AnswerSchema.optional() }).optional(),
   // What the agent thought before it replied, and for how long once it stopped.
   thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
   // The tool the agent is using while its reply is being written.
   tool: z.string().optional(),
   // On a background job's message while it runs: what the job is, last said and is doing now, and the
   // handed-out work it belongs to. Not kept in the log.
-  job: z.object({ title: z.string(), said: z.string(), doing: z.string(), scene: z.string().optional(), scenes: z.array(z.string()).optional(), reportTo: ReportToSchema.optional() }).optional(),
+  job: z
+    .object({
+      title: z.string(),
+      said: z.string(),
+      doing: z.string(),
+      scene: z.string().optional(),
+      scenes: z.array(z.string()).optional(),
+      reportTo: ReportToSchema.optional(),
+    })
+    .optional(),
   // Said while the agent worked, which has not read it yet. Not kept in the log.
   unread: z.literal(true).optional(),
   at: z.string(),
@@ -134,15 +157,41 @@ export const PictureViewSchema = z.discriminatedUnion('kind', [
 export type PictureView = z.infer<typeof PictureViewSchema>
 
 export const AnnotationOnSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('picture'), look: z.enum(['preview', 'final']), sceneId: Id, frame: Frame, x: z.number(), y: z.number(), entityId: z.string().nullable(), generationId: Id.optional(), view: PictureViewSchema.optional() }),
+  z.object({
+    kind: z.literal('picture'),
+    look: z.enum(['preview', 'final']),
+    sceneId: Id,
+    frame: Frame,
+    x: z.number(),
+    y: z.number(),
+    entityId: z.string().nullable(),
+    generationId: Id.optional(),
+    view: PictureViewSchema.optional(),
+  }),
   z.object({ kind: z.literal('image'), assetId: Id, x: z.number(), y: z.number() }),
   // On a file of the project folder: a point of a picture, a moment of a video or sound, words of a text, or all of it.
   // `page` is the page of an agent the picture or video was seen in.
-  z.object({ kind: z.literal('file'), path: z.string().min(1), page: z.string().min(1).optional(), x: z.number().optional(), y: z.number().optional(), seconds: z.number().nonnegative().optional(), quote: z.string().min(1).optional() }),
+  z.object({
+    kind: z.literal('file'),
+    path: z.string().min(1),
+    page: z.string().min(1).optional(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+    seconds: z.number().nonnegative().optional(),
+    quote: z.string().min(1).optional(),
+  }),
   // On a film document: the script, unless `paper` names another.
   z.object({ kind: z.literal('script'), paper: z.enum(['original', 'plan', 'shots']).optional(), quote: z.string().min(1), sceneId: Id.optional() }),
   // On a block of the timeline; `frame` is the moment in it that was clicked.
-  z.object({ kind: z.literal('timeline'), sceneId: Id, row: z.string().min(1), startFrame: Frame, endFrame: Frame, frame: Frame.optional(), label: z.string().optional() }),
+  z.object({
+    kind: z.literal('timeline'),
+    sceneId: Id,
+    row: z.string().min(1),
+    startFrame: Frame,
+    endFrame: Frame,
+    frame: Frame.optional(),
+    label: z.string().optional(),
+  }),
   // On everything made for a scene.
   z.object({ kind: z.literal('scene'), sceneId: Id }),
   // On a page, x is across its width (0-1) and y is in page pixels from its top, so a pin stays on its content.
@@ -180,6 +229,10 @@ export const AssetSchema = z.object({
   name: z.string().min(1).optional(),
   // The scenes it was made for, as the agent said when it had it made.
   scenes: z.array(Id).optional(),
+  // The one picture everything else of whom it shows is drawn from.
+  base: z.literal(true).optional(),
+  // How they look in it, when that is not as on the base picture: a state of the plan.
+  state: z.string().min(1).optional(),
   url: z.string().nullable(),
   media: z.enum(['image', 'video', 'audio', 'model']),
   source: z.enum(['user', 'generated', 'needed']),
@@ -229,7 +282,10 @@ export type OutputSection = z.infer<typeof OutputSectionSchema>
 export const ScriptBlockSchema = z.object({ type: z.enum(['sceneHeading', 'sceneLine', 'action', 'character', 'dialogue']), text: z.string() })
 // How a screenplay is laid out: the way of mainland China (a numbered heading, the name and the line together) or of Hollywood.
 export const ScriptFormatSchema = z.enum(['mainland', 'hollywood'])
-export const ScriptSchema = z.object({ format: ScriptFormatSchema.optional(), sections: z.array(z.object({ sceneId: z.string().nullable(), blocks: z.array(ScriptBlockSchema) })) })
+export const ScriptSchema = z.object({
+  format: ScriptFormatSchema.optional(),
+  sections: z.array(z.object({ sceneId: z.string().nullable(), blocks: z.array(ScriptBlockSchema) })),
+})
 export type Script = z.infer<typeof ScriptSchema>
 
 // The format the project settled on; until then a script in Chinese is laid out the mainland way, any other the Hollywood way.
@@ -258,8 +314,25 @@ export type Notification = z.infer<typeof NotificationSchema>
 const TokensSchema = z.object({ input: z.number().nonnegative(), cached: z.number().nonnegative(), output: z.number().nonnegative() })
 export type Tokens = z.infer<typeof TokensSchema>
 export const SpendingSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('agent'), id: Id, at: z.string(), agentId: Id, program: z.string(), model: z.string().optional(), tokens: TokensSchema.nullable() }),
-  z.object({ kind: z.literal('generation'), id: Id, at: z.string(), agentId: Id, title: z.string(), model: z.string().optional(), costUsd: z.number().nonnegative().nullable(), failed: z.boolean() }),
+  z.object({
+    kind: z.literal('agent'),
+    id: Id,
+    at: z.string(),
+    agentId: Id,
+    program: z.string(),
+    model: z.string().optional(),
+    tokens: TokensSchema.nullable(),
+  }),
+  z.object({
+    kind: z.literal('generation'),
+    id: Id,
+    at: z.string(),
+    agentId: Id,
+    title: z.string(),
+    model: z.string().optional(),
+    costUsd: z.number().nonnegative().nullable(),
+    failed: z.boolean(),
+  }),
 ])
 export type Spending = z.infer<typeof SpendingSchema>
 
@@ -267,8 +340,28 @@ export type Spending = z.infer<typeof SpendingSchema>
 export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })
 
 // What one character does and feels in one planned shot, counted from 1.
-export const ActingSchema = z.object({ shot: z.number().int().positive(), name: z.string().min(1), does: z.string().default(''), feels: z.string().default('') })
+export const ActingSchema = z.object({
+  shot: z.number().int().positive(),
+  name: z.string().min(1),
+  does: z.string().default(''),
+  feels: z.string().default(''),
+})
 export type Acting = z.infer<typeof ActingSchema>
+
+// Someone or something that looks otherwise in a scene than on their base picture: another age, other clothes, hurt, wet,
+// a room after the fire. `of`: the state it is a change of, when that is not the base; `shots`: the planned shots it is
+// so in, counted from 1, left out for the whole scene; `pictured` false: only where it is, how it is turned or opened, or
+// the light on it is another, which the white model and the words carry, so it needs no picture of its own.
+export const StateSchema = z.object({
+  name: z.string().min(1),
+  state: z.string().min(1),
+  changes: z.string().min(1),
+  stays: z.string().min(1),
+  of: z.string().min(1).optional(),
+  shots: z.array(z.number().int().positive()).min(1).optional(),
+  pictured: z.boolean().optional(),
+})
+export type State = z.infer<typeof StateSchema>
 
 export const WorkspaceSceneSchema = z.object({
   id: Id,
@@ -277,6 +370,8 @@ export const WorkspaceSceneSchema = z.object({
   acting: z.array(ActingSchema).optional(),
   // The planned shots, counted from 1, of which it is said that nobody is seen in them.
   nobodyIn: z.array(z.number().int().positive()).optional(),
+  // Who and what looks otherwise here; everyone and everything else is as on their base picture.
+  states: z.array(StateSchema).optional(),
   music: z.string(),
   // The scene's light as the director's plan puts it: where it comes from, how bright and warm it is, how it changes.
   light: z.string().default(''),
@@ -322,3 +417,9 @@ export const WorkspaceSchema = z.object({
   notifications: z.array(NotificationSchema),
 })
 export type WorkspaceRecords = z.infer<typeof WorkspaceSchema>
+
+// Where the plan of the whole film stands in .forelens/records.json: written and read back by the window, and read by
+// whoever judges the work against it.
+export const KeptLookSchema = z.object({
+  look: z.object({ style: z.string().default(''), music: z.string().default(''), original: z.string().optional() }).optional(),
+})

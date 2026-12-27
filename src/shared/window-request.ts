@@ -1,14 +1,19 @@
+import type { Span } from './loudness.js'
+import type { WearShelf } from './wear.js'
+
 // Where the set is seen from, in metres.
 export interface SetView {
   from: [number, number, number]
   at: [number, number, number]
 }
 
-// A sound or video file of the project laid under a video: from which second on, and how loud, 1 as it is.
+// A sound or video file of the project laid under a video: from which second on, and how loud, 1 as it is. Music goes
+// down while somebody speaks.
 export interface LaidSound {
   file: string
   at: number
   volume: number
+  music: boolean
 }
 
 // A clip of the project, or the part of it from one second to another.
@@ -31,8 +36,11 @@ export type WindowRequest =
   | { kind: 'placeCamera'; root: string; sceneId: string; shotId: string; library: string; who: string | null; other: string | null }
   // A JPEG of a clip at a second of it, or its last picture.
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
-  // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept.
-  | { kind: 'joinVideos'; root: string; clips: ClipPart[]; ownSound: boolean; sounds: LaidSound[] }
+  // A JPEG of a costume or hairstyle of the library from all its sides.
+  | { kind: 'wearPicture'; shelf: WearShelf; id: string }
+  // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept;
+  // `spoken`: the seconds in which somebody speaks.
+  | { kind: 'joinVideos'; root: string; clips: ClipPart[]; ownSound: boolean; sounds: LaidSound[]; spoken: Span[] }
   // A WAV file of what is heard in a sound or video file from one second to another.
   | { kind: 'takeSound'; root: string; file: string; from: number; to: number | null }
   // One JPEG with these JPEG pictures side by side, in rows of three.

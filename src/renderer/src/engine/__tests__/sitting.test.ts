@@ -17,12 +17,22 @@ it('keeps the feet on the floor and in their place while a body sits down and ge
   const sample = readingSample()
   const on = { entityId: 'chair', point: 'seat' }
   const { lin, chair } = sample.scene.entities
-  const base: SceneIntent = { id: 's', lengthFrames: 0, entities: { lin: lin!, chair: chair! }, startState: { transforms: { lin: { position: [0, 0, 1.2], yawDeg: 180 }, chair: { position: [0, 0, 0], yawDeg: 0 } }, propStates: {}, attachments: {} }, tracks: {} }
+  const base: SceneIntent = {
+    id: 's',
+    lengthFrames: 0,
+    entities: { lin: lin!, chair: chair! },
+    startState: { transforms: { lin: { position: [0, 0, 1.2], yawDeg: 180 }, chair: { position: [0, 0, 0], yawDeg: 0 } }, propStates: {}, attachments: {} },
+    tracks: {},
+  }
   const written: IntentOperation[] = [
     { op: 'play_clip', id: 'sit', entityId: 'lin', clip: 'sit', on, startFrame: 1 },
     { op: 'play_clip', id: 'rise', entityId: 'lin', clip: 'stand', on, after: { id: 'sit', delayFrames: 12 } },
   ]
-  const { scene } = resolveScene(written.reduce((s: SceneIntent, o) => applyOperation(s, o), base), sample.shapes, 24)
+  const { scene } = resolveScene(
+    written.reduce((s: SceneIntent, o) => applyOperation(s, o), base),
+    sample.shapes,
+    24,
+  )
   const graph = buildSceneGraph(scene, sample.shapes)
   const people = addPeople({ ...sample, scene, sounds: [] }, graph)
   await people.ready
@@ -37,7 +47,10 @@ it('keeps the feet on the floor and in their place while a body sits down and ge
   // On the way there it takes steps.
   expect(Math.max(...Array.from({ length: sit!.startFrame }, (_, f) => feet(f)).map(([l, , r]) => Math.abs(l!.z - r!.z)))).toBeGreaterThan(0.45)
   const rest = feet(rise!.startFrame)
-  for (const [clip, landed] of [[sit!, (k: number): boolean => k > 0.6], [rise!, (k: number): boolean => k < 0.4]] as const) {
+  for (const [clip, landed] of [
+    [sit!, (k: number): boolean => k > 0.6],
+    [rise!, (k: number): boolean => k < 0.4],
+  ] as const) {
     for (let k = 0; k <= POSTURE_FRAMES; k++) {
       const now = feet(Math.min(clip.startFrame + k, scene.lengthFrames - 1))
       for (const [i, p] of now.entries()) {

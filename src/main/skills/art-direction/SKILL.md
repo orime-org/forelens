@@ -21,7 +21,7 @@ What the user picks is a beginning. Take over its medium, how people are drawn, 
 
 - **Medium and surface.** Live action, drawn, modelled, paper, clay; clean or grainy, sharp or soft. One for the whole film, unless the change is part of the story.
 - **How people are drawn**, when it is not live action: head to body, the size and shape of eyes, nose and hands, the line round them (even, broken, none), how much a face is simplified. It is what makes two drawn films look different at first sight, and what a model fills in with its own habit when nobody says it.
-- **How it moves**, when that belongs to the style: smooth, or held for two or three frames as in stop motion and drawn animation; whether cloth, hair and smoke move like cloth, hair and smoke or like the material they are made of. It goes into the prompts of the videos, not of the pictures.
+- **How it moves**, when that belongs to the style: smooth, or held for two or three frames as in stop motion and drawn animation; whether cloth, hair and smoke move like cloth, hair and smoke or like the material they are made of. It goes into the prompts of the videos, not of the pictures. How a movement gets its force in such a style is in the drawn-movement skill.
 - **Colours, few of them, each with a job.** One that most of the picture is made of, one beside it, and one that is rare. The rare one belongs to what the story turns on and appears nowhere else by accident. Think of skin too: faces must live in this palette.
 - **How the colours move.** Put the scenes in a row: where is it warm, pale, dark, full, empty? The row should follow what the person goes through, and its biggest change should fall where the story's does.
 - **Light with a reason.** Where it comes from in that place at that hour, how hard it is, what it leaves dark. It leads the eye to the face or thing that matters and lifts people off what is behind them.
@@ -38,6 +38,8 @@ What the user picks is a beginning. Take over its medium, how people are drawn, 
 
 Clothes say who someone is, what they can afford, what they want to be taken for and how they are today. Give each main person a shape and colour that is theirs and that stands out from the places they are in; let two people who belong together, or do not, show it. When someone changes, something they wear or carry changes.
 
+ForeLens comes with a library of costumes, hats and bags of many times, countries and trades: `costumes.md`, beside this file, one line each. The user picks from it by looking, and names one as their interface does; search the file for that name. For a period, a people or a trade, search it yourself before you describe clothes from memory. Write the costume's id and its words into the person's description, and add what makes it theirs: how worn it is, what is missing, mended or stained, how it sits on this body. When the look the film needs is not there, describe it in words. Hair works the same way: `hairstyles.md`, beside this file, has the hairstyles that come with ForeLens. A person's description always says the hair: its cut, length, parting, texture, colour and how it is tied. Clothes or hair somebody wears only for a time are a state, with the id in what changes.
+
 ## Writing it down
 
 The film's "style" goes word for word into the prompt of every picture and video, so:
@@ -52,5 +54,7 @@ The film's "style" goes word for word into the prompt of every picture and video
 Describe each place and person so that two people would draw the same one: shape, material, colour, wear, where things stand. Add the few things that are theirs alone.
 
 ## Keeping it
+
+Settle for each person, place and thing the one look they always go back to: that is what their base picture shows. Whatever makes them look otherwise for a time (an age, other clothes, a wound, an overturned table, a drawn knife with juice on it) is a state in the plan, with what changes and what stays, from the shot it begins in to the one it ends in.
 
 Whenever a picture comes back, hold it beside the ones in use: same surface, same palette, same light for the same hour, same world? A picture that is beautiful and does not belong is wrong. Change the picture; do not let the film drift towards it. When the look itself should change, change its words first, with the user, and say which pictures no longer fit.

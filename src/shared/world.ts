@@ -53,9 +53,19 @@ export const WorldSchema = z.object({
 })
 export type World = z.infer<typeof WorldSchema>
 
-export const REAL_WORLD: World = { gravity: 9.81, maxSpeed: 12.5, maxAcceleration: 6, maxTurnSpeed: 400, reach: 0.9, minStateChangeSeconds: 0.5, tolerance: 0.05, speeds: DEFAULT_SPEEDS }
+export const REAL_WORLD: World = {
+  gravity: 9.81,
+  maxSpeed: 12.5,
+  maxAcceleration: 6,
+  maxTurnSpeed: 400,
+  reach: 0.9,
+  minStateChangeSeconds: 0.5,
+  tolerance: 0.05,
+  speeds: DEFAULT_SPEEDS,
+}
 
 export const PRESET_GRAVITY = { real: 9.81, low: 1.62, zero: 0, reversed: -9.81 } as const
 export type WorldPreset = keyof typeof PRESET_GRAVITY | 'custom'
 
-export const presetOf = (gravity: number): WorldPreset => (Object.keys(PRESET_GRAVITY) as (keyof typeof PRESET_GRAVITY)[]).find((p) => PRESET_GRAVITY[p] === gravity) ?? 'custom'
+export const presetOf = (gravity: number): WorldPreset =>
+  (Object.keys(PRESET_GRAVITY) as (keyof typeof PRESET_GRAVITY)[]).find((p) => PRESET_GRAVITY[p] === gravity) ?? 'custom'

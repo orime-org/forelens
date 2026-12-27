@@ -12,9 +12,21 @@ import { REAL_WORLD } from '../world.js'
 export type Sample = SceneBundle & { audioFiles: Record<string, Uint8Array> }
 
 // A sample written as a scene file would hold it, with its frames worked out.
-export function sampleOf(parts: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'cameras' | 'shapes' | 'names' | 'world'> & { scene: SceneIntent; cut: WrittenEditVersion; sounds: WrittenSound[]; waivers?: Waiver[]; room?: RoomBounds | null; audioFiles: Record<string, Uint8Array> }): Sample {
+export function sampleOf(
+  parts: Pick<SceneBundle, 'fps' | 'width' | 'height' | 'cameras' | 'shapes' | 'names' | 'world'> & {
+    scene: SceneIntent
+    cut: WrittenEditVersion
+    sounds: WrittenSound[]
+    waivers?: Waiver[]
+    room?: RoomBounds | null
+    audioFiles: Record<string, Uint8Array>
+  },
+): Sample {
   const { scene, cut, sounds, waivers = [], audioFiles, fps, width, height, cameras, shapes, names, world, room } = parts
-  return { ...resolveBundle({ fps, width, height, cameras, shapes, names, world, ...(room !== undefined ? { room } : {}), written: { scene, cut, sounds, waivers } }), audioFiles }
+  return {
+    ...resolveBundle({ fps, width, height, cameras, shapes, names, world, ...(room !== undefined ? { room } : {}), written: { scene, cut, sounds, waivers } }),
+    audioFiles,
+  }
 }
 
 const SAMPLE_RATE = 48000
@@ -29,7 +41,10 @@ const CLIPS: Record<string, { seconds: number; toneHz: number; markerEverySecond
 export const SAMPLE_SOUNDS = Object.keys(CLIPS)
 
 // A person faces +Z, so their right is -X.
-const HANDS = { hand_l: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] }, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] } } satisfies Shape['attachPoints']
+const HANDS = {
+  hand_l: { position: [0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] },
+  hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [0, 0, 0] },
+} satisfies Shape['attachPoints']
 // People stroll at about 0.5 m/s and walk briskly at about 2.1 m/s.
 const WALK = { walk: [0.5, 2.1] } satisfies Shape['clipSpeeds']
 
@@ -44,14 +59,34 @@ export const FILM_ENTITIES: Record<string, Entity> = {
   lamp: { kind: 'prop', clips: [], attachPoints: [], states: [] },
   door: { kind: 'prop', clips: [], attachPoints: ['hinge'], states: [] },
 }
-export const FILM_NAMES: Record<string, string> = { lin: 'Lin', mei: 'Mei', tao: 'Tao', letter: 'Letter', chair: 'Chair', table: 'Table', lamp: 'Lamp', door: 'Door' }
+export const FILM_NAMES: Record<string, string> = {
+  lin: 'Lin',
+  mei: 'Mei',
+  tao: 'Tao',
+  letter: 'Letter',
+  chair: 'Chair',
+  table: 'Table',
+  lamp: 'Lamp',
+  door: 'Door',
+}
 export const FILM_SHAPES: Shapes = {
   // Seated clips lower Lin's pillar to seated head height.
-  lin: { size: [0.45, 1.65, 0.3], attachPoints: { ...HANDS, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } }, clipHeights: { sit: 1.2, read: 1.2 }, clipSpeeds: WALK },
+  lin: {
+    size: [0.45, 1.65, 0.3],
+    attachPoints: { ...HANDS, hand_r: { position: [-0.25, 0.9, 0.2], rotationDeg: [-90, 0, 0] } },
+    clipHeights: { sit: 1.2, read: 1.2 },
+    clipSpeeds: WALK,
+  },
   mei: { size: [0.42, 1.6, 0.28], attachPoints: HANDS, clipSpeeds: WALK },
   tao: { size: [0.5, 1.8, 0.32], attachPoints: HANDS, clipSpeeds: WALK },
   // Unfolding a letter takes about as long as the measured span of opening one by hand; an inference, as no study was found.
-  letter: { size: [0.21, 0.01, 0.15], look: 'letter', attachPoints: {}, stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] }, stateSeconds: 1.25 },
+  letter: {
+    size: [0.21, 0.01, 0.15],
+    look: 'letter',
+    attachPoints: {},
+    stateSizes: { folded: [0.105, 0.01, 0.15], open: [0.21, 0.002, 0.15] },
+    stateSeconds: 1.25,
+  },
   chair: { size: [0.5, 0.45, 0.5], look: 'chair', attachPoints: { seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] } } },
   table: { size: [1.2, 0.75, 0.7], look: 'table', attachPoints: { top: { position: [0, 0.75, 0], rotationDeg: [0, 0, 0] } } },
   lamp: { size: [0.2, 0.45, 0.2], look: 'lamp', attachPoints: {} },
@@ -71,7 +106,11 @@ export function pushDoorOpen(by: string, limb: 'hand_l' | 'hand_r', from: number
     const turn = (i * 2) / DOOR_SWING_FRAMES
     const angle = (turn * Math.PI) / 2
     const round = (v: number): number => Math.round(v * 10000) / 10000 || 0
-    return { frame: from + i * 2, position: [round(-1.95 + 0.45 * Math.cos(angle)), 0, round(-1.2 + 0.45 * Math.sin(angle))] as Vec3, yawDeg: round(-90 * turn) }
+    return {
+      frame: from + i * 2,
+      position: [round(-1.95 + 0.45 * Math.cos(angle)), 0, round(-1.2 + 0.45 * Math.sin(angle))] as Vec3,
+      yawDeg: round(-90 * turn),
+    }
   })
   return [
     { op: 'reach', entityId: by, limb, target: { entityId: 'door' }, startFrame: from, frames: DOOR_SWING_FRAMES },
@@ -107,19 +146,59 @@ export function readingSample(): Sample {
   // Written as a user or an agent would: who goes where at what pace, each action after or with another; the frames
   // are worked out (design 6.10).
   const operations: IntentOperation[] = [
-    { op: 'go', id: 'linWalk', entityId: 'lin', path: [[-1.5, 0, 1.5], [0.45, 0, 0.65], [1, 0, 0.57]], pace: 'normal', startFrame: 0 },
+    {
+      op: 'go',
+      id: 'linWalk',
+      entityId: 'lin',
+      path: [
+        [-1.5, 0, 1.5],
+        [0.45, 0, 0.65],
+        [1, 0, 0.57],
+      ],
+      pace: 'normal',
+      startFrame: 0,
+    },
     // Turning her back to the chair and coming down onto it is worked out from "sits on the chair".
     { op: 'play_clip', id: 'linSit', entityId: 'lin', clip: 'sit', on: onChair, after: { id: 'linWalk' } },
     { op: 'reach', id: 'linReach', entityId: 'lin', limb: 'hand_r', target: { entityId: 'letter' }, after: { id: 'linSit' } },
     { op: 'attach', id: 'linTake', entityId: 'letter', to: { entityId: 'lin', point: 'hand_r' }, after: { id: 'linReach' } },
     // With the letter in her hand she turns 15 degrees to the left in her seat.
     { op: 'go', id: 'linTurn', entityId: 'lin', yawDeg: 195, after: { id: 'linReach' } },
-    { op: 'change_state', id: 'linUnfold', entityId: 'letter', state: 'open', actor: 'lin', hands: ['hand_l', 'hand_r'], after: { id: 'linReach', delayFrames: 4 } },
+    {
+      op: 'change_state',
+      id: 'linUnfold',
+      entityId: 'letter',
+      state: 'open',
+      actor: 'lin',
+      hands: ['hand_l', 'hand_r'],
+      after: { id: 'linReach', delayFrames: 4 },
+    },
     { op: 'play_clip', id: 'linRead', entityId: 'lin', clip: 'read', frames: 120, on: onChair, after: { id: 'linUnfold', delayFrames: 2 } },
-    { op: 'go', id: 'meiApproach', entityId: 'mei', path: [[-1.5, 0, -2.6], [-1.5, 0, -1.8]], pace: 'slow', startFrame: 90 },
+    {
+      op: 'go',
+      id: 'meiApproach',
+      entityId: 'mei',
+      path: [
+        [-1.5, 0, -2.6],
+        [-1.5, 0, -1.8],
+      ],
+      pace: 'slow',
+      startFrame: 90,
+    },
     // She pushes the door: her hand is on it for as long as it swings, without a reach of its own.
     { op: 'go', id: 'doorSwing', entityId: 'door', yawDeg: -90, by: { entityId: 'mei', hands: ['hand_r'] }, after: { id: 'meiApproach' } },
-    { op: 'go', id: 'meiEnter', entityId: 'mei', path: [[-1.5, 0, -1.8], [-1.5, 0, -0.9], [0.2, 0, -0.6]], pace: 'normal', after: { id: 'doorSwing' } },
+    {
+      op: 'go',
+      id: 'meiEnter',
+      entityId: 'mei',
+      path: [
+        [-1.5, 0, -1.8],
+        [-1.5, 0, -0.9],
+        [0.2, 0, -0.6],
+      ],
+      pace: 'normal',
+      after: { id: 'doorSwing' },
+    },
     { op: 'go', id: 'meiTurn', entityId: 'mei', yawDeg: 30, after: { id: 'meiEnter' } },
     { op: 'play_clip', id: 'meiStand', entityId: 'mei', clip: 'stand', frames: 24, after: { id: 'meiEnter' } },
   ]
@@ -155,7 +234,9 @@ export function readingSample(): Sample {
       // Off the room tone's whole-second markers, so the line's own pulse is heard apart from them.
       { id: 'lin-line', track: 'dialogue', file: 'lin-line.wav', with: { id: 'linRead', delayFrames: 12 } },
     ],
-    audioFiles: Object.fromEntries(Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)])),
+    audioFiles: Object.fromEntries(
+      Object.entries(CLIPS).map(([file, c]) => [file, encodeWav(pulseClip(SAMPLE_RATE, c.seconds, c.toneHz, c.markerEverySeconds), SAMPLE_RATE)]),
+    ),
     world: REAL_WORLD,
     waivers: [],
     // The back wall stands where the door is; the doorway is the door's width and height.
@@ -177,4 +258,3 @@ export function readingPulseFrames(): number[] {
     })
     .sort((a, b) => a - b)
 }
-

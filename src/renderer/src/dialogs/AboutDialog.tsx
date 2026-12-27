@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import type { Release } from '../../../shared/release.js'
 import { bridge, messageOf } from '../bridge.js'
 import type { Translate } from '../i18n.js'
-import { useLinks } from '../workspace/AgentPanel.js'
+import { useLinks } from '../workspace/ChatMarkdown.js'
 import { Dialog } from './Dialog.js'
 
 const LICENSE_URL = 'https://github.com/orime-org/forelens/blob/main/LICENSE'
@@ -25,7 +25,13 @@ export function AboutDialog({ t, locale, onClose }: { t: Translate; locale: stri
     void bridge.appVersion().then(setCurrent)
     check()
   }, [])
-  const online = failed ? t('about.unknown') : latest === undefined ? t('about.checking') : latest === null ? t('about.unpublished') : `${latest.version} · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(latest.at))}`
+  const online = failed
+    ? t('about.unknown')
+    : latest === undefined
+      ? t('about.checking')
+      : latest === null
+        ? t('about.unpublished')
+        : `${latest.version} · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(latest.at))}`
   return (
     <Dialog title={t('menu.about')} className="settings-dialog" testId="about-panel" onClose={onClose}>
       <dl className="facts">
@@ -60,7 +66,11 @@ export function AboutDialog({ t, locale, onClose }: { t: Translate; locale: stri
             </button>
           )}
         </div>
-        {failed ? <span className="hint error">{t('about.checkFailed', { reason: failed })}</span> : latest && !latest.newer && <span className="hint">{t('about.upToDate')}</span>}
+        {failed ? (
+          <span className="hint error">{t('about.checkFailed', { reason: failed })}</span>
+        ) : (
+          latest && !latest.newer && <span className="hint">{t('about.upToDate')}</span>
+        )}
         {latest?.notes && (
           <div className="markdown release-notes">
             <Markdown remarkPlugins={[remarkGfm]} components={links}>

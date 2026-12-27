@@ -4,8 +4,7 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import { createIdRenderer } from './renderers.js'
 import { buildWorld, type World } from './world.js'
 
-const flat = (hex: number): THREE.MeshBasicMaterial =>
-  new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) })
+const flat = (hex: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) })
 
 // Repaints a world for the ID pass (design 6.8): every entity one flat colour, everything else black, so the pixels
 // read back say which entities a camera shows. Returns the colour of each entity.

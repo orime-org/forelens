@@ -7,8 +7,18 @@ export const WorkerSchema = AgentId.refine((id) => id !== 'apiKey')
 export type Program = 'claude' | 'codex' | (string & {})
 export const programOf = (worker: string): Program => (worker === 'chatgpt' ? 'codex' : worker)
 
-const Binary = z.object({ archive: z.url({ protocol: /^https$/ }), sha256: z.string().optional(), cmd: z.string().min(1), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}) })
-const Package = z.object({ package: z.string().regex(/^[@\w][\w@./=-]*$/), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}) })
+const Binary = z.object({
+  archive: z.url({ protocol: /^https$/ }),
+  sha256: z.string().optional(),
+  cmd: z.string().min(1),
+  args: z.array(z.string()).default([]),
+  env: z.record(z.string(), z.string()).default({}),
+})
+const Package = z.object({
+  package: z.string().regex(/^[@\w][\w@./=-]*$/),
+  args: z.array(z.string()).default([]),
+  env: z.record(z.string(), z.string()).default({}),
+})
 export const RegistryAgentSchema = z.object({
   id: AgentId,
   name: z.string().min(1),
@@ -26,8 +36,16 @@ const Choice = z.object({ value: z.string(), name: z.string() })
 export function modelOf(opened: Record<string, unknown>): AgentModel | null {
   const options = z.array(z.unknown()).catch([]).parse(opened['configOptions'])
   for (const raw of options) {
-    const o = z.object({ id: z.string(), category: z.literal('model'), currentValue: z.string(), options: z.array(z.union([Choice, z.object({ options: z.array(Choice) })])) }).safeParse(raw).data
-    if (o) return { option: o.id, current: o.currentValue, choices: o.options.flatMap((c) => ('options' in c ? c.options : [{ value: c.value, name: c.name }])) }
+    const o = z
+      .object({
+        id: z.string(),
+        category: z.literal('model'),
+        currentValue: z.string(),
+        options: z.array(z.union([Choice, z.object({ options: z.array(Choice) })])),
+      })
+      .safeParse(raw).data
+    if (o)
+      return { option: o.id, current: o.currentValue, choices: o.options.flatMap((c) => ('options' in c ? c.options : [{ value: c.value, name: c.name }])) }
   }
   return null
 }

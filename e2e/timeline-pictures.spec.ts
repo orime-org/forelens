@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { saveRecords } from '../src/main/chat-log.js'
@@ -29,7 +29,17 @@ test('on the finished film every shot shows pictures of the film, and those of t
     assets: [],
     agents: [],
     tasks: [],
-    generations: [{ id: 'g1', target: { kind: 'scene', sceneId: scene }, version: 1, status: 'ready', mode: 'delivery', costUsd: 0, videoUrl: `forelens-file://project/renders/${scene}/real-1.mp4` }],
+    generations: [
+      {
+        id: 'g1',
+        target: { kind: 'scene', sceneId: scene },
+        version: 1,
+        status: 'ready',
+        mode: 'delivery',
+        costUsd: 0,
+        videoUrl: `forelens-file://project/renders/${scene}/real-1.mp4`,
+      },
+    ],
   })
   const { win } = await launch({ project: root })
   const first = win.getByTestId('shot-ends').first().locator('img').first()
@@ -66,7 +76,11 @@ test('a note on a block is about the moment that was clicked, and who it goes to
   const box = win.getByTestId('annotation-box')
   await expect(box.locator('.task-quote')).toContainText(t('annotation.moment', { seconds }))
 
-  await box.locator('input[type=file]').setInputFiles({ name: '1111.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
+  await box.locator('input[type=file]').setInputFiles({
+    name: '1111.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  })
   await win.getByTestId('annotation-text').pressSequentially('Like @11')
   await win.keyboard.press('Enter')
   await win.getByTestId('annotation-to-filming').click()
@@ -91,10 +105,35 @@ test('a character in the library shows look, voice and what they do and feel in 
   copyFileSync('src/renderer/src/sample/media/steps.wav', join(root, 'generated', 'mei.wav'))
   const file = { kind: 'reference', owner: null, name: 'Mei', source: 'generated', step: 'ready', trial: false }
   saveRecords(root, {
-    scenes: [{ id: scene, title: 'Letter', summary: 'She waits.\n1. Wide: the room\n2. Hand: the cloth', acting: [{ shot: 2, name: 'Mei', does: 'folds the cloth, slower', feels: 'has understood, does not look up' }], music: '', light: '', set: null, lightCues: [] }],
+    scenes: [
+      {
+        id: scene,
+        title: 'Letter',
+        summary: 'She waits.\n1. Wide: the room\n2. Hand: the cloth',
+        acting: [{ shot: 2, name: 'Mei', does: 'folds the cloth, slower', feels: 'has understood, does not look up' }],
+        music: '',
+        light: '',
+        set: null,
+        lightCues: [],
+      },
+    ],
     script: { sections: [] },
-    assets: [{ ...file, id: 'look', label: 'Mei', media: 'image', url: 'forelens-file://project/generated/mei.png' }, { ...file, id: 'voice', label: 'voice of Mei', media: 'audio', url: 'forelens-file://project/generated/mei.wav' }],
-    agents: [{ id: 'a1', name: 'Mei', avatar: { kind: 'color', value: 'blue' }, template: 'actor', description: 'Mei', boundEntityId: 'Mei', addedBy: 'director', skills: [] }],
+    assets: [
+      { ...file, id: 'look', label: 'Mei', media: 'image', url: 'forelens-file://project/generated/mei.png' },
+      { ...file, id: 'voice', label: 'voice of Mei', media: 'audio', url: 'forelens-file://project/generated/mei.wav' },
+    ],
+    agents: [
+      {
+        id: 'a1',
+        name: 'Mei',
+        avatar: { kind: 'color', value: 'blue' },
+        template: 'actor',
+        description: 'Mei',
+        boundEntityId: 'Mei',
+        addedBy: 'director',
+        skills: [],
+      },
+    ],
     tasks: [],
     generations: [],
   })
@@ -113,4 +152,32 @@ test('a character in the library shows look, voice and what they do and feel in 
   await expect(win.locator('.paper-page li').nth(1).getByTestId('acting')).toContainText('Mei folds the cloth, slower')
   await expect(win.locator('.paper-page li').nth(0).getByTestId('acting')).toHaveCount(0)
   await win.screenshot({ path: test.info().outputPath('shots.png') })
+})
+
+test('a scene shorter than the one before it opens from the end of that one', async () => {
+  const root = seededProject()
+  const long = JSON.parse(readFileSync(join(root, 'scenes/reading/scene.json'), 'utf8')) as { editVersions: { shots: unknown[] }[] }
+  mkdirSync(join(root, 'scenes/short'))
+  writeFileSync(
+    join(root, 'scenes/short/scene.json'),
+    JSON.stringify({
+      ...long,
+      id: 'short',
+      lengthFrames: 48,
+      tracks: {},
+      sounds: [],
+      editVersions: [{ ...long.editVersions[0]!, shots: long.editVersions[0]!.shots.slice(0, 1) }],
+    }),
+  )
+  const listed = (id: string): object => ({ id, title: id, summary: '', music: '', light: '', set: null, lightCues: [] })
+  saveRecords(root, { scenes: [listed('reading'), listed('short')], script: { sections: [] }, assets: [], agents: [], tasks: [] })
+  const { win, errors } = await launch({ project: root })
+  await win.getByTestId('scene-reading').click()
+  const lanes = (await win.getByTestId('timeline-lanes').boundingBox())!
+  await win.mouse.click(lanes.x + lanes.width - 4, lanes.y + 6)
+  await expect.poll(async () => (await win.locator('.playhead').boundingBox())!.x).toBeGreaterThan(lanes.x + lanes.width / 2)
+  await win.getByTestId('scene-short').click()
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  await expect.poll(async () => (await win.locator('.playhead').boundingBox())!.x).toBeLessThan(lanes.x + 8)
+  expect(errors.filter((e) => e.includes('outside the scene'))).toEqual([])
 })

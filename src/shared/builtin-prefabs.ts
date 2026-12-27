@@ -23,7 +23,14 @@ const person = (size: [number, number, number]): Prefab => ({
   clipHeights: { sit: Math.round(size[1] * 0.73 * 100) / 100 },
   clipSpeeds: WALK,
 })
-const prop = (size: [number, number, number], extra: Partial<Prefab> = {}): Prefab => ({ kind: 'prop', clips: [], states: [], attachPoints: {}, size, ...extra })
+const prop = (size: [number, number, number], extra: Partial<Prefab> = {}): Prefab => ({
+  kind: 'prop',
+  clips: [],
+  states: [],
+  attachPoints: {},
+  size,
+  ...extra,
+})
 const top = (height: number): Prefab['attachPoints'] => ({ top: { position: [0, height, 0], rotationDeg: [0, 0, 0] } })
 const seat = (height: number): Prefab['attachPoints'] => ({ seat: { position: [0, height, 0], rotationDeg: [0, 0, 0] } })
 

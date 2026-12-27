@@ -1,0 +1,53 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, markOf, samePicture, secondsToRead, stretches } from '../drawn-shot.js'
+
+let root: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'forelens-drawn-'))
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+const pictures = (...of: string[]): Uint8Array[] => of.map((p) => Uint8Array.of(p.charCodeAt(0) * 2))
+const size = { width: 1920, height: 1080 }
+
+it('says which frames are another picture than in the last rendering, and keeps no word of one whose video is gone', () => {
+  const video = 'renders/one/s1-code.mp4'
+  keepDrawn(root, video, drawn(pictures('a', 'b', 'c', 'd', 'e'), size))
+  expect(drawnBefore(root, video)).toBeNull()
+  mkdirSync(join(root, 'renders/one'), { recursive: true })
+  writeFileSync(join(root, video), '')
+  const before = drawnBefore(root, video)!
+  expect(framesChanged(before, drawn(pictures('a', 'B', 'C', 'd', 'E'), size))).toEqual([1, 2, 4])
+  expect(framesChanged(before, drawn(pictures('a', 'b'), size))).toBeNull()
+  expect(framesChanged(before, drawn(pictures('a', 'b', 'c', 'd', 'e'), { width: 1280, height: 720 }))).toBeNull()
+  expect(stretches([1, 2, 4], 2)).toBe('0.50-1.50, 2.00-2.50')
+})
+
+it('takes a picture for the same when points of it are one level off, and for another when a letter-sized spot of it is', () => {
+  const [width, height] = [50, 30]
+  const picture = (change: (at: number, i: number) => number): Uint8Array => Uint8Array.from({ length: width * height * 4 }, (_, i) => change(100, i))
+  const mark = markOf(
+    picture((v) => v),
+    { width, height },
+  )
+  expect(mark).toHaveLength(3 * 2 * 3)
+  const off = picture((v, i) => (i % 7 === 0 ? v + 1 : v))
+  expect(samePicture(mark, markOf(off, { width, height }))).toBe(true)
+  // Six by six points in the last, narrower square.
+  const spot = picture((v, i) => (Math.floor(i / 4) % width >= 44 && Math.floor(i / 4 / width) >= 24 ? 255 : v))
+  expect(samePicture(mark, markOf(spot, { width, height }))).toBe(false)
+})
+
+it('names the words that are gone before they are read, and none of the steps of a counter', () => {
+  expect(secondsToRead('三天后')).toBe(1.5)
+  expect(secondsToRead('他把最后一碗面留给了那个孩子')).toBeCloseTo(2.8)
+  const texts = [
+    { text: 'Three days later', frames: 24 },
+    { text: 'Three days earlier', frames: 48 },
+    { text: '1,024 km', frames: 1 },
+  ]
+  expect(goneTooSoon(texts, 24)).toEqual(['"Three days later" 1.0 s of 1.5'])
+})

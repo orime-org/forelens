@@ -19,7 +19,17 @@ for (const file of ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES']) cpSync(join(roo
 const { name, productName, version, license, main, type } = pkg
 writeFileSync(join(stage, 'package.json'), JSON.stringify({ name, productName, version, license, main, type }, null, 2))
 
-const [built] = await packager({ dir: stage, name: productName, platform: 'darwin', arch: 'arm64', electronVersion, out: join(work, 'out'), asar: true, prune: false, overwrite: true })
+const [built] = await packager({
+  dir: stage,
+  name: productName,
+  platform: 'darwin',
+  arch: 'arm64',
+  electronVersion,
+  out: join(work, 'out'),
+  asar: true,
+  prune: false,
+  overwrite: true,
+})
 if (!built) throw new Error('electron packager wrote no app')
 const app = join(root, 'release', `${productName}.app`)
 rmSync(app, { recursive: true, force: true })

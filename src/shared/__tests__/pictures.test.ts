@@ -2,10 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { fileOf, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, voiceProblem, type Library } from '../workspace/pictures.js'
 
 const url = (file: string): string => `forelens-file://project/${file.split('/').map(encodeURIComponent).join('/')}`
-const picture = (name: string, file: string, step: 'ready' | 'verifying'): Library['assets'][number] => ({ id: file, kind: name === 'Office' ? 'location' : 'reference', owner: null, label: name, name, url: url(file), media: 'image', source: 'generated', step, trial: false })
+const picture = (name: string, file: string, step: 'ready' | 'verifying'): Library['assets'][number] => ({
+  id: file,
+  kind: name === 'Office' ? 'location' : 'reference',
+  owner: null,
+  label: name,
+  name,
+  url: url(file),
+  media: 'image',
+  source: 'generated',
+  step,
+  trial: false,
+})
 const library = (...assets: Library['assets']): Library => ({
   scenes: [{ id: 's1', title: 'One', set: { name: 'Office' } }],
-  script: { sections: [{ id: 'x', sceneId: 's1', heading: 'INT. OFFICE', blocks: [{ id: 'b', type: 'character', text: '林 (V.O.)' }] }] } as unknown as Library['script'],
+  script: {
+    sections: [{ id: 'x', sceneId: 's1', heading: 'INT. OFFICE', blocks: [{ id: 'b', type: 'character', text: '林 (V.O.)' }] }],
+  } as unknown as Library['script'],
   assets,
   agents: [{ boundEntityId: '林' }, { boundEntityId: 'Mei' }, {}],
 })
@@ -26,8 +39,18 @@ describe('the pictures a video is made from', () => {
     expect(pictureProblem(library(), [], {})).toBeNull()
   })
   it('asks for the voice of everyone whose line is in the clip, and the same file every time', () => {
-    const blocks = [['character', '林 (V.O.)'], ['dialogue', '（压低声音）他说过的。会回来。'], ['character', 'Mei'], ['dialogue', 'Who said so?'], ['character', 'Passer-by'], ['dialogue', 'Hello!']].map(([type, text]) => ({ type, text }))
-    const spoken = (...assets: Library['assets']): Library => ({ ...library(...assets), script: { sections: [{ sceneId: 's1', blocks }] } as unknown as Library['script'] })
+    const blocks = [
+      ['character', '林 (V.O.)'],
+      ['dialogue', '（压低声音）他说过的。会回来。'],
+      ['character', 'Mei'],
+      ['dialogue', 'Who said so?'],
+      ['character', 'Passer-by'],
+      ['dialogue', 'Hello!'],
+    ].map(([type, text]) => ({ type, text }))
+    const spoken = (...assets: Library['assets']): Library => ({
+      ...library(...assets),
+      script: { sections: [{ sceneId: 's1', blocks }] } as unknown as Library['script'],
+    })
     expect(speakersIn(spoken(), ['s1'])).toEqual(['林', 'Mei'])
     expect(speakersIn(spoken(), ['s2'])).toEqual([])
     expect(speakersIn(spoken(), ['s1'], '林 says: “会回来”')).toEqual(['林'])
@@ -40,7 +63,8 @@ describe('the pictures a video is made from', () => {
     const agreed = spoken(voice('ready'))
     expect(voiceProblem(agreed, ['林'], {}, true)).toContain('missing: 林 (audio/林.wav)')
     expect(voiceProblem(agreed, ['林'], { image: 'a.png' }, false)).toContain('takes no `audios`')
-    for (const input of [{ audios: ['./audio/林.wav'] }, { video: 'generated/before.mp4' }, { generate_audio: false }]) expect(voiceProblem(agreed, ['林'], input, true)).toBeNull()
+    for (const input of [{ audios: ['./audio/林.wav'] }, { video: 'generated/before.mp4' }, { generate_audio: false }])
+      expect(voiceProblem(agreed, ['林'], input, true)).toBeNull()
     expect(voiceProblem(spoken(), [], {}, false)).toBeNull()
     // A voice is no picture.
     expect(pictureProblem(agreed, ['林'], {})).toContain('no picture of: 林')

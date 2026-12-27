@@ -27,7 +27,15 @@ export interface SceneGraph {
 // things in their real form and one colour each: a chair shows where its back is, a pane what is behind it.
 export type DrawnAs = 'preview' | 'white'
 
-export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBounds, gravity = REAL_WORLD.gravity, models: SceneModel[] = [], as: DrawnAs = 'white', modelShadows = false): SceneGraph {
+export function buildSceneGraph(
+  scene: SceneData,
+  shapes: Shapes,
+  room?: RoomBounds,
+  gravity = REAL_WORLD.gravity,
+  models: SceneModel[] = [],
+  as: DrawnAs = 'white',
+  modelShadows = false,
+): SceneGraph {
   const root = new THREE.Group()
   root.add(groundGrid())
   const loading = models.map((model) => {
@@ -58,8 +66,7 @@ export function buildSceneGraph(scene: SceneData, shapes: Shapes, room?: RoomBou
     else if (entity.states.length === 0 && entity.kind === 'prop' && (as === 'preview' || shape.look || shape.glass)) {
       node.add(...propMeshes(shape.look, shape, material))
       if (as === 'white') inOneColor(node, material)
-    }
-    else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
+    } else if (entity.states.length === 0) node.add(boxMesh('box', shape.size, material))
     else for (const state of entity.states) node.add(boxMesh(`state:${state}`, shape.stateSizes?.[state] ?? shape.size, material))
     if (as === 'preview') shade(node, true)
     root.add(node)

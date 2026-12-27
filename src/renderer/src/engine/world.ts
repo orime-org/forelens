@@ -30,7 +30,9 @@ interface Handover {
 
 function handoversOf(scene: SceneData): Handover[] {
   return Object.entries(scene.tracks).flatMap(([id, track]) =>
-    track.flatMap((o) => (o.op === 'attach' ? [o.startFrame, ...(o.endFrame === undefined ? [] : [o.endFrame])] : [])).flatMap((frame) => (frame > 0 && frame < scene.lengthFrames ? [{ id, frame }] : [])),
+    track
+      .flatMap((o) => (o.op === 'attach' ? [o.startFrame, ...(o.endFrame === undefined ? [] : [o.endFrame])] : []))
+      .flatMap((frame) => (frame > 0 && frame < scene.lengthFrames ? [{ id, frame }] : [])),
   )
 }
 

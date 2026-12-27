@@ -21,12 +21,24 @@ export function ScriptDocument({ script, onAnnotate, marks, shown, focus, onScen
     if (focus) host.current?.querySelector(`section[data-scene="${CSS.escape(focus.sceneId)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [focus])
   return (
-    <Notable className={`script-page ${scriptFormat(script)}`} host={host} marks={marks} {...(shown ? { shown } : {})} onAnnotate={onAnnotate} t={t} data-testid="script-document">
+    <Notable
+      className={`script-page ${scriptFormat(script)}`}
+      host={host}
+      marks={marks}
+      {...(shown ? { shown } : {})}
+      onAnnotate={onAnnotate}
+      t={t}
+      data-testid="script-document"
+    >
       {script.sections.map(({ sceneId, blocks }, i) => (
         <section key={i} {...(sceneId ? { 'data-scene': sceneId } : {})}>
           {blocks.map(({ type, text }, n) =>
             type === 'sceneHeading' ? (
-              <h2 key={n} className={`sp-sceneHeading${sceneId && focus?.sceneId === sceneId ? ' hit' : ''}`} onClick={() => sceneId && onSceneHeading?.(sceneId)}>
+              <h2
+                key={n}
+                className={`sp-sceneHeading${sceneId && focus?.sceneId === sceneId ? ' hit' : ''}`}
+                onClick={() => sceneId && onSceneHeading?.(sceneId)}
+              >
                 {text}
               </h2>
             ) : (

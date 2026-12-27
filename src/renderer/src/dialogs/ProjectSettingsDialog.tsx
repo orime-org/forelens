@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import { fileName } from '../app/folder.js'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
@@ -20,7 +20,7 @@ interface Props {
   // Who does the project's work; switching keeps the conversation, which the new program is given to start from.
   worker: AppSettings['worker']
   // `askEvery`: after how many more US dollars of generating the user is asked again; null for never.
-  onSave(world: World, worker: AppSettings['worker'], name: string, askEvery: number | null): Promise<void>
+  onSave(world: World, worker: AppSettings['worker'], name: string): Promise<void>
   onClose(): void
 }
 
@@ -38,10 +38,21 @@ type Limit = (typeof LIMITS)[number][0] | 'gravity'
 
 // The default speeds, each by its place in the world's `speeds`: a pace as `paces.<mover>.<pace>`, the rest by name.
 const MOVERS = Object.keys(DEFAULT_SPEEDS.paces) as (keyof Speeds['paces'])[]
-const SPEED_KEYS = [...MOVERS.flatMap((m) => Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => `paces.${m}.${p}`)), 'turnSpeed', 'swingSpeed', 'startSeconds', 'stopSeconds']
+const SPEED_KEYS = [
+  ...MOVERS.flatMap((m) => Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => `paces.${m}.${p}`)),
+  'turnSpeed',
+  'swingSpeed',
+  'startSeconds',
+  'stopSeconds',
+]
 // Shown by who moves, slowest first, then the turning, starting and stopping settings.
 const SPEED_GROUPS: { mover: keyof Speeds['paces'] | null; keys: string[] }[] = [
-  ...MOVERS.map((m) => ({ mover: m, keys: Object.entries(DEFAULT_SPEEDS.paces[m]).sort(([, a], [, b]) => a - b).map(([p]) => `paces.${m}.${p}`) })),
+  ...MOVERS.map((m) => ({
+    mover: m,
+    keys: Object.entries(DEFAULT_SPEEDS.paces[m])
+      .sort(([, a], [, b]) => a - b)
+      .map(([p]) => `paces.${m}.${p}`),
+  })),
   { mover: null, keys: ['turnSpeed', 'swingSpeed', 'startSeconds', 'stopSeconds'] },
 ]
 const speedOf = (speeds: Speeds, key: string): number => {
@@ -51,7 +62,9 @@ const speedOf = (speeds: Speeds, key: string): number => {
 const speedsFrom = (typed: Record<string, string>): Speeds => {
   const number = (key: string): number => (typed[key]!.trim() === '' ? NaN : Number(typed[key]))
   return {
-    paces: Object.fromEntries(MOVERS.map((m) => [m, Object.fromEntries(Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => [p, number(`paces.${m}.${p}`)]))])) as Speeds['paces'],
+    paces: Object.fromEntries(
+      MOVERS.map((m) => [m, Object.fromEntries(Object.keys(DEFAULT_SPEEDS.paces[m]).map((p) => [p, number(`paces.${m}.${p}`)]))]),
+    ) as Speeds['paces'],
     turnSpeed: number('turnSpeed'),
     swingSpeed: number('swingSpeed'),
     startSeconds: number('startSeconds'),
@@ -63,17 +76,17 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
   const [name, setName] = useState(initialName)
   const [worker, setWorker] = useState(initialWorker)
   // Kept as typed, so a number can be cleared and written again; saved only when every one is valid.
-  const [typed, setTyped] = useState(() => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>)
+  const [typed, setTyped] = useState(
+    () => Object.fromEntries((['gravity', ...LIMITS.map(([k]) => k)] as Limit[]).map((k) => [k, String(world[k])])) as Record<Limit, string>,
+  )
   const [typedSpeeds, setTypedSpeeds] = useState(() => Object.fromEntries(SPEED_KEYS.map((k) => [k, String(speedOf(world.speeds, k))])))
   const [custom, setCustom] = useState(presetOf(world.gravity) === 'custom')
-  const [askEvery, setAskEvery] = useState<string | null>(null)
-  useEffect(() => {
-    if (root) void bridge.loadAskEvery(root).then((usd) => setAskEvery(usd === null ? '' : String(usd)))
-  }, [root])
-  const askInvalid = askEvery !== null && askEvery !== '' && !(Number(askEvery) >= 0)
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
-  const values = { ...(Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as Record<Limit, number>), speeds: speedsFrom(typedSpeeds) }
+  const values = {
+    ...(Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)])) as Record<Limit, number>),
+    speeds: speedsFrom(typedSpeeds),
+  }
   const parsed = WorldSchema.safeParse(values)
   const invalid = (key: Limit): boolean => !WorldSchema.shape[key].safeParse(values[key]).success
   const speedInvalid = (key: string): boolean => !(speedOf(values.speeds, key) > 0)
@@ -95,9 +108,9 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
           <button
             className="primary"
             data-testid="project-settings-save"
-            disabled={!parsed.success || askInvalid || (root !== null && askEvery === null)}
+            disabled={!parsed.success}
             // The dialog stays open when saving fails, so nothing typed is lost.
-            onClick={() => parsed.success && void onSave(parsed.data, worker, name, askEvery ? Number(askEvery) : null).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
+            onClick={() => parsed.success && void onSave(parsed.data, worker, name).then(onClose, (error: unknown) => setFailed(messageOf(error)))}
           >
             {t('dialog.save')}
           </button>
@@ -130,13 +143,6 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />
       </section>
       {root && <SpendingSection t={t} locale={locale} root={root} nameOf={nameOf} />}
-      {root && (
-        <label className="field">
-          <h3>{t('projectSettings.askEvery')}</h3>
-          <input data-testid="ask-every" type="number" min={0} step={5} value={askEvery ?? ''} aria-invalid={askInvalid} onChange={(e) => setAskEvery(e.target.value)} />
-          <span className="hint">{t('projectSettings.askEvery.hint')}</span>
-        </label>
-      )}
       <label className="field">
         <h3>{t('projectSettings.world')}</h3>
         <select
@@ -177,7 +183,14 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
           {LIMITS.map(([key, label, step]) => (
             <label className="field" key={key}>
               <h3>{t(label)}</h3>
-              <input data-testid={`world-${key}`} type="number" step={step} value={typed[key]} aria-invalid={invalid(key)} onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} />
+              <input
+                data-testid={`world-${key}`}
+                type="number"
+                step={step}
+                value={typed[key]}
+                aria-invalid={invalid(key)}
+                onChange={(e) => setTyped({ ...typed, [key]: e.target.value })}
+              />
             </label>
           ))}
         </div>
@@ -192,7 +205,14 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
               {keys.map((key) => (
                 <label className="field" key={key}>
                   <span>{speedLabel(key)}</span>
-                  <input data-testid={`speed-${key}`} type="number" step={key.startsWith('paces.') ? 0.05 : key.endsWith('Seconds') ? 0.1 : 1} value={typedSpeeds[key]} aria-invalid={speedInvalid(key)} onChange={(e) => setTypedSpeeds({ ...typedSpeeds, [key]: e.target.value })} />
+                  <input
+                    data-testid={`speed-${key}`}
+                    type="number"
+                    step={key.startsWith('paces.') ? 0.05 : key.endsWith('Seconds') ? 0.1 : 1}
+                    value={typedSpeeds[key]}
+                    aria-invalid={speedInvalid(key)}
+                    onChange={(e) => setTypedSpeeds({ ...typedSpeeds, [key]: e.target.value })}
+                  />
                 </label>
               ))}
             </div>
