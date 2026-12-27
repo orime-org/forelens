@@ -12,6 +12,14 @@ describe.skipIf(process.platform === 'win32')('stopping an agent', () => {
     expect(child.signalCode).toBe('SIGTERM')
   }, 3000)
 
+  it('ends one that does not listen', async () => {
+    const child = spawn('/bin/sh', ['-c', 'trap "" TERM; echo ready; while :; do sleep 1; done'], { stdio: ['ignore', 'pipe', 'ignore'], ...GROUP })
+    await once(child.stdout, 'data')
+    stopper(child)()
+    await once(child, 'exit')
+    expect(child.signalCode).toBe('SIGKILL')
+  }, 8000)
+
   it('is quiet about one that has ended before the app has heard of it', async () => {
     const child = spawn('/bin/sh', ['-c', 'exit 0'], { stdio: 'ignore', ...GROUP })
     // The program ends while this thread is held, so it is still waiting to be cleared away.

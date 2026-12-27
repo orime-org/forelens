@@ -309,6 +309,11 @@ function nextPart(dispatchTo: Dispatch, runId: string, run: Run): void {
 // Whether a reply can be parted here: not within a paragraph or a block of code.
 const atBreak = (run: Run): boolean => run.tool !== null || !run.raw.trim() || (/\n\s*\n\s*$/.test(run.raw) && (run.raw.match(/^```/gm) ?? []).length % 2 === 0)
 
+function handOut(dispatchTo: Dispatch, from: Run): void {
+  for (const a of from.assigned.splice(0))
+    dispatchTo(from.projectId, { type: 'assign', from: from.agentId, agentName: a.agent, title: a.title, content: a.task })
+}
+
 export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker: AppSettings['worker'] | undefined, t: Translate): (agentId: string) => void {
   const running = useRef(new Map<string, Run>())
   // Who gets the report of each background job, as its run had it; the job's report is checked by the agent first.
@@ -316,14 +321,64 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
   // once, when the last of them is checked.
   const unchecked = useRef(new Map<string, number>())
-  const stop = useCallback((projectId: string | undefined, agentId: string, letGo = false) => {
-    for (const [runId, run] of running.current) {
-      if (run.projectId !== projectId || run.agentId !== agentId) continue
+  // The end of a turn; without `e` the user stopped it.
+  const over = useCallback(
+    (runId: string, run: Run, e?: { kind: 'done'; text: string } | { kind: 'error'; message: string }) => {
+      run.tool = null
+      if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
+      running.current.delete(runId)
+      let said: string
+      if (e?.kind === 'done') {
+        const { text, breakdown } = splitReply(e.text)
+        said = text
+        reply(dispatchTo, runId, run, run.part === 0 ? text : splitReply(run.raw).text)
+        if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
+        // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
+        handOut(dispatchTo, run)
+      } else {
+        said = e ? t('agent.failed', { message: e.message }) : t('agent.stopped')
+        dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
+      }
+      // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
+      // after the agent has checked what the background job made.
+      if (run.reportTo) {
+        const key = workKey(run.projectId, run.reportTo)
+        const left = (unchecked.current.get(key) ?? 0) - (run.fromJob ? 1 : 0)
+        if (left > 0) unchecked.current.set(key, left)
+        else unchecked.current.delete(key)
+        if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
+      }
+      for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
+      dispatchTo(run.projectId, {
+        type: 'taskStatus',
+        taskId: run.taskId,
+        status: e ? (e.kind === 'done' ? 'done' : 'failed') : 'stopped',
+        ...(e?.kind === 'error' ? { result: said } : {}),
+      })
+    },
+    [dispatchTo, t],
+  )
+  // Over in the window at once, wherever its program is: that ends in its own time, and what it still says is not heard.
+  const halt = useCallback(
+    (runId: string, run: Run) => {
       run.stopped = true
-      if (letGo) delete run.reportTo
+      run.tool = null
       void bridge.stopAgent(runId)
-    }
-  }, [])
+      reply(dispatchTo, runId, run, shownWhileWriting(run.raw))
+      over(runId, run)
+    },
+    [dispatchTo, over],
+  )
+  const stop = useCallback(
+    (projectId: string | undefined, agentId: string, letGo = false) => {
+      for (const [runId, run] of running.current) {
+        if (run.projectId !== projectId || run.agentId !== agentId) continue
+        if (letGo) delete run.reportTo
+        halt(runId, run)
+      }
+    },
+    [halt],
+  )
   const workKey = (projectId: string, to: NonNullable<Task['reportTo']>): string => `${projectId}\n${to.agentId}\n${to.brief}`
 
   useEffect(
@@ -401,10 +456,6 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         const run = running.current.get(e.runId)
         if (!run) return
         run.begun = true
-        const handOut = (from: typeof run): void => {
-          for (const a of from.assigned.splice(0))
-            dispatchTo(from.projectId, { type: 'assign', from: from.agentId, agentName: a.agent, title: a.title, content: a.task })
-        }
         if (e.kind === 'assign') {
           run.assigned.push({ agent: e.agent, title: e.title, task: e.task })
           return
@@ -419,10 +470,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           for (const taskId of e.taskIds) {
             const going = [...running.current].find(([, r]) => r.projectId === run.projectId && r.taskId === taskId)
             if (going) {
-              going[1].stopped = true
               // Who stopped the work it handed out need not be told.
               if (going[1].reportTo?.agentId === run.agentId) delete going[1].reportTo
-              void bridge.stopAgent(going[0])
+              halt(...going)
             } else dispatchTo(run.projectId, { type: 'withdrawTask', taskId, by: run.agentId, said: t('agent.stopped') })
           }
           return
@@ -453,13 +503,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           return
         }
         if (e.kind === 'delta' && run.thoughtMs === undefined && run.thinking) run.thoughtMs = Date.now() - run.startedAt
-        if (e.kind === 'done' || e.kind === 'error') {
-          run.tool = null
-          if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
-        }
         if (e.kind === 'ask') {
           // The answer can take long: what was handed out before the question does not wait for it.
-          handOut(run)
+          handOut(dispatchTo, run)
           run.behind = true
           dispatchTo(run.projectId, { type: 'agentAsk', agentId: run.agentId, taskId: run.taskId, callId: e.callId, card: e.card })
           return
@@ -469,38 +515,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           show(shownWhileWriting(run.raw))
           return
         }
-        running.current.delete(e.runId)
-        let said: string
-        const done = e.kind === 'done' && !run.stopped
-        if (done) {
-          const { text, breakdown } = splitReply(e.text)
-          said = text
-          show(run.part === 0 ? text : splitReply(run.raw).text)
-          if (breakdown) dispatchTo(run.projectId, { type: 'applyBreakdown', breakdown })
-          // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
-          handOut(run)
-        } else {
-          said = run.stopped || e.kind === 'done' ? t('agent.stopped') : t('agent.failed', { message: e.message })
-          dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
-        }
-        // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
-        // after the agent has checked what the background job made.
-        if (run.reportTo) {
-          const key = workKey(run.projectId, run.reportTo)
-          const left = (unchecked.current.get(key) ?? 0) - (run.fromJob ? 1 : 0)
-          if (left > 0) unchecked.current.set(key, left)
-          else unchecked.current.delete(key)
-          if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
-        }
-        for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
-        dispatchTo(run.projectId, {
-          type: 'taskStatus',
-          taskId: run.taskId,
-          status: done ? 'done' : run.stopped ? 'stopped' : 'failed',
-          ...(done || run.stopped ? {} : { result: said }),
-        })
+        over(e.runId, run, e)
       }),
-    [dispatchTo, t, stop],
+    [dispatchTo, t, stop, halt, over],
   )
 
   // Something said in the chat of an agent at work: its reply goes on below it, at once when nothing is being written.
@@ -548,7 +565,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       return
     }
     const runId = `run-${task.id}`
-    running.current.set(runId, {
+    const run: Run = {
       part: 0,
       unread: [],
       projectId,
@@ -562,7 +579,8 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       tool: null,
       startedAt: Date.now(),
       assigned: [],
-    })
+    }
+    running.current.set(runId, run)
     dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
     const said = turnMessage(ws, task.id)
@@ -582,9 +600,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       return t(status.installed ? 'agent.notLoggedIn' : 'agent.notInstalled', { name })
     }
     const start = async (): Promise<void> => {
-      const why = running.current.get(runId)?.stopped ? t('agent.stopped') : await missing()
+      const why = await missing()
       const message = said + (root && ws.annotations.some((a) => a.taskId === task.id) ? noteTrace(ws, task.id, await bridge.madeFiles(root)) : '')
-      if (why === null && !running.current.get(runId)?.stopped)
+      if (run.stopped) return
+      if (why === null)
         return bridge.runAgent({
           runId,
           program,
@@ -599,9 +618,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           ...(task.reportTo ? { reportTo: task.reportTo } : {}),
         })
       running.current.delete(runId)
-      fail(why ?? t('agent.stopped'))
+      fail(why)
     }
     start().catch((error: unknown) => {
+      if (run.stopped) return
       running.current.delete(runId)
       fail(messageOf(error))
     })

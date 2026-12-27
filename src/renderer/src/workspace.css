@@ -1561,6 +1561,10 @@ button.danger {
   margin-right: var(--spacing-xs);
   background: var(--color-surface-control);
 }
+.composer-stop:hover {
+  background: var(--color-surface-selected);
+  color: var(--color-on-surface);
+}
 .composer-stop svg {
   width: 12px;
   height: 12px;

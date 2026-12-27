@@ -66,8 +66,38 @@ export function answerAsk(callId: string, answers: Answer): boolean {
   return true
 }
 
+// The turn of each agent that goes on, or has been stopped and whose program is not gone yet.
+const turns = new Map<string, Promise<void>>()
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  const own = `${run.cwd}\n${run.agentId}`
+  const before = turns.get(own)
+  let gone = (): void => undefined
+  const turn = new Promise<void>((resolve) => (gone = resolve))
+  turns.set(own, turn)
+  const tell = (event: AgentEvent): void => {
+    if (event.runId === run.runId && (event.kind === 'done' || event.kind === 'error')) {
+      gone()
+      if (turns.get(own) === turn) turns.delete(own)
+    }
+    emit(event)
+  }
+  // The window lets the next turn go as soon as one is stopped, and both would write in the same session of the agent.
+  let stopped = false
+  running.set(run.runId, { kill: () => (stopped = true) })
+  await before
+  if (stopped) {
+    running.delete(run.runId)
+    return tell({ runId: run.runId, kind: 'error', message: 'stopped' })
+  }
+  try {
+    await startTurn(run, tell)
+  } catch (error) {
+    running.delete(run.runId)
+    tell({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) })
+  }
+}
+async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
   // The user can stop a turn before its program is there.
   let stopped = false
   running.set(run.runId, { kill: () => (stopped = true) })
