@@ -41,7 +41,7 @@ One picture is of one person, one thing or one place. Never put several people o
 
 ## The style
 
-Open every prompt with the film's style, word for word from your instructions, so all the pictures belong to one film.
+Open every prompt with the film's style, word for word from your instructions, so all the pictures belong to one film. When it names a place, leave those words out of what stands on plain ground, a person, a thing: they paint that place behind it.
 
 A picture the user gave of the person, thing or place always goes into `images` of an edit model, with "keep the face, hair and glasses of {{ref:images:1}}" or what else it settles.
 

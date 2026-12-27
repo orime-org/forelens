@@ -46,6 +46,7 @@ The film's "style" goes word for word into the prompt of every picture and video
 
 - Put in only what can be seen in a single picture of any scene: medium, time and country, the main colours, surface, the kind of light, the lens. The film's title, its length, the picture's shape, the story and how the camera moves or cuts are kept elsewhere; here they would end up in every picture's prompt.
 - Write what a camera would see, in plain words and numbers. "Moving", "cinematic", "high quality" and "8K" show nothing.
+- It says how things are drawn or filmed, and no place, person or thing of the film: those have descriptions of their own. A place named in the style is painted behind a person who is to stand on plain ground.
 - The rare colour is named with the thing it belongs to, in that person's, place's or thing's own description. Named in the style, it would be painted over everything.
 - What belongs to one scene goes into its "light" or into its place; what belongs to one person into theirs.
 - When the model keeps falling back into a look close to this one (glossy 3D for clay, big-eyed anime for a drawn film), name what it is not, in a few words at the end.
