@@ -142,6 +142,18 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
           own_sound: false,
         },
       ],
+      // The same shot with other words for a quarter of a second, held against its last rendering.
+      render('shots/title.html', { changes: { from: 0.25, to: 0.5 } }),
+      render(page('mended.html', TITLE.replace("'The Letter '", "(at.frame >= 6 && at.frame < 12 ? 'Two Letters ' : 'The Letter ')")), {
+        changes: { from: 0.25, to: 0.5 },
+      }),
+      render('shots/title.html', { changes: { from: 0.4, to: 0.6 } }),
+      render(
+        page(
+          'note.html',
+          '<h1 id="n"></h1><script>window.renderFrame = (at) => { n.textContent = at.frame < 12 ? "Three days later" : "He never came back" }</script>',
+        ),
+      ),
     ]),
   )
   await win.getByTestId('scene-reading').click()
@@ -187,6 +199,10 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
   expect(loudness(cut, second + 0.2)).toBeGreaterThan(-30)
   expect(loudness(cut, second + 1)).toBeLessThan(-60)
   expect(answers[11]).toContain('there is nothing of it from 7')
+  expect(answers[13]).toContain('Another picture than in the last rendering: none.')
+  expect(answers[14]).toContain('Another picture than in the last rendering: 0.25-0.50 s, no other.')
+  expect(answers[15]).toContain('the video stays as it was: outside 0.4-0.6 s the page also draws another picture at 0.25-0.42 s')
+  expect(answers[16]).toContain('gone before a viewer has found and read them: "Three days later" 0.5 s of 1.5')
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')

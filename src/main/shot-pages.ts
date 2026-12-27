@@ -64,6 +64,23 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
       ),
     )
     await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
+    // The words that can be read in this picture, a block of them at a time: none of it faded by more than half.
+    const blocks = new Map<Element, boolean>()
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      let block = texts.currentNode.parentElement!
+      if (!texts.currentNode.textContent!.trim() || block.closest('script, style')) continue
+      let clear = 1
+      for (let e: Element | null = block; e; e = e.parentElement) clear *= Number(getComputedStyle(e).opacity)
+      const seen = clear >= 0.5 && block.checkVisibility({ visibilityProperty: true })
+      while (getComputedStyle(block).display.startsWith('inline') && block.parentElement) block = block.parentElement
+      const { width, height, left, top } = block.getBoundingClientRect()
+      const inside = width > 0 && height > 0 && left < innerWidth && top < innerHeight && left + width > 0 && top + height > 0
+      blocks.set(block, (blocks.get(block) ?? true) && seen && inside)
+    }
+    const read = ((window as unknown as { forelensRead?: Map<string, number> }).forelensRead ??= new Map())
+    const now = [...blocks].flatMap(([block, seen]) => (seen ? [block.textContent!.replace(/\s+/g, ' ').trim()] : []))
+    for (const text of new Set(now)) read.set(text, (read.get(text) ?? 0) + 1)
     return null
   } catch (error) {
     return error instanceof Error ? (error.stack ?? error.message) : String(error)
@@ -73,15 +90,15 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
 // How long one frame may take, its loading included, before the page counts as stuck.
 const FRAME_MS = 60_000
 
-// `frames` holds what the page is told for each frame. The answer has a JPEG for each, and what the page logged as
-// wrong.
+// `frames` holds what the page is told for each frame. The answer has a JPEG for each, what the page logged as wrong,
+// and for its words in how many of the frames they can be read (words drawn on a canvas are not known).
 // ponytail: every picture is kept in memory until the video is encoded, about 0.4 MB each at 1080p; stream them to the
 // encoder when shots of minutes are rendered.
 export async function photographPage(
   page: string,
   frames: { frame: number; seconds: number; fps: number }[],
   size: { width: number; height: number },
-): Promise<{ pictures: Uint8Array[]; problems: string[] }> {
+): Promise<{ pictures: Uint8Array[]; problems: string[]; texts: { text: string; frames: number }[] }> {
   const win = new BrowserWindow({
     show: false,
     frame: false,
@@ -117,7 +134,8 @@ export async function photographPage(
       const picture = await win.webContents.capturePage()
       pictures.push(new Uint8Array(picture.toJPEG(95)))
     }
-    return { pictures, problems }
+    const read = (await win.webContents.executeJavaScript('[...window.forelensRead]')) as [string, number][]
+    return { pictures, problems, texts: read.map(([text, seen]) => ({ text, frames: seen })) }
   } finally {
     win.destroy()
   }

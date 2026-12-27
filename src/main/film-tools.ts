@@ -25,6 +25,7 @@ import { type Studio, type Submitting, type Keep, write, tool, problemsIn, planP
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn } from './clip-input.js'
+import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 
 // What the window answers to placeCamera.
@@ -156,7 +157,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'render_shot',
       'Renders one shot of the final cut to video from a web page you write, at the film\'s picture size and frame rate and exactly as long as the shot, into renders/<scene>/<shot>-code.mp4. It costs nothing. First give 6 to 8 seconds of the shot in `at`, among them the first and last picture and every moment something appears, changes or is gone: they come back together on one sheet, without a video. Look at it, mend the page, and look again until it is right; then render the shot. For shots whose "madeBy" is "code": titles and credits, data and maps, screens of phones and computers, a product turning, abstract effects, flat 2D animation when that is the film\'s style; also words or graphics over a generated clip.\n' +
         "The page is one .html file in the project folder (shots/<scene>/<shot>.html) that fills the whole picture. It defines window.renderFrame = async (at) => {…}, which ForeLens calls once for every frame and waits for; the picture is taken when it returns. Everything drawn has to follow from `at`, never from a clock, a timer or Math.random. `at` is { frame, frames, seconds, fps, width, height, sceneFrame, camera: { position, target, fov (vertical, degrees) }, things: { <entity id>: { position, quaternion } } }: the scene's camera and the places of its people and things on that frame, in metres, y up; use that camera when the shot has to line up with the scene. CSS animations and <video> elements are set to the shot's time by themselves.\n" +
-        'Three.js comes with ForeLens: import * as THREE from "three", and "three/addons/…" for its loaders and effects; make its renderer with preserveDrawingBuffer: true. Pictures, fonts, models and clips are loaded from the project folder by path (/models/cup.glb, /generated/a.mp4); nothing can be loaded from the network, so save what is needed in the project first. Words are read in passing: at least 5.5% of the picture\'s height tall (60 px at 1080p), a title larger, in a strong contrast to what is behind them, clear of the outer 5% of the picture, and still long enough to be read twice. To put words over a generated clip, make that clip a full-picture <video muted> behind them and give it as `sound` too.',
+        'Three.js comes with ForeLens: import * as THREE from "three", and "three/addons/…" for its loaders and effects; make its renderer with preserveDrawingBuffer: true. Pictures, fonts, models and clips are loaded from the project folder by path (/models/cup.glb, /generated/a.mp4); nothing can be loaded from the network, so save what is needed in the project first. Words are read in passing: at least 5.5% of the picture\'s height tall (60 px at 1080p), a title larger, in a strong contrast to what is behind them, clear of the outer 5% of the picture, and still long enough to be read twice. To put words over a generated clip, make that clip a full-picture <video muted> behind them and give it as `sound` too.\n' +
+        'To mend one moment of a shot that is otherwise as the user wants it, give the seconds in `changes`: every other picture is held against the last rendering, and when one of them comes out differently the video stays as it was and you are told where.',
       z.object({
         scene: z.string(),
         shot: z.string().describe('The shot id in the final cut'),
@@ -171,8 +173,12 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           .max(12)
           .optional()
           .describe('Seconds of the shot to look at on one sheet, before it is rendered; left out, the whole shot is rendered to video'),
+        changes: z
+          .object({ from: z.number().nonnegative(), to: z.number().positive() })
+          .optional()
+          .describe('The seconds of the shot that are meant to be another picture than in its last rendering, when all the rest has to stay as it is'),
       }),
-      async ({ scene, shot, page, sound, at }) => {
+      async ({ scene, shot, page, sound, at, changes }) => {
         const b = studio.bundle(root, scene)
         if (!/\.html?$/i.test(page) || !existsSync(join(root, page))) throw new Error(`there is no page ${page} in the project folder`)
         const frames = shotFrames(b, shotOf(b, shot))
@@ -187,11 +193,27 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           )
           return `Took ${keep(`${name}-sheet.jpg`, await studio.window({ kind: 'sheetOf', root, pictures }))}: seconds ${wanted.map((f) => (f / b.fps).toFixed(2)).join(', ')} of ${(frames.length / b.fps).toFixed(1)}, left to right, then down.${logged(problems)}`
         }
-        const { pictures, problems } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
+        const { pictures, problems, texts } = await studio.photographPage(page, frames, { width: b.width, height: b.height })
+        const now = drawn(pictures, b)
+        const before = drawnBefore(root, `${name}.mp4`)
+        const changed = before && framesChanged(before, now)
+        if (changes && !changed)
+          throw new Error(
+            before
+              ? 'the shot is longer, shorter or of another size than when it was last rendered, so its pictures cannot be held against each other: render it without `changes`'
+              : 'there is no rendering of this shot yet to hold it against: render it without `changes`',
+          )
+        const beside = changes ? changed!.filter((f) => f / b.fps < changes.from - 1e-6 || f / b.fps >= changes.to - 1e-6) : []
+        if (beside.length > 0)
+          throw new Error(
+            `the video stays as it was: outside ${changes!.from}-${changes!.to} s the page also draws another picture at ${stretches(beside, b.fps)} s. Mend the page so that it does not, or say so to the user and render it with those seconds in \`changes\``,
+          )
         const file = keep(`${name}.mp4`, await studio.window({ kind: 'encodePictures', root, pictures, fps: b.fps, sound: sound ?? null }))
+        keepDrawn(root, file, now)
         studio.addToLibrary(root, { file, title: `${studio.text('made.code')} · ${shot}`, scenes: [scene] })
+        const soon = goneTooSoon(texts, b.fps)
         const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => keep(`${name}-${n + 1}.jpg`, pictures[i]!))
-        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${logged(problems)}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${logged(problems)}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
     tool(

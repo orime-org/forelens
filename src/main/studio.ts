@@ -28,7 +28,11 @@ export interface Studio {
   sceneExample(): string
   window(request: WindowRequest): Promise<Uint8Array>
   // Pictures of a page of the project, one for each frame it is told about.
-  photographPage(page: string, frames: ShotFrame[], size: { width: number; height: number }): Promise<{ pictures: Uint8Array[]; problems: string[] }>
+  photographPage(
+    page: string,
+    frames: ShotFrame[],
+    size: { width: number; height: number },
+  ): Promise<{ pictures: Uint8Array[]; problems: string[]; texts: { text: string; frames: number }[] }>
   // A page written for the user to read, all of it in one picture.
   photographWhole(page: string): Promise<{ picture: Uint8Array; problems: string[] }>
   gatewayKey(): string | null

@@ -1,0 +1,57 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { z } from 'zod'
+
+// What is known of a shot drawn by a page besides its video: a mark for every picture of its last rendering, so that a
+// change to one moment of it can be shown to have touched no other, and how long its words can be read.
+const DrawnSchema = z.object({ size: z.string(), marks: z.array(z.string()) })
+export type Drawn = z.infer<typeof DrawnSchema>
+
+const drawnFile = (root: string, video: string): string => join(root, '.forelens/drawn', `${video}.json`)
+
+// The last rendering; null when there is none, or its video is gone.
+export function drawnBefore(root: string, video: string): Drawn | null {
+  if (!existsSync(join(root, video)) || !existsSync(drawnFile(root, video))) return null
+  return DrawnSchema.safeParse(JSON.parse(readFileSync(drawnFile(root, video), 'utf8'))).data ?? null
+}
+
+export function keepDrawn(root: string, video: string, drawn: Drawn): void {
+  mkdirSync(dirname(drawnFile(root, video)), { recursive: true })
+  writeFileSync(drawnFile(root, video), JSON.stringify(drawn))
+}
+
+export const drawn = (pictures: Uint8Array[], size: { width: number; height: number }): Drawn => ({
+  size: `${size.width}x${size.height}`,
+  marks: pictures.map((p) => createHash('sha1').update(p).digest('base64')),
+})
+
+// The frames that are another picture than in the last rendering; null when the two cannot be held together.
+export const framesChanged = (before: Drawn, now: Drawn): number[] | null =>
+  before.size !== now.size || before.marks.length !== now.marks.length ? null : now.marks.flatMap((m, i) => (m === before.marks[i] ? [] : [i]))
+
+// Frames as stretches of seconds: "1.00-1.46, 3.00-3.04".
+export function stretches(frames: number[], fps: number): string {
+  const runs: [number, number][] = []
+  for (const f of frames) {
+    const last = runs.at(-1)
+    if (last && f === last[1] + 1) last[1] = f
+    else runs.push([f, f])
+  }
+  return runs.map(([a, b]) => `${(a / fps).toFixed(2)}-${((b + 1) / fps).toFixed(2)}`).join(', ')
+}
+
+// Seconds words need on the screen to be found and read once by somebody who does not hear them spoken.
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu
+export function secondsToRead(text: string): number {
+  const dense = text.match(CJK)?.length ?? 0
+  const others = text.replace(CJK, '').replace(/\s/g, '').length
+  return Math.max(1.5, 0.8 + dense / 7 + others / 20)
+}
+
+// Words that are gone too soon, from how many frames each stood there. What is there for a blink only is a step of
+// something typed or counted up, whose last words stay.
+export const goneTooSoon = (texts: { text: string; frames: number }[], fps: number): string[] =>
+  texts
+    .filter(({ text, frames }) => text.length > 1 && frames / fps >= 0.25 && frames / fps < secondsToRead(text) - 0.05)
+    .map(({ text, frames }) => `"${text.length > 60 ? `${text.slice(0, 60)}…` : text}" ${(frames / fps).toFixed(1)} s of ${secondsToRead(text).toFixed(1)}`)
