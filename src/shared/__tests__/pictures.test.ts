@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileOf, loneFrames, pictureProblem, readLibrary, seenIn, speakersIn, voiceProblem, type Library } from '../workspace/pictures.js'
+import { fileOf, loneFrames, pictureProblem, pictureTooMany, readLibrary, seenIn, speakersIn, voiceProblem, type Library } from '../workspace/pictures.js'
 
 const url = (file: string): string => `forelens-file://project/${file.split('/').map(encodeURIComponent).join('/')}`
 const picture = (name: string, file: string, step: 'ready' | 'verifying'): Library['assets'][number] => ({
@@ -26,6 +26,22 @@ const library = (...assets: Library['assets']): Library => ({
 describe('the pictures a video is made from', () => {
   it('counts who speaks, who stands in the set and the place', () => {
     expect(seenIn(library(), 's1', ['Mei', 'Passer-by'])).toEqual(['林', 'Mei', 'Office'])
+  })
+  it('takes one picture of each person and thing, and no part cut out of one', () => {
+    const all = library(
+      picture('林', 'generated/lin.png', 'ready'),
+      picture('Office', 'generated/office.png', 'ready'),
+      { ...picture('Bag', 'generated/bag.png', 'ready'), base: true },
+      picture('Bag', 'generated/bag-2.png', 'ready'),
+      { ...picture('Cloth', 'renders/cloth.png', 'ready'), base: true },
+    )
+    const seen = ['林', 'Office', 'Bag', 'Cloth']
+    const images = ['generated/lin.png', 'generated/office.png', 'generated/bag.png', 'renders/cloth.png']
+    expect(pictureTooMany(all, seen, { images })).toBeNull()
+    expect(pictureTooMany(all, seen, { images: [...images, 'generated/moment.png', 'assets/originals/mood.jpg'] })).toBeNull()
+    const more = pictureTooMany(all, seen, { images: [...images, 'generated/bag-2.png', 'renders/bag-strap.png'] })
+    expect(more).toContain('generated/bag-2.png (Bag, which generated/bag.png shows); renders/bag-strap.png (a part')
+    expect(more).not.toContain('renders/cloth.png')
   })
   it('turns a video down until every picture is there, in use and in the input', () => {
     const seen = ['林', 'Office']

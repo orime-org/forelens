@@ -54,6 +54,12 @@ describe('one base picture, and what is drawn from it', () => {
     expect(statesIn(library, 'Table', ['s1'])).toEqual([null])
     expect(statesIn(library, 'Table', ['s2'])).toEqual(['on its side', null])
     expect(statesIn(library, 'Boy', ['s2'])).toEqual(['old', 'old, in a coat'])
+    // On its side in every shot planned, it is nowhere seen as on its base picture.
+    const whole = film(base, fallen)
+    whole.scenes[1]!.summary = 'the Table falls\n1. Before it.\n2. It lies there.'
+    expect(statesIn(whole, 'Table', ['s2'])).toEqual(['on its side', null])
+    whole.scenes[1]!.states![0]!.shots = [1, 2]
+    expect(statesIn(whole, 'Table', ['s2'])).toEqual(['on its side'])
     expect(filesInState(library, 'Table', null)).toEqual(['generated/table.png'])
     expect(filesInState(library, 'Table', 'on its side')).toEqual(['generated/fallen.png'])
     expect(thingsIn(library, ['s1'], [])).toEqual(['Table'])

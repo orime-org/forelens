@@ -665,7 +665,7 @@
   "gen.done": "Generated. The files are in the project folder:",
   "gen.done.placed": "It is in the scene under Final, ready to watch.",
   "gen.words.wrong": "Not submitted, and nothing was spent: an Agent that did not write the prompt found something in it that contradicts itself or cannot happen.",
-  "gen.words.next": "Next: settle each point in the prompt or in the file it comes from, then submit again; what you changed goes on without another review. What the film's plan does not settle either is the director's to write.",
+  "gen.words.next": "Next: settle each point in the prompt or in the file it comes from, then submit again. The changed prompt is looked at once more. What the film's plan does not settle either is the director's to write.",
   "gen.looked.right": "Someone who did not make it looked at it and found nothing wrong.",
   "gen.looked.wrong": "Someone who did not make it looked at it. This is not right:",
   "gen.looked.failed": "Nobody could look it over yet: {reason}",

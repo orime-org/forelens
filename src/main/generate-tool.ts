@@ -10,6 +10,7 @@ import {
   isPlace,
   loneFrames,
   pictureProblem,
+  pictureTooMany,
   picturesOf,
   readLibrary,
   thingsIn,
@@ -259,7 +260,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             free && model === WORDS_VIDEO
               ? null
               : (standingProblem(library, madeFiles(root), placed, input) ??
-                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
+                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)) ??
+                pictureTooMany(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
           if (problem) throw new Error(problem)
           const silent =
             free && model !== STORY_VIDEO
