@@ -35,7 +35,7 @@ Then:
 
 ## In the prompt
 
-`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. Before each line comes what the speaker feels and how it is said: loudness, pace, what the voice does ("ashamed, almost in a whisper, the voice breaking on the last word"). A line without it is read out in any mood, so a calm one says so too: "calm and friendly, at an even pace". Name the language when it is not the prompt's own. The words stay exactly as in the script.
+`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. A voice from elsewhere is told as one: "Wang's voice from the next room; nobody in the picture speaks". Of a stretch without a line, where mouths are seen, say that nobody speaks. Before each line comes what the speaker feels and how it is said: loudness, pace, what the voice does ("ashamed, almost in a whisper, the voice breaking on the last word"). A line without it is read out in any mood, so a calm one says so too: "calm and friendly, at an even pace". Name the language when it is not the prompt's own. The words stay exactly as in the script.
 
 A model that takes no `audios`, such as Kling 4.5, cannot keep a voice.
 
@@ -50,7 +50,7 @@ Ask first: does this music go on after this clip ends?
 
 ## Filling a gap, taking apart
 
-`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks (`sfx-1.6-text-to-audio`).
+`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks (`sfx-1.6-text-to-audio`). Clips made apart each make up the sound of the room, so tell that of a place in the same words in every clip there. Where the plan has the next scene heard before it is seen, take its sound out of the next clip with `take_sound` and lay it under the last second or two before the cut.
 
 A clip whose picture and acting are right but whose sound is not: do not throw it away. `take_sound` gets its whole sound; `seed-audio-1.5-stem-separation` takes it apart into voices, effects and music; then `place_real_video` with `own_sound` false and, in `sounds`, the parts that stay together with what replaces the rest. That is how music which came uninvited is removed, or changed, without touching a word. Do this only with a clip that has music: where there is none, the part named music can be a second copy of the voice, so leave it out.
 

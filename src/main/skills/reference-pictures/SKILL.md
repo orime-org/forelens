@@ -31,7 +31,7 @@ ForeLens holds to this. It asks for the base picture in `images`, refuses one th
 1. Call `library`: it lists who and what the film has, which pictures are there, and which are in use.
 2. The characters, one generate call each, with `shows` set to the character's name. They do not wait for each other, so call for them together.
 3. The places, two pictures each, from the set as it is built (below), with `shows` set to the place's name.
-4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip.
+4. The things that matter: those the story turns on, that are seen close, or that are in more than one clip. The same goes for people without a name: whoever of them is seen close or comes back is a person of the film with a picture. A crowd that comes back is told in the same words and number each time.
 5. Look at each picture closely and hold it against the script and the style. When it is right, say so with add_to_library (`in_use`), and it goes into every clip from then on; when it is not, make it again. Nobody waits for the user here: they see every picture in ForeLens and pin a note on what they want different, and then that picture is changed and what was made from it is made again. Keeping the library in order is your work, not theirs: a picture they gave, or one that is under the wrong name, you put under the right one with add_to_library.
 6. Then the states the plan has for them, and further views, each drawn from the base picture, which goes into `images`: say only what changes and that all the rest stays.
 
@@ -67,7 +67,7 @@ A body needs the most words, since "she sits, tired" can be drawn in a hundred w
 - Every turn, look, lean, step and reach goes one of several ways. Go through your verbs, and give each its direction: to which side, over which shoulder, with which hand or foot, towards what, how far. A verb without one is left to chance.
 - Models mix up left and right. Say both the person's own side and the side of the picture: "her right arm, at the right of the picture", "the foot at the left edge of the picture".
 - A head turns no further than the shoulder; to look behind, the shoulders and hips turn too. Describe only what a body can do.
-- Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it.
+- Name only what is to be seen. A shelf "outside the picture" leaves a shadow of a shelf in it. What looks like a label is painted as one: no colour codes, degrees Kelvin, ids or names in brackets.
 - Say "one single picture of one moment" when you describe someone from more than one side, or you may get two pictures in one.
 
 ## A character
@@ -92,7 +92,7 @@ The person: <age, build, face, hair, glasses, marks, each with its side and plac
 Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.
 ```
 
-The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead. What a person carries is a thing with a sheet of its own; what they wear on the body through a clip, a rucksack, a delivery box, is on the figure's back in this picture as well, or in one made from it for those scenes. Another outfit in a later scene is a state.
+The bodies have no heads so that they are not taken for more people, and the heads beside them are all the same person at the same size. A creature, a robot or anyone whose head and body are one is shown whole from each side instead; say how many legs, wings and arms it has and how it stands, or it gets others in the next clip and rises like a person. What a person carries is a thing with a sheet of its own; what they wear on the body through a clip, a rucksack, a delivery box, is on the figure's back in this picture as well, or in one made from it for those scenes. Another outfit in a later scene is a state.
 
 When the base picture itself has to be another, for a bag that was missing in it, edit that picture and no other, say in `new_base` what is wrong with the old one, what is added and that all else stays, and hold the two side by side, view by view: cap, both shoulders, sleeves, back, shoes, and what lies on each. What was made from the old one is listed when the new one is put in use, and is made again.
 

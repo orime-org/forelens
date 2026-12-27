@@ -263,7 +263,7 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
     ...s.shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, film, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` }))),
     {
       key: hash(film, sceneText(s)),
-      text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; and it all fits in its seconds.',
+      text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; nobody feels or gets ready for what they cannot know yet; and it all fits in its seconds.',
     },
   ]
 }

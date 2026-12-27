@@ -63,7 +63,9 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 | Someone standing inside a chair, or on the other side of a thing than in the white model or in the shot before | the words, which do not say who is nearer the camera and what that hides |
 | A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
 | A hand on the wrong side of a door, a pane or a table, or passing through it | the words, which do not say the side and what is in front of the hand, or ask to see a hand that the wood hides; or the picture of the thing, which shows only one of its sides |
-| Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it |
+| Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it; of a face name the feeling better, not more muscles |
+| A leap, a blow or a thrown thing without force, everything at one even speed | the pause before and the burst after, first in the white model, then in the words; in an animated film the drawn-movement skill says how |
+| Refused by the service, nothing made | the reason it gives. Never send it again as it is. When it names something the story does not need, change that one thing; when the story needs it, or no reason is given, tell the user which shot it is and offer another way to show it: a sound, a shadow, the face of somebody who sees it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 
 When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.

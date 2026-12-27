@@ -281,6 +281,13 @@ export const FILM_STYLES: FilmStyle[] = [
     look: 'Stylised romantic 3D animation for grown-ups. Long limbs, narrow faces with clear cheekbones and nose, small natural eyes, natural warm skin with a faint flush and painted-looking shade. Knitwear, linen and leather visible but simplified. Blue hour in a harbour town: deep blue air, warm windows and lamps, wet stone. No childlike proportions, no photographic skin.',
   },
   {
+    id: 'inked-3d',
+    group: 'three',
+    moves:
+      'Solid figures that really turn, moving in clear steps on twos while the camera glides; nothing blurs, faces change at once, hair and cloth follow a moment late; smoke, sparks and water are flat drawings.',
+    look: 'Cel-shaded 3D computer animation, as in a modern anime game: plainly 3D models, not a drawing. Round solid heads, sculpted noses and lips, hair modelled as thick separate pointed locks that overlap in depth, folds of cloth modelled, exact perspective. The models are lit with toon shading: two flat tones with one sharp edge between light and shade, a hard bright rim along one side, a thin even dark outline, one hard band of light across the hair. Large clear eyes with bright irises. Rooms and streets are 3D models too, with crisp cast shadows. Bright daylight, clean saturated colours. No pencil or brush texture, no paper, no soft gradients, no plastic gloss, no realistic skin.',
+  },
+  {
     id: 'eastern-porcelain-3d',
     group: 'three',
     moves: 'Smooth and unhurried: long sleeves and hems float and settle late, steps hardly touch the ground.',

@@ -17,7 +17,7 @@ A shot is there because the viewer needs something at that moment: to know, to f
 
 Ask what must be seen, how close we should be to this person now, and what they are up against. Then:
 
-- **Size** is how much of the world is let in. Wide: a person in their place, alone, small, free. Close: what a face or a hand gives away. A small thing the story turns on (a letter, a ring, a name) needs a shot in which it can be read.
+- **Size** is how much of the world is let in. Wide: a person in their place, alone, small, free. Close: what a face or a hand gives away. A small thing the story turns on (a letter, a ring, a name) needs a shot in which it can be read. Words a viewer has to read are drawn by code in that shot, since a video model garbles them; in every other shot they are turned away or too small.
 - **Height and angle** say how we stand to someone. Eye level is with them. Higher or lower says something only when it differs from the shots around it; it is not a code.
 - **Distance and lens.** Near with a short focal length puts us in the room and stretches the space. Far with a long one watches, and presses things together.
 - **What is in front, behind and left empty.** A doorway, a window, a back in the foreground, the empty chair can say what no line does.
@@ -30,12 +30,21 @@ The user sees the same shots as pictures and can pick one for a shot of the film
 
 Do not spend the closest shot early, or on everything. When all is close, nothing is.
 
+## Fights and chases
+
+- What does each of them want here, and what are they afraid to lose? People differ in what they give up under pressure, not in the colour of their blows.
+- Every move answers the one before: a balance lost, a hand that is busy, a way that is shut. Take one out: if the next could still happen unchanged, it does nothing.
+- One clear picture of who is where, how far apart and where the way out is, before it gets close; then a landmark that stays in sight.
+- One blow turns it, and the viewer can say why it worked this time. That one gets the time and the closeness; the others are told in a sentence. What nobody could reach from where they stand is mended in the staging.
+- Whoever is not fighting does something too: nobody stands and waits for their turn.
+
 ## Joining shots
 
 - The viewer has to know where people are to one another. Show the space once clearly, at the start or as the reveal, and again when it has changed.
 - Keep the camera on one side of the line between two people, so that each keeps looking the same way; someone who leaves to the right comes in from the left. Cross that line where the viewer should lose their footing, with a move, or by way of a shot on the line itself.
 - From one shot of a person to the next, change the size or the angle clearly (thirty degrees round them at the least). A small change looks like a mistake.
 - Cut on something: a movement that goes on across the cut, a look and then what is seen, a sound that starts before its picture. Plan a movement that goes on across a cut to be generated in one clip: made in two, the hands and what they hold do not match.
+- Things that have to be noticed one after the other need their own time each; what is read at one glance can overlap.
 - Think of where the eye is as the shot ends; what matters next should be close to it, or far from it on purpose.
 - In a conversation the one who listens is often the one to watch. Decide for each line whose face it belongs to.
 - The last picture of a scene and the first of the next one meet. Let them say something together: alike, opposite, or an answer.
@@ -55,6 +64,8 @@ Someone else should be able to place the camera from your words without asking, 
 Whatever a shot leaves changed goes on into the next: a table kicked over lies there until somebody rights it, a drawn knife stays drawn, juice stays on the blade until it is wiped. Write such a change as a state of the person, place or thing, with the shots and scenes it holds in, and the shot that ends it; with "pictured": false when only where it is or how it stands is another.
 
 For everyone seen or heard in it, write apart what they do and what they feel, in every shot: nobody is without a feeling, and whoever is calm, waits or only listens has theirs written too. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and the one thing that gives it away. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower" does.
+
+Nobody feels, looks at or makes ready for what they have not yet seen, heard or been told; decide before the shot who knows first, the viewer or they, and when the viewer does, their face does not show it.
 
 The two are not written equally fine. Where bodies and things are, how they get from place to place, and what touches and holds what is told in full: a guess there is a mistake. What a face and a body do on the spot is told by the feeling and its one sign, and left to whoever plays it: written out second by second it comes out stiff.
 
