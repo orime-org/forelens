@@ -8,6 +8,7 @@ import {
   filmHolds,
   letGo,
   lookAt,
+  lookAtDrawn,
   notedBefore,
   planIn,
   planOf,
@@ -40,6 +41,8 @@ const judge =
   (open: RegExp | null, words: string[] = [], weight = 'major'): Judge =>
   async (_, message, { take }) => {
     const questions = [...message.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
+    // The one who only watches and tells is asked nothing by number.
+    if (questions.length === 0) return
     asked.push(questions.map((q) => q.n))
     told.push(message)
     take({
@@ -170,6 +173,38 @@ describe('judging the script and the whole film', () => {
     await film('a.mp4')
     expect(filmHolds(root, ['a.mp4'])).toBe(true)
     expect(filmHolds(root, ['b.mp4'])).toBe(false)
+  })
+  it('has the film told by somebody who is shown nothing of the plan, and holds what they told against it', async () => {
+    const blind: string[] = []
+    const watch: Judge = async (instructions, message, answer) => {
+      if (!instructions.includes('You know nothing about it')) return judge(null)(instructions, message, answer)
+      blind.push(message)
+      answer.take({ story: 'Somebody sits at a table.', unclear: ['who she is'] })
+    }
+    const film = [{ title: 'The Letter', file: 'a.mp4', seconds: 5, pictures: ['a.jpg'], heard: 'Hello', script: 'She waits for Tom.', beside: [] }]
+    const first = await reviewFilm(root, plan(shot('Wide')), film, watch)
+    expect(first.seen).toBe('Somebody sits at a table.\n- not clear: who she is')
+    expect(blind[0]).toContain('Hello')
+    expect(blind[0]).not.toMatch(/Tom|Letter|ink|Wide/)
+    expect(told[0]).toContain('Somebody sits at a table.')
+    // The same film again: everything is settled, and nobody has to watch it.
+    expect((await reviewFilm(root, plan(shot('Wide')), film, watch)).seen).toBe('')
+    expect(blind).toHaveLength(1)
+  })
+})
+
+describe('judging a shot drawn by code', () => {
+  const look = (mark: string, by: Judge): ReturnType<typeof lookAtDrawn> =>
+    lookAtDrawn(root, { title: 'One · s1', file: 's1-code.mp4', mark, shot: 'shot 1.', pictures: ['a.jpg'], beside: [], plan: plan(shot('Map')) }, by)
+  it('judges each rendering whole, and one that is the same picture no second time', async () => {
+    expect((await look('a', judge(/^Movement/, [], 'severe'))).open).toContain('which hand')
+    expect(wrongWith(root, 's1-code.mp4')).toContain('which hand')
+    expect((await look('b', judge(null))).open).toBe('')
+    expect(asked[1]).toHaveLength(4)
+    expect(told[1]).toContain('judged before')
+    expect(wrongWith(root, 's1-code.mp4')).toBeNull()
+    await look('b', judge(null))
+    expect(asked).toHaveLength(2)
   })
 })
 

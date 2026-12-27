@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { resolveSegments } from '../src/shared/edit-version.js'
@@ -60,8 +60,14 @@ window.renderFrame = async (at) => {
 }
 </script></body></html>`
 
+const CLOCK = `<canvas id="c" width="1920" height="1080"></canvas><script>
+const x = c.getContext('2d'); let late = 0; const loop = (t) => { late = t; requestAnimationFrame(loop) }; requestAnimationFrame(loop)
+window.renderFrame = async () => { await new Promise((done) => requestAnimationFrame(done)); x.clearRect(0, 0, 1920, 1080)
+  for (const [i, v] of [Date.now() % 1000, new Date().getMilliseconds(), performance.now(), late, Math.random() * 1000].entries()) x.fillRect(v, i * 200, 150, 150) }
+</script>`
+
 test("a shot picked on the storyboard to be made by code is drawn by the page an agent wrote, and joins the scene's real video", async () => {
-  test.setTimeout(90_000)
+  test.setTimeout(150_000)
   const root = seededProject()
   saveProjectWorker(root, 'claude')
   const { app, win } = await launch({ project: root })
@@ -154,13 +160,23 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
           '<h1 id="n"></h1><script>window.renderFrame = (at) => { n.textContent = at.frame < 12 ? "Three days later" : "He never came back" }</script>',
         ),
       ),
+      // One that reads the clock, throws dice and runs a loop of its own; then one that adds up from frame to frame.
+      render(page('clock.html', CLOCK)),
+      render('shots/clock.html'),
+      render(
+        page(
+          'sum.html',
+          '<div id="d" style="position:absolute;width:300px;height:300px;background:red"></div><script>let x = 0; window.renderFrame = () => { d.style.left = (x += 9) + "px" }</script>',
+        ),
+      ),
+      render('shots/title.html'),
     ]),
   )
   await win.getByTestId('scene-reading').click()
   await win.getByTestId('rail-filming').click()
   await win.getByTestId('composer').fill('go')
   await win.getByTestId('send').click()
-  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 45_000 }).toBe(true)
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 90_000 }).toBe(true)
   const answers = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { isError?: boolean; content: { text: string }[] }[]).map(
     (a) => a?.content[0]?.text ?? '',
   )
@@ -203,6 +219,13 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
   expect(answers[14]).toContain('Another picture than in the last rendering: 0.25-0.50 s, no other.')
   expect(answers[15]).toContain('the video stays as it was: outside 0.4-0.6 s the page also draws another picture at 0.25-0.42 s')
   expect(answers[16]).toContain('gone before a viewer has found and read them: "Three days later" 0.5 s of 1.5')
+  expect(answers[1]).not.toContain('came out otherwise')
+  // Each is looked at by somebody else, and an error is told by the page's own lines.
+  expect(answers.join('\n')).not.toContain('Nobody could look at it')
+  expect(answers[5]).toMatch(/broken\.html:1:/)
+  expect(answers[17]).not.toContain('came out otherwise')
+  expect(answers[18]).toContain('Another picture than in the last rendering: none.')
+  expect(answers[19]).toContain('came out otherwise: the page adds something up')
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')
@@ -210,4 +233,14 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeCloseTo(sample.cut.shots.find((s) => s.shotId === 's2')!.startFrame / 24, 1)
   await app.close()
+  // Started anew, it still draws the same pictures.
+  rmSync(join(root, 'e2e-answers.json'))
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([render('shots/title.html')]))
+  const again = await launch({ project: root })
+  await again.win.getByTestId('rail-filming').click()
+  await again.win.getByTestId('composer').fill('go')
+  await again.win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
+  expect(readFileSync(join(root, 'e2e-answers.json'), 'utf8')).toContain('Another picture than in the last rendering: none.')
+  await again.app.close()
 })

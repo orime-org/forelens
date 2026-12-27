@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -8,27 +8,51 @@ import { z } from 'zod'
 const DrawnSchema = z.object({ size: z.string(), marks: z.array(z.string()) })
 export type Drawn = z.infer<typeof DrawnSchema>
 
-const drawnFile = (root: string, video: string): string => join(root, '.forelens/drawn', `${video}.json`)
+const drawnFile = (root: string, video: string): string => join(root, '.forelens/drawn', `${video}.json.gz`)
 
 // The last rendering; null when there is none, or its video is gone.
 export function drawnBefore(root: string, video: string): Drawn | null {
   if (!existsSync(join(root, video)) || !existsSync(drawnFile(root, video))) return null
-  return DrawnSchema.safeParse(JSON.parse(readFileSync(drawnFile(root, video), 'utf8'))).data ?? null
+  return DrawnSchema.safeParse(JSON.parse(gunzipSync(readFileSync(drawnFile(root, video))).toString())).data ?? null
 }
 
 export function keepDrawn(root: string, video: string, drawn: Drawn): void {
   mkdirSync(dirname(drawnFile(root, video)), { recursive: true })
-  writeFileSync(drawnFile(root, video), JSON.stringify(drawn))
+  writeFileSync(drawnFile(root, video), gzipSync(JSON.stringify(drawn)))
 }
 
-export const drawn = (pictures: Uint8Array[], size: { width: number; height: number }): Drawn => ({
+// The mark of a picture: the mean colour of each little square of it. Drawn again after ForeLens was started anew, the
+// same page comes out up to one level of 255 off at a few points, which nobody sees and no square shows; another letter
+// moves the mean of its square by far more.
+const SQUARE = 20
+export function markOf(bitmap: Uint8Array, { width, height }: { width: number; height: number }): Uint8Array {
+  const mark: number[] = []
+  for (let top = 0; top < height; top += SQUARE)
+    for (let left = 0; left < width; left += SQUARE) {
+      const [bottom, right] = [Math.min(top + SQUARE, height), Math.min(left + SQUARE, width)]
+      const sum = [0, 0, 0]
+      for (let y = top; y < bottom; y++)
+        for (let x = left, i = (y * width + left) * 4; x < right; x++, i += 4) {
+          sum[0]! += bitmap[i]!
+          sum[1]! += bitmap[i + 1]!
+          sum[2]! += bitmap[i + 2]!
+        }
+      mark.push(...sum.map((s) => Math.round(s / ((bottom - top) * (right - left)))))
+    }
+  return Uint8Array.from(mark)
+}
+export const samePicture = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= 1)
+
+export const drawn = (marks: Uint8Array[], size: { width: number; height: number }): Drawn => ({
   size: `${size.width}x${size.height}`,
-  marks: pictures.map((p) => createHash('sha1').update(p).digest('base64')),
+  marks: marks.map((m) => Buffer.from(m).toString('base64')),
 })
 
 // The frames that are another picture than in the last rendering; null when the two cannot be held together.
 export const framesChanged = (before: Drawn, now: Drawn): number[] | null =>
-  before.size !== now.size || before.marks.length !== now.marks.length ? null : now.marks.flatMap((m, i) => (m === before.marks[i] ? [] : [i]))
+  before.size !== now.size || before.marks.length !== now.marks.length
+    ? null
+    : now.marks.flatMap((m, i) => (samePicture(Buffer.from(m, 'base64'), Buffer.from(before.marks[i]!, 'base64')) ? [] : [i]))
 
 // Frames as stretches of seconds: "1.00-1.46, 3.00-3.04".
 export function stretches(frames: number[], fps: number): string {

@@ -7,12 +7,30 @@ import { verticalFov } from './vendor/blockout/camera.js'
 
 const IMPORTS = '<script type="importmap">{"imports":{"three":"/~three/build/three.module.js","three/addons/":"/~three/examples/jsm/"}}</script>'
 
-// The page with Three.js to import by name, as `three` and `three/addons/…`. The map has to come before every module.
+// The clock and the dice of a page that draws a shot: both stand where the frame says (`forelensAt`), so whatever is
+// read from them, by the page or by a library in it, is the same each time the frame is drawn. All on one line: an error
+// in the page is told by the page's own lines.
+const CLOCK = `<script>(() => {
+  const RealDate = Date, paint = requestAnimationFrame.bind(window), start = RealDate.UTC(2026, 0, 1);
+  let ms = 0, seed = 1;
+  performance.now = () => ms;
+  Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  window.Date = new Proxy(RealDate, {
+    construct: (D, given) => (given.length ? new D(...given) : new D(start + ms)),
+    apply: () => new RealDate(start + ms).toString(),
+    get: (D, key) => (key === 'now' ? () => start + ms : D[key]),
+  });
+  window.requestAnimationFrame = (draw) => paint(() => draw(ms));
+  window.forelensAt = (at) => { ms = at.seconds * 1000; seed = at.frame + 1 }
+})()</script>`.replace(/\n\s*/g, ' ')
+
+// The page with its clock, and with Three.js to import by name, as `three` and `three/addons/…`. The map has to come
+// before every module.
 export function withThree(html: string): string {
-  if (/type=["']?importmap/i.test(html)) return html
+  const first = CLOCK + (/type=["']?importmap/i.test(html) ? '' : IMPORTS)
   return /<head[^>]*>/i.test(html)
-    ? html.replace(/<head[^>]*>/i, (head) => head + IMPORTS)
-    : html.replace(/^(\s*<!doctype[^>]*>)?/i, (doctype) => doctype + IMPORTS)
+    ? html.replace(/<head[^>]*>/i, (head) => head + first)
+    : html.replace(/^(\s*<!doctype[^>]*>)?/i, (doctype) => doctype + first)
 }
 
 // What a page that draws a shot is told for one frame of it: the time, and where the scene has its camera and

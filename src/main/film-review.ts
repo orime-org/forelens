@@ -689,6 +689,62 @@ export async function askBeforeNext(root: string, subject: string, judge: Judge,
     : null
 }
 
+// What a shot drawn by code is judged by; nobody but its author has seen it so far.
+const DRAWN = [
+  'Words and figures: every word, name, number and unit is spelled as the script and the plan have it, in the language of the film; all of it can be read at the size of a telephone in the time it stands; nothing covers it, cuts it off, runs into it or lies too near the edge.',
+  'What is shown: it is what the plan wants of this shot and all of it; what a chart, map or screen says agrees with its figures and is to scale; parts meet where they belong, and none is missing, doubled or half out of the picture unless it is meant to be.',
+  'Movement: from picture to picture everything comes, goes and moves as it would in the world of this film; nothing jumps, flickers or freezes halfway, and no stretch is empty or dead unless it lets something sink in.',
+  'Style: it belongs to one film with the shots beside it, in kind of picture, colour, light and lettering.',
+]
+const DRAWN_JUDGE = `You judge a shot of a film that was drawn by code: a title, a map, a screen, an effect or a drawn movement. You did not make it, and the one who did sees what they meant to draw. Open every picture you are given first, in order; each says at which second it is. Look for what is wrong before you look for what is right.
+
+Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. In mend say what is to be changed on the picture, not in the code.`
+
+export interface DrawnLook {
+  title: string
+  file: string
+  // Another one for every rendering that is another picture.
+  mark: string
+  // Which shot of its scene it is, and how long.
+  shot: string
+  pictures: string[]
+  // Pictures of the finished scene it goes into, when there are any.
+  beside: string[]
+  plan: Plan
+}
+export async function lookAtDrawn(root: string, d: DrawnLook, judge: Judge, signal?: AbortSignal): Promise<Found> {
+  const at = lookFile(root, `drawn ${d.file}`)
+  const questions = DRAWN.map((text) => ({ key: hash(d.mark, text), text }))
+  const { open, left } = await judgeOpen({
+    questions,
+    known: { ...(looked(at) ?? unjudged('sample', d.title)), seen: [] },
+    keep: (kept) => {
+      mkdirSync(dirname(at), { recursive: true })
+      writeFileSync(at, JSON.stringify({ ...kept, files: [d.file] }, null, 1))
+    },
+    instructions: DRAWN_JUDGE,
+    message: (asked) =>
+      [
+        `It is ${d.shot}`,
+        '',
+        'Its pictures:',
+        ...d.pictures.map((p) => `- ${p}`),
+        ...(d.beside.length > 0
+          ? ['', 'The scene it goes into, as it was finished last; an older version of this shot can be in it:', ...d.beside.map((p) => `- ${p}`)]
+          : []),
+        '',
+        filmText(d.plan),
+        ...d.plan.scenes.map(sceneText),
+        '',
+        judged(asked, questions),
+      ].join('\n'),
+    // Drawing it again costs nothing, so nobody is asked whether to.
+    judge: (...given) => judge(...given),
+    signal,
+  })
+  return { open: told(open), left: told(left) }
+}
+
 export interface FilmScene {
   title: string
   file: string
@@ -705,7 +761,43 @@ export function filmHolds(root: string, files: string[]): boolean {
   const { known } = keptIn(root, 'film', 'film', '')
   return Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && heldBackBy(known).length === 0
 }
-export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], judge: Judge, meant: string[] = [], signal?: AbortSignal): Promise<Found> {
+
+// The film told by somebody who has read nothing about it, which whoever knows the plan cannot do.
+const VIEWER = `You judge whether a film can be understood, by watching it and telling it. You know nothing about it, and nobody will tell you more: that is what you are asked for. Open every picture first, in order, and read what is heard with them. Then answer once with the judge tool, in the language that is spoken or written in the film: the story as you understood it, who these people are, what happens, why, and how it ends, in three to six sentences; and what you did not understand, took for something else only to find out later, or had to guess. Guess nothing silently. Then end.`
+const ToldSchema = z.object({
+  story: z.string().min(1).describe('The story as you understood it'),
+  unclear: z.array(z.string()).describe('What you did not understand or had to guess, each with the part and second; none when there is nothing'),
+})
+async function toldBlind(scenes: FilmScene[], judge: Judge, signal?: AbortSignal): Promise<string> {
+  let said = ''
+  await judge(
+    VIEWER,
+    scenes
+      .map((s, i) => `Part ${i + 1}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\nWhat is heard in it:\n${s.heard ?? '(nothing)'}`)
+      .join('\n\n'),
+    {
+      schema: ToldSchema,
+      take: (raw) => {
+        const { story, unclear } = ToldSchema.parse(raw)
+        said = [story, ...unclear.map((u) => `- not clear: ${u}`)].join('\n')
+        return 'Thank you. End now.'
+      },
+    },
+    signal,
+  )
+  return said
+}
+
+// `seen`: the film as somebody told it who had read nothing about it; empty when it was judged before.
+export async function reviewFilm(
+  root: string,
+  plan: Plan,
+  scenes: FilmScene[],
+  judge: Judge,
+  meant: string[] = [],
+  signal?: AbortSignal,
+): Promise<Found & { seen: string }> {
+  let seen = ''
   const mark = filmMark(scenes.map((s) => s.file))
   const questions = [
     'The joins: from the last picture of each scene to the first of the next, a viewer knows at once where and when they are, and nothing jumps that should go on (people, clothes, things, light, hour).',
@@ -714,7 +806,7 @@ export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], 
     'The places and the style: a place seen twice is the same place, and all scenes belong to one film in kind of picture, colour and light.',
     'The sound: loudness, ambience and music go on over the cuts or end where they should; nothing breaks off, and music is where the plan has it.',
     'The pace: every scene has the time it needs and no more, and the film neither rushes past what matters nor stands still.',
-    'The story: somebody who sees only this, and has read nothing, understands who these people are, what happens, why, and how it ends.',
+    'The story: somebody who sees only this, and has read nothing, understands who these people are, what happens, why, and how it ends. Somebody like that has watched it, and what they told is given: hold it against the script. Whatever that viewer missed, mixed up or had to guess, and the story needs, does not hold; whatever the film leaves open on purpose does.',
     'Words on the screen: titles and subtitles, if there are any, are spelled right, can be read in the time they stand, and say what is spoken.',
     ...scenes.flatMap((s, i) =>
       s.beside.length > 0
@@ -728,10 +820,12 @@ export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], 
     ...keptIn(root, 'film', 'film', ''),
     questions,
     instructions: FILM_JUDGE,
-    message: (asked) =>
-      [
+    message: async (asked) => {
+      seen = await toldBlind(scenes, judge, signal)
+      return [
         filmText(plan),
         '',
+        `What somebody told who watched it and had read nothing:\n${seen || '(nobody has)'}\n`,
         ...scenes.map(
           (s, i) =>
             `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}.\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
@@ -739,9 +833,10 @@ export async function reviewFilm(root: string, plan: Plan, scenes: FilmScene[], 
         saidOn(meant),
         '',
         judged(asked, questions),
-      ].join('\n'),
+      ].join('\n')
+    },
     judge,
     signal,
   })
-  return { open: told(open, note), left: told(left) }
+  return { open: told(open, note), left: told(left), seen }
 }

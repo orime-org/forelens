@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, secondsToRead, stretches } from '../drawn-shot.js'
+import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, markOf, samePicture, secondsToRead, stretches } from '../drawn-shot.js'
 
 let root: string
 beforeEach(() => {
@@ -10,7 +10,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-const pictures = (...of: string[]): Uint8Array[] => of.map((p) => new TextEncoder().encode(p))
+const pictures = (...of: string[]): Uint8Array[] => of.map((p) => Uint8Array.of(p.charCodeAt(0) * 2))
 const size = { width: 1920, height: 1080 }
 
 it('says which frames are another picture than in the last rendering, and keeps no word of one whose video is gone', () => {
@@ -24,6 +24,21 @@ it('says which frames are another picture than in the last rendering, and keeps 
   expect(framesChanged(before, drawn(pictures('a', 'b'), size))).toBeNull()
   expect(framesChanged(before, drawn(pictures('a', 'b', 'c', 'd', 'e'), { width: 1280, height: 720 }))).toBeNull()
   expect(stretches([1, 2, 4], 2)).toBe('0.50-1.50, 2.00-2.50')
+})
+
+it('takes a picture for the same when points of it are one level off, and for another when a letter-sized spot of it is', () => {
+  const [width, height] = [50, 30]
+  const picture = (change: (at: number, i: number) => number): Uint8Array => Uint8Array.from({ length: width * height * 4 }, (_, i) => change(100, i))
+  const mark = markOf(
+    picture((v) => v),
+    { width, height },
+  )
+  expect(mark).toHaveLength(3 * 2 * 3)
+  const off = picture((v, i) => (i % 7 === 0 ? v + 1 : v))
+  expect(samePicture(mark, markOf(off, { width, height }))).toBe(true)
+  // Six by six points in the last, narrower square.
+  const spot = picture((v, i) => (Math.floor(i / 4) % width >= 44 && Math.floor(i / 4 / width) >= 24 ? 255 : v))
+  expect(samePicture(mark, markOf(spot, { width, height }))).toBe(false)
 })
 
 it('names the words that are gone before they are read, and none of the steps of a counter', () => {

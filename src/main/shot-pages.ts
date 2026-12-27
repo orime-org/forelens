@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { BrowserWindow, protocol } from 'electron'
 import { withThree } from '../shared/shot-page.js'
 import { styled } from './agent-pages.js'
+import { markOf, samePicture } from './drawn-shot.js'
 import { pathOf, serveFile } from './serve-file.js'
 
 // A web page an agent wrote to draw a shot, photographed frame by frame: ForeLens tells the page which frame it is,
@@ -34,10 +35,12 @@ export function serveShotPages(root: () => string | null): void {
 // does the rest, and may be async. Two animation frames later the page has been painted.
 async function drawFrame(at: { frame: number; seconds: number; fps: number }, first: boolean): Promise<string | null> {
   try {
-    const page = window as unknown as { renderFrame?: (at: unknown) => unknown }
+    const page = window as unknown as { renderFrame?: (at: unknown) => unknown; forelensAt?: (at: unknown) => void }
+    page.forelensAt?.(at)
     const videos = [...document.querySelectorAll('video')]
     if (first) {
-      await document.fonts.ready
+      // Also those only a canvas writes with, which would load at their first letter and be too late for it.
+      await Promise.all([...document.fonts].map((f) => f.load().catch(() => console.error(`the font ${f.family} could not be loaded`))))
       if (!page.renderFrame && videos.length === 0 && document.getAnimations().length === 0)
         return 'the page has nothing that moves: define window.renderFrame, which ForeLens calls for every frame'
     }
@@ -90,15 +93,17 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
 // How long one frame may take, its loading included, before the page counts as stuck.
 const FRAME_MS = 60_000
 
-// `frames` holds what the page is told for each frame. The answer has a JPEG for each, what the page logged as wrong,
-// and for its words in how many of the frames they can be read (words drawn on a canvas are not known).
+// `frames` holds what the page is told for each frame. The answer has a JPEG and a mark for each, what the page logged as
+// wrong, for its words in how many of the frames they can be read (words drawn on a canvas are not known), and which of
+// the frames in `again` came out as another picture when they were drawn once more, each after another frame than before.
 // ponytail: every picture is kept in memory until the video is encoded, about 0.4 MB each at 1080p; stream them to the
 // encoder when shots of minutes are rendered.
 export async function photographPage(
   page: string,
   frames: { frame: number; seconds: number; fps: number }[],
   size: { width: number; height: number },
-): Promise<{ pictures: Uint8Array[]; problems: string[]; texts: { text: string; frames: number }[] }> {
+  again: number[] = [],
+): Promise<{ pictures: Uint8Array[]; marks: Uint8Array[]; problems: string[]; texts: { text: string; frames: number }[]; unsteady: number[] }> {
   const win = new BrowserWindow({
     show: false,
     frame: false,
@@ -124,18 +129,25 @@ export async function photographPage(
   }
   try {
     await inTime(win.loadURL(`${SCHEME}://shot/${page.split('/').map(encodeURIComponent).join('/')}`), 'loading the page')
-    const pictures: Uint8Array[] = []
-    for (const at of frames) {
+    const take = async (at: (typeof frames)[number]): Promise<Electron.NativeImage> => {
       const wrong = (await inTime(
         win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)}, ${at === frames[0]})`),
         `frame ${at.frame}`,
       )) as string | null
       if (wrong) throw new Error(`frame ${at.frame}: ${wrong}${said()}`)
-      const picture = await win.webContents.capturePage()
+      return win.webContents.capturePage()
+    }
+    const pictures: Uint8Array[] = []
+    const marks: Uint8Array[] = []
+    for (const at of frames) {
+      const picture = await take(at)
       pictures.push(new Uint8Array(picture.toJPEG(95)))
+      marks.push(markOf(picture.toBitmap(), size))
     }
     const read = (await win.webContents.executeJavaScript('[...window.forelensRead]')) as [string, number][]
-    return { pictures, problems, texts: read.map(([text, seen]) => ({ text, frames: seen })) }
+    const unsteady: number[] = []
+    for (const i of again) if (!samePicture(marks[i]!, markOf((await take(frames[i]!)).toBitmap(), size))) unsteady.push(i)
+    return { pictures, marks, problems, texts: read.map(([text, seen]) => ({ text, frames: seen })), unsteady }
   } finally {
     win.destroy()
   }
