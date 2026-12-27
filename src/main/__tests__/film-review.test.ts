@@ -21,7 +21,9 @@ import {
   type Plan,
 } from '../film-review.js'
 import { appendChat } from '../chat-log.js'
-import { subjectOfMade } from '../look-at-made.js'
+import { noteMaker } from '../made-by.js'
+import { readLibrary } from '../../shared/workspace/pictures.js'
+import { besideMoment, scenesOfStills, subjectOfMade } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 
 let root: string
@@ -300,8 +302,56 @@ describe('judging what was made', () => {
     await paint('2.png', judge(/Light/))
     expect(await askBeforeNext(root, first, judge(null))).toContain('nothing severe is wrong with 2.png')
     expect(await askBeforeNext(root, first, judge(null), undefined, 'The user wants the lamp lower')).toBeNull()
+    await paint('3.png', judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, first, judge(null))).toContain('Leave 3.png out')
     writeFileSync(join(root, still), 'the camera moved')
     expect(subject('Mei at the table')).not.toBe(first)
+  })
+  it('holds a moment against the place, the people and the other cameras of its scene, also when nobody names the scene', () => {
+    const picture = (name: string, file: string, more: object = {}): object => ({
+      id: file,
+      kind: 'reference',
+      label: name,
+      source: 'generated',
+      owner: null,
+      step: 'ready',
+      trial: false,
+      media: 'image',
+      name,
+      url: `forelens-file://project/generated/${file}`,
+      ...more,
+    })
+    const library = readLibrary({
+      scenes: [
+        { id: 'one', title: 'One', summary: 'Mei puts the bag down', set: { name: 'Shop' }, states: [] },
+        { id: 'two', title: 'Two', set: { name: 'Yard' } },
+      ],
+      script: { sections: [] },
+      assets: [
+        picture('Shop', 'shop.png', { kind: 'location', base: true }),
+        picture('Mei', 'mei.png', { base: true }),
+        picture('bag', 'bag.png', { base: true }),
+      ],
+      agents: [{ boundEntityId: 'Mei' }],
+    })
+    expect(library.assets).toHaveLength(3)
+    const from = ['renders/one/cam-c-frame-212.jpg', 'generated/mei.png']
+    expect(scenesOfStills(library, from)).toEqual(['one'])
+    mkdirSync(join(root, 'generated'), { recursive: true })
+    const painted = (file: string, still: string): void => {
+      writeFileSync(join(root, 'generated', file), '')
+      noteMaker(root, `generated/${file}`, 'filming', [still])
+    }
+    painted('c-before.png', 'renders/one/cam-c-frame-200.jpg')
+    painted('d-1.png', 'renders/one/cam-d-frame-279.jpg')
+    painted('d-2.png', 'renders/one/cam-d-frame-280.jpg')
+    painted('yard.png', 'renders/two/cam-a-frame-0.jpg')
+    expect(besideMoment(root, library, ['one'], ['Mei'], 'She lets go.', from).map((x) => x.file)).toEqual([
+      'generated/mei.png',
+      'generated/shop.png',
+      'generated/bag.png',
+      'generated/d-2.png',
+    ])
   })
 })
 

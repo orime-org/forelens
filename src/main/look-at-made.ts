@@ -3,14 +3,17 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { resolveSegments } from '../shared/edit-version.js'
 import { mediaOf } from '../shared/made-files.js'
-import { baseOf, picturesInUse, readLibrary } from '../shared/workspace/pictures.js'
+import { baseOf, filesInState, picturesInUse, readLibrary, seenIn, statesIn, thingsIn, type Library } from '../shared/workspace/pictures.js'
+import { roleOf } from '../shared/workspace/roots.js'
+import { viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
 import { lookAt, notedBefore, planIn } from './film-review.js'
 import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
-import { type Studio, write, sceneMark, comparedFile, weighed } from './studio.js'
+import { madeFiles } from './made-by.js'
+import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
 
 export interface MadeThing {
@@ -23,7 +26,33 @@ export interface MadeThing {
 }
 // What several tries are tries of. A picture of one moment of a scene is painted over the still of it, and is told by
 // that still whatever each try is called; a still that shows something else since is another subject.
-const STILL = /^renders\/[^/]+\/[^/]+-frame-\d+\.jpg$/
+const STILL = /^renders\/([^/]+)\/([^/]+)-frame-\d+\.jpg$/
+// The scenes whose stills these files hold: a picture painted over one shows that scene, whether or not anybody says so.
+export const scenesOfStills = (library: Pick<Library, 'scenes'>, files: string[]): string[] => [
+  ...new Set(files.flatMap((f) => library.scenes.flatMap((s) => (STILL.exec(f)?.[1] === s.id ? [s.id] : [])))),
+]
+// What the picture of a moment is held against besides what it was made from: the picture that settles the looks of
+// everyone, the place and every thing of its scenes, and the newest picture of each other camera of them. A clip is given
+// them together, and what they show differently jumps in it.
+export function besideMoment(
+  root: string,
+  library: Library,
+  scenes: string[],
+  inSet: string[],
+  prompt: string,
+  from: string[],
+): { mark: string; file: string }[] {
+  const names = [...new Set([...scenes.flatMap((id) => seenIn(library, id, inSet)), ...thingsIn(library, scenes, inSet, prompt)])]
+  const settled = names.flatMap((name) => statesIn(library, name, scenes).flatMap((state) => filesInState(library, name, state)))
+  const own = new Set(from.flatMap((f) => STILL.exec(f)?.slice(1, 3).join('/') ?? []))
+  const others = new Map<string, string>()
+  for (const { file, from: of = [] } of madeFiles(root)) {
+    const camera = of.flatMap((f) => (scenes.includes(STILL.exec(f)?.[1] ?? '') ? [STILL.exec(f)!.slice(1, 3).join('/')] : []))[0]
+    if (camera && !own.has(camera) && mediaOf(file) === 'image' && file.startsWith('generated/') && !roleOf(library, file) && existsSync(join(root, file)))
+      others.set(camera, file)
+  }
+  return [...settled.map((file) => ({ mark: '', file })), ...[...others.values()].map((file) => ({ mark: 'Another moment of the same scene:', file }))]
+}
 export function subjectOfMade(root: string, m: Pick<MadeThing, 'title' | 'scene' | 'shows' | 'from'>, media: string): string {
   const still = media === 'image' && !m.scene && !m.shows ? m.from.find((f) => STILL.test(f) && existsSync(join(root, f))) : undefined
   if (still)
@@ -101,9 +130,15 @@ export async function lookAtMade(
     const library = readLibrary(loadRecords(root))
     const beside = media === 'image' && made.shows ? picturesInUse(library, made.shows).filter((f) => !files.includes(f) && !made.from.includes(f)) : []
     const base = made.shows ? baseOf(library, made.shows) : null
-    const given = [...new Set([...(base && media === 'image' ? [base] : []), ...made.from.filter((f) => mediaOf(f) === 'image'), ...beside])]
+    const own = [...new Set([...(base && media === 'image' ? [base] : []), ...made.from.filter((f) => mediaOf(f) === 'image'), ...beside])]
       .filter((f) => !files.includes(f))
       .map((file) => ({ mark: '', file }))
+    const inSet = made.scenes.flatMap((id) => namesInSet(studio, root, id))
+    const moment = media === 'image' && !made.shows ? besideMoment(root, library, made.scenes, inSet, made.prompt, made.from) : []
+    // Furniture that was moved since the base picture was made is where these have it.
+    if (moment.length > 0)
+      moment.push(...viewsAsNow(library, madeFiles(root), placedIn(studio, root, library, made.scenes)).map((file) => ({ mark: '', file })))
+    const given = [...own, ...moment.filter((m, i) => !files.includes(m.file) && ![...own, ...moment.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
     const { open, left } = await lookAt(
       root,

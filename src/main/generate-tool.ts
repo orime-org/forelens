@@ -46,7 +46,7 @@ import {
 } from './studio.js'
 import { finalInput, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
-import { subjectOfMade } from './look-at-made.js'
+import { scenesOfStills, subjectOfMade } from './look-at-made.js'
 
 // Generates with a model of the gateway, once everything that can be known before it is paid for has been checked.
 export const generateTool = (root: string, studio: Studio, judge: Judge, keep: Keep, make: Submitting): Tool =>
@@ -158,7 +158,9 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               .scenes.filter((s) => s.states?.some((x) => x.name === shows && x.state === state))
               .map((s) => s.id)
           : []
-        const scenes = made.scenes ?? (scene ? [scene] : inState.length > 0 ? inState : undefined)
+        const told = made.scenes ?? (scene ? [scene] : inState.length > 0 ? inState : undefined)
+        const painted = shows ? [] : scenesOfStills(readLibrary(records), filesIn(root, asked))
+        const scenes = painted.length > 0 ? [...new Set([...(told ?? []), ...painted])] : told
         // Every clip is a sample first, which the user sees before its full size is paid for.
         const input = isFinal(model) ? finalInput(root, model, asked, wanted) : model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked
         const unnamed = unnamedReferences(input)
