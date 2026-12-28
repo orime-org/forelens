@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Maximize, MessageSquarePlus, X } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import { shownPath, withDuration, writtenActions } from './actions.js'
-import { sceneLabel, type Locale, type Translate } from '../i18n.js'
+import { type Locale, type Translate } from '../i18n.js'
 import { defaultDirector } from '../app/crew.js'
 import {
   nameOf,
@@ -19,7 +19,7 @@ import {
 } from '../app/workspace.js'
 import { shownMoment } from '../app/shown-moment.js'
 import { usePhysics } from '../app/physics.js'
-import { openProblems, physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
+import { physicsMarks, type PhysicsMark } from '../app/physics-marks.js'
 import type { Anchor } from '../dialogs/pointed-dialog.js'
 import { bridge } from '../bridge.js'
 import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
@@ -34,6 +34,7 @@ import { useSceneEdits } from './scene-edits.js'
 import { StatusBar } from './StatusBar.js'
 import { Stage, type FreeRig, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
+import { SceneTabs } from './SceneTabs.js'
 import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
 import { FilmView } from '../film/FilmView.js'
 import { PageView } from '../pages/PageView.js'
@@ -364,8 +365,8 @@ export function ProjectPage({
   }, [])
 
   // A problem is shown on its first frame, with the box beside what was clicked.
-  function openProblem(mark: PhysicsMark, anchor: Anchor): void {
-    if (sceneId) jumpTo({ sceneId, frame: mark.startFrame })
+  function openProblem(mark: PhysicsMark, anchor: Anchor, on = sceneId): void {
+    if (on) jumpTo({ sceneId: on, frame: mark.startFrame })
     // It is the preview that has the problem; a finished video may be older.
     dispatch({ type: 'setUi', ui: { look: 'preview' } })
     setProblemBox({ mark, anchor })
@@ -390,8 +391,10 @@ export function ProjectPage({
     if (skills.length > 0) dispatch({ type: 'send', agentId: defaultDirector(ws).id, text: t('skill.install'), attachments: skills })
     if (rest.length === 0) return
     if (zone === 'note') window.dispatchEvent(new CustomEvent('forelens:note-files', { detail: rest }))
-    else if (zone === 'chat') window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
-    else {
+    else if (zone === 'chat') {
+      dispatch({ type: 'selectAgent', agentId: ws.ui.selectedAgentId, tab: 'chat' })
+      window.dispatchEvent(new CustomEvent('forelens:chat-files', { detail: rest }))
+    } else {
       dispatch({ type: 'addUploads', files: rest })
       setDrawer('assets')
     }
@@ -466,35 +469,19 @@ export function ProjectPage({
             {t('film.title')}
           </button>
           <span className="strip-sep" />
-          <div className="scene-strip" data-testid="scene-strip">
-            {ws.scenes.length === 0 && <span className="none">{t('scene.none')}</span>}
-            {ws.scenes.map((s, i) => (
-              <button
-                key={s.id}
-                data-testid={`scene-${s.id}`}
-                className={`scene-chip${!paper && !ws.ui.film && !page && s.id === sceneId ? ' on' : ''}`}
-                onClick={() => {
-                  stopPlay()
-                  setPaper(null)
-                  dispatch({ type: 'setUi', ui: { pageId: null } })
-                  dispatch({ type: 'openScene', sceneId: s.id })
-                }}
-              >
-                {sceneLabel(t, i, s.title)}
-                {(() => {
-                  const checked = physicsOf(s.id)
-                  const count = checked && 'report' in checked ? openProblems(checked.report).length : 0
-                  return (
-                    count > 0 && (
-                      <span className="problem-count" data-testid={`problems-${s.id}`} title={t('physics.count', { count })}>
-                        {count}
-                      </span>
-                    )
-                  )
-                })()}
-              </button>
-            ))}
-          </div>
+          <SceneTabs
+            ws={ws}
+            openId={!paper && !ws.ui.film && !page ? sceneId : null}
+            physicsOf={physicsOf}
+            t={t}
+            onOpen={(id) => {
+              stopPlay()
+              setPaper(null)
+              dispatch({ type: 'setUi', ui: { pageId: null } })
+              dispatch({ type: 'openScene', sceneId: id })
+            }}
+            onProblem={openProblem}
+          />
           {latestNote && (
             <div className="notice" data-testid="notice">
               <span className="notice-text" title={latestNote.text}>

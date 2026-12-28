@@ -445,7 +445,7 @@
   "physics.label.limit": "법칙",
   "physics.label.fix": "고치는 법",
   "physics.label.reason": "이야기상 이유",
-  "physics.count": "동작 문제 {count}건",
+  "physics.count": "화이트 모델에 해결되지 않은 동작 문제 {count}건",
   "physics.reason.hint": "의도한 것인가요? 이야기상 이유를 적으면 그대로 남고, AIGC가 그 이유에 맞춰 프롬프트를 씁니다.",
   "physics.reason.placeholder": "예: 바람이 문을 밀어 엶",
   "physics.reason.save": "이 이유로 유지",

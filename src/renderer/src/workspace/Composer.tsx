@@ -16,12 +16,15 @@ export function Composer({
   agent,
   dispatch,
   t,
+  shown,
   onStop,
 }: {
   ws: Workspace
   agent: Agent
   dispatch(a: WorkspaceAction): void
   t: Translate
+  // Out of sight behind another tab it keeps what is being written.
+  shown: boolean
   onStop(): void
 }): JSX.Element {
   const [text, setText] = useState('')
@@ -53,7 +56,7 @@ export function Composer({
     void bridge.answerAgent(ws.project.root, message).then((taken) => taken || dispatch({ type: 'answerLate', message }))
   }
   return (
-    <div className="composer-area">
+    <div className="composer-area" hidden={!shown}>
       {working.length > 0 && (
         <div className="tray" data-testid="crew-tray">
           <RunLine text={t('chat.crewWorking')} />

@@ -445,7 +445,7 @@
   "physics.label.limit": "法則",
   "physics.label.fix": "直し方",
   "physics.label.reason": "物語上の理由",
-  "physics.count": "動きの問題が {count} 件",
+  "physics.count": "ホワイトモデルに未解決の動きの問題が {count} 件",
   "physics.reason.hint": "この通りにしたいときは、物語上の理由を書くと残ります。AIGC はその理由に沿ってプロンプトを書きます。",
   "physics.reason.placeholder": "例：風でドアが開く",
   "physics.reason.save": "この理由で残す",

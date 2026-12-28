@@ -11,8 +11,8 @@ const OPEN = 'task-table-open'
 const ICON = { todo: Circle, in_progress: CircleDot, awaiting_user: CircleDot, done: Check }
 
 // The film's task table, which the director keeps: all the work to the finished film, and how far it is. Folded, it
-// says what is going on now. A row that waits for the user is answered above the message box.
-export function TaskTable({ root, steps, t }: { root: string | null; steps: Step[]; t: Translate }): JSX.Element | null {
+// says what is going on now. A row that waits for the user leads to the chat, where it is answered above the message box.
+export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; steps: Step[]; t: Translate; onAnswer(): void }): JSX.Element | null {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN) === 'true')
   const list = useRef<HTMLOListElement>(null)
   const now = steps.find((s) => s.state === 'awaiting_user') ?? steps.find((s) => s.state === 'in_progress')
@@ -53,9 +53,8 @@ export function TaskTable({ root, steps, t }: { root: string | null; steps: Step
                 <Icon className={`task-status-${s.state}`} />
                 <span>{s.title}</span>
                 <span className="hint">
-                  {(s.state === 'in_progress' || s.state === 'awaiting_user') && (
-                    <span className={`task-status-${s.state}`}>{t(`task.status.${s.state}`)}</span>
-                  )}
+                  {s.state === 'in_progress' && <span className="task-status-in_progress">{t('task.status.in_progress')}</span>}
+                  {s.state === 'awaiting_user' && <ToAnswer t={t} onClick={onAnswer} />}
                   {s.who}
                 </span>
               </li>
@@ -72,6 +71,23 @@ export function TaskTable({ root, steps, t }: { root: string | null; steps: Step
         </ol>
       )}
     </section>
+  )
+}
+
+// What waits for the user says so, and leads to where it is answered.
+export function ToAnswer({ t, onClick }: { t: Translate; onClick(): void }): JSX.Element {
+  return (
+    <button
+      className="to-answer task-status-awaiting_user"
+      data-testid="to-answer"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+    >
+      {t('task.status.awaiting_user')}
+      <ChevronRight />
+    </button>
   )
 }
 

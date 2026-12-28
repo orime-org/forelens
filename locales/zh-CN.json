@@ -445,7 +445,7 @@
   "physics.label.limit": "规律",
   "physics.label.fix": "改法",
   "physics.label.reason": "剧情理由",
-  "physics.count": "动作有 {count} 处问题",
+  "physics.count": "白模里还有 {count} 处动作问题没解决",
   "physics.reason.hint": "确实要这样？写明剧情理由后保留，AIGC 写提示词时会照理由写",
   "physics.reason.placeholder": "例如：风把门吹开",
   "physics.reason.save": "写明理由",

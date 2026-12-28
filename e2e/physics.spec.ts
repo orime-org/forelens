@@ -94,6 +94,21 @@ test('the inspector lists the problems of the person or thing whose row was open
   await app.close()
 })
 
+test('the number at a scene lists its open problems, and a click on one goes to it', async () => {
+  const { app, win } = await launch({ project: withProblems() })
+  const count = await openCount(win)
+  await win.getByTestId('scene-film').click()
+  await win.getByTestId('problems-reading').click()
+  const list = win.getByTestId('problems-menu-reading')
+  await expect(list).toContainText(t('physics.count', { count }))
+  await expect(list.getByTestId('problem-item')).toHaveCount(count)
+  await list.getByTestId('problem-item').filter({ hasText: names.door! }).first().click()
+  await expect(list).toBeHidden()
+  await expect(win.getByTestId('problem-box')).toContainText(`${names.door} · `)
+  await expect(win.getByTestId('viewer')).toBeVisible()
+  await app.close()
+})
+
 test('the laws of physics are set in the project settings, checked at once and kept', async () => {
   const root = seededProject()
   const { app, win, userData } = await launch({ project: root })

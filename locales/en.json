@@ -445,7 +445,7 @@
   "physics.label.limit": "Rule",
   "physics.label.fix": "Fix",
   "physics.label.reason": "Story reason",
-  "physics.count": "{count, plural, one {# problem in the action} other {# problems in the action}}",
+  "physics.count": "{count, plural, one {# problem in the white model still to be solved} other {# problems in the white model still to be solved}}",
   "physics.reason.hint": "Meant to be like this? Give the story reason and it stays; the AIGC agent writes the prompt by it.",
   "physics.reason.placeholder": "For example: the wind blows the door open",
   "physics.reason.save": "Keep it",
