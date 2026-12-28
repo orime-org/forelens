@@ -29,10 +29,31 @@ describe('what the user changes in the window', () => {
     host.close()
     const again = new ProjectHost(userData())
     again.open(root)
-    expect(again.project().bundle(SCENE_ID)).toMatchObject({ waivers: [waiver], world: { gravity: -9.81 } })
+    expect(again.project().bundle(SCENE_ID)).toMatchObject({ waivers: [{ ...waiver, by: 'user' }], world: { gravity: -9.81 } })
     again.removeWaiver(root, SCENE_ID, 'w1')
     expect(again.project().bundle(SCENE_ID).waivers).toEqual([])
     again.close()
+  })
+
+  it('tells the reasons of the user from those an agent wrote into the scene file', () => {
+    const root = film()
+    const host = new ProjectHost(userData())
+    host.open(root)
+    host.addWaiver(root, SCENE_ID, waiver)
+    const file = join(root, 'scenes', SCENE_ID, 'scene.json')
+    const scene = JSON.parse(readFileSync(file, 'utf8')) as { waivers: object[] }
+    scene.waivers = [
+      { ...waiver, reason: 'a machine' },
+      { ...waiver, id: 'w2', by: 'user' },
+    ]
+    writeFileSync(file, JSON.stringify(scene))
+    expect(
+      host
+        .project()
+        .bundle(SCENE_ID)
+        .waivers.map((w) => w.by),
+    ).toEqual([undefined, undefined])
+    host.close()
   })
 
   it('refuses a change meant for a project that is not open any more, and one that is not valid', () => {
@@ -56,7 +77,7 @@ describe('what the user changes in the window', () => {
     cpSync(film(), root, { recursive: true, filter: (from) => !/forelens\.db|project\.json/.test(from) })
     renameSync(join(root, 'scenes', SCENE_ID), join(root, 'scenes', 'rooftop'))
     host.addWaiver(root, 'rooftop', waiver)
-    expect(host.project().bundle('rooftop').waivers).toEqual([waiver])
+    expect(host.project().bundle('rooftop').waivers).toEqual([{ ...waiver, by: 'user' }])
     host.close()
   })
 

@@ -418,7 +418,9 @@ function checkOverlaps({ shapes, room, world: { gravity, tolerance } }: PhysicsI
   if (room && gravity >= 0) walls.push(ceilingSolid(room))
   if (room && gravity <= 0) walls.push(floorSolid(room))
   const last = s.everyFrame.length - 1
-  const carried = (id: string, f: number): boolean => !s.isPerson(id) && s.heldBy(id, f) !== null
+  // In somebody's hands, on their back or in what they carry: people have no arms here, so it reaches into them and
+  // into what they stand at. A thing attached to another that nobody carries is as solid as any.
+  const carried = (id: string, f: number): boolean => !s.isPerson(id) && s.heldBy(id, f) !== null && s.isPerson(s.root(id, f))
   const tooDeep = (d: number): number | null => (d > tolerance + 1e-4 ? d : null)
   // Whether `id` goes into one of `others` on the way to the next frame. `drift` is the thing the others
   // are, when it moves too.

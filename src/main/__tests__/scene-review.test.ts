@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { Judge } from '../judging.js'
+import { claimsOf } from '../scene-claims.js'
 import { brokenChanges, changesOf, reviewScene, shotSize } from '../scene-review.js'
 
 let root: string
@@ -54,16 +55,48 @@ describe('what hangs on a thing', () => {
     expect(asked[0]!.text).toMatch(/^frames 0-47 .*Letter \(letter\) stays up on .*\(chair\) with nothing under it/)
   })
 
-  it('gives the judge what is said to hold it as a claim, with the base pictures', async () => {
+  it('asks of each thing that is only said to be so whether it is, but not of what the user settled', async () => {
     const b = readingSample()
-    b.written.waivers = [
-      { id: 'w', rule: 'support', entityId: 'letter', startFrame: 0, endFrame: 48, reason: 'its strap goes round' },
-      { id: 'x', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 48, reason: 'a ghost' },
+    b.shapes['lamp'] = { ...b.shapes['lamp']!, fixed: true }
+    b.scene.startState.transforms['lamp'] = { position: [0, 1.6, 0], yawDeg: 0 }
+    b.shapes['mei'] = {
+      ...b.shapes['mei']!,
+      limits: { reach: 3 },
+      attachPoints: { ...b.shapes['mei']!.attachPoints, back: { position: [0, 1, -0.3], rotationDeg: [0, 0, 0] } },
+    }
+    b.scene.tracks = { letter: [{ op: 'attach', entityId: 'letter', to: { entityId: 'mei', point: 'back' }, startFrame: 0, endFrame: 48 }] }
+    b.world = { ...b.world, gravity: 1.62 }
+    b.waivers = [
+      { id: 'w', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 48, reason: 'a draught' },
+      { id: 'x', rule: 'untouched', entityId: 'chair', startFrame: 0, endFrame: 48, reason: 'a ghost', by: 'user' },
     ]
+    const texts = claimsOf(b).map((c) => c.text)
+    const has = (pattern: RegExp): number => texts.filter((t) => pattern.test(t)).length
+    expect(has(/Lamp \(lamp\) is said to be fixed to the building.* It touches nothing/)).toBe(1)
+    expect(has(/Mei \(mei\) is given limits of its own.*reach 3 \(for others here: reach 0\.9/)).toBe(1)
+    expect(has(/^frames 0-47 .*Letter \(letter\) is said to stay on Mei \(mei\) at the point "back"/)).toBe(1)
+    expect(has(/Door \(door\) \(untouched\), and it was let pass for this reason: "a draught"/)).toBe(1)
+    expect(has(/a world of its own.*gravity 1\.62 \(the real one: 9\.81\)/)).toBe(1)
+    expect(texts).toHaveLength(5)
+    expect(claimsOf(readingSample())).toEqual([])
+  })
+
+  it('has the judge ask them first, with the base pictures', async () => {
     let asked = ''
-    await work(async (i, message, t) => ((asked = message), everythingHolds(i, message, t)), 'aaaaaaaa', b)
-    expect(asked).toMatch(/It is a claim[^\n]*\n- Letter, frames 0-48: its strap goes round\n\n[^\n]*\n- Chair: chair\.png/)
-    expect(asked).toMatch(/Meant by the story[^\n]*\n- Door, frames 0-48: a ghost\n\n/)
+    await reviewScene({
+      root,
+      sceneId: 'reading',
+      title: 'Reading',
+      mark: 'aaaaaaaa',
+      bundle: readingSample(),
+      meant: ['a ghost shuts the door'],
+      planned: [],
+      looks: ['Chair: chair.png'],
+      judge: async (i, message, t) => ((asked = message), everythingHolds(i, message, t)),
+      pictures: async () => [],
+    })
+    expect(asked).toMatch(/\n- Chair: chair\.png\n/)
+    expect(asked).toMatch(/\n1\. Said by whoever built the scene.*"a ghost shuts the door"/)
   })
 })
 

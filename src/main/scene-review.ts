@@ -15,6 +15,7 @@ import { SHOT_SIZES, verticalFov, type ShotSizeId } from '../shared/vendor/block
 import { heldBackBy } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
 import { distance } from './physics-geometry.js'
+import { claimsOf } from './scene-claims.js'
 import { physicsScene } from './physics-scene.js'
 
 // Whether a scene could have been filmed. A list of mistakes to look for is never complete, so there is none: the
@@ -138,6 +139,17 @@ export function changesOf(b: SceneBundle): {
       from = to
     }
     if (s.isPerson(id)) stretches(id, 'changes height (sits or lies down, gets up)', (f) => Math.abs(sizeOf(id, f + 1)[1]! - sizeOf(id, f)[1]!) > 0.001)
+    // Where a hand has to go, from the way the body faces: nobody takes a thing from behind their back.
+    const sideways = (who: string, target: { entityId: string; point?: string | undefined } | { position: number[] }, f: number): string => {
+      const spot = 'entityId' in target ? b.shapes[target.entityId]!.attachPoints[target.point ?? '']?.position : undefined
+      const p =
+        'entityId' in target
+          ? new THREE.Vector3(...(spot ?? [0, 0, 0])).applyQuaternion(all[f]!.poses[target.entityId]!.quaternion).add(all[f]!.poses[target.entityId]!.position)
+          : new THREE.Vector3(...(target.position as [number, number, number]))
+      const way = p.sub(all[f]!.poses[who]!.position)
+      const turned = Math.round(nearest(THREE.MathUtils.radToDeg(Math.atan2(way.x, way.z)) - s.yaw(who, f)))
+      return `, ${Math.abs(turned)}° ${turned === 0 ? '' : `to their ${turned > 0 ? 'left' : 'right'} `}from straight ahead of them, ${round(Math.hypot(way.x, way.z))} m away${Math.abs(turned) > 120 ? ': behind their back' : ''}`
+    }
     const holder = (f: number): string => {
       const held = s.heldBy(id, f)
       return held ? `${name(held.entityId)} (${held.point})` : 'nobody'
@@ -164,7 +176,7 @@ export function changesOf(b: SceneBundle): {
       const how =
         o.limb === 'head'
           ? `turns their head to ${target} until frame ${o.startFrame + o.frames}`
-          : `reaches with ${o.limb} for ${target}: is there at frame ${there} and lets go at frame ${o.startFrame + o.frames}`
+          : `reaches with ${o.limb} for ${target}: is there at frame ${there} and lets go at frame ${o.startFrame + o.frames}${sideways(id, o.target, at)}`
       found.push({ at: o.startFrame, frames: [at], text: `${span(o.startFrame, o.startFrame + o.frames)}: ${name(id)} ${how}.\n    then: ${around(id, at)}` })
     }
   }
@@ -659,6 +671,8 @@ For each change ask: what causes it, is that cause there and at work on the very
 
 Where a cut leaves out time, somebody or something is at once somewhere else, and nobody sees the way there: that holds when they can have got there in the time the story leaves out and nothing seen on either side speaks against it, and is broken when the plan has the movement go on over the cut.
 
+What was taken on somebody's word comes first: whoever built the scene said something is held, fixed, able to or meant to, and the check let it pass for that. You are the first to ask. It holds when you can point to what makes it so: a part seen on a base picture, a size, a line of the plan, or how such a thing plainly works (a lid turns on its hinge, a lever on its pin, a door closer shuts the door). It does not hold because it is said, however well it is put, and when it does not, what the check found is there and is severe.
+
 Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound, what hands do, a change within a thing) is not asked here.
 
 What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, and a seated body overlaps its seat. No hand is in the picture: the numbers give a point for one only to say who acts on a thing, and from when to when. Ask of it only that the body stands within reach, turned the right way, that it is at the thing by the time the thing begins to change, and that a thing it carries goes along with it. Which corner, edge or side it takes, how it grips, pinches or turns over a small thing, the way it takes through the air and where the other hand rests are told to the video model in words, and are no fault here, however exactly the plan has them. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; every thing is one solid shape in one colour: how paper, cloth, food, water or a bag folds, bends, opens, tears or pours is told to the video model in words, never by the white model. It holds when the thing keeps its shape through that, or has its new shape from one frame to the next, with the hand that does it there at that moment; it does not when the thing is stretched or squashed bit by bit to look like it. A planned shot with such a change is told as soon as the body, the thing and the camera are where its words have them; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
@@ -710,15 +724,19 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     place: `shot ${i + 1}`,
     frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
   }))
-  const questions = [...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
-  const reasonsOf = (claimed: boolean): string[] =>
-    bundle.written.waivers
-      .filter((w) => (w.rule === 'support') === claimed)
-      .map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`)
-  // What is said to hold a thing up is no story but a claim of whoever built the scene: believed once, it had a bag filmed
-  // stuck to the back of a chair.
-  const claims = reasonsOf(true)
-  const reasons = [...reasonsOf(false), ...meant]
+  const claims = [
+    ...claimsOf(bundle),
+    ...meant.map((m) => ({
+      text: `This is said to go against nature because the story wants it: "${m}" Does the plan say so, in the script or in a shot, and only that much?`,
+      frames: [0],
+    })),
+  ].map((c) => ({
+    ...c,
+    text: `Said by whoever built the scene, and checked by nobody yet. ${c.text}`,
+    key: createHash('sha256').update(c.text).digest('hex').slice(0, 16),
+    place: 'claims',
+  }))
+  const questions = [...claims, ...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
   const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
   const { verdicts, open, left, note } = await judgeOpen({
     questions,
@@ -740,19 +758,11 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
       const files = await pictures(shown)
       return [
         setting,
-        ...(claims.length > 0
-          ? [
-              '',
-              'What whoever built the scene says holds these up. It is a claim, to be checked against the sizes and the base pictures like everything else:',
-              ...claims.map((r) => `- ${r}`),
-            ]
-          : []),
         ...(looks.length > 0
           ? ['', 'Their base pictures, on which they are as they really look; open those of whatever you judge by its parts:', ...looks.map((l) => `- ${l}`)]
           : []),
-        ...(reasons.length > 0 ? ['', 'Meant by the story, or done by a machine:', ...reasons.map((r) => `- ${r}`)] : []),
         '',
-        `Every change, in order${planned.length > 0 ? ', and then every planned shot' : ''}:`,
+        `${claims.length > 0 ? "First what was taken on somebody's word, then every" : 'Every'} change, in order${planned.length > 0 ? ', and then every planned shot' : ''}:`,
         ...questions.map((q, i) => `${i + 1}. ${asked.some((x) => x.n === i + 1) ? '' : '[already judged: holds] '}${q.text}`),
         '',
         `Pictures of the white model, each with its frame number in the corner; open them first: ${files.join(', ')}.`,
