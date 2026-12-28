@@ -41,10 +41,13 @@ afterEach(() => rmSync(root, { recursive: true }))
 
 const shot = (title: string, feels = 'calm'): object => ({ title, description: 'a table', acting: [{ name: 'Mei', does: 'sits', feels }] })
 const plan = (...shots: object[]): Plan => planOf(BreakdownSchema.parse({ style: 'ink', scenes: [{ title: 'One', shots }] }))
+const DOUBTS = 'You judge whether faults'
 // Finds what `open` names not settled, and everything else settled by `words`.
 const judge =
   (open: RegExp | null, words: string[] = [], weight = 'major'): Judge =>
-  async (_, message, { take }) => {
+  async (instructions, message, { take }) => {
+    // Who doubts a fault says nothing here, so it stands.
+    if (instructions.startsWith(DOUBTS)) return
     const questions = [...message.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
     // The one who only watches and tells is asked nothing by number.
     if (questions.length === 0) return
@@ -76,6 +79,26 @@ describe('judging a plan', () => {
     // A shot there was not before is looked at.
     await reviewPlan(root, plan(shot('Wide'), shot('Close', 'afraid'), shot('Out')), judge(null))
     expect(asked[2]).toEqual([17, 18, 19, 20, 21, 22, 23, 24])
+  })
+  it('holds back only what a second judge calls as heavy too', async () => {
+    const first = judge(/^Shot 1\. (Bodies|Camera)/, [], 'severe')
+    const heard: string[] = []
+    const doubted: Judge = async (instructions, message, answer) => {
+      if (!instructions.startsWith(DOUBTS)) return first(instructions, message, answer)
+      heard.push(message)
+      const [a, b] = [...message.matchAll(/^Fault (\d+) \[severe\]/gm)].map((m) => Number(m[1]))
+      expect(() => answer.take({ verdicts: [{ n: 99, found: 'new', holds: true }] })).toThrow('no fault 99')
+      answer.take({
+        verdicts: [
+          { n: a, found: 'nobody would notice', holds: false, weight: 'minor', mend: 'which hand' },
+          { n: b, found: 'so it is', holds: false, weight: 'severe', noticed: 'It jumps.', mend: 'where from' },
+        ],
+      })
+    }
+    const { open, left } = await reviewPlan(root, plan(shot('Wide')), doubted)
+    expect(heard).toHaveLength(1)
+    expect(open.match(/\[severe\]/g)).toHaveLength(1)
+    expect(left).toContain('[minor]')
   })
   it('holds the scenes of a whole film against each other', async () => {
     const two = {

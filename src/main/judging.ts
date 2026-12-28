@@ -53,15 +53,37 @@ export interface Question {
 }
 export type Fault = Question & Verdict
 
-const weighing = (stage: Stage): string => `For everything that does not hold, say how heavy it is:
-- severe: it could never happen in the real world, or ${once(stage) || stage === 'words' ? 'two things that are said or shown contradict each other, so that nobody could make a film that follows both' : 'somebody watching the film could no longer follow what happens or tell who is who'}.
+const weights = (
+  stage: Stage,
+): string => `- severe: it could never happen in the real world, or ${once(stage) || stage === 'words' ? 'two things that are said or shown contradict each other, so that nobody could make a film that follows both' : 'somebody watching the film could no longer follow what happens or tell who is who'}.
 - major: somebody who knows the story and its shots, but has read no prompt and seen no list, watches it once at its own speed and would say by themselves that something is wrong: a person who should not be there, a line in the wrong shot, an action or a feeling that is missing, a camera so much nearer, further or to the side than its white model that it is another picture.
-- minor: it shows only on a stopped picture, against a stopwatch, or word by word against what was asked, however exactly that was asked for: a hand that lets go a beat late, a thing a little to the side, a light a little warmer, a small sound that cannot be made out.
+- minor: it shows only on a stopped picture, against a stopwatch, or word by word against what was asked, however exactly that was asked for: a hand that lets go a beat late, a thing a little to the side, a light a little warmer, a small sound that cannot be made out.`
+
+const weighing = (stage: Stage): string => `For everything that does not hold, say how heavy it is:
+${weights(stage)}
 Each "mend" is read by itself: never point to another one by its number. For severe and major say in "noticed" what that person would say, in one plain sentence without seconds or measures. It says what is wrong about it, not what happens: "he speaks while he still takes a step" and "the bell moves with the door" happen every day, and only the list wanted them otherwise. When that person would not mind it, or you cannot write that sentence, it is minor. Of words that are judged before anything is made from them, it is what they would say of the film made by somebody who knows the trade, wants the story to come out and takes the words as they most naturally read. What such a person would get right although the words leave it open, or could be read otherwise by somebody set on it, is minor: the white model and the next judge still see to it. Severe is what goes wrong by following the words: they contradict each other or the story, or ask for what cannot be done. Major is what they leave out and nobody could know, such as which way somebody goes or turns, what they feel, or what they say.
 Go through every question to its end and name in "mend" everything in it that does not hold, not only the first thing you see: ${once(stage) ? 'nobody looks at it a second time before the sample' : 'what is left out comes to light a round later, when everybody waits again'}. The weight and "noticed" are those of the heaviest.
 One fault is named once, at the question it belongs to most. A question where nothing else is wrong holds; say in found where the fault stands.
 ${once(stage) ? 'Severe goes back to whoever made it. Everything else is noted and the work goes on: a cheap sample is made next, and the user sees it together with what you noted' : stage === 'film' ? 'Severe and major go back to whoever made it and are judged again; minor is noted' : 'Severe goes back to whoever made it and is judged again. Major is shown to the user with the sample, and has to be mended before the clip is made in its full size; minor is noted'}. When you waver between two, take the lighter. No fault at all, so it holds: a detail nobody asked for, and whatever is a matter of taste.
 The user reads "noticed" and "mend": write them in the language the film is written in, in plain words.`
+
+// One judge calls severe what the next one lets pass, so what would hold the work back is looked at by a second one, who
+// tries to prove the first one wrong.
+const doubting = (
+  stage: Stage,
+  instructions: string,
+): string => `You judge whether faults that somebody else found are as heavy as they say. Each of them holds the work back until it is mended and costs everybody another round. For each one try to prove them wrong: open the files again, read the words again, and ask what a viewer would really see or hear in the finished film.
+
+How heavy a fault is:
+${weights(stage)}
+
+It keeps its weight when both are so: the fault is there, shown by the files or the words themselves, and it is of a kind that comes out where somebody watching once would see it: something impossible, somebody or something else, another place, another framing than the white model, a jump at a cut, a story that cannot be followed. What the rules below name as severe is severe when it is there; that the words say otherwise, or that the white model is given too, does not take it away. It is minor, however true, when it is a detail nobody would notice, a moment that differs by a part of a second, a hand hidden or not for a moment, a place that is off by less than a step, a word that could be tighter. Where one fault holds several, judge the heaviest and say in found which it is and why. All may keep their weight, or none.
+
+Answer with the judge tool, a verdict for every number you are given, and find nothing new: "holds" is true only when the fault is not there at all; otherwise give the weight it has, with "noticed" and "mend" in the language they are written in. When all are judged, end with one sentence.
+
+The rules the other reviewer went by:
+
+${instructions}`
 
 const AnswerSchema = z.object({
   verdicts: z.array(
@@ -112,6 +134,7 @@ export async function judgeOpen({
   const stands = (v: Verdict): boolean => !blocks(v) && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
   const numbered = questions.map((q, i) => ({ ...q, n: i + 1 }))
   const verdicts = new Map<string, Verdict>()
+  const pieces = new Map<string, string[] | undefined>()
   for (const q of numbered) {
     const before = known.verdicts[q.key]
     if (before && stands(before)) verdicts.set(q.key, before)
@@ -183,6 +206,7 @@ export async function judgeOpen({
                 throw new Error(`${n}: say in noticed what somebody watching once would say is wrong, or weigh it minor`)
               const strange = given === null ? undefined : verdict.words?.find((w) => !given.includes(plain(w)))
               if (strange) throw new Error(`"${strange}", given for ${n}, does not stand in the words like this: copy the piece exactly`)
+              pieces.set(q.key, verdict.words)
               // Of words that are held back, all of them are kept: with any other they are not the same.
               verdicts.set(q.key, given !== null && blocks(verdict) ? { ...verdict, words: [given] } : verdict)
             }
@@ -198,6 +222,41 @@ export async function judgeOpen({
       throw new Error(
         `the review ended with ${missing().length} of ${questions.length} questions not judged. Call the same tool again; what was judged is kept.`,
       )
+    const doubted = asked.filter((q) => blocks(verdicts.get(q.key)!))
+    if (doubted.length > 0) {
+      const claims = doubted.map((q) => {
+        const v = verdicts.get(q.key)!
+        return `Fault ${q.n} [${v.weight}] ${v.noticed ?? ''}\n   Found: ${v.found}\n   To mend: ${v.mend}`
+      })
+      try {
+        await judge(
+          doubting(known.stage, instructions),
+          `${await message(doubted)}\n\nThe faults, by the number of their question:\n${claims.join('\n')}`,
+          {
+            schema: AnswerSchema,
+            take: (raw) => {
+              for (const second of AnswerSchema.parse(raw).verdicts) {
+                const q = doubted.find((x) => x.n === second.n)
+                if (!q) throw new Error(`there is no fault ${second.n} to answer`)
+                const first = verdicts.get(q.key)!
+                const lighter = second.holds || WEIGHTS.indexOf(second.weight ?? 'severe') > WEIGHTS.indexOf(first.weight ?? 'major')
+                if (lighter)
+                  verdicts.set(q.key, {
+                    ...first,
+                    ...(second.holds ? { holds: true, found: second.found } : { weight: second.weight! }),
+                    words: pieces.get(q.key),
+                  })
+              }
+              return 'Taken. End when all are judged.'
+            },
+          },
+          signal,
+        )
+      } catch (error) {
+        // Without a second look the first one stands.
+        if (signal?.aborted) throw error
+      }
+    }
     const count = (w: string): number => not().filter((q) => !q.accepted && (q.weight ?? 'major') === w).length
     history = [...history, { at: new Date().toISOString(), severe: count('severe'), major: count('major'), minor: count('minor') }]
     rounds += 1
