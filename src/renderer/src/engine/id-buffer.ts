@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { countColors } from '../../../shared/id-analysis.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { createIdRenderer } from './renderers.js'
+import { createIdRenderer, letGo } from './renderers.js'
 import { buildWorld, type World } from './world.js'
 
 const flat = (hex: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) })
@@ -69,7 +69,7 @@ export function createIdPass(bundle: SceneBundle): IdPass {
     },
     dispose: () => {
       world.dispose()
-      r.dispose()
+      letGo(r)
     },
   }
 }

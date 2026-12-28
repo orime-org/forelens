@@ -51,6 +51,7 @@
   "project.problem.newerVersion": "{path} は新しいバージョンの ForeLens で保存されています。ForeLens を更新してから開いてください。",
   "export.problem.noVideoEncoder": "このコンピューターでは H.264 動画をエンコードできません",
   "export.problem.noAudioEncoder": "このコンピューターでは AAC または Opus 音声をエンコードできません",
+  "export.problem.drawingLost": "描画の途中でグラフィックスが中断しました。もう一度お試しください",
   "project.problem.notCreated": "{path} に新しいプロジェクトを作成できませんでした。",
   "menu.about": "ForeLens について",
   "menu.hide": "ForeLens を隠す",

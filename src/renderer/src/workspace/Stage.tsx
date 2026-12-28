@@ -349,15 +349,33 @@ export function Stage(props: Props): JSX.Element {
     } else setLabels([])
   }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, cameras, pip?.kind, pathGroup, adjusting, modelsIn])
 
-  useEffect(() => {
-    const r = previewRenderer()
-    r.setPixelRatio(window.devicePixelRatio)
-    host.current!.prepend(r.domElement)
-    renderer.current = r
-    return () => r.domElement.remove()
-  }, [])
   const latestDraw = useRef(draw)
   latestDraw.current = draw
+  // Should the graphics card take the picture away, a new one takes its place.
+  useEffect(() => {
+    let timer = 0
+    const put = (): void => {
+      renderer.current?.domElement.remove()
+      try {
+        const r = previewRenderer()
+        r.setPixelRatio(window.devicePixelRatio)
+        r.domElement.addEventListener('webglcontextlost', lost, { once: true })
+        host.current!.prepend(r.domElement)
+        renderer.current = r
+        latestDraw.current()
+      } catch {
+        // The graphics process may be on its way back up.
+        lost()
+      }
+    }
+    const lost = (): void => void (timer = window.setTimeout(put, 500))
+    put()
+    return () => {
+      clearTimeout(timer)
+      renderer.current?.domElement.removeEventListener('webglcontextlost', lost)
+      renderer.current?.domElement.remove()
+    }
+  }, [])
   useEffect(() => {
     const observer = new ResizeObserver(() => {
       laidOut.current = true

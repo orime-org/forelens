@@ -51,6 +51,7 @@
   "project.problem.newerVersion": "{path} was saved by a newer ForeLens. Update ForeLens to open it.",
   "export.problem.noVideoEncoder": "this computer cannot encode H.264 video",
   "export.problem.noAudioEncoder": "this computer cannot encode AAC or Opus audio",
+  "export.problem.drawingLost": "the graphics card dropped the drawing half way; try again",
   "project.problem.notCreated": "A new project could not be created in {path}.",
   "menu.about": "About ForeLens",
   "menu.hide": "Hide ForeLens",
