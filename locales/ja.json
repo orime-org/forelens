@@ -765,7 +765,7 @@
   "review.stage.words": "プロンプト",
   "review.stage.sample": "サンプル",
   "review.stage.film": "全編",
-  "review.stage.work": "タスク",
+  "review.stage.work": "タスクの確認",
   "review.ask.header": "ご判断を",
   "review.ask.question": "「{what}」は三回確認してもまだ直っていません。どう進めますか？",
   "review.ask.goOn": "このまま進める",

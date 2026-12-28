@@ -89,6 +89,9 @@ export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signa
   }
 }
 
+// The rows somebody is looking at now, by project and title: a table written meanwhile does not have them looked at twice.
+const underCheck = new Set<string>()
+
 // The film's task table. The director says what is made; a row is done only once somebody who did not make it has looked
 // at it, and what has to be made again because something was exchanged stays on it until it is. `names`: the crew's.
 export async function writeTable(
@@ -160,20 +163,28 @@ export async function writeTable(
   if (unseen) return { text: unseen, error: true }
   const settled = (r: Step): Step | undefined =>
     before.find((s) => s.state === 'done' && (s.files?.join() ?? s.title) === (r.files?.join() ?? r.title) && s.remakes === r.remakes)
-  const fresh = rows.filter((r) => r.state === 'done' && !settled(r))
+  const mark = (r: Step): string => `${run.cwd}\n${r.title}`
+  const made = rows.filter((r) => r.state === 'done' && !settled(r))
+  const fresh = made.filter((r) => !underCheck.has(mark(r)))
   const steps = rows.map((r): Step =>
-    fresh.includes(r) ? { ...r, state: 'checking' } : r.state === 'done' && settled(r)?.checked ? { ...r, checked: true } : r,
+    made.includes(r) ? { ...r, state: 'checking' } : r.state === 'done' && settled(r)?.checked ? { ...r, checked: true } : r,
   )
   emit({ runId: run.runId, kind: 'steps', steps })
   const found: string[] = []
   // ponytail: three at a time, as with the plan.
   const queue = [...fresh]
+  for (const r of fresh) underCheck.add(mark(r))
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let r = queue.shift(); r; r = queue.shift()) {
-        const wrong = await rowProblem(run.cwd, run.studio, r, judge, signal)
+        // Stopped, or the one who looks could not start: the row must not stand as being looked at.
+        const wrong = await rowProblem(run.cwd, run.studio, r, judge, signal).catch(
+          (error: unknown) =>
+            `The check did not come to an end: ${error instanceof Error ? error.message : String(error)}. Mark it done again to have it looked at.`,
+        )
+        underCheck.delete(mark(r))
         if (wrong) found.push(`"${r.title}" is not done; it is in_progress again:\n${wrong}`)
-        emit({ runId: run.runId, kind: 'checked', title: r.title, holds: !wrong })
+        emit({ runId: run.runId, kind: 'checked', projectId: run.projectId, title: r.title, holds: !wrong })
       }
     }),
   )

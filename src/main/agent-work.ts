@@ -101,7 +101,14 @@ export const jobs = new Map<string, { projectId: string; agentId: string; title:
 // Somebody judges in these, which takes minutes, and an agent can end its turn while they work: Codex lets go of a call
 // that is slow and does not wait for it. What was asked for then goes on as a background job, and what the agent would
 // have been answered comes to it as that job's report. Only the user, or an agent on their word, stops it.
-const OUTLASTING: Record<string, Stage> = { generate: 'words', review_scene: 'white', review_film: 'film', write_plan: 'script' }
+const OUTLASTING: Record<string, Stage> = {
+  generate: 'words',
+  review_scene: 'white',
+  review_film: 'film',
+  write_plan: 'script',
+  add_to_library: 'cast',
+  task_table: 'work',
+}
 interface Call {
   stop: AbortController
   carryOn(): void

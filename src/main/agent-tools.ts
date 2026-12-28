@@ -150,7 +150,7 @@ export const TABLE_TOOL = {
   name: 'task_table',
   description:
     "Writes the film's task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. " +
-    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out. Every row goes the same way: on the list, made, checked by somebody else, done. The checks run while you wait and can take some minutes. When a picture or voice is exchanged, ForeLens puts in a row for everything the film still shows that was made from the old one; those stay until each is made again and checked.',
+    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out. Every row goes the same way: on the list, made, checked by somebody else, done. The checks take some minutes. You need not wait for them: go on, or end your reply, and what they found comes to you as a message. When a picture or voice is exchanged, ForeLens puts in a row for everything the film still shows that was made from the old one; those stay until each is made again and checked.',
   inputSchema: z.toJSONSchema(TableSchema),
 }
 

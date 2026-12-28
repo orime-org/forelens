@@ -82,7 +82,7 @@ const judging = (holds: (question: string) => boolean): { judge: Judge; asked: s
 }
 const table = async (rows: object[], judge: Judge): Promise<{ text: string; error: boolean; events: AgentEvent[] }> => {
   const events: AgentEvent[] = []
-  const run = { cwd: root, runId: 'r', text: (key: string, v?: object) => `${key} ${JSON.stringify(v)}` } as unknown as AgentRun
+  const run = { cwd: root, runId: 'r', projectId: 'p', text: (key: string, v?: object) => `${key} ${JSON.stringify(v)}` } as unknown as AgentRun
   const said = await writeTable(run, { rows }, ['Filming'], judge, new AbortController().signal, (e) => events.push(e))
   return { text: said.text, error: !!said.error, events }
 }
@@ -103,8 +103,8 @@ it('calls a row done only once somebody who did not make it has passed it, and e
   })
   expect(events.filter((e) => e.kind === 'checked')).toEqual(
     expect.arrayContaining([
-      { runId: 'r', kind: 'checked', title: 'Notes', holds: true },
-      { runId: 'r', kind: 'checked', title: 'Bell', holds: false },
+      { runId: 'r', kind: 'checked', projectId: 'p', title: 'Notes', holds: true },
+      { runId: 'r', kind: 'checked', projectId: 'p', title: 'Bell', holds: false },
     ]),
   )
   expect(text).toContain('"Bell" is not done')
@@ -155,4 +155,27 @@ it('finds the pictures in use that show a thing as it was before it had a pictur
     { file: 'generated/street.png', name: 'Street', found: 'It is empty. Make it.' },
   ])
   expect(await showingOld(root, 'Street', 'generated/street.png', judge)).toEqual([])
+})
+
+it('looks at a row once while a table written meanwhile names it too, and gives it back when the look breaks off', async () => {
+  records([], [clip('new', 1, 'ready')])
+  let asked = 0
+  let stop = (): void => undefined
+  const judge: Judge = () => {
+    asked += 1
+    return new Promise((_, reject) => (stop = () => reject(new Error('stopped'))))
+  }
+  const rows = [
+    { title: 'Notes', state: 'done', files: ['generated/notes.html'] },
+    { title: 'Clip', state: 'todo' },
+  ]
+  const first = table(rows, judge)
+  await expect.poll(() => asked).toBe(1)
+  const second = await table(rows, judge)
+  expect(second.events).toEqual([expect.objectContaining({ kind: 'steps', steps: [expect.objectContaining({ state: 'checking' }), rows[1]] })])
+  stop()
+  const { text, events } = await first
+  expect(asked).toBe(1)
+  expect(events.at(-1)).toMatchObject({ kind: 'checked', holds: false })
+  expect(text).toContain('did not come to an end: stopped')
 })

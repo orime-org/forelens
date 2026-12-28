@@ -765,7 +765,7 @@
   "review.stage.words": "프롬프트",
   "review.stage.sample": "샘플",
   "review.stage.film": "전체 영상",
-  "review.stage.work": "작업",
+  "review.stage.work": "작업 검토",
   "review.ask.header": "결정해 주세요",
   "review.ask.question": "‘{what}’을(를) 세 번 검토했지만 아직 맞지 않습니다. 어떻게 할까요?",
   "review.ask.goOn": "이대로 진행",

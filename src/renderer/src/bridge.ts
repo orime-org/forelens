@@ -115,7 +115,7 @@ interface ForeLensBridge {
         | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] }
         | { runId: string; kind: 'stopWork'; taskIds: string[] }
         | { runId: string; kind: 'steps'; steps: Step[] }
-        | { runId: string; kind: 'checked'; title: string; holds: boolean }
+        | { runId: string; kind: 'checked'; projectId: string; title: string; holds: boolean }
         | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
         | {
             runId: string

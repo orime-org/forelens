@@ -419,6 +419,11 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, said: e.said, doing: e.tool ? toolText(t, e.tool) : '' })
           return
         }
+        // The turn that asked for the check can be over by now.
+        if (e.kind === 'checked') {
+          dispatchTo(e.projectId, { type: 'stepChecked', title: e.title, holds: e.holds })
+          return
+        }
         if (e.kind === 'background') {
           if (e.state === 'started') {
             // One the user confirmed, or waited for again, knows who its work is for: the turn that asked for it may be over.
@@ -480,10 +485,6 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         }
         if (e.kind === 'steps') {
           dispatchTo(run.projectId, { type: 'setSteps', steps: e.steps })
-          return
-        }
-        if (e.kind === 'checked') {
-          dispatchTo(run.projectId, { type: 'stepChecked', title: e.title, holds: e.holds })
           return
         }
         const show = (text: string): void => reply(dispatchTo, e.runId, run, text)
