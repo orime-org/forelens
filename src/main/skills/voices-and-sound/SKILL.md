@@ -71,4 +71,6 @@ A clip whose picture and acting are right but whose sound is not: do not throw i
 
 You cannot hear what you mixed, so have it listened to with `listen`: the few seconds you changed, and once more the whole when it is joined. Hold what is heard against what is seen in those seconds, and read the loudness beside it: under −38 dBFS is a rustle, whatever it is called. The same second of room sound used twice in a row is heard as a repeat, so take a longer stretch or another one.
 
+A small sound of things that touch, paper unfolding, cloth, a wheel on snow, is hardly ever named right by somebody who sees no picture: one hears a page torn, the next one water. That it is called something else is no fault of it. Ask three things: does it come at the moment the thing is seen to move, is it as loud as such a thing is, and is there nothing in it that cannot be there, a voice, music, a door? When two tries have not brought it, leave the sound of the place alone in that spot, which is right as it is, and tell the user in a line what is not heard there. The film does not wait for it.
+
 When the voice itself is wrong, make the clip again; a line dubbed over it is the last resort, and only when the user asks for it.
