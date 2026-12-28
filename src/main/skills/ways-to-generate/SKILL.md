@@ -77,6 +77,8 @@ One fault comes back however it is told: a clip that cuts back to a view it has 
 
 When every scene has its video, watch them in a row before `review_film`, twice. First only for what is told: does each scene bring what the next one needs? Then only for time: where do you know already what you are being shown, and where is it gone before you felt it? Play it once without its sound too: who these people are and what happens should still be clear. What is told twice goes. A shot that stays after it has been read is shortened in the scene's final cut, with the lines on the timeline, and its clip joined in again only as far (`to`). A moment that is missing is planned, built and made; a cut, a faster pace, music or a narrator does not take its place. Then stop: when another pass only makes it different, it is done.
 
+The film is the videos that stand in its scenes: ForeLens plays them one after the other and exports them. A version of the whole put together beside them, to show or to try a sound, changes nothing in it. So mend picture and sound scene by scene, put each back with `place_real_video` (a sound mended for the whole scene goes into `sounds`, with `own_sound` false), and only then put the whole together again.
+
 ## The full size
 
 A sample is 480p. Once the user wants it larger, `seedance-2.5-draft-final` (for a Kling clip `kling-v4.5-preview-draft-final`) with `draft`, the file of the sample, and `resolution` makes its full size from the same files, words and settings. It costs several times the sample and has to be done within 7 days, so say both when the last scene is there, and put what they answer in `full_size_wanted`. When 480p is enough for them, the sample is the finished clip.

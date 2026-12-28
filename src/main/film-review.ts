@@ -219,6 +219,8 @@ Some pictures have a frame of the white model at the left and the same moment of
 
 What is heard was written down for you by somebody who listened to each scene and was not told what it should be. A word written with another character that sounds the same is the same word.${BY_EAR}
 
+The film is the files of its scenes named below, and nothing else: that is what the user plays and takes out. What was mended in another file, such as a version of the whole film put together beside them, is not in the film; judge the scenes as they are, and call it major when a mend stands only there.
+
 Say only what you see or read there, with the scene and the second. For what does not hold, say in mend in which scene it is mended and what it comes from: the script, a picture or voice it was made from, the white model, or how the clips are joined.`
 
 function planQuestions(plan: Plan, s: PlannedScene): Question[] {
@@ -869,7 +871,7 @@ export async function reviewFilm(
         `What somebody told who watched it and had read nothing:\n${seen || '(nobody has)'}\n`,
         ...scenes.map(
           (s, i) =>
-            `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}.\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
+            `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}.\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
         ),
         saidOn(meant),
         '',
