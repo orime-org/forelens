@@ -238,7 +238,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
           },
           {
             ...TABLE_TOOL,
-            run: async (raw: unknown) => writeTable(run, raw, names(), emit),
+            run: (raw: unknown, signal: AbortSignal) => writeTable(run, raw, names(), judge, signal, emit),
           },
         ]
       : []),

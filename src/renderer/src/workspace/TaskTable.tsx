@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { Check, ChevronDown, ChevronRight, Circle, CircleDot } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Circle, CircleDot, ScanSearch } from 'lucide-react'
 import type { Step } from '../../../shared/workspace/records.js'
 import { heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
 import { bridge } from '../bridge.js'
@@ -8,14 +8,14 @@ import { useFromFolder } from './MadeFiles.js'
 
 // Where this computer keeps whether the user has the table open; folded until they open it.
 const OPEN = 'task-table-open'
-const ICON = { todo: Circle, in_progress: CircleDot, awaiting_user: CircleDot, done: Check }
+const ICON = { todo: Circle, in_progress: CircleDot, checking: ScanSearch, awaiting_user: CircleDot, done: Check }
 
 // The film's task table, which the director keeps: all the work to the finished film, and how far it is. Folded, it
 // says what is going on now. A row that waits for the user leads to the chat, where it is answered above the message box.
 export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; steps: Step[]; t: Translate; onAnswer(): void }): JSX.Element | null {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN) === 'true')
   const list = useRef<HTMLOListElement>(null)
-  const now = steps.find((s) => s.state === 'awaiting_user') ?? steps.find((s) => s.state === 'in_progress')
+  const now = steps.find((s) => s.state === 'awaiting_user') ?? steps.find((s) => s.state === 'in_progress' || s.state === 'checking')
   const waits = steps.findIndex((s) => s.state === 'awaiting_user')
   const at = waits < 0 ? steps.findIndex((s) => s.state !== 'done') : waits
   // A long table opens at what waits for the user, else at the work that is not done yet.
@@ -23,7 +23,8 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
     const row = list.current?.children[at] as HTMLElement | undefined
     if (row) list.current!.scrollTop = ((row.previousElementSibling as HTMLElement | null) ?? row).offsetTop
   }, [open, at])
-  const reviews = useFromFolder(root, bridge.reviews) ?? []
+  // A row that passed says so itself.
+  const reviews = (useFromFolder(root, bridge.reviews) ?? []).filter((r) => r.stage !== 'work' || r.left.length > 0)
   if (steps.length === 0) return null
   return (
     <section className="task-table" data-testid="task-table">
@@ -53,7 +54,8 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
                 <Icon className={`task-status-${s.state}`} />
                 <span>{s.title}</span>
                 <span className="hint">
-                  {s.state === 'in_progress' && <span className="task-status-in_progress">{t('task.status.in_progress')}</span>}
+                  {(s.state === 'in_progress' || s.state === 'checking') && <span className={`task-status-${s.state}`}>{t(`task.status.${s.state}`)}</span>}
+                  {s.checked && <span className="task-status-checked">{t('task.status.checked')}</span>}
                   {s.state === 'awaiting_user' && <ToAnswer t={t} onClick={onAnswer} />}
                   {s.who}
                 </span>

@@ -1203,7 +1203,9 @@ button.danger {
 }
 .task-status-in_progress,
 .task-status-awaiting_user { color: var(--color-annotation); }
+.task-status-checking,
 .task-status-verifying { color: var(--color-primary); }
+.task-status-checked,
 .task-status-done { color: var(--color-success); }
 .task-status-failed { color: var(--color-error); }
 .task-status-undone,

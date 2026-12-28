@@ -1,0 +1,158 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, expect, it } from 'vitest'
+import type { Step } from '../../shared/workspace/records.js'
+import type { AgentEvent, AgentRun } from '../agent-run.js'
+import { writeTable } from '../director-tools.js'
+import type { Judge } from '../judging.js'
+import { showingOld } from '../row-check.js'
+
+const url = (file: string): string => `forelens-file://project/${file}`
+let root: string
+const asset = (id: string, name: string, file: string, more: object = {}): object => ({
+  id,
+  kind: 'reference',
+  owner: null,
+  label: name,
+  name,
+  url: url(file),
+  media: 'image',
+  source: 'generated',
+  step: 'ready',
+  trial: false,
+  ...more,
+})
+const clip = (id: string, version: number, status: string): object => ({
+  id,
+  target: { kind: 'scene', sceneId: 'one' },
+  mode: 'delivery',
+  version,
+  status,
+  videoUrl: url(`generated/${id}.mp4`),
+  costUsd: 0,
+})
+const records = (steps: Step[], clips: object[]): void =>
+  writeFileSync(
+    join(root, '.forelens/records.json'),
+    JSON.stringify({
+      scenes: [{ id: 'one', title: 'Riding off', set: { name: 'Street' } }],
+      script: { sections: [] },
+      agents: [],
+      generations: clips,
+      steps,
+      assets: [
+        asset('a', 'Door', 'generated/wood.png', { step: 'verifying' }),
+        asset('b', 'Door', 'generated/steel.png', { base: true }),
+        asset('c', 'Street', 'generated/street.png', { kind: 'location', base: true }),
+      ],
+    }),
+  )
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'row-check-'))
+  mkdirSync(join(root, '.forelens'))
+  mkdirSync(join(root, 'generated'))
+  for (const f of ['wood.png', 'steel.png', 'street.png', 'old.mp4', 'new.mp4', 'notes.html']) writeFileSync(join(root, 'generated', f), f)
+  writeFileSync(
+    join(root, '.forelens/made-by.jsonl'),
+    [
+      { file: 'generated/old.mp4', by: 'filming', from: ['generated/wood.png'] },
+      { file: 'generated/new.mp4', by: 'filming', from: ['generated/steel.png'] },
+    ]
+      .map((x) => JSON.stringify(x))
+      .join('\n'),
+  )
+})
+
+const judging = (holds: (question: string) => boolean): { judge: Judge; asked: string[] } => {
+  const asked: string[] = []
+  const judge: Judge = (_, message, { take }) => {
+    asked.push(message)
+    take({
+      verdicts: [...message.matchAll(/^(\d+)\. (.*)$/gm)].map(([, n, q]) =>
+        holds(q!)
+          ? { n: Number(n), found: 'there', holds: true }
+          : { n: Number(n), found: 'x', holds: false, weight: 'severe', noticed: 'It is empty.', mend: 'Make it.' },
+      ),
+    })
+    return Promise.resolve()
+  }
+  return { judge, asked }
+}
+const table = async (rows: object[], judge: Judge): Promise<{ text: string; error: boolean; events: AgentEvent[] }> => {
+  const events: AgentEvent[] = []
+  const run = { cwd: root, runId: 'r', text: (key: string, v?: object) => `${key} ${JSON.stringify(v)}` } as unknown as AgentRun
+  const said = await writeTable(run, { rows }, ['Filming'], judge, new AbortController().signal, (e) => events.push(e))
+  return { text: said.text, error: !!said.error, events }
+}
+
+it('calls a row done only once somebody who did not make it has passed it, and each row once', async () => {
+  records([{ title: 'Script', state: 'done' }], [clip('new', 1, 'ready')])
+  const { judge, asked } = judging((q) => !q.includes('Bell'))
+  const rows = [
+    { title: 'Script', state: 'done' },
+    { title: 'Notes', state: 'done', files: ['./generated/notes.html'] },
+    { title: 'Bell', state: 'done' },
+    { title: 'Clip', state: 'todo' },
+  ]
+  const { text, events } = await table(rows, judge)
+  expect(events[0]).toMatchObject({
+    kind: 'steps',
+    steps: [{ state: 'done' }, { state: 'checking', files: ['generated/notes.html'] }, { state: 'checking' }, { state: 'todo' }],
+  })
+  expect(events.filter((e) => e.kind === 'checked')).toEqual(
+    expect.arrayContaining([
+      { runId: 'r', kind: 'checked', title: 'Notes', holds: true },
+      { runId: 'r', kind: 'checked', title: 'Bell', holds: false },
+    ]),
+  )
+  expect(text).toContain('"Bell" is not done')
+  // Notes once; Bell, and Bell again by somebody who doubts it.
+  expect(asked).toHaveLength(3)
+  records([{ title: 'Notes', state: 'done', files: ['generated/notes.html'], checked: true }], [clip('new', 1, 'ready')])
+  const again = await table([rows[1]!, rows[3]!], judge)
+  expect(asked).toHaveLength(3)
+  expect(again.events[0]).toMatchObject({ steps: [{ state: 'done', checked: true }, { state: 'todo' }] })
+})
+
+it('keeps a clip made from an exchanged picture on the table until the scene is seen with a new one', async () => {
+  records([], [clip('old', 1, 'stale')])
+  const { judge, asked } = judging(() => true)
+  const first = await table([{ title: 'Whole film', state: 'todo' }], judge)
+  const remake = { title: 'table.remake {"what":"Riding off","because":"Door"}', state: 'todo', remakes: 'generated/old.mp4' }
+  expect(first.events[0]).toMatchObject({ steps: [remake, { title: 'Whole film' }] })
+  // Left out, it is there all the same, and it cannot be called done before there is a new clip.
+  records([remake as Step], [clip('old', 1, 'stale')])
+  expect((await table([{ title: 'Whole film', state: 'todo' }], judge)).events[0]).toMatchObject({ steps: [remake, {}] })
+  const early = await table(
+    [
+      { ...remake, state: 'done' },
+      { title: 'Whole film', state: 'todo' },
+    ],
+    judge,
+  )
+  expect(early).toMatchObject({ error: true, events: [] })
+  expect(early.text).toContain('still seen with generated/old.mp4')
+  expect(asked).toHaveLength(0)
+  records([remake as Step], [clip('old', 1, 'stale'), clip('new', 2, 'ready')])
+  // The title alone is enough to know the row by.
+  const { events } = await table(
+    [
+      { title: remake.title, state: 'done', files: ['generated/notes.html'] },
+      { title: 'Whole film', state: 'todo' },
+    ],
+    judge,
+  )
+  expect(events[0]).toMatchObject({ steps: [{ state: 'checking', remakes: 'generated/old.mp4' }, {}] })
+  expect(asked[0]).toContain('generated/old.mp4')
+})
+
+it('finds the pictures in use that show a thing as it was before it had a picture of its own', async () => {
+  records([], [])
+  const { judge } = judging(() => false)
+  expect(await showingOld(root, 'Door', 'generated/steel.png', judge)).toEqual([
+    { file: 'generated/street.png', name: 'Street', found: 'It is empty. Make it.' },
+  ])
+  expect(await showingOld(root, 'Street', 'generated/street.png', judge)).toEqual([])
+})

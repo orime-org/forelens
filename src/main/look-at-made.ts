@@ -18,7 +18,7 @@ import {
   thingsIn,
   type Library,
 } from '../shared/workspace/pictures.js'
-import { roleOf } from '../shared/workspace/roots.js'
+import { assetOf, roleOf } from '../shared/workspace/roots.js'
 import { SET, viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
@@ -141,6 +141,20 @@ export function playersIn(library: Library, made: Pick<MadeThing, 'shows' | 'sce
   const all = [...new Set(made.scenes.flatMap((id) => seenIn(library, id, inSet)))].filter((name) => isCharacter(library, name))
   return made.scene ? all : all.filter((name) => made.prompt.includes(name))
 }
+// The things and the places of a clip with the pictures of theirs it was made from; one that is only named has its base
+// picture. Whoever is played looks at themself.
+export function looksIn(library: Library, made: Pick<MadeThing, 'scenes' | 'prompt' | 'from'>, inSet: string[]): { name: string; files: string[] }[] {
+  const shown = made.from.flatMap((f) => assetOf(library, f) ?? []).flatMap((a) => (a.media === 'image' ? (subjectOf(a) ?? []) : []))
+  const names = [...new Set([...shown, ...thingsIn(library, made.scenes, inSet, made.prompt).filter((n) => made.prompt.includes(n))])]
+  return names.flatMap((name) => {
+    if (isCharacter(library, name)) return []
+    const given = picturesOf(library, name)
+      .map((a) => fileOf(a.url!))
+      .filter((f) => made.from.includes(f))
+    const files = given.length > 0 ? given : [baseOf(library, name) ?? []].flat()
+    return files.length > 0 ? [{ name, files }] : []
+  })
+}
 // Runs an actor's look at themself as that actor's own work, and gives what they said.
 export type AsActor = (name: string, title: string, look: (judge: Judge) => Promise<string>) => Promise<string>
 
@@ -241,6 +255,7 @@ export async function lookAtMade(
       plan: planIn(loadRecords(root), made.scenes),
       shots,
       causes,
+      looks: media === 'video' ? looksIn(library, made, inSet) : [],
     }
     const film = planIn(loadRecords(root))
     const about = (name: string): string =>

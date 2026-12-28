@@ -597,6 +597,8 @@ test('the task table the director writes stands in its tasks tab, changes with t
   )
   await expect(steps).toHaveCount(3)
   await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
+  // Said to be done, it is done once somebody who did not make it has looked.
+  await expect(steps.nth(0)).toContainText(t('task.status.checked'))
   // The tab counts what the table does: two to go, one done.
   await expect(win.getByTestId('tab-tasks')).toHaveText(`${t('agent.tab.allTasks')}21`)
   // The message box and the cards above it stand in the chat only, where the row that waits leads; the table does not.

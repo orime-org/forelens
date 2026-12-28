@@ -132,8 +132,9 @@ export type WorkspaceAction =
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
   // Something these files of the project were made from is no longer in use, or the user takes them as they are.
-  | { type: 'outOfDate'; files: string[]; is: boolean }
+  | { type: 'outOfDate'; files: string[]; is: boolean; rows: Step[] }
   | { type: 'setSteps'; steps: Step[] }
+  | { type: 'stepChecked'; title: string; holds: boolean }
   // The user agrees to a row that waits for them, or says what to change in it.
   | { type: 'answerStep'; title: string; change?: string }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.

@@ -40,6 +40,20 @@ describe('the sample project', () => {
     expect(state(['script.md'])).toBe('awaiting_user')
   })
 
+  it('takes a row through its check, and puts what is to be made again before what is not done yet', () => {
+    const row = (title: string, state: 'todo' | 'done' | 'checking', remakes?: string) => ({ title, state, ...(remakes ? { remakes } : {}) })
+    let ws = workspaceReducer(sample(), { type: 'setSteps', steps: [row('Door', 'checking'), row('Bell', 'checking'), row('Film', 'todo')] })
+    ws = workspaceReducer(ws, { type: 'stepChecked', title: 'Door', holds: true })
+    ws = workspaceReducer(ws, { type: 'stepChecked', title: 'Bell', holds: false })
+    expect(ws.steps).toEqual([{ title: 'Door', state: 'done', checked: true }, { title: 'Bell', state: 'in_progress' }, row('Film', 'todo')])
+    const again = [row('Riding off again', 'todo', 'generated/old.mp4')]
+    const change = { type: 'outOfDate' as const, files: ['generated/old.mp4'], is: true, rows: again } satisfies Parameters<typeof workspaceReducer>[1]
+    ws = workspaceReducer(workspaceReducer(ws, change), change)
+    expect(ws.steps.map((s) => s.title)).toEqual(['Door', 'Riding off again', 'Bell', 'Film'])
+    ws = workspaceReducer(ws, { ...change, is: false, rows: [] })
+    expect(ws.steps[1]!.state).toBe('done')
+  })
+
   it('shows every task status and every generation status at least once', () => {
     const ws = sample()
     for (const status of TASK_STATUSES)

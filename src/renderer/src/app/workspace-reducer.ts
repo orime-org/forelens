@@ -1,7 +1,16 @@
 import type { SceneFile } from '../../../shared/scene-file.js'
 import { PICTURE_SIZES } from '../../../shared/picture.js'
 import { REAL_WORLD } from '../../../shared/world.js'
-import { AVATAR_COLORS, type Agent, type Asset, type Attachment, type Script, type Task, type ChatMessage } from '../../../shared/workspace/records.js'
+import {
+  AVATAR_COLORS,
+  withRemakes,
+  type Agent,
+  type Asset,
+  type Attachment,
+  type Script,
+  type Task,
+  type ChatMessage,
+} from '../../../shared/workspace/records.js'
 import { fileOf, isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
 import { summaryOf, type Breakdown } from '../../../shared/workspace/breakdown.js'
 import {
@@ -379,6 +388,13 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     }
     case 'setSteps':
       return { ...ws, steps: action.steps }
+    case 'stepChecked':
+      return {
+        ...ws,
+        steps: ws.steps.map((s) =>
+          s.state !== 'checking' || s.title !== action.title ? s : action.holds ? { ...s, state: 'done', checked: true } : { ...s, state: 'in_progress' },
+        ),
+      }
     case 'answerStep': {
       const step = ws.steps.find((s) => s.title === action.title && s.state === 'awaiting_user')
       if (!step) return ws
@@ -407,6 +423,10 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
           const { staleReason: _reason, ...rest } = g
           return action.is ? { ...rest, status: 'stale' as const, staleReason: 'lookChanged' as const } : { ...rest, status: 'ready' as const }
         }),
+        // What the user takes as it is need not be made again.
+        steps: action.is
+          ? withRemakes(ws.steps, action.rows)
+          : ws.steps.map((s) => (s.remakes && action.files.includes(s.remakes) ? { ...s, state: 'done' as const } : s)),
       }
     // A file the user gave is kept in the project now: what pointed at it, by its blob: address or by where it was,
     // points at the kept one. `url`: empty when it could not be kept.
@@ -741,7 +761,7 @@ function goOn(ws: Workspace, endedId: string): Workspace {
   const going = ws.tasks.some(isOpen) || ws.queue.length > 0 || ws.messages.some((m) => m.job || (m.ask && !m.ask.answers))
   // A result nobody waits for ends with the agent that had it made; what an agent talks about with the user does not count.
   // A row that waits for the user has its own buttons.
-  if (!ws.steps.some((s) => s.state === 'todo' || s.state === 'in_progress') || going || (ended?.agentId !== lead.id && ended?.assignedBy !== 'background'))
+  if (!ws.steps.some((s) => s.state !== 'done' && s.state !== 'awaiting_user') || going || (ended?.agentId !== lead.id && ended?.assignedBy !== 'background'))
     return ws
   const last = ws.ui.wentOn
   const table = JSON.stringify(ws.steps)

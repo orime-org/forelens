@@ -9,8 +9,8 @@ import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, modelProblem } from '../shared/film-models.js'
-import { picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
-import { listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } from '../shared/workspace/roots.js'
+import { baseOf, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
+import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } from '../shared/workspace/roots.js'
 import { madeOfStretch, recordingFile, whiteModelNotRight } from '../shared/workspace/white-model.js'
 import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
@@ -27,6 +27,7 @@ import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { notForUse } from './look-at-made.js'
+import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 
@@ -463,7 +464,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             'true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before of the same state. false when it is no longer wanted, such as after a note of the user',
           ),
       }),
-      async ({ file, ...rest }) => {
+      async ({ file, ...rest }, signal) => {
         const path = relative(root, resolve(root, file)).split(sep).join('/')
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
         const made = madeFiles(root)
@@ -492,8 +493,28 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           ...(rest.in_use === undefined ? {} : { inUse: rest.in_use, out }),
           ...kept,
         })
-        if (rests.length > 0) studio.outOfDate(root, rests, true)
         const sound = /\.(mp3|wav|m4a)$/i.test(path)
+        // A new look of a thing is looked for in every picture that was there before it had one.
+        const anew = rest.in_use && kept.base && !sound && baseOf(library, name!) !== path
+        let unseen = ''
+        const other = anew
+          ? await showingOld(root, name!, path, judge, signal).catch((error: unknown) => {
+              unseen = error instanceof Error ? error.message : String(error)
+              return []
+            })
+          : []
+        const rows = name
+          ? [
+              // The base picture itself has its new one; its states and views are drawn from that.
+              ...out
+                .filter((f) => !sound && f !== baseOf(library, name))
+                .map((f) => remake(studio, assetOf(library, f)?.state ? `${name} · ${assetOf(library, f)!.state}` : (assetOf(library, f)?.label ?? f), name, f))
+                .filter(() => !!kept.base),
+              ...other.map((o) => remake(studio, o.name, name, o.file)),
+              ...clipsToRemake(root, studio, { files: rests, name }),
+            ]
+          : []
+        if (rests.length > 0 || rows.length > 0) studio.outOfDate(root, rests, true, rows)
         return [
           `${path} is in the asset library${name ? ` as ${sound ? 'the voice' : kept.base ? 'the base picture' : 'a picture'} of ${name}${kept.state ? ` as "${kept.state}"` : ''}` : ''}${rest.in_use ? ', in use' : ''}.`,
           ...(out.length > 0 ? [`No longer in use: ${out.join(', ')}.`] : []),
@@ -502,6 +523,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
                 `Out of date with that, since it was made from what is no longer in use; none of it can be used or joined into the film any more:\n${affected.join('\n')}\nMake again what the film still needs of it, in this order: the pictures, then the clips, scene by scene. Before the first clip, tell the user in a sentence what changed and which scenes are made again because of it.`,
               ]
             : []),
+          ...(other.length > 0
+            ? [
+                `These are in use and show ${name} otherwise than ${path} does; have each made again with ${path} beside it, before any clip that is given them:\n${other.map((o) => `- ${o.file} (${o.name}): ${o.found}`).join('\n')}`,
+              ]
+            : []),
+          ...(unseen ? [`Whether the other pictures in use show ${name} like this could not be looked at (${unseen}): open them yourself and compare.`] : []),
+          ...(rows.length > 0 ? [`On the film's task table now, each until it is made again and checked:\n${rows.map((r) => `- ${r.title}`).join('\n')}`] : []),
         ].join('\n')
       },
     ),

@@ -146,7 +146,7 @@ void app.whenReady().then(() => {
       textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
-    outOfDate: (root, files, is) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is }),
+    outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
     realVideo: (root, sceneId, file) =>
       windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }

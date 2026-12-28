@@ -3,6 +3,8 @@ import { mediaOf } from '../shared/made-files.js'
 import { TableSchema, PlanSchema, type ToolAnswer } from './agent-tools.js'
 import { filmNotJudged, restingOn } from './film-library.js'
 import { notHeldYet } from './studio.js'
+import { clipsToRemake, rowProblem, stillOld } from './row-check.js'
+import { StepSchema, withRemakes, type Step } from '../shared/workspace/records.js'
 import type { Judge } from './judging.js'
 import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
 import { baseOf, fileOf, picturesOf, readLibrary } from '../shared/workspace/pictures.js'
@@ -87,47 +89,104 @@ export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signa
   }
 }
 
-// The film's task table, as long as nothing in it is called done that is not. `names`: the crew's.
-export function writeTable(run: AgentRun, raw: unknown, names: string[], emit: (event: AgentEvent) => void): ToolAnswer {
+// The film's task table. The director says what is made; a row is done only once somebody who did not make it has looked
+// at it, and what has to be made again because something was exchanged stays on it until it is. `names`: the crew's.
+export async function writeTable(
+  run: AgentRun,
+  raw: unknown,
+  names: string[],
+  judge: Judge,
+  signal: AbortSignal,
+  emit: (event: AgentEvent) => void,
+): Promise<ToolAnswer> {
   const args = TableSchema.safeParse(raw)
   if (!args.success) return { text: z.prettifyError(args.error), error: true }
-  const stranger = args.data.rows.find((r) => r.who && !names.includes(r.who))
+  const { steps: before } = z
+    .object({ steps: z.array(StepSchema).default([]) })
+    .catch({ steps: [] })
+    .parse(loadRecords(run.cwd) ?? {})
+  const given = args.data.rows.map((r): Step => {
+    const { remakes = before.find((s) => s.remakes && s.title === r.title)?.remakes, ...row } = r
+    return {
+      ...row,
+      // A check that was cut short is taken up again.
+      state: r.state === 'checking' ? 'done' : r.state,
+      ...(r.files ? { files: r.files.map((f) => f.replace(/^\.\//, '')) } : {}),
+      ...(remakes ? { remakes } : {}),
+    }
+  })
+  const stranger = given.find((r) => r.who && !names.includes(r.who))
   if (stranger) return { text: `There is no agent named ${stranger.who}. The crew: ${names.join(', ')}.`, error: true }
-  const missing = args.data.rows
+  const missing = given
     .flatMap((r) => r.files ?? [])
     .find((f) => isAbsolute(f) || relative(run.cwd, join(run.cwd, f)).startsWith('..') || !existsSync(join(run.cwd, f)))
   if (missing) return { text: `There is no file ${missing} in the project folder; name it by its path in it.`, error: true }
   // The user judges what is made by looking at it and pinning notes on it, and is never kept waiting with it.
-  const waits = args.data.rows.find((r) => r.state === 'awaiting_user' && r.files?.some(mediaOf))
+  const waits = given.find((r) => r.state === 'awaiting_user' && r.files?.some(mediaOf))
   if (waits)
     return {
       text: `"${waits.title}" does not wait for the user: only the script, the film's plan and, at the end, the whole film do. They see what is made in ForeLens and pin notes on it. When it is right by your own look, mark it done and go on at once with what comes next; when not, send it back.`,
       error: true,
     }
-  const unheld =
-    run.studio &&
-    args.data.rows
-      .filter((r) => r.state === 'done')
-      .flatMap((r) => r.files ?? [])
-      .flatMap((f) => notHeldYet(run.studio!, run.cwd, f.replace(/^\.\//, '')) ?? [])[0]
+  const done = given.filter((r) => r.state === 'done')
+  const unheld = run.studio && done.flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f) ?? [])[0]
   if (unheld) return { text: unheld, error: true }
-  const early = args.data.rows.find((r) => r.state === 'done' && r.files?.some((f) => beingJudged(run.cwd).includes(f.replace(/^\.\//, ''))))
+  const early = done.find((r) => r.files?.some((f) => beingJudged(run.cwd).includes(f)))
   if (early)
     return {
       text: `"${early.title}" is not done yet: somebody who did not make it is still looking at it. Their report comes by itself; go on with something else until then.`,
       error: true,
     }
-  const faulty = args.data.rows
-    .filter((r) => r.state === 'done')
-    .flatMap((r) => (r.files ?? []).map((f) => [r.title, f.replace(/^\.\//, '')] as const))
-    .find(([, f]) => wrongWith(run.cwd, f))
+  const faulty = done.flatMap((r) => (r.files ?? []).map((f) => [r.title, f] as const)).find(([, f]) => wrongWith(run.cwd, f))
   if (faulty)
     return {
       text: `"${faulty[0]}" is not done: somebody who did not make ${faulty[1]} found it wrong:\n${wrongWith(run.cwd, faulty[1])}\nHave it mended and made again. When the user has said that it is good as it is, put that down with accept_result first.`,
       error: true,
     }
-  const unseen = args.data.rows.every((r) => r.state === 'done') ? filmNotJudged(run.cwd) : null
+  const old = done.find((r) => r.remakes && stillOld(run.cwd, r.remakes))
+  if (old)
+    return {
+      text: `"${old.title}" is not done: ${stillOld(run.cwd, old.remakes!)}. Have it made again from what is in use now, and put the new one in its place.`,
+      error: true,
+    }
+  // What the film still shows of something exchanged stands on the table whether or not it was written there.
+  const owed = [...before.filter((s) => s.remakes && s.state !== 'done'), ...clipsToRemake(run.cwd, run)]
+  const rows = withRemakes(
+    given,
+    owed.filter((o) => !given.some((r) => r.remakes === o.remakes)),
+  )
+  const added = rows.filter((r) => !given.includes(r))
+  const unseen = rows.every((r) => r.state === 'done') ? filmNotJudged(run.cwd) : null
   if (unseen) return { text: unseen, error: true }
-  emit({ runId: run.runId, kind: 'steps', steps: args.data.rows })
-  return { text: 'The user sees the table now.' }
+  const settled = (r: Step): Step | undefined =>
+    before.find((s) => s.state === 'done' && (s.files?.join() ?? s.title) === (r.files?.join() ?? r.title) && s.remakes === r.remakes)
+  const fresh = rows.filter((r) => r.state === 'done' && !settled(r))
+  const steps = rows.map((r): Step =>
+    fresh.includes(r) ? { ...r, state: 'checking' } : r.state === 'done' && settled(r)?.checked ? { ...r, checked: true } : r,
+  )
+  emit({ runId: run.runId, kind: 'steps', steps })
+  const found: string[] = []
+  // ponytail: three at a time, as with the plan.
+  const queue = [...fresh]
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      for (let r = queue.shift(); r; r = queue.shift()) {
+        const wrong = await rowProblem(run.cwd, run.studio, r, judge, signal)
+        if (wrong) found.push(`"${r.title}" is not done; it is in_progress again:\n${wrong}`)
+        emit({ runId: run.runId, kind: 'checked', title: r.title, holds: !wrong })
+      }
+    }),
+  )
+  return {
+    text: [
+      'The user sees the table now.',
+      ...(fresh.length > found.length ? [`Checked by somebody who did not make it, and done: ${fresh.length - found.length} of ${fresh.length}.`] : []),
+      ...found,
+      ...(added.length > 0
+        ? [
+            `ForeLens put these in, since the film still shows what was made from something no longer in use. Hand each out, keep its \`remakes\` when you write the table, and mark it done when the new one stands in its place:\n${added.map((r) => `- ${r.title} (remakes: ${r.remakes})`).join('\n')}`,
+          ]
+        : []),
+    ].join('\n\n'),
+  }
 }

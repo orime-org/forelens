@@ -130,14 +130,18 @@ export const TableSchema = z.object({
         state: z
           .enum(STEP_STATES)
           .describe(
-            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
+            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; checking: ForeLens sets it while somebody looks; done: made, and right by your own look. ForeLens then has somebody who did not make it check the row, unless its pictures and clips were looked at already, and only when they pass it is it done; else it goes back to in_progress and you are told why. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
           ),
         files: z
           .array(z.string().min(1))
           .optional()
           .describe(
-            'For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens',
+            'For done: what was made, all of it, pictures, videos, sounds, scenes or texts, by path in the project folder, such as generated/mei.png; whoever checks the row looks at these. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens',
           ),
+        remakes: z
+          .string()
+          .optional()
+          .describe('Only on a row ForeLens put in: the file this row makes again. Leave it on the row; done once the film shows a new one in its place'),
       }),
     )
     .min(1),
@@ -146,7 +150,7 @@ export const TABLE_TOOL = {
   name: 'task_table',
   description:
     "Writes the film's task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. " +
-    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
+    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out. Every row goes the same way: on the list, made, checked by somebody else, done. The checks run while you wait and can take some minutes. When a picture or voice is exchanged, ForeLens puts in a row for everything the film still shows that was made from the old one; those stay until each is made again and checked.',
   inputSchema: z.toJSONSchema(TableSchema),
 }
 

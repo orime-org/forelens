@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { resolveSegments } from '../shared/edit-version.js'
 import type { ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
-import type { GenerationRequest } from '../shared/workspace/records.js'
+import type { GenerationRequest, Step } from '../shared/workspace/records.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import type { Library, Made } from '../shared/workspace/pictures.js'
 import { standsIn, type Placed } from '../shared/workspace/standing.js'
@@ -50,8 +50,9 @@ export interface Studio {
     root: string,
     item: { file: string; title: string; shows?: string; inUse?: boolean; scenes?: string[]; base?: true; state?: string; out?: string[] },
   ): void
-  // Something these files were made from is no longer in use (`is`), or the user takes them as they are.
-  outOfDate(root: string, files: string[], is: boolean): void
+  // Something these files were made from is no longer in use (`is`), or the user takes them as they are. `rows`: what of it
+  // the film still needs, for the task table.
+  outOfDate(root: string, files: string[], is: boolean, rows?: Step[]): void
 }
 
 export const tool = <T extends z.ZodType>(

@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 // The stages of a film, in the order they are gone through. Each is judged by somebody new who took no part in it, by
-// its own standard, before the next one builds on it.
-export const STAGES = ['script', 'look', 'shots', 'cast', 'white', 'words', 'sample', 'film'] as const
+// its own standard, before the next one builds on it. `work`: a row of the task table that none of the others looked at.
+export const STAGES = ['script', 'look', 'shots', 'cast', 'white', 'words', 'sample', 'film', 'work'] as const
 export type Stage = (typeof STAGES)[number]
 
 // The plan and the white model are looked at once: the sample that comes after them is made in minutes and costs little,
