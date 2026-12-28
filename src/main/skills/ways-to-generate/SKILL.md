@@ -70,6 +70,10 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 
 When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.
 
+## The whole film
+
+When every scene has its video, watch them in a row before `review_film`, twice. First only for what is told: does each scene bring what the next one needs? Then only for time: where do you know already what you are being shown, and where is it gone before you felt it? Play it once without its sound too: who these people are and what happens should still be clear. What is told twice goes. A shot that stays after it has been read is shortened in the scene's final cut, with the lines on the timeline, and its clip joined in again only as far (`to`). A moment that is missing is planned, built and made; a cut, a faster pace, music or a narrator does not take its place. Then stop: when another pass only makes it different, it is done.
+
 ## The full size
 
 A sample is 480p. Once the user wants it larger, `seedance-2.5-draft-final` (for a Kling clip `kling-v4.5-preview-draft-final`) with `draft`, the file of the sample, and `resolution` makes its full size from the same files, words and settings. It costs several times the sample and has to be done within 7 days, so say both when the last scene is there, and put what they answer in `full_size_wanted`. When 480p is enough for them, the sample is the finished clip.
