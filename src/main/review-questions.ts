@@ -29,3 +29,7 @@ export const CARRY_JUDGE = `You judge the words and the files a model is about t
 // What is wrong in the clip next to this one holds nothing back here: whoever makes this one cannot mend it.
 export const OF_THE_NEIGHBOUR =
   'A clip before or after this one is given to see how this one begins and ends. What is wrong in that clip itself, and what no change here could mend, is no fault of this one, however bad it is: let the question hold, or give it as minor, and say in "mend" which clip it is in. Where the two part and either could give way, it counts here.'
+
+// Somebody who only listens names a sound by what it is like.
+export const BY_EAR =
+  ' They saw no picture, so what makes a sound is their guess, and their seconds are about right only: a dull thud where a bag comes to the ground is the bag, though they took it for a weight in a gym. Look what is seen at that second. Where levels were measured, they say how loud it is, and not the listener: nothing under -38 dBFS is a blow, a groan or heavy breath. A sound is wrong when nothing seen or asked for could make it, when its loudness, nearness or character does not go with what makes it, or when what has to be heard is not.'

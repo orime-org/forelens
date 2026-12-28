@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { resolveSegments } from '../shared/edit-version.js'
 import { mediaOf, titleOf } from '../shared/made-files.js'
+import { decodeWav } from '../shared/sound.js'
 import { FINAL_OF, SAMPLE_DAYS, STORY_VIDEO } from '../shared/film-models.js'
 import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import { roleOf } from '../shared/workspace/roots.js'
@@ -131,15 +132,27 @@ export async function givenFiles(
 export async function heardIn(root: string, studio: Studio, file: string, by: { key: string; agentId: string }): Promise<string | null> {
   const own = mediaOf(file) === 'audio' && /\.(wav|mp3)$/i.exec(file)?.[1]?.toLowerCase()
   const bytes = own ? readFileSync(join(root, file)) : await studio.window({ kind: 'takeSound', root, file, from: 0, to: null }).catch(() => null)
-  return (
-    bytes &&
-    (await hear(
-      root,
-      by.key,
-      { bytes, format: own === 'mp3' ? 'mp3' : 'wav' },
-      { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) },
-    ))
+  if (!bytes) return null
+  const heard = await hear(
+    root,
+    by.key,
+    { bytes, format: own === 'mp3' ? 'mp3' : 'wav' },
+    { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) },
   )
+  // A sound file of the user's may be written another way than the sound taken out of a clip.
+  return own ? heard : `${heard}\n\n${levelsIn(bytes)}`
+}
+
+// How loud it is at every half second, for whoever cannot listen: the one who does calls a rustle loud.
+export function levelsIn(wav: Uint8Array): string {
+  const { sampleRate, channel } = decodeWav(wav)
+  const tenth = Math.floor(sampleRate / 10)
+  const levels = Array.from({ length: Math.floor(channel.length / tenth) }, (_, n) => {
+    const energy = channel.subarray(n * tenth, (n + 1) * tenth).reduce((sum, x) => sum + x * x, 0) / tenth
+    return Math.max(-90, 10 * Math.log10(energy + 1e-12))
+  })
+  const halves = Array.from({ length: Math.ceil(levels.length / 5) }, (_, n) => `${n / 2} s ${Math.round(Math.max(...levels.slice(n * 5, n * 5 + 5)))}`)
+  return `Measured by the program, the loudest tenth of each half second in dBFS (somebody speaking stands at about -25; what is under -38 is a soft rustle or the room, whatever it was called above): ${halves.join(', ')}.`
 }
 
 // Sheets of a clip's pictures at these seconds.
