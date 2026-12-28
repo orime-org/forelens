@@ -60,17 +60,37 @@ export function priceText(m: GatewayModel | undefined): string {
   return `${tiers.length > 0 ? tiers.map((x) => `${tier(x)} $${usd(x.price)}`).join(', ') : `$${usd(price)}`} ${unit ?? ''}`.trim()
 }
 
+// What is see-through in a picture still holds the colours that were there, and a model that takes no transparency gets
+// them back: the door around somebody cut out of a frame. So a picture goes out on plain pale ground.
+const GROUND = 244
+export function onGround(bgra: Uint8Array): boolean {
+  let seen = false
+  for (let i = 0; i < bgra.length; i += 4) {
+    const a = bgra[i + 3]!
+    if (a === 255) continue
+    seen = true
+    // The colours are given already multiplied by how solid they are.
+    for (let c = i; c < i + 3; c++) bgra[c] = Math.min(255, bgra[c]! + Math.round((GROUND * (255 - a)) / 255))
+    bgra[i + 3] = 255
+  }
+  return seen
+}
+
 // Whoever makes the picture fetches these files over the internet and gives up on a slow one. Half of what was made from
 // a picture of 6 MB failed that way, and nothing made from small ones. As a JPEG of the same size in pixels it is a
-// tenth of that; one with see-through parts goes as it is.
+// tenth of that.
+// ponytail: only PNG, a WebP with see-through parts goes as it is; Electron does not read it.
 const HEAVY = 1_000_000
 async function light(file: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }> {
   const as = { bytes: new Uint8Array(readFileSync(file)), type: TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream' }
-  if (as.type !== 'image/png' || as.bytes.length < HEAVY) return as
+  if (as.type !== 'image/png') return as
   const { nativeImage } = await import('electron')
   const image = nativeImage.createFromPath(file)
-  if (image.isEmpty() || image.toBitmap().some((v, i) => i % 4 === 3 && v < 255)) return as
-  return { bytes: new Uint8Array(image.toJPEG(92)), type: 'image/jpeg' }
+  if (image.isEmpty()) return as
+  const pixels = image.toBitmap()
+  const laid = onGround(pixels) ? nativeImage.createFromBitmap(pixels, image.getSize()) : image
+  if (laid === image && as.bytes.length < HEAVY) return as
+  return { bytes: new Uint8Array(laid.toJPEG(92)), type: 'image/jpeg' }
 }
 
 // A string in the input that names a file in the project folder goes up to the gateway and is replaced by its link.
