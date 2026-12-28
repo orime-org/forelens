@@ -31,7 +31,9 @@ You keep what the story is about, not everything that is in it.
 ## Each scene
 
 - **What is different when it ends?** Who knows, has, decides or feels something else. When nothing is, it is only mood: give its best part to another scene.
+- **What does the viewer think of somebody before it, and what after?** A turn makes them see a person otherwise: the coward was protecting someone. Where the two are the same, there was news and no turn.
 - **Who wants what, right now, and what resists?** Two people who want different things in one room is a scene.
+- **What does a try that fails change?** It shuts one way and teaches them something, so that the next one is another. Tries that could change places are one try told twice.
 - Come in as late as you can and leave once it has changed.
 - Each scene happens because of the one before, or against it. When you can swap two scenes, one of them is not doing its work.
 - Something in it should not be what the viewer expects, and seem right as soon as it has happened.
@@ -57,7 +59,7 @@ Write only what is seen and heard, in the order the viewer gets it, one picture 
 Read it as someone who sees and hears the film and knows nothing else:
 
 - Do they know who to follow within the first moments, and what is at stake?
-- Is there anything they could only know from reading the page?
+- Is there anything they could only know from reading the page? What the notes say of a person, that she is generous, that he is afraid of water, is something they do in the film, or it is not in it.
 - Which scene or line could go without anybody missing it? Take it out.
 - Does the ending come from what the person does, and is it better than the first one you thought of?
 - Does it play in the length the user wants?

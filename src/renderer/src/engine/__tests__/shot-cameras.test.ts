@@ -47,7 +47,8 @@ it('finds a camera for every shot of the library that is a place for one', () =>
     for (const m of camera.moves ?? []) expect(m.position[1], id).toBeGreaterThan(0)
     if (camera.moves) expect(camera.moves.at(-1)!.frame, id).toBe(segment.endFrame - 1)
   }
-})
+  // Over a hundred shots, one after the other: seconds on a machine that has other work too.
+}, 30_000)
 
 it('shows somebody as large as the shot says', () => {
   const who = peopleOf(world, bundle, segment)[0]!

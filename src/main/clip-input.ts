@@ -8,6 +8,7 @@ import { roleOf } from '../shared/workspace/roots.js'
 import { clipsBeside, madeOfStretch } from '../shared/workspace/white-model.js'
 import { madeFiles, madeFrom, sampleOf } from './made-by.js'
 import { fileSeconds, hear } from './gateway.js'
+import { filmFiles, scenesBeside } from './film-library.js'
 import { loadRecords } from './chat-log.js'
 import type { Studio } from './studio.js'
 import { whoIsWhichColor } from './scene-words.js'
@@ -162,7 +163,8 @@ export const clipSheets = (
     (at) => `${at} s`,
   )
 
-// Pictures of the clips of the same scene that one made from these files is cut to, each with what it is.
+// Pictures of what a clip made from these files is cut to, each with what it is: the clips of its own scene beside it, and
+// where it begins or ends the scene, the end of the scene before and the start of the one after, whoever filmed those.
 export async function besideIt(
   root: string,
   studio: Studio,
@@ -172,11 +174,17 @@ export async function besideIt(
 ): Promise<string[]> {
   const stretch = madeOfStretch(from.map((f) => f.replace(/^\.?\//, '')))
   if (!stretch) return []
-  const { fps } = studio.bundle(root, stretch.scene)
+  const { fps, cut, scene } = studio.bundle(root, stretch.scene)
   const pictures: string[] = []
-  for (const { file, side, at } of clipsBeside(stretch, madeFiles(root), but)) {
+  const frames = resolveSegments(cut, scene.lengthFrames).at(-1)?.endFrame ?? 0
+  const beside: { file: string; side: 'before' | 'after'; at: number; of?: string }[] = [
+    ...clipsBeside(stretch, madeFiles(root), but, frames),
+    ...scenesBeside(filmFiles(loadRecords(root)), stretch, frames),
+  ]
+  for (const { file, side, at: frame, of } of beside) {
     if (!existsSync(join(root, file))) continue
     const last = fileSeconds(root, file) - 1 / fps
+    const at = frame === Infinity ? Math.floor(last * fps) : frame
     // From the cut away, a second apart: something may be hidden or turned from the camera right at it.
     const moments = [0, 1, 2]
       .map((s) => at / fps + (side === 'before' ? -s : s))
@@ -184,7 +192,13 @@ export async function besideIt(
       .map((t) => Math.round(t * 100) / 100)
       .sort((x, y) => x - y)
     const taken = await clipSheets(root, studio, keep, `renders/looked/${basename(file).replace(/\.\w+$/, '')}-${side}`, file, moments)
-    pictures.push(...taken.map((p) => `${p}: not this clip but the one of the same scene it is cut to, right ${side} it`))
+    pictures.push(
+      ...taken.map((p) =>
+        of === undefined
+          ? `${p}: not this clip but the one of the same scene it is cut to, right ${side} it`
+          : `${p}: not this clip but the scene right ${side} it in the film, "${of}", where the two meet; hours or another place may lie between them, and what the plan does not say has changed in between is the same`,
+      ),
+    )
   }
   return pictures
 }

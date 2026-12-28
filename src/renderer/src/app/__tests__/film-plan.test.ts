@@ -35,6 +35,15 @@ describe('the film plan', () => {
     })
     expect(ws.scenes[0]!.acting).toEqual([{ shot: 2, name: 'Mei', does: 'folds the cloth', feels: 'will not show it' }])
   })
+  it('tells a picture that is there in the words of the plan as it is now', () => {
+    const bag = (description?: string): object => ({ ...planned, props: [{ name: 'Bag', ...(description ? { description } : {}) }] })
+    const start = apply(bag('stays on his back'))
+    const made = { ...start.assets[0]!, url: 'forelens-file://project/bag.png', source: 'generated' as const, step: 'ready' as const }
+    const ws = { ...start, assets: [made, { ...made, id: 'own', label: 'Bag, the zip from near' }] }
+    const labels = (w: typeof start): string[] => w.assets.map((a) => a.label)
+    expect(labels(apply(bag('stands by the wall'), ws))).toEqual(['Bag: stands by the wall', 'Bag, the zip from near'])
+    expect(labels(apply(bag(), ws))).toEqual(labels(ws))
+  })
   it('gives a character an actor, but not again once the user had the actor removed', () => {
     const cast = { ...planned, characters: [{ name: 'Mei' }, { name: 'Lin' }] }
     const actors = (ws: ReturnType<typeof apply>): string[] => ws.agents.filter((a) => a.template === 'actor').map((a) => a.name)

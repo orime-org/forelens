@@ -18,7 +18,7 @@ import { MadeFiles, useMadeFiles, useOpenLink } from './MadeFiles.js'
 import { PAPERS, paperName, type Paper } from '../script/papers.js'
 import { plannedShots } from '../../../shared/workspace/acting.js'
 import { PanelEdge } from './PanelEdge.js'
-import { TaskTable } from './TaskTable.js'
+import { TaskTable, ToAnswer } from './TaskTable.js'
 import { Composer } from './Composer.js'
 import { useLinks, ChatMarkdown } from './ChatMarkdown.js'
 
@@ -127,7 +127,7 @@ export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, d
           </button>
         ))}
       </div>
-      {isDirector && tab === 'tasks' && <TaskTable root={ws.project.root} steps={ws.steps} t={t} />}
+      {isDirector && tab === 'tasks' && <TaskTable root={ws.project.root} steps={ws.steps} t={t} onAnswer={() => setTab('chat')} />}
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}
@@ -137,7 +137,7 @@ export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, d
         )}
         {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
       </div>
-      <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} onStop={() => actions.stopAgent(agent.id)} />
+      <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} shown={tab === 'chat'} onStop={() => actions.stopAgent(agent.id)} />
     </aside>
   )
 })
@@ -389,7 +389,11 @@ function TaskList({
         <div className="task-row">
           {owner && avatarColor(owner) && <span className={`who-dot avatar-${avatarColor(owner)}`} title={owner.name} />}
           <span className={`task-status task-status-${k.status}`}>
-            {t(`task.status.${k.status}`)}
+            {k.status === 'awaiting_user' ? (
+              <ToAnswer t={t} onClick={() => dispatch({ type: 'selectAgent', agentId: k.agentId, tab: 'chat' })} />
+            ) : (
+              t(`task.status.${k.status}`)
+            )}
             {k.status === 'in_progress' && k.progress && ` ${t('task.step', { step: k.progress.step, steps: k.progress.steps })}`}
             {k.status === 'delegated' && k.delegatedTo && ` · ${t('task.delegatedTo', { name: who(k.delegatedTo) })}`}
             {k.status === 'done' && ws.agents.find((a) => a.id === k.agentId)?.template !== 'director' && ` · ${t('task.verified')}`}

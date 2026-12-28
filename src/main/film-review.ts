@@ -10,6 +10,8 @@ import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
 import { WHITE_MODEL } from '../shared/white-model.js'
+import { OWN, ownJudge, wayOf } from './own-look.js'
+import { BETWEEN, CARRIED, CARRY_JUDGE, HELD, PLACE_THROUGH, THING_THROUGH, THINGS_IN_CLIP } from './review-questions.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
 // open is made up by whoever comes next: whoever builds the white model, the picture model, the video model. So the
@@ -21,7 +23,7 @@ import { WHITE_MODEL } from '../shared/white-model.js'
 const ASPECTS = {
   place: 'Place and space: where everyone and everything seen stands or lies, on which side, how far from what, and what is in front, behind and between',
   body: 'Bodies and movement: how each person stands or sits as it begins; every movement from its beginning to its end, with its side, its direction, its pace, which hand or foot and what it touches; what makes each thing move; how it all ends',
-  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, one sign that shows it and can be seen or heard from this camera, and when it changes. How the rest of the face and body plays it is left open on purpose',
+  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, one sign that shows it and can be seen or heard from this camera, and when it changes. Where the shot is near enough to read a face and the feeling turns in it, or is not what the words or the smile say, what brow, eyes and mouth change from and to, and after what. How the rest of the face and body plays it is left open on purpose',
   looks: 'Looks: people, clothes, places and things as far as they are seen: shape, material, colour, state, number',
   light:
     'Light, colour and style: where the light comes from, how bright and warm it is, what lies in the dark, whether it changes, and what kind of picture it is',
@@ -82,7 +84,10 @@ export function planOf(b: Breakdown): Plan {
         shots: shots.map((words, i) => ({ words, acting: s.shots[i]?.acting ?? [] })),
       }
     }),
-    shared: [...b.characters, ...b.places, ...b.props].map((x) => ({ name: x.name, words: x.description })),
+    shared: [
+      ...[...b.characters, ...b.places].map((x) => ({ name: x.name, words: x.description })),
+      ...b.props.map((x) => ({ name: x.name, words: x.description })),
+    ],
   }
 }
 
@@ -149,7 +154,7 @@ const filmText = (p: Plan): string => [p.style && `Style of the film: ${p.style}
 
 const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
 const folder = (root: string): string => join(root, '.forelens', 'reviews')
-const keptIn = (root: string, name: string, stage: Stage, title: string): Pick<Judging, 'known' | 'keep'> => {
+const keptIn = (root: string, name: string, stage: Stage, title: string, by?: string): Pick<Judging, 'known' | 'keep'> => {
   const file = join(folder(root), `${name}.json`)
   let known: Kept = unjudged(stage, title)
   try {
@@ -161,7 +166,7 @@ const keptIn = (root: string, name: string, stage: Stage, title: string): Pick<J
     known,
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify(kept, null, 1))
+      writeFileSync(file, JSON.stringify({ ...kept, ...(by ? { by } : {}) }, null, 1))
     },
   }
 }
@@ -169,7 +174,9 @@ const keptIn = (root: string, name: string, stage: Stage, title: string): Pick<J
 // How every review of the film stands, in the order of the stages, for the user to read.
 export function reviewsOf(root: string): ReviewRecord[] {
   if (!existsSync(folder(root))) return []
+  // The words of a picture are left out: the picture itself is there to be looked at.
   const all = readdirSync(folder(root)).flatMap((name) => {
+    if (name.startsWith('still-')) return []
     try {
       const read = ReviewRecordSchema.safeParse(JSON.parse(readFileSync(join(folder(root), name), 'utf8')))
       return read.success && read.data.history.length > 0 ? [read.data] : []
@@ -190,7 +197,7 @@ It is open too when the words
 ${PRINCIPLES}
 - name an idea nobody can see or hear ("tense", "beautiful", "sad") without what shows it.
 
-The words are not equally fine everywhere. Where bodies and things are, how they get from one place or posture to another, what touches, holds and moves what: all of it has to be settled, since whoever makes it cannot know, and a guess is a mistake. How somebody plays a feeling on the spot, with their face, breath and small movements, is theirs: once the feeling, its strength and one sign of it are there, it is settled, and two who play it differently have both done what was asked. Never ask for more of it.
+The words are not equally fine everywhere. Where bodies and things are, how they get from one place or posture to another, what touches, holds and moves what: all of it has to be settled, since whoever makes it cannot know, and a guess is a mistake. How somebody plays a feeling on the spot, with their face, breath and small movements, is theirs: once the feeling, its strength and one sign of it are there, it is settled, and two who play it differently have both done what was asked. Only where a shot stands on a face, near enough to be read, and the feeling turns into another in it or is hidden behind the words or a smile, do the words also have to say what brow, eyes and mouth change from and to, since one sentence is played as the smile alone. Never ask for more of it, nor for this in a shot that is wider, from behind, or has one plain feeling.
 
 Not open: a difference nobody would notice while the film runs; how a thing is built or fixed on; a fraction of a second, unless something no longer fits in; which finger; exact metres, lens numbers and frames; how it is worded; whether you would have made the film another way. What the story, the style and the user's own choices are is not yours to judge. Where nothing of the kind is there (nobody is seen, nothing moves), it is settled.
 
@@ -219,7 +226,9 @@ ${WHITE_MODEL}
 
 ${TEST}
 
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge, beside the white model. All that a picture shows comes into the clip, whatever the words say to leave of it ("only the material" does not hold): a place that ends, stands or opens otherwise than in the white model, a thing drawn into a wall or street of its own, something worn that is on nobody in any picture. Where that would be seen in the clip it is severe, and what mends it is another picture, or this one cut down, not more words. ${SHADOW} Everyone and everything looks as on the one base picture of them, or as in the state the plan has for these scenes, and the words say for each state what is different from the base picture, where and how much, and that all else is as on it. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Where someone is has three directions, and the words have to settle each of them in every shot, seen from the camera, for each person and each thing they stand at or pass: across the picture (left or right of it), in depth (nearer the camera than it or farther, and what that hides) and in height; and which way they face, what they stand between, and on which side they pass it. The facts from the white model list all of it: go through them one by one. A direction the words leave out is open, however long they are and also when they say to follow the white model. "The chair is behind him to his right" goes by his side, gives one direction, and lets him stand in the seat or on the far side of it. Hold the words and the white model together moment by moment: a chair is seen whole until somebody comes to stand before it, and to ask for the whole chair is wrong only for the time they do. A picture of the place with nobody in it is how it looks before they come and contradicts nothing; one in which the thing stands elsewhere does. What is on somebody or something for a time (snow, rain, dirt, blood, a tear, an open collar) has a place and an amount, and both have to be settled, by a picture that shows the same in every view or by the words: "snow on the shoulders" is open. Where pictures of a clip this one is cut to are given, hold every picture and the words against them, piece by piece from head to foot and round the room: snow, clothes, what they carry, hair, walls, furniture, what lies on the table, light. What this clip would show otherwise jumps at the cut, and is severe unless the story changes it between the two. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. Hold that against the picture of the thing too: a grip that sits on wood hides the hand on its far side, also where the white model has a pane. Words that ask to see a hand something solid hides ask for what cannot be, and it comes out on the near side: that is severe. What the plan says and the words leave out is open: the model never sees the plan.
+A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge, beside the white model. All that a picture shows comes into the clip, whatever the words say to leave of it ("only the material" does not hold): a place that ends, stands or opens otherwise than in the white model, a thing drawn into a wall or street of its own, something worn that is on nobody in any picture. Where that would be seen in the clip it is severe, and what mends it is another picture, or this one cut down, not more words. ${SHADOW} Everyone and everything looks as on the one base picture of them, or as in the state the plan has for these scenes, and the words say for each state what is different from the base picture, where and how much, and that all else is as on it. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Where someone is has three directions, and the words have to settle each of them in every shot, seen from the camera, for each person and each thing they stand at or pass: across the picture (left or right of it), in depth (nearer the camera than it or farther, and what that hides) and in height; and which way they face, what they stand between, and on which side they pass it. The facts from the white model list all of it: go through them one by one. A direction the words leave out is open, however long they are and also when they say to follow the white model. "The chair is behind him to his right" goes by his side, gives one direction, and lets him stand in the seat or on the far side of it. Hold the words and the white model together moment by moment: a chair is seen whole until somebody comes to stand before it, and to ask for the whole chair is wrong only for the time they do. A picture of the place with nobody in it is how it looks before they come and contradicts nothing; one in which the thing stands elsewhere does. What is on somebody or something for a time (snow, rain, dirt, blood, a tear, an open collar) has a place and an amount, and both have to be settled, by a picture that shows the same in every view or by the words: "snow on the shoulders" is open. Where pictures of a clip this one is cut to are given, hold every picture and the words against them, piece by piece from head to foot and round the room: snow, clothes, what they carry, hair, walls, furniture, what lies on the table, light. What this clip would show otherwise jumps at the cut, and is severe unless the story changes it between the two. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. Hold that against the picture of the thing too: a grip that sits on wood hides the hand on its far side, also where the white model has a pane. Words that ask to see a hand something solid hides ask for what cannot be, and it comes out on the near side: that is severe. How large each person is in each shot is given with what happens in the white model, and settles the size of the shot by whoever is largest in it, also where the plan names another: a clip comes as near as its words say, whatever the white model shows. Words that name a nearer or a wider size are severe. What the plan says and the words leave out is open: the model never sees the plan.
+
+Where a clip made before from some of the same files is given, it shows what those files bring. What such a picture might bring in, and did not bring in there, is not to be feared of it now and holds nothing back. What did go wrong there goes wrong again unless the words, the white model or another file now answer it.
 
 Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
 
@@ -227,7 +236,7 @@ const LOOK_JUDGE = `You judge a picture or clip that a model made for a film. Yo
 
 ${WHITE_MODEL}
 
-For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Where the white model stands beside the clip, the red lines are its outlines at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The lines do not tell who is in front: see in the white model itself, for each person and each thing they stand at or pass, where they are across the picture, in depth and in height, and which covers which, and hold the clip against all three in every shot. Someone who stands inside a chair, or on the other side of it than in the white model or in the shot before, is severe. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. And whatever was asked, it has to be possible. Everything follows from these principles:
+For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Where the white model stands beside the clip, the red lines are its outlines at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The lines do not tell who is in front: see in the white model itself, for each person and each thing they stand at or pass, where they are across the picture, in depth and in height, and which covers which, and hold the clip against all three in every shot. Someone who stands inside a chair, or on the other side of it than in the white model or in the shot before, is severe. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. The camera is what a white model is made for: a clip in which people stand clearly larger or smaller than there, or whose frame cuts off what is seen there, floor, feet, neighbouring houses, is severe. And whatever was asked, it has to be possible. Everything follows from these principles:
 ${PRINCIPLES}
 A picture named as the base picture of somebody or something, a person, a place or a thing, is what every other picture and clip of them is held against, side by side and part by part, and not only the picture it was made from: only what the plan puts under "Changes" for that state may differ, and what it puts under "Stays" is looked for one by one (for another age the shape of the eyes, the ears, the marks; for an overturned table its wood, its size, the scratches it had). Whatever else differs is severe, in a picture as in a clip, when a viewer would take it for somebody or something else or for another room: a pack of another build, a mat or a lamp that is gone or somewhere else. So is a thing the white model has elsewhere at that moment or leaves outside its frame. A picture is filmed as it is, and no word of the prompt mends it. What differs less is major. A thing is built as the white model has it, also on its base picture: the same parts, as wide, high, deep and thick to each other as the sizes given say, a narrow edge narrow, since a hand has to be seen past it; and it stands alone, with nothing of its surroundings that would come into every clip. Where two pictures in use build or colour one thing differently, the door in the picture of the place and the picture of the door, one of them is wrong, whichever was there first: say which goes against the white model. ${SHADOW} A further view of a place is seen from the camera of the still of the set it was painted over: its angle and what its frame cuts off are held against that still and not against the base picture. Pictures of other moments of the same scene are held against this one in the same way, since one clip is given them all: where two differ, say which of them goes against the base picture or the white model, and only when it is this one does it not hold.
 Go over each person piece by piece, cap, hair, collar, left shoulder, right shoulder, sleeves, front, back, what they carry, trousers, shoes, and say of each what lies on it, where and how much: snow, wet, dirt, blood, wear. A picture that shows one person several times has to show the same each time, and the same as the other pictures of them you are given; so does a clip, and so does the clip it is cut to, where pictures of that are given, for people and for the room: walls, furniture, what lies on the table, light. Thick snow on a shoulder in one and flakes in the other is major in a picture of a person, since every clip takes one or the other by chance, and severe between two clips that are cut together, unless the story changes it in between. "The same clothes" is no answer to this.
@@ -267,14 +276,11 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
     ...s.shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, film, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` }))),
     {
       key: hash(film, sceneText(s)),
-      text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; nobody feels or gets ready for what they cannot know yet; and it all fits in its seconds.',
+      text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; nobody feels or gets ready for what they cannot know yet; where there would be other people, in a street, a class, a restaurant, it is said whether there are any, about how many, and what those near do; and it all fits in its seconds.',
     },
   ]
 }
 
-// Each scene is planned and judged by itself, so nobody sees that two of them say something else about the same thing.
-const BETWEEN =
-  'From scene to scene: whatever is there in more than one of them is the same and works the same way in all: a door opens to the same side, a building, a street and the way from one place to another lie the same way, a thing is where it was left and as it was left, everyone wears and carries what they had on, unless the words say what changed it. How somebody or something looks otherwise for a time, another age, other clothes, a wound, a table lying on its side, a drawn knife with juice on it, stands under "Not as on the base picture" of every scene it is so in, from the shot that brings it about to the one that ends it, and of no other: go through the script for everything that is worn, broken, dirtied, opened, moved, mended or put back, and see whether each stands there, goes on into the scenes after it, and ends where it is put right. Go through each thing, place and person that comes back, and put side by side what every scene says of it.'
 const everyScene = (scenes: PlannedScene[]): string => scenes.map(sceneText).join('\n\n')
 
 const saidOn = (meant: string[]): string =>
@@ -314,7 +320,7 @@ export async function reviewScript(root: string, plan: Plan, judge: Judge, meant
     {
       key: hash('story', ...whole),
       place: place('story'),
-      text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.',
+      text: 'The story from its first scene to its last: each thing that happens follows from something before it; nobody knows, has or is somewhere without a way to it; a try that fails changes what is tried next; what is set up is used and what is used was set up; and somebody who has read nothing about it understands who these people are, what is at stake and how it ends.',
     },
     ...(scenes.length > 1 ? [{ key: hash('between', ...whole), place: place('between'), text: BETWEEN }] : []),
     {
@@ -363,7 +369,7 @@ export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: 
   const questions = [
     {
       key: hash('picture', plan.style),
-      text: 'What kind of picture it is: medium, time and place, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film.',
+      text: 'What kind of picture it is: medium, the time it looks to be from, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film. It names no place, room, window, lamp, person or thing of the film: these words go into every picture, and whatever they name is painted behind a person who is to stand on empty ground. Those belong to the descriptions of the places and to the light of the scenes.',
     },
     {
       key: hash('colour', plan.style),
@@ -415,7 +421,10 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
     .join('\n')
   const unseen = plan.shared.filter((x) => !x.picture)
   const planned = plan.scenes.filter((s) => s.shots.length > 0)
-  const work = [
+  const playedIn = (s: PlannedScene, name: string): boolean => s.shots.some((x) => x.acting.some((a) => a.name === name))
+  const cast = plan.shared.filter((x) => planned.some((s) => playedIn(s, x.name)))
+  const things = plan.shared.filter((x) => !cast.includes(x))
+  const work: { title: string; said: string; name: string; stage: Stage; by?: string; questions: Question[]; about: string }[] = [
     ...(planned.length > 1 && !part
       ? [
           {
@@ -444,6 +453,40 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
           },
         ]
       : []),
+    ...(part || planned.length === 0 || things.length === 0
+      ? []
+      : [
+          {
+            title: things.map((x) => x.name).join(' · '),
+            said: 'Things and places, each followed through the film',
+            name: 'plan-things',
+            stage: 'shots' as const,
+            questions: things.map((x) => {
+              const named = planned.filter((s) => sceneText(s).includes(x.name))
+              // Named nowhere, it may be there under another word, in any scene.
+              const told = named.length > 0 ? named : planned
+              return {
+                key: hash('through', x.name, x.words, everyScene(told)),
+                // Asked once, and again when it comes into another scene, as what is between the scenes is.
+                place: [x.name, ...told.map((s) => s.title)].join('\n'),
+                text: `${x.name}: ${planned.some((s) => s.place === x.name) ? PLACE_THROUGH : THING_THROUGH}`,
+              }
+            }),
+            about: `${everyScene(planned)}\n\nWho and what is in the film:\n${shared}`,
+          },
+        ]),
+    ...(part ? [] : cast).map(({ name, words }) => {
+      const way = wayOf(plan, name)
+      return {
+        title: name,
+        said: `${name}, read by the one who plays them`,
+        name: `plan-own-${hash(name)}`,
+        stage: 'shots' as const,
+        by: name,
+        questions: OWN.way.map((text) => ({ key: hash('own', text, words, way), text })),
+        about: `You play ${name}: ${words}\n\nYour way through the film:\n${way}\n\nThe scenes you are in:\n${everyScene(planned.filter((s) => playedIn(s, name)))}`,
+      }
+    }),
     ...planned.map((s) => ({
       title: s.title,
       said: `Scene "${s.title}"`,
@@ -459,11 +502,11 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let w = queue.shift(); w; w = queue.shift()) {
-        const { title, said, name, stage, questions, about } = w
+        const { title, said, name, stage, by, questions, about } = w
         const { open, left, note } = await judgeOpen({
-          ...keptIn(root, name, stage, title),
+          ...keptIn(root, name, stage, title, by),
           questions,
-          instructions: PLAN_JUDGE,
+          instructions: by ? `${ownJudge(by)}\n\n${WORDS_FIRST}` : PLAN_JUDGE,
           message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'),
           judge,
           signal,
@@ -480,12 +523,10 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
   return { open: say('open'), left: say('left') }
 }
 
-// Shot by shot nobody sees a thing that is on a back in one and on a chair in the next, so each is followed through all.
-const HELD =
-  'What holds each thing, and what moves it: take every person and every thing that is worn, carried, handled or moved, one by one, from the first second to the last and across every cut, and write its way into found: what holds it (a shoulder, a hand, a table, a hook, the floor), and at which second that changes. Nothing moves, comes off or lands by itself. For a thing that stays, the words say what it stays on, and no phrase can be taken for it going somewhere: "comes to rest", "lands", "is now at" of a pack that is to stay on a back has it leave the back. For one that changes, they say which hand or what else takes it, from where, by which way, where it is set down and when it is let go, in the seconds there are. And each person does what they do as anybody would with what they have on and in their hands: what is in the way of it is taken off or put down first. The model follows such a phrase or finds a way of its own in the middle of the shot, and a thing is then on somebody in one picture and elsewhere in the next: that is severe. Severe is not what stays where it is as anybody would take it, though nobody says so.'
-
 export interface Words {
   title: string
+  // A picture or a sound: only what does not belong in it is looked for, since it is there soon and looked at then.
+  still?: boolean | undefined
   // What the user knows it as, where the title is an id.
   called?: string | undefined
   input: Record<string, unknown>
@@ -498,9 +539,8 @@ export interface Words {
   causes: string[]
 }
 
-// Judges the words of a clip. A picture or a sound is there sooner than its words are judged, and costs less: it is
-// looked at when it is made. A thing made again under the same name goes on from what was settled before.
-export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found> {
+// Judges the words of a clip, and of a picture or sound whether anything comes in that does not belong. A thing made again under the same name goes on from what was settled before.
+export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found & { asked: boolean }> {
   const text = Object.entries(w.input)
     .filter(([, v]) => typeof v === 'string')
     .map(([k, v]) => (k === 'prompt' || k === 'text' ? v : `${k}: ${String(v)}`))
@@ -510,22 +550,26 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     shots.length > 0
       ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
-  const questions = [
-    ...parts,
-    { key: hash('held', text), text: HELD },
-    {
-      key: hash(text, ...w.files),
-      text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
-    },
-  ]
+  const carried = { key: hash('carried', text, ...w.files), text: CARRIED }
+  const questions = w.still
+    ? [carried]
+    : [
+        ...parts,
+        carried,
+        { key: hash('held', text), text: HELD },
+        {
+          key: hash(text, ...w.files),
+          text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
+        },
+      ]
   const { open, left, note } = await judgeOpen({
-    ...keptIn(root, `words-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
+    ...keptIn(root, `${w.still ? 'still' : 'words'}-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
     questions,
     words: text,
-    instructions: WORDS_JUDGE,
+    instructions: w.still ? CARRY_JUDGE : WORDS_JUDGE,
     message: (asked) =>
       [
-        `It is for: ${w.title}, a clip.`,
+        `It is for: ${w.title}${w.still ? '' : ', a clip'}.`,
         ...Object.entries(w.input)
           .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
           .map(([k, v]) => `${k}: ${String(v)}`),
@@ -544,10 +588,12 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         `Judge ${asked.length === questions.length ? 'all of these' : 'these; the others are settled'}:`,
         ...asked.map((q) => `${q.n}. ${q.text}`),
       ].join('\n'),
-    judge,
+    judge: w.still ? (...given) => judge(...given) : judge,
     signal,
   })
-  return { open: told(open, note), left: told(left) }
+  // A picture or sound is looked at once it is there: turned down that often, its words go through, and nobody is asked.
+  if (w.still && note) return { open: '', left: told([...open, ...left]), asked: false }
+  return { open: told(open, note), left: told(left), asked: note !== '' }
 }
 
 // What was seen before a scene had its sample and held nothing back, for the user to look at with the sample.
@@ -575,7 +621,13 @@ export interface Look {
   // The shots of the clip, each with its seconds; none for a picture or a sound.
   shots: string[]
   causes: string[]
+  // Looked at by the one who plays them, `about`: who they are and their way through the whole film.
+  own?: { name: string; about: string; of: keyof typeof OWN } | undefined
 }
+
+// How much of what somebody found about themself still holds the work back: the director has the last word on it, so
+// once it was turned down as often as anything is, it is only told.
+const holding = (l: Kept & { by?: string | undefined }, strict?: boolean): ReviewRecord['left'] => (l.by && l.rounds >= ROUNDS ? [] : heldBackBy(l, strict))
 
 // How what was made for one subject stands: which files the last look was at, besides what every review keeps.
 const LookedSchema = KeptSchema.extend({ files: z.array(z.string()) })
@@ -591,13 +643,15 @@ function looked(file: string): z.infer<typeof LookedSchema> | null {
 // Has somebody who did not make it look at and read what is heard of a picture, clip or sound.
 export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found> {
   const clip = l.heard === null ? OF_CLIP.filter((a) => a !== 'sound') : OF_CLIP
-  const parts =
-    l.shots.length > 0
+  const parts = l.own
+    ? OWN[l.own.of].filter((_, i) => l.own!.of !== 'clip' || l.heard !== null || i !== OWN.clip.length - 2)
+    : l.shots.length > 0
       ? l.shots.flatMap((shot) => clip.map((a) => `${shot} ${ASPECTS[a]}.`))
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
+  if (l.shots.length > 0 && !l.own) parts.push(THINGS_IN_CLIP)
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)
@@ -606,12 +660,14 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
     known: { ...unjudged(l.cast ? 'cast' : 'sample', l.title), history: before?.history ?? [], rounds: before?.rounds ?? 0 },
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify({ ...kept, files: l.files }, null, 1))
+      writeFileSync(file, JSON.stringify({ ...kept, files: l.files, ...(l.own ? { by: l.own.name } : {}) }, null, 1))
     },
-    instructions: LOOK_JUDGE,
+    instructions: l.own ? `${ownJudge(l.own.name)}\n\n${LOOK_JUDGE}` : LOOK_JUDGE,
     message: () =>
       [
         `It is: ${l.title}.`,
+        ...(l.own ? ['', l.own.about] : []),
+        ...(l.shots.length > 0 && l.own ? ['', 'Its shots:', ...l.shots.map((x) => `- ${x}`)] : []),
         ...(l.pictures.length > 0 ? ['', 'What to look at:', ...l.pictures.map((p) => `- ${p}`)] : []),
         ...(l.heard === null ? [] : ['', 'What is heard in it:', l.heard]),
         ...(l.given.length > 0 ? ['', 'What it was made from, to hold it against:', ...l.given.map((g) => `- ${g}`)] : []),
@@ -646,11 +702,13 @@ export function wrongWith(root: string, file: string, strict?: boolean): string 
   if (!existsSync(folder(root))) return null
   for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
     const l = looked(join(folder(root), name))
-    const wrong = l?.files.includes(file) ? heldBackBy(l, strict) : []
-    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.title, ...x })))
+    const wrong = l?.files.includes(file) ? holding(l, strict) : []
+    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.by ? `${l!.by}, by the one who plays them` : l!.title, ...x })))
   }
   return null
 }
+
+export const lastLookedAt = (root: string, subject: string): string[] => looked(lookFile(root, subject))?.files ?? []
 
 // Whether somebody has looked at a file since then, in milliseconds.
 export const lookedSince = (root: string, file: string, then: number): boolean =>
@@ -659,17 +717,32 @@ export const lookedSince = (root: string, file: string, then: number): boolean =
     (f) => f.startsWith('made-') && statSync(join(folder(root), f)).mtimeMs >= then && looked(join(folder(root), f))?.files.includes(file),
   )
 
-// The user takes a file as it is, whatever was found; false when nothing holds it back.
-export function letGo(root: string, file: string): boolean {
+// The user takes a file as it is, whatever was found; false when nothing holds it back. `own`: the director does, and only
+// what those seen in it found about themselves.
+export function letGo(root: string, file: string, own = false): boolean {
   let found = false
   if (existsSync(folder(root)))
     for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
       const at = join(folder(root), name)
       const l = looked(at)
-      if (!l?.files.includes(file) || heldBackBy(l, true).length === 0) continue
+      if (!l?.files.includes(file) || (own && !l.by) || heldBackBy(l, true).length === 0) continue
       writeFileSync(at, JSON.stringify({ ...l, rounds: 0, left: l.left.map((x) => ({ ...x, accepted: true })) }, null, 1))
       found = true
     }
+  return found
+}
+
+// The user takes something in the words of a clip as it is: it is judged again with that known; false when they were never judged.
+export function letGoInWords(root: string, clip: string, point: string): boolean {
+  if (!existsSync(folder(root))) return false
+  let found = false
+  for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('words-'))) {
+    const at = join(folder(root), name)
+    const read = KeptSchema.safeParse(JSON.parse(readFileSync(at, 'utf8')))
+    if (!read.success || read.data.title !== clip) continue
+    writeFileSync(at, JSON.stringify({ ...read.data, rounds: 0, taken: [...read.data.taken, point] }, null, 1))
+    found = true
+  }
   return found
 }
 

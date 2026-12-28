@@ -29,17 +29,20 @@ export function inBackground(
     reportTo,
     made,
     keep,
+    said,
   }: {
     jobId?: string
     reportTo?: Task['reportTo'] | null | undefined
     made?: JobFor | undefined
     keep?: { cwd: string; asked?: string | undefined; reportTo: Task['reportTo'] }
+    // Its report is what the agent has to say, and is not given back to it.
+    said?: true
   },
 ): void {
   // What a job starts belongs to the agent whose job it is.
   const agentId = parent.agentId.replace(/\.job-.*$/, '')
   const job: KeptJob = { id: jobId, agentId, title, ...(keep?.asked ? { asked: keep.asked } : {}), ...(keep?.reportTo ? { reportTo: keep.reportTo } : {}) }
-  const report = (state: 'started' | 'done' | 'failed' | 'stopped', text: string): void => {
+  const report = (state: 'started' | 'done' | 'failed' | 'stopped' | 'said', text: string): void => {
     // Work cut off by quitting is not over.
     if (quitting) return
     if (state === 'started') going.add(jobId)
@@ -59,7 +62,7 @@ export function inBackground(
   }
   report('started', '')
   work(jobId).then(
-    (text) => report('done', text),
+    (text) => report(said ? 'said' : 'done', text),
     (error: unknown) => (stoppedJobs.delete(jobId) ? report('stopped', '') : report('failed', error instanceof Error ? error.message : String(error))),
   )
 }

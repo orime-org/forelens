@@ -264,6 +264,17 @@ describe('the bounds of a piece of work in a chat', () => {
     vi.useRealTimers()
   })
 
+  it('leaves what an actor says about themself in their chat, with no turn after it', () => {
+    const { act, filming, ws } = run()
+    act({ type: 'backgroundStarted', jobId: 'own', agentId: filming.id, title: 'Looking at myself' })
+    const before = ws().tasks.length
+    act({ type: 'backgroundDone', jobId: 'own', agentId: filming.id, title: 'Looking at myself', report: 'My hair is too long', state: 'said' })
+    expect(ws().tasks).toHaveLength(before)
+    expect(ws().messages.at(-1)).toMatchObject({ from: filming.id, text: 'My hair is too long' })
+    expect(ws().messages.some((m) => m.job)).toBe(false)
+    vi.useRealTimers()
+  })
+
   it('ends for who handed work out once it is back and checked', () => {
     const { act, turn, say, done, director, filming, ws } = run()
     say(director.id, 'Scene 1')

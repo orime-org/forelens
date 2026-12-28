@@ -1,6 +1,6 @@
 ---
 name: voices-and-sound
-description: How the sound of a ForeLens film is made - dialogue spoken by the video model with the performance, one voice for each character that stays the same in every clip, ambience, effects and music - and when sound from outside is laid under a finished clip or a clip's sound is taken apart. Use it before the first video in which anyone speaks, and whenever a voice, an effect or music is made or changed.
+description: How the sound of a ForeLens film is made - dialogue spoken by the video model with the performance, one voice for each character that stays the same in every clip, ambience, effects and music - and when sound from outside is laid under a finished clip or a clip's sound is taken apart. Use it before you write what is heard in the shots of the film's plan, before the first video in which anyone speaks, and whenever a voice, an effect or music is made or changed.
 ---
 
 # Voices and sound
@@ -15,6 +15,17 @@ The video model makes the sound together with the picture: the words with the mo
 | The score, when it starts and ends inside one clip | the video model, from the words of the plan |
 | The score, when it runs on into another clip | one piece for the whole stretch, laid under the joined clips |
 | Something missing or wrong in a clip that is otherwise right | from outside, laid under it |
+
+## What is heard, and why
+
+A list of everything that could make a noise is heard as noise. Settle for each stretch of a scene:
+
+- **What is in front?** One sound, two at the most: a line, the kettle, her breath. When someone speaks it is the line. The rest lies behind it or is left out.
+- **What is always there?** Each place has a quiet of its own: a fridge, rain on glass, a far road. It never breaks off, least of all in a silence, which without it sounds like a fault.
+- **What goes away?** Before the moment that matters take a sound out rather than putting one in: the fridge stops, the street is gone, and everybody listens.
+- **Who hears it?** The sound can be with one person: dull behind a door, everything far off after bad news.
+- **What need not be seen?** A car that stops outside, a plate in the next room: heard, it tells as much as a shot of it, and leaves the viewer something to picture.
+- **What is the music for?** It does not say again what the faces say. Let it come in once something has happened, and leave before anyone is used to it.
 
 ## One voice for each character
 

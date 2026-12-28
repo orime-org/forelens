@@ -26,6 +26,8 @@ export const ReviewRecordSchema = z.object({
   stage: z.enum(STAGES),
   // What was judged, such as a scene or a person; empty for the whole film.
   title: z.string(),
+  // The character whose actor looked at themself; left out when it was judged by somebody with no part in it.
+  by: z.string().optional(),
   history: z.array(RoundSchema),
   // What is still to be mended or was let go, as the judge put it.
   left: z.array(z.object({ weight: z.enum(WEIGHTS), mend: z.string(), accepted: z.boolean().default(false) })),

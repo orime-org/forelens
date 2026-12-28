@@ -15,7 +15,7 @@ Say in one sentence what it is like to be in this world and what happens to that
 
 ForeLens comes with a library of styles, each with a picture of the same moment drawn in it: `styles.md`, beside this file. People choose by looking, so when you offer styles, take the two to four from it that are the most different good readings of this story, put each one's id into the option's "style", and its picture stands on the card; the user can open the whole library from there too. In the option's description say what it would make this film about, not what the picture already shows. When nothing in the library fits, offer one in words beside them.
 
-What the user picks is a beginning. Take over its medium, how people are drawn, surface and light, and write into it what is this film's own: the time and country, the clothes, the colours that have a job here. Its "In motion" goes into the prompts of the videos. When the user wants to see it first, have a filming agent make one picture of a moment of this film in it, before anything else is settled.
+What the user picks is a beginning. Take over its medium, surface and line, and make the rest this film's own, each in its place ("Writing it down", below): the time and country, how people are drawn, the clothes, the light, the colours that have a job here. Its "In motion" goes into the prompts of the videos. When the user wants to see it first, have a filming agent make one picture of a moment of this film in it, before anything else is settled.
 
 ## What you decide for the whole film
 
@@ -42,10 +42,21 @@ ForeLens comes with a library of costumes, hats and bags of many times, countrie
 
 ## Writing it down
 
-The film's "style" goes word for word into the prompt of every picture and video, so:
+The film's "style" opens the prompt of every picture and video, of an empty room, a person on plain ground and a single cup alike, and whatever it names is painted there. So ask of each word: is it still true of a picture of one cup on empty ground? What is not has a place of its own:
 
-- Put in only what can be seen in a single picture of any scene: medium, time and country, the main colours, surface, the kind of light, the lens. The film's title, its length, the picture's shape, the story and how the camera moves or cuts are kept elsewhere; here they would end up in every picture's prompt.
+| What | Where it is written |
+|---|---|
+| Medium, how things are made or drawn, line, grain, surface, the main colours | the style |
+| The time and the country, what buildings and rooms look like, plants, weather | the descriptions of the places |
+| How people are built and drawn, faces, clothes | the description of each person |
+| Windows, lamps, sun, how warm and how bright | the "light" of each scene |
+| How near and how high the camera is, the lens, what is sharp | the shots |
+
+A look of the library names some of these too, since it was written for one picture that shows everything: take the first row into the style and put the rest where it belongs.
+
+- Put in only what can be seen in a single picture of any scene. The film's title, its length, the picture's shape, the story and how the camera moves or cuts are kept elsewhere; here they would end up in every picture's prompt.
 - Write what a camera would see, in plain words and numbers. "Moving", "cinematic", "high quality" and "8K" show nothing.
+- It says how things are made, drawn or filmed, and no place, person or thing of the film, no room, window or lamp: those have descriptions of their own, and what lights a scene is in its "light". Of light the style says only what it is like everywhere: soft or hard, warm or cold, how deep the dark is. What the style names is painted into every picture, also behind a person who is to stand on plain ground.
 - The rare colour is named with the thing it belongs to, in that person's, place's or thing's own description. Named in the style, it would be painted over everything.
 - What belongs to one scene goes into its "light" or into its place; what belongs to one person into theirs.
 - When the model keeps falling back into a look close to this one (glossy 3D for clay, big-eyed anime for a drawn film), name what it is not, in a few words at the end.

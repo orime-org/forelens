@@ -11,7 +11,7 @@ import { HAND_FRAMES } from '../shared/operations.js'
 import { poses, sizeAt } from '../shared/pose.js'
 import { wallAt, wallPieces, WALLS } from '../shared/room.js'
 import type { SceneBundle } from '../shared/scene-file.js'
-import { verticalFov } from '../shared/vendor/blockout/camera.js'
+import { SHOT_SIZES, verticalFov, type ShotSizeId } from '../shared/vendor/blockout/camera.js'
 import { heldBackBy } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
 import { distance } from './physics-geometry.js'
@@ -43,8 +43,16 @@ export interface Change {
 // where each hand is while it is on something, which the white model cannot show. `covers`: who is in front of what as the
 // camera sees it, which a video model does not reliably read from the white model by itself. `relations`: where each person
 // is from what is near them, one thing related to another in one frame of reference as ISO 24617-7 puts a spatial
-// relation, here the camera's, along all three axes: across the picture, in depth and in height.
-export function changesOf(b: SceneBundle): { setting: string; changes: Change[]; contacts: string[]; covers: string[]; relations: string[] } {
+// relation, here the camera's, along all three axes: across the picture, in depth and in height. `framed`: how large each
+// person is in each shot, since a clip follows the size its words name and not the one of its white model.
+export function changesOf(b: SceneBundle): {
+  setting: string
+  changes: Change[]
+  contacts: string[]
+  covers: string[]
+  relations: string[]
+  framed: string[]
+} {
   const s = physicsScene(b)
   const { fps } = b
   const n = b.scene.lengthFrames
@@ -306,13 +314,38 @@ export function changesOf(b: SceneBundle): { setting: string; changes: Change[];
       .sort((p, q) => p.at - q.at)
       .map((r) => r.text),
   )
+  const framed = segments.flatMap((x, i) =>
+    s.ids.filter(s.isPerson).flatMap((person) => {
+      const said = [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1].map((f) => {
+        const rise = seen(f)[person]! > 0 ? look.rise(f, person) : null
+        return rise ? shotSize(rise) : 'not in the picture'
+      })
+      const runs = said.filter((text, k) => text !== said[k - 1])
+      return said.every((text) => text === 'not in the picture') ? [] : [`shot ${i + 1}, how large ${name(person)} is in the picture: ${runs.join('; then ')}.`]
+    }),
+  )
   return {
     setting,
     contacts,
     covers,
     relations,
+    framed,
     changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })),
   }
+}
+
+// The size of a shot by what it shows of one person, from the height their head and feet are at in the picture, in per
+// cent from its top.
+export function shotSize({ head, feet }: { head: number; feet: number }): string {
+  const tall = feet - head
+  const nearest = (of: ShotSizeId[], by: 'fillFraction' | 'visibleFraction', is: number): string =>
+    SHOT_SIZES[of.reduce((x, y) => (Math.abs(SHOT_SIZES[y][by] - is) < Math.abs(SHOT_SIZES[x][by] - is) ? y : x))].name.toLowerCase()
+  if (feet <= 102)
+    return head >= -2
+      ? `${nearest(['EWS', 'WS', 'FS'], 'fillFraction', tall / 100)}, all of them, ${Math.round(tall)}% of its height, ${Math.max(0, Math.round(head))}% free above the head and ${Math.max(0, Math.round(100 - feet))}% below the feet`
+      : `cut off above, only the lower ${Math.round((100 * feet) / tall)}% of them seen`
+  const shown = (100 - Math.max(0, head)) / tall
+  return `${shown > 0.6 ? 'medium full' : nearest(['MS', 'MCU', 'CU', 'ECU'], 'visibleFraction', shown)}, cut off below, ${Math.round(shown * 100)}% of them seen${head < -2 ? ' and the top of the head cut off' : `, ${Math.max(0, Math.round(head))}% free above the head`}`
 }
 
 interface View {
@@ -329,6 +362,8 @@ interface View {
   // and how far away, in metres along the floor; and which way it faces in the picture. null when it is behind the
   // camera or there is none.
   place(f: number, id: string): { across: number; deep: number; faces: string } | null
+  // How far down the picture somebody's head and feet are, in per cent of its height; null when they are behind the camera.
+  rise(f: number, id: string): { head: number; feet: number } | null
 }
 function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
   const segments = resolveSegments(b.cut, b.scene.lengthFrames)
@@ -442,6 +477,16 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
     covered,
     clear,
     place,
+    rise: (f, id) => {
+      const camera = shoot(f)?.camera
+      if (!camera) return null
+      const [feet, head] = [0, sizeOf(id, f)[1]!].map((up) =>
+        all[f]!.poses[id]!.position.clone()
+          .add(new THREE.Vector3(0, up, 0))
+          .project(camera),
+      )
+      return feet!.z > 1 || head!.z > 1 ? null : { head: (1 - head!.y) * 50, feet: (1 - feet!.y) * 50 }
+    },
     before: (f, hand) => {
       const shot = shoot(f)
       const hits = shot && onTheWay(shot.camera, hand, [...shot.bodies, ...walls])
@@ -507,9 +552,10 @@ const MOST_PICTURES = 27
 
 // Where the hands are, who is where from what and in front of what, and what causes each change of the scene as it is now, as far as it was judged.
 export function causesOf(root: string, sceneId: string, bundle: SceneBundle): string[] {
-  const { changes, contacts, covers, relations } = changesOf(bundle)
+  const { changes, contacts, covers, relations, framed } = changesOf(bundle)
   const { verdicts } = readReview(root, sceneId) ?? { verdicts: {} as Kept['verdicts'] }
   return [
+    ...framed,
     ...contacts,
     ...relations,
     ...covers,

@@ -1,17 +1,26 @@
 ---
 name: storyboard
-description: How to decide the shots of a scene in a ForeLens film - why each shot is there, where the camera stands, how close it is, how shots join and how long they last. Use it before you write a scene's shots in the film's plan, before you place cameras and cut a previz, and when the user says a scene feels flat, confusing, slow or rushed.
+description: How to decide the shots of a scene in a ForeLens film - why each shot is there, where the camera stands, how close it is, how shots join and how long they last. Use it before you write a scene's shots in the film's plan, before you place cameras and cut a previz, when the user names a director or film they want it to be like, and when they say a scene feels flat, confusing, slow or rushed.
 ---
 
 # Storyboard
 
 A shot is there because the viewer needs something at that moment: to know, to feel, to find their way, to be surprised. You cut when they need something this shot cannot give. The rest is judgement, and it is yours: no scene has a set number of shots or a standard order of them.
 
+## One way of looking
+
+A film has a way of looking at its people, and it shows in habits. Settle three or four before the shots of its first scene, each with its reason in this story: how near the camera comes to someone and when it may, whether it goes with them, waits for them or watches, how long it stays and what makes it leave, what the light does as things get tighter, when there is music and what sends it away; and one thing this film never does. Tell them to the user with the plan, in plain sentences, and write each shot by them. The turn is where a habit is broken: a camera that has kept its distance for the whole film and now comes near needs no other means.
+
+Then every choice can answer **why now**: why nearer at this line and not the one before, why so far off with a long lens, why the light goes here. "Because now he knows" is an answer; "it looks good" is none, and the plainer shot takes its place.
+
+When the user names a director or a film, find out what they love in it, look up how it is done, and turn it into such habits: how it treats people, space, time and sound, not its costumes and colours. Say too what it is not, so that nobody takes it for its nearest neighbour: a camera that trembles beside someone who cannot decide is another film than one that runs after someone who wants something. Of two names one leads, and the other gives a single thing. The name itself goes into no prompt.
+
 ## Before any camera
 
 - **Where does the scene turn?** Find the one moment that changes it. The shots before build up to it, and it gets what no other shot has: the closest, the widest, the longest, the first still one, whatever sets it apart.
 - **Whose scene is it?** We see most of it with one person: near them, at the height of their eyes, knowing what they know. That can pass to someone else at the turn.
-- **Stage it first.** Who comes nearer, who turns away, who stands while the other sits, what is between them. When people move well in the space, one shot can hold several beats, and you need fewer.
+- **Stage it first.** Who comes nearer, who turns away, who stands while the other sits, what is between them. Begin with where everyone is at the turn and work back to how they came to be there. Whoever crosses the room does it for a reason of their own, never to show the room. A distance that shrinks or grows between two people is itself what happens. Hands that are busy with something tell more than idle ones, and when they stop, everyone sees that something was said. When people move well in the space, one shot can hold several beats, and you need fewer.
+- **Who else is there?** Say it for every scene: nobody, people far off who are only movement, or people near enough to be looked at. Unsaid, a street comes out empty in one clip and full in the next. Those who are near each do something of their own, are counted, and are in the white model; what happens reaches them one after the other, never all at once, and only one at a time does something that draws the eye.
 
 ## Choosing a shot
 
@@ -37,6 +46,7 @@ Do not spend the closest shot early, or on everything. When all is close, nothin
 - One clear picture of who is where, how far apart and where the way out is, before it gets close; then a landmark that stays in sight.
 - One blow turns it, and the viewer can say why it worked this time. That one gets the time and the closeness; the others are told in a sentence. What nobody could reach from where they stand is mended in the staging.
 - Whoever is not fighting does something too: nobody stands and waits for their turn.
+- The more they move, the less the camera does, or nobody can read it: a great move of the camera is over before the blow, or begins after it. The blow that turns it is seen from where it starts to what it does, in one shot.
 
 ## Joining shots
 
@@ -46,7 +56,7 @@ Do not spend the closest shot early, or on everything. When all is close, nothin
 - Cut on something: a movement that goes on across the cut, a look and then what is seen, a sound that starts before its picture. Plan a movement that goes on across a cut to be generated in one clip: made in two, the hands and what they hold do not match.
 - Things that have to be noticed one after the other need their own time each; what is read at one glance can overlap.
 - Think of where the eye is as the shot ends; what matters next should be close to it, or far from it on purpose.
-- In a conversation the one who listens is often the one to watch. Decide for each line whose face it belongs to.
+- In a conversation the one who listens is often the one to watch. Decide for each line whose face it belongs to. They understand before the sentence is over: the face answers first, the words after it, and a hard question is met with a moment of nothing.
 - The last picture of a scene and the first of the next one meet. Let them say something together: alike, opposite, or an answer.
 
 ## Time
@@ -63,11 +73,11 @@ Someone else should be able to place the camera from your words without asking, 
 
 Whatever a shot leaves changed goes on into the next: a table kicked over lies there until somebody rights it, a drawn knife stays drawn, juice stays on the blade until it is wiped. Write such a change as a state of the person, place or thing, with the shots and scenes it holds in, and the shot that ends it; with "pictured": false when only where it is or how it stands is another.
 
-For everyone seen or heard in it, write apart what they do and what they feel, in every shot: nobody is without a feeling, and whoever is calm, waits or only listens has theirs written too. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and the one thing that gives it away. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower" does.
+For everyone seen or heard in it, write apart what they do and what they feel, in every shot: nobody is without a feeling, and whoever is calm, waits or only listens has theirs written too. What they do goes from the beginning of the shot to its end, with sides and directions. What they feel is what is going on in them now, how it differs from the shot before, and the one thing that gives it away. "Sad" gives nobody anything to play; "she has understood and will not let him see it: she goes on folding the cloth, slower" does. Mostly what is held back moves a viewer more than what is let out: ask of every tear, shout and embrace why it cannot be kept in any longer, and when there is no answer, let it be kept in.
 
 Nobody feels, looks at or makes ready for what they have not yet seen, heard or been told; decide before the shot who knows first, the viewer or they, and when the viewer does, their face does not show it.
 
-The two are not written equally fine. Where bodies and things are, how they get from place to place, and what touches and holds what is told in full: a guess there is a mistake. What a face and a body do on the spot is told by the feeling and its one sign, and left to whoever plays it: written out second by second it comes out stiff.
+The two are not written equally fine. Where bodies and things are, how they get from place to place, and what touches and holds what is told in full: a guess there is a mistake. What a face and a body do on the spot is told by the feeling and its one sign, and left to whoever plays it. One case is different: a shot that stands on a face, near enough to be read, in which the feeling turns into another or is not what the words say. Nothing else tells the viewer then, so write what brow, eyes and mouth do, only where they change or go against each other, from what to what, after what, and when they let go: "he says it does not matter: his mouth goes on smiling, his brows have drawn together, and only when she has turned away does the smile come down". Second by second and for the whole face it comes out stiff there too. Do not put such a moment into a wide shot; that is what the close one is for.
 
 ## Before you show it
 

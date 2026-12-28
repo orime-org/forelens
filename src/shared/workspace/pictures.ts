@@ -23,17 +23,27 @@ const KeptSchema = z.object({
       set: z.object({ name: z.string() }).nullable(),
       acting: z.array(ActingSchema).optional().catch(undefined),
       states: z.array(StateSchema).optional().catch(undefined),
+      // Set by `onlyShots`: the shots of it that are asked about, counted from 1; left out for all.
+      only: z.array(z.number()).optional(),
     }),
   ),
   script: ScriptSchema,
   assets: z.array(AssetSchema),
-  agents: z.array(z.object({ boundEntityId: z.string().optional() })),
+  agents: z.array(z.object({ id: z.string().optional(), template: z.string().optional(), boundEntityId: z.string().optional() })),
 })
 export type Library = z.infer<typeof KeptSchema>
 export const readLibrary = (records: unknown): Library => {
   const kept = KeptSchema.safeParse(records)
   return kept.success ? kept.data : { scenes: [], script: { sections: [] }, assets: [], agents: [] }
 }
+
+// The library as a clip of some shots of a scene sees it: what is so in the others is nothing to that clip.
+export const onlyShots = (library: Library, sceneId: string, shots: number[]): Library => ({
+  ...library,
+  scenes: library.scenes.map((s) => (s.id === sceneId ? { ...s, only: shots } : s)),
+})
+const statesHere = (s: Library['scenes'][number] | undefined): State[] =>
+  s?.states?.filter((x) => !s.only || !x.shots || x.shots.some((n) => s.only!.includes(n))) ?? []
 
 export const isPlace = (library: Pick<Library, 'scenes' | 'assets'>, name: string): boolean =>
   library.scenes.some((s) => s.set?.name === name) || library.assets.some((a) => a.kind === 'location' && subjectOf(a) === name)
@@ -52,11 +62,11 @@ export function statesIn(library: Pick<Library, 'scenes'>, name: string, sceneId
   const found = new Set<string | null>()
   for (const id of sceneIds.length > 0 ? sceneIds : ['']) {
     const scene = library.scenes.find((s) => s.id === id)
-    const here = scene?.states?.filter((x) => x.name === name) ?? []
-    const { shots } = plannedShots(scene?.summary ?? '')
+    const here = statesHere(scene).filter((x) => x.name === name)
+    const shots = scene?.only ?? plannedShots(scene?.summary ?? '').shots.map((_, i) => i + 1)
     for (const x of here) found.add(x.state)
     // A state named for every shot leaves none for the base picture.
-    if (here.every((x) => x.shots) && (shots.length === 0 || shots.some((_, i) => !here.some((x) => x.shots!.includes(i + 1))))) found.add(null)
+    if (here.every((x) => x.shots) && (shots.length === 0 || shots.some((n) => !here.some((x) => x.shots!.includes(n))))) found.add(null)
   }
   return [...found]
 }
@@ -125,8 +135,14 @@ export function thingsIn(library: Library, sceneIds: string[], inSet: string[], 
     (name) => !isPlace(library, name) && !isCharacter(library, name),
   )
   const has = (text: string, name: string): boolean => text.toLowerCase().includes(name.toLowerCase())
+  const told = ({ summary = '', only }: Library['scenes'][number]): string =>
+    only
+      ? plannedShots(summary)
+          .shots.filter((_, i) => only.includes(i + 1))
+          .join('\n')
+      : summary
   const named = (id: string, name: string): boolean =>
-    library.scenes.some((s) => s.id === id && (has(s.summary ?? '', name) || !!s.states?.some((x) => x.name === name)))
+    library.scenes.some((s) => s.id === id && (has(told(s), name) || statesHere(s).some((x) => x.name === name)))
   return names.filter((name) => {
     if (!inSet.includes(name) && !has(prompt, name) && !sceneIds.some((id) => named(id, name))) return false
     return (
@@ -186,6 +202,30 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
     const related = (of: (file: string) => string[]): boolean => others.some((x) => of(x).some((y) => of(frame).includes(y)))
     return !related(calls) && (places(frame).length === 0 || related(places))
   })
+}
+
+// The input with every part that was cut out of a picture standing for that picture. A part is that very picture, without
+// what does not belong in this clip, so it shows nothing another way. One drawn anew from it is another picture, and one the
+// library has under a name, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
+// nothing in the library, so it is left out.
+export function wholePictures(library: Pick<Library, 'assets'>, made: Made[], input: Record<string, unknown>): Record<string, unknown> {
+  const from = new Map(made.map((m) => [m.file, m.from ?? []]))
+  const named = new Set(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [fileOf(a.url)] : [])))
+  const whole = (x: unknown): unknown => {
+    let file = typeof x === 'string' ? x.replace(/^\.?\//, '') : ''
+    for (const known = new Set<string>(); !known.has(file) && !named.has(file) && !/^(generated|renders\/compared)\//.test(file);) {
+      known.add(file)
+      const [source, ...more] = from.get(file) ?? []
+      if (source && more.length === 0 && /\.(png|jpe?g|webp)$/i.test(source)) file = source
+      else if (source && /\.(mp4|webm|mov)$/i.test(source)) return null
+    }
+    return file || x
+  }
+  return {
+    ...input,
+    ...(input['image'] === undefined ? {} : { image: whole(input['image']) ?? input['image'] }),
+    ...(Array.isArray(input['images']) ? { images: input['images'].map(whole).filter((x) => x !== null) } : {}),
+  }
 }
 
 interface Wanted {
@@ -272,12 +312,26 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
     return `The plan has them otherwise in these scenes: ${[...new Set(other)].join('; ')}. Take it out, or have the director put that state into the plan.`
   const left = wanted.filter((w) => !w.files.some((file) => given.includes(file)))
   if (left.length === 0) return null
-  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view or a part cut from a picture does not take its place. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
+  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view drawn from a picture does not take its place. A part cut out of it does, when the rest of it does not belong in this clip: say with add_to_library (\`cut_from\`) what it was cut from. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
 }
 export const givenImages = (input: Record<string, unknown>): string[] =>
   [input['image'], ...(Array.isArray(input['images']) ? input['images'] : [])]
     .filter((x): x is string => typeof x === 'string')
     .map((x) => x.replace(/^\.?\//, ''))
+
+// A recording that gives a character's voice says words of its own, and the model has spoken them in place of the line.
+// So that nobody has to think of it, the prompt is told each time that they are not to be heard.
+export function onlyTimbre(library: Library, input: Record<string, unknown>): Record<string, unknown> {
+  const prompt = input['prompt']
+  if (typeof prompt !== 'string' || !Array.isArray(input['audios'])) return input
+  const voices = library.assets.filter((a) => a.media === 'audio' && a.url && isCharacter(library, subjectOf(a) ?? '')).map((a) => fileOf(a.url!))
+  const marks = input['audios'].flatMap((file, i) => (voices.includes(String(file).replace(/^\.?\//, '')) ? [`{{ref:audios:${i + 1}}}`] : []))
+  if (marks.length === 0) return input
+  const told = /\p{Script=Han}/u.test(prompt)
+    ? `${marks.join('、')} 只取音色，录音里说的话一句也不要；片中只说上面写的台词。`
+    : `Take only the timbre from ${marks.join(', ')}: none of the words spoken in a recording is heard, only the lines written above.`
+  return prompt.includes(told) ? input : { ...input, prompt: `${prompt}\n${told}` }
+}
 
 // Why a video in which these characters speak cannot be made yet; null when the input carries the voice in use of each.
 // A clip that goes on from a finished one (`video`) has their voices from it, and a silent one needs none.

@@ -37,7 +37,7 @@ const namesOf = (key: string): string => [...new Set([en, zhCN, zhTW, ja, ko].ma
 const STYLES = [
   '# The styles that come with ForeLens',
   '',
-  'Each: its id, its names, what goes into the prompts of pictures and clips, and, for clips alone, how it moves.',
+  'Each: its id, its names, the look, and, for clips alone, how it moves. The look also says what places, people and light are like in it: SKILL.md, "Writing it down", says what of it goes into the style of a film.',
   ...STYLE_GROUPS.flatMap((group) => [
     '',
     `## ${words(`style.group.${group}`)}`,

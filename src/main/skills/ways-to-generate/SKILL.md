@@ -63,12 +63,16 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 | Someone standing inside a chair, or on the other side of a thing than in the white model or in the shot before | the words, which do not say who is nearer the camera and what that hides |
 | A face, clothes, a room that differ | the picture, or a picture not in `images` or not named in the prompt |
 | A hand on the wrong side of a door, a pane or a table, or passing through it | the words, which do not say the side and what is in front of the hand, or ask to see a hand that the wood hides; or the picture of the thing, which shows only one of its sides |
-| Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it; of a face name the feeling better, not more muscles |
+| Stiff or wrong hands, a wrong expression, an action told too short or too long for its seconds | the words: say how the body does it. Of a face: when the feeling is one and plain, name it better; when it turns or is hidden, and the face is near enough to be read, write out what brow, eyes and mouth change from and to (the seedance-video-prompt skill, "When the face is written out") |
 | A leap, a blow or a thrown thing without force, everything at one even speed | the pause before and the burst after, first in the white model, then in the words; in an animated film the drawn-movement skill says how |
 | Refused by the service, nothing made | the reason it gives. Never send it again as it is. When it names something the story does not need, change that one thing; when the story needs it, or no reason is given, tell the user which shot it is and offer another way to show it: a sound, a shadow, the face of somebody who sees it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 
 When only one shot of a scene is wrong, make that shot again from its own stretch and join it in with `place_real_video`. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.
+
+## The whole film
+
+When every scene has its video, watch them in a row before `review_film`, twice. First only for what is told: does each scene bring what the next one needs? Then only for time: where do you know already what you are being shown, and where is it gone before you felt it? Play it once without its sound too: who these people are and what happens should still be clear. What is told twice goes. A shot that stays after it has been read is shortened in the scene's final cut, with the lines on the timeline, and its clip joined in again only as far (`to`). A moment that is missing is planned, built and made; a cut, a faster pace, music or a narrator does not take its place. Then stop: when another pass only makes it different, it is done.
 
 ## The full size
 
@@ -94,5 +98,5 @@ A prompt that has worked:
 Paint over {{ref:images:1}}, a plain 3D model of the shot, and make it a finished picture. The camera stays: every edge of the furniture, the door, the walls and the floor stays exactly where it is in {{ref:images:1}}, at the same size and the same angle, cut off by the frame at the same places. Every person stays at the same place, the same size, turned the same way; their body is a living one, not a doll. Nothing is added, moved, straightened or made whole.
 {{ref:images:2}} is another shot of the same film: take from it only what things and people look like, never where they stand or the camera. <what is the very same in both: the table, the lamp, the walls, the light, Lin with her clothes>
 <Who is who, by colour or place, with what each does here: hands, eyes, which way they face. {{ref:images:3}} is …>
-<the film's style> No text.
+<the film's style, without what it says of people, places and light not seen here> No text.
 ```

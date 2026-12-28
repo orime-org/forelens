@@ -34,6 +34,7 @@ import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
 import { loadProjectWorker, loadRecords } from './chat-log.js'
+import { readLibrary } from '../shared/workspace/pictures.js'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
@@ -124,7 +125,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
     const [callId] = [...calls].find(([, all]) => [...all].some((c) => c.stop.signal === signal))!
     // What is paid for cannot be stopped any more.
     jobs.delete(callId)
-    return generateNow(project, key, { ...card, callId }, generation, run.studio!)
+    return generateNow(project, key, { ...card, callId }, generation, run.studio!, emit)
   }
   // Changed by the director as the turn goes on, so that an agent just taken in can be given work.
   let crew = run.crew
@@ -145,7 +146,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
             .join('\n')
             .slice(0, 12_000),
           multiSelect: false,
-          options: [...(left.some((f) => f.weight === 'severe') ? [] : [{ label: goOn }]), { label: again }],
+          options: (left.some((f) => f.weight === 'severe') ? [again, goOn] : [goOn, again]).map((label) => ({ label })),
         },
       ],
     }
@@ -303,19 +304,26 @@ const following = new Set<string>()
 
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
 // its result is in and somebody who did not make it has looked at it, and opening the project again goes on from there.
-async function follow(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<string> {
+async function follow(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): Promise<string> {
   following.add(task.id)
   setWaiting(run.cwd, task, true)
   try {
     const got = task.got ?? (await fetched(run, key, task, studio))
     setWaiting(run.cwd, { ...task, got }, true)
-    return await lookedAt(run, key, task, studio, got)
+    return await lookedAt(run, key, task, studio, got, emit)
   } finally {
     following.delete(task.id)
     setWaiting(run.cwd, task, false)
   }
 }
-async function lookedAt(run: Project, key: string, task: WaitingTask, studio: Studio, { report, files }: { report: string; files: string[] }): Promise<string> {
+async function lookedAt(
+  run: Project,
+  key: string,
+  task: WaitingTask,
+  studio: Studio,
+  { report, files }: { report: string; files: string[] },
+  emit: (event: AgentEvent) => void,
+): Promise<string> {
   // Judged by the one who does the project's work, who can be another than when it was asked for.
   const worker = loadProjectWorker(run.cwd)
   const looked =
@@ -335,6 +343,27 @@ async function lookedAt(run: Project, key: string, task: WaitingTask, studio: St
           },
           files,
           { key, agentId: task.agentId },
+          // In the actor's own chat, as their work, so that the user sees who looked and what they said.
+          (name, title, look) => {
+            const agentId = readLibrary(loadRecords(run.cwd)).agents.find((a) => a.boundEntityId === name)!.id!
+            const judge = judgeIn({ ...run, program: programOf(worker), agentId, text: studio.text })
+            return new Promise((resolve) =>
+              inBackground(
+                { projectId: run.projectId, agentId },
+                studio.text('own.job', { title }),
+                async () => {
+                  const said = await look(judge).catch((error: unknown) =>
+                    studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) }),
+                  )
+                  resolve(said)
+                  return `${studio.text('own.said', { title, files: files.join(', ') })}\n\n${said}`
+                },
+                emit,
+                // The same again when ForeLens was closed meanwhile and the look is made anew.
+                { jobId: `own-${task.id}-${agentId}`, reportTo: null, said: true },
+              ),
+            )
+          },
         )
       : ''
   // Whoever mends it is told at once where the fault can have come in, and what else rests on that.
@@ -366,7 +395,7 @@ async function fetched(run: Project, key: string, task: WaitingTask, studio: Stu
 }
 export function followTask(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): void {
   if (following.has(task.id)) return
-  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio), emit, {
+  inBackground({ projectId: run.projectId, agentId: task.agentId }, task.title, () => follow(run, key, task, studio, emit), emit, {
     jobId: task.job ?? task.id,
     reportTo: task.reportTo ?? null,
     made: madeFor(task),
@@ -380,7 +409,7 @@ function submitGeneration(
   studio: Studio,
   emit: (event: AgentEvent) => void,
 ): void {
-  inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio), emit, {
+  inBackground({ projectId: run.projectId, agentId: card.agentId }, generation.title, () => generateNow(run, key, card, generation, studio, emit), emit, {
     jobId: card.callId,
     reportTo: card.inTurn ? undefined : (card.reportTo ?? null),
     made: madeFor(generation),
@@ -393,6 +422,7 @@ async function generateNow(
   card: { callId: string; agentId: string; reportTo?: Task['reportTo'] },
   { title, model, input, scene, shows, state, anew, scenes }: GenerationRequest,
   studio: Studio,
+  emit: (event: AgentEvent) => void,
 ): Promise<string> {
   let id: string
   try {
@@ -421,6 +451,7 @@ async function generateNow(
       ...(card.reportTo ? { reportTo: card.reportTo } : {}),
     },
     studio,
+    emit,
   )
 }
 

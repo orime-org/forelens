@@ -1,7 +1,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type ElectronApplication, type Locator } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { appendChat, saveProjectWorker, saveRecords } from '../src/main/chat-log.js'
 import { readingSample } from '../src/shared/samples/reading.js'
 import { encodeWav } from '../src/shared/sound.js'
@@ -559,8 +559,10 @@ test('the task table the director writes stands in its tasks tab, changes with t
   const records = join(root, '.forelens/records.json')
   const write = async (rows: object[], first: string): Promise<void> => {
     writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['task_table', { rows }]]))
+    await win.getByTestId('tab-chat').click()
     await win.getByTestId('composer').fill('go')
     await win.getByTestId('send').click()
+    await win.getByTestId('tab-tasks').click()
     await expect(win.getByTestId('task-table')).toBeVisible({ timeout: 30_000 })
     // Folded until the user opens it, and open from then on.
     if (rows.length === 2) {
@@ -593,8 +595,11 @@ test('the task table the director writes stands in its tasks tab, changes with t
   await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
   // The tab counts what the table does: two to go, one done.
   await expect(win.getByTestId('tab-tasks')).toHaveText(`${t('agent.tab.allTasks')}21`)
-  // The chat does not hold the table.
-  await win.getByTestId('tab-chat').click()
+  // The message box and the cards above it stand in the chat only, where the row that waits leads; the table does not.
+  await expect(win.getByTestId('composer')).toBeHidden()
+  await expect(win.getByTestId('agree-card')).toBeHidden()
+  await win.getByTestId('to-answer').click()
+  await expect(win.getByTestId('composer')).toBeVisible()
   await expect(win.getByTestId('task-table')).toHaveCount(0)
   await expect(win.getByTestId('agree-card')).toContainText('Script')
   await win.getByTestId('tab-tasks').click()
@@ -694,6 +699,7 @@ test('what is going on stands first in the task list, and the director stops it 
     rmSync(join(root, 'e2e-answers.json'), { force: true })
     writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify(calls))
     await win.getByTestId('rail-director').click()
+    await win.getByTestId('tab-chat').click()
     await win.getByTestId('composer').fill('go')
     await win.getByTestId('send').click()
     await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 30_000 }).toBe(true)
@@ -725,6 +731,7 @@ test('what is going on stands first in the task list, and the director stops it 
   const list = await director([['stop_work', {}]])
   const id = (what: string): string => new RegExp(`- (\\S+): [^\\n]*?${what}`).exec(list.replaceAll('\\n', '\n'))![1]!
   await director([['stop_work', { ids: [id('Build the pier'), id('Dress the street')] }]])
+  await win.getByTestId('tab-tasks').click()
   // The work left may be over by now too, and then the group of what is done is the only one.
   await expect(groups.last().locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))
   await expect(groups.last().locator('.task', { hasText: 'Dress the street' })).toContainText(t('task.status.stopped'))
@@ -1476,9 +1483,13 @@ test('a row of the task table that waits for the user is agreed to or sent back 
     { title: 'Sound', state: 'awaiting_user' },
   ])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
-  // It is there as soon as the director is open, whichever tab is, one row at a time.
+  // It stands in the chat, and what is being written there is kept behind another tab; one row at a time.
   const card = win.getByTestId('agree-card')
+  await win.getByTestId('composer').fill('half a thought')
   await win.getByTestId('tab-output').click()
+  await expect(card).toBeHidden()
+  await win.getByTestId('tab-chat').click()
+  await expect(win.getByTestId('composer')).toHaveValue('half a thought')
   await expect(card).toContainText('Story')
   await card.getByTestId('ask-next').click()
   await expect(card).toContainText('Sound')
@@ -1488,7 +1499,6 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   await win.keyboard.press('Escape')
   // A double click agrees to the one row.
   await card.getByTestId('step-agree').dblclick()
-  await win.getByTestId('tab-chat').click()
   await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Story' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(1)
   await win.getByTestId('step-change').fill('Softer')
@@ -1797,5 +1807,45 @@ test('a finished scene played on from the one before it begins at its first pict
   expect(next.at(-1)![1]).toBeGreaterThan(0.5)
   expect(next.at(-1)![1]).toBeLessThan(2)
   await expect(win.getByTestId('scene-reading')).toHaveClass(/ on/)
+  await app.close()
+})
+
+// Whether the stage's drawing context was taken away.
+const stageLost = (win: Page): Promise<boolean> =>
+  win.locator('canvas.stage-canvas').evaluate((c) => (c as HTMLCanvasElement).getContext('webgl2')!.isContextLost())
+
+test('the stage keeps its picture however many pictures the agents have taken, and gets it back when it is taken away', async () => {
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const { app, win } = await launch({ project: root })
+  // The garbage collector never comes by: whatever is not given up is held.
+  await win.evaluate(() => {
+    const held: unknown[] = []
+    const get = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => RenderingContext | null
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const context = get.apply(this, args)
+      if (args[0] === 'webgl2') held.push(context)
+      return context
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ...Array.from({ length: 18 }, (_, i) => ['photograph_shot', { scene: 'reading', frame: i }]),
+      ['record_video', { scene: 'reading', kind: 'white', from: 0, to: 6 }],
+      ['photograph_set', { scene: 'reading' }],
+    ]),
+  )
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 60_000 }).toBe(true)
+  expect(readdirSync(join(root, 'renders/reading')).filter((f) => f.includes('frame'))).toHaveLength(18)
+  expect(await stageLost(win)).toBe(false)
+
+  const stage = win.getByTestId('viewer')
+  const before = await stage.screenshot()
+  await win.evaluate(() => Array.from({ length: 17 }, () => document.createElement('canvas').getContext('webgl2')))
+  await expect.poll(async () => !(await stageLost(win)) && (await stage.screenshot()).equals(before), { timeout: 15_000 }).toBe(true)
   await app.close()
 })

@@ -3,12 +3,12 @@ import { X } from 'lucide-react'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { nameOf, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { sceneBundle } from '../app/media.js'
-import { problemText } from '../../../shared/physics-text.js'
 import type { Checked } from '../app/physics.js'
 import { physicsEntries, type PhysicsMark } from '../app/physics-marks.js'
-import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
+import type { Anchor } from '../dialogs/pointed-dialog.js'
 import type { IntentOperation } from '../../../shared/operations.js'
 import { ActionList } from './ActionList.js'
+import { ProblemList } from './ProblemList.js'
 
 interface Props {
   ws: Workspace
@@ -42,28 +42,7 @@ export function InspectorDrawer({ ws, dispatch, sceneId, t, onClose, physics, in
           <h4>{inspected ? t('physics.headingOne', { name: nameOf(ws, inspected) }) : t('physics.heading')}</h4>
           {physics && 'failed' in physics && <p className="status-error">{t('physics.failed', { reason: physics.failed })}</p>}
           {physics && 'report' in physics && found.length === 0 && <p className="hint">{t('physics.none')}</p>}
-          <ul className="problem-list">
-            {found.map(({ mark, problem }) => (
-              <li key={problem ? `${problem.entityId}-${problem.detail}-${problem.otherId ?? ''}-${problem.startFrame}` : mark.stale!.id}>
-                <button data-testid="problem-item" onClick={(e) => onProblem(mark, anchorOf(e.currentTarget))}>
-                  <span>
-                    <span className={`problem-dot${!problem || problem.waiver ? ' kept' : ''}`} />
-                    {inspected ? '' : `${nameOf(ws, mark.entityId)} · `}
-                    {problem ? t(`physics.rule.${problem.detail}`) : t('physics.reason.stale')}
-                  </span>
-                  <span className="hint">
-                    {t('physics.frames', { from: mark.startFrame, to: mark.endFrame })}
-                    {problem && ` · ${problemText(problem, bundle!.names, t).found}`}
-                  </span>
-                  {(problem?.waiver ?? mark.stale) && (
-                    <span className="hint">
-                      {t('physics.label.reason')} · {(problem?.waiver ?? mark.stale)!.reason}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {bundle && <ProblemList found={found} names={bundle.names} whose={!inspected} t={t} onProblem={onProblem} />}
           {inspected && (
             <button data-testid="physics-all" onClick={() => onInspect(null)}>
               {t('physics.showAll')}

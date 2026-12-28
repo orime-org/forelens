@@ -78,6 +78,23 @@ export function filmFiles(records: unknown): { id: string; title: string; file: 
     return { id, title, file: newest && fileOf(newest.videoUrl!) }
   })
 }
+
+// Where the film meets a clip that begins or ends its scene: the end of the scene before and the start of the one after,
+// as far as they have a video. `frames`: how long the clip's own scene is.
+export function scenesBeside(
+  film: ReturnType<typeof filmFiles>,
+  stretch: { scene: string; from: number; to: number },
+  frames: number,
+): { file: string; side: 'before' | 'after'; at: number; of: string }[] {
+  const here = film.findIndex((s) => s.id === stretch.scene)
+  if (here < 0) return []
+  const [before, after] = [film[here - 1], film[here + 1]]
+  return [
+    ...(stretch.from === 0 && before?.file ? [{ file: before.file, side: 'before' as const, at: Infinity, of: before.title }] : []),
+    ...(stretch.to >= frames && after?.file ? [{ file: after.file, side: 'after' as const, at: 0, of: after.title }] : []),
+  ]
+}
+
 // Why these files cannot be used: something they were made from is not in use any more. Null when none is out of date.
 export function outOfDate(root: string, files: string[], itself = false): string | null {
   const library = readLibrary(loadRecords(root))

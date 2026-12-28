@@ -11,9 +11,9 @@ import {
   QUALITY_HIGH,
   type AudioCodec,
 } from 'mediabunny'
-import { exportPlan, type ExportProblemCode, type SceneTarget } from '../../../shared/export-plan.js'
+import { ExportProblem, exportPlan, type SceneTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
-import { createExportRenderer, forPreview } from './renderers.js'
+import { forPreview, giveBack, takeExportRenderer } from './renderers.js'
 import type { DrawnAs } from './scene-graph.js'
 import { mixSounds, type SoundBuffers } from './sound.js'
 import { buildWorld, type World } from './world.js'
@@ -27,12 +27,6 @@ export function renderExportFrame(world: World, renderer: THREE.WebGLRenderer, b
 }
 
 // A known reason this computer cannot export; the window names it in the user's language.
-export class ExportProblem extends Error {
-  constructor(readonly code: ExportProblemCode) {
-    super(code)
-  }
-}
-
 // The sound format this computer exports in; it throws when it can encode no sound, or no picture of this size.
 export async function exportCodec({ width, height }: { width: number; height: number }): Promise<AudioCodec> {
   if (!(await canEncodeVideo('avc', { width, height }))) throw new ExportProblem('noVideoEncoder')
@@ -58,14 +52,14 @@ export async function exportVideo(
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const renderer = createExportRenderer(canvas, width, height)
-  if (as === 'preview') forPreview(renderer)
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
   output.addVideoTrack(source, { frameRate: fps })
   const audio = new AudioBufferSource({ codec: audioCodec, bitrate: QUALITY_HIGH })
   output.addAudioTrack(audio)
   await output.start()
+  const renderer = await takeExportRenderer(canvas, width, height)
+  if (as === 'preview') forPreview(renderer)
   try {
     await audio.add(await mixSounds(bundle.sounds, sounds, fps, bundle.scene.lengthFrames, EXPORT_SAMPLE_RATE))
     for (let t = 0; t < plan.length; t++) {
@@ -75,7 +69,7 @@ export async function exportVideo(
     }
     await output.finalize()
   } finally {
-    renderer.dispose()
+    giveBack(renderer)
   }
   return new Uint8Array(output.target.buffer!)
 }
@@ -159,11 +153,11 @@ export async function recordVideo(bundle: SceneBundle, target: SceneTarget, dept
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const renderer = createExportRenderer(canvas, width, height)
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
   output.addVideoTrack(source, { frameRate: fps })
   await output.start()
+  const renderer = await takeExportRenderer(canvas, width, height)
   try {
     const ranges = pass?.measure(renderer, plan, from, to)
     for (let t = from; t < to; t++) {
@@ -173,7 +167,7 @@ export async function recordVideo(bundle: SceneBundle, target: SceneTarget, dept
     }
     await output.finalize()
   } finally {
-    renderer.dispose()
+    giveBack(renderer)
   }
   return new Uint8Array(output.target.buffer!)
 }

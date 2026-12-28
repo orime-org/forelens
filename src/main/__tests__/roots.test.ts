@@ -2,10 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { filesInState, pictureProblem, statesIn, thingsIn, type Library, type Made } from '../../shared/workspace/pictures.js'
+import {
+  filesInState,
+  onlyShots,
+  pictureProblem,
+  pictureTooMany,
+  statesIn,
+  thingsIn,
+  wholePictures,
+  type Library,
+  type Made,
+} from '../../shared/workspace/pictures.js'
 import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
-import { placeInLibrary } from '../film-library.js'
+import { placeInLibrary, scenesBeside } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
@@ -49,6 +59,14 @@ const made: Made[] = [
 ]
 
 describe('one base picture, and what is drawn from it', () => {
+  it('holds a clip against the scenes it meets, where it begins or ends its own', () => {
+    const film = ['a', 'b', 'c'].map((id) => ({ id, title: id.toUpperCase(), file: id === 'c' ? null : `${id}.mp4` }))
+    const met = (scene: string, from: number, to: number): string[] => scenesBeside(film, { scene, from, to }, 100).map((x) => `${x.side} ${x.of}`)
+    expect(met('b', 0, Infinity)).toEqual(['before A'])
+    expect(met('b', 40, 100)).toEqual([])
+    expect(met('a', 60, 100)).toEqual(['after B'])
+    expect(met('gone', 0, 100)).toEqual([])
+  })
   it('knows how a thing looks in each scene', () => {
     const library = film(base, fallen)
     expect(statesIn(library, 'Table', ['s1'])).toEqual([null])
@@ -64,6 +82,34 @@ describe('one base picture, and what is drawn from it', () => {
     expect(filesInState(library, 'Table', 'on its side')).toEqual(['generated/fallen.png'])
     expect(thingsIn(library, ['s1'], [])).toEqual(['Table'])
     expect(thingsIn(library, ['s1'], [], '')).not.toContain('Knife')
+  })
+  it('asks a clip of some shots only for what those shots show', () => {
+    const library = film(base, fallen, picture('Bowl', 'generated/bowl.png', { base: true }))
+    library.scenes[1]!.summary = 'the Table falls and the Bowl with it\n1. The Table stands.\n2. The Table lies there.\n3. The Bowl alone.'
+    const wants = (...shots: number[]): (string | null)[] => statesIn(onlyShots(library, 's2', shots), 'Table', ['s2'])
+    expect([wants(1), wants(2), wants(1, 2)]).toEqual([[null], ['on its side'], ['on its side', null]])
+    expect(thingsIn(onlyShots(library, 's2', [2]), ['s2'], [])).toEqual(['Table'])
+    expect(thingsIn(onlyShots(library, 's2', [3]), ['s2'], [])).toEqual(['Bowl'])
+  })
+  it('takes a part cut out of a picture for that picture, and one drawn from it for another', () => {
+    const library = film(base)
+    const all = [...made, { file: 'renders/half.png', from: ['generated/table.png'] }, { file: 'renders/leg.png', from: ['renders/half.png'] }]
+    all.push({ file: 'renders/frames/last.jpg', from: ['generated/two.mp4'] }, { file: 'renders/last-cut.png', from: ['renders/frames/last.jpg'] })
+    const problem = (...images: string[]): string | null => {
+      const input = wholePictures(library, all, { images })
+      return pictureProblem(library, ['Table'], input, ['s1']) ?? pictureTooMany(library, ['Table'], input, ['s1'])
+    }
+    expect(problem('./renders/leg.png')).toBeNull()
+    expect(problem('renders/leg.png', 'renders/half.png')).toBeNull()
+    expect(problem('generated/copy.png')).toContain('missing: Table')
+    // The last frame of the clip before goes in beside the pictures, and takes the place of none. A still of the set does not.
+    expect(problem('renders/leg.png', 'renders/last-cut.png')).toBeNull()
+    expect(problem('renders/last-cut.png')).toContain('missing: Table')
+    expect(problem('renders/leg.png', 'renders/s1/cut-frame-3.jpg')).toContain('Take out')
+    // The picture in use can itself be cut out of another, and a part of it stands for it.
+    const cut = film(picture('Table', 'renders/half.png', { base: true }))
+    for (const file of ['renders/half.png', 'renders/leg.png'])
+      expect(pictureProblem(cut, ['Table'], wholePictures(cut, all, { images: [file] }), ['s1'])).toBeNull()
   })
   it('gives a clip the base picture, and the state where the plan has it', () => {
     const library = film(base, fallen)

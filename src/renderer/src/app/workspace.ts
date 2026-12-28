@@ -72,7 +72,7 @@ export interface NewAgent {
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
   // What a coding agent running for one of the project's agents said, and how its task ended.
-  | { type: 'agentReply'; agentId: string; taskId: string; text: string }
+  | { type: 'agentReply'; agentId: string; taskId?: string; text: string }
   // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
   | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string; thinking?: { text: string; ms?: number }; tool?: string | null }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }
@@ -86,7 +86,7 @@ export type WorkspaceAction =
       agentId: string
       title: string
       report: string
-      state: 'done' | 'failed' | 'stopped' | 'cut'
+      state: 'done' | 'failed' | 'stopped' | 'cut' | 'said'
       reportTo?: Task['reportTo']
     }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.

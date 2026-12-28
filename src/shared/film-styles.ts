@@ -1,5 +1,5 @@
-// The looks ForeLens comes with. `look` is what goes into the prompt of every picture and clip, and the example picture
-// of each (assets/styles/<id>.jpg) was made from it by the model the film's pictures are made with
+// The looks ForeLens comes with. `look` is the whole of it, with what places, people and light are like in it: a film's
+// style takes from it what is true of every picture (the art-direction skill). The example picture of each (assets/styles/<id>.jpg) was made from it by the model the film's pictures are made with
 // (scripts/draw-styles.mjs), so what the user picks is what these words give. `moves` goes into the prompts of clips.
 // Names and one line on each are in locales/<code>.json, as `style.<id>` and `style.<id>.about`.
 export const STYLE_GROUPS = ['live', 'drawn', 'painted', 'three', 'handmade'] as const

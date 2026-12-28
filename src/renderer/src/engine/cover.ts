@@ -3,7 +3,7 @@ import { cameraAt, resolveSegments } from '../../../shared/edit-version.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { SetView } from '../../../shared/window-request.js'
 import { filmFrames } from './join-videos.js'
-import { createExportRenderer, forPreview } from './renderers.js'
+import { alive, createExportRenderer, forPreview, giveBack, takeExportRenderer } from './renderers.js'
 import { corners } from './set-corners.js'
 import { poseCamera } from './camera-view.js'
 import { placeShot, segmentOf, type PlacedShot, type ShotOf } from './shot-cameras.js'
@@ -28,7 +28,7 @@ async function drawFrames<T>(
   const world = buildWorld(bundle, { grid: false, as })
   try {
     await world.ready
-    small ??= forPreview(createExportRenderer(document.createElement('canvas'), width, width))
+    small = alive(small, () => forPreview(createExportRenderer(document.createElement('canvas'), width, width)))
     small.setSize(width, Math.round((width * bundle.height) / bundle.width), false)
     return frames.map((frame) => {
       const camera = world.cameras[cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)]
@@ -89,7 +89,7 @@ export async function drawPlaced(
   const world = buildWorld(bundle, { grid: false })
   const { startFrame, endFrame } = segmentOf(bundle, shotId)
   const height = Math.round((width * bundle.height) / bundle.width)
-  const renderer = forPreview(createExportRenderer(document.createElement('canvas'), width, height))
+  const renderer = forPreview(await takeExportRenderer(document.createElement('canvas'), width, height))
   const seen = new THREE.PerspectiveCamera(50, bundle.width / bundle.height, 0.05, 200)
   try {
     await world.ready
@@ -112,7 +112,7 @@ export async function drawPlaced(
     }
   } finally {
     world.dispose()
-    renderer.dispose()
+    giveBack(renderer)
   }
 }
 
@@ -176,7 +176,7 @@ export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: S
   const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: 'preview' })
   await world.ready
   const canvas = document.createElement('canvas')
-  const renderer = forPreview(createExportRenderer(canvas, bundle.width, bundle.height))
+  const renderer = forPreview(await takeExportRenderer(canvas, bundle.width, bundle.height))
   try {
     world.show(0)
     // Where the set has no wall or ceiling the picture stays light, not black.
@@ -197,7 +197,7 @@ export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: S
     return new Uint8Array(await blob.arrayBuffer())
   } finally {
     world.dispose()
-    renderer.dispose()
+    giveBack(renderer)
   }
 }
 
@@ -210,7 +210,7 @@ export async function photographShot(bundle: SceneBundle, cameraId: string | nul
   const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: over ? 'white' : 'preview' })
   await world.ready
   const canvas = Object.assign(document.createElement('canvas'), { width: over ? width * 2 : width, height })
-  const renderer = createExportRenderer(document.createElement('canvas'), width, height)
+  const renderer = await takeExportRenderer(document.createElement('canvas'), width, height)
   if (!over) forPreview(renderer)
   try {
     const camera = world.cameras[cameraId ?? cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)]
@@ -232,7 +232,7 @@ export async function photographShot(bundle: SceneBundle, cameraId: string | nul
     return new Uint8Array(await blob.arrayBuffer())
   } finally {
     world.dispose()
-    renderer.dispose()
+    giveBack(renderer)
   }
 }
 

@@ -1414,6 +1414,20 @@ button.danger {
   overflow-wrap: anywhere;
 }
 
+.composer-area[hidden] {
+  display: none;
+}
+.to-answer {
+  height: auto;
+  padding: 0;
+  gap: 0;
+  border: none;
+  font: inherit;
+}
+.to-answer:hover {
+  background: none;
+  text-decoration: underline;
+}
 .composer-area {
   padding: 0 var(--spacing-xl) var(--spacing-xl);
   display: flex;
@@ -1621,6 +1635,16 @@ button.danger {
 .scene-chip.on,
 .scene-chip.on:hover {
   color: var(--color-on-surface);
+  background: var(--color-surface-selected);
+}
+/* The name and the number of a scene are two buttons on one ground. */
+.scene-tab {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: var(--rounded-md);
+}
+.scene-tab:has(> .scene-chip.on) {
   background: var(--color-surface-selected);
 }
 .notice {
@@ -2512,11 +2536,19 @@ button.annotating-on {
   margin-top: var(--spacing-xs);
 }
 .file-versions button {
+  display: block;
   width: calc(var(--spacing-avatar) * 2);
   height: auto;
-  aspect-ratio: 16 / 9;
   padding: 0;
   overflow: hidden;
+}
+.file-versions button > :is(span, img, video) {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.file-versions button small {
+  display: block;
+  padding: var(--spacing-2xs) 0;
 }
 .file-versions button.on {
   border-color: var(--color-primary);
@@ -2951,15 +2983,27 @@ button.annotating-on {
   color: var(--color-on-surface);
 }
 .problem-count {
-  display: inline-block;
+  height: auto;
   min-width: var(--spacing-lg);
-  margin-left: var(--spacing-xs);
+  margin-right: var(--spacing-sm);
   padding: 0 var(--spacing-xs);
   border-radius: var(--rounded-full);
   background: var(--color-count);
   color: var(--color-on-count);
   font: var(--font-caption);
   text-align: center;
+}
+.problem-count:hover {
+  background: var(--color-count);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-count) 45%, transparent);
+}
+.menu.problem-menu {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-inline;
+  width: calc(var(--spacing-avatar) * 9);
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: normal;
 }
 .problem-title {
   display: flex;

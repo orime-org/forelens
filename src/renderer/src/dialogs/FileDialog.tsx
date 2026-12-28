@@ -61,6 +61,26 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
       ? ws.scenes.flatMap((s, i) => (s.acting ?? []).filter((a) => a.name === card.name).map((a) => ({ scene: sceneLabel(t, i, s.title), a })))
       : []
 
+  // A thing or place is what becomes of it from scene to scene: the states it is in, and who does something with it.
+  const way =
+    card?.kind === 'things' || card?.kind === 'places'
+      ? ws.scenes.flatMap((s, i) => {
+          const scene = sceneLabel(t, i, s.title)
+          const shots = (of: number[]): string => of.map((n) => t('file.shot', { n })).join(' · ')
+          return [
+            ...(s.states ?? [])
+              .filter((x) => x.name === card.name)
+              .map((x) => ({
+                who: [scene, ...(x.shots ? [shots(x.shots)] : [])].join(' · '),
+                acting: { does: x.state, feels: t('file.stateHint', { changes: x.changes, stays: x.stays }) },
+              })),
+            ...(s.acting ?? [])
+              .filter((a) => a.does.includes(card.name!))
+              .map((a) => ({ who: `${scene} · ${shots([a.shot])} · ${a.name}`, acting: { does: a.does, feels: '' } })),
+          ]
+        })
+      : []
+
   // What it was generated from, and what was made from it since.
   const [from, setFrom] = useState<string[]>([])
   const [into, setInto] = useState<string[]>([])
@@ -220,9 +240,10 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                 <div className="file-versions" data-testid="file-versions">
                   <span className="hint">{t('file.versions', { n: card.versions.length })}</span>
                   <div>
-                    {card.versions.map((a) => (
+                    {card.versions.map((a, i) => (
                       <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => onOpen(a.id)}>
                         <Cover asset={a} />
+                        <small>{t('viewer.version', { version: card.versions.length - i })}</small>
                       </button>
                     ))}
                   </div>
@@ -252,6 +273,16 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                       <ActingLine key={`${scene}-${a.shot}`} who={`${scene} · ${t('file.shot', { n: a.shot })}`} acting={a} />
                     ))}
                     {acting.length === 0 && <span className="hint">{t('paper.none')}</span>}
+                  </div>
+                </div>
+              )}
+              {way.length > 0 && (
+                <div className="character" data-testid="way">
+                  <b>{t('file.way')}</b>
+                  <div>
+                    {way.map((x, i) => (
+                      <ActingLine key={i} {...x} />
+                    ))}
                   </div>
                 </div>
               )}
