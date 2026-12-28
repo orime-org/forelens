@@ -2536,11 +2536,19 @@ button.annotating-on {
   margin-top: var(--spacing-xs);
 }
 .file-versions button {
+  display: block;
   width: calc(var(--spacing-avatar) * 2);
   height: auto;
-  aspect-ratio: 16 / 9;
   padding: 0;
   overflow: hidden;
+}
+.file-versions button > :is(span, img, video) {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.file-versions button small {
+  display: block;
+  padding: var(--spacing-2xs) 0;
 }
 .file-versions button.on {
   border-color: var(--color-primary);

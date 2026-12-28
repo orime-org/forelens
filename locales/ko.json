@@ -736,7 +736,7 @@
   "paper.noShotsHint": "감독이 장면별 숏을 쓰면 여기에 나열됩니다.",
   "chat.toTop": "맨 위로",
   "chat.toEnd": "맨 아래로",
-  "file.versions": "모두 {n, number}개 버전, 최신순",
+  "file.versions": "모두 {n, number}개 버전",
   "file.voice": "목소리",
   "file.noVoice": "아직 목소리가 없습니다",
   "file.acting": "샷별 동작과 감정",

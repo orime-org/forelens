@@ -736,7 +736,7 @@
   "paper.noShotsHint": "Each scene's shots are listed here once the director has written them.",
   "chat.toTop": "Go to the newest",
   "chat.toEnd": "Go to the latest message",
-  "file.versions": "{n, plural, one {# version} other {All # versions}}, newest first",
+  "file.versions": "{n, plural, one {# version} other {All # versions}}",
   "file.voice": "Voice",
   "file.noVoice": "No voice yet",
   "file.acting": "Actions and feelings, shot by shot",

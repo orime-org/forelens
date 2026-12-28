@@ -736,7 +736,7 @@
   "paper.noShotsHint": "編導寫好每一場的鏡頭後，會列在這裡。",
   "chat.toTop": "回到最上面",
   "chat.toEnd": "回到最下面",
-  "file.versions": "共 {n, number} 版，新的在前",
+  "file.versions": "共 {n, number} 版",
   "file.voice": "音色",
   "file.noVoice": "還沒有音色",
   "file.acting": "每個鏡頭裡的動作和情緒",

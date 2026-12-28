@@ -220,9 +220,10 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                 <div className="file-versions" data-testid="file-versions">
                   <span className="hint">{t('file.versions', { n: card.versions.length })}</span>
                   <div>
-                    {card.versions.map((a) => (
+                    {card.versions.map((a, i) => (
                       <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => onOpen(a.id)}>
                         <Cover asset={a} />
+                        <small>{t('viewer.version', { version: card.versions.length - i })}</small>
                       </button>
                     ))}
                   </div>

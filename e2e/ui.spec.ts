@@ -498,6 +498,7 @@ test('the asset library shows each person once, finds by name and opens every ve
   await places.click()
   const versions = win.getByTestId('file-versions').locator('button')
   await expect(versions).toHaveCount(2)
+  await expect(versions).toHaveText([t('viewer.version', { version: 2 }), t('viewer.version', { version: 1 })])
   await versions.nth(1).click()
   await expect(versions.nth(1)).toHaveClass(/on/)
   await win.keyboard.press('Escape')
