@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,8 @@ import type { Step } from '../../shared/workspace/records.js'
 import type { AgentEvent, AgentRun } from '../agent-run.js'
 import { writeTable } from '../director-tools.js'
 import type { Judge } from '../judging.js'
-import { showingOld } from '../row-check.js'
+import { rowProblem, showingOld } from '../row-check.js'
+import type { Studio } from '../studio.js'
 
 const url = (file: string): string => `forelens-file://project/${file}`
 let root: string
@@ -180,4 +182,16 @@ it('looks at a row once while a table written meanwhile names it too, and gives 
   expect(asked).toBe(1)
   expect(events.at(-1)).toMatchObject({ kind: 'checked', holds: false })
   expect(text).toContain('did not come to an end: stopped')
+})
+
+it('gives whoever looks at a sound what is heard in it', async () => {
+  records([], [])
+  mkdirSync(join(root, 'audio'))
+  mkdirSync(join(root, '.forelens/heard'))
+  writeFileSync(join(root, 'audio/mix.wav'), 'mix')
+  writeFileSync(join(root, '.forelens/heard', `${createHash('sha256').update('mix').digest('hex').slice(0, 16)}.txt`), '0-2 s: steps in wet snow')
+  const { judge, asked } = judging(() => true)
+  const studio = { gatewayKey: () => 'key', text: (key: string) => key } as unknown as Studio
+  expect(await rowProblem(root, studio, { title: 'Mix', state: 'done', files: ['audio/mix.wav'] }, 'filming', judge)).toBeNull()
+  expect(asked[0]).toContain('- audio/mix.wav\n  What is heard in it:\n0-2 s: steps in wet snow')
 })

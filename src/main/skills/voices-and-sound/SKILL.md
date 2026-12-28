@@ -69,4 +69,6 @@ Clips made apart each make up the sound of the room, so tell that of a place in 
 
 A clip whose picture and acting are right but whose sound is not: do not throw it away. `take_sound` gets its whole sound; `seed-audio-1.5-stem-separation` takes it apart into voices, effects and music; then `place_real_video` with `own_sound` false and, in `sounds`, the parts that stay together with what replaces the rest. That is how music which came uninvited is removed, or changed, without touching a word. Do this only with a clip that has music: where there is none, the part named music can be a second copy of the voice, so leave it out.
 
+You cannot hear what you mixed, so have it listened to with `listen`: the few seconds you changed, and once more the whole when it is joined. Hold what is heard against what is seen in those seconds, and read the loudness beside it: under −38 dBFS is a rustle, whatever it is called. The same second of room sound used twice in a row is heard as a repeat, so take a longer stretch or another one.
+
 When the voice itself is wrong, make the clip again; a line dubbed over it is the last resort, and only when the user asks for it.

@@ -178,7 +178,7 @@ export async function writeTable(
     Array.from({ length: 3 }, async () => {
       for (let r = queue.shift(); r; r = queue.shift()) {
         // Stopped, or the one who looks could not start: the row must not stand as being looked at.
-        const wrong = await rowProblem(run.cwd, run.studio, r, judge, signal).catch(
+        const wrong = await rowProblem(run.cwd, run.studio, r, run.agentId, judge, signal).catch(
           (error: unknown) =>
             `The check did not come to an end: ${error instanceof Error ? error.message : String(error)}. Mark it done again to have it looked at.`,
         )

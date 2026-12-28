@@ -686,6 +686,20 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
     tool(
+      'listen',
+      'Has a sound or video file of the project listened to, since you cannot hear: you get what is heard, second by second, and how loud it is. Call it for every sound you mixed, cut or laid under a clip before you say that it is mended, and to find out what a noise in a clip is. Whoever listens sees no picture and is not told what it should be, so what makes a noise is their guess, and the loudness is measured. With `from` and `to` only that stretch is listened to, and its seconds count from `from`; take one of a few seconds around what you changed.',
+      z.object({
+        file: z.string().describe('A sound or video file in the project folder'),
+        from: z.number().nonnegative().default(0).describe('Seconds'),
+        to: z.number().positive().optional().describe('Seconds; left out, to its end'),
+      }),
+      async ({ file, from, to }) => {
+        const key = studio.gatewayKey()
+        if (!key) throw new Error('Nobody can listen without the Orime Token API key; the user puts it in under Settings.')
+        return (await heardIn(root, studio, file, { key, agentId }, { from, to: to ?? null })) ?? `There is no sound in ${file}.`
+      },
+    ),
+    tool(
       'place_real_video',
       "Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene's real video and shows it as the scene's newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. ForeLens makes the clips equally loud by their voices, takes the clicks off the joins and turns music down while a line of the timeline is said. The voices-and-sound skill says when.",
       z.object({

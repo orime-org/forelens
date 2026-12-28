@@ -4,7 +4,7 @@ import { mediaOf } from '../shared/made-files.js'
 import { isCharacter, isPlace, fileOf, picturesOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import type { Step } from '../shared/workspace/records.js'
 import { assetOf, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
-import { clipSheets, spread } from './clip-input.js'
+import { clipSheets, heardIn, spread } from './clip-input.js'
 import { loadRecords } from './chat-log.js'
 import { filmFiles } from './film-library.js'
 import { hash, keptIn, lookedSince } from './film-review.js'
@@ -21,7 +21,7 @@ const ROW_JUDGE = `You judge whether a piece of work on a film is really there. 
 
 You ask four things. Is all of it there that the row names, none of it empty, broken or cut off? Is it what the row says: this scene, this person or thing, this version, length, size and language, and everything else in the row's own words? Does it go with the plan and with the pictures in use as they are now, and not as they were before something was changed? And can whoever comes next go on from it, or is something it needs still missing?
 
-Severe is only what makes the row untrue or the next step go wrong: a part is missing or is another thing, it was made for how the film was before, or it says something else than the plan. In a white-model video people are pillars with a beak in front, plain shapes in flat colours, and that is how it is meant to be: it gives the video model the space, the paths and the camera, and what hands and faces do stands in the prompt. How well it is made was judged by others and is not asked, except for what anybody would see at once and send back. Say in "found" what you opened and what you saw in it. Change nothing in the project.`
+Severe is only what makes the row untrue or the next step go wrong: a part is missing or is another thing, it was made for how the film was before, or it says something else than the plan. In a white-model video people are pillars with a beak in front, plain shapes in flat colours, and that is how it is meant to be: it gives the video model the space, the paths and the camera, and what hands and faces do stands in the prompt. How well it is made was judged by others and is not asked, except for what anybody would see at once and send back. What is heard in a file was written down for you by somebody who listened to it without seeing the picture or knowing what it should be. Nobody here can hear better than that: that somebody still has to listen is no fault of a row, and how it sounds is for the user. Say in "found" what you opened and what you saw in it. Change nothing in the project.`
 
 // The video each scene is seen with, also when it is out of date.
 const clipsNow = (root: string): { title: string; file: string }[] =>
@@ -54,13 +54,25 @@ export function stillOld(root: string, file: string): string | null {
 }
 
 // What is wrong with a row that is said to be done; null once somebody has looked at it and nothing severe is.
-export async function rowProblem(root: string, studio: Studio | undefined, row: Step, judge: Judge, signal?: AbortSignal): Promise<string | null> {
+export async function rowProblem(
+  root: string,
+  studio: Studio | undefined,
+  row: Step,
+  agentId: string,
+  judge: Judge,
+  signal?: AbortSignal,
+): Promise<string | null> {
   const files = row.files ?? []
   const media = files.filter(mediaOf)
   if (!row.remakes && media.length > 0 && media.every((f) => lookedSince(root, f, 0))) return null
+  const key = studio?.gatewayKey()
   const seen = await Promise.all(
     files.map(async (f) => {
-      if (!studio || mediaOf(f) !== 'video') return [`- ${f}`]
+      const media = mediaOf(f)
+      if (!studio || (media !== 'video' && media !== 'audio')) return [`- ${f}`]
+      const heard = key ? await heardIn(root, studio, f, { key, agentId }).catch(() => null) : null
+      const sound = heard ? [`  What is heard in it:\n${heard}`] : []
+      if (media === 'audio') return [`- ${f}`, ...sound]
       const seconds = fileSeconds(root, f)
       const moments = spread(
         Array.from({ length: Math.ceil(seconds * 2) }, (_, i) => i / 2),
@@ -70,6 +82,7 @@ export async function rowProblem(root: string, studio: Studio | undefined, row: 
       return [
         `- ${f}, ${seconds.toFixed(2)} s, as pictures:`,
         ...(await clipSheets(root, studio, (at, bytes) => write(root, at, bytes), stem, f, moments)).map((s) => `  - ${s}`),
+        ...sound,
       ]
     }),
   )
