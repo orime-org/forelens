@@ -283,8 +283,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             free && model === WORDS_VIDEO
               ? null
               : (standingProblem(library, madeFiles(root), placed, input) ??
-                pictureProblem(library, seen, wholePictures(madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed)) ??
-                pictureTooMany(library, seen, wholePictures(madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed)))
+                pictureProblem(library, seen, wholePictures(library, madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed)) ??
+                pictureTooMany(library, seen, wholePictures(library, madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed)))
           if (problem) throw new Error(problem)
           const silent =
             free && model !== STORY_VIDEO
@@ -316,7 +316,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const placed = placedIn(studio, root, library, scenes ?? []).filter((s) => seen.includes(s.place))
           const problem =
             standingProblem(library, madeFiles(root), placed, input) ??
-            pictureProblem(library, seen, wholePictures(madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed))
+            pictureProblem(library, seen, wholePictures(library, madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed))
           if (problem) throw new Error(problem)
         }
         if (!isFinal(model)) {

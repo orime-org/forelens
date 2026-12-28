@@ -87,12 +87,16 @@ describe('one base picture, and what is drawn from it', () => {
     const library = film(base)
     const all = [...made, { file: 'renders/half.png', from: ['generated/table.png'] }, { file: 'renders/leg.png', from: ['renders/half.png'] }]
     const problem = (...images: string[]): string | null => {
-      const input = wholePictures(all, { images })
+      const input = wholePictures(library, all, { images })
       return pictureProblem(library, ['Table'], input, ['s1']) ?? pictureTooMany(library, ['Table'], input, ['s1'])
     }
     expect(problem('./renders/leg.png')).toBeNull()
     expect(problem('renders/leg.png', 'renders/half.png')).toBeNull()
     expect(problem('generated/copy.png')).toContain('missing: Table')
+    // The picture in use can itself be cut out of another, and a part of it stands for it.
+    const cut = film(picture('Table', 'renders/half.png', { base: true }))
+    for (const file of ['renders/half.png', 'renders/leg.png'])
+      expect(pictureProblem(cut, ['Table'], wholePictures(cut, all, { images: [file] }), ['s1'])).toBeNull()
   })
   it('gives a clip the base picture, and the state where the plan has it', () => {
     const library = film(base, fallen)
