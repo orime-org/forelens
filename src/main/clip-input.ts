@@ -176,14 +176,15 @@ export async function besideIt(
   if (!stretch) return []
   const { fps, cut, scene } = studio.bundle(root, stretch.scene)
   const pictures: string[] = []
+  const frames = resolveSegments(cut, scene.lengthFrames).at(-1)?.endFrame ?? 0
   const beside: { file: string; side: 'before' | 'after'; at: number; of?: string }[] = [
-    ...clipsBeside(stretch, madeFiles(root), but),
-    ...scenesBeside(filmFiles(loadRecords(root)), stretch, resolveSegments(cut, scene.lengthFrames).at(-1)?.endFrame ?? 0),
+    ...clipsBeside(stretch, madeFiles(root), but, frames),
+    ...scenesBeside(filmFiles(loadRecords(root)), stretch, frames),
   ]
   for (const { file, side, at: frame, of } of beside) {
     if (!existsSync(join(root, file))) continue
     const last = fileSeconds(root, file) - 1 / fps
-    const at = Math.min(frame, Math.floor(last * fps))
+    const at = frame === Infinity ? Math.floor(last * fps) : frame
     // From the cut away, a second apart: something may be hidden or turned from the camera right at it.
     const moments = [0, 1, 2]
       .map((s) => at / fps + (side === 'before' ? -s : s))

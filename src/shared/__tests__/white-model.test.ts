@@ -83,5 +83,8 @@ describe('the clips one is cut to', () => {
       { file: 'whole.mp4', side: 'after', at: 228 },
     ])
     expect(clipsBeside({ scene: 's1', from: 0, to: 360 }, made)).toEqual([])
+    // One of the whole scene is noted without its last frame, and is nothing that comes after the scene's end.
+    const all = { file: 'all.mp4', from: [recordingFile('s1', undefined, 'white', '', 'aaaaaaaa')] }
+    expect(clipsBeside({ scene: 's1', from: 300, to: 360 }, [all], [], 360)).toEqual([{ file: 'all.mp4', side: 'before', at: 299 }])
   })
 })
