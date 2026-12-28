@@ -58,7 +58,7 @@ const OWN_VOICE = [
 const OWN_CLIP = [
   'It is me in every shot, near and far: face, hair, build, held part by part against my picture; there is one of me, and nobody else has my face or clothes.',
   'What I wear and carry, piece by piece, shot by shot: as I came out of the scene before, and changed only where my way through the film says so.',
-  'What I do, shot by shot: each thing my way through the film has me do here, from its beginning to its end, done as this body would do it, with the hand and on the side it says, and nothing I would not do.',
+  'What I do, shot by shot: each thing my way through the film has me do here, from its beginning to its end, done as this body would do it, and nothing I would not do. Which hand, which side and in which order count where the story, what I hold or the next shot needs them so; anywhere else my own way of doing it is as good.',
   'What I feel, shot by shot: whether somebody who has read nothing sees that feeling in me, as strong as it is meant, coming out of what has just happened, and changing where it should.',
   'What I say: every line of mine is there, word for word, with my voice and as somebody speaks who feels that; my mouth moves with it and stays still while others speak.',
   'How I come in and leave: my place, body, hands and feeling go on from the end of the scene before this one, and lead to how the next one finds me.',
