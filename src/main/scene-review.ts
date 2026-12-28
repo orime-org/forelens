@@ -350,7 +350,8 @@ export function changesOf(b: SceneBundle): {
     }),
   )
   // Words that only say "looks back" leave the side to the model: it turned a head over the one shoulder while the hand
-  // the words named waved behind the other, which nobody can do.
+  // the words named waved behind the other, which nobody can do. "Over his own left shoulder" went the other way too, three
+  // times of three; "towards the wall, his back to the camera" was right six times of six. So what the camera sees comes first.
   const turns = segments.flatMap((x, i) =>
     s.ids.filter(s.isPerson).flatMap((person) => {
       const [first, end] = [x.startFrame, Math.min(x.endFrame, n) - 1]
@@ -375,7 +376,13 @@ export function changesOf(b: SceneBundle): {
         let by = 0
         for (; f < end && Math.sign(Math.round(step(f) * 10)) === way; f++) by += step(f)
         const [before, after] = [look.front(from, person), look.front(f, person)]
-        tell(from, f, by, 'the whole body turns', `the camera sees ${before} before it and ${after} after it`)
+        tell(
+          from,
+          f,
+          by,
+          'the whole body turns',
+          `the camera sees ${before} before it, ${look.front(from, person, by / 2)} halfway round, and ${after} after it`,
+        )
       }
       for (const o of b.scene.tracks[person] ?? []) {
         if (o.op !== 'reach' || o.limb !== 'head') continue
@@ -388,7 +395,13 @@ export function changesOf(b: SceneBundle): {
         // One look kept up by one action after another is told once.
         if (looks !== null && Math.abs(by - looks) < 20) continue
         looks = by
-        tell(Math.max(first, o.startFrame), f, by, 'the head turns on the shoulders', `the camera then sees ${look.front(f, person, by)}`)
+        tell(
+          Math.max(first, o.startFrame),
+          f,
+          by,
+          'the head turns on the shoulders',
+          `the camera sees ${look.front(f, person, by / 2)} halfway round, and ${look.front(f, person, by)} then`,
+        )
       }
       return said.length === 0
         ? []

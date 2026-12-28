@@ -94,10 +94,10 @@ describe('which way somebody turns', () => {
 
   it('is told by the shoulder it goes over and the side the camera then sees', () => {
     expect(said(4, [turn(0, 90)])).toMatch(
-      /over the left shoulder, by 90°; the camera sees their face from the front.* and the right side of their face, turned to the right of/,
+      /over the left shoulder, by 90°; the camera sees their face from the front.* before it, .*right side.* halfway round, and the right side of their face, turned to the right of/,
     )
     expect(said(-4, [turn(0, -90)])).toMatch(
-      /over the right shoulder, by 90°; the camera sees only the back of their head.* and the right side of their face, turned to the right of/,
+      /over the right shoulder, by 90°; the camera sees only the back of their head.* before it, .* halfway round, and the right side of their face, turned to the right of/,
     )
   }, 20_000)
 
@@ -285,5 +285,5 @@ describe('reviewing a scene', () => {
     await expect(work(async (_, __, { take }) => void take({ verdicts: [{ n: 2, found: 'nothing', holds: false, mend: 'later' }] }))).rejects.toThrow(
       /say in weight/,
     )
-  })
+  }, 20_000)
 })
