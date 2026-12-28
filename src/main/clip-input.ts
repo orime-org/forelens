@@ -25,6 +25,19 @@ export const referenceFiles = (input: Record<string, unknown>): { mark: string; 
 export const unnamedReferences = (input: Record<string, unknown>): string[] =>
   (input['prompt'] ? referenceFiles(input) : []).filter((r) => !String(input['prompt']).includes(r.mark)).map((r) => `${r.mark} (${r.file})`)
 
+// How long the words of a clip are, in Chinese characters, or two words of a language that is written with spaces for
+// one; lines that are spoken and the names of files do not count. The guide of the model has it at most 500
+// (https://docs.byteplus.com/docs/en/modelark/create-video-generation-task-api.md): with the same white model and
+// pictures, two scenes of six seconds came back with bodies nobody has and with cuts of the model's own from 1,500, and
+// as the white model has them from 480.
+// ponytail: the 50 for each second past ten are a guess, to be measured on a long scene.
+export function roomFor(prompt: string, seconds: number): { is: number; most: number } {
+  const told = prompt.replace(/\{\{[^}]*\}\}/g, ' ').replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, ' ')
+  const signs = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu
+  const words = told.replace(signs, ' ').match(/[\p{L}\p{N}]+/gu) ?? []
+  return { is: Math.round((told.match(signs) ?? []).length + words.length / 2), most: Math.max(500, Math.round(seconds) * 50) }
+}
+
 // The input of a clip's full size, with what the gateway reckons its price by; throws when the clip cannot be brought to it.
 export function finalInput(root: string, model: string, input: Record<string, unknown>, wanted: string | undefined): Record<string, unknown> {
   const file = String(input['draft'] ?? '').replace(/^\.?\//, '')

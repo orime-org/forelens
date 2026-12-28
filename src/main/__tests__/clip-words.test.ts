@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
-import { unnamedReferences } from '../clip-input.js'
+import { roomFor, unnamedReferences } from '../clip-input.js'
 import { whoIsWhichColor } from '../scene-words.js'
 
 const input = {
@@ -20,5 +20,16 @@ describe('what goes with a clip', () => {
     const b = readingSample()
     expect(whoIsWhichColor(b).split('; ')).toHaveLength(Object.keys(b.scene.entities).length)
     expect(whoIsWhichColor(b)).toMatch(/^blue (pillar|box): /)
+  })
+})
+
+describe('the room for the words of a clip', () => {
+  it('counts a Chinese character as one and two English words as one, without spoken lines and file marks', () => {
+    expect(roomFor('{{ref:images:1}}回头挥手。她说："慢点骑。"', 6)).toEqual({ is: 6, most: 500 })
+    expect(roomFor('Lin looks back over her left shoulder: "Ride slowly."', 6)).toEqual({ is: 4, most: 500 })
+  })
+  it('gives more room to a longer clip', () => {
+    expect(roomFor('', 10).most).toBe(500)
+    expect(roomFor('', 15).most).toBe(750)
   })
 })

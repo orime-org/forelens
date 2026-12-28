@@ -50,7 +50,7 @@ import {
   planProblem,
   weighed,
 } from './studio.js'
-import { finalInput, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
+import { finalInput, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
 import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
 
@@ -241,6 +241,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const shapes = shapeProblem(await pictureSizes(root, input))
           if (shapes) throw new Error(shapes)
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
+          const room = roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0)
+          if (room.is > room.most)
+            throw new Error(
+              `the prompt is ${room.is} long, and there is room for ${room.most} (Chinese characters, or half an English word each; spoken lines and file marks are not counted). The more it says, the less the model follows the white model, and what it does right by itself comes apart. Do not shorten sentence by sentence: write it anew. Say who is who in the white model and what each picture is; then for each shot what happens, as whole movements with the side they go to, what is felt, and what a hand touches; then what is heard. Leave out what the white model shows (places, paths, sizes, seconds), what the pictures show, how a body does what everybody does, and what would be so anyway.`,
+            )
           const library = inThisClip(root, studio, readLibrary(records), filesIn(root, input))
           if (
             scenes.length === 0 &&
@@ -386,6 +391,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
                 ...given,
                 plan,
                 whole: scene !== undefined,
+                ...(clip ? { room: roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
                 causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
               },
               judge,

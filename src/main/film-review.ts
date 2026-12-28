@@ -8,8 +8,6 @@ import { ActingSchema, KeptLookSchema, ScriptSchema, type Acting, StateSchema, t
 import { heardSince, spokenSince } from './made-by.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
-import { PRINCIPLES } from './scene-review.js'
-import { WHITE_MODEL } from '../shared/white-model.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
 import {
   asOnPicture,
@@ -19,8 +17,10 @@ import {
   CARRY_JUDGE,
   DRAWN,
   DRAWN_JUDGE,
+  BODY_IN_CLIP,
+  BODY_IN_WORDS,
   HELD,
-  OF_THE_NEIGHBOUR,
+  LOOK_JUDGE,
   LOOK_PLAN_JUDGE,
   PLACE_THROUGH,
   SCRIPT_JUDGE,
@@ -28,6 +28,7 @@ import {
   THING_THROUGH,
   THINGS_IN_CLIP,
   WORDS_FIRST,
+  WORDS_JUDGE,
 } from './review-questions.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
@@ -211,38 +212,6 @@ ${WORDS_FIRST}
 ${TEST}
 
 What is settled elsewhere in what you are given counts for every shot: the style of the film, the light of the scene, the shot before, the script.`
-
-// For whoever looks at a picture and whoever looks at the words it is given with, so that both weigh it alike.
-const SHADOW =
-  'A dark patch on the floor or a wall that the light and the thing before it account for is the shadow of that thing, however hard its edge and whatever colour its rim: it comes into a clip as a shadow, and is minor at most. It is a mat or a stain only where nothing throws it, or when it has a thickness, a weave or a pattern.'
-
-const WORDS_JUDGE = `You judge the words a model is about to be given to make a picture, a clip or a sound of a film. You did not write them. The model cannot ask: it makes exactly what the words and files say and makes up the rest, and each try is paid for.
-
-${WHITE_MODEL}
-
-${TEST}
-
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge, beside the white model. All that a picture shows comes into the clip, whatever the words say to leave of it ("only the material" does not hold): a place that ends, stands or opens otherwise than in the white model, a thing drawn into a wall or street of its own, something worn that is on nobody in any picture. A picture that another is painted over shows things in the colours of the white model (a blue box, a cyan mat, a red door that is grey in the film), or the words name a thing by such a colour: some of it stays in the picture, so it is severe, and what mends it is the still from photograph_shot or photograph_set, which has no colours. Where that would make another place, somebody else or something impossible of the clip it is severe, and what mends it is another picture, or this one cut down, not more words. Each picture was judged by itself before it came into use, and a cheap sample is made next, which shows what really came in: one thing drawn a little thicker, larger or plainer in one picture than in another, or a small part of it that shows from a side it should not, is major here and never severe. ${SHADOW} Everyone and everything looks as on the one base picture of them, or as in the state the plan has for these scenes, and the words say for each state what is different from the base picture, where and how much, and that all else is as on it. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Where someone is has three directions, and the words have to settle each of them in every shot, seen from the camera, for each person and each thing they stand at or pass: across the picture (left or right of it), in depth (nearer the camera than it or farther, and what that hides) and in height; and which way they face, what they stand between, and on which side they pass it. The facts from the white model list all of it: go through them one by one. A direction the words leave out is open, however long they are and also when they say to follow the white model. "The chair is behind him to his right" goes by his side, gives one direction, and lets him stand in the seat or on the far side of it. Hold the words and the white model together moment by moment: a chair is seen whole until somebody comes to stand before it, and to ask for the whole chair is wrong only for the time they do. A picture of the place with nobody in it is how it looks before they come and contradicts nothing; one in which the thing stands elsewhere does. What is on somebody or something for a time (snow, rain, dirt, blood, a tear, an open collar) has a place and an amount, and both have to be settled, by a picture that shows the same in every view or by the words: "snow on the shoulders" is open. Where pictures of a clip this one is cut to are given, hold every picture and the words against them, piece by piece from head to foot and round the room: snow, clothes, what they carry, hair, walls, furniture, what lies on the table, light. What this clip would show otherwise jumps at the cut, and is severe unless the story changes it between the two. ${OF_THE_NEIGHBOUR} A picture of somebody or something taken from a frame of another shot, with parts of the place left around it, a door, a chair back, a wall, brings the camera of that shot along: where this one is seen from elsewhere or from farther off it is severe, and what mends it is the same picture cut along the outline. What is seen of a thing on a side its picture does not show, or a seam, strap or pocket drawn otherwise on one that a viewer still takes for the same thing, is minor. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. Hold that against the picture of the thing too: a grip that sits on wood hides the hand on its far side, also where the white model has a pane. Words that ask to see a hand something solid hides ask for what cannot be, and it comes out on the near side: that is severe. How large each person is in each shot is given with what happens in the white model, and settles the size of the shot by whoever is largest in it, also where the plan names another: a clip comes as near as its words say, whatever the white model shows. Words that name a nearer or a wider size are severe. Whether somebody stands, sits or crouches is given there too, since a pillar does not show it: the words have to say it of everyone seen in each shot, also of one who does nothing but stand, or the model picks one; left out, it is severe. What the plan says and the words leave out is open: the model never sees the plan.
-
-Where a clip made before from some of the same files is given, it shows what those files bring. What such a picture might bring in, and did not bring in there, is not to be feared of it now and holds nothing back. What did go wrong there goes wrong again unless the words, the white model or another file now answer it.
-
-Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
-
-const LOOK_JUDGE = `You judge a picture or clip that a model made for a film. You did not make it, and the one who did wants to go on. Open every picture you are given first, and look for what is wrong in it before you look for what is right.
-
-${WHITE_MODEL}
-
-For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Where the white model stands beside the clip, the red lines are its outlines at that moment: hands, cloth and faces may leave them; a table edge, a wall and the side a person is on may not. The lines do not tell who is in front: see in the white model itself, for each person and each thing they stand at or pass, where they are across the picture, in depth and in height, and which covers which, and hold the clip against all three in every shot. Someone who stands inside a chair, or on the other side of it than in the white model or in the shot before, is severe. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. The camera is what a white model is made for: a clip taken from clearly nearer, wider, higher or lower than there, or whose frame cuts off what is seen there, floor, feet, neighbouring houses, is severe. It is told by what stands still, tables, doors, walls, the line of the floor, and by everybody together: when those lie on the outlines, the camera is right. Somebody who then is a little larger or smaller than their pillar, or beside it, stands half a step nearer or farther: that is minor as long as they are on the same side of each person and thing, with the same ones covering them. And whatever was asked, it has to be possible. Everything follows from these principles:
-${PRINCIPLES}
-A picture named as the base picture of somebody or something, a person, a place or a thing, is what every other picture and clip of them is held against, side by side and part by part, and not only the picture it was made from: only what the plan puts under "Changes" for that state may differ, and what it puts under "Stays" is looked for one by one (for another age the shape of the eyes, the ears, the marks; for an overturned table its wood, its size, the scratches it had). Whatever else differs is severe, in a picture as in a clip, when a viewer would take it for somebody or something else or for another room: a pack of another build, a mat or a lamp that is gone or somewhere else. So is a thing the white model has elsewhere at that moment or leaves outside its frame. A picture is filmed as it is, and no word of the prompt mends it. What differs less is major. A thing is built as the white model has it, also on its base picture: the same parts, as wide, high, deep and thick to each other as the sizes given say, a narrow edge narrow, since a hand has to be seen past it; and it stands alone, with nothing of its surroundings that would come into every clip. Where two pictures in use build or colour one thing differently, the door in the picture of the place and the picture of the door, one of them is wrong, whichever was there first: say which goes against the white model. ${SHADOW} A further view of a place is seen from the camera of the still of the set it was painted over: its angle and what its frame cuts off are held against that still and not against the base picture. Pictures of other moments of the same scene are held against this one in the same way, since one clip is given them all: where two differ, say which of them goes against the base picture or the white model, and only when it is this one does it not hold.
-Go over each person piece by piece, cap, hair, collar, left shoulder, right shoulder, sleeves, front, back, what they carry, trousers, shoes, and say of each what lies on it, where and how much: snow, wet, dirt, blood, wear. A picture that shows one person several times has to show the same each time, and the same as the other pictures of them you are given; so does a clip, and so does the clip it is cut to, where pictures of that are given, for people and for the room: walls, furniture, what lies on the table, light. Thick snow on a shoulder in one and flakes in the other is major in a picture of a person, since every clip takes one or the other by chance, and severe between two clips that are cut together, unless the story changes it in between. ${OF_THE_NEIGHBOUR} "The same clothes" is no answer to this.
-Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck? Follow each touch from its first picture to its last: it is the same hand on the same part of the thing, on the side where the person is, and it is in front of or behind the thing's edge, pane or grip as it would be there. A hand that is on this side of a door in one picture and on the other in the next has passed through it.
-
-Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. A difference nobody watching would notice is no fault.
-
-What is heard of a clip or sound was written down for you by somebody who listened to it and was not told what it should be: hold it against the lines and sounds asked for, word for word, who says them, when, and with what feeling. A word written with another character that sounds the same is the same word.${BY_EAR}
-
-Give in found what is seen or heard, and for what does not hold in mend what is wrong, at which second, and what it comes from: the white model, a picture it was made from, the words of the prompt, or the plan.`
 
 const FILM_JUDGE = `You judge a finished film as its first viewer: every scene of it is made, one after the other. You took no part in it. Look at what shows when its scenes stand together, and at whether each still stands where the film was planned. Open every picture first, in order.
 
@@ -519,6 +488,8 @@ export interface Words {
   plan: Plan
   whole: boolean
   causes: string[]
+  // How long the words are, and may be.
+  room?: { is: number; most: number } | undefined
 }
 
 // Judges the words of a clip, and of a picture or sound whether anything comes in that does not belong. A thing made again under the same name goes on from what was settled before.
@@ -539,6 +510,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         ...parts,
         carried,
         { key: hash('held', text), text: HELD },
+        { key: hash('body', text), text: BODY_IN_WORDS },
         {
           key: hash(text, ...w.files),
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
@@ -552,6 +524,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     message: (asked) =>
       [
         `It is for: ${w.title}${w.still ? '' : ', a clip'}.`,
+        ...(w.room ? [`Its words are ${w.room.is} long, of at most ${w.room.most}, counted in Chinese characters or half an English word each.`] : []),
         ...Object.entries(w.input)
           .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
           .map(([k, v]) => `${k}: ${String(v)}`),
@@ -635,7 +608,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
-  if (l.shots.length > 0 && !l.own) parts.push(THINGS_IN_CLIP, ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)))
+  if (l.shots.length > 0 && !l.own) parts.push(BODY_IN_CLIP, THINGS_IN_CLIP, ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)))
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)

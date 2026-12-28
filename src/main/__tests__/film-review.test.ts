@@ -192,10 +192,13 @@ describe('judging the words for a model', () => {
     expect(asked[1]).toEqual([light])
     // Written anew, the light is judged again, and with it what goes through the whole clip.
     expect((await review('Mei sits, a lamp from the left', judge(null, ['Mei sits']))).open).toBe('')
-    const [carried, held, whole] = [/^(\d+)\. What does not belong in it/m, /^(\d+)\. What holds each thing/m, /^(\d+)\. All of it together/m].map((q) =>
-      Number(q.exec(told[0]!)![1]),
-    )
-    expect(asked[2]).toEqual([light, carried, held, whole])
+    const [carried, held, body, whole] = [
+      /^(\d+)\. What does not belong in it/m,
+      /^(\d+)\. What holds each thing/m,
+      /^(\d+)\. Each person as one body/m,
+      /^(\d+)\. All of it together/m,
+    ].map((q) => Number(q.exec(told[0]!)![1]))
+    expect(asked[2]).toEqual([light, carried, held, body, whole])
   })
   it('asks the user at the next call from a chat, without judging the same words again, and keeps what they take', async () => {
     const wrong = judge(/Light/, undefined, 'severe')

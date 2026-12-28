@@ -73,6 +73,54 @@ describe('a hand on a door', () => {
   }, 20_000)
 })
 
+describe('which way somebody turns', () => {
+  // Mei faces along +z, towards or away from a camera on that axis: her left is +x.
+  const said = (camera: number, track: unknown[]): string => {
+    const b = readingSample()
+    b.scene.startState.transforms['mei'] = { position: [0, 0, 0], yawDeg: 0 }
+    b.scene.tracks = { mei: track as never }
+    b.cameras = b.cameras.map(({ id, sensor }) => ({ id, sensor, position: [0, 1.4, camera], target: [0, 1, 0], focalLength: 24 }))
+    b.room = null
+    return changesOf(b).turns.join('\n')
+  }
+  const turn = (from: number, to: number): unknown => ({
+    op: 'move',
+    entityId: 'mei',
+    keys: [
+      { frame: 0, position: [0, 0, 0], yawDeg: from },
+      { frame: 20, position: [0, 0, 0], yawDeg: to },
+    ],
+  })
+
+  it('is told by the shoulder it goes over and the side the camera then sees', () => {
+    expect(said(4, [turn(0, 90)])).toMatch(
+      /over the left shoulder, by 90°; the camera sees their face from the front.* and the right side of their face, turned to the right of/,
+    )
+    expect(said(-4, [turn(0, -90)])).toMatch(
+      /over the right shoulder, by 90°; the camera sees only the back of their head.* and the right side of their face, turned to the right of/,
+    )
+  }, 20_000)
+
+  it('is told of a head that turns on the shoulders, and not of one that hardly does', () => {
+    const look = (x: number, z: number): unknown => ({
+      op: 'reach',
+      entityId: 'mei',
+      limb: 'head',
+      target: { position: [x, 1.5, z] },
+      startFrame: 0,
+      frames: 30,
+    })
+    expect(said(-4, [look(3, -1)])).toMatch(
+      /the head turns on the shoulders to their own left, .* the left side of their face, turned to the left of the picture/,
+    )
+    expect(said(-4, [look(0.3, 3)])).toBe('')
+  }, 20_000)
+
+  it('takes a number that starts anew for the small turn it is', () => {
+    expect(said(4, [turn(170, 190), { ...(turn(-170, -165) as object), keys: [{ frame: 21, position: [0, 0, 0], yawDeg: -170 }] }])).toBe('')
+  }, 20_000)
+})
+
 describe('a look', () => {
   it('is no hand on what is looked at', () => {
     const b = readingSample()
