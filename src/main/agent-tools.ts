@@ -172,8 +172,8 @@ export const PLAN_TOOL = {
 export const BACKGROUND_TOOL = {
   name: 'run_in_background',
   description:
-    'Start a piece of work that takes more than a minute (building a set, making a model, generating pictures or video) in the background, and return at once. ' +
-    'A worker with your role, your project folder and your tools does it; several can run at the same time. When it finishes, its report comes back to you as a new message, which can only reach you after your present reply has ended: never sleep or wait for it. Check the result then and tell the user. ' +
+    'Start a piece of work that takes more than a minute (building a set, making a model, cutting clips together, checking what is there) in the background, and return at once. ' +
+    'A worker with your role, your project folder and your tools, except those that ask the user and `generate`, does it: call `generate` yourself, which goes on in the background by itself; several can run at the same time. When it finishes, its report comes back to you as a new message, which can only reach you after your present reply has ended: never sleep or wait for it. Check the result then and tell the user. ' +
     'The brief is all the worker knows of the conversation, so write everything it needs.',
   inputSchema: z.toJSONSchema(
     z.object({
