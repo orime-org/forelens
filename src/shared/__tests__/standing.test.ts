@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pictureProblem, type Library, type Made, type Stands } from '../workspace/pictures.js'
-import { movedSince, standingProblem, standsBehind, viewsAsNow } from '../workspace/standing.js'
+import { movedSince, standingProblem, standsBehind, viewProblem, viewsAsNow } from '../workspace/standing.js'
 
 const picture = (file: string, base?: true): object => ({
   id: file,
@@ -37,6 +37,14 @@ describe('a picture of a place, held against its set as it is now', () => {
     expect(standsBehind(made, 'generated/shop.png')).toEqual(chair(0.7))
     expect(standsBehind(made, 'generated/now.png')).toEqual(chair(1.2))
     expect(standsBehind(made, 'generated/old-project.png')).toBeNull()
+  })
+  it('has a further view painted over a still of the set, and not over a drawing of it', () => {
+    const library = film(picture('generated/shop.png', true))
+    const ask = (...images: string[]): string | null => viewProblem(library, made, 'Shop', { images })
+    expect(ask('renders/s1/lines.png', 'generated/shop.png')).toContain('photograph_shot with everybody')
+    expect(ask('renders/s1/set-1-bbbbbbbb.jpg', 'generated/shop.png')).toBeNull()
+    expect(ask('generated/shop.png', 'renders/s1/cut-frame-279-empty.jpg')).toBeNull()
+    expect(viewProblem(library, made, 'Table', { images: ['generated/shop.png'] })).toBeNull()
   })
   it('turns down the old picture, and takes the view of the set as it is now in place of the base picture', () => {
     const before = film(picture('generated/shop.png', true))

@@ -1,5 +1,5 @@
 import type { SceneData } from '../operations.js'
-import { baseOf, fileOf, givenImages, picturesOf, type Library, type Made, type Stands } from './pictures.js'
+import { baseOf, fileOf, givenImages, isPlace, picturesOf, type Library, type Made, type Stands } from './pictures.js'
 
 // Where the furniture of a set stands. The picture of a place is painted over a still of its set, and what a picture
 // shows comes into every clip made with it: once a chair has been moved, the old picture puts it back.
@@ -84,4 +84,16 @@ export function standingProblem(library: Library, made: Made[], scenes: Placed[]
   return wrong.length > 0
     ? `The furniture stands elsewhere in these pictures than in the white model, and what a picture shows comes into the clip whatever the words say:\n${wrong.join('\n')}\nThe base picture stays the base picture, and nothing that was made from it is made again for this.`
     : null
+}
+
+// A view of a place is painted over a still of its set, or of a shot without its people, and is told by that still whatever
+// each try is called: it is not counted with the other views.
+export const SET = /^renders\/[^/]+\/(set-[^/]*|[^/]+-frame-\d+-empty)\.jpg$/
+
+// Why a further view of a place cannot be drawn: over a drawing of the agent's own, nobody can tell which view it is, how
+// often it was painted and where the furniture stood.
+export function viewProblem(library: Library, made: Made[], shows: string, input: Record<string, unknown>): string | null {
+  const base = isPlace(library, shows) ? baseOf(library, shows) : undefined
+  if (!base || !standsBehind(made, base) || givenImages(input).some((f) => SET.test(f))) return null
+  return `A view of ${shows} is painted over a still of its set: photograph_shot with everybody and what they carry in \`without\` when it is for one shot, else photograph_set. Put that still itself into \`images\`, and not a crop or a drawing made from it: it is black and white, and by it ForeLens knows which view this is and where everything stood.`
 }

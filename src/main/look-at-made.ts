@@ -19,7 +19,7 @@ import {
   type Library,
 } from '../shared/workspace/pictures.js'
 import { roleOf } from '../shared/workspace/roots.js'
-import { viewsAsNow } from '../shared/workspace/standing.js'
+import { SET, viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
 import { lastLookedAt, lookAt, lookedSince, notedBefore, planIn, wrongWith, type Look } from './film-review.js'
@@ -44,8 +44,6 @@ export interface MadeThing {
 // What several tries are tries of. A picture of one moment of a scene is painted over the still of it, and is told by
 // that still whatever each try is called; a still that shows something else since is another subject.
 const STILL = /^renders\/([^/]+)\/([^/]+)-frame-\d+\.jpg$/
-// So is a view of a place, over the still of its set; it is told by that still too, and not counted with the other views.
-const SET = /^renders\/[^/]+\/set-[^/]*\.jpg$/
 // The scenes whose stills these files hold: a picture painted over one shows that scene, whether or not anybody says so.
 export const scenesOfStills = (library: Pick<Library, 'scenes'>, files: string[]): string[] => [
   ...new Set(files.flatMap((f) => library.scenes.flatMap((s) => (STILL.exec(f)?.[1] === s.id ? [s.id] : [])))),

@@ -477,7 +477,15 @@ describe('judging what was made', () => {
     expect(await askBeforeNext(root, first, judge(null))).toBeNull()
     await paint('2.png', judge(/Light/))
     expect(await askBeforeNext(root, first, judge(null))).toContain('nothing severe is wrong with 2.png')
-    expect(await askBeforeNext(root, first, judge(null), undefined, 'The user wants the lamp lower')).toBeNull()
+    // What its review left is no reason; a clip made from it is, and so is the user having spoken.
+    const again = (): ReturnType<typeof askBeforeNext> => askBeforeNext(root, first, judge(null), undefined, 'The lamp hangs too high')
+    expect(await again()).toContain('nothing severe is wrong with 2.png')
+    noteMaker(root, 'generated/Clip-1.mp4', 'filming', ['2.png'])
+    expect(await again()).toBeNull()
+    rmSync(join(root, '.forelens/made-by.jsonl'))
+    expect(await again()).toContain('nothing severe is wrong with 2.png')
+    appendChat(root, { id: 'u', agentId: 'filming', from: 'user', text: 'Lower the lamp.', attachments: [], at: new Date(Date.now() + 1000).toISOString() })
+    expect(await again()).toBeNull()
     await paint('3.png', judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, first, judge(null))).toContain('Leave 3.png out')
     writeFileSync(join(root, still), 'the camera moved')
@@ -533,6 +541,10 @@ describe('judging what was made', () => {
     const from = [still, 'generated/shop.png']
     const view = subjectOfMade(root, { title: 'The shop', shows: 'Shop', from }, 'image')
     expect(subjectOfMade(root, { title: 'The floor of the shop', from }, 'image')).toBe(view)
+    // So is one over a still of a shot without its people.
+    const empty = 'renders/one/cut-frame-279-empty.jpg'
+    writeFileSync(join(root, empty), 'the shot')
+    expect(subjectOfMade(root, { title: 'The shop', shows: 'Shop', from: [empty] }, 'image')).toMatch(/^view renders\/one\/cut-frame-279-empty/)
     expect(subjectOfMade(root, { title: 'The shop', shows: 'Shop', from: [] }, 'image')).not.toBe(view)
     // The door drawn beside that still is no view of the shop.
     expect(subjectOfMade(root, { title: 'The door', shows: 'Door', from }, 'image')).toBe('image Door')

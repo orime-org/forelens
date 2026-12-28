@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { plannedShots } from '../shared/workspace/acting.js'
 import { summaryOf, type Breakdown } from '../shared/workspace/breakdown.js'
 import { ActingSchema, KeptLookSchema, ScriptSchema, type Acting, StateSchema, type State } from '../shared/workspace/records.js'
-import { loadChat } from './chat-log.js'
+import { heardSince, spokenSince } from './made-by.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
@@ -748,20 +748,22 @@ export function letGoInWords(root: string, clip: string, point: string): boolean
 
 // Asks the user once a subject has been made three times and was wrong each time, before the next one is paid for; what
 // the agent is told when it is not to be made again. A moment or a view of a place painted twice is good enough for the
-// sample once nothing severe is wrong with it, until somebody has a reason to paint it `again`.
+// sample once nothing severe is wrong with it. It is painted `again` only for what has happened since: the user spoke, a
+// picture it is made from was replaced, or a clip was made from it and showed what is wrong.
 export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
-  const twice = l && !again && /^(moment|view) /.test(subject) && l.history.length > 1
+  const last = l?.history.at(-1)?.at ?? ''
+  const reason = again && l && (heldBackBy(l).length > 0 || heardSince(root, l.files, last))
+  const twice = l && !reason && /^(moment|view) /.test(subject) && l.history.length > 1
   const view = subject.startsWith('view ')
   if (twice && !view && heldBackBy(l).length > 0)
     return `Not generated: this moment has been painted ${l.history.length} times and something severe was wrong with it each time. A clip made from the white model needs no picture of its moments: the white model has where everything is, and the base pictures what it looks like. Leave ${l.files.join(', ')} out and go on. Only when a clip has to start from this very picture, or the user wants it, say what is different this time in \`again\`.`
   if (twice && heldBackBy(l).length === 0)
-    return `Not generated: this ${view ? 'view of the place' : 'moment'} has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. ${view ? 'Hold it and the view that was in use before against the base picture, lamp, walls, door and furniture, put the one that is more like it in use, say in the words where small things stand,' : 'Use that one'} and go on to the sample, where what is left shows in movement. When the user wants it otherwise, or a picture it is made from has changed since, say that in \`again\`.`
+    return `Not generated: this ${view ? 'view of the place' : 'moment'} has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. ${view ? 'Hold it and the view that was in use before against the base picture, lamp, walls, door and furniture, put the one that is more like it in use, say in the words where small things stand,' : 'Use that one'} and go on to the sample, where what is left shows in movement. Small things the review left are no reason to paint it another time. When the user wants it otherwise, a picture it is made from has been replaced, or a clip made from it came out wrong because of it, say that in \`again\`.`
   if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
   // They have seen what came back and spoken since: that is the answer, and asking again would only make them wait.
-  const last = l.history.at(-1)?.at ?? ''
-  if (loadChat(root).some((m) => m.from === 'user' && m.at > last)) {
+  if (spokenSince(root, last)) {
     writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
     return null
   }

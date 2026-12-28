@@ -23,7 +23,7 @@ import {
   voiceProblem,
   type Library,
 } from '../shared/workspace/pictures.js'
-import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
+import { standingProblem, viewProblem, viewsAsNow } from '../shared/workspace/standing.js'
 import { drawnFromProblem } from '../shared/workspace/roots.js'
 import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
 import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/workspace/white-model.js'
@@ -123,7 +123,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .min(1)
         .optional()
         .describe(
-          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
+          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, which picture it is made from has been replaced since, or what came out wrong in a clip made from it because of it; small things its review left are no reason",
         ),
       full_size_wanted: z
         .string()
@@ -227,6 +227,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         )
         const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root)) : null
         if (rooted) throw new Error(rooted)
+        const unplaced = shows && state === undefined && !anew && !isFinal(model) ? viewProblem(readLibrary(records), madeFiles(root), shows, input) : null
+        if (unplaced) throw new Error(unplaced)
         if (old) throw new Error(old)
         const draft = isFinal(model) ? wrongWith(root, String(input['draft']), true) : null
         if (draft)
