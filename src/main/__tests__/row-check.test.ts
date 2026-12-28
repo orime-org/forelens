@@ -44,6 +44,8 @@ const records = (steps: Step[], clips: object[]): void =>
       assets: [
         asset('a', 'Door', 'generated/wood.png', { step: 'verifying' }),
         asset('b', 'Door', 'generated/steel.png', { base: true }),
+        // Every clip stays ready in the library, also one that was replaced.
+        { ...asset('v', 'Riding off', 'generated/old.mp4'), media: 'video', name: undefined },
         asset('c', 'Street', 'generated/street.png', { kind: 'location', base: true }),
       ],
     }),

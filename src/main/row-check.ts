@@ -48,6 +48,8 @@ export function stillOld(root: string, file: string): string | null {
   if (madeFiles(root).some((m) => m.file === file && m.asIs)) return null
   const scene = clipsNow(root).find((c) => c.file === file)
   if (scene) return `the scene "${scene.title}" is still seen with ${file}`
+  // A clip is replaced by another one in its scene, and stays in the library as it is.
+  if (mediaOf(file) === 'video') return null
   return assetOf(readLibrary(loadRecords(root)), file)?.step === 'ready' ? `${file} is still in use` : null
 }
 
