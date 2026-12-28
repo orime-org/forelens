@@ -406,7 +406,7 @@ describe('judging what was made', () => {
     for (const file of ['3.png', '4.png', '5.png']) await own(file, judge(/^My hair/, [], 'severe'))
     expect(wrongWith(root, '5.png')).toBeNull()
   })
-  it('shows the judge of the words how the same pictures came out in the try before', async () => {
+  it('shows the judge of the words how the same pictures came out in clips made before', async () => {
     const looks = { cast: false, title: 'One', prompt: 'Mei', pictures: [], heard: null, given: [], plan: plan(), shots: [], causes: [] }
     await lookAt(root, { ...looks, subject: 'video s1', files: ['generated/a.mp4'] }, judge(null))
     noteMaker(root, 'generated/a.mp4', 'filming', ['bowl.png', 'renders/s1/cut-white-1.mp4'])
@@ -417,7 +417,8 @@ describe('judging what was made', () => {
     expect(seen.pictures).toEqual([expect.stringContaining('renders/looked/a-1.jpg')])
     // One that was made from other pictures says nothing about these.
     expect(tryBefore(root, 'video s1', ['door.png'])).toEqual({ files: [], pictures: [] })
-    expect(tryBefore(root, 'video s2', ['bowl.png'])).toEqual({ files: [], pictures: [] })
+    // Another scene made from the same picture shows what it brings as well.
+    expect(tryBefore(root, 'video s2', ['bowl.png']).files).toEqual([expect.stringMatching(/a clip of this film, was made from bowl\.png too/)])
   })
   it('asks the user before a fourth try', async () => {
     const user = (goOn: boolean, said = ''): Judge => Object.assign(judge(null), { user: async () => ({ goOn, said }) })

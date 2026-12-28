@@ -70,19 +70,25 @@ export function besideMoment(
   }
   return [...settled.map((file) => ({ mark: '', file })), ...[...others.values()].map((file) => ({ mark: 'Another moment of the same scene:', file }))]
 }
-// How the try before came out, when it was made from some of the pictures that are sent again: a judge of the words would
-// otherwise have to guess what they bring into a clip.
+// How clips came out that were made from some of the pictures that are sent again: the try before, and for the other
+// pictures the newest clip of any scene. A judge of the words would otherwise have to guess what they bring into a clip.
 export function tryBefore(root: string, subject: string, sent: string[]): { files: string[]; pictures: string[] } {
-  const clip = lastLookedAt(root, subject).find((f) => mediaOf(f) === 'video')
-  const again = clip ? madeFrom(root, clip).filter((f) => mediaOf(f) === 'image' && sent.includes(f)) : []
-  const stem = clip && basename(clip).replace(/\.\w+$/, '')
-  const sheets = Array.from({ length: 9 }, (_, i) => `renders/looked/${stem}-${i + 1}.jpg`).filter((f) => existsSync(join(root, f)))
-  return again.length === 0 || sheets.length === 0
-    ? { files: [], pictures: [] }
-    : {
-        files: [`Not given to the model: ${clip}, the try before this one, was made from ${again.join(', ')} too.`],
-        pictures: sheets.map((f) => `${f}: how the try before this one came out`),
-      }
+  const own = lastLookedAt(root, subject).find((f) => mediaOf(f) === 'video')
+  const others = madeFiles(root).flatMap((m) => (mediaOf(m.file) === 'video' && m.file !== own ? [m.file] : []))
+  const open = new Set(sent.filter((f) => mediaOf(f) === 'image'))
+  const seen: { files: string[]; pictures: string[] } = { files: [], pictures: [] }
+  for (const clip of [...(own ? [own] : []), ...others.reverse()]) {
+    if (open.size === 0) break
+    const again = madeFrom(root, clip).filter((f) => open.has(f))
+    const stem = basename(clip).replace(/\.\w+$/, '')
+    const sheets = Array.from({ length: 9 }, (_, i) => `renders/looked/${stem}-${i + 1}.jpg`).filter((f) => existsSync(join(root, f)))
+    if (again.length === 0 || sheets.length === 0) continue
+    for (const f of again) open.delete(f)
+    const which = clip === own ? 'the try before this one' : 'a clip of this film'
+    seen.files.push(`Not given to the model: ${clip}, ${which}, was made from ${again.join(', ')} too.`)
+    seen.pictures.push(...sheets.map((f) => `${f}: how ${which} came out`))
+  }
+  return seen
 }
 // What the picture of a place or thing is held against besides its base picture: the set it stands in as the white model
 // has it, with the size of everything there, and the pictures in use of the place and of what stands in it. A clip is
