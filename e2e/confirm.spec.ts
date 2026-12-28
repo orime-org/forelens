@@ -1719,6 +1719,8 @@ test('the user picks another way to film a shot from pictures of their own scene
       .getByTestId('message')
       .filter({ hasText: t('shot.over-shoulder') }),
   ).toHaveCount(1)
+  // The director answers first: its turn begins a moment after the message is there, and would take the calls below.
+  await expect(win.getByTestId('agent-panel').getByText('E2E_DIRECTOR_REPLY')).toHaveCount(1, { timeout: 30_000 })
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
 
   writeFileSync(

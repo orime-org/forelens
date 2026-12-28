@@ -28,7 +28,10 @@ async function showPage(win: Page, html: string, key = `test-${pages++}`): Promi
     },
     { key, html },
   )
-  return opened()
+  const shown = await opened()
+  // Until it is painted, a click on it goes to the window behind it.
+  await shown.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  return shown
 }
 
 // The first note in the sample saves it as a project of the user's own, which loads the page again: said before a case
