@@ -212,7 +212,8 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
 
 // The input with every part that was cut out of a picture standing for that picture. A part is that very picture, without
 // what does not belong in this clip, so it shows nothing another way. One drawn anew from it is another picture, and one the
-// library has under a name, cut out or not, stands for itself.
+// library has under a name, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
+// nothing in the library, so it is left out.
 export function wholePictures(library: Pick<Library, 'assets'>, made: Made[], input: Record<string, unknown>): Record<string, unknown> {
   const from = new Map(made.map((m) => [m.file, m.from ?? []]))
   const named = new Set(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [fileOf(a.url)] : [])))
@@ -222,13 +223,14 @@ export function wholePictures(library: Pick<Library, 'assets'>, made: Made[], in
       known.add(file)
       const [source, ...more] = from.get(file) ?? []
       if (source && more.length === 0 && /\.(png|jpe?g|webp)$/i.test(source)) file = source
+      else if (source && /\.(mp4|webm|mov)$/i.test(source)) return null
     }
     return file || x
   }
   return {
     ...input,
-    ...(input['image'] === undefined ? {} : { image: whole(input['image']) }),
-    ...(Array.isArray(input['images']) ? { images: input['images'].map(whole) } : {}),
+    ...(input['image'] === undefined ? {} : { image: whole(input['image']) ?? input['image'] }),
+    ...(Array.isArray(input['images']) ? { images: input['images'].map(whole).filter((x) => x !== null) } : {}),
   }
 }
 

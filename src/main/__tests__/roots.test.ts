@@ -86,6 +86,7 @@ describe('one base picture, and what is drawn from it', () => {
   it('takes a part cut out of a picture for that picture, and one drawn from it for another', () => {
     const library = film(base)
     const all = [...made, { file: 'renders/half.png', from: ['generated/table.png'] }, { file: 'renders/leg.png', from: ['renders/half.png'] }]
+    all.push({ file: 'renders/frames/last.jpg', from: ['generated/two.mp4'] }, { file: 'renders/last-cut.png', from: ['renders/frames/last.jpg'] })
     const problem = (...images: string[]): string | null => {
       const input = wholePictures(library, all, { images })
       return pictureProblem(library, ['Table'], input, ['s1']) ?? pictureTooMany(library, ['Table'], input, ['s1'])
@@ -93,6 +94,10 @@ describe('one base picture, and what is drawn from it', () => {
     expect(problem('./renders/leg.png')).toBeNull()
     expect(problem('renders/leg.png', 'renders/half.png')).toBeNull()
     expect(problem('generated/copy.png')).toContain('missing: Table')
+    // The last frame of the clip before goes in beside the pictures, and takes the place of none. A still of the set does not.
+    expect(problem('renders/leg.png', 'renders/last-cut.png')).toBeNull()
+    expect(problem('renders/last-cut.png')).toContain('missing: Table')
+    expect(problem('renders/leg.png', 'renders/s1/cut-frame-3.jpg')).toContain('Take out')
     // The picture in use can itself be cut out of another, and a part of it stands for it.
     const cut = film(picture('Table', 'renders/half.png', { base: true }))
     for (const file of ['renders/half.png', 'renders/leg.png'])
