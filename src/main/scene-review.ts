@@ -24,7 +24,7 @@ import { physicsScene } from './physics-scene.js'
 
 export const PRINCIPLES = [
   '1. Nothing changes by itself. What makes a thing start, stop, turn, open or change is there, touching it (or is weight, wind, a motor), and at work the moment the change begins, for as long as it goes on.',
-  '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, everything rests on something that carries it, and nothing is in another place, size or state after a cut than before it without the time and the way to get there.',
+  '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, and what nothing carries falls: it stands or lies on something, a hand or a body holds it, or it hangs from what can hold it, a hook, a nail, a strap that goes round, a hinge, a seam, which both things are seen to have. That the words or the scene say it hangs there is no support: a bag against the back of a chair without a hook drops to the floor. And nothing is in another place, size or state after a cut than before it without the time and the way to get there.',
   "3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it, and by the way that takes the least: nobody turns away and back, or steps to and fro, unless something seen makes them. It moves as one: whoever turns to look at or greet somebody turns head, shoulders and chest the same way round, and the arm on that side goes with them; a head that looks back over one shoulder while the hand waves behind the other is put together from two people. One goes to a thing before using it, sits with one's back to the seat, sees or hears a thing before answering it. Everyone does a thing as anybody would with what they have on and in their hands: what is in the way of it is taken off or put down first, by hands seen to do it, in a place that holds it.",
   '4. Whoever watches can tell why. The cause of every change that is seen is itself seen, or was seen or heard before, or is told by the picture; and what is seen stands where the eye needs it to understand the space.',
 ].join('\n')
@@ -82,8 +82,9 @@ export function changesOf(b: SceneBundle): {
       .sort((x, y) => x[1] - y[1])
       .map(([o, d]) => `${name(o)} ${d <= 0.02 ? 'touching' : `${round(d)} m away`}`)
     const held = s.heldBy(id, f)
+    const under = s.hangsBy(id, f) ?? 0
     const stands = held
-      ? `fixed to ${name(held.entityId)} at its ${held.point}`
+      ? `attached to ${name(held.entityId)} at its ${held.point}${under > b.world.tolerance ? `, with nothing under it for ${round(under)} m` : ''}`
       : `underside ${round(s.heightOf(id, f))} m above the floor, ${round(s.gapBelow(id, f))} m above what is under it`
     return `at (${[p.x, p.y, p.z].map(round).join(', ')}) facing ${facing(id, f)}°, ${round(sizeOf(id, f)[1]!)} m high, ${stands}; around it: ${near.join(', ') || 'nothing within 0.6 m'}${segments.length > 0 ? `; ${seen(f)[id]}% of it is seen in the picture` : ''}`
   }
@@ -122,6 +123,20 @@ export function changesOf(b: SceneBundle): {
       'changes place or turns',
       (f) => free(f) && (all[f]!.poses[id]!.position.distanceTo(all[f + 1]!.poses[id]!.position) > 0.001 || Math.abs(s.yaw(id, f + 1) - s.yaw(id, f)) > 0.1),
     )
+    // Hanging is no change, but nobody asked what by: a bag was filmed stuck to the back of a chair.
+    for (let from = 0; from < n; from++) {
+      const holder = s.heldBy(id, from)?.entityId
+      const hangs = (f: number): boolean => s.heldBy(id, f)?.entityId === holder && (s.hangsBy(id, f) ?? 0) > b.world.tolerance
+      if (!hangs(from)) continue
+      let to = from
+      while (to < n - 1 && hangs(to + 1)) to++
+      found.push({
+        at: from,
+        frames: [from],
+        text: `${span(from, to)}: ${name(id)} stays up on ${name(holder!)} with nothing under it. What holds it there? Say in found by which part of the one it hangs on which part of the other, on which picture you see each of the two parts, and whether it is long, wide and strong enough for the other. It holds only when both parts are there: on the base pictures when there are any, else in the looks the plan gives them. That somebody writes it hangs there, or that a strap goes round, shows no part: two short handles go over a hand and not over the back of a chair. When you would have to add a hook, a longer strap or anything else to make it stay, it falls: severe, and mend says where it stands or lies instead, or which part the thing is given, on its base picture too.\n    there: ${around(id, from)}`,
+      })
+      from = to
+    }
     if (s.isPerson(id)) stretches(id, 'changes height (sits or lies down, gets up)', (f) => Math.abs(sizeOf(id, f + 1)[1]! - sizeOf(id, f)[1]!) > 0.001)
     const holder = (f: number): string => {
       const held = s.heldBy(id, f)
@@ -661,6 +676,8 @@ export interface ReviewWork {
   meant: string[]
   // The planned shots of the scene, in the plan's words.
   planned: string[]
+  // The base picture of each person, thing and place in it: "name: file".
+  looks: string[]
   judge: Judge
   // Pictures of the scene at these frames, put into the project; their paths.
   pictures(frames: number[]): Promise<string[]>
@@ -683,7 +700,7 @@ export function causesOf(root: string, sceneId: string, bundle: SceneBundle): st
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
-export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, judge, pictures, signal }: ReviewWork): Promise<string> {
+export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, looks, judge, pictures, signal }: ReviewWork): Promise<string> {
   const { setting, changes, contacts, covers, relations, turns } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
@@ -694,10 +711,14 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     frames: segments.flatMap((x) => [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1]),
   }))
   const questions = [...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
-  const reasons = [
-    ...bundle.written.waivers.map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`),
-    ...meant,
-  ]
+  const reasonsOf = (claimed: boolean): string[] =>
+    bundle.written.waivers
+      .filter((w) => (w.rule === 'support') === claimed)
+      .map((w) => `${bundle.names[w.entityId] ?? w.entityId}, frames ${w.startFrame}-${w.endFrame}: ${w.reason}`)
+  // What is said to hold a thing up is no story but a claim of whoever built the scene: believed once, it had a bag filmed
+  // stuck to the back of a chair.
+  const claims = reasonsOf(true)
+  const reasons = [...reasonsOf(false), ...meant]
   const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
   const { verdicts, open, left, note } = await judgeOpen({
     questions,
@@ -719,6 +740,16 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
       const files = await pictures(shown)
       return [
         setting,
+        ...(claims.length > 0
+          ? [
+              '',
+              'What whoever built the scene says holds these up. It is a claim, to be checked against the sizes and the base pictures like everything else:',
+              ...claims.map((r) => `- ${r}`),
+            ]
+          : []),
+        ...(looks.length > 0
+          ? ['', 'Their base pictures, on which they are as they really look; open those of whatever you judge by its parts:', ...looks.map((l) => `- ${l}`)]
+          : []),
         ...(reasons.length > 0 ? ['', 'Meant by the story, or done by a machine:', ...reasons.map((r) => `- ${r}`)] : []),
         '',
         `Every change, in order${planned.length > 0 ? ', and then every planned shot' : ''}:`,
@@ -732,6 +763,6 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
     signal,
   })
   if (open.length === 0)
-    return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}${turns.length > 0 ? `\nWhich way each person turns, which the prompt has to say each time, by their own side and by what the camera then sees:\n${turns.map((c) => `- ${c}`).join('\n')}` : ''}${relations.length > 0 ? `\nWhere each person is from what is near them, in all three directions: the prompt says it of what they sit on, go round, reach for or stand close to, and the white model shows the rest:\n${relations.map((c) => `- ${c}`).join('\n')}` : ''}${covers.length > 0 ? `\nWho is in front of what as the camera sees it, for the same:\n${covers.map((c) => `- ${c}`).join('\n')}` : ''}`
+    return `Nothing keeps scene ${sceneId} from going on: record it and make its sample.${left.length > 0 ? ` Noted, to be mended when you next change the scene and not before; the user reads it with the sample:\n${told(left)}\n` : ''} What causes each, for the prompt:\n${changes.map((c, i) => `${i + 1}. ${c.text.split('\n')[0]} — ${verdicts.get(c.key)?.found ?? 'changed since it was judged: see to its cause yourself'}`).join('\n')}${contacts.length > 0 ? `\nWhere the hands are, which the white model does not show and the prompt has to say:\n${contacts.map((c) => `- ${c}`).join('\n')}` : ''}${turns.length > 0 ? `\nWhich way each person turns, which the prompt has to say each time, by what they turn to in the picture and what the camera sees of them:\n${turns.map((c) => `- ${c}`).join('\n')}` : ''}${relations.length > 0 ? `\nWhere each person is from what is near them, in all three directions: the prompt says it of what they sit on, go round, reach for or stand close to, and the white model shows the rest:\n${relations.map((c) => `- ${c}`).join('\n')}` : ''}${covers.length > 0 ? `\nWho is in front of what as the camera sees it, for the same:\n${covers.map((c) => `- ${c}`).join('\n')}` : ''}`
   return `${open.length} of the ${questions.length} changes and planned shots of scene ${sceneId} do not hold:\n${told(open, note)}\nMend each at its cause, not only on the frame it shows, and look at what else the same cause touches. A planned shot whose words cannot be told is the director's to change. Then run check_scene and review_scene again: what you changed goes on without a second look, so be sure of it yourself, and what you left as it was is judged again.`
 }

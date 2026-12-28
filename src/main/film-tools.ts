@@ -9,7 +9,7 @@ import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, modelProblem } from '../shared/film-models.js'
-import { baseOf, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
+import { baseOf, basesIn, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
 import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } from '../shared/workspace/roots.js'
 import { madeOfStretch, recordingFile, whiteModelNotRight } from '../shared/workspace/white-model.js'
 import { WEAR } from '../shared/wear.js'
@@ -103,6 +103,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           bundle: b,
           meant,
           planned: planIn(loadRecords(root), [scene]).scenes.flatMap((s) => s.shots.map(shotText)),
+          looks: basesIn(readLibrary(loadRecords(root)), scene, Object.values(b.names)),
           judge,
           signal,
           pictures: async (frames) => {

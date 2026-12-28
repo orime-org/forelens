@@ -80,6 +80,12 @@ export function baseOf(library: Library, name: string): string | null {
   const base = used.find((a) => a.base) ?? (used.length === 1 ? used[0] : undefined)
   return base ? fileOf(base.url!) : null
 }
+// The base pictures of the place of a scene and of these people and things in it, as "name: file".
+export const basesIn = (library: Library, sceneId: string, names: string[]): string[] =>
+  [...new Set([library.scenes.find((s) => s.id === sceneId)?.set?.name ?? '', ...names])].flatMap((name) => {
+    const base = name && baseOf(library, name)
+    return base ? [`${name}: ${base}`] : []
+  })
 // The files that show or sound like them in this state: what a clip has to be given one of.
 export function filesInState(library: Library, name: string, state: string | null, media: 'image' | 'audio' = 'image'): string[] {
   const used = (media === 'image' ? picturesOf : voicesOf)(library, name).filter((a) => a.step === 'ready')

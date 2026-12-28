@@ -92,6 +92,14 @@ function checkSupport({ fps, shapes, world: { gravity, tolerance } }: PhysicsInp
       if (offFall(heights, Math.abs(gravity), fps) > tolerance)
         report('floats', id, { startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
     }
+    // Attached to a thing and with nothing under it, it stays up only because the scene says so: a bag stuck to the back
+    // of a chair without a hook was filmed that way. What really holds it is for whoever judges the reason to say.
+    const hung = s.everyFrame.map((f) => {
+      const gap = s.hangsBy(id, f)
+      return gap !== undefined && gap > tolerance ? gap : null
+    })
+    for (const r of runs(hung))
+      report('hangs', id, { otherId: s.heldBy(id, r.start)!.entityId, startFrame: r.start, endFrame: r.end, measured: r.worst, limit: tolerance })
   }
   return airborne
 }

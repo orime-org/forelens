@@ -23,6 +23,7 @@ const work = (judge: Judge, mark = 'aaaaaaaa', bundle = readingSample()) =>
     bundle,
     meant: [],
     planned: ['Lin reads'],
+    looks: ['Chair: chair.png'],
     judge,
     pictures: async (frames) => [`${frames.length}.jpg`],
   })
@@ -37,6 +38,32 @@ describe('the changes of a scene', () => {
     expect(has(/Letter \(letter\), held by nobody until then, is now held by Lin \(lin\) \(hand_r\)/)).toBe(true)
     expect(has(/Letter \(letter\) becomes "open", by Lin/)).toBe(true)
     expect(has(/Lin \(lin\) reaches with hand_r for Letter/)).toBe(true)
+  })
+})
+
+describe('what hangs on a thing', () => {
+  it('is asked what holds it, once for as long as it hangs', () => {
+    const b = readingSample()
+    b.shapes['chair'] = {
+      ...b.shapes['chair']!,
+      attachPoints: { ...b.shapes['chair']!.attachPoints, back: { position: [0, 0.7, -0.4], rotationDeg: [0, 0, 0] } },
+    }
+    b.scene.tracks = { letter: [{ op: 'attach', entityId: 'letter', to: { entityId: 'chair', point: 'back' }, startFrame: 0, endFrame: 48 }] }
+    const asked = changesOf(b).changes.filter((c) => c.text.includes('What holds it there?'))
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.text).toMatch(/^frames 0-47 .*Letter \(letter\) stays up on .*\(chair\) with nothing under it/)
+  })
+
+  it('gives the judge what is said to hold it as a claim, with the base pictures', async () => {
+    const b = readingSample()
+    b.written.waivers = [
+      { id: 'w', rule: 'support', entityId: 'letter', startFrame: 0, endFrame: 48, reason: 'its strap goes round' },
+      { id: 'x', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 48, reason: 'a ghost' },
+    ]
+    let asked = ''
+    await work(async (i, message, t) => ((asked = message), everythingHolds(i, message, t)), 'aaaaaaaa', b)
+    expect(asked).toMatch(/It is a claim[^\n]*\n- Letter, frames 0-48: its strap goes round\n\n[^\n]*\n- Chair: chair\.png/)
+    expect(asked).toMatch(/Meant by the story[^\n]*\n- Door, frames 0-48: a ghost\n\n/)
   })
 })
 

@@ -236,6 +236,27 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     return dropTo(along, [across, STRIDE], STEP_UP, higher) <= tolerance && Math.min(height, dropTo(along, [across, STRIDE], 0, lower)) <= STEP_UP ? 0 : gap
   }
 
+  // How far whatever is attached to a thing is above what is under it, from the side of it that is down, however it lies:
+  // 0 or less when that carries it. Undefined for what is no such thing: held by somebody, or fixed to the building.
+  const hangsBy = (id: string, f: number): number | undefined => {
+    const holder = heldBy(id, f)?.entityId
+    if (gravity === 0 || shapes[id]!.fixed || holder === undefined || isPerson(holder)) return undefined
+    const { position, quaternion } = moments[f]!.poses[id]!
+    const size = moments[f]!.sizes[id]!
+    const downwards = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
+      .flatMap((axis, side) => [1, -1].map((sign) => ({ side, axis: axis.clone().multiplyScalar(sign) })))
+      .map((x) => ({ ...x, rise: x.axis.clone().applyQuaternion(quaternion).y * up }))
+      .reduce((a, b) => (b.rise > a.rise ? b : a))
+    const face = new Vector3(0, size[1]! / 2, 0).addScaledVector(downwards.axis, -size[downwards.side]! / 2)
+    const [w, h, d] = size as [number, number, number]
+    // A little smaller than it, so that touching the side of something does not carry it.
+    const half = [downwards.side === 0 ? h : w, downwards.side === 2 ? h : d].map((n) => Math.max(0.005, n / 2 - tolerance)) as [number, number]
+    const others = ids.filter((o) => o !== id && root(o, f) !== id && heldBy(o, f)?.entityId !== id).map((o) => solid(o, f))
+    const turned = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), downwards.axis)
+    const pose = { position: face.applyQuaternion(quaternion).add(position), quaternion: quaternion.clone().multiply(turned) }
+    return Math.min(pose.position.y * up - ground, dropTo(pose, half, tolerance, others))
+  }
+
   // Whether the story leaves out time between frame f and the next, where one shot ends and another begins: the step
   // there is none that goes on from the one before it. What happened meanwhile nobody sees, so it is no movement; how it
   // can have come about is for whoever judges the scene.
@@ -272,6 +293,7 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
     heightOf,
     isStepFor,
     gapBelow,
+    hangsBy,
     depthBetween,
   }
 }
