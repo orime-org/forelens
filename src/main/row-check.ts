@@ -21,7 +21,7 @@ const ROW_JUDGE = `You judge whether a piece of work on a film is really there. 
 
 You ask four things. Is all of it there that the row names, none of it empty, broken or cut off? Is it what the row says: this scene, this person or thing, this version, length, size and language, and everything else in the row's own words? Does it go with the plan and with the pictures in use as they are now, and not as they were before something was changed? And can whoever comes next go on from it, or is something it needs still missing?
 
-Severe is only what makes the row untrue or the next step go wrong: a part is missing or is another thing, it was made for how the film was before, or it says something else than the plan. How well it is made was judged by others and is not asked, except for what anybody would see at once and send back. Say in "found" what you opened and what you saw in it. Change nothing in the project.`
+Severe is only what makes the row untrue or the next step go wrong: a part is missing or is another thing, it was made for how the film was before, or it says something else than the plan. In a white-model video people are pillars with a beak in front, plain shapes in flat colours, and that is how it is meant to be: it gives the video model the space, the paths and the camera, and what hands and faces do stands in the prompt. How well it is made was judged by others and is not asked, except for what anybody would see at once and send back. Say in "found" what you opened and what you saw in it. Change nothing in the project.`
 
 // The video each scene is seen with, also when it is out of date.
 const clipsNow = (root: string): { title: string; file: string }[] =>
