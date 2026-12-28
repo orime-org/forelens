@@ -718,15 +718,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     music: b.music ?? ws.project.music,
     ...(size ? { format: { ...ws.project.format, width: size[0], height: size[1] } } : {}),
   }
-  // A thing this breakdown does not name stays whose it was.
-  const agents = [...ws.agents, ...actors].map((a) => {
-    const carries = [
-      ...(a.carries ?? []).filter((name) => !b.props.some((p) => p.name === name)),
-      ...b.props.flatMap((p) => (p.whose && p.whose === a.boundEntityId ? [p.name] : [])),
-    ]
-    return a.carries || carries.length > 0 ? { ...a, carries } : a
-  })
-  return { ...ws, project, scenes, script, assets, agents, ui: { ...ws.ui, sceneId } }
+  return { ...ws, project, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
 }
 
 // Rounds in a row the director is sent on without a word from the user, so that agents cannot keep each other busy.

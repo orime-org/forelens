@@ -11,6 +11,7 @@ import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type K
 import { PRINCIPLES } from './scene-review.js'
 import { WHITE_MODEL } from '../shared/white-model.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
+import { BETWEEN, CARRIED, CARRY_JUDGE, HELD, PLACE_THROUGH, THING_THROUGH, THINGS_IN_CLIP } from './review-questions.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
 // open is made up by whoever comes next: whoever builds the white model, the picture model, the video model. So the
@@ -60,8 +61,7 @@ export interface Plan {
   scenes: PlannedScene[]
   // People, places and things that the scenes share, each with its description, and its picture once there is one, which
   // then settles what it looks like.
-  // `whose` is the character it belongs to.
-  shared: { name: string; words: string; picture?: string | undefined; whose?: string | undefined }[]
+  shared: { name: string; words: string; picture?: string | undefined }[]
 }
 
 const lines = (blocks: { type: string; text: string }[]): string => blocks.map((b) => (b.type === 'dialogue' ? `  "${b.text}"` : b.text)).join('\n')
@@ -86,7 +86,7 @@ export function planOf(b: Breakdown): Plan {
     }),
     shared: [
       ...[...b.characters, ...b.places].map((x) => ({ name: x.name, words: x.description })),
-      ...b.props.map((x) => ({ name: x.name, words: x.description, whose: x.whose })),
+      ...b.props.map((x) => ({ name: x.name, words: x.description })),
     ],
   }
 }
@@ -281,9 +281,6 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
   ]
 }
 
-// Each scene is planned and judged by itself, so nobody sees that two of them say something else about the same thing.
-const BETWEEN =
-  'From scene to scene: whatever is there in more than one of them is the same and works the same way in all: a door opens to the same side, a building, a street and the way from one place to another lie the same way, a thing is where it was left and as it was left, everyone wears and carries what they had on, unless the words say what changed it. How somebody or something looks otherwise for a time, another age, other clothes, a wound, a table lying on its side, a drawn knife with juice on it, stands under "Not as on the base picture" of every scene it is so in, from the shot that brings it about to the one that ends it, and of no other: go through the script for everything that is worn, broken, dirtied, opened, moved, mended or put back, and see whether each stands there, goes on into the scenes after it, and ends where it is put right. Go through each thing, place and person that comes back, and put side by side what every scene says of it.'
 const everyScene = (scenes: PlannedScene[]): string => scenes.map(sceneText).join('\n\n')
 
 const saidOn = (meant: string[]): string =>
@@ -426,6 +423,7 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
   const planned = plan.scenes.filter((s) => s.shots.length > 0)
   const playedIn = (s: PlannedScene, name: string): boolean => s.shots.some((x) => x.acting.some((a) => a.name === name))
   const cast = plan.shared.filter((x) => planned.some((s) => playedIn(s, x.name)))
+  const things = plan.shared.filter((x) => !cast.includes(x))
   const work: { title: string; said: string; name: string; stage: Stage; by?: string; questions: Question[]; about: string }[] = [
     ...(planned.length > 1 && !part
       ? [
@@ -455,13 +453,30 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
           },
         ]
       : []),
+    ...(part || planned.length === 0 || things.length === 0
+      ? []
+      : [
+          {
+            title: things.map((x) => x.name).join(' · '),
+            said: 'Things and places, each followed through the film',
+            name: 'plan-things',
+            stage: 'shots' as const,
+            questions: things.map((x) => {
+              const named = planned.filter((s) => sceneText(s).includes(x.name))
+              // Named nowhere, it may be there under another word, in any scene.
+              const told = named.length > 0 ? named : planned
+              return {
+                key: hash('through', x.name, x.words, everyScene(told)),
+                // Asked once, and again when it comes into another scene, as what is between the scenes is.
+                place: [x.name, ...told.map((s) => s.title)].join('\n'),
+                text: `${x.name}: ${planned.some((s) => s.place === x.name) ? PLACE_THROUGH : THING_THROUGH}`,
+              }
+            }),
+            about: `${everyScene(planned)}\n\nWho and what is in the film:\n${shared}`,
+          },
+        ]),
     ...(part ? [] : cast).map(({ name, words }) => {
-      const things = plan.shared.filter((x) => x.whose === name)
-      const way = wayOf(
-        plan,
-        name,
-        things.map((x) => x.name),
-      )
+      const way = wayOf(plan, name)
       return {
         title: name,
         said: `${name}, read by the one who plays them`,
@@ -469,7 +484,7 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
         stage: 'shots' as const,
         by: name,
         questions: OWN.way.map((text) => ({ key: hash('own', text, words, way), text })),
-        about: `You play ${name}: ${words}${things.map((x) => `\nYours, and looked after by you: ${x.name}: ${x.words}`).join('')}\n\nYour way through the film:\n${way}\n\nThe scenes you are in:\n${everyScene(planned.filter((s) => playedIn(s, name)))}`,
+        about: `You play ${name}: ${words}\n\nYour way through the film:\n${way}\n\nThe scenes you are in:\n${everyScene(planned.filter((s) => playedIn(s, name)))}`,
       }
     }),
     ...planned.map((s) => ({
@@ -507,20 +522,6 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
       .join('\n')
   return { open: say('open'), left: say('left') }
 }
-
-// Shot by shot nobody sees a thing that is on a back in one and on a chair in the next, so each is followed through all.
-const HELD =
-  'What holds each thing, and what moves it: take every person and every thing that is worn, carried, handled or moved, one by one, from the first second to the last and across every cut, and write its way into found: what holds it (a shoulder, a hand, a table, a hook, the floor), and at which second that changes. Nothing moves, comes off or lands by itself. For a thing that stays, the words say what it stays on, and no phrase can be taken for it going somewhere: "comes to rest", "lands", "is now at" of a pack that is to stay on a back has it leave the back. For one that changes, they say which hand or what else takes it, from where, by which way, where it is set down and when it is let go, in the seconds there are. And each person does what they do as anybody would with what they have on and in their hands: what is in the way of it is taken off or put down first. The model follows such a phrase or finds a way of its own in the middle of the shot, and a thing is then on somebody in one picture and elsewhere in the next: that is severe. Severe is not what stays where it is as anybody would take it, though nobody says so.'
-
-// What a prompt names is painted or heard, whoever wrote it down for another reason.
-const CARRIED = `What does not belong in it: go through the words piece by piece and through every file, and ask of each person, place, thing, light, sound, moment and mark whether it is to be seen or heard in this very picture, clip or sound. Whatever is named or shown comes in, whatever the reason it was written down for:
-- a person or thing alone on empty ground: any room, furniture, window, lamp or their light, what is far or near, another person; and all of these also when they stand in the style of the film;
-- a place with nobody in it: how people look, are built, dressed or feel;
-- one moment or clip: people, things and rooms its camera does not see, a list of all there is in the scene, what happens in another shot, before it begins or after it ends;
-- a sound: any other voice, music or noise, and what is only to be seen;
-- in all of them: a colour or shape of the white model given to somebody or something as their own look, sizes, seconds, names of files, labels and the layout of a reference picture where they could be drawn.
-It is no fault to say in a few words what is to be left out ("no room, no text"), to tell which colour of the white model stands for whom, to say what somebody outside the frame causes that is seen or heard inside it, or to say what an empty ground is like. And when a picture is made by changing another one, that one shows what is to be changed: what the words have painted over, covered, replaced or taken away in it is what the work is for and no fault; ask only what of it would still be there afterwards, in a part the words leave as it is. Severe is what somebody looking at it once would see or hear and know that it does not belong: a room or a sofa behind a person who was to stand on empty ground, a person or a thing too many, a face or an act of somebody who is not in this shot, a door that is purple as in the white model, another music. Everything else is minor. Say in mend which words to take out, and which short words stand there instead, when any are needed; how the rest is put, and what could be shown better, is left alone.`
-const CARRY_JUDGE = `You judge the words and the files a model is about to be given for a picture or a sound of a film, before it is made. You did not write them. The model knows nothing of the film; it draws or plays what is named and shown. You look for one thing only: what comes in that does not belong there. How good the words are otherwise is not asked, and what they leave open is none of your business. Open the pictures it is given first.`
 
 export interface Words {
   title: string
@@ -650,6 +651,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
+  if (l.shots.length > 0 && !l.own) parts.push(THINGS_IN_CLIP)
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)

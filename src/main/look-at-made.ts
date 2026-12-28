@@ -7,7 +7,6 @@ import {
   baseOf,
   filesInState,
   picturesOf,
-  playedBy,
   fileOf,
   subjectOf,
   isCharacter,
@@ -130,11 +129,12 @@ export function subjectOfMade(root: string, m: Pick<MadeThing, 'title' | 'scene'
   return `${media} ${m.scene ?? m.shows ?? m.title}`
 }
 
-// Who is asked to look at themself: whoever plays the one it shows, or whose thing it is, and everybody of the film seen
-// or heard in a clip; in one that belongs to no scene, made to get a voice, whoever's picture it was made from. A picture
-// of a moment is left to the clip that is made from it.
+// Who is asked to look at themself: whoever plays the one it shows, and everybody of the film seen or heard in a clip;
+// in one that belongs to no scene, made to get a voice, whoever's picture it was made from. Things and places have no
+// actor: the filming agent makes them, and somebody who did not follows them. A picture of a moment is left to the clip
+// that is made from it.
 export function playersIn(library: Library, made: Pick<MadeThing, 'shows' | 'scene' | 'scenes' | 'prompt' | 'from'>, media: string, inSet: string[]): string[] {
-  if (made.shows) return [playedBy(library, made.shows) ?? []].flat()
+  if (made.shows) return isCharacter(library, made.shows) ? [made.shows] : []
   if (media !== 'video') return []
   if (made.scenes.length === 0)
     return library.agents.flatMap((a) =>
@@ -245,24 +245,15 @@ export async function lookAtMade(
       causes,
     }
     const film = planIn(loadRecords(root))
-    const about = (name: string): string => {
-      const things = library.agents.find((a) => a.boundEntityId === name)?.carries ?? []
-      const words = (of: string): string => library.assets.find((a) => subjectOf(a) === of)?.label ?? of
-      return [
-        `You play ${words(name)}`,
-        ...things.map((x) => `Yours, and looked after by you: ${words(x)}`),
-        '',
-        'Your way through the film:',
-        wayOf(film, name, things),
-      ].join('\n')
-    }
-    const ownOf = (name: string): NonNullable<Look['own']>['of'] =>
-      media === 'audio' || (media === 'video' && made.scenes.length === 0) ? 'voice' : media === 'video' ? 'clip' : made.shows === name ? 'picture' : 'thing'
+    const about = (name: string): string =>
+      `You play ${library.assets.find((a) => subjectOf(a) === name)?.label ?? name}\n\nYour way through the film:\n${wayOf(film, name)}`
+    const of: NonNullable<Look['own']>['of'] =
+      media === 'audio' || (media === 'video' && made.scenes.length === 0) ? 'voice' : media === 'video' ? 'clip' : 'picture'
     const [{ open, left }, ...selves] = await Promise.all([
       lookAt(root, look, judge),
       ...(asActor ? playersIn(library, made, media, inSet) : []).map(async (name) => {
         const said = await asActor!(name, look.title, async (self) => {
-          const found = await lookAt(root, { ...look, subject: `own ${name} ${look.subject}`, own: { name, about: about(name), of: ownOf(name) } }, self)
+          const found = await lookAt(root, { ...look, subject: `own ${name} ${look.subject}`, own: { name, about: about(name), of } }, self)
           return weighed([found.open, found.left].filter(Boolean).join('\n'), text) || text('own.right')
         })
         return `${studio.text('gen.looked.own', { name })}\n${said}`

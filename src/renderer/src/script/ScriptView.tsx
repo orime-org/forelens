@@ -58,7 +58,7 @@ function FilmPlan({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
 }
 
 // What someone does in a shot, and what they feel.
-export function ActingLine({ who, acting: { does, feels } }: { who: string; acting: Acting }): JSX.Element {
+export function ActingLine({ who, acting: { does, feels } }: { who: string; acting: Pick<Acting, 'does' | 'feels'> }): JSX.Element {
   return (
     <div className="acting" data-testid="acting">
       <b>{who}</b> {does}

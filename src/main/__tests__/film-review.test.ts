@@ -119,6 +119,26 @@ describe('judging a plan', () => {
     await reviewPlan(root, mei(), judge(null))
     expect(asked).toHaveLength(1)
   })
+  it('follows each thing and place through the film, and again when it comes into another scene', async () => {
+    const film = (more: string): Plan =>
+      planOf(
+        BreakdownSchema.parse({
+          characters: [{ name: 'Mei' }],
+          props: [{ name: 'book' }, { name: 'cup' }],
+          places: [{ name: 'shop' }],
+          scenes: [
+            { title: 'One', place: 'shop', shots: [{ title: 'Wide', acting: [{ name: 'Mei', does: `throws the book${more} to Tom`, feels: 'glad' }] }] },
+            { title: 'Two', shots: [{ title: 'The cup' }] },
+          ],
+        }),
+      )
+    const through = (): string[] => told.filter((m) => /follow it (from|through)/.test(m)).flatMap((m) => m.match(/^\d+\. \w+: follow it \w+/gm) ?? [])
+    await reviewPlan(root, film(''), judge(null))
+    expect(through()).toEqual(['1. shop: follow it through', '2. book: follow it from', '3. cup: follow it from'])
+    told.length = 0
+    await reviewPlan(root, film(' and the cup'), judge(null))
+    expect(through()).toEqual(['3. cup: follow it from'])
+  })
 })
 
 describe('the plan as the project keeps it', () => {
@@ -192,15 +212,14 @@ describe('actors', () => {
     script: { sections: [{ sceneId: 'a', blocks: [{ type: 'character', text: 'Tom' }] }] },
     assets: [],
     agents: [
-      { id: '1', boundEntityId: 'Mei', carries: ['bag'] },
+      { id: '1', boundEntityId: 'Mei' },
       { id: '2', boundEntityId: 'Tom' },
     ],
   })
-  it('look at their own pictures, at things that are theirs, and at the scenes they are in', () => {
+  it('look at their own pictures and at the scenes they are in, and at no thing', () => {
     const who = (made: object, media: string): string[] => playersIn(library, { scenes: [], prompt: '', from: [], ...made }, media, ['Mei'])
     expect(who({ shows: 'Mei' }, 'image')).toEqual(['Mei'])
-    expect(who({ shows: 'bag' }, 'image')).toEqual(['Mei'])
-    expect(who({ shows: 'table' }, 'image')).toEqual([])
+    expect(who({ shows: 'bag' }, 'image')).toEqual([])
     expect(who({ scene: 'a', scenes: ['a'] }, 'video')).toEqual(['Tom', 'Mei'])
     expect(who({ scenes: ['a'], prompt: 'Tom waits' }, 'video')).toEqual(['Tom'])
     expect(who({ scenes: ['a'], prompt: 'Tom waits' }, 'image')).toEqual([])
@@ -209,7 +228,7 @@ describe('actors', () => {
     const film = planOf(
       BreakdownSchema.parse({
         characters: [{ name: 'Mei' }],
-        props: [{ name: 'bag', whose: 'Mei' }],
+        props: [{ name: 'bag' }],
         scenes: [
           {
             title: 'One',
@@ -217,7 +236,7 @@ describe('actors', () => {
               {
                 title: 'Wide',
                 acting: [
-                  { name: 'Mei', does: 'sits', feels: 'calm' },
+                  { name: 'Mei', does: 'sits with the bag', feels: 'calm' },
                   { name: 'Tom', does: 'waits', feels: 'cross' },
                 ],
               },
@@ -234,10 +253,11 @@ describe('actors', () => {
         ],
       }),
     )
-    expect(film.shared.find((x) => x.name === 'bag')?.whose).toBe('Mei')
-    const way = wayOf(film, 'Mei', ['bag'])
-    expect(way).toMatch(/you do: sits \| you feel: calm/)
-    expect(way).toContain('your bag is "open"')
+    const way = wayOf(film, 'Mei')
+    expect(way).toMatch(/you do: sits with the bag \| you feel: calm/)
+    expect(way).toContain('the bag you handle is "open"')
+    // Tom does nothing with it.
+    expect(wayOf(film, 'Tom')).not.toContain('bag')
     expect(way).toContain('you say: "Hello"')
     expect(way).not.toMatch(/Tom|cross|Go away|Two/)
   })

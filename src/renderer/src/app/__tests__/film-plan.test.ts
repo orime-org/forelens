@@ -77,14 +77,6 @@ describe('the film plan', () => {
     const later = apply({ scenes: [scene('One', 'Shop'), scene('Two', 'Street'), scene('Three', 'Shop'), scene('Four', 'Street')] }, first)
     expect(ids(later)).toEqual([...ids(first), ids(first)[1]])
   })
-  it('gives an actor the things that are theirs, and keeps them when a later plan does not name them', () => {
-    const cast = { ...planned, characters: [{ name: 'Mei' }, { name: 'Lin' }] }
-    const theirs = (ws: ReturnType<typeof apply>): unknown => ws.agents.find((a) => a.boundEntityId === 'Mei')!.carries
-    const ws = apply({ ...cast, props: [{ name: 'bag', whose: 'Mei' }, { name: 'table' }] })
-    expect(theirs(ws)).toEqual(['bag'])
-    expect(theirs(apply(cast, ws))).toEqual(['bag'])
-    expect(theirs(apply({ ...cast, props: [{ name: 'bag', whose: 'Lin' }] }, ws))).toEqual([])
-  })
   it('keeps the original by its place in the project, also before there are scenes', () => {
     const start = newProjectWorkspace('a story', text)
     const ws = { ...start, project: { ...start.project, root: '/films/watch' } }

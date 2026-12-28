@@ -29,9 +29,7 @@ const KeptSchema = z.object({
   ),
   script: ScriptSchema,
   assets: z.array(AssetSchema),
-  agents: z.array(
-    z.object({ id: z.string().optional(), template: z.string().optional(), boundEntityId: z.string().optional(), carries: z.array(z.string()).optional() }),
-  ),
+  agents: z.array(z.object({ id: z.string().optional(), template: z.string().optional(), boundEntityId: z.string().optional() })),
 })
 export type Library = z.infer<typeof KeptSchema>
 export const readLibrary = (records: unknown): Library => {
@@ -50,10 +48,6 @@ const statesHere = (s: Library['scenes'][number] | undefined): State[] =>
 export const isPlace = (library: Pick<Library, 'scenes' | 'assets'>, name: string): boolean =>
   library.scenes.some((s) => s.set?.name === name) || library.assets.some((a) => a.kind === 'location' && subjectOf(a) === name)
 export const isCharacter = (library: Pick<Library, 'agents'>, name: string): boolean => library.agents.some((a) => a.boundEntityId === name)
-
-// Whose actor looks at a picture or voice of this: the character's own, or that of whose thing it is.
-export const playedBy = (library: Pick<Library, 'agents'>, name: string): string | undefined =>
-  library.agents.find((a) => a.boundEntityId === name || a.carries?.includes(name))?.boundEntityId
 
 export const picturesOf = (library: Library, name: string): Asset[] => library.assets.filter((a) => subjectOf(a) === name && a.url && a.media === 'image')
 export const picturesInUse = (library: Library, name: string): string[] =>

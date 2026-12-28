@@ -15,7 +15,7 @@ import {
 } from '../../shared/workspace/pictures.js'
 import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
-import { placeInLibrary } from '../film-library.js'
+import { placeInLibrary, scenesBeside } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
@@ -59,6 +59,14 @@ const made: Made[] = [
 ]
 
 describe('one base picture, and what is drawn from it', () => {
+  it('holds a clip against the scenes it meets, where it begins or ends its own', () => {
+    const film = ['a', 'b', 'c'].map((id) => ({ id, title: id.toUpperCase(), file: id === 'c' ? null : `${id}.mp4` }))
+    const met = (scene: string, from: number, to: number): string[] => scenesBeside(film, { scene, from, to }, 100).map((x) => `${x.side} ${x.of}`)
+    expect(met('b', 0, Infinity)).toEqual(['before A'])
+    expect(met('b', 40, 100)).toEqual([])
+    expect(met('a', 60, 100)).toEqual(['after B'])
+    expect(met('gone', 0, 100)).toEqual([])
+  })
   it('knows how a thing looks in each scene', () => {
     const library = film(base, fallen)
     expect(statesIn(library, 'Table', ['s1'])).toEqual([null])
@@ -211,12 +219,6 @@ describe('one base picture, and what is drawn from it', () => {
     expect(madeFrom(root, 'b.png')).toEqual(['a.png'])
     expect(madeFiles(root)).toEqual([{ file: 'b.png', by: 'filming', from: ['a.png'], asIs: true }])
     rmSync(root, { recursive: true })
-  })
-  it('wants a prop to belong to a character of the film', () => {
-    const plan = (whose: string): string | null =>
-      statesProblem(BreakdownSchema.parse({ scenes: [{ title: 'A' }], characters: [{ name: 'Mei' }], props: [{ name: 'bag', whose }] }))
-    expect(plan('Mei')).toBeNull()
-    expect(plan('the shop')).toContain('bag (the shop)')
   })
   it('wants one state to be the same words in every scene', () => {
     const plan = (...scenes: object[]): string | null =>

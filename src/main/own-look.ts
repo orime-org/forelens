@@ -16,8 +16,8 @@ interface Way {
   shots: { acting: Omit<Acting, 'shot'>[] }[]
   states: State[]
 }
-// `things`: those that are theirs, whose states they follow too.
-export function wayOf(plan: { scenes: Way[] }, name: string, things: string[] = []): string {
+// What they handle in a scene is told with the state it is in there: whoever catches a book has to know whether it is open.
+export function wayOf(plan: { scenes: Way[] }, name: string): string {
   return plan.scenes
     .flatMap((s) => {
       const shots = s.shots.flatMap((x, i) =>
@@ -27,9 +27,9 @@ export function wayOf(plan: { scenes: Way[] }, name: string, things: string[] = 
         .split('\n')
         .flatMap((l, i, all) => (l.startsWith('  "') && all[i - 1]?.replace(/[(（].*$/, '').trim() === name ? [`  you say: ${l.trim()}`] : []))
       const states = s.states.flatMap((x) =>
-        x.name === name || things.includes(x.name)
+        x.name === name || s.shots.some((shot) => shot.acting.some((a) => a.name === name && a.does.includes(x.name)))
           ? [
-              `  ${x.name === name ? 'you are' : `your ${x.name} is`} "${x.state}"${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}; changes: ${x.changes}; stays: ${x.stays}`,
+              `  ${x.name === name ? 'you are' : `the ${x.name} you handle is`} "${x.state}"${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}; changes: ${x.changes}; stays: ${x.stays}`,
             ]
           : [],
       )
@@ -50,12 +50,6 @@ const OWN_PICTURE = [
   'Whether I can play the film like this: somebody who sees only this takes me for who I am, my age, trade, means and temper; and with what I have on I can do what my scenes ask of me.',
   'Nothing but me: no room, furniture, window, lamp, no other person, no second me that is not one of the views asked for, no writing.',
 ]
-const OWN_THING = [
-  'The thing is mine, and I know it: its shape, size against my hands and body, parts, colour, material, wear and marks, each by itself and the same in every view, as its description and its base picture have it.',
-  'Its state here: what my way through the film says has happened to it by now, open or shut, full or empty, wet, torn, and nothing that has not happened yet.',
-  'I can use it as my scenes ask: what I hold it by, open or put on is there, on the side I take it from, and it works that way.',
-  'Nothing but the thing: no hand, person, table or room, no second one that is not one of the views asked for, and no writing that is not on the thing itself.',
-]
 const OWN_VOICE = [
   'How I sound: my age, how deep, clear, rough or soft; it fits the face and body on my picture, and nobody else in the film could be taken for me.',
   'How I speak: my temper, where I come from, how fast; I can say every line I have in the film with this voice.',
@@ -71,4 +65,4 @@ const OWN_CLIP = [
 ]
 
 // What an actor is asked about themself, by what they look at.
-export const OWN = { way: OWN_WAY, picture: OWN_PICTURE, thing: OWN_THING, voice: OWN_VOICE, clip: OWN_CLIP }
+export const OWN = { way: OWN_WAY, picture: OWN_PICTURE, voice: OWN_VOICE, clip: OWN_CLIP }
