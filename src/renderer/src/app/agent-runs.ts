@@ -187,7 +187,24 @@ const withFiles = (text: string, files: Attachment[]): string =>
 
 // What the user just said to the agent, with the local paths of the files they gave with it.
 // The director is given the task table as it stands along with it, and what the acting still lacks.
-export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations' | 'steps' | 'scenes' | 'script'>, taskId: string): string {
+type Told = Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations' | 'steps' | 'scenes' | 'script'>
+export function turnMessage(ws: Told, taskIds: string[]): string {
+  const told = taskIds.map((id) => toldOf(ws, id))
+  const text =
+    told.length === 1
+      ? told[0]!
+      : `${told.length} things came back while you were at work, oldest first. Read all of them before you do anything: a later one can have settled an earlier one, and one step can settle several.\n\n${told.map((x, i) => `=== ${i + 1} of ${told.length} ===\n${x}`).join('\n\n')}`
+  return text + standing(ws, taskIds[0]!)
+}
+// What came back to an agent while it was at work, on the same piece of work as this, is read with it in one turn: one
+// turn for each would keep what came first waiting for hours.
+export function cameBackWith(ws: Pick<Workspace, 'tasks'>, task: Task): Task[] {
+  const back = (k: Task): boolean => k.source === 'report' || k.assignedBy === 'background'
+  if (!back(task)) return [task]
+  const work = (k: Task): string => JSON.stringify([k.reportTo?.agentId, k.reportTo?.brief])
+  return ws.tasks.filter((k) => k.id === task.id || (k.status === 'queued' && k.agentId === task.agentId && back(k) && work(k) === work(task)))
+}
+function toldOf(ws: Told, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   const task = ws.tasks.find((k) => k.id === taskId)
   // A turn that was going on when ForeLens was closed is taken again.
@@ -209,6 +226,12 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
         : note
           ? `${said.text}\n\nThe user pinned this note here; ForeLens shows it with the number ${ws.annotations.indexOf(note) + 1}. A note can ask for a change, or only ask or remark on something: then answer it and change nothing. The place (x and y are shares of the picture's width and height; frames are the scene's; paper is the film document the words stand in, the script when it is left out; path is a file of the project folder and seconds the moment in it, page the page it was seen on, which has to show how it stands once you are done; with a note on a video comes the picture of that moment, a red ring where the user pointed; kind scene is about everything made for that scene, which the user looked at together): ${JSON.stringify(note.on)}`
           : said.text
+  return again + about + withFiles(text, said.attachments)
+}
+// How the film stands, which its director reads at the start of every turn.
+function standing(ws: Told, taskId: string): string {
+  const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
+  if (!said) return ''
   const isDirector = ws.agents.find((a) => a.id === said.agentId)?.template === 'director'
   const gaps = isDirector ? actingGaps(ws.scenes, ws.script) : []
   const table = !isDirector
@@ -218,7 +241,7 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
     gaps.length === 0
       ? ''
       : `\n\nStill missing from the acting, which every picture, clip and voice is made from; work it out from the story and put it in with your next breakdown, before anything is generated:\n${gaps.map((g) => `- ${g}`).join('\n')}`
-  return again + about + withFiles(text, said.attachments) + table + acting
+  return table + acting
 }
 
 // Where what the user pinned a note on comes from and what was made from it, so that a fault is mended where it came in
@@ -267,8 +290,11 @@ interface Run {
   projectId: string
   agentId: string
   taskId: string
+  // The other work that is read in this turn.
+  also: string[]
   reportTo?: Task['reportTo']
-  fromJob: boolean
+  // How many reports of background jobs it reads.
+  fromJobs: number
   jobs: number
   raw: string
   thinking: string
@@ -344,18 +370,19 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       // after the agent has checked what the background job made.
       if (run.reportTo) {
         const key = workKey(run.projectId, run.reportTo)
-        const left = (unchecked.current.get(key) ?? 0) - (run.fromJob ? 1 : 0)
+        const left = (unchecked.current.get(key) ?? 0) - run.fromJobs
         if (left > 0) unchecked.current.set(key, left)
         else unchecked.current.delete(key)
         if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
       }
       for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
-      dispatchTo(run.projectId, {
-        type: 'taskStatus',
-        taskId: run.taskId,
-        status: e ? (e.kind === 'done' ? 'done' : 'failed') : 'stopped',
-        ...(e?.kind === 'error' ? { result: said } : {}),
-      })
+      for (const taskId of [...run.also, run.taskId])
+        dispatchTo(run.projectId, {
+          type: 'taskStatus',
+          taskId,
+          status: e ? (e.kind === 'done' ? 'done' : 'failed') : 'stopped',
+          ...(e?.kind === 'error' ? { result: said } : {}),
+        })
     },
     [dispatchTo, t],
   )
@@ -474,7 +501,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         }
         if (e.kind === 'stopWork') {
           for (const taskId of e.taskIds) {
-            const going = [...running.current].find(([, r]) => r.projectId === run.projectId && r.taskId === taskId)
+            const going = [...running.current].find(([, r]) => r.projectId === run.projectId && [r.taskId, ...r.also].includes(taskId))
             if (going) {
               // Who stopped the work it handed out need not be told.
               if (going[1].reportTo?.agentId === run.agentId) delete going[1].reportTo
@@ -561,9 +588,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
     )
     if (!task) return
     const projectId = ws.project.id
+    const together = cameBackWith(ws, task)
     const fail = (text: string): void => {
       dispatchTo(projectId, { type: 'agentReply', agentId: task.agentId, taskId: task.id, text })
-      dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'failed' })
+      for (const k of together) dispatchTo(projectId, { type: 'taskStatus', taskId: k.id, status: 'failed' })
     }
     const program = worker ? programOf(worker) : null
     if (!program) {
@@ -577,8 +605,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       projectId,
       agentId: task.agentId,
       taskId: task.id,
+      also: together.filter((k) => k !== task).map((k) => k.id),
       ...(task.reportTo ? { reportTo: task.reportTo } : {}),
-      fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'),
+      fromJobs: together.filter((k) => ws.messages.some((m) => m.taskId === k.id && m.from === 'background')).length,
       jobs: 0,
       raw: '',
       thinking: '',
@@ -587,12 +616,15 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       assigned: [],
     }
     running.current.set(runId, run)
-    dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
+    for (const k of together) dispatchTo(projectId, { type: 'taskStatus', taskId: k.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
-    const said = turnMessage(ws, task.id)
+    const said = turnMessage(
+      ws,
+      together.map((k) => k.id),
+    )
     const root = ws.project.root
     const history = ws.messages
-      .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
+      .filter((m) => m.agentId === task.agentId && !together.some((k) => k.id === m.taskId) && m.text)
       .map(
         (m) =>
           `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`,
