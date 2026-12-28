@@ -41,7 +41,16 @@ One picture is of one person, one thing or one place. Never put several people o
 
 ## The style
 
-Open every prompt with the film's style, word for word from your instructions, so all the pictures belong to one film. When it names a place, leave those words out of what stands on plain ground, a person, a thing: they paint that place behind it.
+How much of the film's style opens the prompt depends on what the picture shows:
+
+| The picture shows | From the style |
+|---|---|
+| A place, or a moment of the film | All of it, word for word from your instructions, so that all the pictures belong to one film |
+| A person or a thing on plain ground | Word for word only what says how it is made or drawn: the medium, how bodies and faces are built, materials, line, grain. Leave out every place, room, set and piece of furniture, every window and lamp and their light, colours that belong to no part of this person or thing, what is far or near, and the camera |
+
+Whatever the style names is painted, whatever is said about the ground further down: with "a miniature set of an office" in it, a person who was to stand on plain grey stood in an office with a sofa; with the office gone and only "warm window light and a lamp" left, the window's light and a lamp were still there every time. Such a picture is of no use: what stands behind somebody on their base picture comes into every clip.
+
+End the prompt of a person or thing with the ground, as the whole picture's: "The whole picture, from the left edge to the right and from top to bottom, is one empty pale grey ground, the floor running into it without an edge; all the views stand before this one ground. Soft even light." Open the picture when it is there: anything seen behind or beside them but that ground, a sofa, a window, a beam of light, a line down the middle, and it is made again from corrected words, not put in use.
 
 A picture the user gave of the person, thing or place always goes into `images` of an edit model, with "keep the face, hair and glasses of {{ref:images:1}}" or what else it settles.
 
@@ -83,8 +92,8 @@ First list what this character is recognised by, from the script, the plan and w
 All of it goes on one picture, so that every clip gets the whole person. Give the room to what matters most, and keep every part large enough to read. 16:9, 2k, a text-to-image model, or an edit model when there is a picture to go by. A prompt that works, with the parts in angle brackets yours to plan:
 
 ```
-Character reference sheet of one single person. <the film's style>
-Wide picture on a plain pale background, <how many> parts with clear space between them.
+Character reference sheet of one single person. <of the film's style, how people are made or drawn>
+Wide picture, <how many> parts with clear space between them, all before one empty pale ground that fills the whole picture.
 Left: the same outfit on the same body three times side by side at the same height, from the front, from the right side and from the back, full length from the collar down to the shoes, standing upright with arms relaxed and empty hands. No head and no neck in these three: the outfit ends at its collar like an invisible mannequin.
 Right: the head of this one person, large, <from the front looking straight at the viewer, calm, brow smooth, lips closed without pressing; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
 <One line for each close-up: where it is, what is cropped, what it shows: "Right, lower: one close-up of the mouth alone, cropped from under the nose to the chin, lips open in a grin: the upper left canine is solid gold, all other teeth are natural.">
@@ -103,8 +112,8 @@ In the video's prompt, say where on the picture each mark is that the shot shows
 The same question: which sides, states and details does the film show? A letter needs both sides and what is written on it; a box that opens needs its inside; a watch seen close needs its dial. A thing that is taken hold of shows each part a hand takes, on the side it is on: a door is shown from both sides, with the grip there is on each, of the kind the white model has. It stands alone on the plain ground, also when it is drawn by code: a door in its frame without the wall, the lamp and the street around it, since whatever else is in the picture comes into the clip with it. What moves in the film is drawn at rest, a door shut, a lid down, seen straight on from each side: this picture settles only what it looks like, and the white-model video which way and how far it opens. Drawn half open from two sides, the same door opens one way in one view and the other way in the next, and every clip is then given a door that contradicts the white model. One picture settles a thing for every clip it is in; two of the same thing that differ in a grip, a bell or a frame are never given together, and when a second one is needed it is drawn from the base picture. A thing that is also seen in the picture of its place, a door, a lamp, a table, is drawn from that picture: give it in `images` beside the still of the set, and say that this one thing is taken from it alone, in the sizes the white model has. The older picture of the thing that this one replaces stays out: given with it, one side can come out as the old door. Say for both sides of a thing what each part is made of and how wide it is, and that they are the same one. Drawn from words, it comes out as another door than the one in the room.
 
 ```
-Prop reference sheet of one single <thing>. <the film's style>
-The same <thing> shown side by side at the same scale on a plain pale background: <its front, its side, its back; a close-up of each detail that matters>.
+Prop reference sheet of one single <thing>. <of the film's style, how things are made or drawn>
+The same <thing> shown side by side at the same scale, all before one empty pale ground that fills the whole picture: <its front, its side, its back; a close-up of each detail that matters>.
 <size in centimetres, material, colour, wear>. Soft even light, no hands, no other objects, no text.
 ```
 

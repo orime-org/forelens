@@ -365,7 +365,7 @@ export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: 
   const questions = [
     {
       key: hash('picture', plan.style),
-      text: 'What kind of picture it is: medium, time and place, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film.',
+      text: 'What kind of picture it is: medium, the time it looks to be from, materials and surfaces, line or grain, how real people look. Two studios would make pictures that could stand in one film. It names no place, room, window, lamp, person or thing of the film: these words go into every picture, and whatever they name is painted behind a person who is to stand on empty ground. Those belong to the descriptions of the places and to the light of the scenes.',
     },
     {
       key: hash('colour', plan.style),
