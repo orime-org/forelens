@@ -164,7 +164,9 @@ interface ForeLensBridge {
   // key share what they store.
   showPage(key: string, html: string, file?: string): Promise<string>
   // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
-  saveExport(root: string | null, sceneId: string, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
+  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
+  // Shows a file exported in this run in the system's file manager.
+  showExport(file: string): Promise<void>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
   // The folder a new project goes in, picked or made by the user, and whether it can take a project.
   pickProjectFolder(): Promise<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>

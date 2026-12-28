@@ -66,8 +66,38 @@ export function answerAsk(callId: string, answers: Answer): boolean {
   return true
 }
 
+// The turn of each agent that goes on, or has been stopped and whose program is not gone yet.
+const turns = new Map<string, Promise<void>>()
 // Runs one turn of an agent, streaming its reply text, then the whole reply or an error.
 export async function runAgent(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  const own = `${run.cwd}\n${run.agentId}`
+  const before = turns.get(own)
+  let gone = (): void => undefined
+  const turn = new Promise<void>((resolve) => (gone = resolve))
+  turns.set(own, turn)
+  const tell = (event: AgentEvent): void => {
+    if (event.runId === run.runId && (event.kind === 'done' || event.kind === 'error')) {
+      gone()
+      if (turns.get(own) === turn) turns.delete(own)
+    }
+    emit(event)
+  }
+  // The window lets the next turn go as soon as one is stopped, and both would write in the same session of the agent.
+  let stopped = false
+  running.set(run.runId, { kill: () => (stopped = true) })
+  await before
+  if (stopped) {
+    running.delete(run.runId)
+    return tell({ runId: run.runId, kind: 'error', message: 'stopped' })
+  }
+  try {
+    await startTurn(run, tell)
+  } catch (error) {
+    running.delete(run.runId)
+    tell({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) })
+  }
+}
+async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
   // The user can stop a turn before its program is there.
   let stopped = false
   running.set(run.runId, { kill: () => (stopped = true) })
@@ -294,7 +324,15 @@ async function lookedAt(run: Project, key: string, task: WaitingTask, studio: St
           run.cwd,
           studio,
           judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text }),
-          { title: task.title, prompt: task.prompt, from: task.from ?? [], scenes: madeFor(task).scenes, scene: task.scene, shows: task.shows },
+          {
+            title: task.title,
+            prompt: task.prompt,
+            from: task.from ?? [],
+            scenes: madeFor(task).scenes,
+            scene: task.scene,
+            shows: task.shows,
+            anew: task.anew,
+          },
           files,
           { key, agentId: task.agentId },
         )
@@ -353,7 +391,7 @@ async function generateNow(
   run: Project,
   key: string | null,
   card: { callId: string; agentId: string; reportTo?: Task['reportTo'] },
-  { title, model, input, scene, shows, state, scenes }: GenerationRequest,
+  { title, model, input, scene, shows, state, anew, scenes }: GenerationRequest,
   studio: Studio,
 ): Promise<string> {
   let id: string
@@ -378,6 +416,7 @@ async function generateNow(
       ...(scene ? { scene } : {}),
       ...(shows ? { shows } : {}),
       ...(state ? { state } : {}),
+      ...(anew ? { anew } : {}),
       ...(scenes ? { scenes } : {}),
       ...(card.reportTo ? { reportTo: card.reportTo } : {}),
     },

@@ -10,6 +10,7 @@ import {
   isPlace,
   loneFrames,
   pictureProblem,
+  pictureTooMany,
   picturesOf,
   readLibrary,
   thingsIn,
@@ -101,7 +102,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .min(1)
         .optional()
         .describe(
-          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
+          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
         ),
       full_size_wanted: z
         .string()
@@ -201,7 +202,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           ),
           true,
         )
-        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input) : null
+        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root)) : null
         if (rooted) throw new Error(rooted)
         if (old) throw new Error(old)
         const draft = isFinal(model) ? wrongWith(root, String(input['draft']), true) : null
@@ -259,7 +260,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             free && model === WORDS_VIDEO
               ? null
               : (standingProblem(library, madeFiles(root), placed, input) ??
-                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
+                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)) ??
+                pictureTooMany(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
           if (problem) throw new Error(problem)
           const silent =
             free && model !== STORY_VIDEO
@@ -359,6 +361,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           ...(scene ? { scene } : {}),
           ...(shows ? { shows } : {}),
           ...(state ? { state } : {}),
+          ...(anew ? { anew } : {}),
           ...(scenes ? { scenes } : {}),
         }
         // Asked for in a turn that is over, it is one piece of work with its judging, and has one report.

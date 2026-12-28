@@ -1,7 +1,10 @@
 #!/bin/sh
 # Stands in for Claude Code during end-to-end runs: signed in, and every turn is played by call-tools.mjs.
 case "$1" in
-  auth) echo '{"loggedIn": true, "authMethod": "claude.ai"}' ;;
+  auth)
+    [ ! -f "$HOME/slow-check" ] || sleep 20
+    echo '{"loggedIn": true, "authMethod": "claude.ai"}'
+    ;;
   --version) echo "0.0.0 (e2e)" ;;
   -p)
     exec node "$(dirname "$0")/../call-tools.mjs" "$@"

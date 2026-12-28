@@ -36,10 +36,15 @@ export const run = (cmd: string, args: string[]): Promise<{ ok: boolean; out: st
 // of them left holds the agent's output open, and its turn would not end.
 export const GROUP = { detached: process.platform !== 'win32' }
 export const stopper = (child: ChildProcess) => (): void => {
+  end(child, 'SIGTERM')
+  // The agent's next turn waits for this one to be gone.
+  setTimeout(() => end(child, 'SIGKILL'), 3000).unref()
+}
+function end(child: ChildProcess, how: 'SIGTERM' | 'SIGKILL'): void {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32') return void child.kill()
   try {
-    process.kill(-child.pid)
+    process.kill(-child.pid, how)
   } catch (error) {
     // It ended by itself just now: macOS answers EPERM while a group is only waiting to be cleared away, ESRCH after.
     if (!['EPERM', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error

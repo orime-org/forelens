@@ -26,6 +26,7 @@ import { type Studio, type Submitting, type Keep, write, tool, problemsIn, planP
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
+import { notForUse } from './look-at-made.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 
@@ -405,7 +406,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'add_to_library',
-      "Keeps the asset library in order, which is your work and not the user's: puts a file of the project folder into it, says who or what a picture shows or whose voice a sound is, corrects that when it is wrong, and says which one is in use. The user looks at everything here and pins notes on what they want different. Pictures and clips made with generate are there by themselves.",
+      "Keeps the asset library in order, which is your work and not the user's: puts a file of the project folder into it, says who or what a picture shows or whose voice a sound is, corrects that when it is wrong, and says which one is in use. The user looks at everything here and pins notes on what they want different. A picture you drew by code or cut out yourself is looked at by somebody else before it goes into use, which takes a few minutes; what they find severe is mended first. Pictures and clips made with generate are there by themselves.",
       z.object({
         file: z.string().describe('Its path in the project folder'),
         title: z.string().min(1).max(60).describe("What it is, in the user's language"),
@@ -439,7 +440,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             'true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before of the same state. false when it is no longer wanted, such as after a note of the user',
           ),
       }),
-      ({ file, ...rest }) => {
+      async ({ file, ...rest }) => {
         const path = relative(root, resolve(root, file)).split(sep).join('/')
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
         const made = madeFiles(root)
@@ -449,6 +450,14 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const library = readLibrary(loadRecords(root))
         const place = placeInLibrary(library, cut ? [...made, { file: path, from: [cut] }] : made, path, rest)
         if (typeof place === 'string') throw new Error(place)
+        const wrong =
+          rest.in_use && place.name
+            ? await notForUse(root, studio, judge, path, { title: rest.title, shows: place.name, cut, anew: place.base && rest.because }, agentId)
+            : null
+        if (wrong)
+          throw new Error(
+            `Not put in use: somebody who did not make it looked at it, beside the white model and the pictures in use. Mend it and call this again:\n${wrong}`,
+          )
         if (cut || (!before && !path.startsWith('assets/'))) noteMaker(root, path, agentId, cut ? [cut] : undefined)
         const { name, out, ...kept } = place
         const rests = out.length > 0 ? madeOutOf(made, out).filter((f) => f !== path) : []

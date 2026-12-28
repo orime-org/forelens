@@ -54,6 +54,12 @@ describe('one base picture, and what is drawn from it', () => {
     expect(statesIn(library, 'Table', ['s1'])).toEqual([null])
     expect(statesIn(library, 'Table', ['s2'])).toEqual(['on its side', null])
     expect(statesIn(library, 'Boy', ['s2'])).toEqual(['old', 'old, in a coat'])
+    // On its side in every shot planned, it is nowhere seen as on its base picture.
+    const whole = film(base, fallen)
+    whole.scenes[1]!.summary = 'the Table falls\n1. Before it.\n2. It lies there.'
+    expect(statesIn(whole, 'Table', ['s2'])).toEqual(['on its side', null])
+    whole.scenes[1]!.states![0]!.shots = [1, 2]
+    expect(statesIn(whole, 'Table', ['s2'])).toEqual(['on its side'])
     expect(filesInState(library, 'Table', null)).toEqual(['generated/table.png'])
     expect(filesInState(library, 'Table', 'on its side')).toEqual(['generated/fallen.png'])
     expect(thingsIn(library, ['s1'], [])).toEqual(['Table'])
@@ -83,9 +89,23 @@ describe('one base picture, and what is drawn from it', () => {
     expect(ask('Table', ['generated/fallen.png'])).toContain('put it into `images`, and take out generated/fallen.png')
     expect(ask('Table', ['generated/table.png', 'generated/fallen.png'])).toContain('take out generated/fallen.png')
     expect(ask('Table', [], { anew: 'the user wants a round one' })).toBeNull()
+    expect(ask('Table', ['generated/table.png', 'renders/s1/set-1-a.jpg'], { anew: 'its drawer is missing' })).toBeNull()
+    expect(ask('Table', ['generated/shop.png', 'generated/table.png'], { anew: 'another table than in the shop' })).toContain(
+      'Take generated/table.png out of `images`',
+    )
     expect(ask('Table', ['generated/table.png'], { state: 'burnt' })).toContain('knows no state "burnt"')
     expect(ask('Boy', ['boy.png'], { state: 'old, in a coat' })).toContain('of which no picture is in use yet')
     expect(ask('Lamp', [])).toBeNull()
+    // A view drawn from the base picture is mended beside it, and what comes of that is not.
+    const views = film(base, picture('Table', 'generated/view.png'), picture('Table', 'generated/mended.png'))
+    const mend = (view: string, ...more: string[]): string | null =>
+      drawnFromProblem(views, { shows: 'Table' }, { images: [view, ...more] }, [
+        { file: 'generated/view.png', from: ['generated/table.png', 'renders/s1/set-1-a.jpg'] },
+        { file: 'generated/mended.png', from: ['generated/view.png', 'generated/table.png'] },
+      ])
+    expect(mend('generated/view.png', 'generated/table.png')).toBeNull()
+    expect(mend('generated/view.png')).toContain('take out generated/view.png')
+    expect(mend('generated/mended.png', 'generated/table.png')).toContain('take out generated/mended.png')
   })
   it('takes into use only what comes from the base picture, and says what goes out', () => {
     const library = film(base, fallen)

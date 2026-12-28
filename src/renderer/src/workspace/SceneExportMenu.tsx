@@ -1,38 +1,62 @@
 import { useRef, useState, type JSX } from 'react'
-import type { ExportTarget } from '../../../shared/export-plan.js'
+import type { ExportTarget, SceneTarget } from '../../../shared/export-plan.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Translate } from '../i18n.js'
 import { bridge, messageOf } from '../bridge.js'
+import { exportFilm, type FilmPart } from '../engine/export-film.js'
 import { ExportProblem, exportVideo } from '../engine/export-video.js'
 import type { SoundBuffers } from '../engine/sound.js'
 import { fileName } from '../app/folder.js'
-import type { Workspace } from '../app/workspace.js'
+import { sceneBundle, sceneSounds } from '../app/media.js'
+import { versionInUse, type Workspace } from '../app/workspace.js'
+import { bytesOf } from './film-volume.js'
 
 export interface SceneExport {
   // 0-1 while an export runs; the saved file or the failure afterwards.
   progress: number | null
   result: { file: string } | { error: string } | null
-  run(target: ExportTarget, bundle: SceneBundle, buffers: SoundBuffers, root: string | null): void
+  // What runs or ran last.
+  film: boolean
+  run(target: SceneTarget, bundle: SceneBundle, buffers: SoundBuffers, root: string | null): void
+  runFilm(ws: Workspace): void
 }
 
-// The white-model export of a scene, kept by the window so it survives a change of scene, page or project. The project
+// What the whole film is put together from, scene after scene: the finished video in use, or the preview of the final
+// cut. A scene with neither has nothing to show.
+export const filmParts = (ws: Workspace): FilmPart[] =>
+  ws.scenes.flatMap((s): FilmPart[] => {
+    const bundle = sceneBundle(ws, s.id, s.files?.scene.finalCutId)
+    const film = versionInUse(ws, s.id)?.videoUrl
+    if (film) return [{ video: () => bytesOf(ws.project.root, film), bundle }]
+    return bundle ? [{ video: null, bundle, sounds: () => sceneSounds(bundle, ws.project.source) }] : []
+  })
+
+// The export of a scene's white model or of the whole film, one at a time, kept by the window so it survives a change of scene, page or project. The project
 // folder the export started in is passed on, so switching projects while it runs still saves it there; a project
 // without a folder asks where to save.
 export function useSceneExport(t: Translate): SceneExport {
   const [progress, setProgress] = useState<number | null>(null)
   const [result, setResult] = useState<SceneExport['result']>(null)
-  const run = (target: ExportTarget, bundle: SceneBundle, buffers: SoundBuffers, root: string | null): void => {
+  const [film, setFilm] = useState(false)
+  const start = (root: string | null, target: ExportTarget, make: Promise<Uint8Array>): void => {
     setResult(null)
     setProgress(0)
-    exportVideo(bundle, target, buffers, setProgress)
-      .then((bytes) => bridge.saveExport(root, bundle.scene.id, target, bytes))
+    setFilm(target.kind === 'film')
+    make
+      .then((bytes) => bridge.saveExport(root, target, bytes))
       .then(
         (file) => file && setResult({ file }),
         (error: unknown) => setResult({ error: error instanceof ExportProblem ? t(`export.problem.${error.code}`) : messageOf(error) }),
       )
       .finally(() => setProgress(null))
   }
-  return { progress, result, run }
+  return {
+    progress,
+    result,
+    film,
+    run: (target, bundle, buffers, root) => start(root, { ...target, sceneId: bundle.scene.id }, exportVideo(bundle, target, buffers, setProgress)),
+    runFilm: (ws) => start(ws.project.root, { kind: 'film', title: ws.project.title }, exportFilm(filmParts(ws), ws.project.format, setProgress)),
+  }
 }
 
 // This scene's white-model exports: the final cut, or one camera. It waits for the voices of the scene.
@@ -52,7 +76,7 @@ export function SceneExportMenu({
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const { progress, result } = job
-  const run = (target: ExportTarget): void => {
+  const run = (target: SceneTarget): void => {
     menu.current?.hidePopover()
     if (buffers) job.run(target, bundle, buffers, ws.project.root)
   }

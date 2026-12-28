@@ -288,7 +288,7 @@ ForeLens/                 新建项目时选的位置
 | OTIO | 镜头、声音轨的剪辑时间，ForeLens ID 放进 metadata | 交给剪辑软件 |
 | glTF/GLB | 几何、机位动画 | 交给其他三维工具 |
 | USD（可选） | World | 交给 Blender、Unreal、Omniverse 流程 |
-| MP4 | 整部片：各场用的那一版视频按 Scene 顺序由 FFmpeg 接好、混入音乐；没生成的场用白模视频 | 用户拿走整部片 |
+| MP4 | 整部片，和项目画面一样大：各场用的那一版视频按 Scene 顺序由窗口里的 mediabunny 接好，对白调到一样响；没生成的场用预演画面和时间轴上的声音 | 用户拿走整部片 |
 | Fountain | 剧本 | 导入 |
 
 ## 9. Agent 剧组与场景接口

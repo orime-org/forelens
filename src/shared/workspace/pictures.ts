@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { plannedShots } from './acting.js'
 import { ActingSchema, AssetSchema, ScriptSchema, StateSchema, type Asset, type State } from './records.js'
 
 // The pictures and voices that keep people and places the same from clip to clip: which there are, whose they are, and
@@ -50,9 +51,12 @@ export const voicesInUse = (library: Library, name: string): string[] => voicesO
 export function statesIn(library: Pick<Library, 'scenes'>, name: string, sceneIds: string[]): (string | null)[] {
   const found = new Set<string | null>()
   for (const id of sceneIds.length > 0 ? sceneIds : ['']) {
-    const here = library.scenes.find((s) => s.id === id)?.states?.filter((x) => x.name === name) ?? []
+    const scene = library.scenes.find((s) => s.id === id)
+    const here = scene?.states?.filter((x) => x.name === name) ?? []
+    const { shots } = plannedShots(scene?.summary ?? '')
     for (const x of here) found.add(x.state)
-    if (here.every((x) => x.shots)) found.add(null)
+    // A state named for every shot leaves none for the base picture.
+    if (here.every((x) => x.shots) && (shots.length === 0 || shots.some((_, i) => !here.some((x) => x.shots!.includes(i + 1))))) found.add(null)
   }
   return [...found]
 }
@@ -184,12 +188,14 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
   })
 }
 
-// Why a picture or video of these people, places and things cannot be made yet; null when each has the picture it is seen
-// by in these scenes, its base picture or that of its state there, or a view of a place as its set is now (`asNow`), and
-// the input carries it. A clip that starts from a
-// picture or goes on from a clip (`image`, `video`) shows them already.
-export function pictureProblem(library: Library, seen: string[], input: Record<string, unknown>, sceneIds: string[] = [], asNow: string[] = []): string | null {
-  const wanted = seen.flatMap((name) =>
+interface Wanted {
+  name: string
+  state: string | null
+  called: string
+  files: string[]
+}
+const wantedIn = (library: Library, seen: string[], sceneIds: string[], asNow: string[]): Wanted[] =>
+  seen.flatMap((name) =>
     statesIn(library, name, sceneIds).map((state) => ({
       name,
       state,
@@ -200,8 +206,35 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
       ],
     })),
   )
+
+// Why a clip has too many pictures: a second one of the same thing, or a part cut out of one, says something else than
+// the first somewhere, and the model takes now one and now the other. A place may be seen from two sides.
+export function pictureTooMany(library: Library, seen: string[], input: Record<string, unknown>, sceneIds: string[] = [], asNow: string[] = []): string | null {
+  const wanted = wantedIn(library, seen, sceneIds, asNow)
+  const right = new Set(wanted.flatMap((w) => w.files))
+  const shown = new Map(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [[fileOf(a.url), subjectOf(a)!] as const] : [])))
+  const extra = [...new Set(givenImages(input))].filter((file) => {
+    const name = shown.get(file)
+    return !right.has(file) && (name === undefined ? file.startsWith('renders/') : !isPlace(library, name) && wanted.some((w) => w.name === name))
+  })
+  if (extra.length === 0) return null
+  const of = (file: string): string => {
+    const name = shown.get(file)
+    return name === undefined
+      ? 'a part or a still of nobody by name'
+      : `${name}, which ${wanted.flatMap((w) => (w.name === name ? w.files : [])).join(' or ')} shows`
+  }
+  return `Each person, place and thing goes into a clip with one picture. Take out: ${extra.map((file) => `${file} (${of(file)})`).join('; ')}. Two pictures of one thing differ somewhere, and the model takes now one and now the other; where everything is comes from the white model, and a detail is said in words. When one of these shows it better, put that one in use as its picture with add_to_library.`
+}
+
+// Why a picture or video of these people, places and things cannot be made yet; null when each has the picture it is seen
+// by in these scenes, its base picture or that of its state there, or a view of a place as its set is now (`asNow`), and
+// the input carries it. A clip that starts from a
+// picture or goes on from a clip (`image`, `video`) shows them already.
+export function pictureProblem(library: Library, seen: string[], input: Record<string, unknown>, sceneIds: string[] = [], asNow: string[] = []): string | null {
+  const wanted = wantedIn(library, seen, sceneIds, asNow)
   const without = wanted.filter((w) => w.files.length === 0)
-  const inState = (w: (typeof wanted)[number]): string[] =>
+  const inState = (w: Wanted): string[] =>
     picturesOf(library, w.name)
       .filter((a) => a.state === (w.state ?? undefined))
       .map((a) => fileOf(a.url!))
@@ -239,7 +272,7 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
     return `The plan has them otherwise in these scenes: ${[...new Set(other)].join('; ')}. Take it out, or have the director put that state into the plan.`
   const left = wanted.filter((w) => !w.files.some((file) => given.includes(file)))
   if (left.length === 0) return null
-  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view or a part cut from a picture goes beside it and never in its place. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
+  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view or a part cut from a picture does not take its place. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
 }
 export const givenImages = (input: Record<string, unknown>): string[] =>
   [input['image'], ...(Array.isArray(input['images']) ? input['images'] : [])]

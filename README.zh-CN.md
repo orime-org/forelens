@@ -63,7 +63,6 @@ pnpm dev
 
 ## 还没做的
 
-- 把整部片子导出成一个视频，目前只能一场一场导出
 - 贯穿多场戏的配乐
 - macOS、Windows、Linux 的现成安装包
 - Windows 和 Linux 上的台词临时配音
