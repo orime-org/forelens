@@ -1785,6 +1785,17 @@ test('what was not over when ForeLens was closed goes on when the project is ope
   await app.close()
 })
 
+test('a finished scene nobody has played yet shows its own first picture, not the small one of the timeline', async () => {
+  const { app, win } = await launch({ scene: 'reading' })
+  await win.getByTestId('look-final').click()
+  const video = win.getByTestId('final-video')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  await win.waitForTimeout(2000)
+  await win.screenshot({ path: test.info().outputPath('first.png') })
+  expect(await video.evaluate((v: HTMLVideoElement) => [v.poster, v.paused, v.currentTime])).toEqual(['', true, 0])
+  await app.close()
+})
+
 test('a finished scene played on from the one before it begins at its first picture, loaded ahead', async () => {
   const { app, win } = await launch({ scene: 'receiving' })
   await win.getByTestId('look-final').click()

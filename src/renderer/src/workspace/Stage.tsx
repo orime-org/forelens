@@ -80,8 +80,6 @@ interface Props {
   nextVideo: string | null
   // How loud this film plays, so that every scene of the whole film is equally loud.
   volume: number
-  // The film's first picture, when it is at hand, until the film itself is loaded.
-  still: string | null
   t: Translate
   onView(view: PreviewView): void
   onFinal(generationId: string): void
@@ -539,7 +537,6 @@ export function Stage(props: Props): JSX.Element {
                     hidden={url !== finalVideo}
                     src={url}
                     preload="auto"
-                    poster={url === finalVideo ? (props.still ?? undefined) : undefined}
                     onLoadedData={() => setLoaded((all) => new Set(all).add(url))}
                     data-testid={url === finalVideo ? 'final-video' : 'next-video'}
                   />

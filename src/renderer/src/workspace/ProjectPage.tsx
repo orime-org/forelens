@@ -644,7 +644,6 @@ export function ProjectPage({
                 started={play}
                 nextVideo={nextFilm}
                 volume={volume}
-                still={finalPlays ? (shotEnds[0]?.first ?? null) : null}
                 t={t}
                 onView={(view) => dispatch({ type: 'setUi', ui: { preview: view } })}
                 onFinal={(id) => pickFinal(scene.id, id)}
