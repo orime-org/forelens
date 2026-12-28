@@ -21,7 +21,7 @@ import { WHITE_MODEL } from '../shared/white-model.js'
 const ASPECTS = {
   place: 'Place and space: where everyone and everything seen stands or lies, on which side, how far from what, and what is in front, behind and between',
   body: 'Bodies and movement: how each person stands or sits as it begins; every movement from its beginning to its end, with its side, its direction, its pace, which hand or foot and what it touches; what makes each thing move; how it all ends',
-  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, one sign that shows it and can be seen or heard from this camera, and when it changes. How the rest of the face and body plays it is left open on purpose',
+  face: 'Faces and feeling: what everyone seen or heard feels, how strongly, one sign that shows it and can be seen or heard from this camera, and when it changes. Where the shot is near enough to read a face and the feeling turns in it, or is not what the words or the smile say, what brow, eyes and mouth change from and to, and after what. How the rest of the face and body plays it is left open on purpose',
   looks: 'Looks: people, clothes, places and things as far as they are seen: shape, material, colour, state, number',
   light:
     'Light, colour and style: where the light comes from, how bright and warm it is, what lies in the dark, whether it changes, and what kind of picture it is',
@@ -190,7 +190,7 @@ It is open too when the words
 ${PRINCIPLES}
 - name an idea nobody can see or hear ("tense", "beautiful", "sad") without what shows it.
 
-The words are not equally fine everywhere. Where bodies and things are, how they get from one place or posture to another, what touches, holds and moves what: all of it has to be settled, since whoever makes it cannot know, and a guess is a mistake. How somebody plays a feeling on the spot, with their face, breath and small movements, is theirs: once the feeling, its strength and one sign of it are there, it is settled, and two who play it differently have both done what was asked. Never ask for more of it.
+The words are not equally fine everywhere. Where bodies and things are, how they get from one place or posture to another, what touches, holds and moves what: all of it has to be settled, since whoever makes it cannot know, and a guess is a mistake. How somebody plays a feeling on the spot, with their face, breath and small movements, is theirs: once the feeling, its strength and one sign of it are there, it is settled, and two who play it differently have both done what was asked. Only where a shot stands on a face, near enough to be read, and the feeling turns into another in it or is hidden behind the words or a smile, do the words also have to say what brow, eyes and mouth change from and to, since one sentence is played as the smile alone. Never ask for more of it, nor for this in a shot that is wider, from behind, or has one plain feeling.
 
 Not open: a difference nobody would notice while the film runs; how a thing is built or fixed on; a fraction of a second, unless something no longer fits in; which finger; exact metres, lens numbers and frames; how it is worded; whether you would have made the film another way. What the story, the style and the user's own choices are is not yours to judge. Where nothing of the kind is there (nobody is seen, nothing moves), it is settled.
 

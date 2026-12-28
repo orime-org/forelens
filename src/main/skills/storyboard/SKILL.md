@@ -77,7 +77,7 @@ For everyone seen or heard in it, write apart what they do and what they feel, i
 
 Nobody feels, looks at or makes ready for what they have not yet seen, heard or been told; decide before the shot who knows first, the viewer or they, and when the viewer does, their face does not show it.
 
-The two are not written equally fine. Where bodies and things are, how they get from place to place, and what touches and holds what is told in full: a guess there is a mistake. What a face and a body do on the spot is told by the feeling and its one sign, and left to whoever plays it: written out second by second it comes out stiff.
+The two are not written equally fine. Where bodies and things are, how they get from place to place, and what touches and holds what is told in full: a guess there is a mistake. What a face and a body do on the spot is told by the feeling and its one sign, and left to whoever plays it. One case is different: a shot that stands on a face, near enough to be read, in which the feeling turns into another or is not what the words say. Nothing else tells the viewer then, so write what brow, eyes and mouth do, only where they change or go against each other, from what to what, after what, and when they let go: "he says it does not matter: his mouth goes on smiling, his brows have drawn together, and only when she has turned away does the smile come down". Second by second and for the whole face it comes out stiff there too. Do not put such a moment into a wide shot; that is what the close one is for.
 
 ## Before you show it
 
