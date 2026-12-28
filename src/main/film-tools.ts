@@ -16,7 +16,7 @@ import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
 import { standsIn } from '../shared/workspace/standing.js'
 import { placeNotes } from './scene-store.js'
-import { reviewScene } from './scene-review.js'
+import { changesOf, reviewScene } from './scene-review.js'
 import { letGo, letGoInWords, lookAtDrawn, planIn, reviewFilm, shotText, type FilmScene } from './film-review.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, listModels, priceText } from './gateway.js'
@@ -152,7 +152,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
                 earlier.map((m) => m.file),
               ).join('\n')}`
             : ''
-        return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${kind === 'white' ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.${before}` : ''}`
+        return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${
+          kind === 'white'
+            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, for the words of its clip:\n${changesOf(b)
+                .framed.map((x) => `- ${x}`)
+                .join('\n')}${before}`
+            : ''
+        }`
       },
     ),
     tool(

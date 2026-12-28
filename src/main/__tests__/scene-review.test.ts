@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { Judge } from '../judging.js'
-import { brokenChanges, changesOf, reviewScene } from '../scene-review.js'
+import { brokenChanges, changesOf, reviewScene, shotSize } from '../scene-review.js'
 
 let root: string
 beforeEach(() => void (root = mkdtempSync(join(tmpdir(), 'review-'))))
@@ -136,6 +136,33 @@ describe('where somebody is from what is near them', () => {
 
   it('turns round with the camera', () => {
     for (const c of said(-4)) expect(c).toMatch(/to the left of it in the picture; farther from the camera than it; .*They face away from the camera\.$/)
+  })
+})
+
+describe('how large somebody is in the picture', () => {
+  it('has the name of the shot size it is, and what is cut off', () => {
+    expect(shotSize({ head: 46, feet: 64 })).toBe('extreme wide, all of them, 18% of its height, 46% free above the head and 36% below the feet')
+    expect(shotSize({ head: 20, feet: 87 })).toMatch(/^wide, all of them, 67%/)
+    expect(shotSize({ head: 3, feet: 97 })).toMatch(/^full shot, all of them/)
+    expect(shotSize({ head: 10, feet: 135 })).toMatch(/^medium full, cut off below, 72% of them seen, 10% free/)
+    expect(shotSize({ head: 10, feet: 210 })).toMatch(/^medium, cut off below, 45%/)
+    expect(shotSize({ head: -10, feet: 700 })).toMatch(/^close-up, .*the top of the head cut off$/)
+    expect(shotSize({ head: -200, feet: 90 })).toBe('cut off above, only the lower 31% of them seen')
+  })
+
+  it('is told for each shot, and larger from nearer', () => {
+    const tall = (camera: number): number[] => {
+      const b = readingSample()
+      b.scene.startState.transforms['mei'] = { position: [0, 0, 0], yawDeg: 0 }
+      b.scene.tracks = {}
+      b.cameras = b.cameras.map(({ id, sensor }) => ({ id, sensor, position: [0, 1, camera], target: [0, 1, 0], focalLength: 24 }))
+      b.room = null
+      return changesOf(b).framed.flatMap((c) => /\(mei\) is in the picture: .* (\d+)% of its height/.exec(c)?.slice(1).map(Number) ?? [])
+    }
+    const [near, far] = [tall(5), tall(10)]
+    expect(near).toHaveLength(readingSample().cut.shots.length)
+    expect(far).toHaveLength(near.length)
+    for (const [i, n] of near.entries()) expect(n / far[i]!).toBeCloseTo(2, 0)
   })
 })
 
