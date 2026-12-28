@@ -676,6 +676,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
           : [{ type: 'sceneHeading' as const, text: s.title }, ...(s.summary ? [{ type: 'action' as const, text: s.summary }] : [])],
     })),
   }
+  const words = (it: Breakdown['characters'][number]): string => (it.description ? `${it.name}: ${it.description}` : it.name)
   const needed = (kind: Asset['kind'], items: Breakdown['characters']): Asset[] =>
     items
       .filter((it) => !ws.assets.some((a) => a.url && a.media === 'image' && subjectOf(a) === it.name))
@@ -684,15 +685,22 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
         kind,
         owner: null,
         name: it.name,
-        label: it.description ? `${it.name}: ${it.description}` : it.name,
+        label: words(it),
         url: null,
         media: 'image',
         source: 'needed',
         step: 'awaiting_confirm',
         trial: false,
       }))
+  const described = [...b.characters, ...b.places, ...b.props].filter((it) => it.description)
   const assets = [
-    ...ws.assets.filter((a) => a.source !== 'needed'),
+    // What is made already is told in the words of the plan as it is now; a title of its own stays.
+    ...ws.assets
+      .filter((a) => a.source !== 'needed')
+      .map((a) => {
+        const it = described.find((d) => d.name === a.name)
+        return it && (a.label === it.name || a.label.startsWith(`${it.name}: `)) ? { ...a, label: words(it) } : a
+      }),
     ...needed('reference', b.characters),
     ...needed('location', b.places),
     ...needed('reference', b.props),
