@@ -752,7 +752,12 @@ export async function askBeforeNext(root: string, subject: string, judge: Judge,
     return null
   }
   const { goOn, said } = await judge.user(
-    { stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) },
+    {
+      stage: l.stage,
+      title: l.title,
+      left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })),
+      given: `The files: ${l.files.join(', ')}`,
+    },
     signal,
   )
   if (goOn) for (const f of l.files) letGo(root, f)

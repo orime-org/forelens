@@ -46,7 +46,7 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
   // Written over, a file has the same address: the time makes the window read it again.
   const [opened] = useState(() => Date.now())
   const url = path ? `${fileAddress(path)}?at=${opened}` : (asset?.url ?? '')
-  const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : madeName(t, path!)
+  const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : ('title' in viewed && viewed.title) || madeName(t, path!)
   const problem = 'problem' in viewed ? viewed.problem : undefined
 
   // The card of the library it is on, for its other versions and the scenes that use it.

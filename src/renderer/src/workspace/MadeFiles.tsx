@@ -16,13 +16,13 @@ export const FileOpening = createContext<((file: LinkedFile | OwnRecord) => void
 
 // Opens a link: a picture, video, sound or text of the project in ForeLens, anything else outside. With it, why the last
 // one did not open.
-export function useOpenLink(): [string | null, (href: string) => void] {
+export function useOpenLink(): [string | null, (href: string, title?: string) => void] {
   const openFile = useContext(FileOpening)
   const [problem, setProblem] = useState<string | null>(null)
-  const open = (href: string): void =>
+  const open = (href: string, title?: string): void =>
     void bridge.openLink(href, openFile !== null).then((said) => {
       setProblem(typeof said === 'string' ? said : null)
-      if (said && typeof said !== 'string') openFile?.(said)
+      if (said && typeof said !== 'string') openFile?.('path' in said && title ? { ...said, title } : said)
     })
   return [problem, open]
 }

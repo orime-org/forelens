@@ -56,6 +56,7 @@ export function AskCard({
   // The question the user went to with the arrows.
   const [at, setAt] = useState<string | null>(null)
   const [styles, setStyles] = useState(false)
+  const [problem, open] = useOpenLink()
   const steps = asks.flatMap((message) =>
     message.ask.card.questions.map((question, index) => ({ key: `${message.ask.callId}/${index}`, message, question, index })),
   )
@@ -106,6 +107,24 @@ export function AskCard({
       <div className="ask-options">
         {question.options.map((o) => {
           const picture = o.style && stylePicture(o.style)
+          if (o.picture)
+            return (
+              <div key={o.label} className="ask-way">
+                {/* The picture opens large; the words under it are the answer. */}
+                <button
+                  type="button"
+                  className="ask-see"
+                  data-testid="ask-see"
+                  title={t('ask.see')}
+                  onClick={() => open(o.picture!.split('/').map(encodeURIComponent).join('/'), o.label)}
+                >
+                  <img src={fileAddress(o.picture)} alt="" />
+                </button>
+                <button type="button" className={now.selected.includes(o.label) ? 'on' : ''} title={o.description} onClick={(e) => pick(o.label, e.detail)}>
+                  {o.label}
+                </button>
+              </div>
+            )
           return (
             <button
               key={o.label}
@@ -131,6 +150,7 @@ export function AskCard({
           </button>
         )}
       </div>
+      {problem && <span className="hint">{t(problem)}</span>}
       <div className="ask-other">
         <input value={now.other} placeholder={t('ask.other')} onChange={(e) => setGiven({ ...given, [key]: { ...now, other: e.target.value } })} />
         <button className="icon-button" data-testid="ask-send" title={t('ask.send')} disabled={isEmpty(now)}>

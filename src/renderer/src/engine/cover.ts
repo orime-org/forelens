@@ -221,7 +221,7 @@ export async function photographShot(
   cameraId: string | null,
   frame: number,
   over?: Uint8Array,
-  without: string[] = [],
+  { without = [], view, color }: { without?: string[]; view?: SetView & { fov?: number }; color?: true } = {},
 ): Promise<Uint8Array> {
   const { width, height } = bundle
   const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: over ? 'white' : 'preview' })
@@ -230,7 +230,13 @@ export async function photographShot(
   const renderer = await takeExportRenderer(document.createElement('canvas'), width, height)
   if (!over) forPreview(renderer)
   try {
-    const camera = world.cameras[cameraId ?? cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)]
+    const camera = view
+      ? new THREE.PerspectiveCamera(view.fov ?? 40, width / height, 0.05, 1000)
+      : world.cameras[cameraId ?? cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)]
+    if (view && camera) {
+      camera.position.set(...view.from)
+      camera.lookAt(...view.at)
+    }
     if (!camera) throw new Error(`this scene has no camera ${cameraId ?? 'on air at this frame'}`)
     world.show(frame)
     const at = evaluateFrame(bundle.scene, frame)
@@ -238,7 +244,7 @@ export async function photographShot(
     for (const [id, node] of Object.entries(world.graph.nodes)) if (leftOut(id)) node.visible = false
     renderer.render(world.scene, camera)
     const g = canvas.getContext('2d', { willReadFrequently: true })!
-    if (over) g.drawImage(renderer.domElement, 0, 0)
+    if (over || color) g.drawImage(renderer.domElement, 0, 0)
     else withoutColor(g, renderer.domElement)
     if (over) {
       const lines = outlines(g.getImageData(0, 0, width, height))

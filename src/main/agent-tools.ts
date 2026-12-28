@@ -14,6 +14,7 @@ export const ASK_USER_TOOL = {
   description:
     'Ask the user what you need to know before you go on, as a card of one to four questions. The call waits until the user answers; ' +
     'the result is their answers (the options they picked and anything they wrote, each naming its question by index from 0). ' +
+    'What the user has to judge by eye, such as how near the camera is, where the light comes from, where somebody stands, a colour or a look, is shown, never described: every option then carries a `picture` of what it leads to, alike in all but that. The questions are about what is seen in the film, in words a viewer uses. ' +
     "Use it when you genuinely need an answer to continue. Put every answer you are offering in the options; each question also gets a line for the user's own words.",
   inputSchema: z.toJSONSchema(AskUserSchema),
 }

@@ -10,12 +10,14 @@ import { holdsBack, once, ReviewRecordSchema, ROUNDS, WEIGHTS, type Stage } from
 // background has no chat to ask in, and leaves it out.
 export interface Judge {
   (instructions: string, message: string, answer: { schema: z.ZodType; take: (raw: unknown) => string }, signal?: AbortSignal): Promise<void>
-  user?: (about: { stage: Stage; title: string; left: Fault[] }, signal?: AbortSignal) => Promise<Decision>
+  user?: (about: { stage: Stage; title: string; left: Fault[]; given: string }, signal?: AbortSignal) => Promise<Decision>
 }
-// `goOn`: as it is; `said`: the user's own words, empty when they only want it mended further.
+// `goOn`: as it is; `said`: the user's own words, empty when they only want it mended further;
+// `keeps`: which of the faults, by their place in `left`, they take as they are while the others are mended.
 export interface Decision {
   goOn: boolean
   said: string
+  keeps?: number[]
 }
 
 const VerdictSchema = z.object({
@@ -267,11 +269,12 @@ export async function judgeOpen({
   save()
   if (wrong.length > 0 && rounds >= ROUNDS) {
     if (judge.user) {
-      const { goOn, said } = await judge.user({ stage: known.stage, title: known.title, left: wrong }, signal)
+      const { goOn, said, keeps = [] } = await judge.user({ stage: known.stage, title: known.title, left: wrong, given: await message(wrong) }, signal)
+      const kept = goOn ? wrong : wrong.filter((_, i) => keeps.includes(i))
       rounds = 0
-      if (goOn) taken = [...taken, ...wrong.map((q) => [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '))]
+      taken = [...taken, ...kept.map((q) => [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '))]
       // Let go as it stands now: other words are judged anew.
-      if (goOn) for (const q of wrong) verdicts.set(q.key, { ...verdicts.get(q.key)!, accepted: true, ...(given === null ? {} : { words: [given] }) })
+      for (const q of kept) verdicts.set(q.key, { ...verdicts.get(q.key)!, accepted: true, ...(given === null ? {} : { words: [given] }) })
       save()
       note = said
         ? `The user was asked about these after ${ROUNDS} rounds and says: "${said}". Do that.`

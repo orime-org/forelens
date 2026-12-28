@@ -18,6 +18,11 @@ export const AskUserSchema = z.object({
               label: line(60),
               description: line(120).optional(),
               style: line(40).optional().describe('Id of a built-in style (styles.md of the art-direction skill): its picture stands on the option'),
+              picture: line(400)
+                .optional()
+                .describe(
+                  'A picture in the project folder that shows this answer: a still, a picture or a page photographed. It stands on the option, and the user can open it large',
+                ),
             }),
           )
           .max(5)
