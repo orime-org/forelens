@@ -154,7 +154,9 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             : ''
         return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${
           kind === 'white'
-            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, for the words of its clip:\n${changesOf(b)
+            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot and who stands or sits in it, for the words of its clip:\n${changesOf(
+                b,
+              )
                 .framed.map((x) => `- ${x}`)
                 .join('\n')}${before}`
             : ''

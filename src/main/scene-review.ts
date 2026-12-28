@@ -44,7 +44,8 @@ export interface Change {
 // camera sees it, which a video model does not reliably read from the white model by itself. `relations`: where each person
 // is from what is near them, one thing related to another in one frame of reference as ISO 24617-7 puts a spatial
 // relation, here the camera's, along all three axes: across the picture, in depth and in height. `framed`: how large each
-// person is in each shot, since a clip follows the size its words name and not the one of its white model.
+// person is in each shot, since a clip follows the size its words name and not the one of its white model, and whether they
+// stand or sit.
 export function changesOf(b: SceneBundle): {
   setting: string
   changes: Change[]
@@ -324,12 +325,34 @@ export function changesOf(b: SceneBundle): {
       return said.every((text) => text === 'not in the picture') ? [] : [`shot ${i + 1}, how large ${name(person)} is in the picture: ${runs.join('; then ')}.`]
     }),
   )
+  // A pillar does not show whether somebody sits: of a clip whose words did not say it either, one who stood came back on
+  // a chair of her own.
+  const posture = (id: string, f: number): string => {
+    const clip = s.clipAt(id, f)?.clip ?? ''
+    const low = /sit|crouch|kneel|squat|lie/i.exec(clip)?.[0].toLowerCase()
+    const on = s.restingOn(id, f)
+    if (sizeOf(id, f)[1]! > b.shapes[id]!.size[1] * 0.97 && !(low && on)) return 'on their feet'
+    return `${low ? { sit: 'sitting', crouch: 'crouching', kneel: 'kneeling', squat: 'crouching', lie: 'lying' }[low] : 'on the way up or down'}${on ? ` on ${name(on)}` : ''}`
+  }
+  const bodies = segments.flatMap((x, i) =>
+    s.ids.filter(s.isPerson).flatMap((person) => {
+      const runs: { is: string; from: number }[] = []
+      for (let f = x.startFrame; f < x.endFrame; f++) {
+        const is = posture(person, f)
+        if (is !== runs.at(-1)?.is) runs.push({ is, from: f })
+      }
+      const at = (f: number): string => `${round((f - x.startFrame) / fps)} s`
+      return [
+        `shot ${i + 1}, whether ${name(person)} stands or sits, which their pillar does not show: ${runs.length === 1 ? `${runs[0]!.is} from its first frame to its last` : runs.map((r) => `${r.is} from ${at(r.from)}`).join('; ')}.`,
+      ]
+    }),
+  )
   return {
     setting,
     contacts,
     covers,
     relations,
-    framed,
+    framed: [...framed, ...bodies],
     changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })),
   }
 }

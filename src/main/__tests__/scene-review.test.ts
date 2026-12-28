@@ -166,6 +166,16 @@ describe('how large somebody is in the picture', () => {
   })
 })
 
+describe('whether somebody stands or sits', () => {
+  it('is told of everyone in each shot, since a pillar does not show it', () => {
+    const b = readingSample()
+    const bodies = changesOf(b).framed.filter((c) => c.includes('stands or sits'))
+    expect(bodies).toHaveLength(b.cut.shots.length * 2)
+    expect(bodies.join('\n')).toMatch(/\(lin\) stands.*sitting on .*\(chair\) from \d/)
+    expect(bodies.join('\n')).toMatch(/\(mei\) stands.*: on their feet from its first frame to its last\./)
+  })
+})
+
 describe('a cut that leaves out time', () => {
   it('is a change of its own, with where everyone was and is', () => {
     const b = readingSample()
