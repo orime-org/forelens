@@ -10,6 +10,7 @@ import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { PRINCIPLES } from './scene-review.js'
 import { WHITE_MODEL } from '../shared/white-model.js'
+import { OWN, ownJudge, wayOf } from './own-look.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
 // open is made up by whoever comes next: whoever builds the white model, the picture model, the video model. So the
@@ -59,7 +60,8 @@ export interface Plan {
   scenes: PlannedScene[]
   // People, places and things that the scenes share, each with its description, and its picture once there is one, which
   // then settles what it looks like.
-  shared: { name: string; words: string; picture?: string | undefined }[]
+  // `whose` is the character it belongs to.
+  shared: { name: string; words: string; picture?: string | undefined; whose?: string | undefined }[]
 }
 
 const lines = (blocks: { type: string; text: string }[]): string => blocks.map((b) => (b.type === 'dialogue' ? `  "${b.text}"` : b.text)).join('\n')
@@ -82,7 +84,10 @@ export function planOf(b: Breakdown): Plan {
         shots: shots.map((words, i) => ({ words, acting: s.shots[i]?.acting ?? [] })),
       }
     }),
-    shared: [...b.characters, ...b.places, ...b.props].map((x) => ({ name: x.name, words: x.description })),
+    shared: [
+      ...[...b.characters, ...b.places].map((x) => ({ name: x.name, words: x.description })),
+      ...b.props.map((x) => ({ name: x.name, words: x.description, whose: x.whose })),
+    ],
   }
 }
 
@@ -149,7 +154,7 @@ const filmText = (p: Plan): string => [p.style && `Style of the film: ${p.style}
 
 const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
 const folder = (root: string): string => join(root, '.forelens', 'reviews')
-const keptIn = (root: string, name: string, stage: Stage, title: string): Pick<Judging, 'known' | 'keep'> => {
+const keptIn = (root: string, name: string, stage: Stage, title: string, by?: string): Pick<Judging, 'known' | 'keep'> => {
   const file = join(folder(root), `${name}.json`)
   let known: Kept = unjudged(stage, title)
   try {
@@ -161,7 +166,7 @@ const keptIn = (root: string, name: string, stage: Stage, title: string): Pick<J
     known,
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify(kept, null, 1))
+      writeFileSync(file, JSON.stringify({ ...kept, ...(by ? { by } : {}) }, null, 1))
     },
   }
 }
@@ -169,7 +174,9 @@ const keptIn = (root: string, name: string, stage: Stage, title: string): Pick<J
 // How every review of the film stands, in the order of the stages, for the user to read.
 export function reviewsOf(root: string): ReviewRecord[] {
   if (!existsSync(folder(root))) return []
+  // The words of a picture are left out: the picture itself is there to be looked at.
   const all = readdirSync(folder(root)).flatMap((name) => {
+    if (name.startsWith('still-')) return []
     try {
       const read = ReviewRecordSchema.safeParse(JSON.parse(readFileSync(join(folder(root), name), 'utf8')))
       return read.success && read.data.history.length > 0 ? [read.data] : []
@@ -417,7 +424,9 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
     .join('\n')
   const unseen = plan.shared.filter((x) => !x.picture)
   const planned = plan.scenes.filter((s) => s.shots.length > 0)
-  const work = [
+  const playedIn = (s: PlannedScene, name: string): boolean => s.shots.some((x) => x.acting.some((a) => a.name === name))
+  const cast = plan.shared.filter((x) => planned.some((s) => playedIn(s, x.name)))
+  const work: { title: string; said: string; name: string; stage: Stage; by?: string; questions: Question[]; about: string }[] = [
     ...(planned.length > 1 && !part
       ? [
           {
@@ -446,6 +455,23 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
           },
         ]
       : []),
+    ...(part ? [] : cast).map(({ name, words }) => {
+      const things = plan.shared.filter((x) => x.whose === name)
+      const way = wayOf(
+        plan,
+        name,
+        things.map((x) => x.name),
+      )
+      return {
+        title: name,
+        said: `${name}, read by the one who plays them`,
+        name: `plan-own-${hash(name)}`,
+        stage: 'shots' as const,
+        by: name,
+        questions: OWN.way.map((text) => ({ key: hash('own', text, words, way), text })),
+        about: `You play ${name}: ${words}${things.map((x) => `\nYours, and looked after by you: ${x.name}: ${x.words}`).join('')}\n\nYour way through the film:\n${way}\n\nThe scenes you are in:\n${everyScene(planned.filter((s) => playedIn(s, name)))}`,
+      }
+    }),
     ...planned.map((s) => ({
       title: s.title,
       said: `Scene "${s.title}"`,
@@ -461,11 +487,11 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
   await Promise.all(
     Array.from({ length: 3 }, async () => {
       for (let w = queue.shift(); w; w = queue.shift()) {
-        const { title, said, name, stage, questions, about } = w
+        const { title, said, name, stage, by, questions, about } = w
         const { open, left, note } = await judgeOpen({
-          ...keptIn(root, name, stage, title),
+          ...keptIn(root, name, stage, title, by),
           questions,
-          instructions: PLAN_JUDGE,
+          instructions: by ? `${ownJudge(by)}\n\n${WORDS_FIRST}` : PLAN_JUDGE,
           message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'),
           judge,
           signal,
@@ -486,8 +512,20 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
 const HELD =
   'What holds each thing, and what moves it: take every person and every thing that is worn, carried, handled or moved, one by one, from the first second to the last and across every cut, and write its way into found: what holds it (a shoulder, a hand, a table, a hook, the floor), and at which second that changes. Nothing moves, comes off or lands by itself. For a thing that stays, the words say what it stays on, and no phrase can be taken for it going somewhere: "comes to rest", "lands", "is now at" of a pack that is to stay on a back has it leave the back. For one that changes, they say which hand or what else takes it, from where, by which way, where it is set down and when it is let go, in the seconds there are. And each person does what they do as anybody would with what they have on and in their hands: what is in the way of it is taken off or put down first. The model follows such a phrase or finds a way of its own in the middle of the shot, and a thing is then on somebody in one picture and elsewhere in the next: that is severe. Severe is not what stays where it is as anybody would take it, though nobody says so.'
 
+// What a prompt names is painted or heard, whoever wrote it down for another reason.
+const CARRIED = `What does not belong in it: go through the words piece by piece and through every file, and ask of each person, place, thing, light, sound, moment and mark whether it is to be seen or heard in this very picture, clip or sound. Whatever is named or shown comes in, whatever the reason it was written down for:
+- a person or thing alone on empty ground: any room, furniture, window, lamp or their light, what is far or near, another person; and all of these also when they stand in the style of the film;
+- a place with nobody in it: how people look, are built, dressed or feel;
+- one moment or clip: people, things and rooms its camera does not see, a list of all there is in the scene, what happens in another shot, before it begins or after it ends;
+- a sound: any other voice, music or noise, and what is only to be seen;
+- in all of them: a colour or shape of the white model given to somebody or something as their own look, sizes, seconds, names of files, labels and the layout of a reference picture where they could be drawn.
+It is no fault to say in a few words what is to be left out ("no room, no text"), to tell which colour of the white model stands for whom, to say what somebody outside the frame causes that is seen or heard inside it, or to say what an empty ground is like. Severe is what somebody looking at it once would see or hear and know that it does not belong: a room or a sofa behind a person who was to stand on empty ground, a person or a thing too many, a face or an act of somebody who is not in this shot, a door that is purple as in the white model, another music. Everything else is minor. Say in mend which words to take out, and which short words stand there instead, when any are needed.`
+const CARRY_JUDGE = `You judge the words and the files a model is about to be given for a picture or a sound of a film, before it is made. You did not write them. The model knows nothing of the film; it draws or plays what is named and shown. You look for one thing only: what comes in that does not belong there. How good the words are otherwise is not asked, and what they leave open is none of your business. Open the pictures it is given first.`
+
 export interface Words {
   title: string
+  // A picture or a sound: only what does not belong in it is looked for, since it is there soon and looked at then.
+  still?: boolean | undefined
   // What the user knows it as, where the title is an id.
   called?: string | undefined
   input: Record<string, unknown>
@@ -500,8 +538,7 @@ export interface Words {
   causes: string[]
 }
 
-// Judges the words of a clip. A picture or a sound is there sooner than its words are judged, and costs less: it is
-// looked at when it is made. A thing made again under the same name goes on from what was settled before.
+// Judges the words of a clip, and of a picture or sound whether anything comes in that does not belong. A thing made again under the same name goes on from what was settled before.
 export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found & { asked: boolean }> {
   const text = Object.entries(w.input)
     .filter(([, v]) => typeof v === 'string')
@@ -512,22 +549,26 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     shots.length > 0
       ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
-  const questions = [
-    ...parts,
-    { key: hash('held', text), text: HELD },
-    {
-      key: hash(text, ...w.files),
-      text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
-    },
-  ]
+  const carried = { key: hash('carried', text, ...w.files), text: CARRIED }
+  const questions = w.still
+    ? [carried]
+    : [
+        ...parts,
+        carried,
+        { key: hash('held', text), text: HELD },
+        {
+          key: hash(text, ...w.files),
+          text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
+        },
+      ]
   const { open, left, note } = await judgeOpen({
-    ...keptIn(root, `words-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
+    ...keptIn(root, `${w.still ? 'still' : 'words'}-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
     questions,
     words: text,
-    instructions: WORDS_JUDGE,
+    instructions: w.still ? CARRY_JUDGE : WORDS_JUDGE,
     message: (asked) =>
       [
-        `It is for: ${w.title}, a clip.`,
+        `It is for: ${w.title}${w.still ? '' : ', a clip'}.`,
         ...Object.entries(w.input)
           .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
           .map(([k, v]) => `${k}: ${String(v)}`),
@@ -546,9 +587,11 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         `Judge ${asked.length === questions.length ? 'all of these' : 'these; the others are settled'}:`,
         ...asked.map((q) => `${q.n}. ${q.text}`),
       ].join('\n'),
-    judge,
+    judge: w.still ? (...given) => judge(...given) : judge,
     signal,
   })
+  // A picture or sound is looked at once it is there: turned down that often, its words go through, and nobody is asked.
+  if (w.still && note) return { open: '', left: told([...open, ...left]), asked: false }
   return { open: told(open, note), left: told(left), asked: note !== '' }
 }
 
@@ -577,7 +620,13 @@ export interface Look {
   // The shots of the clip, each with its seconds; none for a picture or a sound.
   shots: string[]
   causes: string[]
+  // Looked at by the one who plays them, `about`: who they are and their way through the whole film.
+  own?: { name: string; about: string; of: keyof typeof OWN } | undefined
 }
+
+// How much of what somebody found about themself still holds the work back: the director has the last word on it, so
+// once it was turned down as often as anything is, it is only told.
+const holding = (l: Kept & { by?: string | undefined }, strict?: boolean): ReviewRecord['left'] => (l.by && l.rounds >= ROUNDS ? [] : heldBackBy(l, strict))
 
 // How what was made for one subject stands: which files the last look was at, besides what every review keeps.
 const LookedSchema = KeptSchema.extend({ files: z.array(z.string()) })
@@ -593,8 +642,9 @@ function looked(file: string): z.infer<typeof LookedSchema> | null {
 // Has somebody who did not make it look at and read what is heard of a picture, clip or sound.
 export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found> {
   const clip = l.heard === null ? OF_CLIP.filter((a) => a !== 'sound') : OF_CLIP
-  const parts =
-    l.shots.length > 0
+  const parts = l.own
+    ? OWN[l.own.of].filter((_, i) => l.own!.of !== 'clip' || l.heard !== null || i !== OWN.clip.length - 2)
+    : l.shots.length > 0
       ? l.shots.flatMap((shot) => clip.map((a) => `${shot} ${ASPECTS[a]}.`))
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
@@ -608,12 +658,14 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
     known: { ...unjudged(l.cast ? 'cast' : 'sample', l.title), history: before?.history ?? [], rounds: before?.rounds ?? 0 },
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify({ ...kept, files: l.files }, null, 1))
+      writeFileSync(file, JSON.stringify({ ...kept, files: l.files, ...(l.own ? { by: l.own.name } : {}) }, null, 1))
     },
-    instructions: LOOK_JUDGE,
+    instructions: l.own ? `${ownJudge(l.own.name)}\n\n${LOOK_JUDGE}` : LOOK_JUDGE,
     message: () =>
       [
         `It is: ${l.title}.`,
+        ...(l.own ? ['', l.own.about] : []),
+        ...(l.shots.length > 0 && l.own ? ['', 'Its shots:', ...l.shots.map((x) => `- ${x}`)] : []),
         ...(l.pictures.length > 0 ? ['', 'What to look at:', ...l.pictures.map((p) => `- ${p}`)] : []),
         ...(l.heard === null ? [] : ['', 'What is heard in it:', l.heard]),
         ...(l.given.length > 0 ? ['', 'What it was made from, to hold it against:', ...l.given.map((g) => `- ${g}`)] : []),
@@ -648,8 +700,8 @@ export function wrongWith(root: string, file: string, strict?: boolean): string 
   if (!existsSync(folder(root))) return null
   for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
     const l = looked(join(folder(root), name))
-    const wrong = l?.files.includes(file) ? heldBackBy(l, strict) : []
-    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.title, ...x })))
+    const wrong = l?.files.includes(file) ? holding(l, strict) : []
+    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.by ? `${l!.by}, by the one who plays them` : l!.title, ...x })))
   }
   return null
 }
@@ -663,14 +715,15 @@ export const lookedSince = (root: string, file: string, then: number): boolean =
     (f) => f.startsWith('made-') && statSync(join(folder(root), f)).mtimeMs >= then && looked(join(folder(root), f))?.files.includes(file),
   )
 
-// The user takes a file as it is, whatever was found; false when nothing holds it back.
-export function letGo(root: string, file: string): boolean {
+// The user takes a file as it is, whatever was found; false when nothing holds it back. `own`: the director does, and only
+// what those seen in it found about themselves.
+export function letGo(root: string, file: string, own = false): boolean {
   let found = false
   if (existsSync(folder(root)))
     for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
       const at = join(folder(root), name)
       const l = looked(at)
-      if (!l?.files.includes(file) || heldBackBy(l, true).length === 0) continue
+      if (!l?.files.includes(file) || (own && !l.by) || heldBackBy(l, true).length === 0) continue
       writeFileSync(at, JSON.stringify({ ...l, rounds: 0, left: l.left.map((x) => ({ ...x, accepted: true })) }, null, 1))
       found = true
     }

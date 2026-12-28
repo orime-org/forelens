@@ -64,7 +64,7 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
             <li className="reviews">
               <b>{t('review.title')}</b>
               {reviews.map((r) => (
-                <Review key={`${r.stage} ${r.title} ${r.history[0]!.at}`} review={r} t={t} />
+                <Review key={`${r.stage} ${r.title} ${r.by} ${r.history[0]!.at}`} review={r} t={t} />
               ))}
             </li>
           )}
@@ -96,11 +96,12 @@ export function ToAnswer({ t, onClick }: { t: Translate; onClick(): void }): JSX
 function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.Element {
   const open = heldBackBy(r).length
   const noted = r.left.filter((x) => x.weight !== 'minor' && !x.accepted).length - open
-  const now = open === 0 ? 'done' : r.rounds >= ROUNDS ? 'awaiting_user' : 'in_progress'
+  // What an actor found about themself is the director's to decide after that many rounds, not the user's.
+  const now = open === 0 || (r.by && r.rounds >= ROUNDS) ? 'done' : r.rounds >= ROUNDS ? 'awaiting_user' : 'in_progress'
   return (
     <details data-testid="review" open={open > 0}>
       <summary>
-        <span>{[t(`review.stage.${r.stage}`), r.title].filter(Boolean).join(' · ')}</span>
+        <span>{[t(`review.stage.${r.stage}`), r.title, r.by && r.by !== r.title && r.by, r.by && t('review.own')].filter(Boolean).join(' · ')}</span>
         <span className="hint">
           <span className={`task-status-${now}`}>{t(`review.${now}`, { count: open })}</span>
           {noted > 0 && t('review.noted', { count: noted })}

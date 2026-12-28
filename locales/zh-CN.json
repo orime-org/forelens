@@ -1803,5 +1803,10 @@
   "hair.victorian-updo": "维多利亚盘发",
   "hair.powdered-wig": "十八世纪白色假发",
   "hair.pompadour": "五十年代飞机头",
-  "hair.beehive": "六十年代蜂窝头"
+  "hair.beehive": "六十年代蜂窝头",
+  "gen.looked.own": "{name}的演员看了自己：",
+  "own.right": "没有发现问题。",
+  "own.job": "看自己：{title}",
+  "own.said": "我看了自己在「{title}」里的样子（{files}）：",
+  "review.own": "演员自查"
 }

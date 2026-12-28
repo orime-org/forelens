@@ -24,7 +24,8 @@ import {
 import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
-import { besideMoment, notForUse, scenesOfStills, subjectOfMade, tryBefore } from '../look-at-made.js'
+import { wayOf } from '../own-look.js'
+import { besideMoment, notForUse, playersIn, scenesOfStills, subjectOfMade, tryBefore } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 import type { Studio } from '../studio.js'
 
@@ -148,8 +149,10 @@ describe('judging the words for a model', () => {
     expect(asked[1]).toEqual([light])
     // Written anew, the light is judged again, and with it what goes through the whole clip.
     expect((await review('Mei sits, a lamp from the left', judge(null, ['Mei sits']))).open).toBe('')
-    const [held, whole] = [/^(\d+)\. What holds each thing/m, /^(\d+)\. All of it together/m].map((q) => Number(q.exec(told[0]!)![1]))
-    expect(asked[2]).toEqual([light, held, whole])
+    const [carried, held, whole] = [/^(\d+)\. What does not belong in it/m, /^(\d+)\. What holds each thing/m, /^(\d+)\. All of it together/m].map((q) =>
+      Number(q.exec(told[0]!)![1]),
+    )
+    expect(asked[2]).toEqual([light, carried, held, whole])
   })
   it('asks the user at the next call from a chat, without judging the same words again, and keeps what they take', async () => {
     const wrong = judge(/Light/, undefined, 'severe')
@@ -164,8 +167,79 @@ describe('judging the words for a model', () => {
     await review('Mei stands up', judge(null))
     expect(told.at(-1)).toContain('- the bell on the lintel')
   })
+  it('looks in the words for a picture only for what does not belong in it', async () => {
+    const still = (by: Judge): ReturnType<typeof reviewWords> =>
+      reviewWords(
+        root,
+        { title: 'Mei, alone', still: true, input: { prompt: 'Mei in an office' }, files: [], pictures: [], plan: plan(), whole: false, causes: [] },
+        by,
+      )
+    expect((await still(judge(/^What does not belong/, [], 'severe'))).open).toContain('which hand')
+    expect(asked).toEqual([[1]])
+    // Looked at once it is there, so it is not held back for ever, and is no row of the reviews.
+    await still(judge(/^What does not belong/, [], 'severe'))
+    expect((await still(judge(/^What does not belong/, [], 'severe'))).open).toBe('')
+    expect(reviewsOf(root)).toEqual([])
+  })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)
+  })
+})
+
+describe('actors', () => {
+  const library = readLibrary({
+    scenes: [{ id: 'a', title: 'One', set: null }],
+    script: { sections: [{ sceneId: 'a', blocks: [{ type: 'character', text: 'Tom' }] }] },
+    assets: [],
+    agents: [
+      { id: '1', boundEntityId: 'Mei', carries: ['bag'] },
+      { id: '2', boundEntityId: 'Tom' },
+    ],
+  })
+  it('look at their own pictures, at things that are theirs, and at the scenes they are in', () => {
+    const who = (made: object, media: string): string[] => playersIn(library, { scenes: [], prompt: '', from: [], ...made }, media, ['Mei'])
+    expect(who({ shows: 'Mei' }, 'image')).toEqual(['Mei'])
+    expect(who({ shows: 'bag' }, 'image')).toEqual(['Mei'])
+    expect(who({ shows: 'table' }, 'image')).toEqual([])
+    expect(who({ scene: 'a', scenes: ['a'] }, 'video')).toEqual(['Tom', 'Mei'])
+    expect(who({ scenes: ['a'], prompt: 'Tom waits' }, 'video')).toEqual(['Tom'])
+    expect(who({ scenes: ['a'], prompt: 'Tom waits' }, 'image')).toEqual([])
+  })
+  it('follow themselves and their things through the film, and nobody else', () => {
+    const film = planOf(
+      BreakdownSchema.parse({
+        characters: [{ name: 'Mei' }],
+        props: [{ name: 'bag', whose: 'Mei' }],
+        scenes: [
+          {
+            title: 'One',
+            shots: [
+              {
+                title: 'Wide',
+                acting: [
+                  { name: 'Mei', does: 'sits', feels: 'calm' },
+                  { name: 'Tom', does: 'waits', feels: 'cross' },
+                ],
+              },
+            ],
+            states: [{ name: 'bag', state: 'open', changes: 'the flap is up', stays: 'the strap' }],
+            script: [
+              { type: 'character', text: 'Mei' },
+              { type: 'dialogue', text: 'Hello' },
+              { type: 'character', text: 'Tom' },
+              { type: 'dialogue', text: 'Go away' },
+            ],
+          },
+          { title: 'Two', shots: [{ title: 'Wide', acting: [{ name: 'Tom', does: 'leaves', feels: 'glad' }] }] },
+        ],
+      }),
+    )
+    expect(film.shared.find((x) => x.name === 'bag')?.whose).toBe('Mei')
+    const way = wayOf(film, 'Mei', ['bag'])
+    expect(way).toMatch(/you do: sits \| you feel: calm/)
+    expect(way).toContain('your bag is "open"')
+    expect(way).toContain('you say: "Hello"')
+    expect(way).not.toMatch(/Tom|cross|Go away|Two/)
   })
 })
 
@@ -257,6 +331,37 @@ describe('judging what was made', () => {
     expect(wrongWith(root, '2.png', true)).toBeNull()
     await made('3.png', judge(/Light/, [], 'minor'))
     expect(wrongWith(root, '3.png', true)).toBeNull()
+  })
+  it('holds a picture back for what the one who plays them found, until the director decides or it was turned down three times', async () => {
+    const own = (file: string, by: Judge): ReturnType<typeof lookAt> =>
+      lookAt(
+        root,
+        {
+          subject: 'own Mei image Mei',
+          cast: true,
+          title: 'Mei',
+          prompt: 'Mei',
+          files: [file],
+          pictures: [file],
+          heard: null,
+          given: [],
+          plan: plan(),
+          shots: [],
+          causes: [],
+          own: { name: 'Mei', about: 'You play Mei', of: 'picture' },
+        },
+        by,
+      )
+    await own('1.png', judge(/^My hair/, [], 'severe'))
+    expect(told[0]).toContain('You play Mei')
+    expect(wrongWith(root, '1.png')).toContain('which hand')
+    expect(reviewsOf(root)).toMatchObject([{ title: 'Mei', by: 'Mei' }])
+    expect(letGo(root, '1.png', true)).toBe(true)
+    expect(wrongWith(root, '1.png')).toBeNull()
+    await made('2.png', judge(/Light/, [], 'severe'))
+    expect(letGo(root, '2.png', true)).toBe(false)
+    for (const file of ['3.png', '4.png', '5.png']) await own(file, judge(/^My hair/, [], 'severe'))
+    expect(wrongWith(root, '5.png')).toBeNull()
   })
   it('shows the judge of the words how the same pictures came out in the try before', async () => {
     const looks = { cast: false, title: 'One', prompt: 'Mei', pictures: [], heard: null, given: [], plan: plan(), shots: [], causes: [] }

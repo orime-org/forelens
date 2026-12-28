@@ -40,7 +40,8 @@ export const BreakdownSchema = z.object({
     .default([]),
   characters: z.array(Item).default([]),
   places: z.array(Item).default([]),
-  props: z.array(Item).default([]),
+  // `whose`: the character who has it on them or uses it through the film, and whose actor looks after it.
+  props: z.array(Item.extend({ whose: z.string().optional() })).default([]),
   missing: z.array(z.string()).default([]),
 })
 export type Breakdown = z.infer<typeof BreakdownSchema>
@@ -100,5 +101,8 @@ export function statesProblem(b: Breakdown): string | null {
       ...(x.shots?.some((n) => n > x.last) ? [`${x.scene} has no shot ${x.shots.find((n) => n > x.last)}`] : []),
     ]
   })
+  const nobodys = b.props.filter((p) => p.whose && !b.characters.some((c) => c.name === p.whose))
+  if (nobodys.length > 0)
+    return `"whose" names a character of the breakdown, or is left out for a thing that belongs to its place: ${nobodys.map((p) => `${p.name} (${p.whose})`).join(', ')}.`
   return wrong.length > 0 ? `The states do not add up: ${[...new Set(wrong)].join('; ')}.` : null
 }

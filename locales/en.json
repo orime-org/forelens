@@ -1803,5 +1803,10 @@
   "hair.victorian-updo": "Victorian updo",
   "hair.powdered-wig": "Powdered wig",
   "hair.pompadour": "1950s pompadour",
-  "hair.beehive": "1960s beehive"
+  "hair.beehive": "1960s beehive",
+  "gen.looked.own": "The actor playing {name} looked at themself:",
+  "own.right": "Nothing found.",
+  "own.job": "Looking at myself: {title}",
+  "own.said": "I looked at myself in \"{title}\" ({files}):",
+  "review.own": "actor’s own look"
 }

@@ -437,7 +437,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         ...ws,
         messages: [
           ...ws.messages,
-          { id: newId('m'), agentId: action.agentId, from: action.agentId, text: action.text, attachments: [], taskId: action.taskId, at: now() },
+          {
+            id: newId('m'),
+            agentId: action.agentId,
+            from: action.agentId,
+            text: action.text,
+            attachments: [],
+            ...(action.taskId ? { taskId: action.taskId } : {}),
+            at: now(),
+          },
         ],
       }
     case 'agentStream': {
@@ -570,6 +578,8 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       })
       // What a removed agent had running is the director's to look at.
       const agentId = ws.agents.some((a) => a.id === action.agentId) ? action.agentId : defaultDirector(ws).id
+      // Said and done: whoever had the look made has it too, and goes on with it.
+      if (action.state === 'said') return workspaceReducer({ ...ws, messages }, { type: 'agentReply', agentId, text: action.report })
       return handOver(
         { ...ws, messages },
         agentId,
@@ -708,7 +718,15 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
     music: b.music ?? ws.project.music,
     ...(size ? { format: { ...ws.project.format, width: size[0], height: size[1] } } : {}),
   }
-  return { ...ws, project, scenes, script, assets, agents: [...ws.agents, ...actors], ui: { ...ws.ui, sceneId } }
+  // A thing this breakdown does not name stays whose it was.
+  const agents = [...ws.agents, ...actors].map((a) => {
+    const carries = [
+      ...(a.carries ?? []).filter((name) => !b.props.some((p) => p.name === name)),
+      ...b.props.flatMap((p) => (p.whose && p.whose === a.boundEntityId ? [p.name] : [])),
+    ]
+    return a.carries || carries.length > 0 ? { ...a, carries } : a
+  })
+  return { ...ws, project, scenes, script, assets, agents, ui: { ...ws.ui, sceneId } }
 }
 
 // Rounds in a row the director is sent on without a word from the user, so that agents cannot keep each other busy.

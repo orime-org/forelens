@@ -1803,5 +1803,10 @@
   "hair.victorian-updo": "ヴィクトリア朝の結い髪",
   "hair.powdered-wig": "18世紀の白いかつら",
   "hair.pompadour": "リーゼント",
-  "hair.beehive": "ビーハイブ"
+  "hair.beehive": "ビーハイブ",
+  "gen.looked.own": "{name}役の俳優が自分を確認しました：",
+  "own.right": "問題は見つかりませんでした。",
+  "own.job": "自分の確認：{title}",
+  "own.said": "「{title}」での自分を確認しました（{files}）：",
+  "review.own": "俳優の自己確認"
 }

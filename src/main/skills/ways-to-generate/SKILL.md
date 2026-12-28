@@ -98,5 +98,5 @@ A prompt that has worked:
 Paint over {{ref:images:1}}, a plain 3D model of the shot, and make it a finished picture. The camera stays: every edge of the furniture, the door, the walls and the floor stays exactly where it is in {{ref:images:1}}, at the same size and the same angle, cut off by the frame at the same places. Every person stays at the same place, the same size, turned the same way; their body is a living one, not a doll. Nothing is added, moved, straightened or made whole.
 {{ref:images:2}} is another shot of the same film: take from it only what things and people look like, never where they stand or the camera. <what is the very same in both: the table, the lamp, the walls, the light, Lin with her clothes>
 <Who is who, by colour or place, with what each does here: hands, eyes, which way they face. {{ref:images:3}} is …>
-<the film's style> No text.
+<the film's style, without what it says of people, places and light not seen here> No text.
 ```

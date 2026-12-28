@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { resolveSegments } from '../shared/edit-version.js'
 import { FINAL_OF, isFinal, modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import {
@@ -9,8 +10,10 @@ import {
   isCharacter,
   isPlace,
   loneFrames,
+  onlyShots,
   pictureProblem,
   pictureTooMany,
+  wholePictures,
   picturesOf,
   readLibrary,
   thingsIn,
@@ -18,11 +21,12 @@ import {
   speakersIn,
   onlyTimbre,
   voiceProblem,
+  type Library,
 } from '../shared/workspace/pictures.js'
 import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
 import { drawnFromProblem } from '../shared/workspace/roots.js'
-import { feelingProblem } from '../shared/workspace/acting.js'
-import { whiteModelProblem } from '../shared/workspace/white-model.js'
+import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
+import { madeOfStretch, whiteModelProblem } from '../shared/workspace/white-model.js'
 import { madeFiles } from './made-by.js'
 import { causesOf } from './scene-review.js'
 import { askBeforeNext, planIn, reviewWords, wrongWith } from './film-review.js'
@@ -50,11 +54,27 @@ import { finalInput, unnamedReferences, shapeProblem, pictureSizes, referenceFil
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
 import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
 
+// The library for a clip made from a stretch of its scene: only the shots seen in it, counted as the plan counts them. A
+// shot that only leads in or out, for the join, is there for a second at most.
+function inThisClip(root: string, studio: Studio, library: Library, from: string[]): Library {
+  const stretch = madeOfStretch(from)
+  if (!stretch) return library
+  const b = studio.bundle(root, stretch.scene)
+  const cut = resolveSegments(b.cut, b.scene.lengthFrames)
+  const planned = plannedShots(library.scenes.find((s) => s.id === stretch.scene)?.summary ?? '').shots.length
+  if (cut.length !== planned) return library
+  const shots = cut.flatMap((x, i) => {
+    const seen = Math.min(x.endFrame, stretch.to) - Math.max(x.startFrame, stretch.from)
+    return seen > Math.min(b.fps, x.endFrame - x.startFrame - 1) ? [i + 1] : []
+  })
+  return onlyShots(library, stretch.scene, shots)
+}
+
 // Generates with a model of the gateway, once everything that can be known before it is paid for has been checked.
 export const generateTool = (root: string, studio: Studio, judge: Judge, keep: Keep, make: Submitting): Tool =>
   tool(
     'generate',
-    'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body that goes, turns, sits or takes something what carries its weight and what each hand touches (for a picture the whole pose: the reference-pictures skill, "The words settle it"). Of what each person feels at that moment, calm included, give the feeling, its strength and the sign that shows it, and leave the playing to the model; only a face near enough to be read, whose feeling turns in the shot or is hidden, has its brow, eyes and mouth told as the seedance-video-prompt skill says. It is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has nothing open for the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before a video is submitted ForeLens has somebody who did not write the prompt judge it once, which takes some minutes: only what contradicts itself or cannot happen is sent back, and once you have changed it, it goes through. A picture or a sound is submitted at once and looked at when it is there. Until this call has answered nothing is being generated yet, so do not say that it is; when your reply ends before that, it goes on by itself and the answer comes to you as a new message. ' +
+    'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body that goes, turns, sits or takes something what carries its weight and what each hand touches (for a picture the whole pose: the reference-pictures skill, "The words settle it"). Of what each person feels at that moment, calm included, give the feeling, its strength and the sign that shows it, and leave the playing to the model; only a face near enough to be read, whose feeling turns in the shot or is hidden, has its brow, eyes and mouth told as the seedance-video-prompt skill says. It is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has nothing open for the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before a video is submitted ForeLens has somebody who did not write the prompt judge it once, which takes some minutes: only what contradicts itself or cannot happen is sent back, and once you have changed it, it goes through. The words of a picture or a sound are read for one thing only, whatever would come into it that does not belong there, and it is looked at when it is there. Until this call has answered nothing is being generated yet, so do not say that it is; when your reply ends before that, it goes on by itself and the answer comes to you as a new message. ' +
       'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one. It says too what somebody who did not make it found when they looked at it.',
     z.object({
       title: z.string().min(1).max(60).describe("What is generated, in the user's language"),
@@ -219,7 +239,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const shapes = shapeProblem(await pictureSizes(root, input))
           if (shapes) throw new Error(shapes)
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
-          const library = readLibrary(records)
+          const library = inThisClip(root, studio, readLibrary(records), filesIn(root, input))
           if (
             scenes.length === 0 &&
             speakersIn(
@@ -263,8 +283,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             free && model === WORDS_VIDEO
               ? null
               : (standingProblem(library, madeFiles(root), placed, input) ??
-                pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)) ??
-                pictureTooMany(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed)))
+                pictureProblem(library, seen, wholePictures(madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed)) ??
+                pictureTooMany(library, seen, wholePictures(madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed)))
           if (problem) throw new Error(problem)
           const silent =
             free && model !== STORY_VIDEO
@@ -296,7 +316,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const placed = placedIn(studio, root, library, scenes ?? []).filter((s) => seen.includes(s.place))
           const problem =
             standingProblem(library, madeFiles(root), placed, input) ??
-            pictureProblem(library, seen, input, scenes, viewsAsNow(library, madeFiles(root), placed))
+            pictureProblem(library, seen, wholePictures(madeFiles(root), input), scenes, viewsAsNow(library, madeFiles(root), placed))
           if (problem) throw new Error(problem)
         }
         if (!isFinal(model)) {
@@ -324,38 +344,42 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const plan = planIn(records, scenes ?? [])
           const unsettled = await planProblem(root, scenes ?? [], judge, signal)
           if (unsettled) throw new Error(unsettled)
-          // A picture or a sound is there sooner than its words are judged, and costs less: it is looked at when it is made.
-          if (listed?.modality === 'video') {
+          // Of a picture or a sound only what does not belong in it is looked for: it is there soon and looked at then.
+          const clip = listed?.modality === 'video'
+          if (clip || typeof input['prompt'] === 'string') {
             const single = ['image', 'end_image', 'video', 'audio'].flatMap((name) =>
               typeof input[name] === 'string' ? [{ mark: `\`${name}\``, file: input[name] }] : [],
             )
             const sent = [...referenceFiles(input), ...single]
             const given = await givenFiles(root, studio, keep, sent)
-            given.pictures.push(
-              ...(await besideIt(
-                root,
-                studio,
-                keep,
-                sent.map((x) => x.file),
-              )),
-            )
-            const before = tryBefore(
-              root,
-              subjectOfMade(root, { title, scene, shows, from: [] }, 'video'),
-              sent.map((x) => x.file),
-            )
-            given.files.push(...before.files)
-            given.pictures.push(...before.pictures)
+            if (clip) {
+              const names = sent.map((x) => x.file)
+              given.pictures.push(...(await besideIt(root, studio, keep, names)))
+              const before = tryBefore(root, subjectOfMade(root, { title, scene, shows, from: [] }, 'video'), names)
+              given.files.push(...before.files)
+              given.pictures.push(...before.pictures)
+            }
+            const library = readLibrary(records)
+            const of = shows && `${shows}${state ? ` as "${state}"` : ''}`
+            const still =
+              listed?.modality === 'audio'
+                ? `"${title}", a sound: ${of ? `the voice of ${of}, alone` : 'music, an effect or an ambience, by itself'}`
+                : of
+                  ? isPlace(library, shows)
+                    ? `the picture that settles what the place ${of} looks like, with nobody in it`
+                    : `the picture that settles what ${of} looks like, alone on empty ground, given to every clip`
+                  : `"${title}", a picture of one moment or of what its words say`
             const seen = await reviewWords(
               root,
               {
-                title: shows ?? scene ?? title,
-                called: shows ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title,
+                title: clip ? (shows ?? scene ?? title) : still,
+                still: !clip,
+                called: shows ?? (clip ? undefined : title) ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title,
                 input,
                 ...given,
                 plan,
                 whole: scene !== undefined,
-                causes: free ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
+                causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
               },
               judge,
               signal,

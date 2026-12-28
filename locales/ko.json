@@ -1803,5 +1803,10 @@
   "hair.victorian-updo": "빅토리아 시대 올림머리",
   "hair.powdered-wig": "18세기 흰 가발",
   "hair.pompadour": "1950년대 퐁파두르",
-  "hair.beehive": "1960년대 비하이브"
+  "hair.beehive": "1960년대 비하이브",
+  "gen.looked.own": "{name} 역 배우가 자신을 확인했습니다:",
+  "own.right": "문제를 찾지 못했습니다.",
+  "own.job": "자신을 확인하는 중: {title}",
+  "own.said": "\"{title}\" 속 내 모습을 봤습니다({files}):",
+  "review.own": "배우 자체 확인"
 }

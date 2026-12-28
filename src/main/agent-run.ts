@@ -29,14 +29,15 @@ export type AgentEvent =
   // The director wrote the film's plan, script and shots.
   | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
-  // `reportTo`: for a generation, who handed out the work it belongs to, or null. `cut`: ForeLens was closed before it was over.
+  // `reportTo`: for a generation, who handed out the work it belongs to, or null. `cut`: ForeLens was closed before it was
+  // over. `said`: over, and its report is the agent's own word in its chat, which nothing follows on.
   | {
       runId: string
       kind: 'background'
       projectId: string
       agentId: string
       title: string
-      state: 'started' | 'done' | 'failed' | 'stopped' | 'cut'
+      state: 'started' | 'done' | 'failed' | 'stopped' | 'cut' | 'said'
       report: string
       reportTo?: Task['reportTo'] | null
       for?: JobFor

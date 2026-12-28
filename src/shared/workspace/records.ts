@@ -37,6 +37,8 @@ export const AgentSchema = z.object({
   template: z.enum(TEMPLATES),
   description: z.string(),
   boundEntityId: z.string().min(1).optional(),
+  // The things that are this character's through the film, which their actor looks after.
+  carries: z.array(z.string()).optional(),
   addedBy: z.enum(['default', 'user', 'director']),
   skills: z.array(SkillSchema),
 })

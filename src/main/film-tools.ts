@@ -499,14 +499,27 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'accept_result',
-      'Puts down that the user takes something as it is, although the one who looked at it found it wrong, so that it holds nothing back any more: a picture, clip or sound (`file`), or single points in a prompt that was turned down (`clip` and `point`, one call for each point), which stay taken when the prompt is changed. Only when the user has said so themself.',
+      'Puts down that the user takes something as it is, although the one who looked at it found it wrong, so that it holds nothing back any more: a picture, clip or sound (`file`), or single points in a prompt that was turned down (`clip` and `point`, one call for each point), which stay taken when the prompt is changed. Only when the user has said so themself; but for what an actor found about themself, the director has the last word and says why in `director_decides`.',
       z.object({
         file: z.string().optional().describe('Its path in the project folder'),
         clip: z.string().optional().describe('The title of the scene whose prompt was turned down, or of the clip when it is of no scene'),
         point: z.string().optional().describe('What the user takes as it is: the thing, what was found about it, and how they want it'),
-        user_said: z.string().min(1).describe('What the user said, in their own words'),
+        user_said: z.string().min(1).optional().describe('What the user said, in their own words'),
+        director_decides: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Only from the director, for a `file` that nothing but what an actor found about themself holds back: why it is good for the film as it is',
+          ),
       }),
-      ({ file: raw, clip, point, user_said }) => {
+      ({ file: raw, clip, point, user_said, director_decides }) => {
+        if (!user_said) {
+          if (!director_decides || !raw) throw new Error('say in `user_said` what the user said')
+          if (readLibrary(loadRecords(root)).agents.find((a) => a.id === agentId.replace(/\.job-.*$/, ''))?.template !== 'director')
+            throw new Error('Only the director decides this. Say what you think in your report.')
+          return letGo(root, raw.replace(/^\.?\//, ''), true) ? `${raw} is taken as it is.` : `No actor's look at themself holds ${raw} back.`
+        }
         if (clip && point)
           return letGoInWords(root, clip, `${point} (the user: "${user_said}")`)
             ? `Put down. The next review of the prompt of "${clip}" is told.`

@@ -2,7 +2,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { filesInState, pictureProblem, statesIn, thingsIn, type Library, type Made } from '../../shared/workspace/pictures.js'
+import {
+  filesInState,
+  onlyShots,
+  pictureProblem,
+  pictureTooMany,
+  statesIn,
+  thingsIn,
+  wholePictures,
+  type Library,
+  type Made,
+} from '../../shared/workspace/pictures.js'
 import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
 import { placeInLibrary } from '../film-library.js'
@@ -64,6 +74,25 @@ describe('one base picture, and what is drawn from it', () => {
     expect(filesInState(library, 'Table', 'on its side')).toEqual(['generated/fallen.png'])
     expect(thingsIn(library, ['s1'], [])).toEqual(['Table'])
     expect(thingsIn(library, ['s1'], [], '')).not.toContain('Knife')
+  })
+  it('asks a clip of some shots only for what those shots show', () => {
+    const library = film(base, fallen, picture('Bowl', 'generated/bowl.png', { base: true }))
+    library.scenes[1]!.summary = 'the Table falls and the Bowl with it\n1. The Table stands.\n2. The Table lies there.\n3. The Bowl alone.'
+    const wants = (...shots: number[]): (string | null)[] => statesIn(onlyShots(library, 's2', shots), 'Table', ['s2'])
+    expect([wants(1), wants(2), wants(1, 2)]).toEqual([[null], ['on its side'], ['on its side', null]])
+    expect(thingsIn(onlyShots(library, 's2', [2]), ['s2'], [])).toEqual(['Table'])
+    expect(thingsIn(onlyShots(library, 's2', [3]), ['s2'], [])).toEqual(['Bowl'])
+  })
+  it('takes a part cut out of a picture for that picture, and one drawn from it for another', () => {
+    const library = film(base)
+    const all = [...made, { file: 'renders/half.png', from: ['generated/table.png'] }, { file: 'renders/leg.png', from: ['renders/half.png'] }]
+    const problem = (...images: string[]): string | null => {
+      const input = wholePictures(all, { images })
+      return pictureProblem(library, ['Table'], input, ['s1']) ?? pictureTooMany(library, ['Table'], input, ['s1'])
+    }
+    expect(problem('./renders/leg.png')).toBeNull()
+    expect(problem('renders/leg.png', 'renders/half.png')).toBeNull()
+    expect(problem('generated/copy.png')).toContain('missing: Table')
   })
   it('gives a clip the base picture, and the state where the plan has it', () => {
     const library = film(base, fallen)
@@ -173,6 +202,12 @@ describe('one base picture, and what is drawn from it', () => {
     expect(madeFrom(root, 'b.png')).toEqual(['a.png'])
     expect(madeFiles(root)).toEqual([{ file: 'b.png', by: 'filming', from: ['a.png'], asIs: true }])
     rmSync(root, { recursive: true })
+  })
+  it('wants a prop to belong to a character of the film', () => {
+    const plan = (whose: string): string | null =>
+      statesProblem(BreakdownSchema.parse({ scenes: [{ title: 'A' }], characters: [{ name: 'Mei' }], props: [{ name: 'bag', whose }] }))
+    expect(plan('Mei')).toBeNull()
+    expect(plan('the shop')).toContain('bag (the shop)')
   })
   it('wants one state to be the same words in every scene', () => {
     const plan = (...scenes: object[]): string | null =>
