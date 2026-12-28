@@ -122,3 +122,7 @@ export function shotsNotHeld(
     .filter((s) => s.startFrame < stretch.to && s.endFrame > stretch.from && !held.some((f) => f >= s.startFrame && f < s.endFrame))
     .map((s) => s.shotId)
 }
+
+// Pictures taken out of a white-model video: whatever is painted from one keeps some of its colours.
+export const whiteFramesIn = (made: Made[], files: string[]): string[] =>
+  files.filter((f) => made.some((m) => m.file === f && m.from?.some((from) => /(^|\/)[^/]*white-[^/]*\.mp4$/.test(from))))

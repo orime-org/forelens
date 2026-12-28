@@ -286,7 +286,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'photograph_set',
-      "Two stills of a scene's set without its people, as the preview shows it, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).",
+      "Two stills of a scene's set without its people, in black and white, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).",
       z.object({
         scene: z.string(),
         views: z
@@ -320,22 +320,37 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'photograph_shot',
-      "One still of a scene through a shot's camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. With `over`, a picture made of that moment, or a clip at second `at`, comes back beside the white model, with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way, and who is in front of what. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.",
+      "One still of a scene through a shot's camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. It is black and white, since colours of the white model get painted along: say in words what each thing is, by where it is. With `without`, a view of the place alone as this shot sees it. With `over`, a picture made of that moment, or a clip at second `at`, comes back beside the white model, with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way, and who is in front of what. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.",
       z.object({
         scene: z.string(),
         frame: z.number().int().nonnegative(),
         camera: z.string().optional().describe('A camera id; left out, the one on air at that frame'),
         over: z.string().optional().describe('A picture or a clip in the project folder'),
         at: z.number().nonnegative().optional().describe('The second of the clip; left out, its last picture'),
+        without: z.array(z.string()).optional().describe('Ids of the people and things to leave out, such as everybody and what they carry'),
       }),
-      async ({ scene, frame, camera, over, at }) => {
+      async ({ scene, frame, camera, over, at, without }) => {
         const b = studio.bundle(root, scene)
         if (frame >= b.scene.lengthFrames) throw new Error(`this scene has ${b.scene.lengthFrames} frames`)
-        const bytes = await studio.window({ kind: 'photographShot', root, sceneId: scene, camera: camera ?? null, frame, over: over ?? null, at: at ?? null })
+        const strange = without?.filter((id) => !b.scene.entities[id]) ?? []
+        if (strange.length > 0) throw new Error(`this scene has no ${strange.join(', ')}; it has ${Object.keys(b.scene.entities).join(', ')}`)
+        const bytes = await studio.window({
+          kind: 'photographShot',
+          root,
+          sceneId: scene,
+          camera: camera ?? null,
+          frame,
+          over: over ?? null,
+          at: at ?? null,
+          ...(without && !over ? { without } : {}),
+        })
         const file = keep(
-          over ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined) : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}.jpg`,
+          over
+            ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined)
+            : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}${without?.length ? '-empty' : ''}.jpg`,
           bytes,
         )
+        if (!over && without?.length) noteMaker(root, file, agentId, undefined, { stands: standsIn(b) })
         return over
           ? `Took ${file}. Open it and look: where the red lines and the picture part, or somebody is in front of a thing that covers them in the white model at the left, it is the picture that is wrong.`
           : `Took ${file}.`

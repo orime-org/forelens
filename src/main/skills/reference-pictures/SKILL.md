@@ -122,25 +122,25 @@ The same <thing> shown side by side at the same scale, all before one empty pale
 
 ## A place
 
-The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them.
+The set is built and dressed first: the pictures are painted over it, so that doors, windows and furniture stand where the white model has them. They are painted over the black-and-white stills of `photograph_set` and `photograph_shot`, never over a frame of the white-model video: of its blue box, its cyan mat, its red door some stay in the picture, the more so when the prompt names them. Say what each thing is by where it is: "the block at the back of the table is a white bowl of noodles, the thin strip before it a pair of dark wooden chopsticks".
 
 1. `photograph_set` gives two stills of the set from high in the two corners that see the most: a table looks like a table, and what has no such look is a plain shape. Open both. When something hides the place or it sits small in the picture, take them again with `views`: stand inside the place, about 2.5 m high, and look across it. Two views that look towards each other are worth more than two alike: each shows what is behind the camera of the other, and together they show every wall, so that a shot and the shot turned round from it are both covered; a place with corners neither shows, or seen close at one spot, gets a further view made the same way as the second.
 2. First view: an edit model with `images: [the first still]`:
 
 ```
 Turn {{ref:images:1}}, a rough 3D model of <the place> seen from inside, into a finished picture from exactly the same viewpoint and framing. <the film's style>
-Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each thing in it and what it is in the film: material, colour, wear>. Nothing keeps the plain colours of the model.
+Keep every object exactly where it is, at the same size and turned the same way, and add no furniture: <each thing in it and what it is in the film: material, colour, wear>. Nothing stays grey or a plain block.
 The room is closed: walls, floor and ceiling fill the whole picture, nothing is cut away; where the model has no wall, there is <the wall or ceiling that belongs there and what is on it>. <materials, colours, wear, light from your instructions>. Every wall and corner is clearly seen. No people, no text.
 ```
 
 3. Second view, only once the first is done, so both are one and the same room: `images: [the first view, the second still]`:
 
 ```
-{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a rough 3D model of it seen from another corner: it settles only where everything stands and how large it is, and none of its colours is to be seen. <each thing in it, looking as in {{ref:images:1}}>.
+{{ref:images:1}} is <the place>. Show this same place, with its walls, floor, furniture, materials and light unchanged, from the viewpoint and framing of {{ref:images:2}}, a rough 3D model of it seen from another corner: it settles only where everything stands and how large it is, and none of its greys and plain blocks is to be seen. <each thing in it, looking as in {{ref:images:1}}>.
 The model leaves out walls and the ceiling; the finished room has them all: <what stands on each side seen here>. Walls, floor and ceiling fill the whole picture to its edges, no blank paper, and every door stands in its wall. <the film's style> No people, no text.
 ```
 
-A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. When only furniture stands elsewhere, in this scene or from now on, the base picture stays and a view is drawn from it: `photograph_set` again, the still that sees what the clip sees, the base picture in `images` for what everything looks like, `shows` the place, put in use; the clip is given that view in place of the base picture. ForeLens knows from each still where the furniture stood, and turns down a picture of the place that has it elsewhere. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
+A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. When only furniture stands elsewhere, in this scene or from now on, the base picture stays and a view is drawn from it: `photograph_set` again, the still that sees what the clip sees, the base picture in `images` for what everything looks like, `shows` the place, put in use; the clip is given that view in place of the base picture. When the clip is to stand as low or as close as its shot, take the still from there instead: `photograph_shot` with everybody and what they carry in `without`. A clip that was given a view from higher up came back filmed from higher up. ForeLens knows from each still where the furniture stood, and turns down a picture of the place that has it elsewhere. A scene at another time of day in the same place gets its light from the video's prompt, not from new pictures.
 
 ## One moment of a shot
 

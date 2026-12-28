@@ -30,8 +30,8 @@ export type WindowRequest =
   // A JPEG of the set without its people, from high in one of the two corners that see the most of it, or from `view`.
   | { kind: 'photographSet'; root: string; sceneId: string; corner: 0 | 1; view?: SetView }
   // A JPEG of one frame of a scene, through one camera or the final cut's; with `over`, that picture of the project, or
-  // the clip at second `at`, with the white model's outlines on it.
-  | { kind: 'photographShot'; root: string; sceneId: string; camera: string | null; frame: number; over: string | null; at: number | null }
+  // the clip at second `at`, with the white model's outlines on it; `without` these people and things.
+  | { kind: 'photographShot'; root: string; sceneId: string; camera: string | null; frame: number; over: string | null; at: number | null; without?: string[] }
   // Where the camera of a shot stands to film it as a shot of the library, with six pictures of it: JSON, not a picture.
   | { kind: 'placeCamera'; root: string; sceneId: string; shotId: string; library: string; who: string | null; other: string | null }
   // A JPEG of a clip at a second of it, or its last picture.

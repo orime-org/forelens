@@ -236,7 +236,7 @@ export function App(): JSX.Element {
                           .readProjectFile(request.root, request.over)
                           .then((bytes) => (/\.(mp4|webm|mov)$/i.test(request.over!) ? takeFrame(bytes, request.at) : bytes))
                       : undefined,
-                  ]).then(([bundle, over]) => photographShot(bundle, request.camera, request.frame, over))
+                  ]).then(([bundle, over]) => photographShot(bundle, request.camera, request.frame, over, request.without))
                 : request.kind === 'placeCamera'
                   ? bridge.sceneBundle(request.sceneId).then((bundle) => placeCamera(bundle, request.shotId, request.library, request))
                   : request.kind === 'whiteFrames'

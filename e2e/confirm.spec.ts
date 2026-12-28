@@ -342,7 +342,7 @@ test('pictures and videos are made without a question once every step before the
   ]
   const clip = white.replace('cut-white-', 'cut-white-0-12-')
   const name = clip.split('/').pop()!.replace('.mp4', '')
-  const [notHeld, still, over, , , last, paired] = await call(
+  const [notHeld, still, over, , , last, paired, empty, strange] = await call(
     fromFrame,
     ['photograph_shot', { scene, frame: 10 }],
     ['photograph_shot', { scene, frame: 10, over: first }],
@@ -350,7 +350,11 @@ test('pictures and videos are made without a question once every step before the
     ['photograph_shot', { scene, frame: 6, over: clip, at: 0.25 }],
     ['take_frame', { file: clip }],
     fromFrame,
+    ['photograph_shot', { scene, frame: 10, without: ['mei'] }],
+    ['photograph_shot', { scene, frame: 10, without: ['nobody'] }],
   )
+  expect(empty).toContain(`renders/${scene}/cut-frame-10-empty.jpg`)
+  expect(strange).toContain('has no nobody')
   expect(notHeld).toContain(`Not held against the white model yet: ${first}`)
   expect(still).toContain(`renders/${scene}/cut-frame-10.jpg`)
   expect(over).toContain('renders/compared/Frame-')

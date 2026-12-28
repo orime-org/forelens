@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { cameraAt, resolveSegments } from '../../../shared/edit-version.js'
+import { evaluateFrame } from '../../../shared/evaluate.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { SetView } from '../../../shared/window-request.js'
 import { filmFrames } from './join-videos.js'
@@ -168,8 +169,16 @@ async function onOneSheet(images: ImageBitmap[]): Promise<Uint8Array> {
   return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer())
 }
 
+// A still to be painted over has no colours: a model that is given a blue box or a red door leaves some of them in the
+// finished picture.
+function withoutColor(g: CanvasRenderingContext2D, picture: HTMLCanvasElement): void {
+  g.filter = 'grayscale(1)'
+  g.drawImage(picture, 0, 0)
+  g.filter = 'none'
+}
+
 // The set at its first frame without its people, for the pictures of the place to be painted over: as the preview shows
-// it, since a model that is given coloured boxes leaves some of them in the finished room, in even daylight, from
+// it, in even daylight, from
 // high in the two corners that see the most of it, or from where the caller says. A set often has walls on one side
 // only, and the corner behind them shows nothing but their backs.
 export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: SetView): Promise<Uint8Array> {
@@ -192,7 +201,9 @@ export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: S
     camera.position.copy(stand.from)
     camera.lookAt(stand.at)
     renderer.render(world.scene, camera)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    const grey = Object.assign(document.createElement('canvas'), { width: bundle.width, height: bundle.height })
+    withoutColor(grey.getContext('2d')!, canvas)
+    const blob = await new Promise<Blob | null>((resolve) => grey.toBlob(resolve, 'image/jpeg', 0.92))
     if (!blob) throw new Error('the picture of the set could not be made')
     return new Uint8Array(await blob.arrayBuffer())
   } finally {
@@ -202,10 +213,16 @@ export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: S
 }
 
 // One frame of a scene, through one camera or the one that is on air then, for a picture of that moment to be painted
-// over: as the preview shows it, where a table looks like a table, in even daylight. With a picture, the white model at the
+// over: as the preview shows it, where a table looks like a table, in even daylight, without `without` and what is fixed to it. With a picture, the white model at the
 // left and at the right that picture with the outlines of the white model drawn over it: what stands elsewhere or in
 // another size shows by the lines, who is in front of what only by the white model itself.
-export async function photographShot(bundle: SceneBundle, cameraId: string | null, frame: number, over?: Uint8Array): Promise<Uint8Array> {
+export async function photographShot(
+  bundle: SceneBundle,
+  cameraId: string | null,
+  frame: number,
+  over?: Uint8Array,
+  without: string[] = [],
+): Promise<Uint8Array> {
   const { width, height } = bundle
   const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: over ? 'white' : 'preview' })
   await world.ready
@@ -216,9 +233,13 @@ export async function photographShot(bundle: SceneBundle, cameraId: string | nul
     const camera = world.cameras[cameraId ?? cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)]
     if (!camera) throw new Error(`this scene has no camera ${cameraId ?? 'on air at this frame'}`)
     world.show(frame)
+    const at = evaluateFrame(bundle.scene, frame)
+    const leftOut = (id: string): boolean => without.includes(id) || (at[id]?.attachedTo ? leftOut(at[id].attachedTo.entityId) : false)
+    for (const [id, node] of Object.entries(world.graph.nodes)) if (leftOut(id)) node.visible = false
     renderer.render(world.scene, camera)
     const g = canvas.getContext('2d', { willReadFrequently: true })!
-    g.drawImage(renderer.domElement, 0, 0)
+    if (over) g.drawImage(renderer.domElement, 0, 0)
+    else withoutColor(g, renderer.domElement)
     if (over) {
       const lines = outlines(g.getImageData(0, 0, width, height))
       const picture = await createImageBitmap(new Blob([over as BlobPart]))

@@ -26,7 +26,7 @@ import {
 import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
 import { drawnFromProblem } from '../shared/workspace/roots.js'
 import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
-import { madeOfStretch, whiteModelProblem } from '../shared/workspace/white-model.js'
+import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/workspace/white-model.js'
 import { madeFiles } from './made-by.js'
 import { causesOf } from './scene-review.js'
 import { askBeforeNext, planIn, reviewWords, wrongWith } from './film-review.js'
@@ -303,6 +303,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               `Not held against the white model yet: ${unseen.map((f) => f.file).join(', ')}. Call photograph_shot with the scene, the frame it shows and the picture as \`over\`, open what comes back, and look at every person and thing: in its place, at its size, turned the right way. A video copies what is wrong in its frame. Make a frame that does not fit again, then call generate.`,
             )
         }
+        const colored = listed?.modality === 'image' ? whiteFramesIn(madeFiles(root), filesIn(root, input)) : []
+        if (colored.length > 0)
+          throw new Error(
+            `${colored.join(', ')} is a frame of the white-model video, and a picture painted from it keeps some of its colours: a blue box on the table, a cyan mat, a red door. Take the still with photograph_shot, which has none, with \`without\` when nobody is to be in it, and say what each thing is by where it is and not by a colour.`,
+          )
         // A moment of a shot shows the same people and place as every clip.
         if (listed?.modality === 'image' && !shows) {
           const library = readLibrary(records)
