@@ -128,7 +128,7 @@ export const sceneText = (s: PlannedScene): string =>
     s.music && `Music: ${s.music}`,
     ...s.states.map(
       (x) =>
-        `Not as on the base picture${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}: ${x.name}, as "${x.state}"${x.of ? `, a change of "${x.of}"` : ''}${x.pictured === false ? ' (looks as on that picture; only place, opening, movement or light differ)' : ''}. Changes: ${x.changes}. Stays: ${x.stays}`,
+        `Not as on the base picture${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}: ${x.name}, as "${x.state}"${x.of ? `, a change of "${x.of}"` : ''}${x.pictured === false ? ' (no picture of its own: it looks as on that picture but for what Changes says)' : ''}. Changes: ${x.changes}. Stays: ${x.stays}`,
     ),
     s.things && `All there is to be seen in it besides its people, piece by piece: ${pieceNames(s.things, false)}`,
     ...s.shots.map((shot, i) => `- shot ${i + 1}: ${shotText(shot)}`),
