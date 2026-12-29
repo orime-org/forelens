@@ -17,6 +17,8 @@ export interface StagedScene {
   seconds: number
   // Some of its shots are drawn by code, so it is made shot by shot.
   mixed: boolean
+  shots: { shotId: string; startFrame: number; endFrame: number }[]
+  fps: number
 }
 
 // The most a story clip lasts, and the most its reference videos may last together.
@@ -26,6 +28,27 @@ const clean = (file: unknown): string => String(file).replace(/^\.?\//, '')
 // The scenes a clip was made from the white model of.
 const scenesOf = (made: Made): string[] =>
   /\.mp4$/i.test(made.file) ? (made.from ?? []).flatMap((f) => /^renders\/([^/]+)\/.*-white-.*\.mp4$/.exec(f)?.[1] ?? []) : []
+
+// A shot is made in one piece: two clips of one view, however alike they are asked for, never meet, and the picture jumps.
+// The shot a stretch of a scene breaks off in the middle of; undefined when it holds whole shots. Up to two seconds of the
+// shot beside it are the room to choose the join in. A shot longer than a clip can be has to be broken.
+export const brokenShot = (s: Pick<StagedScene, 'shots' | 'fps'>, from: number, to: number): string | undefined =>
+  s.shots.find((x) => {
+    const seen = Math.min(to, x.endFrame) - Math.max(from, x.startFrame)
+    const length = x.endFrame - x.startFrame
+    return seen > 2 * s.fps && seen < length && length <= LONGEST * s.fps
+  })?.shotId
+
+// The shot two parts laid one after the other meet in the middle of, by the frames of the scene the first ends at and
+// the second begins at; undefined when they meet at a cut.
+export const joinedInside = (s: Pick<StagedScene, 'shots' | 'fps'>, end: number, start: number): string | undefined => {
+  const of = (frame: number): StagedScene['shots'][0] | undefined => s.shots.find((x) => frame >= x.startFrame && frame < x.endFrame)
+  const [one, two] = [of(end - 1), of(start)]
+  if (!one || one !== two || one.endFrame - one.startFrame > LONGEST * s.fps) return undefined
+  // The clip of one side may run on over its cut, or begin before it, by as much as a clip's own cut is off.
+  const near = s.fps / 2
+  return end - one.startFrame <= near || one.endFrame - start <= near ? undefined : one.shotId
+}
 
 // Why the white model of these scenes cannot be shown or used yet: a clip copies it with its mistakes.
 export function whiteModelNotRight(scenes: StagedScene[]): string | null {
@@ -68,6 +91,13 @@ export function whiteModelProblem(
   const cut = scenes.filter((s) => !before.includes(s) && !s.mixed && s.seconds <= LONGEST && !given(s).includes(whole(s)))
   if (cut.length > 0)
     return `Make ${cut.map((s) => s.id).join(', ')} whole, in one clip along the final cut (${cut.map(whole).join(', ')}): it is short enough, and people, light and movement hold together only inside one clip. A single shot is made by itself afterwards, when it is the one thing wrong.`
+  for (const s of scenes)
+    for (const f of given(s)) {
+      const { from, to } = madeOfStretch([f])!
+      const shot = brokenShot(s, from, to)
+      if (shot)
+        return `${f} holds only a part of shot ${shot}. A shot is made in one piece: two clips of the same view never meet, and the picture jumps where they are joined. Record the whole shot (record_video, from the cut it begins at to the cut it ends at), or give the final cut a clearly different shot at that point.`
+    }
   const elsewhere = clips.filter((c) => !c.scenes.some((id) => scenes.some((s) => s.id === id)))
   if (elsewhere.length > 0 && !clips.some((c) => held.includes(c.file)))
     return `One scene first: ${elsewhere[0]!.scenes.join(', ')} has been generated and nobody has held it against its white model yet. What is wrong there would be wrong in every scene. When it is there, hold every shot of it (photograph_shot with \`over\` and \`at\`), mend what the check shows, and then go on with the others.`

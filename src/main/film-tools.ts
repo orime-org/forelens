@@ -23,12 +23,26 @@ import type { Judge } from './judging.js'
 import { fileSeconds, listModels, priceText } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
-import { type Studio, type Submitting, type Keep, write, tool, problemsIn, planProblem, sceneMark, staged, comparedFile, FILE_INPUTS } from './studio.js'
+import {
+  type Studio,
+  type Submitting,
+  type Keep,
+  write,
+  tool,
+  openIn,
+  planProblem,
+  sceneMark,
+  staged,
+  comparedFile,
+  joinsInside,
+  FILE_INPUTS,
+} from './studio.js'
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
-import { countOpen, countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './counting.js'
-import { measuredIn } from './frames-measured.js'
+import { cutsText } from './cuts.js'
+import { countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './counting.js'
+import { cutsIn } from './frames-measured.js'
 import { notForUse } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
@@ -79,7 +93,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           (s, i) =>
             `${s.shotId} (camera ${s.cameraId}, made by ${s.madeBy === 'code' ? 'code: render_shot' : 'a video model'}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`,
         )
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${countText(root, scene, b)}${motionProblems(b, studio.text)}`
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${cutsText(b)}${countText(root, scene, b)}${motionProblems(b, studio.text)}`
       },
     ),
     tool(
@@ -94,7 +108,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       }),
       async ({ scene, meant }, signal) => {
         const b = studio.bundle(root, scene)
-        const open = problemsIn(b) + countOpen(root, scene, b).length
+        const open = openIn(root, scene, b)
         if (open > 0) throw new Error(`check_scene has ${open} open for ${scene}; mend those first`)
         const unsettled = await planProblem(root, [scene], judge, signal)
         if (unsettled) throw new Error(unsettled)
@@ -640,7 +654,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
                 `${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: s.id, camera: null, frame: shot.startFrame, over: file, at }))} (${at} s)`,
               )
           }
-          beside.push(...(await measuredIn(root, studio, file, shots.length > 0 ? shots.slice(1).map((x) => x.startFrame / b.fps) : null)))
+          const planned = shots.length > 0 ? shots.slice(1).map((x) => x.startFrame / b.fps) : null
+          beside.push(...(await cutsIn(root, studio, keep, `renders/looked/film-${i + 1}`, file, planned)))
           film.push({
             beside,
             title: s.title,
@@ -768,6 +783,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const b = studio.bundle(root, scene)
         const old = outOfDate(root, [...clips.map((c) => (typeof c === 'string' ? c : c.file)), ...sounds.map((x) => x.file)])
         if (old) throw new Error(old)
+        const inside = joinsInside(root, scene, b, clips)
+        if (inside) throw new Error(inside)
         const bytes = await studio.window({
           kind: 'joinVideos',
           root,

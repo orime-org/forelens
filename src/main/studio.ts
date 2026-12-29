@@ -9,13 +9,14 @@ import type { GenerationRequest, Step } from '../shared/workspace/records.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import type { Library, Made } from '../shared/workspace/pictures.js'
 import { standsIn, type Placed } from '../shared/workspace/standing.js'
-import { madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspace/white-model.js'
+import { joinedInside, madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFrom } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { brokenChanges } from './scene-review.js'
 import { reviewPlan } from './film-review.js'
 import { planIn } from './plan.js'
 import { countOpen } from './counting.js'
+import { cutsOpen } from './cuts.js'
 import type { Judge } from './judging.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
@@ -98,14 +99,48 @@ export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, roo
 
 export const problemsIn = (b: SceneBundle): number => checkPhysics(b).problems.filter((p) => !p.waiver).length
 
+// All that check_scene has open.
+export const openIn = (root: string, id: string, b: SceneBundle): number => problemsIn(b) + countOpen(root, id, b).length + cutsOpen(b).length
+
 export const staged = (root: string, b: SceneBundle, id: string): StagedScene => ({
   id,
   mark: sceneMark(b),
-  problems: problemsIn(b) + countOpen(root, id, b).length,
+  problems: openIn(root, id, b),
   broken: brokenChanges(root, id, sceneMark(b)),
   seconds: b.scene.lengthFrames / b.fps,
   mixed: b.cut.shots.some((s) => s.madeBy === 'code'),
+  shots: resolveSegments(b.cut, b.scene.lengthFrames),
+  fps: b.fps,
 })
+
+// Why the parts of a scene's real video cannot be laid one after the other: two of them meet inside a shot.
+// ponytail: only parts of clips made from the white model say where in the scene they are; whoever watches the film looks
+// at every other join (CUTS_IN_FILM).
+export function joinsInside(
+  root: string,
+  scene: string,
+  b: SceneBundle,
+  clips: (string | { file: string; from?: number | undefined; to?: number | undefined })[],
+): string | null {
+  const s = { shots: resolveSegments(b.cut, b.scene.lengthFrames), fps: b.fps }
+  const parts = clips.map((c) => {
+    const { file, from = 0, to } = typeof c === 'string' ? { file: c } : c
+    const stretch = madeOfStretch(madeFrom(root, file.replace(/^\.?\//, '')))
+    if (stretch?.scene !== scene) return null
+    return {
+      file,
+      start: stretch.from + Math.round(from * b.fps),
+      end: to === undefined ? Math.min(stretch.to, b.scene.lengthFrames) : stretch.from + Math.round(to * b.fps),
+    }
+  })
+  for (const [i, next] of parts.entries()) {
+    const before = parts[i - 1]
+    const shot = before && next ? joinedInside(s, before.end, next.start) : undefined
+    if (shot)
+      return `${before!.file} and ${next!.file} would be joined in the middle of shot ${shot}, where both show the same view: the picture jumps there. Join clips only where the final cut goes to another shot. Make shot ${shot} whole in one clip, or give the final cut a clearly different shot at that point.`
+  }
+  return null
+}
 
 // Why a clip is not checked yet: shots of it nobody held against the white model. Null for any other file.
 export function notHeldYet(studio: Studio, root: string, file: string): string | null {

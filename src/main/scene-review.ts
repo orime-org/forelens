@@ -180,27 +180,6 @@ export function changesOf(b: SceneBundle): {
       found.push({ at: o.startFrame, frames: [at], text: `${span(o.startFrame, o.startFrame + o.frames)}: ${name(id)} ${how}.\n    then: ${around(id, at)}` })
     }
   }
-  // The same people from nearly the same place and nearly as large: seen as a jerk of the camera and not as another shot.
-  // The thirty degrees are the trade's rule; one size of shot to the next is about 1.4 times.
-  for (const { startFrame: f } of segments.slice(1)) {
-    const [was, is] = [f - 1, f].map((x) => look.from(x))
-    const both = s.ids.filter((id) => s.isPerson(id) && (seen(f - 1)[id] ?? 0) > 0 && (seen(f)[id] ?? 0) > 0)
-    if (!was || !is || both.length === 0) continue
-    const middle = both
-      .reduce((sum, id) => sum.add(all[f]!.poses[id]!.position).add(new THREE.Vector3(0, sizeOf(id, f)[1]! / 2, 0)), new THREE.Vector3())
-      .divideScalar(both.length)
-    const [before, after] = [was, is].map((c) => c.position.clone().sub(middle)) as [THREE.Vector3, THREE.Vector3]
-    const apart = THREE.MathUtils.radToDeg(before.angleTo(after))
-    const larger = is.focalLength / after.length() / (was.focalLength / before.length())
-    const size = Math.max(larger, 1 / larger)
-    // The same picture on both sides is no cut anybody sees.
-    if (apart >= 30 || size >= 1.4 || (apart < 1 && size < 1.02 && was.quaternion.angleTo(is.quaternion) < 0.02)) continue
-    found.push({
-      at: f,
-      frames: [f - 1, f],
-      text: `the cut at frame ${f} (${(f / fps).toFixed(2)} s) goes to nearly the same picture: the camera is ${Math.round(apart)}° further round ${both.map(name).join(' and ')} and they are ${larger.toFixed(2)} times as large. A viewer sees the picture jerk. It holds when the plan wants such a jump; else it is severe, since nothing made after it can mend it, and mend says which it is to be: one shot in which the camera moves from the one picture to the other, or a second one from thirty degrees further round, from the other end of their look, or clearly nearer or wider.`,
-    })
-  }
   // The camera on the other side of two people, or of somebody on their way: right in the set, and in the picture they have
   // changed places or turned back.
   const people = s.ids.filter(s.isPerson)
@@ -537,7 +516,7 @@ interface View {
   // How far down the picture somebody's head and feet are, in per cent of its height; null when they are behind the camera.
   rise(f: number, id: string): { head: number; feet: number } | null
 }
-function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
+export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
   const segments = resolveSegments(b.cut, b.scene.lengthFrames)
   const box = (w: number, h: number, d: number): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(w, h, d))
   const walls = !b.room
