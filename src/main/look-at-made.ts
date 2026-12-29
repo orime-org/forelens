@@ -22,7 +22,8 @@ import { assetOf, roleOf } from '../shared/workspace/roots.js'
 import { SET, viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
-import { lastLookedAt, lookAt, lookedSince, notedBefore, planIn, wrongWith, type Look } from './film-review.js'
+import { lastLookedAt, lookAt, lookedSince, notedBefore, wrongWith, type Look } from './film-review.js'
+import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
 import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
@@ -30,6 +31,7 @@ import { loadRecords } from './chat-log.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
 import { measuredIn } from './frames-measured.js'
+import { countShots, shotLists } from './counting.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
 
 export interface MadeThing {
@@ -194,6 +196,7 @@ export async function lookAtMade(
     const pictures: string[] = media === 'image' ? [...files] : []
     const shots: string[] = []
     const causes: string[] = []
+    const counted: string[] = []
     let unheard = ''
     const heard: string[] = []
     if (media !== 'image')
@@ -229,6 +232,8 @@ export async function lookAtMade(
           )
         }
         causes.push(...causesOf(root, stretch!.scene, b))
+        const seen = await countShots(studio, root, stretch!.scene, b)
+        if (seen) counted.push(...shotLists(seen, b.fps, start, stretch!.to))
       }
       pictures.push(...(await measuredIn(root, studio, file, same ? segments.slice(1).map((x) => second(x.startFrame)) : null)))
       shots.push(
@@ -271,6 +276,7 @@ export async function lookAtMade(
       ],
       plan: planIn(loadRecords(root), made.scenes),
       shots,
+      counted,
       causes,
       looks: media === 'video' ? looksIn(library, made, inSet) : [],
     }

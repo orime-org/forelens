@@ -478,10 +478,27 @@ for (const background of [false, true])
     const root = seededProject()
     saveProjectWorker(root, 'claude')
     const shot = { title: 'Wide', description: 'Mei at the table', acting: [{ name: 'Mei', does: 'sits still', feels: 'calm' }] }
-    const calls = [
-      { title: 'Kitchen', states: [], shots: [{ ...shot, acting: [{ who: 'Mei' }] }] },
-      { title: 'Kitchen', states: [], shots: [shot] },
-    ].map((scene) => ['write_plan', { plan: { style: 'ink', scenes: [scene] } }])
+    const scene = {
+      title: 'Kitchen',
+      place: 'Kitchen',
+      states: [],
+      comes: [{ name: 'cup', shot: 1, why: 'Mei brings it' }],
+      goes: [],
+      shots: [shot],
+    }
+    const calls = [{ ...scene, shots: [{ ...shot, acting: [{ who: 'Mei' }] }] }, { ...scene, goes: [{ name: 'lamp', shot: 1, why: 'it is sold' }] }, scene].map(
+      (one) => [
+        'write_plan',
+        {
+          plan: {
+            style: 'ink',
+            scenes: [one],
+            characters: [{ name: 'Mei' }],
+            places: [{ name: 'Kitchen', stands: [{ name: 'table' }, { name: 'chair', count: 2 }] }],
+          },
+        },
+      ],
+    )
     writeFileSync(
       join(root, 'e2e-calls.json'),
       JSON.stringify(
@@ -501,15 +518,18 @@ for (const background of [false, true])
       .poll(() => (existsSync(join(root, 'e2e-answers.json')) ? (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as unknown[]).length : 0), {
         timeout: 30_000,
       })
-      .toBe(2)
-    const [lost, written] = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map(
+      .toBe(3)
+    const [lost, uncounted, written] = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map(
       (r) => r.content[0]!.text,
     )
     expect(lost).toContain('scenes[0].shots[0].acting')
+    expect(uncounted).toContain('1 "lamp" go in shot 1, and 0 are there')
     expect(written).toContain('Nothing in it is open')
+    expect(written).toContain('- Kitchen: No 2 table; No 3, 4 chair ×2; No 5 cup (Mei brings it)')
     await expect
       .poll(() => (existsSync(join(root, '.forelens/records.json')) ? readFileSync(join(root, '.forelens/records.json'), 'utf8') : ''))
       .toMatch(/"feels":\s*"calm"/)
+    expect(JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8'))).toMatchObject({ look: { numbers: { length: 5 } } })
     await app.close()
   })
 

@@ -56,6 +56,8 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
         style: records?.look?.style ?? '',
         music: records?.look?.music ?? '',
         ...(records?.look?.original ? { original: records.look.original } : {}),
+        ...(records?.look?.stands ? { stands: records.look.stands } : {}),
+        ...(records?.look?.numbers ? { numbers: records.look.numbers } : {}),
         format,
       },
       scenes: records

@@ -12,6 +12,7 @@ import { fileSeconds, hear } from './gateway.js'
 import { filmFiles, scenesBeside } from './film-library.js'
 import { loadRecords } from './chat-log.js'
 import type { Studio } from './studio.js'
+import { countShots, shotLists } from './counting.js'
 import { whoIsWhichColor } from './scene-words.js'
 
 // The reference files of a video, by the list they are given in, and how a prompt names each of them.
@@ -109,10 +110,11 @@ export async function givenFiles(
   studio: Studio,
   keep: (file: string, bytes: Uint8Array) => string,
   given: { mark: string; file: string }[],
-): Promise<{ files: string[]; pictures: string[] }> {
+): Promise<{ files: string[]; pictures: string[]; counted: boolean }> {
   const { assets } = readLibrary(loadRecords(root))
   const files: string[] = []
   const pictures: string[] = []
+  let counted = false
   for (const { mark, file: raw } of given) {
     const file = raw.replace(/^\.?\//, '')
     const of = assets.find((a) => a.url && fileOf(a.url).normalize() === file.normalize())
@@ -132,13 +134,18 @@ export async function givenFiles(
           (f) => `${((f - white.from) / b.fps).toFixed(1)} s`,
         )),
       )
-      files.push(`${mark} ${file}: the white-model video of the scene. In it: ${whoIsWhichColor(b)}`)
+      const shots = await countShots(studio, root, white.scene, b)
+      const lists = shots ? shotLists(shots, b.fps, white.from, white.to) : []
+      if (lists.length > 0) counted = true
+      files.push(
+        `${mark} ${file}: the white-model video of the scene. In it: ${whoIsWhichColor(b)}${lists.length > 0 ? `\n  What each shot of it shows of the film's list of things, and how many:\n${lists.map((x) => `  - ${x}`).join('\n')}` : ''}`,
+      )
     } else
       files.push(
         `${mark} ${file}${who ? `: ${mediaOf(file) === 'audio' ? 'the voice' : 'a picture'} of ${who}; here it is ${roleOf(readLibrary(loadRecords(root)), file)}` : ''}`,
       )
   }
-  return { files, pictures }
+  return { files, pictures, counted }
 }
 
 // What is heard in a file, or in some seconds of it; null when there is no sound in it.

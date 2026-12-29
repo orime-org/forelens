@@ -13,7 +13,9 @@ import { madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspa
 import { madeFrom } from './made-by.js'
 import { checkPhysics } from './physics-check.js'
 import { brokenChanges } from './scene-review.js'
-import { planIn, reviewPlan } from './film-review.js'
+import { reviewPlan } from './film-review.js'
+import { planIn } from './plan.js'
+import { countOpen } from './counting.js'
 import type { Judge } from './judging.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
@@ -86,7 +88,11 @@ export const comparedFile = (file: string, at?: number): string =>
 // ponytail: a model file exchanged under the same name goes unseen; hash the .glb files when crews do that.
 export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, room, models }: SceneBundle): string =>
   createHash('sha256')
-    .update(JSON.stringify({ fps, width, height, scene, cameras, cut, shapes, room, models }, (key, value: unknown) => (key === 'madeBy' ? undefined : value)))
+    .update(
+      JSON.stringify({ fps, width, height, scene, cameras, cut, shapes, room, models }, (key, value: unknown) =>
+        key === 'madeBy' || key === 'no' ? undefined : value,
+      ),
+    )
     .digest('hex')
     .slice(0, 8)
 
@@ -95,7 +101,7 @@ export const problemsIn = (b: SceneBundle): number => checkPhysics(b).problems.f
 export const staged = (root: string, b: SceneBundle, id: string): StagedScene => ({
   id,
   mark: sceneMark(b),
-  problems: problemsIn(b),
+  problems: problemsIn(b) + countOpen(root, id, b).length,
   broken: brokenChanges(root, id, sceneMark(b)),
   seconds: b.scene.lengthFrames / b.fps,
   mixed: b.cut.shots.some((s) => s.madeBy === 'code'),

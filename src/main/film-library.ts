@@ -16,7 +16,8 @@ import {
 } from '../shared/workspace/pictures.js'
 import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
 import { madeFiles, madeFrom } from './made-by.js'
-import { filmHolds, wrongWith, type Plan } from './film-review.js'
+import { filmHolds, wrongWith } from './film-review.js'
+import { type Plan } from './plan.js'
 import { loadRecords } from './chat-log.js'
 
 // The asset library in words: under each name its pictures and voice, and which of them the clips are made from.

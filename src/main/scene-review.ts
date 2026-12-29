@@ -745,6 +745,8 @@ export interface ReviewWork {
   bundle: SceneBundle
   // What is meant to go against nature in this film, and why.
   meant: string[]
+  // What the builder says of the scene besides that, which nobody has checked, as questions.
+  claimed?: string[]
   // The planned shots of the scene, in the plan's words.
   planned: string[]
   // The base picture of each person, thing and place in it: "name: file".
@@ -771,7 +773,20 @@ export function causesOf(root: string, sceneId: string, bundle: SceneBundle): st
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
-export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, looks, judge, pictures, signal }: ReviewWork): Promise<string> {
+export async function reviewScene({
+  root,
+  sceneId,
+  title,
+  mark,
+  bundle,
+  meant,
+  claimed = [],
+  planned,
+  looks,
+  judge,
+  pictures,
+  signal,
+}: ReviewWork): Promise<string> {
   const { setting, changes, contacts, covers, relations, turns } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
@@ -787,6 +802,7 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
       text: `This is said to go against nature because the story wants it: "${m}" Does the plan say so, in the script or in a shot, and only that much?`,
       frames: [0],
     })),
+    ...claimed.map((text) => ({ text, frames: segments.map((x) => Math.floor((x.startFrame + x.endFrame) / 2)) })),
   ].map((c) => ({
     ...c,
     text: `Said by whoever built the scene, and checked by nobody yet. ${c.text}`,

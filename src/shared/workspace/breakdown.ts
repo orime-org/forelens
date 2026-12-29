@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ASPECTS } from '../picture.js'
 import { ActingSchema, ScriptFormatSchema, StateSchema } from './records.js'
+import { MovingSchema, StandingSchema, thingsProblem, type ListedScene, type PlaceThings } from './things.js'
 
 // What the director sends back after reading the user's material: the scenes with their shots and script, and the
 // people, places and props the film needs. It comes as a fenced block at the end of a reply.
@@ -22,6 +23,8 @@ export const BreakdownSchema = z.object({
         light: z.string().optional(),
         music: z.string().optional(),
         states: z.array(StateSchema).optional().catch(undefined),
+        comes: z.array(MovingSchema).optional().catch(undefined),
+        goes: z.array(MovingSchema).optional().catch(undefined),
         shots: z
           .array(
             z.object({
@@ -39,7 +42,7 @@ export const BreakdownSchema = z.object({
     )
     .default([]),
   characters: z.array(Item).default([]),
-  places: z.array(Item).default([]),
+  places: z.array(Item.extend({ stands: z.array(StandingSchema).optional().catch(undefined) })).default([]),
   props: z.array(Item).default([]),
   missing: z.array(z.string()).default([]),
 })
@@ -102,3 +105,14 @@ export function statesProblem(b: Breakdown): string | null {
   })
   return wrong.length > 0 ? `The states do not add up: ${[...new Set(wrong)].join('; ')}.` : null
 }
+
+// The lists of things of a breakdown, as they are followed from scene to scene.
+export const standsOf = (b: Breakdown): PlaceThings[] => b.places.flatMap((p) => (p.stands ? [{ place: p.name, things: p.stands }] : []))
+export const listedScenes = (b: Breakdown): ListedScene[] =>
+  b.scenes.map((s) => ({ title: s.title, place: s.place, shots: s.shots.length, comes: s.comes ?? [], goes: s.goes ?? [] }))
+export const listProblem = (b: Breakdown): string | null =>
+  thingsProblem(
+    listedScenes(b),
+    standsOf(b),
+    b.characters.map((c) => c.name),
+  )

@@ -2,9 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { plannedShots } from '../shared/workspace/acting.js'
-import { summaryOf, type Breakdown } from '../shared/workspace/breakdown.js'
-import { ActingSchema, KeptLookSchema, ScriptSchema, type Acting, StateSchema, type State } from '../shared/workspace/records.js'
+import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './plan.js'
 import { heardSince, spokenSince } from './made-by.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
@@ -19,6 +17,9 @@ import {
   DRAWN_JUDGE,
   BODY_IN_CLIP,
   BODY_IN_WORDS,
+  COUNT_IN_CLIP,
+  COUNT_IN_WORDS,
+  LISTED,
   HELD,
   LOOK_JUDGE,
   LOOK_PLAN_JUDGE,
@@ -61,116 +62,6 @@ const HEARD = {
   feeling: 'Its feeling: which, how strong, what in the sound carries it, and where it changes',
   course: 'Its course: what comes first, next and last, how fast, how loud, how it begins and ends, every word as it is spoken, and what must not be heard',
 } as const
-
-export interface PlannedScene {
-  title: string
-  about: string
-  place: string
-  light: string
-  music: string
-  shots: { words: string; acting: Omit<Acting, 'shot'>[] }[]
-  script: string
-  // Who and what looks otherwise here than on their base picture.
-  states: State[]
-}
-export interface Plan {
-  // The file the film is made from, when it is not made from a screenplay.
-  original?: string | undefined
-  style: string
-  music: string
-  scenes: PlannedScene[]
-  // People, places and things that the scenes share, each with its description, and its picture once there is one, which
-  // then settles what it looks like.
-  shared: { name: string; words: string; picture?: string | undefined }[]
-}
-
-const lines = (blocks: { type: string; text: string }[]): string => blocks.map((b) => (b.type === 'dialogue' ? `  "${b.text}"` : b.text)).join('\n')
-
-export function planOf(b: Breakdown): Plan {
-  return {
-    original: b.original,
-    style: b.style ?? '',
-    music: b.music ?? '',
-    scenes: b.scenes.map((s) => {
-      const { about, shots } = plannedShots(summaryOf(s))
-      return {
-        title: s.title,
-        about,
-        place: s.place,
-        light: s.light ?? '',
-        music: s.music ?? '',
-        script: lines(s.script),
-        states: s.states ?? [],
-        shots: shots.map((words, i) => ({ words, acting: s.shots[i]?.acting ?? [] })),
-      }
-    }),
-    shared: [
-      ...[...b.characters, ...b.places].map((x) => ({ name: x.name, words: x.description })),
-      ...b.props.map((x) => ({ name: x.name, words: x.description })),
-    ],
-  }
-}
-
-const RecordsSchema = KeptLookSchema.extend({
-  scenes: z.array(
-    z.object({
-      id: z.string(),
-      title: z.string(),
-      summary: z.string().default(''),
-      acting: z.array(ActingSchema).default([]),
-      states: z.array(StateSchema).default([]),
-      light: z.string().default(''),
-      music: z.string().default(''),
-      set: z.object({ name: z.string() }).nullable().default(null),
-    }),
-  ),
-  script: ScriptSchema,
-})
-// The plan as the project keeps it; `ids`: only these scenes. Records that cannot be read stop the work: judged against
-// an empty plan, everything holds.
-export function planIn(records: unknown, ids?: string[]): Plan {
-  if (records === null) return { style: '', music: '', scenes: [], shared: [] }
-  const { look, scenes, script } = RecordsSchema.parse(records)
-  return {
-    ...(look ?? { style: '', music: '' }),
-    scenes: scenes
-      .filter((s) => !ids || ids.includes(s.id))
-      .map((s) => {
-        const { about, shots } = plannedShots(s.summary)
-        return {
-          title: s.title,
-          about,
-          place: s.set?.name ?? '',
-          light: s.light,
-          music: s.music,
-          script: lines(script.sections.find((x) => x.sceneId === s.id)?.blocks ?? []),
-          states: s.states,
-          shots: shots.map((words, i) => ({ words, acting: s.acting.flatMap(({ shot, ...a }) => (shot === i + 1 ? [a] : [])) })),
-        }
-      }),
-    shared: [],
-  }
-}
-
-const actingText = (acting: Omit<Acting, 'shot'>[]): string[] =>
-  acting.map((a) => `    ${a.name} does: ${a.does || '(nothing said)'} | feels: ${a.feels || '(nothing said)'}`)
-export const shotText = (shot: PlannedScene['shots'][number]): string => [shot.words, ...actingText(shot.acting)].join('\n')
-const sceneText = (s: PlannedScene): string =>
-  [
-    `Scene "${s.title}"${s.place ? `, at ${s.place}` : ''}`,
-    s.about,
-    s.light && `Light: ${s.light}`,
-    s.music && `Music: ${s.music}`,
-    ...s.states.map(
-      (x) =>
-        `Not as on the base picture${x.shots ? ` in shot ${x.shots.join(', ')}` : ''}: ${x.name}, as "${x.state}"${x.of ? `, a change of "${x.of}"` : ''}${x.pictured === false ? ' (looks as on that picture; only place, opening, movement or light differ)' : ''}. Changes: ${x.changes}. Stays: ${x.stays}`,
-    ),
-    ...s.shots.map((shot, i) => `- shot ${i + 1}: ${shotText(shot)}`),
-    s.script && `Script:\n${s.script.replace(/^/gm, '  ')}`,
-  ]
-    .filter(Boolean)
-    .join('\n')
-const filmText = (p: Plan): string => [p.style && `Style of the film: ${p.style}`, p.music && `Music of the film: ${p.music}`].filter(Boolean).join('\n')
 
 export const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
 const folder = (root: string): string => join(root, '.forelens', 'reviews')
@@ -430,6 +321,19 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
             about: `${everyScene(planned)}\n\nWho and what is in the film:\n${shared}`,
           },
         ]),
+    ...(part
+      ? []
+      : [...new Set(planned.flatMap((s) => (s.things ? [s.place] : [])))].map((place) => {
+          const there = planned.filter((s) => s.place === place)
+          return {
+            title: place,
+            said: `What there is in ${place}`,
+            name: `plan-list-${hash(place)}`,
+            stage: 'shots' as const,
+            questions: [{ key: hash('listed', everyScene(there)), place: [place, ...there.map((s) => s.title)].join('\n'), text: LISTED(place) }],
+            about: `${everyScene(there)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}`,
+          }
+        })),
     ...(part ? [] : cast).map(({ name, words }) => {
       const way = wayOf(plan, name)
       return {
@@ -488,6 +392,8 @@ export interface Words {
   // What the model is given besides the words, a line for each file, and pictures of what they hold for the judge.
   files: string[]
   pictures: string[]
+  // Whether the film's list of things is given with the white model.
+  counted?: boolean | undefined
   // The scenes it is made for; `whole`: it is all of the one scene, so every planned shot of it counts.
   plan: Plan
   whole: boolean
@@ -515,6 +421,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         carried,
         { key: hash('held', text), text: HELD },
         { key: hash('body', text), text: BODY_IN_WORDS },
+        ...(w.counted ? [{ key: hash('count', text, ...w.files), text: COUNT_IN_WORDS }] : []),
         {
           key: hash(text, ...w.files),
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
@@ -579,6 +486,8 @@ export interface Look {
   plan: Plan
   // The shots of the clip, each with its seconds; none for a picture or a sound.
   shots: string[]
+  // What there is to be seen of the film's list in each of them; none while nothing is listed.
+  counted?: string[] | undefined
   causes: string[]
   // The things and places seen in a clip that have a picture, and which of theirs it was made from.
   looks?: { name: string; files: string[] }[] | undefined
@@ -613,7 +522,14 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
-    parts.push(BODY_IN_CLIP, THINGS_IN_CLIP, WEATHER_IN_CLIP, EMPTY_IN_CLIP, ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)))
+    parts.push(
+      BODY_IN_CLIP,
+      ...(l.counted?.length ? [COUNT_IN_CLIP(l.counted)] : []),
+      THINGS_IN_CLIP,
+      WEATHER_IN_CLIP,
+      EMPTY_IN_CLIP,
+      ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)),
+    )
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)

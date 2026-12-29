@@ -17,7 +17,8 @@ import { madeFiles, noteMaker } from './made-by.js'
 import { standsIn } from '../shared/workspace/standing.js'
 import { placeNotes } from './scene-store.js'
 import { changesOf, reviewScene } from './scene-review.js'
-import { letGo, letGoInWords, lookAtDrawn, planIn, reviewFilm, shotText, type FilmScene } from './film-review.js'
+import { letGo, letGoInWords, lookAtDrawn, reviewFilm, type FilmScene } from './film-review.js'
+import { planIn, shotText } from './plan.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, listModels, priceText } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -26,6 +27,7 @@ import { type Studio, type Submitting, type Keep, write, tool, problemsIn, planP
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
+import { countOpen, countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './counting.js'
 import { measuredIn } from './frames-measured.js'
 import { notForUse } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
@@ -77,7 +79,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           (s, i) =>
             `${s.shotId} (camera ${s.cameraId}, made by ${s.madeBy === 'code' ? 'code: render_shot' : 'a video model'}) frames ${s.startFrame}-${(b.cut.shots[i + 1]?.startFrame ?? b.scene.lengthFrames) - 1}`,
         )
-        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${motionProblems(b, studio.text)}`
+        return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${countText(root, scene, b)}${motionProblems(b, studio.text)}`
       },
     ),
     tool(
@@ -92,10 +94,16 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       }),
       async ({ scene, meant }, signal) => {
         const b = studio.bundle(root, scene)
-        const open = problemsIn(b)
+        const open = problemsIn(b) + countOpen(root, scene, b).length
         if (open > 0) throw new Error(`check_scene has ${open} open for ${scene}; mend those first`)
         const unsettled = await planProblem(root, [scene], judge, signal)
         if (unsettled) throw new Error(unsettled)
+        const planned = planIn(loadRecords(root), [scene]).scenes.flatMap((s) => s.shots.map(shotText))
+        const early = outOfTurn((await countShots(studio, root, scene, b)) ?? [], planned.length)
+        if (early.length > 0)
+          throw new Error(
+            `The film's list of things has these come later or go before:\n${early.map((x) => `- ${x}`).join('\n')}\nMove the thing out of the picture until then, or, when the list is wrong, have the director change it.`,
+          )
         return reviewScene({
           root,
           sceneId: scene,
@@ -103,7 +111,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           mark: sceneMark(b),
           bundle: b,
           meant,
-          planned: planIn(loadRecords(root), [scene]).scenes.flatMap((s) => s.shots.map(shotText)),
+          planned,
+          claimed: notBuiltClaim(root, scene, b),
           looks: basesIn(readLibrary(loadRecords(root)), scene, Object.values(b.names)),
           judge,
           signal,
@@ -155,13 +164,18 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
                 earlier.map((m) => m.file),
               ).join('\n')}`
             : ''
+        const counted = kind === 'white' && !camera ? shotLists((await countShots(studio, root, scene, b)) ?? [], b.fps, from, end) : []
+        const lists =
+          counted.length > 0
+            ? `\nWhat each shot shows of the film's list of things, by the seconds of this video; its clip has to show as many of each and nothing more:\n${counted.map((x) => `- ${x}`).join('\n')}`
+            : ''
         return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${
           kind === 'white'
             ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, who stands or sits in it and which way each turns, for the words of its clip:\n${changesOf(
                 b,
               )
                 .framed.map((x) => `- ${x}`)
-                .join('\n')}${before}`
+                .join('\n')}${lists}${before}`
             : ''
         }`
       },

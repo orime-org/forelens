@@ -11,16 +11,14 @@ import {
   lookAt,
   lookAtDrawn,
   notedBefore,
-  planIn,
-  planOf,
   reviewFilm,
   reviewPlan,
   reviewScript,
   reviewsOf,
   reviewWords,
   wrongWith,
-  type Plan,
 } from '../film-review.js'
+import { planIn, planOf, type Plan } from '../plan.js'
 import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
@@ -293,7 +291,17 @@ describe('judging the script and the whole film', () => {
   it('asks about each scene and the whole story once, and about a scene that is new', async () => {
     const script = (...lines: string[]): Plan => ({
       ...plan(),
-      scenes: lines.map((line, i) => ({ title: `Scene ${i + 1}`, about: '', place: '', light: '', music: '', shots: [], states: [], script: line })),
+      scenes: lines.map((line, i) => ({
+        title: `Scene ${i + 1}`,
+        about: '',
+        place: '',
+        light: '',
+        music: '',
+        shots: [],
+        states: [],
+        things: null,
+        script: line,
+      })),
     })
     expect((await reviewScript(root, script('A door', 'Hello'), judge(/every line/, [], 'severe'))).open).toContain('which hand')
     expect(asked[0]).toHaveLength(9)

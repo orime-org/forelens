@@ -49,6 +49,19 @@ const StoredOperationSchema = z.preprocess((o) => {
 // placed by position, rotation (degrees about x, y and z) and scale. What a scene needs and how it looks is the agents'
 // choice.
 const Vec3 = z.tuple([z.number(), z.number(), z.number()])
+const No = z.number().int().positive()
+const NoSchema = z
+  .union([No, z.array(No)])
+  .optional()
+  .describe(
+    "Its number on the film's list of things, which check_scene gives. The parts of one thing, such as the four sides of a wall, all have its number; one model with several things in it, such as a house with its door and roof, has all of theirs.",
+  )
+const NotBuiltSchema = z
+  .array(z.object({ no: No, shownBy: z.string().min(1) }))
+  .default([])
+  .describe(
+    'Numbers of the list no entity and no model stands for, each with what shows it instead: the walls or the floor of the room, or the words of the clip for the sky and for snow in the air. Nothing that has a shape of its own and can be built.',
+  )
 export const SceneModelSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -57,6 +70,7 @@ export const SceneModelSchema = z.object({
   position: Vec3,
   rotation: Vec3.default([0, 0, 0]),
   scale: Vec3.default([1, 1, 1]),
+  no: NoSchema,
 })
 export type SceneModel = z.infer<typeof SceneModelSchema>
 
@@ -92,7 +106,7 @@ export const SceneLightSchema = z
   })
 export type SceneLight = z.infer<typeof SceneLightSchema>
 
-const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1) }))
+const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1), no: NoSchema }))
 
 // world/places/<id>.json: a place, kept once for every scene that is played there.
 export const PlaceFileSchema = z.object({
@@ -102,6 +116,7 @@ export const PlaceFileSchema = z.object({
   room: RoomSchema.nullable().default(null),
   models: z.array(SceneModelSchema).default([]),
   lights: z.array(SceneLightSchema).default([]),
+  notBuilt: NotBuiltSchema,
 })
 export type PlaceFile = z.infer<typeof PlaceFileSchema>
 
@@ -119,6 +134,11 @@ export const SceneFileSchema = z
       .describe(
         'The place it is played in: world/places/<this>.json. All that stands there is in the scene without being written here; what is written here as well counts for this scene alone, such as a chair that stands pulled out from an earlier scene. "room" and "lights" left out are those of the place.',
       ),
+    without: z
+      .array(z.string())
+      .default([])
+      .describe('Ids of what stands in the place and is not there in this scene, because the list of things has it gone in a scene before'),
+    notBuilt: NotBuiltSchema,
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(StoredOperationSchema)),
     cameras: z.array(CameraSchema),
@@ -163,18 +183,19 @@ export type SceneFile = z.infer<typeof SceneFileSchema>
 export function inPlace({ place: _, ...file }: SceneFile, place: PlaceFile): SceneFile {
   const own = file.startState
   // Standing somewhere and being fixed to something are two answers to one question: the scene's takes the place's away.
-  const without = <T>(all: Record<string, T>, said: Record<string, unknown>): Record<string, T> =>
-    Object.fromEntries(Object.entries(all).filter(([id]) => !(id in said)))
+  const without = <T>(all: Record<string, T>, said: Record<string, unknown> = {}): Record<string, T> =>
+    Object.fromEntries(Object.entries(all).filter(([id]) => !(id in said) && !file.without.includes(id)))
   return {
     ...file,
-    entities: { ...place.entities, ...file.entities },
+    entities: { ...without(place.entities), ...file.entities },
     startState: {
       transforms: { ...without(place.startState.transforms, own.attachments), ...own.transforms },
-      propStates: { ...place.startState.propStates, ...own.propStates },
+      propStates: { ...without(place.startState.propStates), ...own.propStates },
       attachments: { ...without(place.startState.attachments, own.transforms), ...own.attachments },
     },
     room: file.room !== undefined ? file.room : place.room,
-    models: [...place.models.filter((m) => !file.models.some((x) => x.id === m.id)), ...file.models],
+    models: [...place.models.filter((m) => !file.models.some((x) => x.id === m.id) && !file.without.includes(m.id)), ...file.models],
+    notBuilt: [...place.notBuilt, ...file.notBuilt],
     lights: file.lights.length > 0 ? file.lights : place.lights,
   }
 }
@@ -202,6 +223,9 @@ export interface SceneBundle {
   shapes: Shapes
   // Shown above each object in the preview so the user can tell who is who; never drawn into an export.
   names: Record<string, string>
+  // The number each thing has on the film's list, by entity id, and the numbers nothing was built for.
+  numbers?: Record<string, number[]>
+  notBuilt?: { no: number; shownBy: string }[]
   sounds: Sound[]
   room: RoomBounds | null
   models: SceneModel[]
@@ -220,8 +244,10 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   const entities: Record<string, Entity> = {}
   const shapes: Shapes = {}
   const names: Record<string, string> = {}
-  for (const [id, { prefab, name }] of Object.entries(file.entities)) {
+  const numbers: Record<string, number[]> = {}
+  for (const [id, { prefab, name, no }] of Object.entries(file.entities)) {
     names[id] = name
+    if (no !== undefined) numbers[id] = [no].flat()
     const p = prefabs[prefab]
     if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
     entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
@@ -247,6 +273,8 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
     shapes,
     names,
     world: project.world,
+    ...(Object.keys(numbers).length > 0 ? { numbers } : {}),
+    ...(file.notBuilt.length > 0 ? { notBuilt: file.notBuilt } : {}),
     ...(file.room !== undefined ? { room: file.room } : {}),
     models: file.models,
     lights: file.lights,
@@ -342,6 +370,8 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       models: sample.models,
       lights: sample.lights,
       waivers: sample.written.waivers,
+      without: [],
+      notBuilt: [],
     },
     prefabs,
   }
