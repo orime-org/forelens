@@ -13,7 +13,7 @@ import {
   type Library,
   type Made,
 } from '../../shared/workspace/pictures.js'
-import { drawnFromProblem, madeForScene, madeOutOf, oldAmong, replacedIn, traced } from '../../shared/workspace/roots.js'
+import { drawnFromProblem, madeForScene, madeOutOf, mendsItself, oldAmong, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
 import { placeInLibrary, scenesBeside } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
@@ -173,6 +173,19 @@ describe('one base picture, and what is drawn from it', () => {
     expect(oldAmong(library, of(['generated/table.png']), sources, 'Lamp')).toEqual(['generated/view.png'])
     expect(oldAmong(library, of(['generated/table.png']), sources)).toEqual(['generated/view.png'])
     expect(oldAmong(library, of(['old-lamp.png']), sources, 'Table', true)).toEqual([])
+  })
+  it('lets a picture something is wrong with go into its own mending, and into nothing else', () => {
+    const library = film(base, fallen, picture('Table', 'generated/view.png', { step: 'review' }))
+    const goes = (file: string, shows: string | undefined, more: object = {}): boolean => mendsItself(library, file, { shows, ...more })
+    expect(goes('generated/view.png', 'Table')).toBe(true)
+    expect(goes('generated/view.png', 'Table', { anew: 'the lamp is lit in it' })).toBe(true)
+    expect(goes('generated/view.png', undefined)).toBe(false)
+    expect(goes('generated/view.png', 'Lamp')).toBe(false)
+    expect(goes('generated/view.png', 'Table', { state: 'on its side' })).toBe(false)
+    expect(goes('generated/fallen.png', 'Table', { state: 'on its side' })).toBe(true)
+    // What is wrong with the base picture comes into every view of it, and goes only with a new one.
+    expect(goes('generated/table.png', 'Table')).toBe(false)
+    expect(goes('generated/table.png', 'Table', { anew: 'its drawer is missing' })).toBe(true)
   })
   it('takes into use only what comes from the base picture, and says what goes out', () => {
     const library = film(base, fallen)

@@ -22,7 +22,7 @@ import {
   type Library,
 } from '../shared/workspace/pictures.js'
 import { standingProblem, viewProblem, viewsAsNow } from '../shared/workspace/standing.js'
-import { drawnFromProblem, oldAmong } from '../shared/workspace/roots.js'
+import { drawnFromProblem, mendsItself, oldAmong } from '../shared/workspace/roots.js'
 import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
 import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/workspace/white-model.js'
 import { madeFiles } from './made-by.js'
@@ -199,10 +199,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         )
         if (early.length > 0)
           throw new Error(`Somebody who did not make it is still looking at ${early.join(', ')}. Their report comes by itself; make nothing from it before.`)
-        // A picture or clip found wrong is wrong in everything made from it.
+        // A picture or clip found wrong is wrong in everything made from it, but for the picture that is mended here itself.
         const faulty = FILE_INPUTS.flatMap((name) => input[name])
           .filter((f): f is string => typeof f === 'string')
           .map((f) => f.replace(/^\.?\//, ''))
+          .filter((f) => isFinal(model) || !mendsItself(readLibrary(records), f, { shows, state, anew }))
           .flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
         if (faulty.length > 0)
           throw new Error(

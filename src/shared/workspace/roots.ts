@@ -107,6 +107,15 @@ export function oldAmong(library: Library, made: Made[], files: string[], shows?
   })
 }
 
+// Whether a picture that something is wrong with goes in to be mended itself, so that what is wrong with it is what
+// changes: it is a picture of the very thing and state that is made, and no base picture that others are drawn from,
+// unless a new one is made in its place.
+export const mendsItself = (
+  library: Library,
+  file: string,
+  { shows, state, anew }: { shows: string | undefined; state?: string | undefined; anew?: string | undefined },
+): boolean => shows !== undefined && picturesOf(library, shows).some((a) => same(fileOf(a.url!), file) && a.state === state && (anew !== undefined || !a.base))
+
 // Everything that was made from a file, near or far, in the order it was made.
 export function madeOutOf(made: Made[], files: string[]): string[] {
   const all = new Set(files)
