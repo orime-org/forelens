@@ -203,7 +203,10 @@ describe('one base picture, and what is drawn from it', () => {
     const put = (file: string, more: object = {}): ReturnType<typeof placeInLibrary> =>
       placeInLibrary(library, made, file, { shows: 'Table', in_use: true, ...more })
     expect(placeInLibrary(film(), [], 'x.png', { shows: 'Table', in_use: true })).toEqual({ name: 'Table', out: [], base: true })
-    expect(put('generated/copy.png', { state: 'on its side' })).toContain('a copy of a copy')
+    // Mended once on itself, as the drawing of it allows, it still counts as drawn from the base; mended again it does not.
+    expect(put('generated/copy.png', { state: 'on its side' })).toEqual({ name: 'Table', state: 'on its side', out: ['generated/fallen.png'] })
+    const again = [...made, { file: 'generated/twice.png', from: ['generated/copy.png'] }]
+    expect(placeInLibrary(library, again, 'generated/twice.png', { shows: 'Table', in_use: true, state: 'on its side' })).toContain('a copy of a copy')
     expect(put('new.png')).toContain('was not drawn from generated/table.png')
     expect(put('new.png', { base: true })).toContain('Say in `because`')
     expect(put('new.png', { base: true, because: 'the user wants a round one' })).toEqual({

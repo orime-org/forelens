@@ -14,7 +14,7 @@ import {
   type Library,
   type Made,
 } from '../shared/workspace/pictures.js'
-import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
+import { assetOf, drawnStraight, listed as listedFiles, madeForScene, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { filmHolds, wrongWith } from './film-review.js'
 import { type Plan } from './plan.js'
@@ -214,7 +214,7 @@ export function placeInLibrary(
   const from = made.findLast((m) => m.file === file)?.from ?? []
   const of = as === undefined ? undefined : stateOf(library, name, as)?.of
   const source = of ? filesInState(library, name, of)[0] : old
-  if (!source || !from.includes(source))
+  if (!source || !from.some((f) => f === source || drawnStraight(library, made, name, source, f)))
     return `This picture was not drawn from ${source ?? `${name} as "${of}"`}, so it shows another ${name} in small things nobody asked for. ${madeOutOf(made, [source ?? old]).includes(file) ? 'It is a copy of a copy. ' : ''}Make it again with generate, with ${source ?? old} in \`images\` and what changes in the words. When you cut it out of that file yourself, say so in \`cut_from\`; when it is to be the base picture from now on, say \`base\` and \`because\`.`
   return { ...kept, out: as === undefined ? [] : [...inState, ...resting] }
 }

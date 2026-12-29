@@ -29,6 +29,13 @@ export function roleOf(library: Library, file: string): string | null {
     : `a view or part of ${name}, the same as on the base picture`
 }
 
+// Whether this picture of somebody was drawn from that one itself and from no other picture of them: such a one may be
+// mended on itself, once, and what comes of it still counts as drawn from the same.
+export function drawnStraight(library: Library, made: Made[], shows: string, source: string, file: string): boolean {
+  const from = recordOf(made, file)?.from ?? []
+  return from.some((f) => same(f, source)) && from.every((f) => same(f, source) || !picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+}
+
 // Why this picture of somebody or something cannot be drawn yet: it has to be made from their base picture itself, or
 // from that of the state it is a change of, and from no other picture of them, since each copy of a copy differs a little
 // more. One that was drawn from it may go in itself, alone or beside it, for a small thing in it to be mended with the
@@ -62,9 +69,7 @@ export function drawnFromProblem(
   if (!source) return `"${state}" is a change of ${shows} as "${planned!.of}", of which no picture is in use yet. Make that one first.`
   const given = givenImages(input)
   const others = given.filter((f) => !same(f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
-  const ofThem = (f: string): boolean => picturesOf(library, shows).some((a) => same(fileOf(a.url!), f))
-  const mended = others.length === 1 ? (recordOf(made, others[0]!)?.from ?? []) : []
-  const once = mended.some((f) => same(f, source)) && mended.every((f) => same(f, source) || !ofThem(f))
+  const once = others.length === 1 && drawnStraight(library, made, shows, source, others[0]!)
   if (once || (others.length === 0 && given.some((f) => same(f, source)))) return null
   return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which only small things are wrong can go in itself to be mended, once, with ${source} beside it or alone. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
 }
