@@ -29,7 +29,7 @@ import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
 import { madeFiles, madeFrom } from './made-by.js'
-import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
+import { type Studio, write, showsNow, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
 import { measuredIn } from './frames-measured.js'
 import { countShots, shotLists } from './counting.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
@@ -214,7 +214,7 @@ export async function lookAtMade(
       const b = stretch && studio.bundle(root, stretch.scene)
       const fps = b?.fps ?? 24
       // The scene as it was when the clip was made; changed since, it says nothing about the clip.
-      const same = !!b && made.from.some((f) => f.includes('-white') && f.endsWith(`-${sceneMark(b)}.mp4`))
+      const same = !!b && made.from.some((f) => f.includes('-white') && showsNow(f, b))
       const start = stretch?.from ?? 0
       const segments = same ? resolveSegments(b.cut, b.scene.lengthFrames).filter((x) => x.startFrame < stretch!.to && x.endFrame > start) : []
       const second = (frame: number): number => Math.min(Math.max(0, frame - start) / fps, seconds - 1 / fps)

@@ -19,7 +19,16 @@ describe('what goes with a clip', () => {
   it('says which colour each person and thing has', () => {
     const b = readingSample()
     expect(whoIsWhichColor(b).split('; ')).toHaveLength(Object.keys(b.scene.entities).length)
-    expect(whoIsWhichColor(b)).toMatch(/^blue (pillar|box): /)
+    // People have the first colours, and keep them when something is put before them.
+    const people = (x: typeof b): string[] =>
+      whoIsWhichColor(x)
+        .split('; ')
+        .filter((l) => l.includes(' pillar: '))
+    expect(people(b)[0]).toMatch(/^blue pillar: /)
+    const more = structuredClone(b)
+    const shelf = Object.values(b.scene.entities).find((e) => e.kind !== 'character')!
+    more.scene.entities = { shelf, ...more.scene.entities }
+    expect(people(more)).toEqual(people(b))
   })
 })
 

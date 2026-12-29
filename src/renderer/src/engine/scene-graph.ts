@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { entityColors } from '../../../shared/entity-colors.js'
+import { colorsOf } from '../../../shared/entity-colors.js'
 import type { EntityFrame } from '../../../shared/evaluate.js'
 import { wallAt, WALLS, wallPieces, type RoomBounds, type Wall } from '../../../shared/room.js'
 import type { SceneModel } from '../../../shared/scene-file.js'
@@ -49,11 +49,11 @@ export function buildSceneGraph(
   })
   if (room) root.add(roomMeshes(room, as))
   const nodes: Record<string, THREE.Group> = {}
-  const colors = entityColors(Object.keys(scene.entities).length)
-  Object.entries(scene.entities).forEach(([id, entity], i) => {
+  const colors = colorsOf(scene.entities)
+  Object.entries(scene.entities).forEach(([id, entity]) => {
     const shape = shapes[id]
     if (!shape) throw new Error(`no shape for entity ${id}`)
-    const material = new THREE.MeshStandardMaterial({ color: colors[i]! })
+    const material = new THREE.MeshStandardMaterial({ color: colors[id]! })
     if (as === 'preview') {
       material.roughness = 0.8
       // The same colour as in the white model, as cloth or paint would have it; a letter is paper.

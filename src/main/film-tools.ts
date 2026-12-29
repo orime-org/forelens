@@ -31,7 +31,9 @@ import {
   tool,
   openIn,
   planProblem,
+  recordingMark,
   sceneMark,
+  showsNow,
   staged,
   comparedFile,
   joinsInside,
@@ -166,11 +168,9 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         }
         const bytes = await studio.window({ kind: 'recordVideo', root, sceneId: scene, camera: camera ?? null, depth: kind === 'depth', from, to: end })
         const stretch = from > 0 || end < b.scene.lengthFrames ? `-${from}-${end}` : ''
-        const file = keep(recordingFile(scene, camera, kind, stretch, sceneMark(b)), bytes)
+        const file = keep(recordingFile(scene, camera, kind, stretch, recordingMark(b)), bytes)
         const earlier =
-          kind === 'white'
-            ? madeFiles(root).filter((m) => madeOfStretch(m.from ?? [])?.scene === scene && !m.from!.some((f) => f.endsWith(`-${sceneMark(b)}.mp4`)))
-            : []
+          kind === 'white' ? madeFiles(root).filter((m) => madeOfStretch(m.from ?? [])?.scene === scene && !m.from!.some((f) => showsNow(f, b))) : []
         const before =
           earlier.length > 0
             ? `\nMade from the scene as it was before its last change; see for each whether what changed is seen in it, and have those made again:\n${listedFiles(

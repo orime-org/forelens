@@ -40,5 +40,14 @@ export function entityColors(count: number): number[] {
   return colors
 }
 
+// The colour of each person and thing of a scene. People come first: they are who a prompt has to name by colour, so each
+// has one of the palette that has a word, and keeps it when things are added, taken away or put in another order.
+export function colorsOf(entities: Record<string, { kind: string }>): Record<string, number> {
+  const ids = Object.keys(entities)
+  const person = (id: string): boolean => entities[id]!.kind === 'character'
+  const colors = entityColors(ids.length)
+  return Object.fromEntries([...ids.filter(person), ...ids.filter((id) => !person(id))].map((id, i) => [id, colors[i]!]))
+}
+
 // A colour as a prompt names it; one past the palette goes by its hex value.
 export const colorName = (hex: number): string => PALETTE.find(([c]) => c === hex)?.[1] ?? `#${hex.toString(16).padStart(6, '0')}`

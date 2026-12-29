@@ -97,6 +97,16 @@ export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, roo
     .digest('hex')
     .slice(0, 8)
 
+// The name of a recording of it: another one also when the colours in it are given out in another way, since the words of a
+// clip say who is who by them.
+export const recordingMark = (b: SceneBundle): string =>
+  createHash('sha256')
+    .update(`${sceneMark(b)} people first`)
+    .digest('hex')
+    .slice(0, 8)
+// Whether a white-model video shows the scene as it is now, whatever its colours.
+export const showsNow = (file: string, b: SceneBundle): boolean => [recordingMark(b), sceneMark(b)].some((mark) => file.endsWith(`-${mark}.mp4`))
+
 export const problemsIn = (b: SceneBundle): number => checkPhysics(b).problems.filter((p) => !p.waiver).length
 
 // All that check_scene has open.
@@ -104,7 +114,7 @@ export const openIn = (root: string, id: string, b: SceneBundle): number => prob
 
 export const staged = (root: string, b: SceneBundle, id: string): StagedScene => ({
   id,
-  mark: sceneMark(b),
+  mark: recordingMark(b),
   problems: openIn(root, id, b),
   broken: brokenChanges(root, id, sceneMark(b)),
   seconds: b.scene.lengthFrames / b.fps,
