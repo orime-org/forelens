@@ -1342,7 +1342,8 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
       ]),
     )
 
-  // A sound and a low video are all controls: a button beside them takes the note, at the moment they stand at.
+  // A sound is all controls: a button beside it takes the note, at the moment it stands at. A low video has its controls
+  // below its picture like any other, and is pointed at.
   const seconds = (file: string): unknown => kept().find((on) => (on as { path: string }).path === file)
   for (const [player, file] of [
     ['audio', 'generated/tone.wav'],
@@ -1353,8 +1354,10 @@ test('a page an agent wrote opens in ForeLens, takes notes on words, a picture a
       el.currentTime = 1
       await new Promise((done) => el.addEventListener('seeked', done, { once: true }))
     })
-    await inside.locator(player).hover()
-    await win.getByTestId('player-annotate').click()
+    if (player === 'audio') {
+      await inside.locator(player).hover()
+      await win.getByTestId('player-annotate').click()
+    } else await inside.locator(player).click({ position: { x: 40, y: 80 } })
     await note('Softer')
     await expect.poll(() => seconds(file)).toEqual(expect.objectContaining({ page: at, seconds: 1 }))
   }
@@ -1561,7 +1564,7 @@ test('a video takes a note on a point of its picture, which goes out with that m
   mkdirSync(join(root, 'renders'), { recursive: true })
   copyFileSync('src/renderer/src/sample/media/reading-v1.mp4', join(root, 'renders', 'film.mp4'))
   appendChat(root, { id: 'm1', agentId: 'director', from: 'director', text: '[the film](renders/film.mp4)', attachments: [], at: '2026-01-01T00:00:00.000Z' })
-  const { win } = await launch({ project: root })
+  const { app, win } = await launch({ project: root })
   await win.getByTestId('rail-director').click()
   await win.getByText('the film').click()
   const dialog = win.getByTestId('file-dialog')
@@ -1576,6 +1579,20 @@ test('a video takes a note on a point of its picture, which goes out with that m
     await win.mouse.click(all.x + all.width * share, all.y + all.height - 21)
   }
   const length = await player.evaluate((v: HTMLVideoElement) => v.duration)
+  // The bar and its time stay while the video plays and the pointer rests, which is longer than the browser leaves them.
+  await win.mouse.move(5, 5)
+  await player.evaluate((v: HTMLVideoElement) => ((v.muted = v.loop = true), v.play()))
+  await win.waitForTimeout(4000)
+  const all = (await player.boundingBox())!
+  const white = await app.evaluate(
+    async ({ BrowserWindow }, rect) => {
+      const dots = (await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(rect)).toBitmap()
+      return dots.filter((v, i) => i % 4 === 0 && v > 220).length
+    },
+    { x: Math.round(all.x), y: Math.round(all.y + all.height - 56), width: 160, height: 32 },
+  )
+  expect(white).toBeGreaterThan(50)
+  await player.evaluate((v: HTMLVideoElement) => ((v.loop = false), v.pause()))
   await wind(0.5)
   await expect.poll(async () => Math.abs((await time()) / length - 0.5)).toBeLessThan(0.05)
 

@@ -2949,6 +2949,11 @@ button.annotating-on {
 }
 .picture video:fullscreen {
   object-position: center;
+  padding-bottom: var(--spacing-player-controls);
+  overflow: visible;
+}
+.picture video:fullscreen::-webkit-media-controls {
+  transform: translateY(var(--spacing-player-controls));
 }
 
 /* Where a prop with states moves: a band along the bottom of its row, so the states above it can be read. */

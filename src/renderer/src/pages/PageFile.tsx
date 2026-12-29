@@ -133,8 +133,8 @@ export function PageFile({ ws, path, title, t, notes, highlight, onAnnotate, onP
           data-testid="player-annotate"
           style={{ left: player.box.x + player.box.width, top: Math.max(player.box.y, 36) }}
           onClick={() => {
-            const { file, seconds, box, picture } = player
-            noteMoment(file, { x: 1, y: 0 }, seconds, inWindow({ x: box.x + box.width, y: box.y }), picture ? box : null)
+            const { file, seconds, box } = player
+            noteMoment(file, { x: 1, y: 0 }, seconds, inWindow({ x: box.x + box.width, y: box.y }), null)
             setPlayer(null)
           }}
         >
