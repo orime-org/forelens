@@ -72,7 +72,28 @@ export function buildSceneGraph(
     root.add(node)
     nodes[id] = node
   })
+  drawInOrder(scene, shapes, nodes)
   return { root, nodes, shapes, gravity, ready: Promise.all(loading).then(() => undefined) }
+}
+
+// Two walls that meet at a corner often lie a stretch in one plane, and which of them is in front there comes out
+// different from dot to dot: stripes that crawl through the picture, and that a video model would copy. Each thing is
+// drawn a hair behind those before it that it touches at the start, a few steps of the depth's own precision.
+function drawInOrder(scene: SceneData, shapes: Shapes, nodes: SceneGraph['nodes']): void {
+  const placed: { box: THREE.Box3; order: number }[] = []
+  for (const [id, { position, yawDeg }] of Object.entries(scene.startState.transforms)) {
+    if (!shapes[id] || !nodes[id]) continue
+    const [w, h, d] = shapes[id].size
+    const turn = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(yawDeg)).setPosition(...position)
+    const box = new THREE.Box3(new THREE.Vector3(-w / 2, 0, -d / 2), new THREE.Vector3(w / 2, h, d / 2)).applyMatrix4(turn).expandByScalar(0.001)
+    const taken = new Set(placed.filter((p) => p.box.intersectsBox(box)).map((p) => p.order))
+    let order = 0
+    while (taken.has(order)) order++
+    placed.push({ box, order })
+    nodes[id].traverse((o) => {
+      if (o instanceof THREE.Mesh) Object.assign(o.material, { polygonOffset: order > 0, polygonOffsetFactor: 0, polygonOffsetUnits: order * 4 })
+    })
+  }
 }
 
 // Everything of a thing in its own colour; what is clear stays clear.

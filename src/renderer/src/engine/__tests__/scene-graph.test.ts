@@ -404,3 +404,25 @@ describe('gravity that points up', () => {
     expect(box('chair').min.y).toBeCloseTo(0, 5)
   })
 })
+
+it('draws things that touch one behind the other, so that walls in one plane show no stripes', () => {
+  const wall = (x: number): SceneData['startState']['transforms'][string] => ({ position: [x, 0, 0], yawDeg: 0 })
+  const scene: SceneData = {
+    ...readingScene(),
+    entities: Object.fromEntries(['a', 'b', 'c', 'far'].map((id) => [id, { kind: 'prop' as const, states: [], clips: [], attachPoints: [] }])),
+    startState: { transforms: { a: wall(0), b: wall(1.9), c: wall(3.8), far: wall(20) }, attachments: {}, propStates: {} },
+    tracks: {},
+  }
+  const { nodes } = buildSceneGraph(
+    scene,
+    Object.fromEntries(Object.keys(scene.entities).map((id) => [id, { size: [2, 2.6, 0.12] as const, attachPoints: {} }])),
+  )
+  const behind = (id: string): number => {
+    let units = NaN
+    nodes[id]!.traverse((o) => void (o instanceof THREE.Mesh && (units = (o.material as THREE.Material).polygonOffsetUnits)))
+    return units
+  }
+  expect(behind('b')).toBeGreaterThan(behind('a'))
+  expect(behind('c')).not.toBe(behind('b'))
+  expect(behind('far')).toBe(0)
+})
