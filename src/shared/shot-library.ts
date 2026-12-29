@@ -3,6 +3,7 @@
 // light, playing, joins and time, which the director writes into the shots. Names and one line for the user are in
 // locales/<code>.json, as `shot.<id>` and `shot.<id>.about`; the example pictures are assets/shots/<id>.jpg, drawn by
 // scripts/draw-shots.mjs.
+import type { Camera } from './camera.js'
 import type { ShotSizeId } from './vendor/blockout/camera.js'
 
 export const SHOT_GROUPS = ['size', 'relation', 'move', 'detail', 'staging', 'feeling', 'suspense', 'action', 'light', 'join', 'time'] as const
@@ -18,8 +19,8 @@ export interface Stance {
 }
 export type Placing =
   // `to`: what it has become by the end of the shot; `follow`: the camera goes along with them; `quick`: the change
-  // takes a third of a second in the middle of the shot; `shaky`: carried by hand; `at`: the part of them looked at.
-  | { of: 'person'; from: Stance; to?: Partial<Stance>; follow?: true; quick?: true; shaky?: true; at?: 'hand' | 'feet' }
+  // takes a third of a second in the middle of the shot; `handheld`: how somebody carries it; `at`: the part of them looked at.
+  | { of: 'person'; from: Stance; to?: Partial<Stance>; follow?: true; quick?: true; handheld?: NonNullable<Camera['handheld']>; at?: 'hand' | 'feet' }
   | { of: 'shoulder' | 'eyes' | 'profile' | 'whip' }
   | { of: 'thing' }
   | { of: 'set' }
@@ -178,8 +179,9 @@ export const SHOT_LIBRARY: LibraryShot[] = [
   {
     id: 'handheld',
     group: 'move',
-    place: person('MS', 32, 25, 0, { follow: true, shaky: true }),
-    words: 'Carried by hand, never quite still. Flight, panic, being there. The shake has the size of a breath, not of an earthquake.',
+    place: person('MS', 32, 25, 0, { follow: true, handheld: 'walking' }),
+    words:
+      'Carried by hand, never quite still. Flight, panic, being there. How whoever carries it moves is said with "handheld" of the camera, and with it how much it shakes.',
   },
   {
     id: 'dolly-zoom',

@@ -505,7 +505,7 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
   const film = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[] } | null => {
     const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
     if (!spec) return null
-    const pose = cameraPose(spec, f)
+    const pose = cameraPose(spec, f, b.fps)
     const camera = new THREE.PerspectiveCamera(
       THREE.MathUtils.radToDeg(verticalFov(spec.sensor, pose.focalLength, b.width / b.height)),
       b.width / b.height,

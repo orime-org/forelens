@@ -27,7 +27,7 @@ const place = (id: string, of: Partial<ShotOf> = {}): PlacedShot => placeShot(wo
 const inPicture = (placed: PlacedShot, id: string, frame: number): { head: THREE.Vector3; feet: THREE.Vector3; ahead: number } => {
   world.show(frame)
   const seen = new THREE.PerspectiveCamera(50, bundle.width / bundle.height, 0.05, 200)
-  poseCamera(seen, placed.camera, frame)
+  poseCamera(seen, placed.camera, frame, 24)
   seen.updateMatrixWorld()
   const node = world.graph.nodes[id]!
   node.updateWorldMatrix(true, true)

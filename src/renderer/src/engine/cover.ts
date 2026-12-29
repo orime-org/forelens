@@ -103,7 +103,7 @@ export async function drawPlaced(
           : Array.from({ length: n }, (_, i) => Math.round(startFrame + ((endFrame - 1 - startFrame) * i) / (n - 1)))
       const pictures = frames.map((frame) => {
         world.show(frame)
-        poseCamera(seen, placed!.camera, frame)
+        poseCamera(seen, placed!.camera, frame, bundle.fps)
         renderer.render(world.scene, seen)
         return renderer.domElement.toDataURL('image/jpeg', 0.8)
       })

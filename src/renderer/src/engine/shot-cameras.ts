@@ -177,11 +177,6 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
             const from = aim(stands).add(
               new THREE.Vector3(Math.sin(round) * Math.cos(up), Math.sin(up), Math.cos(round) * Math.cos(up)).multiplyScalar(distance),
             )
-            if (p.shaky) {
-              const s = frame / bundle.fps
-              from.add(new THREE.Vector3(Math.sin(s * 5.1), Math.sin(s * 7.3 + 1), Math.sin(s * 4.3 + 2)).multiplyScalar(0.012))
-              at.add(new THREE.Vector3(Math.sin(s * 6.1 + 3), Math.sin(s * 8.7), Math.sin(s * 5.3 + 1)).multiplyScalar(0.018 * distance))
-            }
             if (placing.of === 'whip') {
               const swung = THREE.MathUtils.smoothstep(frame, start + (end - start) * 0.4, start + (end - start) * 0.4 + bundle.fps / 4)
               const first = other ? body(other, middle).eyes : from.clone().add(at.clone().sub(from).applyAxisAngle(UP, deg(80)))
@@ -301,11 +296,11 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
     who,
     other,
     camera: written(
-      now,
+      placing.of === 'person' && placing.handheld ? { ...now, handheld: placing.handheld } : { id: now.id, sensor: now.sensor },
       best.placed,
       start,
       end,
-      placing.of === 'person' && placing.shaky ? 4 : Math.max(4, Math.ceil((end - start) / 12)),
+      Math.max(4, Math.ceil((end - start) / 12)),
       GROUND_AIR + lowest(bundle),
     ),
     behind: [...new Set(best.behind)].map((id) => (id === 'wall' ? id : (bundle.names[id] ?? id))),
@@ -315,7 +310,7 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
 const lowest = (bundle: SceneBundle): number => bundle.room?.min[1] ?? 0
 
 // The camera as a scene file has it: still, or with its place on frames all through the shot.
-function written(now: Camera, placed: Placed, start: number, end: number, every: number, floor: number): Camera {
+function written(now: Pick<Camera, 'id' | 'sensor' | 'handheld'>, placed: Placed, start: number, end: number, every: number, floor: number): Camera {
   const round = (v: THREE.Vector3): Vec3 => v.toArray().map((n) => Math.round(n * 1000) / 1000) as Vec3
   const frames = [...Array.from({ length: Math.ceil((end - start) / every) }, (_, i) => start + i * every), end].filter((f, i, all) => all.indexOf(f) === i)
   const keys = frames.map((frame) => {
@@ -330,7 +325,15 @@ function written(now: Camera, placed: Placed, start: number, end: number, every:
       k.focalLength === first.focalLength,
   )
   const { position, target, focalLength } = first
-  return { id: now.id, sensor: now.sensor, position, target, focalLength, ...(still || keys.length < 2 ? {} : { moves: keys }) }
+  return {
+    id: now.id,
+    sensor: now.sensor,
+    ...(now.handheld ? { handheld: now.handheld } : {}),
+    position,
+    target,
+    focalLength,
+    ...(still || keys.length < 2 ? {} : { moves: keys }),
+  }
 }
 
 // What stands between a camera and the people it is there for, one entry for each line of sight that is cut.

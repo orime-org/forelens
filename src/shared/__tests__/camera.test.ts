@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CameraSchema, fitAspect } from '../camera.js'
+import { cameraPose, CameraSchema, fitAspect, HANDHELD, type Camera } from '../camera.js'
 import { frameSubject, verticalFov } from '../vendor/blockout/camera.js'
 
 const deg = (r: number): number => (r * 180) / Math.PI
@@ -45,5 +45,28 @@ describe('CameraSchema', () => {
     expect(() => CameraSchema.parse({ id: 'c', position: [0, 0, 0], target: [0, 0, 1], focalLength: 35, sensor: 'phone' })).toThrow()
     // The id names the camera's export file.
     expect(() => CameraSchema.parse({ id: 'cam a', position: [0, 0, 0], target: [0, 0, 1], focalLength: 35, sensor: 'super35' })).toThrow()
+  })
+})
+
+describe('a camera carried by hand', () => {
+  const steady: Camera = { id: 'cam-a', position: [0, 1.6, 4], target: [0, 1.6, 0], focalLength: 35, sensor: 'super35' }
+
+  it('stands still without it and moves a little round its place with it, the same each time and at any frame rate', () => {
+    expect(cameraPose(steady, 30, 24).position).toEqual(steady.position)
+    const held: Camera = { ...steady, handheld: 'walking' }
+    const [x, y, z, tilt, turn] = HANDHELD.walking[30]! as [number, number, number, number, number]
+    const { position, target } = cameraPose(held, 30, 24)
+    expect(position).toEqual([x / 10_000, 1.6 + y / 10_000, 4 + z / 10_000].map((v) => expect.closeTo(v, 6)))
+    // It looks down -z: turned left is towards -x, tilted up towards +y.
+    expect(target[0] - position[0]).toBeCloseTo((-4 * turn) / 10_000, 6)
+    expect(target[1] - position[1]).toBeCloseTo((4 * tilt) / 10_000, 6)
+    expect(cameraPose(held, 60, 48)).toEqual(cameraPose(held, 30, 24))
+  })
+
+  it('goes on past the end of the recording, and looks straight down without breaking', () => {
+    const n = HANDHELD.running.length
+    expect(cameraPose({ ...steady, handheld: 'running' }, n + 5, 24)).toEqual(cameraPose({ ...steady, handheld: 'running' }, 5, 24))
+    const down = cameraPose({ ...steady, target: [0, 0, 4], handheld: 'searching' }, 7, 24)
+    expect([...down.position, ...down.target].every(Number.isFinite)).toBe(true)
   })
 })

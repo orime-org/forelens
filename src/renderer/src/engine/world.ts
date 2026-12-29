@@ -66,13 +66,13 @@ export function buildWorld(bundle: SceneBundle, { grid = true, as = 'preview' }:
   const people = as === 'preview' ? addPeople(bundle, graph) : null
   const aspect = bundle.width / bundle.height
   const cameras = Object.fromEntries(bundle.cameras.map((c) => [c.id, buildThreeCamera(c, aspect)]))
-  const moving = bundle.cameras.filter((c) => c.moves)
+  const moving = bundle.cameras.filter((c) => c.moves || c.handheld)
   const show = (frame: number): void => {
     const at = evaluateFrame(bundle.scene, frame)
     applyFrame(graph, at)
     for (const h of handovers) if (frame >= h.frame && frame < h.frame + HANDOVER) ease(bundle, graph, h, frame)
     people?.show(frame, at)
-    for (const c of moving) poseCamera(cameras[c.id]!, c, frame)
+    for (const c of moving) poseCamera(cameras[c.id]!, c, frame, bundle.fps)
   }
   const dispose = (): void =>
     scene.traverse((o) => {
