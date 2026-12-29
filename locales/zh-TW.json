@@ -369,6 +369,7 @@
   "file.base": "基準圖",
   "file.baseHint": "其他圖都直接從這一張畫出來",
   "file.state": "狀態：{state}",
+  "file.back": "返回上一個",
   "file.things": "這一場有的東西，共 {count} 件，編號整部片不變：",
   "file.thingFrom": "鏡頭 {n} 起",
   "file.thingUntil": "到鏡頭 {n} 為止",

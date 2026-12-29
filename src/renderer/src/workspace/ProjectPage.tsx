@@ -47,7 +47,8 @@ import { InspectorDrawer } from '../drawers/InspectorDrawer.js'
 import { ResultsDrawer } from '../drawers/ResultsDrawer.js'
 import { AgentDialog } from '../dialogs/AgentDialog.js'
 import { AnnotationBox, type NoteDraft } from '../dialogs/AnnotationBox.js'
-import { FileDialog, type Viewed } from '../dialogs/FileDialog.js'
+import { FileDialog } from '../dialogs/FileDialog.js'
+import { useLookedAt } from '../dialogs/looked-at.js'
 import { FileOpening } from './MadeFiles.js'
 import type { Paper } from '../script/papers.js'
 import { ScriptView } from '../script/ScriptView.js'
@@ -131,8 +132,9 @@ export function ProjectPage({
     showMain()
     setPaper(which)
   }
-  const [viewed, setViewed] = useState<Viewed | null>(null)
-  const openAsset = (assetId: string): void => setViewed({ assetId })
+  const looked = useLookedAt()
+  const { viewed } = looked
+  const openAsset = (assetId: string): void => looked.show({ assetId })
   // Read again each time, so a text shows what it says now.
   const openFile = (path: string): void =>
     void bridge
@@ -140,8 +142,8 @@ export function ProjectPage({
       .then((said) => showLinked(said && typeof said !== 'string' ? said : { path, problem: said ?? 'link.missing' }))
   const [spending, setSpending] = useState<{ id?: string } | null>(null)
   const showLinked = (to: (LinkedFile & { problem?: string }) | OwnRecord): void => {
-    if (!('record' in to)) return setViewed(to)
-    setViewed(null)
+    if (!('record' in to)) return looked.show(to)
+    looked.close()
     if (to.record === 'spending') return setSpending(to)
     if (to.record === 'made') return dispatch({ type: 'selectAgent', agentId: ws.ui.selectedAgentId, tab: 'output' })
     // An agent that was removed has no chat to open; the director answers for its work.
@@ -814,13 +816,11 @@ export function ProjectPage({
       {viewed && (!('assetId' in viewed) || ws.assets.some((a) => a.id === viewed.assetId)) && (
         <FileOpening value={showLinked}>
           <FileDialog
-            key={'assetId' in viewed ? viewed.assetId : viewed.path}
+            key={looked.key}
             ws={ws}
-            viewed={viewed}
+            looked={looked}
             t={t}
             highlight={highlight}
-            onClose={() => setViewed(null)}
-            onOpen={openAsset}
             onAnnotate={annotateAt}
             onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })}
             onPin={openNote}

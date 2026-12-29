@@ -369,6 +369,7 @@
   "file.base": "基準画像",
   "file.baseHint": "ほかの画像はすべてこの1枚から描かれます",
   "file.state": "状態：{state}",
+  "file.back": "前に戻る",
   "file.things": "このシーンにあるもの、全 {count} 点。番号は作品を通して変わりません：",
   "file.thingFrom": "カット {n} から",
   "file.thingUntil": "カット {n} まで",

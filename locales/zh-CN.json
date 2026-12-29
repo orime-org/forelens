@@ -369,6 +369,7 @@
   "file.base": "基准图",
   "file.baseHint": "其他图都直接从这一张画出来",
   "file.state": "状态：{state}",
+  "file.back": "返回上一个",
   "file.things": "这一场有的东西，共 {count} 件，编号整部片不变：",
   "file.thingFrom": "镜头 {n} 起",
   "file.thingUntil": "到镜头 {n} 为止",

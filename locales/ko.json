@@ -369,6 +369,7 @@
   "file.base": "기준 이미지",
   "file.baseHint": "다른 이미지는 모두 이 한 장에서 그려집니다",
   "file.state": "상태: {state}",
+  "file.back": "이전으로",
   "file.things": "이 장면에 있는 것 모두 {count}개, 번호는 작품 전체에서 바뀌지 않습니다:",
   "file.thingFrom": "샷 {n}부터",
   "file.thingUntil": "샷 {n}까지",

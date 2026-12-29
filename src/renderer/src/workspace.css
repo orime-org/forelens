@@ -305,6 +305,16 @@ button.danger {
   margin: 0;
   padding: var(--spacing-sm) var(--spacing-lg) 0 var(--spacing-xl);
 }
+.dialog-title > span {
+  flex: 1;
+  min-width: 0;
+}
+.dialog-back {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex: none;
+}
 .dialog-body {
   flex: 1;
   min-height: 0;

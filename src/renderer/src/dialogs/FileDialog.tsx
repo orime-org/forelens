@@ -17,17 +17,15 @@ import { bridge } from '../bridge.js'
 import { PageFile } from '../pages/PageFile.js'
 import { Pin } from '../workspace/Pin.js'
 import { Dialog } from './Dialog.js'
+import type { LookedAt } from './looked-at.js'
 
 // What is open: a file of the library, or any other file of the project folder. One that is gone says so.
 export type Viewed = { assetId: string } | (LinkedFile & { problem?: string })
 
 interface Props {
   ws: Workspace
-  viewed: Viewed
+  looked: LookedAt
   t: Translate
-  onClose(): void
-  // Another version of the same person, place or thing.
-  onOpen(assetId: string): void
   onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
   onPin(annotation: Annotation): void
@@ -39,13 +37,16 @@ const projectFile = (a: Asset | undefined): string | undefined => (a?.url?.start
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
 // video to a point at a moment, in a sound to a moment, in a text to words. The box beside it takes one on all of it.
-export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
+export function FileDialog({ ws, looked, t, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
+  const { back, close, moments } = looked
+  const viewed = looked.viewed!
   const asset = 'assetId' in viewed ? ws.assets.find((a) => a.id === viewed.assetId)! : ws.assets.find((a) => projectFile(a) === viewed.path.normalize())
   const path = 'assetId' in viewed ? projectFile(asset) : viewed.path
   const media = asset?.media ?? viewedAs(path!)
   // Written over, a file has the same address: the time makes the window read it again.
   const [opened] = useState(() => Date.now())
-  const url = path ? `${fileAddress(path)}?at=${opened}` : (asset?.url ?? '')
+  const address = path ? fileAddress(path) : (asset?.url ?? '')
+  const url = path ? `${address}?at=${opened}` : address
   const title = asset ? (asset.owner ? `${nameOf(ws, asset.owner)} · ${asset.label}` : asset.label) : ('title' in viewed && viewed.title) || madeName(t, path!)
   const problem = 'problem' in viewed ? viewed.problem : undefined
 
@@ -142,7 +143,16 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
   const placeholder = plays
     ? t(media === 'video' ? 'file.pointAt' : 'file.sayAt', { seconds: now.toFixed(1) })
     : t(media === 'image' ? 'image.sayPlaceholder' : media === 'page' ? 'file.sayPage' : 'file.sayText')
-  const clock = { onTimeUpdate: () => setNow(player.current?.currentTime ?? 0), onSeeked: () => setNow(player.current?.currentTime ?? 0) }
+  const tick = (): void => {
+    const seconds = player.current?.currentTime ?? 0
+    moments.set(address, seconds)
+    setNow(seconds)
+  }
+  const clock = { onTimeUpdate: tick, onSeeked: tick }
+  const resume = (): void => {
+    const left = moments.get(address)
+    if (left) player.current!.currentTime = left
+  }
   const list = (
     <div className="file-notes" ref={noteList}>
       {listed.map((a) => (
@@ -177,7 +187,13 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
     },
   }
   return (
-    <Dialog title={title} testId="file-dialog" className={media === 'audio' ? 'picture-dialog' : 'picture-dialog with-side'} onClose={onClose}>
+    <Dialog
+      title={title}
+      testId="file-dialog"
+      className={media === 'audio' ? 'picture-dialog' : 'picture-dialog with-side'}
+      onClose={close}
+      back={back && { label: t('file.back'), go: back }}
+    >
       {problem ? (
         <p>{t(problem)}</p>
       ) : (
@@ -209,7 +225,7 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
               onPin={onPin}
             />
           ) : media === 'audio' ? (
-            <audio className="file-sound" ref={player} src={url} controls {...clock} />
+            <audio className="file-sound" ref={player} src={url} controls onLoadedMetadata={resume} {...clock} />
           ) : (
             <div className={`picture${media === 'video' ? ' picture-video' : ''}`}>
               <div className="picture-fit" style={{ aspectRatio: ratio, width: `min(100cqw, 100cqh * ${ratio})` }}>
@@ -221,7 +237,10 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                     ref={player}
                     src={url}
                     controls
-                    onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)}
+                    onLoadedMetadata={(e) => {
+                      setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)
+                      resume()
+                    }}
                     {...clock}
                   />
                 )}
@@ -241,7 +260,7 @@ export function FileDialog({ ws, viewed, t, onClose, onOpen, onAnnotate, onSay, 
                   <span className="hint">{t('file.versions', { n: card.versions.length })}</span>
                   <div>
                     {card.versions.map((a, i) => (
-                      <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => onOpen(a.id)}>
+                      <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => looked.show({ assetId: a.id })}>
                         <Cover asset={a} />
                         <small>{t('viewer.version', { version: card.versions.length - i })}</small>
                       </button>

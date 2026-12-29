@@ -369,6 +369,7 @@
   "file.base": "Base picture",
   "file.baseHint": "Every other picture is drawn from this one",
   "file.state": "State: {state}",
+  "file.back": "Back to the last one",
   "file.things": "All there is to be seen, {count} pieces, each with the number it keeps:",
   "file.thingFrom": "from shot {n}",
   "file.thingUntil": "until shot {n}",
