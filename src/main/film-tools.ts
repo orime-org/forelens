@@ -701,17 +701,18 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'take_clip',
-      'Takes a stretch out of a clip of the project, with its sound, into renders/clips/: to have the sounds of just these seconds made, to show them to the user. The clip stays as it is. It costs nothing.',
+      'Takes a stretch out of a clip of the project, with its sound, into renders/clips/: to show these seconds to the user, or, with `silent`, to have their sounds made new. The clip stays as it is. It costs nothing.',
       z.object({
         file: z.string().describe('A video file in the project folder'),
         from: z.number().nonnegative().describe('Seconds'),
         to: z.number().positive().describe('Seconds'),
+        silent: z.boolean().default(false).describe('Without its sound, for a model that makes the sound of what is seen'),
       }),
-      async ({ file, from, to }) => {
+      async ({ file, from, to, silent }) => {
         if (from >= to || to > fileSeconds(root, file) + 0.1)
           throw new Error(`${from} to ${to} s is no stretch of it: it is ${fileSeconds(root, file)} seconds long`)
-        const bytes = await studio.window({ kind: 'joinVideos', root, clips: [{ file, from, to }], ownSound: true, sounds: [], spoken: [] })
-        return `Took ${keep(`renders/clips/${basename(file).replace(/\.\w+$/, '')}-${from}-${to}.mp4`, bytes, [file])}: its second 0 is second ${from} of the clip.`
+        const bytes = await studio.window({ kind: 'joinVideos', root, clips: [{ file, from, to }], ownSound: !silent, sounds: [], spoken: [] })
+        return `Took ${keep(`renders/clips/${basename(file).replace(/\.\w+$/, '')}-${from}-${to}${silent ? '-silent' : ''}.mp4`, bytes, [file])}: its second 0 is second ${from} of the clip.`
       },
     ),
     tool(

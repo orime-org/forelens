@@ -233,7 +233,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
         if (model === SOUND_OF_PICTURE && fileSeconds(root, String(input['video'])) > SOUND_OF_PICTURE_SECONDS + 0.1)
           throw new Error(
-            `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip.`,
+            `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip and silent.`,
           )
         const listed = (await listModels()).find((m) => m.id === model)
         if (listed?.modality === 'video' && !isFinal(model)) {
