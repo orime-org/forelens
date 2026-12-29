@@ -4,12 +4,14 @@ import {
   AudioBufferSource,
   BufferSource,
   BufferTarget,
-  CanvasSource,
   getFirstEncodableAudioCodec,
   Input,
   Mp4OutputFormat,
   Output,
+  Quality,
   QUALITY_HIGH,
+  VideoSample,
+  VideoSampleSource,
 } from 'mediabunny'
 import { limit, ratio, together, type Span } from '../../../shared/loudness.js'
 
@@ -85,14 +87,25 @@ export async function encodeCanvas(
 ): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(size.width, size.height)
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
-  const video = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH })
+  // Chromium stretches a canvas whose width is no multiple of 4, as the 854 of a sample is, by two pixels for the encoder:
+  // it is painted on a wider one, and only its part of that is taken.
+  const wide = new OffscreenCanvas(Math.ceil(size.width / 4) * 4, size.height)
+  const paper = wide.getContext('2d')!
+  // A clip is joined again and again, so little may be lost each time.
+  const video = new VideoSampleSource({ codec: 'avc', bitrate: new Quality(1.3) })
   output.addVideoTrack(video, frameRate === undefined ? {} : { frameRate })
   const codec = sound ? await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: SAMPLE_RATE }) : null
   const audio = codec ? new AudioBufferSource({ codec, bitrate: QUALITY_HIGH }) : null
   if (audio) output.addAudioTrack(audio)
   await output.start()
   if (audio) await audio.add(sound!)
-  await draw(canvas.getContext('2d')!, (at, seconds) => video.add(at, seconds))
+  await draw(canvas.getContext('2d')!, async (at, seconds) => {
+    paper.drawImage(canvas, 0, 0)
+    const visibleRect = { x: 0, y: 0, width: size.width, height: size.height }
+    const picture = new VideoSample(new VideoFrame(wide, { timestamp: Math.round(at * 1e6), visibleRect }), { timestamp: at, duration: seconds })
+    await video.add(picture)
+    picture.close()
+  })
   await output.finalize()
   return new Uint8Array(output.target.buffer!)
 }
