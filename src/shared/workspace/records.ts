@@ -91,6 +91,9 @@ export type Task = z.infer<typeof TaskSchema>
 // `files`: what they look at for that, by path in the project folder. `checking`: made, and somebody who did not make it
 // is looking whether it is; only then it is `done`, and `checked` says that it went that way. `remakes`: the file it
 // makes again, whose sources were exchanged; ForeLens puts such a row in by itself.
+// What the user looks at in ForeLens itself to agree to a row: the papers of the film, and the film as it plays.
+export const SHOWN = ['original', 'script', 'plan', 'shots', 'film'] as const
+export type Shown = (typeof SHOWN)[number]
 export const STEP_STATES = ['todo', 'in_progress', 'checking', 'awaiting_user', 'done'] as const
 export const StepSchema = z
   .object({
@@ -98,6 +101,7 @@ export const StepSchema = z
     who: z.string().optional(),
     state: z.enum(STEP_STATES),
     files: z.array(z.string().min(1)).optional(),
+    shows: z.array(z.enum(SHOWN)).optional(),
     remakes: z.string().optional(),
     checked: z.literal(true).optional(),
   })

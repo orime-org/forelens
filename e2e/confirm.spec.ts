@@ -590,7 +590,7 @@ test('the task table the director writes stands in its tasks tab, changes with t
   await write(
     [
       { title: 'Story outline', state: 'done' },
-      { title: 'Script', state: 'awaiting_user' },
+      { title: 'Script', state: 'awaiting_user', shows: ['script'] },
       { title: 'Pictures', state: 'todo' },
     ],
     'Story outline',
@@ -1483,10 +1483,12 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   expect(await go(clip)).not.toContain('held against')
   // What is made never waits for the user; the words of the film do.
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }])).toContain('does not wait for the user')
+  // Nor does it wait without a way to what it is about.
+  expect(await go([{ title: 'Sound', state: 'awaiting_user' }])).toContain('nothing to look at')
   writeFileSync(join(root, 'story.md'), 'She reads the letter.')
   await go([
     { title: 'Story', state: 'awaiting_user', files: ['story.md'] },
-    { title: 'Sound', state: 'awaiting_user' },
+    { title: 'Sound', state: 'awaiting_user', shows: ['plan'] },
   ])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
   // It stands in the chat, and what is being written there is kept behind another tab; one row at a time.
@@ -1499,6 +1501,7 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   await expect(card).toContainText('Story')
   await card.getByTestId('ask-next').click()
   await expect(card).toContainText('Sound')
+  await expect(card.getByTestId('step-see-plan')).toBeVisible()
   await card.getByTestId('ask-previous').click()
   await card.locator('.file-chip').click()
   await expect(win.getByTestId('file-dialog')).toContainText('She reads the letter.')
@@ -1508,6 +1511,8 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Story' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(1)
   await win.getByTestId('step-change').fill('Softer')
+  await card.getByTestId('step-see-plan').click()
+  await expect(win.getByTestId('paper-tab-plan')).toHaveClass('on')
   await win.getByTestId('step-change').press('Enter')
   await expect(win.getByTestId('message').filter({ hasText: t('table.toChange', { title: 'Sound', change: 'Softer' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(0)

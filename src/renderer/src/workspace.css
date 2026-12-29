@@ -1894,6 +1894,12 @@ button.annotating-on {
   background: var(--color-viewport-scrim);
   color: var(--color-on-viewport);
 }
+.overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
+}
 .timeline-tip {
   margin-left: auto;
 }

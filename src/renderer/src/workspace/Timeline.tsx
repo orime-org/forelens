@@ -29,6 +29,8 @@ interface Props {
   entities: SceneFile['entities']
   soundDurations: Record<string, number>
   frame: number
+  // How many frames the time runs to: the scene's, or those of a finished video that goes on longer.
+  length: number
   playState: PlayState
   editVersions: Pick<EditVersion, 'id'>[]
   finalCutId: string
@@ -86,9 +88,8 @@ function linesOf(blocks: { startFrame: number; endFrame: number }[]): { line: nu
 }
 
 export function Timeline(props: Props): JSX.Element {
-  const { bundle, entities, soundDurations, frame, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props
+  const { bundle, entities, soundDurations, frame, length, playState, editVersions, finalCutId, lightCues, marks, t, formatSeconds } = props
   const lanes = useRef<HTMLDivElement>(null)
-  const length = bundle.scene.lengthFrames
   const pct = (f: number): string => `${(f / length) * 100}%`
   const seek = (e: PointerEvent<HTMLDivElement>): void => {
     const box = lanes.current!.getBoundingClientRect()
@@ -107,7 +108,7 @@ export function Timeline(props: Props): JSX.Element {
   }
   // A line names its speaker as the script does; the person in the scene has that name in the scene file.
   const speakerId = (speaker: string): string | undefined => Object.keys(entities).find((id) => entities[id]!.name === speaker)
-  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, length).map((r) => ({
+  const heard = soundRows(bundle.sounds, soundDurations, bundle.fps, bundle.scene.lengthFrames).map((r) => ({
     key: `sound-${r.track}${r.speaker ? `-${r.speaker}` : ''}`,
     speaker: r.speaker,
     name: r.speaker ? `${bundle.names[speakerId(r.speaker) ?? ''] ?? r.speaker} · ${t(`timeline.${r.track}`)}` : t(`timeline.${r.track}`),
@@ -222,7 +223,7 @@ export function Timeline(props: Props): JSX.Element {
               onClick={(e) => {
                 const at = e.detail === 0 ? frame : Math.min(Math.max(frameAt(e.clientX), 0), length - 1)
                 const cut = rows.find((r) => r.kind === 'cut')!
-                const shot = cut.blocks.find((b) => b.startFrame <= at && at < b.endFrame)
+                const shot = cut.blocks.findLast((b) => b.startFrame <= at)
                 if (!shot) return
                 props.onFrame(at)
                 props.onBlock(

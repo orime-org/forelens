@@ -21,6 +21,7 @@ import {
   sceneJob,
   pinOf,
   shownCutId,
+  shownFor,
   type Workspace,
 } from '../workspace.js'
 import { isAway, shownNames, railOf, firstGraphemes, avatarColor, avatarLetter, byTemplate } from '../crew.js'
@@ -769,6 +770,22 @@ describe('a row of the task table that waits for the user', () => {
     expect(ws.steps[0]!.state).toBe('in_progress')
     expect(ws.assets[0]!.step).toBe('verifying')
     expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.toChange' })
+  })
+
+  it('can be turned down without a word', () => {
+    const ws = workspaceReducer(start(), { type: 'answerStep', title: 'Pictures of Mei', change: '' })
+    expect(ws.steps[0]!.state).toBe('in_progress')
+    expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.refused' })
+  })
+
+  it('always leads to what it is about: what the director says, its files, else the film, or the script while there is none', () => {
+    const step = { title: 'The film', state: 'awaiting_user' as const }
+    expect(shownFor(sample(), { ...step, shows: ['plan', 'shots'] })).toEqual(['plan', 'shots'])
+    expect(shownFor(sample(), { ...step, files: ['story.md'] })).toEqual([])
+    expect(shownFor(start(), step)).toEqual(['script'])
+    const all = sample()
+    const filmed = { ...all, scenes: all.scenes.filter((s) => versionInUse(all, s.id)) }
+    expect(shownFor(filmed, step)).toEqual(['film'])
   })
 })
 

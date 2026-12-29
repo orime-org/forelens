@@ -1,9 +1,9 @@
 import { useState, type JSX, type ReactNode } from 'react'
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FileText, Play } from 'lucide-react'
 import type { Answer, AskUser } from '../../../shared/ask-user.js'
 import { viewedAs } from '../../../shared/made-files.js'
 import { fileAddress } from '../../../shared/workspace/pictures.js'
-import type { ChatMessage, Step } from '../../../shared/workspace/records.js'
+import type { ChatMessage, Shown, Step } from '../../../shared/workspace/records.js'
 import { FileChip } from '../app/files.js'
 import type { Translate } from '../i18n.js'
 import { madeName } from '../app/made-name.js'
@@ -173,7 +173,20 @@ export function AskCard({
 }
 
 // The rows of the task table that wait for the user, in the same place, one at a time: what to look at, and their answer.
-export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[]; onAnswer(title: string, change?: string): void }): JSX.Element | null {
+export function AgreeCard({
+  t,
+  steps,
+  shownOf,
+  onSee,
+  onAnswer,
+}: {
+  t: Translate
+  steps: Step[]
+  shownOf(step: Step): Shown[]
+  onSee(what: Shown): void
+  // `change` is empty when it is turned down without a word.
+  onAnswer(title: string, change?: string): void
+}): JSX.Element | null {
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [at, setAt] = useState<string | null>(null)
   const [problem, open] = useOpenLink()
@@ -181,15 +194,18 @@ export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[];
   if (!step) return null
   const { title, files = [] } = step
   const change = changes[title] ?? ''
+  const shown = shownOf(step)
+  const refuse = (): void => {
+    setChanges({ ...changes, [title]: '' })
+    onAnswer(title, change.trim())
+  }
   return (
     <form
       className="ask-card"
       data-testid="agree-card"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!change.trim()) return
-        setChanges({ ...changes, [title]: '' })
-        onAnswer(title, change.trim())
+        if (change.trim()) refuse()
       }}
     >
       <div className="ask-head">
@@ -197,6 +213,17 @@ export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[];
         <Places t={t} place={steps.indexOf(step)} count={steps.length} onGo={(to) => setAt(steps[to]!.title)} />
       </div>
       <span>{title}</span>
+      {shown.length > 0 && (
+        <div className="ask-options">
+          {shown.map((what) => (
+            <button key={what} type="button" data-testid={`step-see-${what}`} onClick={() => onSee(what)}>
+              {what === 'film' ? <Play /> : <FileText />}
+              {what === 'film' ? t('film.play') : t('table.open', { what: t(`paper.${what}`) })}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length > 0 && <span className="hint">{t(shown.includes('film') ? 'table.noteFilm' : 'table.notePaper')}</span>}
       {files.length > 0 && (
         <div className="agree-files">
           {files.map((path) => {
@@ -212,11 +239,16 @@ export function AgreeCard({ t, steps, onAnswer }: { t: Translate; steps: Step[];
         </div>
       )}
       {problem && <span className="hint">{t(problem)}</span>}
-      <div className="ask-other">
+      <div className="ask-options">
         {/* The second click of a double click lands on the next row. */}
         <button type="button" className="primary" data-testid="step-agree" onClick={(e) => e.detail < 2 && onAnswer(title)}>
           {t('table.agree')}
         </button>
+        <button type="button" data-testid="step-refuse" onClick={(e) => e.detail < 2 && refuse()}>
+          {t('table.refuse')}
+        </button>
+      </div>
+      <div className="ask-other">
         <input data-testid="step-change" value={change} placeholder={t('table.change')} onChange={(e) => setChanges({ ...changes, [title]: e.target.value })} />
         <button className="icon-button" data-testid="step-send" title={t('ask.send')} disabled={!change.trim()}>
           <ArrowUp />

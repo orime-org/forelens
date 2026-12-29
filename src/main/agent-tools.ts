@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { FILMING_MAX, JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
+import { FILMING_MAX, JoiningSchema, SHOWN, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -131,13 +131,19 @@ export const TableSchema = z.object({
         state: z
           .enum(STEP_STATES)
           .describe(
-            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; checking: ForeLens sets it while somebody looks; done: made, and right by your own look. ForeLens then has somebody who did not make it check the row, unless its pictures and clips were looked at already, and only when they pass it is it done; else it goes back to in_progress and you are told why. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
+            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, buttons that open what it is about, buttons to agree or not, and a line for what to change, so do not ask with ask_user besides; checking: ForeLens sets it while somebody looks; done: made, and right by your own look. ForeLens then has somebody who did not make it check the row, unless its pictures and clips were looked at already, and only when they pass it is it done; else it goes back to in_progress and you are told why. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
           ),
         files: z
           .array(z.string().min(1))
           .optional()
           .describe(
-            'For done: what was made, all of it, pictures, videos, sounds, scenes or texts, by path in the project folder, such as generated/mei.png; whoever checks the row looks at these. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens',
+            'For done: what was made, all of it, pictures, videos, sounds, scenes or texts, by path in the project folder, such as generated/mei.png; whoever checks the row looks at these. For awaiting_user: what the user looks at to agree, when it is a file of its own; the script, the plan, the shots and the whole film go into shows',
+          ),
+        shows: z
+          .array(z.enum(SHOWN))
+          .optional()
+          .describe(
+            'For awaiting_user: what the user looks at in ForeLens to agree. Each gives the card a button that opens it: original, script, plan (picture and sound), shots, or film, which plays the finished film from its beginning. A row that waits for the user always has shows or files',
           ),
         remakes: z
           .string()

@@ -131,6 +131,12 @@ export async function writeTable(
       text: `"${waits.title}" does not wait for the user: only the script, the film's plan and, at the end, the whole film do. They see what is made in ForeLens and pin notes on it. When it is right by your own look, mark it done and go on at once with what comes next; when not, send it back.`,
       error: true,
     }
+  const blind = given.find((r) => r.state === 'awaiting_user' && !r.files?.length && !r.shows?.length)
+  if (blind)
+    return {
+      text: `"${blind.title}" gives the user nothing to look at. Say in shows what they agree to: script, plan, shots, or film for the finished film; or name its files.`,
+      error: true,
+    }
   const done = given.filter((r) => r.state === 'done')
   const unheld = run.studio && done.flatMap((r) => r.files ?? []).flatMap((f) => notHeldYet(run.studio!, run.cwd, f) ?? [])[0]
   if (unheld) return { text: unheld, error: true }
@@ -159,7 +165,8 @@ export async function writeTable(
     owed.filter((o) => !given.some((r) => r.remakes === o.remakes)),
   )
   const added = rows.filter((r) => !given.includes(r))
-  const unseen = rows.every((r) => r.state === 'done') ? filmNotJudged(run.cwd) : null
+  const unseen =
+    rows.every((r) => r.state === 'done') || rows.some((r) => r.state === 'awaiting_user' && r.shows?.includes('film')) ? filmNotJudged(run.cwd) : null
   if (unseen) return { text: unseen, error: true }
   const settled = (r: Step): Step | undefined =>
     before.find((s) => s.state === 'done' && (s.files?.join() ?? s.title) === (r.files?.join() ?? r.title) && s.remakes === r.remakes)

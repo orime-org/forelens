@@ -1,9 +1,9 @@
 import { useState, type JSX } from 'react'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { fileName } from '../app/folder.js'
-import { sceneBundle } from '../app/media.js'
 import { versionInUse, type Workspace } from '../app/workspace.js'
 import { bridge } from '../bridge.js'
+import { useFilmSeconds } from '../workspace/film-seconds.js'
 import { filmParts, type SceneExport } from '../workspace/SceneExportMenu.js'
 import { Dialog } from './Dialog.js'
 
@@ -21,8 +21,8 @@ function ClipSize({ url }: { url: string }): JSX.Element {
 // The whole film as one MP4: which version of each scene goes into it, and in what format. The export goes on when the
 // dialog is closed.
 export function FilmExportDialog({ ws, job, t, onClose }: { ws: Workspace; job: SceneExport; t: Translate; onClose(): void }): JSX.Element {
-  const { width, height, fps } = ws.project.format
-  const total = ws.scenes.reduce((n, s) => n + (sceneBundle(ws, s.id)?.scene.lengthFrames ?? 0) / fps, 0)
+  const { width, height } = ws.project.format
+  const total = useFilmSeconds(ws)
   const running = job.film && job.progress !== null
   const result = job.film ? job.result : null
   return (

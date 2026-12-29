@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { ArrowUp, ChevronRight, Plus, Square } from 'lucide-react'
-import type { Agent, Attachment } from '../../../shared/workspace/records.js'
+import type { Agent, Attachment, Shown } from '../../../shared/workspace/records.js'
 import type { Answer } from '../../../shared/ask-user.js'
 import type { Translate } from '../i18n.js'
-import { givenFiles, handedOut, type Workspace, type WorkspaceAction } from '../app/workspace.js'
+import { givenFiles, handedOut, shownFor, type Workspace, type WorkspaceAction } from '../app/workspace.js'
 import { attachmentsFrom, FileChip, joinFiles } from '../app/files.js'
 import { FileTextarea } from '../app/FileTextarea.js'
 import { AgreeCard, AskCard, type Asked } from './AskCard.js'
@@ -17,6 +17,7 @@ export function Composer({
   dispatch,
   t,
   shown,
+  onSee,
   onStop,
 }: {
   ws: Workspace
@@ -25,6 +26,8 @@ export function Composer({
   t: Translate
   // Out of sight behind another tab it keeps what is being written.
   shown: boolean
+  // Opens what a row that waits for the user is about.
+  onSee(what: Shown): void
   onStop(): void
 }): JSX.Element {
   const [text, setText] = useState('')
@@ -134,7 +137,9 @@ export function Composer({
         <AgreeCard
           t={t}
           steps={ws.steps.filter((s) => s.state === 'awaiting_user')}
-          onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change ? { change } : {}) })}
+          shownOf={(s) => shownFor(ws, s)}
+          onSee={onSee}
+          onAnswer={(title, change) => dispatch({ type: 'answerStep', title, ...(change === undefined ? {} : { change }) })}
         />
       )}
       {files.length > 0 && (

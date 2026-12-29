@@ -408,7 +408,12 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         {
           type: 'send',
           agentId: defaultDirector(ws).id,
-          text: change === undefined ? ws.text('table.agreed', { title: step.title }) : ws.text('table.toChange', { title: step.title, change }),
+          text:
+            change === undefined
+              ? ws.text('table.agreed', { title: step.title })
+              : change
+                ? ws.text('table.toChange', { title: step.title, change })
+                : ws.text('table.refused', { title: step.title }),
           attachments: [],
         },
       )
