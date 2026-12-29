@@ -110,6 +110,16 @@ describe('one base picture, and what is drawn from it', () => {
     const cut = film(picture('Table', 'renders/half.png', { base: true }))
     for (const file of ['renders/half.png', 'renders/leg.png'])
       expect(pictureProblem(cut, ['Table'], wholePictures(cut, all, { images: [file] }), ['s1'])).toBeNull()
+    // A part kept under the name of the thing stands for its base picture too; one drawn anew, or out of use, does not.
+    const kept = film(picture('Table', 'generated/table.png', { base: true }), picture('Table', 'renders/leg.png'), picture('Table', 'generated/copy.png'))
+    const asKept = (file: string): string | null => {
+      const input = wholePictures(kept, all, { images: [file] })
+      return pictureProblem(kept, ['Table'], input, ['s1']) ?? pictureTooMany(kept, ['Table'], input, ['s1'])
+    }
+    expect(asKept('renders/leg.png')).toBeNull()
+    expect(asKept('generated/copy.png')).toContain('missing: Table')
+    kept.assets[1]!.step = 'verifying'
+    expect(asKept('renders/leg.png')).toContain('missing: Table')
   })
   it('gives a clip the base picture, and the state where the plan has it', () => {
     const library = film(base, fallen)

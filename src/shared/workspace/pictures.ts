@@ -211,14 +211,28 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
 }
 
 // The input with every part that was cut out of a picture standing for that picture. A part is that very picture, without
-// what does not belong in this clip, so it shows nothing another way. One drawn anew from it is another picture, and one the
-// library has under a name, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
+// what does not belong in this clip, so it shows nothing another way, also when the library has it under the same name. One
+// drawn anew from it is another picture, and the base picture or that of a state, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
 // nothing in the library, so it is left out.
-export function wholePictures(library: Pick<Library, 'assets'>, made: Made[], input: Record<string, unknown>): Record<string, unknown> {
+export function wholePictures(library: Library, made: Made[], input: Record<string, unknown>): Record<string, unknown> {
   const from = new Map(made.map((m) => [m.file, m.from ?? []]))
-  const named = new Set(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [fileOf(a.url)] : [])))
+  const named = new Map(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [[fileOf(a.url), a] as const] : [])))
+  // The base picture that a part of it, in the library under the same name, was cut from.
+  const baseBehind = (file: string): string | null => {
+    const part = named.get(file)
+    const base = part && part.step === 'ready' && part.state === undefined ? baseOf(library, subjectOf(part)!) : null
+    for (const known = new Set<string>(); base && !known.has(file) && !/^(generated|renders\/compared)\//.test(file);) {
+      known.add(file)
+      const source = from.get(file) ?? []
+      if (source.length !== 1) return null
+      file = source[0]!
+      if (file === base) return base
+    }
+    return null
+  }
   const whole = (x: unknown): unknown => {
     let file = typeof x === 'string' ? x.replace(/^\.?\//, '') : ''
+    file = baseBehind(file) ?? file
     for (const known = new Set<string>(); !known.has(file) && !named.has(file) && !/^(generated|renders\/compared)\//.test(file);) {
       known.add(file)
       const [source, ...more] = from.get(file) ?? []
