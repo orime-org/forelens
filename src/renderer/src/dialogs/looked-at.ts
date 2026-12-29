@@ -13,12 +13,15 @@ export interface LookedAt {
   close(): void
   // The second each video and sound was left at, by its address.
   moments: Map<string, number>
+  // Whether another version is being picked, so that the list of them stays open from one to the next.
+  choosing: { current: boolean }
 }
 
 // The files looked at one after the other since the file dialog opened.
 export function useLookedAt(): LookedAt {
   const [all, setAll] = useState<Viewed[]>([])
   const moments = useRef(new Map<string, number>()).current
+  const choosing = useRef(false)
   const viewed = all.at(-1) ?? null
   return {
     viewed,
@@ -30,5 +33,6 @@ export function useLookedAt(): LookedAt {
       setAll([])
     },
     moments,
+    choosing,
   }
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { isCheck, viewedAs, type LinkedFile } from '../../../shared/made-files.js'
 import { baseOf, fileAddress, fileOf, stateOf } from '../../../shared/workspace/pictures.js'
 import type { Annotation, AnnotationOn, Asset, Attachment } from '../../../shared/workspace/records.js'
@@ -34,6 +35,10 @@ interface Props {
 }
 
 const projectFile = (a: Asset | undefined): string | undefined => (a?.url?.startsWith('forelens-file:') ? fileOf(a.url).normalize() : undefined)
+
+// The words around them end the sentences, which an agent has often ended already.
+const stateHint = (t: Translate, { changes, stays }: { changes: string; stays: string }): string =>
+  t('file.stateHint', { changes: changes.replace(/[。.]+$/, ''), stays: stays.replace(/[。.]+$/, '') })
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
 // video to a point at a moment, in a sound to a moment, in a text to words. The box beside it takes one on all of it.
@@ -73,7 +78,7 @@ export function FileDialog({ ws, looked, t, onAnnotate, onSay, onPin, highlight 
               .filter((x) => x.name === card.name)
               .map((x) => ({
                 who: [scene, ...(x.shots ? [shots(x.shots)] : [])].join(' · '),
-                acting: { does: x.state, feels: t('file.stateHint', { changes: x.changes, stays: x.stays }) },
+                acting: { does: x.state, feels: stateHint(t, x) },
               })),
             ...(s.acting ?? [])
               .filter((a) => a.does.includes(card.name!))
@@ -255,90 +260,100 @@ export function FileDialog({ ws, looked, t, onAnnotate, onSay, onPin, highlight 
           {/* Beside the file, so that its size does not change with the notes. */}
           <div className="picture-side">
             <div>
-              {card && card.versions.length > 1 && (
-                <div className="file-versions" data-testid="file-versions">
-                  <span className="hint">{t('file.versions', { n: card.versions.length })}</span>
-                  <div>
-                    {card.versions.map((a, i) => (
-                      <button key={a.id} className={a === asset ? 'on' : ''} title={a.label} onClick={() => looked.show({ assetId: a.id })}>
-                        <Cover asset={a} />
-                        <small>{t('viewer.version', { version: card.versions.length - i })}</small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {(base || asset?.state || (shows !== null && asset?.step !== 'ready')) && (
-                <div className="made-from" data-testid="file-role">
-                  <b>{base ? t('file.base') : asset!.state ? t('file.state', { state: asset!.state }) : t('file.notInUse')}</b>
-                  <span className="hint">
-                    {base
-                      ? t('file.baseHint')
-                      : asset!.state && asset!.step !== 'ready'
-                        ? t('file.notInUse')
-                        : state
-                          ? t('file.stateHint', { changes: state.changes, stays: state.stays })
-                          : null}
-                  </span>
-                </div>
-              )}
-              {card?.kind === 'characters' && (
-                <div className="character" data-testid="character">
-                  <b>{t('file.voice')}</b>
-                  {voice ? <audio src={voice.url!} controls preload="metadata" /> : <span className="hint">{t('file.noVoice')}</span>}
-                  <b>{t('file.acting')}</b>
-                  <div>
+              <div className="file-infos">
+                {card && card.versions.length > 1 && (
+                  <Info
+                    testId="file-versions"
+                    label={`${t('viewer.version', { version: card.versions.length - card.versions.indexOf(asset!) })} · ${t('file.versions', { n: card.versions.length })}`}
+                    begins={looked.choosing}
+                  >
+                    <div>
+                      {card.versions.map((a, i) => (
+                        <button
+                          key={a.id}
+                          className={a === asset ? 'on' : ''}
+                          title={a.label}
+                          onClick={() => {
+                            if (a === asset) return
+                            looked.choosing.current = true
+                            looked.show({ assetId: a.id })
+                          }}
+                        >
+                          <Cover asset={a} />
+                          <small>{t('viewer.version', { version: card.versions.length - i })}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </Info>
+                )}
+                {base ? (
+                  <Info testId="file-role" label={t('file.base')}>
+                    <span>{t('file.baseHint')}</span>
+                  </Info>
+                ) : (
+                  asset?.state && (
+                    <Info testId="file-role" label={t('file.state', { state: asset.state })}>
+                      <b>{t('file.state', { state: asset.state })}</b>
+                      {state && <span>{stateHint(t, state)}</span>}
+                    </Info>
+                  )
+                )}
+                {!base && shows !== null && asset?.step !== 'ready' && <span className="hint">{t('file.notInUse')}</span>}
+                {card?.kind === 'characters' && (
+                  <Info testId="character" label={t('file.voice')}>
+                    {voice ? <audio src={voice.url!} controls preload="metadata" /> : <span className="hint">{t('file.noVoice')}</span>}
+                  </Info>
+                )}
+                {acting.length > 0 && (
+                  <Info testId="file-acting" label={t('file.actingShort')} count={acting.length} caption={t('file.acting')}>
                     {acting.map(({ scene, a }) => (
                       <ActingLine key={`${scene}-${a.shot}`} who={`${scene} · ${t('file.shot', { n: a.shot })}`} acting={a} />
                     ))}
-                    {acting.length === 0 && <span className="hint">{t('paper.none')}</span>}
-                  </div>
-                </div>
-              )}
-              {way.length > 0 && (
-                <div className="character" data-testid="way">
-                  <b>{t('file.way')}</b>
-                  <div>
+                  </Info>
+                )}
+                {way.length > 0 && (
+                  <Info testId="way" label={t('file.wayShort')} count={way.length} caption={t('file.way')}>
                     {way.map((x, i) => (
                       <ActingLine key={i} {...x} />
                     ))}
-                  </div>
-                </div>
-              )}
-              {usedIn.length > 0 && (
-                <span className="hint" data-testid="file-used-in">
-                  {t('file.usedIn', { scenes: usedIn.join(' · ') })}
-                </span>
-              )}
-              {(
-                [
-                  ['made-from', 'file.madeFrom', from],
-                  ['made-into', 'file.madeInto', into],
-                ] as const
-              ).map(
-                ([id, called, files]) =>
-                  files.length > 0 && (
-                    <div key={id} className="made-from" data-testid={id}>
-                      <b>{t(called)}</b>
-                      {files.map((source) => {
-                        const kind = viewedAs(source)
-                        return (
-                          <FileChip
-                            key={source}
-                            file={{
-                              id: source,
-                              name: madeName(t, source),
-                              kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind,
-                              url: fileAddress(source),
-                            }}
-                            onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))}
-                          />
-                        )
-                      })}
-                      {notOpened && <span className="hint">{t(notOpened)}</span>}
-                    </div>
-                  ),
-              )}
+                  </Info>
+                )}
+                {usedIn.length > 0 && (
+                  <Info testId="file-used-in" label={t('file.usedIn')} count={usedIn.length}>
+                    {usedIn.map((scene) => (
+                      <span key={scene}>{scene}</span>
+                    ))}
+                  </Info>
+                )}
+                {(
+                  [
+                    ['made-from', 'file.madeFrom', from],
+                    ['made-into', 'file.madeInto', into],
+                  ] as const
+                ).map(
+                  ([id, called, files]) =>
+                    files.length > 0 && (
+                      <Info key={id} testId={id} label={t(called)} count={files.length}>
+                        {files.map((source) => {
+                          const kind = viewedAs(source)
+                          return (
+                            <FileChip
+                              key={source}
+                              file={{
+                                id: source,
+                                name: madeName(t, source),
+                                kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind,
+                                url: fileAddress(source),
+                              }}
+                              onOpen={() => open(source.split('/').map(encodeURIComponent).join('/'))}
+                            />
+                          )
+                        })}
+                        {notOpened && <span className="hint">{t(notOpened)}</span>}
+                      </Info>
+                    ),
+                )}
+              </div>
               {list}
               <textarea {...line} />
               <button className="primary" data-testid="file-send" disabled={!text.trim()} onClick={say}>
@@ -349,6 +364,47 @@ export function FileDialog({ ws, looked, t, onAnnotate, onSay, onPin, highlight 
         </div>
       )}
     </Dialog>
+  )
+}
+
+// What there is to know of the file, one button each beside it, so that the notes keep their room: a click opens it.
+function Info({
+  testId,
+  label,
+  count,
+  caption,
+  begins,
+  children,
+}: {
+  testId: string
+  label: string
+  count?: number
+  caption?: string
+  // Opens with the dialog where it was open for the file before.
+  begins?: { current: boolean }
+  children: ReactNode
+}): JSX.Element {
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!begins?.current) return
+    begins.current = false
+    box.current!.showPopover({ source: button.current! })
+    box.current!.querySelector('.on')?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return (
+    <>
+      <button ref={button} className="file-info" data-testid={`${testId}-open`} popoverTarget={id}>
+        <span>{label}</span>
+        {count !== undefined && <span className="hint">{count}</span>}
+        <ChevronDown />
+      </button>
+      <div ref={box} id={id} popover="auto" className={`menu file-info-box ${testId}`} data-testid={testId}>
+        {caption && <b>{caption}</b>}
+        {children}
+      </div>
+    </>
   )
 }
 

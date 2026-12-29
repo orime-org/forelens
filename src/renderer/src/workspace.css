@@ -2542,16 +2542,10 @@ button.annotating-on {
   margin: var(--spacing-sm) 0 0;
   color: var(--color-on-surface);
 }
-.file-versions {
-  flex-shrink: 0;
-}
 .file-versions > div {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-xs);
-  max-height: calc(var(--spacing-avatar) * 5);
-  overflow-y: auto;
-  margin-top: var(--spacing-xs);
 }
 .file-versions button {
   display: block;
@@ -2572,20 +2566,6 @@ button.annotating-on {
   border-color: var(--color-primary);
 }
 
-/* A character's voice and what they do and feel, which scrolls so that the notes keep their room. */
-.character {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-.character > audio {
-  width: 100%;
-}
-.character > div {
-  max-height: calc(var(--spacing-avatar) * 8);
-  overflow-y: auto;
-}
 .acting {
   margin-top: var(--spacing-xs);
 }
@@ -2820,14 +2800,47 @@ button.annotating-on {
   flex-direction: column;
   gap: var(--spacing-md);
 }
-.made-from {
+/* What there is to know of the file: a button each above the notes, and a box that opens under all of them. */
+.file-infos {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   flex-shrink: 0;
   gap: var(--spacing-xs);
-  max-height: 40%;
+  anchor-name: --file-infos;
+}
+.file-info {
+  max-width: 100%;
+  height: var(--spacing-target);
+  padding: 0 var(--spacing-sm);
+  gap: var(--spacing-xs);
+  font: var(--font-label);
+}
+.file-info > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu.file-info-box {
+  position-anchor: --file-infos;
+  position-area: block-end;
+  width: anchor-size(width);
+  max-height: min(100%, 60vh);
   overflow-y: auto;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.file-info-box > * {
+  flex-shrink: 0;
+}
+.file-info-box > .file-chip,
+.file-info-box > .file-chip .file-name {
+  max-width: 100%;
+}
+.file-info-box > audio {
+  width: 100%;
 }
 .picture-side .file-notes {
   flex: 1;
