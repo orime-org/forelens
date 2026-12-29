@@ -48,6 +48,8 @@ export type WindowRequest =
   | { kind: 'placeCamera'; root: string; sceneId: string; shotId: string; library: string; who: string | null; other: string | null }
   // A JPEG of a clip at a second of it, or its last picture.
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
+  // How much each picture of a clip differs from the two before it: JSON, not a picture.
+  | { kind: 'measureFrames'; root: string; file: string }
   // A JPEG of a costume or hairstyle of the library from all its sides.
   | { kind: 'wearPicture'; shelf: WearShelf; id: string }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept;

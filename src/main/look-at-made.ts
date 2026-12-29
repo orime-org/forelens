@@ -29,6 +29,7 @@ import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
+import { measuredIn } from './frames-measured.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
 
 export interface MadeThing {
@@ -221,6 +222,7 @@ export async function lookAtMade(
         }
         causes.push(...causesOf(root, stretch!.scene, b))
       }
+      pictures.push(...(await measuredIn(root, studio, file, same ? segments.slice(1).map((x) => second(x.startFrame)) : null)))
       shots.push(
         ...(segments.length > 0
           ? segments.map((x, i) => `Shot ${i + 1} of the clip, ${second(x.startFrame).toFixed(1)}-${second(x.endFrame).toFixed(1)} s.`)

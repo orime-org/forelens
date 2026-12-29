@@ -871,7 +871,7 @@ export async function reviewFilm(
         `What somebody told who watched it and had read nothing:\n${seen || '(nobody has)'}\n`,
         ...scenes.map(
           (s, i) =>
-            `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}.\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
+            `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
         ),
         saidOn(meant),
         '',

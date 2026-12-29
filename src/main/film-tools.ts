@@ -26,6 +26,7 @@ import { type Studio, type Submitting, type Keep, write, tool, problemsIn, planP
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
+import { measuredIn } from './frames-measured.js'
 import { notForUse } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
@@ -617,13 +618,15 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           // brought by the user, was never held against it.
           const b = studio.bundle(root, s.id)
           const beside: string[] = []
-          for (const shot of Object.keys(b.scene.entities).length > 0 ? resolveSegments(b.cut, b.scene.lengthFrames) : []) {
+          const shots = Object.keys(b.scene.entities).length > 0 ? resolveSegments(b.cut, b.scene.lengthFrames) : []
+          for (const shot of shots) {
             const at = Math.round((shot.startFrame / b.fps) * 100) / 100
             if (at < last)
               beside.push(
                 `${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: s.id, camera: null, frame: shot.startFrame, over: file, at }))} (${at} s)`,
               )
           }
+          beside.push(...(await measuredIn(root, studio, file, shots.length > 0 ? shots.slice(1).map((x) => x.startFrame / b.fps) : null)))
           film.push({
             beside,
             title: s.title,
