@@ -213,6 +213,15 @@ describe('one base picture, and what is drawn from it', () => {
     expect(put('generated/copy.png', { state: 'on its side' })).toEqual({ name: 'Table', state: 'on its side', out: ['generated/fallen.png'] })
     const again = [...made, { file: 'generated/twice.png', from: ['generated/copy.png'] }]
     expect(placeInLibrary(library, again, 'generated/twice.png', { shows: 'Table', in_use: true, state: 'on its side' })).toContain('a copy of a copy')
+    // A part cut out of the base picture, and that cut once more, are still the base picture.
+    const cut = [
+      { file: 'renders/part.png', from: ['generated/table.png'] },
+      { file: 'renders/leg.png', from: ['renders/part.png'] },
+      { file: 'generated/snowy.png', from: ['renders/leg.png'] },
+    ]
+    const snowy = { shows: 'Table', state: 'on its side' }
+    expect(placeInLibrary(library, cut, 'generated/snowy.png', { ...snowy, in_use: true })).toMatchObject({ state: 'on its side' })
+    expect(drawnFromProblem(library, snowy, { images: ['renders/leg.png'] }, cut)).toBeNull()
     expect(put('new.png')).toContain('was not drawn from generated/table.png')
     expect(put('new.png', { base: true })).toContain('Say in `because`')
     expect(put('new.png', { base: true, because: 'the user wants a round one' })).toEqual({

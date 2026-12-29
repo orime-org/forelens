@@ -210,6 +210,15 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
   })
 }
 
+// Whether a file is that picture or a part cut out of it, however many cuts lie between: a cut leaves what it shows as it is.
+export function cutFrom(made: Made[], file: string, source: string): boolean {
+  for (const known = new Set<string>(); file.normalize() !== source.normalize(); file = made.findLast((m) => m.file === file)!.from![0]!) {
+    if (known.has(file) || /^(generated|renders\/compared)\//.test(file) || made.findLast((m) => m.file === file)?.from?.length !== 1) return false
+    known.add(file)
+  }
+  return true
+}
+
 // The input with every part that was cut out of a picture standing for that picture. A part is that very picture, without
 // what does not belong in this clip, so it shows nothing another way, also when the library has it under the same name. One
 // drawn anew from it is another picture, and the base picture or that of a state, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
@@ -221,14 +230,7 @@ export function wholePictures(library: Library, made: Made[], input: Record<stri
   const baseBehind = (file: string): string | null => {
     const part = named.get(file)
     const base = part && part.step === 'ready' && part.state === undefined ? baseOf(library, subjectOf(part)!) : null
-    for (const known = new Set<string>(); base && !known.has(file) && !/^(generated|renders\/compared)\//.test(file);) {
-      known.add(file)
-      const source = from.get(file) ?? []
-      if (source.length !== 1) return null
-      file = source[0]!
-      if (file === base) return base
-    }
-    return null
+    return base && cutFrom(made, file, base) ? base : null
   }
   const whole = (x: unknown): unknown => {
     let file = typeof x === 'string' ? x.replace(/^\.?\//, '') : ''

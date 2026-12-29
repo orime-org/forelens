@@ -1,4 +1,4 @@
-import { baseOf, fileOf, filesInState, givenImages, picturesInUse, picturesOf, stateOf, subjectOf, type Library, type Made } from './pictures.js'
+import { baseOf, cutFrom, fileOf, filesInState, givenImages, picturesInUse, picturesOf, stateOf, subjectOf, type Library, type Made } from './pictures.js'
 import type { Asset } from './records.js'
 import { madeOfStretch } from './white-model.js'
 
@@ -33,7 +33,10 @@ export function roleOf(library: Library, file: string): string | null {
 // mended on itself, once, and what comes of it still counts as drawn from the same.
 export function drawnStraight(library: Library, made: Made[], shows: string, source: string, file: string): boolean {
   const from = recordOf(made, file)?.from ?? []
-  return from.some((f) => same(f, source)) && from.every((f) => same(f, source) || !picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+  return (
+    from.some((f) => cutFrom(made, f, source)) &&
+    from.every((f) => cutFrom(made, f, source) || !picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+  )
 }
 
 // Why this picture of somebody or something cannot be drawn yet: it has to be made from their base picture itself, or
@@ -68,9 +71,9 @@ export function drawnFromProblem(
   const source = planned?.of ? filesInState(library, shows, planned.of)[0] : base
   if (!source) return `"${state}" is a change of ${shows} as "${planned!.of}", of which no picture is in use yet. Make that one first.`
   const given = givenImages(input)
-  const others = given.filter((f) => !same(f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+  const others = given.filter((f) => !cutFrom(made, f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
   const once = others.length === 1 && drawnStraight(library, made, shows, source, others[0]!)
-  if (once || (others.length === 0 && given.some((f) => same(f, source)))) return null
+  if (once || (others.length === 0 && given.some((f) => cutFrom(made, f, source)))) return null
   return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which only small things are wrong can go in itself to be mended, once, with ${source} beside it or alone. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
 }
 

@@ -5,6 +5,7 @@ import {
   isCharacter,
   isPlace,
   baseOf,
+  cutFrom,
   filesInState,
   readLibrary,
   stateOf,
@@ -214,7 +215,7 @@ export function placeInLibrary(
   const from = made.findLast((m) => m.file === file)?.from ?? []
   const of = as === undefined ? undefined : stateOf(library, name, as)?.of
   const source = of ? filesInState(library, name, of)[0] : old
-  if (!source || !from.some((f) => f === source || drawnStraight(library, made, name, source, f)))
+  if (!source || !from.some((f) => cutFrom(made, f, source) || drawnStraight(library, made, name, source, f)))
     return `This picture was not drawn from ${source ?? `${name} as "${of}"`}, so it shows another ${name} in small things nobody asked for. ${madeOutOf(made, [source ?? old]).includes(file) ? 'It is a copy of a copy. ' : ''}Make it again with generate, with ${source ?? old} in \`images\` and what changes in the words. When you cut it out of that file yourself, say so in \`cut_from\`; when it is to be the base picture from now on, say \`base\` and \`because\`.`
   return { ...kept, out: as === undefined ? [] : [...inState, ...resting] }
 }
