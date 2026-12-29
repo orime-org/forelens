@@ -82,6 +82,46 @@ describe('scene project on disk', () => {
     expect(json('scenes/two/scene.json').startState.transforms.chair.position[0]).toBe(0)
   })
 
+  it('keeps the wheel lines of a scene in the ground for the scenes after it in that place, until one is covered', () => {
+    const dir = root()
+    seedProject(dir, readingSample())
+    const street = { id: 'set-street', name: 'Street' }
+    for (const id of ['one', 'two', 'three', 'four']) addScene(dir, id, street)
+    const json = (file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
+    const save = (file: string, value: unknown): void => writeFileSync(join(dir, file), JSON.stringify(value))
+    const file = (id: string): string => `scenes/${id}/scene.json`
+    save('world/places/set-street.json', { ...json('world/places/set-street.json'), soft: [{ of: 'snow', from: [-9, -9], to: [9, 9] }] })
+    mkdirSync(join(dir, '.forelens'), { recursive: true })
+    save('.forelens/records.json', { scenes: ['one', 'two', 'three', 'four'].map((id) => ({ id })) })
+    save('world/prefabs/bike.json', { ...json('world/prefabs/chair.json'), look: 'bicycle' })
+    save(file('one'), {
+      ...json(file('one')),
+      entities: { bike: { prefab: 'bike', name: 'Old bike' } },
+      startState: { transforms: { bike: { position: [0, 0, 0], yawDeg: 0 } }, propStates: {}, attachments: {} },
+      tracks: {
+        bike: [
+          {
+            op: 'move',
+            entityId: 'bike',
+            keys: [
+              { frame: 0, position: [0, 0, 0], yawDeg: 0 },
+              { frame: 40, position: [0, 0, 3], yawDeg: 0 },
+            ],
+          },
+        ],
+      },
+    })
+    save(file('three'), { ...json(file('three')), marksBefore: false })
+    const p = openSceneProject(dir)
+    expect(p.bundle('one').before).toBeUndefined()
+    expect(p.bundle('two').before!.length).toBeGreaterThan(20)
+    expect(p.bundle('two').before![0]).toMatchObject({ frame: 0, by: 'Old bike', of: 'snow' })
+    // Fresh snow fell before the third.
+    expect(p.bundle('three').before).toBeUndefined()
+    expect(p.bundle('four').before).toBeUndefined()
+    p.close()
+  })
+
   it('keeps an applied operation and its change record after reopening', () => {
     const dir = root()
     seedProject(dir, readingSample())

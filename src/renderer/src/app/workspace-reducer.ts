@@ -12,7 +12,8 @@ import {
   type ChatMessage,
 } from '../../../shared/workspace/records.js'
 import { fileOf, isPlace, subjectOf } from '../../../shared/workspace/pictures.js'
-import { summaryOf, type Breakdown } from '../../../shared/workspace/breakdown.js'
+import { listedScenes, standsOf, summaryOf, type Breakdown } from '../../../shared/workspace/breakdown.js'
+import { numbered } from '../../../shared/workspace/things.js'
 import {
   type Text,
   type Workspace,
@@ -683,6 +684,8 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       acting: s.shots.flatMap((shot, n) => (shot.acting ?? []).map((a) => ({ shot: n + 1, ...a }))),
       nobodyIn: s.shots.flatMap((shot, n) => (shot.acting?.length === 0 ? [n + 1] : [])),
       states: s.states ?? same?.states ?? [],
+      comes: s.comes ?? [],
+      goes: s.goes ?? [],
       music: s.music ?? same?.music ?? '',
       light: s.light ?? same?.light ?? '',
       set: s.place ? { id: placeId(s.place), name: s.place } : (same?.set ?? null),
@@ -745,8 +748,16 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       skills: [],
     }))
   const size = b.aspect && PICTURE_SIZES[b.aspect]
+  const stands = standsOf(b)
   const project = {
     ...ws.project,
+    stands,
+    numbers: numbered(
+      ws.project.numbers ?? [],
+      b.characters.map((c) => c.name),
+      listedScenes(b),
+      stands,
+    ),
     style: b.style ?? ws.project.style,
     music: b.music ?? ws.project.music,
     ...(size ? { format: { ...ws.project.format, width: size[0], height: size[1] } } : {}),

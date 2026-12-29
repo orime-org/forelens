@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type JSX, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 
 interface Props {
   title: string
@@ -7,12 +7,14 @@ interface Props {
   testId: string
   // Called for Esc, a click on the backdrop and the close button; a dialog that must be answered passes undefined.
   onClose?: (() => void) | undefined
+  // To what was shown in it before, where there is something: a button before the title, and Esc.
+  back?: { label: string; go: () => void } | undefined
   footer?: ReactNode
   children: ReactNode
 }
 
 // A modal over the window: the platform <dialog> gives the top layer, Esc, the backdrop and focus return.
-export function Dialog({ title, className, testId, onClose, footer, children }: Props): JSX.Element {
+export function Dialog({ title, className, testId, onClose, back, footer, children }: Props): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null)
   // Before the effects of what is inside, which measure and scroll it.
   useLayoutEffect(() => {
@@ -29,14 +31,21 @@ export function Dialog({ title, className, testId, onClose, footer, children }: 
         // Esc in a dialog opened from this one, or a file picker left without a choice, reaches here too.
         if (e.target !== ref.current) return
         e.preventDefault()
-        onClose?.()
+        if (back) back.go()
+        else onClose?.()
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose?.()
       }}
     >
       <h2 className="dialog-title">
-        {title}
+        {back && (
+          <button className="dialog-back" data-testid="dialog-back" onClick={back.go}>
+            <ChevronLeft />
+            {back.label}
+          </button>
+        )}
+        <span>{title}</span>
         {onClose && (
           <button className="icon-button" data-testid="dialog-x" tabIndex={-1} onClick={onClose}>
             <X />

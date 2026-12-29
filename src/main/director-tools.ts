@@ -4,11 +4,13 @@ import { TableSchema, PlanSchema, type ToolAnswer } from './agent-tools.js'
 import { filmNotJudged, restingOn } from './film-library.js'
 import { notHeldYet } from './studio.js'
 import { clipsToRemake, rowProblem, stillOld } from './row-check.js'
-import { StepSchema, withRemakes, type Step } from '../shared/workspace/records.js'
+import { KeptLookSchema, StepSchema, withRemakes, type Step } from '../shared/workspace/records.js'
+import { pieceNames } from '../shared/workspace/things.js'
 import type { Judge } from './judging.js'
-import { planIn, planOf, reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
+import { reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
+import { planIn, planOf } from './plan.js'
 import { baseOf, fileOf, picturesOf, readLibrary } from '../shared/workspace/pictures.js'
-import { statesProblem, unreadIn } from '../shared/workspace/breakdown.js'
+import { listProblem, statesProblem, unreadIn } from '../shared/workspace/breakdown.js'
 import { beingJudged } from './gateway.js'
 import { loadRecords } from './chat-log.js'
 import { existsSync } from 'node:fs'
@@ -48,10 +50,19 @@ export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signa
       text: `Nothing was written. "states" is missing in: ${unsaid.join('; ')}. It names every character, place and thing that looks otherwise in the scene than on their base picture, as [{"name", "state", "changes", "stays", "of", "shots", "pictured"}], and is empty when all look as on it.`,
       error: true,
     }
+  const uncounted = plan.scenes.filter((s) => !s.comes || !s.goes).map((s) => s.title)
+  if (uncounted.length > 0)
+    return {
+      text: `Nothing was written. "comes" or "goes" is missing in: ${uncounted.join('; ')}. "comes" names each thing that is brought into the scene or first turns up in it, as [{"name", "count", "shot" (the first it is there in), "why"}], and "goes" each that is taken out, used up or lost, with the last shot it is there in; both are empty when nothing does. What went stays gone, and what came stays, in the later scenes of that place.`,
+      error: true,
+    }
+  const listed = listProblem(plan)
+  if (listed) return { text: `Nothing was written. ${listed}`, error: true }
   const unclear = statesProblem(plan)
   if (unclear) return { text: `Nothing was written. ${unclear}`, error: true }
   const now = planIn(loadRecords(run.cwd))
-  const given = planOf(plan)
+  const { look } = KeptLookSchema.catch({}).parse(loadRecords(run.cwd) ?? {})
+  const given = planOf(plan, look?.numbers)
   const library = readLibrary(loadRecords(run.cwd))
   const pictureOf = (name: string): string | undefined =>
     baseOf(library, name) ??
@@ -85,7 +96,7 @@ export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signa
   emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
   const rests = restingOn(run.cwd, now, whole)
   return {
-    text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}${rests ? `\n\n${rests}` : ''}`,
+    text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}\n\nThe film's list of things as it stands now, each piece with the number it keeps:\n${given.scenes.flatMap((s) => (s.things ? [`- ${s.title}: ${pieceNames(s.things)}`] : [])).join('\n')}${rests ? `\n\n${rests}` : ''}`,
   }
 }
 

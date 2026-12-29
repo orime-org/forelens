@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { countColors } from '../../../shared/id-analysis.js'
+import { countColors, shotCast } from '../../../shared/id-analysis.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { createIdRenderer, letGo } from './renderers.js'
 import { buildWorld, type World } from './world.js'
@@ -7,17 +7,20 @@ import { buildWorld, type World } from './world.js'
 const flat = (hex: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace) })
 
 // Repaints a world for the ID pass (design 6.8): every entity one flat colour, everything else black, so the pixels
-// read back say which entities a camera shows. Returns the colour of each entity.
-export function paintIds(world: World): Record<string, number> {
+// read back say which entities a camera shows. Returns the colour of each entity. `count`: models get a colour too, as
+// "model:<id>", and what is behind clear glass is seen.
+export function paintIds(world: World, count = false): Record<string, number> {
   const colors: Record<string, number> = {}
   const entityMeshes = new Set<THREE.Object3D>()
-  Object.entries(world.graph.nodes).forEach(([id, node], i) => {
+  const models = count ? world.graph.root.children.filter((o) => o.name.startsWith('model:')).map((o) => [o.name, o] as const) : []
+  ;[...Object.entries(world.graph.nodes), ...models].forEach(([id, node], i) => {
     // The entity's number is its colour; 0 (black) is the room and the background.
     colors[id] = i + 1
     const material = flat(colors[id])
     node.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       entityMeshes.add(o)
+      if (count && (o.material as THREE.Material).transparent) o.visible = false
       o.material = material
     })
   })
@@ -38,12 +41,12 @@ export interface IdPass {
 }
 
 // An ID pass over its own world and canvas, so the preview and export are never repainted.
-export function createIdPass(bundle: SceneBundle): IdPass {
+export function createIdPass(bundle: SceneBundle, count = false): IdPass {
   const { width, height } = bundle
-  const world = buildWorld(bundle)
-  const colors = paintIds(world)
+  const world = buildWorld(bundle, count ? { grid: false, as: 'white' } : {})
+  const colors = paintIds(world, count)
   // Models and people read later arrive in their own materials.
-  void world.ready.then(() => paintIds(world))
+  void world.ready.then(() => paintIds(world, count))
   const r = createIdRenderer(document.createElement('canvas'), width, height)
   const gl = r.getContext()
   const pixels = new Uint8Array(width * height * 4)
@@ -71,5 +74,21 @@ export function createIdPass(bundle: SceneBundle): IdPass {
       world.dispose()
       letGo(r)
     },
+  }
+}
+
+// What each shot of the final cut shows, by entity id or "model:<id>", as far as somebody watching could make it out.
+// ponytail: every third frame; what is in the picture for less than an eighth of a second is not counted.
+export async function seenInShots(bundle: SceneBundle): Promise<Record<string, string[]>> {
+  const small = { ...bundle, width: 640, height: Math.round((640 * bundle.height) / bundle.width) }
+  const least = (small.width * small.height) / 10_000
+  const pass = createIdPass(small, true)
+  try {
+    await pass.ready
+    return shotCast(bundle.cut, bundle.scene.lengthFrames, (frame, camera) =>
+      frame % 3 === 0 ? Object.fromEntries(Object.entries(pass.pixelsAt(frame, camera)).map(([id, n]) => [id, n > least ? n : 0])) : {},
+    )
+  } finally {
+    pass.dispose()
   }
 }

@@ -2,8 +2,10 @@ import { WorkerSchema } from '../agents.js'
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
 import { mediaOf } from '../made-files.js'
+import { GroundMarkSchema } from '../ground-marks.js'
 import { AnswerSchema, CardSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
+import { MovingSchema, NumberSchema, PlaceThingsSchema } from './things.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
 // project records use the same shapes; how they are stored on disk is decided when each record is wired up.
@@ -357,7 +359,13 @@ export const SpendingSchema = z.discriminatedUnion('kind', [
 export type Spending = z.infer<typeof SpendingSchema>
 
 // A scene as it is stored (scenes/<id>/scene.json and world/prefabs), turned into a SceneBundle to be shown.
-export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })
+export const SceneFilesSchema = z.object({
+  scene: SceneFileSchema,
+  prefabs: z.record(z.string(), PrefabSchema),
+  // Marks in the ground from the scenes before.
+  // ponytail: as they were when this scene was last read; read it again when an earlier scene changes, if that is missed.
+  before: z.array(GroundMarkSchema).optional(),
+})
 
 // What one character does and feels in one planned shot, counted from 1.
 export const ActingSchema = z.object({
@@ -392,6 +400,9 @@ export const WorkspaceSceneSchema = z.object({
   nobodyIn: z.array(z.number().int().positive()).optional(),
   // Who and what looks otherwise here; everyone and everything else is as on their base picture.
   states: z.array(StateSchema).optional(),
+  // The things that come into it and that go, beyond what stands in its place.
+  comes: z.array(MovingSchema).optional(),
+  goes: z.array(MovingSchema).optional(),
   music: z.string(),
   // The scene's light as the director's plan puts it: where it comes from, how bright and warm it is, how it changes.
   light: z.string().default(''),
@@ -418,6 +429,9 @@ export const WorkspaceSchema = z.object({
     music: z.string().default(''),
     // The novel, story or other source the film is made from, as its path in the project folder; none for an own idea.
     original: z.string().optional(),
+    // What stands in each place, and the number of every piece in the film.
+    stands: z.array(PlaceThingsSchema).optional(),
+    numbers: z.array(NumberSchema).optional(),
     format: z.object({ fps: z.number().int().positive(), width: z.number().int().positive(), height: z.number().int().positive(), world: WorldSchema }),
   }),
   scenes: z.array(WorkspaceSceneSchema),
@@ -441,5 +455,13 @@ export type WorkspaceRecords = z.infer<typeof WorkspaceSchema>
 // Where the plan of the whole film stands in .forelens/records.json: written and read back by the window, and read by
 // whoever judges the work against it.
 export const KeptLookSchema = z.object({
-  look: z.object({ style: z.string().default(''), music: z.string().default(''), original: z.string().optional() }).optional(),
+  look: z
+    .object({
+      style: z.string().default(''),
+      music: z.string().default(''),
+      original: z.string().optional(),
+      stands: z.array(PlaceThingsSchema).optional(),
+      numbers: z.array(NumberSchema).optional(),
+    })
+    .optional(),
 })

@@ -33,6 +33,7 @@ What the user picks is a beginning. Take over its medium, surface and line, and 
 - **When and where, exactly.** Look up what was built, sold, worn and written on signs in that town in those years, and mix nothing in from elsewhere. Say what you are not sure of.
 - **Each place is known at first sight.** Let them differ in colour, height, light, order or emptiness, and let the difference mean something.
 - **Room for the scene.** The things people use are where they need them, there is depth to look into, and the picture has somewhere to rest.
+- **Counted.** Everything there is to be seen in a place is on its list, by one name each and with how many there are, before anything is built or painted: go round it from the ground to the sky, and then follow each scene for what is brought, used up and carried off. A roof nobody listed is a wall that ends in a line; a pair of chopsticks nobody listed is there in one shot and gone in the next.
 
 ## People
 

@@ -5,6 +5,7 @@ import { sceneLabel, type Translate } from '../i18n.js'
 import { bridge } from '../bridge.js'
 import type { Workspace, WorkspaceAction } from '../app/workspace.js'
 import { decodeText, PAPERS, paperName, type Paper } from './papers.js'
+import { grouped, piecesOf, type Piece } from '../../../shared/workspace/things.js'
 import { plannedShots } from '../../../shared/workspace/acting.js'
 import { Notable, type TextMark, type TextNote } from './Notable.js'
 import { ScriptDocument } from './ScriptDocument.js'
@@ -67,7 +68,35 @@ export function ActingLine({ who, acting: { does, feels } }: { who: string; acti
   )
 }
 
+// Everything there is in a scene, each piece with its number, and what comes or goes in it with the reason.
+function Things({ pieces, t }: { pieces: Piece[]; t: Translate }): JSX.Element {
+  return (
+    <div className="acting" data-testid="things">
+      <b>{t('file.things', { count: pieces.length })}</b>{' '}
+      {grouped(pieces)
+        .map(([p, ...more]) => {
+          const when = [p!.from > 1 && t('file.thingFrom', { n: p!.from }), p!.until < Infinity && t('file.thingUntil', { n: p!.until }), p!.why].filter(
+            Boolean,
+          )
+          return `${[p!, ...more].map((x) => x.no).join('/')} ${p!.name}${when.length > 0 ? ` (${when.join(' · ')})` : ''}`
+        })
+        .join(' · ')}
+    </div>
+  )
+}
+
 function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
+  const things = piecesOf(
+    ws.scenes.map((s) => ({
+      title: s.title,
+      place: s.set?.name ?? '',
+      shots: plannedShots(s.summary).shots.length,
+      comes: s.comes ?? [],
+      goes: s.goes ?? [],
+    })),
+    ws.project.stands ?? [],
+    ws.project.numbers ?? [],
+  )
   return (
     <>
       {ws.scenes.map((s, i) => {
@@ -76,6 +105,7 @@ function Shots({ ws, t }: { ws: Workspace; t: Translate }): JSX.Element {
           <section key={s.id} data-scene={s.id}>
             <h4>{sceneLabel(t, i, s.title)}</h4>
             {about && <div>{about}</div>}
+            {things[i] && <Things pieces={things[i]} t={t} />}
             {s.states?.map((x) => (
               <div key={x.name + x.state} className="acting" data-testid="state">
                 <b>{x.name}</b> {x.state}

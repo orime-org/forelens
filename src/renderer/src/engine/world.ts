@@ -4,6 +4,7 @@ import type { SceneData } from '../../../shared/operations.js'
 import { poses } from '../../../shared/pose.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { buildThreeCamera, poseCamera } from './camera-view.js'
+import { drawMarks } from './ground-marks.js'
 import { evenLight, surroundings, previewLight } from './lighting.js'
 import { addPeople } from './people.js'
 import { applyFrame, buildSceneGraph, type DrawnAs, type SceneGraph } from './scene-graph.js'
@@ -63,6 +64,8 @@ export function buildWorld(bundle: SceneBundle, { grid = true, as = 'preview' }:
       scene.fog = new THREE.Fog(haze, 20, 120)
     }
   }
+  const marks = drawMarks(bundle, as)
+  if (marks) scene.add(marks.mesh)
   const handovers = as === 'preview' ? handoversOf(bundle.scene) : []
   const people = as === 'preview' ? addPeople(bundle, graph) : null
   const aspect = bundle.width / bundle.height
@@ -74,6 +77,7 @@ export function buildWorld(bundle: SceneBundle, { grid = true, as = 'preview' }:
     for (const h of handovers) if (frame >= h.frame && frame < h.frame + HANDOVER) ease(bundle, graph, h, frame)
     people?.show(frame, at)
     light.show(frame)
+    marks?.show(frame)
     for (const c of moving) poseCamera(cameras[c.id]!, c, frame, bundle.fps)
   }
   const dispose = (): void =>

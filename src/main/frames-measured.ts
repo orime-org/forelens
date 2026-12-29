@@ -1,4 +1,4 @@
-import type { Studio } from './studio.js'
+import type { Keep, Studio } from './studio.js'
 import { MeasuredSchema, unevenIn, type Measured } from '../shared/uneven.js'
 
 const said = (seconds: number[]): string => seconds.map((s) => s.toFixed(2)).join(', ')
@@ -25,3 +25,24 @@ export const measuredIn = (root: string, studio: Studio, file: string, planned: 
     (bytes) => [measuredWords(MeasuredSchema.parse(JSON.parse(Buffer.from(bytes).toString())), planned)],
     () => [],
   )
+
+// The same with a picture of every cut, the last one before it at the left and the first one after it at the right: also
+// of one the white model has and the measure did not find, since two pictures much alike are not measured as a cut.
+export async function cutsIn(root: string, studio: Studio, keep: Keep, name: string, file: string, planned: number[] | null): Promise<string[]> {
+  let measured: Measured
+  try {
+    measured = MeasuredSchema.parse(JSON.parse(Buffer.from(await studio.window({ kind: 'measureFrames', root, file })).toString()))
+  } catch {
+    return []
+  }
+  const { cuts } = unevenIn(measured)
+  const all = [...cuts, ...(planned ?? []).filter((s) => !cuts.some((x) => Math.abs(x - s) <= 0.3))].sort((a, b) => a - b)
+  const last = measured.at(-1)?.at ?? 0
+  const shown: string[] = []
+  for (const s of all.filter((x) => x > 0.1 && x + 0.1 < last)) {
+    const pictures = []
+    for (const at of [s - 0.1, s + 0.1]) pictures.push(await studio.window({ kind: 'takeFrame', root, file, at }))
+    shown.push(`${keep(`${name}-cut-${s.toFixed(2)}.jpg`, await studio.window({ kind: 'sheetOf', root, pictures }))} (${s.toFixed(2)} s)`)
+  }
+  return [measuredWords(measured, planned), ...(shown.length > 0 ? [`Each of its cuts, before at the left and after at the right: ${shown.join('; ')}`] : [])]
+}

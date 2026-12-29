@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../film-models.js'
-import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteFramesIn, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
+import {
+  brokenShot,
+  clipsBeside,
+  joinedInside,
+  madeOfStretch,
+  recordingFile,
+  shotsNotHeld,
+  whiteFramesIn,
+  whiteModelProblem,
+  type StagedScene,
+} from '../workspace/white-model.js'
 
 const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({
   id,
@@ -9,6 +19,8 @@ const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({
   broken: 0,
   seconds: 12,
   mixed: false,
+  shots: [{ shotId: 'r1', startFrame: 0, endFrame: 48 }],
+  fps: 24,
   ...more,
 })
 const whole = (id: string, mark = 'aaaaaaaa'): string => recordingFile(id, undefined, 'white', '', mark)
@@ -56,6 +68,26 @@ describe('the white model before a clip', () => {
     expect(shotsNotHeld(shots, part, [], 24)).toEqual(['r2'])
     expect(shotsNotHeld(shots, part, [0.5], 24)).toEqual([])
     expect(madeOfStretch(['generated/mei.png'])).toBeNull()
+  })
+  it('makes every shot in one piece: no stretch breaks off inside one, and no two parts are joined inside one', () => {
+    const shots = [
+      { shotId: 'r1', startFrame: 0, endFrame: 96 },
+      { shotId: 'r2', startFrame: 96, endFrame: 288 },
+      { shotId: 'long', startFrame: 288, endFrame: 1200 },
+    ]
+    const s = scene('s1', { seconds: 50, shots })
+    expect([brokenShot(s, 0, 96), brokenShot(s, 0, 120), brokenShot(s, 90, 288), brokenShot(s, 288, 800)]).toEqual([undefined, undefined, undefined, undefined])
+    expect([brokenShot(s, 0, 200), brokenShot(s, 120, 288)]).toEqual(['r2', 'r2'])
+    expect(whiteModelProblem([s], { videos: [recordingFile('s1', undefined, 'white', '-120-288', 'aaaaaaaa')] }, STORY_VIDEO, [], [])).toContain(
+      'only a part of shot r2',
+    )
+    expect([joinedInside(s, 96, 96), joinedInside(s, 104, 96), joinedInside(s, 80, 110), joinedInside(s, 800, 800)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
+    expect([joinedInside(s, 200, 200), joinedInside(s, 150, 220)]).toEqual(['r2', 'r2'])
   })
   it('takes the models of the film only', () => {
     expect(modelProblem(STORY_VIDEO)).toBeNull()

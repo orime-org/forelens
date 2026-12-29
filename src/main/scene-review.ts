@@ -25,7 +25,7 @@ import { physicsScene } from './physics-scene.js'
 
 export const PRINCIPLES = [
   '1. Nothing changes by itself. What makes a thing start, stop, turn, open or change is there, touching it (or is weight, wind, a motor), and at work the moment the change begins, for as long as it goes on. The same with what a thing gives off, light, shadow, a reflection, smoke, steam, sound, water that runs: it comes from its source, falls where that source can reach, stays as long as the source is at work and ends with it, and with no other. One lamp that goes out takes its own light along and leaves that of every other, and what has begun to go out, melt or fall before a cut is further on after it, never back at its beginning.',
-  '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, and what nothing carries falls: it stands or lies on something, a hand or a body holds it, or it hangs from what can hold it, a hook, a nail, a strap that goes round, a hinge, a seam, which both things are seen to have. That the words or the scene say it hangs there is no support: a bag against the back of a chair without a hook drops to the floor. And nothing is in another place, size or state after a cut than before it without the time and the way to get there.',
+  '2. Matter is solid, has weight and lasts. Two bodies are never in one place, nothing passes through anything, and what nothing carries falls: it stands or lies on something, a hand or a body holds it, or it hangs from what can hold it, a hook, a nail, a strap that goes round, a hinge, a seam, which both things are seen to have. That the words or the scene say it hangs there is no support: a bag against the back of a chair without a hook drops to the floor. And nothing is in another place, size or state after a cut than before it without the time and the way to get there. What gives way keeps the mark of what was on it: feet and wheels leave their track in snow, sand and mud, from where they came to where they are, a wet cup its ring, and it is there in every later shot until something covers or wipes it. What comes down or settles, snow, rain, dust, lies on all it can reach alike, thinner where it is steep, warm, sheltered or was just touched: on a lever and a lamp as on the roof beside them.',
   "3. A body moves only as a living body can: each movement goes on from the posture and place the one before left, at a speed people have, with what is in reach and turned the right way for it, and by the way that takes the least: nobody turns away and back, or steps to and fro, unless something seen makes them. It moves as one: whoever turns to look at or greet somebody turns head, shoulders and chest the same way round, and the arm on that side goes with them; a head that looks back over one shoulder while the hand waves behind the other is put together from two people. One goes to a thing before using it, sits with one's back to the seat, sees or hears a thing before answering it. Everyone does a thing as anybody would with what they have on and in their hands: what is in the way of it is taken off or put down first, by hands seen to do it, in a place that holds it.",
   '4. Whoever watches can tell why. The cause of every change that is seen is itself seen, or was seen or heard before, or is told by the picture; and what is seen stands where the eye needs it to understand the space.',
 ].join('\n')
@@ -496,6 +496,8 @@ export function shotSize({ head, feet }: { head: number; feet: number }): string
 }
 
 interface View {
+  // Where the camera on air stands on a frame, which way it looks and its focal length; null when there is none.
+  from(f: number): { position: THREE.Vector3; quaternion: THREE.Quaternion; focalLength: number } | null
   // How much of everything the camera on air sees on a frame, in per cent: from a grid of points on each body, those
   // that are in the picture with nothing in the way.
   seen(f: number): Record<string, number>
@@ -514,7 +516,7 @@ interface View {
   // How far down the picture somebody's head and feet are, in per cent of its height; null when they are behind the camera.
   rise(f: number, id: string): { head: number; feet: number } | null
 }
-function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
+export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof poses> }[], sizeOf: (id: string, f: number) => number[]): View {
   const segments = resolveSegments(b.cut, b.scene.lengthFrames)
   const box = (w: number, h: number, d: number): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(w, h, d))
   const walls = !b.room
@@ -630,6 +632,10 @@ function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<typeof p
     return { across: (on.x + 1) * 50, deep: middle.sub(camera.position).dot(ahead), faces: facing(f, id, 0) }
   }
   return {
+    from: (f) => {
+      const camera = shoot(f)?.camera
+      return camera ? { position: camera.position, quaternion: camera.quaternion, focalLength: camera.getFocalLength() } : null
+    },
     seen,
     covered,
     clear,
@@ -703,7 +709,7 @@ Where a cut leaves out time, somebody or something is at once somewhere else, an
 
 What was taken on somebody's word comes first: whoever built the scene said something is held, fixed, able to or meant to, and the check let it pass for that. You are the first to ask. It holds when you can point to what makes it so: a part seen on a base picture, a size, a line of the plan, or how such a thing plainly works (a lid turns on its hinge, a lever on its pin, a door closer shuts the door). It does not hold because it is said, however well it is put, and when it does not, what the check found is there and is severe.
 
-Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, sound, what hands do, a change within a thing) is not asked here.
+Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, tracks and what lies on things, sound, what hands do, a change within a thing) is not asked here. Each is a picture too: when a third of it or more has nothing in it, bare sky, bare wall or bare ground, and the plan does not leave it empty for a reason, or when what tells where we are, a roof, a door, is cut to a sliver, it is major, and mend says whether the camera goes nearer, lower or is turned.
 
 What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, and a seated body overlaps its seat. No hand is in the picture: the numbers give a point for one only to say who acts on a thing, and from when to when. Ask of it only that the body stands within reach, turned the right way, that it is at the thing by the time the thing begins to change, and that a thing it carries goes along with it. Which corner, edge or side it takes, how it grips, pinches or turns over a small thing, the way it takes through the air and where the other hand rests are told to the video model in words, and are no fault here, however exactly the plan has them. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; every thing is one solid shape in one colour: how paper, cloth, food, water or a bag folds, bends, opens, tears or pours is told to the video model in words, never by the white model. It holds when the thing keeps its shape through that, or has its new shape from one frame to the next, with the hand that does it there at that moment; it does not when the thing is stretched or squashed bit by bit to look like it. A planned shot with such a change is told as soon as the body, the thing and the camera are where its words have them; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
 
@@ -718,6 +724,8 @@ export interface ReviewWork {
   bundle: SceneBundle
   // What is meant to go against nature in this film, and why.
   meant: string[]
+  // What the builder says of the scene besides that, which nobody has checked, as questions.
+  claimed?: string[]
   // The planned shots of the scene, in the plan's words.
   planned: string[]
   // The base picture of each person, thing and place in it: "name: file".
@@ -744,7 +752,20 @@ export function causesOf(root: string, sceneId: string, bundle: SceneBundle): st
 }
 
 // Has every change and every planned shot nobody has judged yet judged, and says how the scene stands.
-export async function reviewScene({ root, sceneId, title, mark, bundle, meant, planned, looks, judge, pictures, signal }: ReviewWork): Promise<string> {
+export async function reviewScene({
+  root,
+  sceneId,
+  title,
+  mark,
+  bundle,
+  meant,
+  claimed = [],
+  planned,
+  looks,
+  judge,
+  pictures,
+  signal,
+}: ReviewWork): Promise<string> {
   const { setting, changes, contacts, covers, relations, turns } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
@@ -760,6 +781,7 @@ export async function reviewScene({ root, sceneId, title, mark, bundle, meant, p
       text: `This is said to go against nature because the story wants it: "${m}" Does the plan say so, in the script or in a shot, and only that much?`,
       frames: [0],
     })),
+    ...claimed.map((text) => ({ text, frames: segments.map((x) => Math.floor((x.startFrame + x.endFrame) / 2)) })),
   ].map((c) => ({
     ...c,
     text: `Said by whoever built the scene, and checked by nobody yet. ${c.text}`,

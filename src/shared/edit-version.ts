@@ -15,6 +15,13 @@ const ShotEntrySchema = z.object({
     .describe(
       'How the shot is made for the finished film: "model" (a video model, also when left out) or "code" (drawn by a page you write, with render_shot). The user can change it on the storyboard.',
     ),
+  jump: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Only when the user themself wants the picture to jump into this shot from the same or nearly the same view: their words. Without it check_scene holds back such a cut.',
+    ),
 })
 export type ShotEntry = z.infer<typeof ShotEntrySchema>
 

@@ -22,7 +22,9 @@ import {
   type SceneFile,
 } from '../shared/scene-file.js'
 import { emptySample } from '../shared/samples/empty.js'
+import { groundMarks } from '../shared/ground-marks.js'
 import { agentText } from './agent-text.js'
+import { loadRecords } from './chat-log.js'
 import { checkPhysics } from './physics-check.js'
 import { createProject, openProject, readValid, writeJsonAtomic, type ProjectStore } from './project-store.js'
 
@@ -189,7 +191,33 @@ export function openSceneProject(root: string): SceneProject {
     file.place ? inPlace(file, readValid(placeFile(root, file.place), PlaceFileSchema, `world/places/${file.place}.json`)) : file
   const bundleOf = (written: SceneFile, project = store.project): SceneBundle => {
     const file = whole(written)
-    return toBundle(project, file, prefabsOf(file))
+    const bundle = toBundle(project, file, prefabsOf(file))
+    if (!bundle.soft || !written.place || !written.marksBefore) return bundle
+    const before = scenesBefore(written).flatMap((s) => {
+      const earlier = whole(s)
+      const b = toBundle(project, earlier, prefabsOf(earlier))
+      return groundMarks(b, earlier.soft).map((m) => ({ ...m, frame: 0, by: b.names[m.by] ?? m.by }))
+    })
+    return before.length > 0 ? { ...bundle, before } : bundle
+  }
+  // The scenes played earlier in the film in the same place, back to the last one that found its ground untouched.
+  const scenesBefore = ({ id, place }: SceneFile): SceneFile[] => {
+    const film = (loadRecords(root) as { scenes?: { id: string }[] } | null)?.scenes?.map((s) => s.id) ?? []
+    const there = film.slice(0, Math.max(0, film.indexOf(id))).flatMap((x) => {
+      try {
+        const s = readScene(x)
+        return s.place === place ? [s] : []
+      } catch {
+        // Not built yet, or broken, which its own check tells.
+        return []
+      }
+    })
+    return there.slice(
+      Math.max(
+        0,
+        there.findLastIndex((s) => !s.marksBefore),
+      ),
+    )
   }
   const checked = (bundle: SceneBundle): CheckedScene => {
     const { problems, staleWaivers } = checkPhysics(bundle)
