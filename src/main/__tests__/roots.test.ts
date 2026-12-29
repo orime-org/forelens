@@ -128,6 +128,14 @@ describe('one base picture, and what is drawn from it', () => {
     library.scenes[1]!.states![0]!.pictured = true
     expect(pictureProblem(library, ['Table'], { images: ['generated/table.png'] }, ['s2'])).toContain('no picture of')
   })
+  it('says how a state without a picture of its own follows another state than the base', () => {
+    const library = film(base, fallen)
+    library.scenes[1]!.states!.push({ name: 'Table', state: 'carried', changes: 'in two hands', stays: 'the wood', pictured: false })
+    const ask = (): string | null => pictureProblem(library, ['Table'], { images: ['generated/fallen.png'] }, ['s2'])
+    expect(ask()).toContain('have the director write "of": "on its side" into that state')
+    library.scenes[1]!.states!.at(-1)!.of = 'on its side'
+    expect(ask()).toBeNull()
+  })
   it('draws every other picture from the base picture itself', () => {
     const library = film(base, fallen, picture('Boy', 'boy.png'))
     const ask = (shows: string, images: string[], more: object = {}): string | null => drawnFromProblem(library, { shows, ...more }, { images })

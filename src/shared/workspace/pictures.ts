@@ -318,7 +318,17 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
     return `The plan has them otherwise in these scenes: ${[...new Set(other)].join('; ')}. Take it out, or have the director put that state into the plan.`
   const left = wanted.filter((w) => !w.files.some((file) => given.includes(file)))
   if (left.length === 0) return null
-  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view drawn from a picture does not take its place. A part cut out of it does, when the rest of it does not belong in this clip: say with add_to_library (\`cut_from\`) what it was cut from. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
+  // A state without a picture of its own looks as what it comes from, the base picture when nothing is said.
+  const like = left.flatMap((w) => {
+    if (w.state === null || stateOf(library, w.name, w.state)?.pictured !== false) return []
+    const shown = wanted.find((x) => x.name === w.name && x.state !== null && x.files.some((file) => given.includes(file)))
+    return shown
+      ? [
+          ` "${w.state}" of ${w.name} has no picture of its own. When it looks as in "${shown.state}", have the director write "of": "${shown.state}" into that state; its picture is then enough.`,
+        ]
+      : []
+  })
+  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view drawn from a picture does not take its place. A part cut out of it does, when the rest of it does not belong in this clip: say with add_to_library (\`cut_from\`) what it was cut from. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.${like.join('')}`
 }
 export const givenImages = (input: Record<string, unknown>): string[] =>
   [input['image'], ...(Array.isArray(input['images']) ? input['images'] : [])]
