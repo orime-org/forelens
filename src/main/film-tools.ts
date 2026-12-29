@@ -40,7 +40,7 @@ import {
   FILE_INPUTS,
 } from './studio.js'
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
-import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
+import { leftWithout, libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { cutsText } from './cuts.js'
 import { countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './counting.js'
@@ -548,6 +548,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         return [
           `${path} is in the asset library${name ? ` as ${sound ? 'the voice' : kept.base ? 'the base picture' : 'a picture'} of ${name}${kept.state ? ` as "${kept.state}"` : ''}` : ''}${rest.in_use ? ', in use' : ''}.`,
           ...(out.length > 0 ? [`No longer in use: ${out.join(', ')}.`] : []),
+          ...(rest.in_use === false ? [leftWithout(library, made, path) ?? ''].filter(Boolean) : []),
           ...(affected.length > 0
             ? [
                 `Out of date with that, since it was made from what is no longer in use; none of it can be used or joined into the film any more:\n${affected.join('\n')}\nMake again what the film still needs of it, in this order: the pictures, then the clips, scene by scene. Before the first clip, tell the user in a sentence what changed and which scenes are made again because of it.`,

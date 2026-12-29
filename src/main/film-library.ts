@@ -167,6 +167,18 @@ export function restingOn(root: string, before: Plan, now: Plan): string {
     : ''
 }
 
+// What is lost when this picture goes out of use, in words: it is the only one of somebody or something as they are there;
+// null for any other file.
+export function leftWithout(library: Library, made: Made[], file: string): string | null {
+  const a = assetOf(library, file)
+  const name = a && a.media === 'image' ? subjectOf(a) : null
+  if (!a || !name) return null
+  const used = filesInState(library, name, a.state ?? null)
+  if (used.length !== 1 || used[0] !== file) return null
+  const from = listedFiles(library, madeOutOf(made, [file]))
+  return `No picture of ${name}${a.state ? ` as "${a.state}"` : ''} is in use any more: no clip that shows it so can be made${from.length > 0 ? `, and what was made from this one is out of date:\n${from.join('\n')}\n` : '. '}Put it back in use, unless another one takes its place now.`
+}
+
 // Where a file goes in the library, and which files of the same person, place or thing go out of use for it; or why it
 // cannot go there. A picture is the base, or was drawn from it.
 export function placeInLibrary(

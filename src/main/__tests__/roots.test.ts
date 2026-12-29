@@ -15,7 +15,7 @@ import {
 } from '../../shared/workspace/pictures.js'
 import { drawnFromProblem, madeForScene, madeOutOf, mendsItself, oldAmong, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
-import { placeInLibrary, scenesBeside } from '../film-library.js'
+import { leftWithout, placeInLibrary, scenesBeside } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
@@ -223,6 +223,10 @@ describe('one base picture, and what is drawn from it', () => {
     expect(placeInLibrary(library, cut, 'generated/snowy.png', { ...snowy, in_use: true })).toMatchObject({ state: 'on its side' })
     expect(drawnFromProblem(library, snowy, { images: ['renders/leg.png'] }, cut)).toBeNull()
     expect(put('new.png')).toContain('was not drawn from generated/table.png')
+    // The only picture of a state is missed when it goes, with all that was made from it.
+    expect(leftWithout(library, made, 'generated/fallen.png')).toContain('No picture of Table as "on its side" is in use any more')
+    expect(leftWithout(library, made, 'generated/fallen.png')).toContain('generated/two.mp4')
+    expect(leftWithout(library, made, 'generated/copy.png')).toBeNull()
     expect(put('new.png', { base: true })).toContain('Say in `because`')
     expect(put('new.png', { base: true, because: 'the user wants a round one' })).toEqual({
       name: 'Table',
