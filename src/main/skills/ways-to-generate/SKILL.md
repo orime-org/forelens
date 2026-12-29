@@ -48,6 +48,16 @@ Settle each join before either side is made:
 - Record both stretches a little longer at the join than the final cut has them, half a second or more, so that each is a whole number of seconds. `place_real_video` takes a clip in part (`from`, `to`), so you choose the frame where the pose and the sound of both sides meet, and leave out a slow start or a movement made twice. The scene stays as long as its final cut.
 - Then look at both sides together, half a second of each: pose, eyes, hands, things, light, the sound of the room, how loud and from how near the voice is. Two stills that look alike do not prove it. What does not meet is made again; a dissolve does not hide it.
 
+## Shots drawn by code
+
+Nobody takes a movement drawn by code for a living one, so it has to mean something. What makes it look cheap is nearly always that things move because they can.
+
+- **Everything between coming and going does something**: it counts, grows, points, gives way to the next. What only sways, breathes or drifts so that the picture is not still is left out; a still picture is better.
+- **The sound leads.** Where somebody speaks, a thing appears on the word that names it, not before. When there is more to read than the words leave time for, cut the text, never stretch the shot.
+- **A rest before what matters**: a third of a second in which nothing moves, then the number, the name, the turn.
+- **Over a cut the movement goes on**: what leaves to the left at some speed is followed by what comes from the right at that speed, along the same line. Two shots that move against each other read as a jolt.
+- **Few ways of changing over**: two or three for the whole film, each with its meaning (another place, another time, a blow), and a plain cut for all the rest.
+
 ## Hold it against the white model
 
 When a clip is back, ForeLens has put the beginning, the middle and the end of every shot beside its white model, whose outlines are drawn over them, in renders/compared, and somebody who did not make it has looked at these and at two pictures a second, and has read what was heard in it: every line, who says it and how, the sounds, the music. The report says what they found. Open the places they name and look yourself: what is so, you mend; what is not so, you say why. For any other moment call `photograph_shot` with the scene, a frame and the clip as `over`, `at` that second. When the report says that nobody could look, do all of it yourself; a clip with a shot nobody looked at is turned down as a finished row of the task table. Is each person in their place, at that distance from the others, at their size next to the table and the door, seen from that side, facing and walking where the white model has them, and in front of or behind the same things? Do the cuts fall where it cuts? Are the faces, the clothes, the place and the number of things those of the pictures? Go through the changes `review_scene` listed: does each happen in the clip at that moment, and is its cause there? Does each person feel in each shot what the `acting` says? Hands, cloth and faces may leave the outline; a table edge may not. Report what you found with the clip, also what is not right.
