@@ -3,6 +3,7 @@ import { sceneLabel, type Translate } from '../i18n.js'
 import { fileName } from '../app/folder.js'
 import { versionInUse, type Workspace } from '../app/workspace.js'
 import { bridge } from '../bridge.js'
+import type { Corner } from '../engine/join-videos.js'
 import { useFilmSeconds } from '../workspace/film-seconds.js'
 import { filmParts, type SceneExport } from '../workspace/SceneExportMenu.js'
 import { Dialog } from './Dialog.js'
@@ -23,6 +24,7 @@ function ClipSize({ url }: { url: string }): JSX.Element {
 export function FilmExportDialog({ ws, job, t, onClose }: { ws: Workspace; job: SceneExport; t: Translate; onClose(): void }): JSX.Element {
   const { width, height } = ws.project.format
   const total = useFilmSeconds(ws)
+  const [beside, setBeside] = useState<Corner | ''>('')
   const running = job.film && job.progress !== null
   const result = job.film ? job.result : null
   return (
@@ -54,6 +56,16 @@ export function FilmExportDialog({ ws, job, t, onClose }: { ws: Workspace; job: 
             <td>{t('filmExport.format')}</td>
             <td>{t('filmExport.formatValue', { size: `${width}×${height}`, seconds: Math.round(total) })}</td>
           </tr>
+          <tr>
+            <td>{t('export.beside')}</td>
+            <td>
+              <select data-testid="film-export-beside" value={beside} onChange={(e) => setBeside(e.target.value as Corner | '')}>
+                <option value="">{t('filmExport.noBeside')}</option>
+                <option value="right">{t('export.beside.right')}</option>
+                <option value="left">{t('export.beside.left')}</option>
+              </select>
+            </td>
+          </tr>
         </tbody>
       </table>
       <p className="row-actions">
@@ -61,7 +73,7 @@ export function FilmExportDialog({ ws, job, t, onClose }: { ws: Workspace; job: 
           className="primary"
           disabled={job.progress !== null || filmParts(ws).length === 0}
           data-testid="film-export-mp4"
-          onClick={() => job.runFilm(ws)}
+          onClick={() => job.runFilm(ws, beside || undefined)}
         >
           {running ? t('export.running', { percent: Math.floor(job.progress! * 100) }) : t('filmExport.mp4')}
         </button>

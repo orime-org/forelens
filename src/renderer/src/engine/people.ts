@@ -73,13 +73,17 @@ export function lowPose(clip: string | null, ratio: number): Low {
 }
 
 // What a hand is on, and from when to when: the hand gets there over `rise` frames and lets go after `to`.
-interface Hold {
+export interface Hold {
   from: number
   to: number
   rise: number
+  // How many frames it takes to let go.
+  fall: number
   at: { entityId: string; point?: string | undefined } | { position: Vec3 }
 }
 const LET_GO = 8
+// A hand with something else to do within so many frames goes there from where it is, not by way of the person's side.
+const NEXT_SOON = 24
 
 // Everything a person's hands reach for, hold or work on in a scene.
 export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
@@ -88,12 +92,13 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
   for (const o of scene.tracks[id] ?? []) {
     if (o.op !== 'reach' || o.limb === 'head') continue
     const from = contactOf(o)
-    holds[o.limb].push({ from, to: o.startFrame + o.frames, rise: Math.max(1, from - o.startFrame), at: o.target })
+    holds[o.limb].push({ from, to: o.startFrame + o.frames, rise: Math.max(1, from - o.startFrame), fall: LET_GO, at: o.target })
   }
   for (const [thing, track] of Object.entries(scene.tracks)) {
     for (const o of track)
       if (o.op === 'change_state' && o.actor === id)
-        for (const hand of o.hands ?? ['hand_r' as const]) holds[hand].push({ from: o.startFrame, to: o.endFrame, rise: LET_GO, at: { entityId: thing } })
+        for (const hand of o.hands ?? ['hand_r' as const])
+          holds[hand].push({ from: o.startFrame, to: o.endFrame, rise: LET_GO, fall: LET_GO, at: { entityId: thing } })
   }
   for (const thing of Object.keys(scene.entities)) {
     const attaches = (scene.tracks[thing] ?? []).filter((o) => o.op === 'attach')
@@ -106,15 +111,24 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
           from: a.startFrame,
           to: Math.min(a.endFrame ?? Infinity, all[i + 1]?.startFrame ?? Infinity),
           rise: LET_GO,
+          fall: LET_GO,
           at: { entityId: thing },
         })
+    })
+  }
+  for (const all of Object.values(holds)) {
+    all.sort((a, b) => a.from - b.from)
+    all.forEach((hold, i) => {
+      const next = all[i + 1]
+      const leaves = next ? next.from - next.rise : Infinity
+      if (next && leaves >= hold.to && leaves - hold.to <= NEXT_SOON) Object.assign(hold, { to: leaves, fall: next.rise })
     })
   }
   return holds
 }
 
 const { clamp, smoothstep } = THREE.MathUtils
-const strength = ({ from, to, rise }: Hold, frame: number): number => smoothstep(frame, from - rise, from) * (1 - smoothstep(frame, to, to + LET_GO))
+export const strength = ({ from, to, rise, fall }: Hold, frame: number): number => smoothstep(frame, from - rise, from) * (1 - smoothstep(frame, to, to + fall))
 
 const worldOf = (o: THREE.Object3D): THREE.Vector3 => o.getWorldPosition(new THREE.Vector3())
 // Turns a bone in the world by `turn`, part of the way.
@@ -381,7 +395,7 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
     for (const hand of ['hand_l', 'hand_r'] as const) {
       const arm = arms[hand]
       const goal = new THREE.Vector3()
-      let [sum, most] = [0, 0]
+      let sum = 0
       const near = worldOf(arm[2])
       for (const hold of holds[hand]) {
         const s = strength(hold, frame)
@@ -389,9 +403,8 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
         if (!place) continue
         goal.addScaledVector(place, s)
         sum += s
-        most = Math.max(most, s)
       }
-      if (sum > 0) bendLimb(arm, goal.divideScalar(sum), most, PALM * scale)
+      if (sum > 0) bendLimb(arm, goal.divideScalar(sum), Math.min(1, sum), PALM * scale)
     }
   }
 }

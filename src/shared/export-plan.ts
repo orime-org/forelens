@@ -7,6 +7,8 @@ import type { SceneBundle } from './scene-file.js'
 export const ExportTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cut'), sceneId: z.string() }),
   z.object({ kind: z.literal('camera'), sceneId: z.string(), cameraId: z.string().min(1) }),
+  // A scene's finished video with its preview in the corner.
+  z.object({ kind: z.literal('beside'), sceneId: z.string() }),
   // The whole film, called what the project is called.
   z.object({ kind: z.literal('film'), title: z.string() }),
 ])
@@ -42,7 +44,7 @@ export function exportFileName(target: ExportTarget, at: Date): string {
         .slice(0, 60) || 'film'
     }-${stamp}.mp4`
   const { sceneId } = target
-  const part = target.kind === 'cut' ? 'cut' : target.cameraId
+  const part = target.kind === 'camera' ? target.cameraId : target.kind
   if (!FILE_SAFE_ID.test(sceneId) || !FILE_SAFE_ID.test(part)) throw new Error(`unsafe id in export name: ${sceneId}/${part}`)
   return `${sceneId}-${part}-${stamp}.mp4`
 }

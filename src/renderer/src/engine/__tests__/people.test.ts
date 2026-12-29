@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../../../shared/samples/reading.js'
-import { bendLimb, holdsOf, lowPose, strideAt } from '../people.js'
+import { bendLimb, holdsOf, lowPose, strength, strideAt } from '../people.js'
 
 describe('the legs of a walking person', () => {
   const go = (z: number, yawDeg = 0) => [
@@ -45,6 +45,24 @@ it('finds what the hands of the reading scene are on', () => {
   expect(hand_r.some((h) => h.to === Infinity)).toBe(true)
   expect(hand_l).toHaveLength(1)
   expect(holdsOf(scene, 'mei').hand_r).toMatchObject([{ at: { entityId: 'door' } }])
+})
+
+it('takes a hand from one thing straight to the next, and to the side of the body when nothing follows soon', () => {
+  const { scene } = readingSample()
+  const reach = (startFrame: number) => ({
+    op: 'reach' as const,
+    entityId: 'lin',
+    limb: 'hand_l' as const,
+    startFrame,
+    frames: 20,
+    target: { position: [0, 1, 0] as [number, number, number] },
+  })
+  const between = (second: number): number[] => {
+    const { hand_l } = holdsOf({ ...scene, tracks: { lin: [reach(0), reach(second)] } }, 'lin')
+    return Array.from({ length: second - 12 }, (_, i) => hand_l.reduce((n, h) => n + strength(h, 12 + i), 0))
+  }
+  expect(Math.min(...between(30))).toBeCloseTo(1)
+  expect(Math.min(...between(80))).toBe(0)
 })
 
 describe('a bent limb', () => {

@@ -246,7 +246,9 @@ export function App(): JSX.Element {
                       : request.kind === 'takeFrame'
                         ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeFrame(bytes, request.at))
                         : request.kind === 'measureFrames'
-                          ? bridge.readProjectFile(request.root, request.file).then(measureFrames)
+                          ? bridge
+                              .readProjectFile(request.root, request.file)
+                              .then(async (bytes) => new TextEncoder().encode(JSON.stringify(await measureFrames(bytes))))
                           : request.kind === 'wearPicture'
                             ? wearPicture(request.shelf, request.id)
                             : request.kind === 'joinVideos'

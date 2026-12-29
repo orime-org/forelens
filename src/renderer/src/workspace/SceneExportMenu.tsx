@@ -3,6 +3,7 @@ import { ExportProblem, type ExportTarget, type SceneTarget } from '../../../sha
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import type { Translate } from '../i18n.js'
 import { bridge, messageOf } from '../bridge.js'
+import type { Corner } from '../engine/join-videos.js'
 import { exportFilm, type FilmPart } from '../engine/export-film.js'
 import { exportVideo } from '../engine/export-video.js'
 import type { SoundBuffers } from '../engine/sound.js'
@@ -18,7 +19,9 @@ export interface SceneExport {
   // What runs or ran last.
   film: boolean
   run(target: SceneTarget, bundle: SceneBundle, buffers: SoundBuffers, root: string | null): void
-  runFilm(ws: Workspace): void
+  // The finished video of a scene with its preview in the corner.
+  runBeside(ws: Workspace, sceneId: string, corner: Corner): void
+  runFilm(ws: Workspace, beside?: Corner): void
 }
 
 // What the whole film is put together from, scene after scene: the finished video in use, or the preview of the final
@@ -55,11 +58,18 @@ export function useSceneExport(t: Translate): SceneExport {
     result,
     film,
     run: (target, bundle, buffers, root) => start(root, { ...target, sceneId: bundle.scene.id }, exportVideo(bundle, target, buffers, setProgress)),
-    runFilm: (ws) => start(ws.project.root, { kind: 'film', title: ws.project.title }, exportFilm(filmParts(ws), ws.project.format, setProgress)),
+    runBeside: (ws, sceneId, corner) =>
+      start(
+        ws.project.root,
+        { kind: 'beside', sceneId },
+        exportFilm(filmParts({ ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) }), ws.project.format, setProgress, corner),
+      ),
+    runFilm: (ws, beside) =>
+      start(ws.project.root, { kind: 'film', title: ws.project.title }, exportFilm(filmParts(ws), ws.project.format, setProgress, beside)),
   }
 }
 
-// This scene's white-model exports: the final cut, or one camera. It waits for the voices of the scene.
+// This scene's exports: its white model through the final cut or one camera, or its finished video beside the preview. It waits for the voices of the scene.
 export function SceneExportMenu({
   ws,
   bundle,
@@ -76,6 +86,7 @@ export function SceneExportMenu({
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const { progress, result } = job
+  const finished = versionInUse(ws, bundle.scene.id)?.videoUrl
   const run = (target: SceneTarget): void => {
     menu.current?.hidePopover()
     if (buffers) job.run(target, bundle, buffers, ws.project.root)
@@ -99,6 +110,21 @@ export function SceneExportMenu({
         <button data-testid="export-cut" onClick={() => run({ kind: 'cut' })}>
           {t('export.whiteModel')}
         </button>
+        <div className="menu-caption">{t('export.beside')}</div>
+        {(['right', 'left'] as const).map((corner) => (
+          <button
+            key={corner}
+            data-testid={`export-beside-${corner}`}
+            disabled={!finished}
+            title={finished ? undefined : t('export.noFinal')}
+            onClick={() => {
+              menu.current?.hidePopover()
+              job.runBeside(ws, bundle.scene.id, corner)
+            }}
+          >
+            {t(`export.beside.${corner}`)}
+          </button>
+        ))}
         <div className="menu-caption">{t('export.eachCamera')}</div>
         {bundle.cameras.map((c) => (
           <button key={c.id} data-testid={`export-${c.id}`} onClick={() => run({ kind: 'camera', cameraId: c.id })}>

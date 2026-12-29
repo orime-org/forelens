@@ -53,7 +53,8 @@ export function buildWorld(bundle: SceneBundle, { grid = true, as = 'preview' }:
   const scene = new THREE.Scene()
   const graph = buildSceneGraph(bundle.scene, bundle.shapes, bundle.room ?? undefined, bundle.world.gravity, bundle.models, as, bundle.lights.length > 0)
   graph.root.getObjectByName('ground-grid')!.visible = grid
-  scene.add(graph.root, ...(as === 'preview' ? previewLight(bundle) : evenLight()))
+  const light = as === 'preview' ? previewLight(bundle) : { lights: evenLight(), show: () => {} }
+  scene.add(graph.root, ...light.lights)
   if (as === 'preview') {
     const { ground, haze } = surroundings(bundle)
     scene.background = haze
@@ -72,6 +73,7 @@ export function buildWorld(bundle: SceneBundle, { grid = true, as = 'preview' }:
     applyFrame(graph, at)
     for (const h of handovers) if (frame >= h.frame && frame < h.frame + HANDOVER) ease(bundle, graph, h, frame)
     people?.show(frame, at)
+    light.show(frame)
     for (const c of moving) poseCamera(cameras[c.id]!, c, frame, bundle.fps)
   }
   const dispose = (): void =>

@@ -17,9 +17,14 @@ const GROUND = 0x8a7a66
 // Each light with shadows takes one of the few textures a graphics card gives a material.
 const SHADOWS = 4
 
+// How bright a light is at a frame, beside what it is written with.
+export const shineAt = ({ brightness, changes = [] }: SceneLight, frame: number): number =>
+  changes.filter((c) => c.frame <= frame).reduce((last, c) => (c.frame >= last.frame ? c : last), { frame: -1, brightness }).brightness
+
 // The preview's light: what the scene is set to, or soft daylight. Without a light of its own the scene's own walls
 // and roof throw no shadow, so a set with a ceiling is not left in the dark.
-export function previewLight(bundle: SceneBundle): THREE.Object3D[] {
+// `show` sets every light as it shines at a frame.
+export function previewLight(bundle: SceneBundle): { lights: THREE.Object3D[]; show(frame: number): void } {
   const { min, max } = bundle.room ?? roomBounds(bundle.scene)
   const middle = new THREE.Vector3()
     .addVectors(new THREE.Vector3(...min), new THREE.Vector3(...max))
@@ -38,15 +43,21 @@ export function previewLight(bundle: SceneBundle): THREE.Object3D[] {
     },
   ]
   let shadows = 0
-  return (bundle.lights.length > 0 ? bundle.lights : daylight).flatMap((l): THREE.Object3D[] => {
+  const set: ((frame: number) => void)[] = []
+  const lights = (bundle.lights.length > 0 ? bundle.lights : daylight).flatMap((l): THREE.Object3D[] => {
     const power = ORDINARY[l.kind] * l.brightness
-    if (l.kind === 'ambient') return [new THREE.HemisphereLight(l.color, new THREE.Color(l.color).multiply(new THREE.Color(GROUND)), power)]
-    const light =
+    const changing = <T extends THREE.Light>(light: T): T => {
+      if (l.changes) set.push((frame) => (light.intensity = ORDINARY[l.kind] * shineAt(l, frame)))
+      return light
+    }
+    if (l.kind === 'ambient') return [changing(new THREE.HemisphereLight(l.color, new THREE.Color(l.color).multiply(new THREE.Color(GROUND)), power))]
+    const light = changing(
       l.kind === 'sun'
         ? new THREE.DirectionalLight(l.color, power)
         : l.kind === 'lamp'
           ? new THREE.PointLight(l.color, power)
-          : new THREE.SpotLight(l.color, power, 0, Math.PI / 6, 0.5)
+          : new THREE.SpotLight(l.color, power, 0, Math.PI / 6, 0.5),
+    )
     light.position.set(...l.position!)
     if (shadows++ < SHADOWS) {
       light.castShadow = true
@@ -69,6 +80,7 @@ export function previewLight(bundle: SceneBundle): THREE.Object3D[] {
     }
     return [light, light.target]
   })
+  return { lights, show: (frame) => set.forEach((s) => s(frame)) }
 }
 
 // What lies around a scene: in the open, ground that takes shadows, running into haze at the edge.

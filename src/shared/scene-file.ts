@@ -80,6 +80,10 @@ export const SceneLightSchema = z
       .describe('1 is ordinary: daylight for ambient and sun, a household bulb for lamp and spot. 0.1 is a dim night, 3 is glaring.'),
     position: Vec3.optional().describe('Where the light is; for a sun, the side it shines from. Left out for ambient.'),
     target: Vec3.optional().describe('What a sun or a spot shines at.'),
+    changes: z
+      .array(z.object({ frame: z.number().int().nonnegative(), brightness: z.number().nonnegative() }))
+      .optional()
+      .describe('For a light that goes out, comes on or is dimmed in the scene: the brightness it has from that frame on. 0 is out.'),
   })
   .superRefine((l, ctx) => {
     if (l.kind !== 'ambient' && !l.position) ctx.addIssue({ code: 'custom', path: ['position'], message: `${l.kind} light ${l.id} needs a position` })
