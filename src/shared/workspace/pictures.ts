@@ -334,8 +334,12 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
   if (left.length === 0) return null
   // A state without a picture of its own looks as what it comes from, the base picture when nothing is said.
   const like = left.flatMap((w) => {
-    if (w.state === null || stateOf(library, w.name, w.state)?.pictured !== false) return []
+    if (w.state !== null && stateOf(library, w.name, w.state)?.pictured !== false) return []
     const shown = wanted.find((x) => x.name === w.name && x.state !== null && x.files.some((file) => given.includes(file)))
+    if (shown && w.state === null)
+      return [
+        ` ${w.name} is wanted as on its base picture too, because some shots here are in "shots" of none of its states. When it looks as in "${shown.state}" there as well, have the director add those shots to that state.`,
+      ]
     return shown
       ? [
           ` "${w.state}" of ${w.name} has no picture of its own. When it looks as in "${shown.state}", have the director write "of": "${shown.state}" into that state; its picture is then enough.`,

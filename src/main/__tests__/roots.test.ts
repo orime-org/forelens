@@ -145,6 +145,12 @@ describe('one base picture, and what is drawn from it', () => {
     expect(ask()).toContain('have the director write "of": "on its side" into that state')
     library.scenes[1]!.states!.at(-1)!.of = 'on its side'
     expect(ask()).toBeNull()
+    // A shot that no state is named for shows it as on its base picture.
+    library.scenes[1]!.summary = '1. A | wide\n2. B | close'
+    library.scenes[1]!.states!.at(-1)!.shots = [2]
+    expect(ask()).toContain('have the director add those shots to that state')
+    library.scenes[1]!.states![0]!.shots = [1, 2]
+    expect(ask()).toBeNull()
   })
   it('draws every other picture from the base picture itself', () => {
     const library = film(base, fallen, picture('Boy', 'boy.png'))
