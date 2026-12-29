@@ -41,7 +41,10 @@ export interface GatewayModel {
 }
 
 export async function listModels(): Promise<GatewayModel[]> {
-  const r = await fetch(`${GATEWAY}/v1/models`)
+  // Asking for the list costs nothing, so it is asked for again whatever went wrong on the way.
+  const r = await send(`${GATEWAY}/v1/models`, {}, () => true).catch((error: unknown) => {
+    throw new Error(`the gateway's list of models could not be read, nothing was sent or paid for: ${networkReason(error)}`)
+  })
   if (!r.ok) throw new Error(`gateway model list: ${r.status} ${await r.text()}`)
   const body = (await r.json()) as { data?: GatewayModel[] } | GatewayModel[]
   return Array.isArray(body) ? body : (body.data ?? [])
