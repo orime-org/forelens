@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { Judge } from '../judging.js'
+import { claimsOf } from '../scene-claims.js'
 import { brokenChanges, changesOf, reviewScene, shotSize } from '../scene-review.js'
 
 let root: string
@@ -23,6 +24,7 @@ const work = (judge: Judge, mark = 'aaaaaaaa', bundle = readingSample()) =>
     bundle,
     meant: [],
     planned: ['Lin reads'],
+    looks: ['Chair: chair.png'],
     judge,
     pictures: async (frames) => [`${frames.length}.jpg`],
   })
@@ -37,6 +39,64 @@ describe('the changes of a scene', () => {
     expect(has(/Letter \(letter\), held by nobody until then, is now held by Lin \(lin\) \(hand_r\)/)).toBe(true)
     expect(has(/Letter \(letter\) becomes "open", by Lin/)).toBe(true)
     expect(has(/Lin \(lin\) reaches with hand_r for Letter/)).toBe(true)
+  })
+})
+
+describe('what hangs on a thing', () => {
+  it('is asked what holds it, once for as long as it hangs', () => {
+    const b = readingSample()
+    b.shapes['chair'] = {
+      ...b.shapes['chair']!,
+      attachPoints: { ...b.shapes['chair']!.attachPoints, back: { position: [0, 0.7, -0.4], rotationDeg: [0, 0, 0] } },
+    }
+    b.scene.tracks = { letter: [{ op: 'attach', entityId: 'letter', to: { entityId: 'chair', point: 'back' }, startFrame: 0, endFrame: 48 }] }
+    const asked = changesOf(b).changes.filter((c) => c.text.includes('What holds it there?'))
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.text).toMatch(/^frames 0-47 .*Letter \(letter\) stays up on .*\(chair\) with nothing under it/)
+  })
+
+  it('asks of each thing that is only said to be so whether it is, but not of what the user settled', async () => {
+    const b = readingSample()
+    b.shapes['lamp'] = { ...b.shapes['lamp']!, fixed: true }
+    b.scene.startState.transforms['lamp'] = { position: [0, 1.6, 0], yawDeg: 0 }
+    b.shapes['mei'] = {
+      ...b.shapes['mei']!,
+      limits: { reach: 3 },
+      attachPoints: { ...b.shapes['mei']!.attachPoints, back: { position: [0, 1, -0.3], rotationDeg: [0, 0, 0] } },
+    }
+    b.scene.tracks = { letter: [{ op: 'attach', entityId: 'letter', to: { entityId: 'mei', point: 'back' }, startFrame: 0, endFrame: 48 }] }
+    b.world = { ...b.world, gravity: 1.62 }
+    b.waivers = [
+      { id: 'w', rule: 'untouched', entityId: 'door', startFrame: 0, endFrame: 48, reason: 'a draught' },
+      { id: 'x', rule: 'untouched', entityId: 'chair', startFrame: 0, endFrame: 48, reason: 'a ghost', by: 'user' },
+    ]
+    const texts = claimsOf(b).map((c) => c.text)
+    const has = (pattern: RegExp): number => texts.filter((t) => pattern.test(t)).length
+    expect(has(/Lamp \(lamp\) is said to be fixed to the building.* It touches nothing/)).toBe(1)
+    expect(has(/Mei \(mei\) is given limits of its own.*reach 3 \(for others here: reach 0\.9/)).toBe(1)
+    expect(has(/^frames 0-47 .*Letter \(letter\) is said to stay on Mei \(mei\) at the point "back"/)).toBe(1)
+    expect(has(/Door \(door\) \(untouched\), and it was let pass for this reason: "a draught"/)).toBe(1)
+    expect(has(/a world of its own.*gravity 1\.62 \(the real one: 9\.81\)/)).toBe(1)
+    expect(texts).toHaveLength(5)
+    expect(claimsOf(readingSample())).toEqual([])
+  })
+
+  it('has the judge ask them first, with the base pictures', async () => {
+    let asked = ''
+    await reviewScene({
+      root,
+      sceneId: 'reading',
+      title: 'Reading',
+      mark: 'aaaaaaaa',
+      bundle: readingSample(),
+      meant: ['a ghost shuts the door'],
+      planned: [],
+      looks: ['Chair: chair.png'],
+      judge: async (i, message, t) => ((asked = message), everythingHolds(i, message, t)),
+      pictures: async () => [],
+    })
+    expect(asked).toMatch(/\n- Chair: chair\.png\n/)
+    expect(asked).toMatch(/\n1\. Said by whoever built the scene.*"a ghost shuts the door"/)
   })
 })
 
@@ -70,6 +130,54 @@ describe('a hand on a door', () => {
     expect(said(3, 0.07, true)).toMatch(/on the side of it away from Mei \(mei\); nothing between it and the camera\.$/)
     expect(said(-3, 0.07, false)).toMatch(/away from Mei \(mei\); the camera sees it behind .*Door \(door\)\.$/)
     expect(said(3, -0.07, false)).toMatch(/the camera sees it behind Door \(door\)\.$/)
+  }, 20_000)
+})
+
+describe('which way somebody turns', () => {
+  // Mei faces along +z, towards or away from a camera on that axis: her left is +x.
+  const said = (camera: number, track: unknown[]): string => {
+    const b = readingSample()
+    b.scene.startState.transforms['mei'] = { position: [0, 0, 0], yawDeg: 0 }
+    b.scene.tracks = { mei: track as never }
+    b.cameras = b.cameras.map(({ id, sensor }) => ({ id, sensor, position: [0, 1.4, camera], target: [0, 1, 0], focalLength: 24 }))
+    b.room = null
+    return changesOf(b).turns.join('\n')
+  }
+  const turn = (from: number, to: number): unknown => ({
+    op: 'move',
+    entityId: 'mei',
+    keys: [
+      { frame: 0, position: [0, 0, 0], yawDeg: from },
+      { frame: 20, position: [0, 0, 0], yawDeg: to },
+    ],
+  })
+
+  it('is told by the shoulder it goes over and the side the camera then sees', () => {
+    expect(said(4, [turn(0, 90)])).toMatch(
+      /over the left shoulder, by 90°; the camera sees their face from the front.* before it, .*right side.* halfway round, and the right side of their face, turned to the right of/,
+    )
+    expect(said(-4, [turn(0, -90)])).toMatch(
+      /over the right shoulder, by 90°; the camera sees only the back of their head.* before it, .* halfway round, and the right side of their face, turned to the right of/,
+    )
+  }, 20_000)
+
+  it('is told of a head that turns on the shoulders, and not of one that hardly does', () => {
+    const look = (x: number, z: number): unknown => ({
+      op: 'reach',
+      entityId: 'mei',
+      limb: 'head',
+      target: { position: [x, 1.5, z] },
+      startFrame: 0,
+      frames: 30,
+    })
+    expect(said(-4, [look(3, -1)])).toMatch(
+      /the head turns on the shoulders to their own left, .* the left side of their face, turned to the left of the picture/,
+    )
+    expect(said(-4, [look(0.3, 3)])).toBe('')
+  }, 20_000)
+
+  it('takes a number that starts anew for the small turn it is', () => {
+    expect(said(4, [turn(170, 190), { ...(turn(-170, -165) as object), keys: [{ frame: 21, position: [0, 0, 0], yawDeg: -170 }] }])).toBe('')
   }, 20_000)
 })
 
@@ -111,6 +219,33 @@ describe('who is in front of what', () => {
     expect(near).toHaveLength(readingSample().cut.shots.length)
     for (const c of near) expect(c).toMatch(/^shot \d, frames .*\(mei\) is nearer the camera than .*\(chair\) and stands before \d+% of it\.$/)
     for (const c of said(-4)) expect(c).toMatch(/\(chair\) is nearer the camera than .*\(mei\)/)
+  })
+})
+
+describe('a cut to the other side of two people', () => {
+  // Mei and somebody else face each other across x; the cameras of the two shots stand at these z.
+  const said = (first: number, second: number): string[] => {
+    const b = readingSample()
+    const [one, two] = b.cut.shots
+    b.scene.entities['ann'] = b.scene.entities['mei']!
+    b.shapes['ann'] = b.shapes['mei']!
+    b.scene.startState.transforms['mei'] = { position: [-0.6, 0, 0], yawDeg: 90 }
+    b.scene.startState.transforms['ann'] = { position: [0.6, 0, 0], yawDeg: -90 }
+    b.scene.tracks = {}
+    b.room = null
+    const [{ sensor }] = b.cameras as [(typeof b.cameras)[0]]
+    b.cameras = [first, second].map((z, i) => ({ id: `c${i}`, sensor, position: [0.2, 1.4, z], target: [0, 1, 0], focalLength: 24 }))
+    b.cut.shots = [
+      { ...one!, cameraId: 'c0' },
+      { ...two!, cameraId: 'c1' },
+    ]
+    return changesOf(b).changes.flatMap((c) => (c.text.includes('other side of them') ? [c.text] : []))
+  }
+
+  it('is a change of its own, and one on the same side is none', () => {
+    expect(said(5, 4)).toEqual([])
+    expect(said(5, -4)).toHaveLength(1)
+    expect(said(5, -4)[0]).toMatch(/\(mei\) is to the left of .*ann.* in the picture before it and to the right after it/)
   })
 })
 
@@ -163,6 +298,16 @@ describe('how large somebody is in the picture', () => {
     expect(near).toHaveLength(readingSample().cut.shots.length)
     expect(far).toHaveLength(near.length)
     for (const [i, n] of near.entries()) expect(n / far[i]!).toBeCloseTo(2, 0)
+  })
+})
+
+describe('whether somebody stands or sits', () => {
+  it('is told of everyone in each shot, since a pillar does not show it', () => {
+    const b = readingSample()
+    const bodies = changesOf(b).framed.filter((c) => c.includes('stands or sits'))
+    expect(bodies).toHaveLength(b.cut.shots.length * 2)
+    expect(bodies.join('\n')).toMatch(/\(lin\) stands.*sitting on .*\(chair\) from \d/)
+    expect(bodies.join('\n')).toMatch(/\(mei\) stands.*: on their feet from its first frame to its last\./)
   })
 })
 
@@ -227,5 +372,5 @@ describe('reviewing a scene', () => {
     await expect(work(async (_, __, { take }) => void take({ verdicts: [{ n: 2, found: 'nothing', holds: false, mend: 'later' }] }))).rejects.toThrow(
       /say in weight/,
     )
-  })
+  }, 20_000)
 })

@@ -115,6 +115,7 @@ interface ForeLensBridge {
         | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] }
         | { runId: string; kind: 'stopWork'; taskIds: string[] }
         | { runId: string; kind: 'steps'; steps: Step[] }
+        | { runId: string; kind: 'checked'; projectId: string; title: string; holds: boolean }
         | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
         | {
             runId: string
@@ -128,7 +129,7 @@ interface ForeLensBridge {
             for?: { scene?: string; scenes: string[] }
           }
         | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null }
-        | { runId: string; kind: 'outOfDate'; root: string; files: string[]; is: boolean }
+        | { runId: string; kind: 'outOfDate'; root: string; files: string[]; is: boolean; rows: Step[] }
         | {
             runId: string
             kind: 'library'

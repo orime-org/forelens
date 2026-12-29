@@ -5,12 +5,14 @@ import { shownPath, withDuration, writtenActions } from './actions.js'
 import { type Locale, type Translate } from '../i18n.js'
 import { defaultDirector } from '../app/crew.js'
 import {
+  filmReady,
   nameOf,
   pinOf,
   resultPage,
   sceneJob,
   sceneVersions,
   shownCutId,
+  shownFor,
   versionInUse,
   versionShown,
   type PreviewView,
@@ -26,6 +28,7 @@ import { audioContext, sceneBundle, useSceneMedia } from '../app/media.js'
 import { useSteady } from '../app/steady.js'
 import { attachmentsFrom, droppedFiles } from '../app/files.js'
 import { durationsOf, startPlayback } from '../engine/sound.js'
+import { FilmEnded } from './FilmEnded.js'
 import { AgentPanel, type PanelActions } from './AgentPanel.js'
 import { ProblemBox } from './ProblemBox.js'
 import { Rail } from './Rail.js'
@@ -109,9 +112,6 @@ export function ProjectPage({
   }, [drawer])
   const [problemBox, setProblemBox] = useState<{ mark: PhysicsMark; anchor: Anchor } | null>(null)
   const [at, setFrame] = useState(0)
-  // Never past the scene's last frame: a shorter scene is on screen before the frame of the one before it is let go, and
-  // an agent may shorten the open one.
-  const frame = bundle ? Math.min(at, bundle.scene.lengthFrames - 1) : at
   // Playback: where it was started from, and a token that changes on every start so starting over always restarts.
   const [play, setPlay] = useState<{ from: number; token: number } | null>(null)
   const startPlay = (from: number): void => setPlay({ from, token: ++playCount })
@@ -164,6 +164,14 @@ export function ProjectPage({
   const job = sceneId ? sceneJob(ws, sceneId) : null
   const stale = final?.status === 'stale' ? final : null
   const finalPlays = ws.ui.look === 'final' && !!final?.videoUrl
+  // A finished video may go on longer than its white model: the time runs to the end of the longer one.
+  const [filmFrames, setFilmFrames] = useState<Record<string, number>>({})
+  const length = Math.max(bundle?.scene.lengthFrames ?? 0, finalPlays ? (filmFrames[final!.videoUrl!] ?? 0) : 0)
+  // Never past the last frame: a shorter scene is on screen before the frame of the one before it is let go, and an
+  // agent may shorten the open one.
+  const frame = bundle ? Math.min(at, length - 1) : at
+  // While the whole film is watched, the white model does not cover its picture.
+  const [watching, setWatching] = useState(false)
 
   const [shotEnds, nextFilm, volume] = useShotEnds(ws, bundle, sceneId, finalPlays ? final!.videoUrl : null)
 
@@ -221,6 +229,7 @@ export function ProjectPage({
     stopPlay()
     showMain()
     setPaper(null)
+    setWatching(false)
     dispatch({ type: 'setUi', ui: { pageId: null, film: false } })
     if (target.sceneId === sceneId) setFrame(target.frame)
     else {
@@ -317,6 +326,7 @@ export function ProjectPage({
     openTaskSource,
     openNote: (note) => openNote(note, 'chat'),
     openPaper,
+    playFilm,
     openAssets: () => setDrawer('assets'),
     openPage,
     openAsset,
@@ -406,7 +416,7 @@ export function ProjectPage({
     setFilmEnded(false)
     if (playing) return stopPlay()
     setPlayed(true)
-    const from = bundle && frame >= bundle.scene.lengthFrames - 1 ? 0 : frame
+    const from = bundle && frame >= length - 1 ? 0 : frame
     setFrame(from)
     startPlay(from)
   }
@@ -415,6 +425,17 @@ export function ProjectPage({
     setPlayed(true)
     if (sceneOrder[0]) jumpTo({ sceneId: sceneOrder[0], frame: 0 })
     startPlay(0)
+  }
+  // The film the user agrees to: every scene in the version it uses, and a click on the picture pins a note there.
+  function playFilm(): void {
+    dispatch({ type: 'setUi', ui: { look: 'final', finalBySceneId: {}, annotating: true } })
+    restart()
+    setWatching(true)
+  }
+  const agreeing = ws.steps.find((s) => s.state === 'awaiting_user' && shownFor(ws, s).includes('film'))
+  const answerFilm = (change?: string): void => {
+    setFilmEnded(false)
+    dispatch({ type: 'answerStep', title: agreeing!.title, ...(change === undefined ? {} : { change }) })
   }
 
   const shownCut = sceneId ? shownCutId(ws, sceneId) : undefined
@@ -477,6 +498,7 @@ export function ProjectPage({
             onOpen={(id) => {
               stopPlay()
               setPaper(null)
+              setWatching(false)
               dispatch({ type: 'setUi', ui: { pageId: null } })
               dispatch({ type: 'openScene', sceneId: id })
             }}
@@ -517,6 +539,7 @@ export function ProjectPage({
               dispatch({ type: 'setUi', ui: { look: target.final ? 'final' : 'preview' } })
               jumpTo(target)
             }}
+            onPlay={filmReady(ws) ? playFilm : null}
             onExport={() => setFilmExport(true)}
             onMaker={(...shot) => void setShotMaker(...shot)}
             onAnnotateScript={(note, at) => annotateAt({ kind: 'script', ...note }, at)}
@@ -643,8 +666,9 @@ export function ProjectPage({
                 highlight={highlight}
                 started={play}
                 nextVideo={nextFilm}
+                watching={watching}
+                onFilmLength={(url, seconds) => setFilmFrames((all) => ({ ...all, [url]: Math.floor(seconds * bundle.fps) }))}
                 volume={volume}
-                still={finalPlays ? (shotEnds[0]?.first ?? null) : null}
                 t={t}
                 onView={(view) => dispatch({ type: 'setUi', ui: { preview: view } })}
                 onFinal={(id) => pickFinal(scene.id, id)}
@@ -663,16 +687,7 @@ export function ProjectPage({
                 onPath={(path) => (pathOp?.op === 'go' ? editAction({ ...pathOp, path }) : Promise.resolve())}
                 onPathDone={() => dispatch({ type: 'setUi', ui: { pathOpId: null } })}
                 status={statusBar}
-                overlay={
-                  filmEnded && (
-                    <div className="overlay" data-testid="film-ended">
-                      <p>{t('film.ended')}</p>
-                      <button className="primary" onClick={restart}>
-                        {t('timeline.restart')}
-                      </button>
-                    </div>
-                  )
-                }
+                overlay={filmEnded && <FilmEnded t={t} onAnswer={agreeing ? answerFilm : null} onRestart={watching ? playFilm : restart} />}
               />
             </div>
             <Timeline
@@ -680,6 +695,7 @@ export function ProjectPage({
               entities={scene.files.scene.entities}
               soundDurations={durationsOf(buffers ?? {})}
               frame={frame}
+              length={length}
               playState={playState}
               editVersions={scene.files.scene.editVersions}
               finalCutId={scene.files.scene.finalCutId}

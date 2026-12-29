@@ -64,15 +64,17 @@ export function libraryText(library: Library): string {
   ].join('\n')
 }
 
-// The finished video each scene is seen with in the film, in order; `file` is null for one that has none yet.
-export function filmFiles(records: unknown): { id: string; title: string; file: string | null }[] {
+// The finished video each scene is seen with in the film, in order; `file` is null for one that has none yet. `old`: also
+// one that is out of date.
+export function filmFiles(records: unknown, old = false): { id: string; title: string; file: string | null }[] {
   const kept = z
     .object({ scenes: z.array(z.object({ id: z.string(), title: z.string() })), generations: z.array(GenerationSchema).default([]) })
     .safeParse(records)
   if (!kept.success) return []
   return kept.data.scenes.map(({ id, title }) => {
     const delivered = kept.data.generations.filter(
-      (g) => g.target.kind === 'scene' && g.target.sceneId === id && g.mode === 'delivery' && g.status === 'ready' && g.videoUrl,
+      (g) =>
+        g.target.kind === 'scene' && g.target.sceneId === id && g.mode === 'delivery' && (g.status === 'ready' || (old && g.status === 'stale')) && g.videoUrl,
     )
     const newest = delivered.reduce<(typeof delivered)[number] | null>((a, g) => (a && a.version > g.version ? a : g), null)
     return { id, title, file: newest && fileOf(newest.videoUrl!) }

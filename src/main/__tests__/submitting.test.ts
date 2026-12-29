@@ -12,7 +12,15 @@ import type { Task } from '../../shared/workspace/records.js'
 // The alpha of the one dot in the picture that is read.
 const alpha = vi.hoisted(() => ({ is: 255 }))
 vi.mock('electron', () => ({
-  nativeImage: { createFromPath: () => ({ isEmpty: () => false, toBitmap: () => Buffer.from([9, 9, 9, alpha.is]), toJPEG: () => Buffer.from('light') }) },
+  nativeImage: {
+    createFromPath: () => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: 1, height: 1 }),
+      toBitmap: () => Buffer.from([9, 9, 9, alpha.is]),
+      toJPEG: () => Buffer.from('light'),
+    }),
+    createFromBitmap: () => ({ toJPEG: () => Buffer.from('on ground') }),
+  },
 }))
 
 const text = (key: string, values?: Record<string, string | number>): string => `${key} ${values?.['reason'] ?? ''}`
@@ -46,7 +54,7 @@ it('never sends a paid submission twice when the first may have arrived', async 
   expect(fetched).toHaveBeenCalledTimes(1)
 })
 
-it('sends a heavy picture as a JPEG, and as it is when it is light or see-through', async () => {
+it('sends a heavy picture as a JPEG, a light one as it is, and a see-through one of any size on plain ground', async () => {
   const root = mkdtempSync(join(tmpdir(), 'send-'))
   writeFileSync(join(root, 'heavy.png'), Buffer.alloc(1_000_001))
   writeFileSync(join(root, 'light.png'), 'png')
@@ -54,12 +62,13 @@ it('sends a heavy picture as a JPEG, and as it is when it is light or see-throug
   const sentAs = async (file: string): Promise<unknown> => {
     fetched.mockClear()
     await submitTask(root, 'k', 'm', { image: file }, text)
-    return fetched.mock.calls[0]![1].headers['content-type']
+    const { headers, body } = fetched.mock.calls[0]![1]
+    return `${headers['content-type']} ${Buffer.from(body).subarray(0, 9).toString()}`
   }
-  expect(await sentAs('heavy.png')).toBe('image/jpeg')
-  expect(await sentAs('light.png')).toBe('image/png')
+  expect(await sentAs('heavy.png')).toBe('image/jpeg light')
+  expect(await sentAs('light.png')).toBe('image/png png')
   alpha.is = 0
-  expect(await sentAs('heavy.png')).toBe('image/png')
+  expect(await sentAs('light.png')).toBe('image/jpeg on ground')
 })
 
 it('lets the director stop any work, another agent its own, and nobody the turn that asks', () => {

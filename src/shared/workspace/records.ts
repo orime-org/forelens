@@ -88,13 +88,32 @@ export type Task = z.infer<typeof TaskSchema>
 
 // A row of the film's task table, which the director writes and keeps: a piece of work on the way to the finished film,
 // and the agent who does it. `awaiting_user`: made and checked, and the user has yet to agree to it;
-// `files`: what they look at for that, by path in the project folder.
-export const STEP_STATES = ['todo', 'in_progress', 'awaiting_user', 'done'] as const
+// `files`: what they look at for that, by path in the project folder. `checking`: made, and somebody who did not make it
+// is looking whether it is; only then it is `done`, and `checked` says that it went that way. `remakes`: the file it
+// makes again, whose sources were exchanged; ForeLens puts such a row in by itself.
+// What the user looks at in ForeLens itself to agree to a row: the papers of the film, and the film as it plays.
+export const SHOWN = ['original', 'script', 'plan', 'shots', 'film'] as const
+export type Shown = (typeof SHOWN)[number]
+export const STEP_STATES = ['todo', 'in_progress', 'checking', 'awaiting_user', 'done'] as const
 export const StepSchema = z
-  .object({ title: z.string().min(1), who: z.string().optional(), state: z.enum(STEP_STATES), files: z.array(z.string().min(1)).optional() })
+  .object({
+    title: z.string().min(1),
+    who: z.string().optional(),
+    state: z.enum(STEP_STATES),
+    files: z.array(z.string().min(1)).optional(),
+    shows: z.array(z.enum(SHOWN)).optional(),
+    remakes: z.string().optional(),
+    checked: z.literal(true).optional(),
+  })
   // Projects from before made pictures and clips stopped waiting for a yes: the user pins notes on those instead.
   .transform((s) => (s.state === 'awaiting_user' && s.files?.some(mediaOf) ? { ...s, state: 'in_progress' as const } : s))
 export type Step = z.infer<typeof StepSchema>
+// Rows for what has to be made again, put before the first row that is not done; what is on the table already stays once.
+export function withRemakes(steps: Step[], rows: Step[]): Step[] {
+  const anew = rows.filter((r, i) => !steps.some((s) => s.remakes === r.remakes && s.state !== 'done') && rows.findIndex((x) => x.remakes === r.remakes) === i)
+  const at = steps.findIndex((s) => s.state !== 'done')
+  return anew.length === 0 ? steps : steps.toSpliced(at < 0 ? steps.length : at, 0, ...anew)
+}
 
 // Something to generate at the gateway; `scene`: the scene the one clip is the whole real video of; `shows`: who or what
 // a picture is of; `scenes`: the scenes it is made for.

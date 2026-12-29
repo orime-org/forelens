@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { resolveSegments } from '../shared/edit-version.js'
-import { FINAL_OF, isFinal, modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
+import { FINAL_OF, isFinal, modelProblem, SOUND_OF_PICTURE, SOUND_OF_PICTURE_SECONDS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import {
   fileOf,
@@ -23,15 +23,15 @@ import {
   voiceProblem,
   type Library,
 } from '../shared/workspace/pictures.js'
-import { standingProblem, viewsAsNow } from '../shared/workspace/standing.js'
+import { standingProblem, viewProblem, viewsAsNow } from '../shared/workspace/standing.js'
 import { drawnFromProblem } from '../shared/workspace/roots.js'
 import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
-import { madeOfStretch, whiteModelProblem } from '../shared/workspace/white-model.js'
+import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/workspace/white-model.js'
 import { madeFiles } from './made-by.js'
 import { causesOf } from './scene-review.js'
 import { askBeforeNext, planIn, reviewWords, wrongWith } from './film-review.js'
 import type { Judge } from './judging.js'
-import { filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
+import { fileSeconds, filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { askedOnce } from './asked-once.js'
 import { loadRecords } from './chat-log.js'
@@ -50,7 +50,7 @@ import {
   planProblem,
   weighed,
 } from './studio.js'
-import { finalInput, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
+import { finalInput, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
 import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
 
@@ -123,7 +123,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .min(1)
         .optional()
         .describe(
-          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, or which picture it is made from has changed since",
+          "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, which picture it is made from has been replaced since, or what came out wrong in a clip made from it because of it; small things its review left are no reason",
         ),
       full_size_wanted: z
         .string()
@@ -227,6 +227,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         )
         const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root)) : null
         if (rooted) throw new Error(rooted)
+        const unplaced = shows && state === undefined && !anew && !isFinal(model) ? viewProblem(readLibrary(records), madeFiles(root), shows, input) : null
+        if (unplaced) throw new Error(unplaced)
         if (old) throw new Error(old)
         const draft = isFinal(model) ? wrongWith(root, String(input['draft']), true) : null
         if (draft)
@@ -234,11 +236,20 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             `The full size shows everything the sample shows, and this is still wrong in it:\n${draft}\nMend it and make a new sample first, or, when the user has said that it is good as it is, put that down with accept_result.`,
           )
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
+        if (model === SOUND_OF_PICTURE && fileSeconds(root, String(input['video'])) > SOUND_OF_PICTURE_SECONDS + 0.1)
+          throw new Error(
+            `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip.`,
+          )
         const listed = (await listModels()).find((m) => m.id === model)
         if (listed?.modality === 'video' && !isFinal(model)) {
           const shapes = shapeProblem(await pictureSizes(root, input))
           if (shapes) throw new Error(shapes)
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
+          const room = roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0)
+          if (room.is > room.most)
+            throw new Error(
+              `the prompt is ${room.is} long, and there is room for ${room.most} (Chinese characters, or half an English word each; spoken lines and file marks are not counted). The more it says, the less the model follows the white model, and what it does right by itself comes apart. Do not shorten sentence by sentence: write it anew. Say who is who in the white model and what each picture is; then for each shot its size, as it is in the white model, and what happens, as whole movements with the way they go in the picture, what is felt, and what a hand touches; then what is heard. Leave out what the white model shows (places, paths, seconds), what the pictures show, how a body does what everybody does, and what would be so anyway.`,
+            )
           const library = inThisClip(root, studio, readLibrary(records), filesIn(root, input))
           if (
             scenes.length === 0 &&
@@ -303,6 +314,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               `Not held against the white model yet: ${unseen.map((f) => f.file).join(', ')}. Call photograph_shot with the scene, the frame it shows and the picture as \`over\`, open what comes back, and look at every person and thing: in its place, at its size, turned the right way. A video copies what is wrong in its frame. Make a frame that does not fit again, then call generate.`,
             )
         }
+        const colored = listed?.modality === 'image' ? whiteFramesIn(madeFiles(root), filesIn(root, input)) : []
+        if (colored.length > 0)
+          throw new Error(
+            `${colored.join(', ')} is a frame of the white-model video, and a picture painted from it keeps some of its colours: a blue box on the table, a cyan mat, a red door. Take the still with photograph_shot, which has none, with \`without\` when nobody is to be in it, and say what each thing is by where it is and not by a colour.`,
+          )
         // A moment of a shot shows the same people and place as every clip.
         if (listed?.modality === 'image' && !shows) {
           const library = readLibrary(records)
@@ -379,6 +395,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
                 ...given,
                 plan,
                 whole: scene !== undefined,
+                ...(clip ? { room: roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
                 causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
               },
               judge,

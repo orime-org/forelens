@@ -204,7 +204,8 @@ export interface SceneBundle {
   lights: SceneLight[]
   world: World
   // A reason whose action is gone is `gone`: it keeps nothing and is listed as no longer needed.
-  waivers: (Waiver & { gone?: true })[]
+  // `by` marks those the user gave in the window, whose word settles them.
+  waivers: (Waiver & { gone?: true; by?: 'user' })[]
 }
 
 // What the physics check reads of a scene. Without a cut it is one shot from beginning to end.

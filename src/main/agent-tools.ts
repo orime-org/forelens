@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AskUserSchema } from '../shared/ask-user.js'
-import { FILMING_MAX, JoiningSchema, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
+import { FILMING_MAX, JoiningSchema, SHOWN, STEP_STATES, type CrewMember, type Task } from '../shared/workspace/records.js'
 export { AnswerSchema, type Answer, type AskUser } from '../shared/ask-user.js'
 
 // The tools ForeLens offers the agents' programs (Claude Code, Codex) over MCP, from a server on this computer only.
@@ -14,6 +14,7 @@ export const ASK_USER_TOOL = {
   description:
     'Ask the user what you need to know before you go on, as a card of one to four questions. The call waits until the user answers; ' +
     'the result is their answers (the options they picked and anything they wrote, each naming its question by index from 0). ' +
+    'What the user has to judge by eye, such as how near the camera is, where the light comes from, where somebody stands, a colour or a look, is shown, never described: every option then carries a `picture` of what it leads to, alike in all but that. The questions are about what is seen in the film, in words a viewer uses. ' +
     "Use it when you genuinely need an answer to continue. Put every answer you are offering in the options; each question also gets a line for the user's own words.",
   inputSchema: z.toJSONSchema(AskUserSchema),
 }
@@ -130,14 +131,24 @@ export const TableSchema = z.object({
         state: z
           .enum(STEP_STATES)
           .describe(
-            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, its files, a button to agree and a line for what to change, so do not ask with ask_user besides; done: made, and checked by you. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
+            "todo; in_progress; awaiting_user: only for the script and the film's plan with its shots, before the work begins, and for the whole film at the very end, once review_film finds nothing: a card above your message box shows the user its title, buttons that open what it is about, buttons to agree or not, and a line for what to change, so do not ask with ask_user besides; checking: ForeLens sets it while somebody looks; done: made, and right by your own look. ForeLens then has somebody who did not make it check the row, unless its pictures and clips were looked at already, and only when they pass it is it done; else it goes back to in_progress and you are told why. The user judges pictures and clips by looking at them and pinning notes, so those never wait for them",
           ),
         files: z
           .array(z.string().min(1))
           .optional()
           .describe(
-            'For done: what was made, pictures, videos, sounds or texts, by path in the project folder, such as generated/mei.png. For awaiting_user: what the user looks at to agree, left out for the script, the plan, the shots and the whole film, which they see in ForeLens',
+            'For done: what was made, all of it, pictures, videos, sounds, scenes or texts, by path in the project folder, such as generated/mei.png; whoever checks the row looks at these. For awaiting_user: what the user looks at to agree, when it is a file of its own; the script, the plan, the shots and the whole film go into shows',
           ),
+        shows: z
+          .array(z.enum(SHOWN))
+          .optional()
+          .describe(
+            'For awaiting_user: what the user looks at in ForeLens to agree. Each gives the card a button that opens it: original, script, plan (picture and sound), shots, or film, which plays the finished film from its beginning. A row that waits for the user always has shows or files',
+          ),
+        remakes: z
+          .string()
+          .optional()
+          .describe('Only on a row ForeLens put in: the file this row makes again. Leave it on the row; done once the film shows a new one in its place'),
       }),
     )
     .min(1),
@@ -146,7 +157,7 @@ export const TABLE_TOOL = {
   name: 'task_table',
   description:
     "Writes the film's task table, which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done. " +
-    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out.',
+    'Give the whole table every time; it takes the place of the one before, so rows can be added, changed, moved and left out. Every row goes the same way: on the list, made, checked by somebody else, done. The checks take some minutes. You need not wait for them: go on, or end your reply, and what they found comes to you as a message. When a picture or voice is exchanged, ForeLens puts in a row for everything the film still shows that was made from the old one; those stay until each is made again and checked.',
   inputSchema: z.toJSONSchema(TableSchema),
 }
 
@@ -172,8 +183,8 @@ export const PLAN_TOOL = {
 export const BACKGROUND_TOOL = {
   name: 'run_in_background',
   description:
-    'Start a piece of work that takes more than a minute (building a set, making a model, generating pictures or video) in the background, and return at once. ' +
-    'A worker with your role, your project folder and your tools does it; several can run at the same time. When it finishes, its report comes back to you as a new message, which can only reach you after your present reply has ended: never sleep or wait for it. Check the result then and tell the user. ' +
+    'Start a piece of work that takes more than a minute (building a set, making a model, cutting clips together, checking what is there) in the background, and return at once. ' +
+    'A worker with your role, your project folder and your tools, except those that ask the user and `generate`, does it: call `generate` yourself, which goes on in the background by itself; several can run at the same time. When it finishes, its report comes back to you as a new message, which can only reach you after your present reply has ended: never sleep or wait for it. Check the result then and tell the user. ' +
     'The brief is all the worker knows of the conversation, so write everything it needs.',
   inputSchema: z.toJSONSchema(
     z.object({

@@ -51,7 +51,7 @@ const PLAN = [
 const IN_LINE = [
   'The screenplay, the plan and the shots tell one film and always agree with each other. You alone write them: the user pins notes on their words, or says what they want different, and you make the change. Whenever anything in one of them changes, for whatever reason (a note, a wish said to any agent, your own rewrite), go through the other two for everything that rests on it, and bring them in line in the same breakdown, and write it with write_plan. A line cut changes the shot it was said in; a scene moved to the night changes its heading, its light and every shot that shows the sky; a new shot can need words, a prop or a place. An original the user brought is never changed.',
   'Then look at what was made from them: have the agents responsible change the sets, the performance, the lines on the timeline and the cameras that no longer fit, naming the scenes and what is different. Pictures and videos that no longer fit are made again too, once what they are made from is right; tell the user which ones.',
-  'Mend every fault where it came in. A note of the user or a finding shows it in a clip, and it can have come in at any step before: the words of the plan, a base picture, a state, a voice, the white model, the prompt, the clip itself. `trace` shows the steps something came from and everything made from each; go back to the first one that is wrong, have that mended, and then everything that rests on it made again, in order, and nothing else. A base picture that is exchanged takes with it every picture drawn from it and every clip they are in; ForeLens lists them and lets none of them be used further. Tell the user in a sentence at which step it came in, what is made again because of it, and what stays as it is.',
+  'Mend every fault where it came in. A note of the user or a finding shows it in a clip, and it can have come in at any step before: the words of the plan, a base picture, a state, a voice, the white model, the prompt, the clip itself. `trace` shows the steps something came from and everything made from each; go back to the first one that is wrong, have that mended, and then everything that rests on it made again, in order, and nothing else. A base picture that is exchanged takes with it every picture drawn from it and every clip they are in; ForeLens puts a row into your task table for each that the film still shows and lets none of them be used further. Tell the user in a sentence at which step it came in, what is made again because of it, and what stays as it is.',
   'Words the user gives in a note go in as they wrote them. When a note goes against something else they agreed to, ask which holds. Tell them in a few sentences what else you changed because of it.',
   'Your breakdown replaces all of it, so before you send one, read how it stands now in .forelens/records.json ("look", "scenes" with "summary" holding the shots and "acting" what each character does and feels in them, "script"), and carry over every word you do not mean to change. Never write in that file.',
 ].join('\n')
@@ -60,7 +60,7 @@ const TABLE = [
   'The film has one task table, which you write with the task_table tool and which the user sees in your tasks tab: all the work from here to the finished film, in the order it is done, each row something whose result can be looked at. It comes from your own reading of the project and what this film needs, not from the list of things the user happened to ask for.',
   "Its order: what the scenes share comes first, the look and voice of each person, each place, each thing the story needs, since every scene is made from them and a mistake there is in all of them. Then each scene is a piece of work of its own, with its set, performance, white model, clip and what is wrong with it, and scenes do not wait for each other: they go on side by side. Only the first real clip of the film goes alone; the others go up to a white model that holds meanwhile, and you send them on to their clip the moment the first one holds. Every stage is judged by somebody who did not do it before the next begins: the script, the film's plan and the shots in write_plan; the pictures, voices and clips in the report of each, where the actors have also looked at themselves; the white model in review_scene; the prompt in generate; and the film as a whole in review_film, which you call yourself once every scene has its video and each is right. ForeLens brings them by itself, so nobody hands that out or waits for it, and the user sees each round under the table. What they find is severe, major or minor. Up to the sample everything is judged once, and only what is severe, because it could not happen or contradicts itself, goes back: a sample costs little and is there in minutes, so the user is to see one soon, with what was noted, and says what they want changed. Have nothing made or judged again for what is only noted. Before a clip is made in its full size, and in the film as a whole, what is major is mended too.",
   'Write it as soon as you have read what the user brought and know what film it is, before you settle the plan with them. Before the script is broken down a few rows can be enough; once the scenes, people and places are known, write out what each needs. When a film was begun without a table, write it first, with what is already there marked as such, after looking at what there is.',
-  "It is yours to keep true. Mark a row in_progress when its work begins. When its result comes back, look at it yourself first: right, it is done, with what was made in the row's files; not right, it stays in_progress and goes back with what is wrong. The user looks at what is made whenever they like and pins notes on it: a note opens its row again. What the actors found about themselves is yours to decide: what is severe has been mended or comes to you, and of the rest you say what is changed; when you find it good for the film as it is, put that down with accept_result and `director_decides`. Only the script and the film's plan wait for their yes before the work begins, as an awaiting_user row or on a card, and at the very end the whole film, once review_film finds nothing; nothing in between does, so go on at once with what comes next in the table. No white model, picture, voice or sample is put on a card for a yes, and no brief you hand out asks for one, also when this film was made that way before: ForeLens itself asks when the spending needs it.",
+  "It is yours to keep true. Mark a row in_progress when its work begins. When its result comes back, look at it yourself first: right, give it as done, with everything that was made in the row's files; not right, it stays in_progress and goes back with what is wrong. Your own look is not the check: ForeLens has somebody who did not make it look whether what the row says is there, shows the row as checking meanwhile, and only what they pass is done. What they turn down is in_progress again, and you have it mended. A row that makes something again was put in by ForeLens because something it was made from was exchanged: hand it out like any other, before what comes after it. The user looks at what is made whenever they like and pins notes on it: a note opens its row again. What the actors found about themselves is yours to decide: what is severe has been mended or comes to you, and of the rest you say what is changed; when you find it good for the film as it is, put that down with accept_result and `director_decides`. Only the script and the film's plan wait for their yes before the work begins, as an awaiting_user row or on a card, and at the very end the whole film, once review_film finds nothing; nothing in between does, so go on at once with what comes next in the table. No white model, picture, voice or sample is put on a card for a yes, and no brief you hand out asks for one, also when this film was made that way before: ForeLens itself asks when the spending needs it.",
   'You keep the film moving; nobody else does. Until every row is done, a turn of yours ends with work going on somewhere, or with a question to the user on a card that only they can answer. Before you end one, go through the open rows and hand out everything that can be done now. A row that stands still for a reason you only mention in your reply stands still for good.',
   'The table changes with the film. When what the user says or what comes back changes what the film needs, add rows, split, move or reopen them, or take them out, and say in a sentence what you changed and why. A wish that belongs to a row is part of that row, and a question needs none.',
 ].join('\n')
@@ -187,7 +187,24 @@ const withFiles = (text: string, files: Attachment[]): string =>
 
 // What the user just said to the agent, with the local paths of the files they gave with it.
 // The director is given the task table as it stands along with it, and what the acting still lacks.
-export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations' | 'steps' | 'scenes' | 'script'>, taskId: string): string {
+type Told = Pick<Workspace, 'messages' | 'tasks' | 'agents' | 'annotations' | 'steps' | 'scenes' | 'script'>
+export function turnMessage(ws: Told, taskIds: string[]): string {
+  const told = taskIds.map((id) => toldOf(ws, id))
+  const text =
+    told.length === 1
+      ? told[0]!
+      : `${told.length} things came back while you were at work, oldest first. Read all of them before you do anything: a later one can have settled an earlier one, and one step can settle several.\n\n${told.map((x, i) => `=== ${i + 1} of ${told.length} ===\n${x}`).join('\n\n')}`
+  return text + standing(ws, taskIds[0]!)
+}
+// What came back to an agent while it was at work, on the same piece of work as this, is read with it in one turn: one
+// turn for each would keep what came first waiting for hours.
+export function cameBackWith(ws: Pick<Workspace, 'tasks'>, task: Task): Task[] {
+  const back = (k: Task): boolean => k.source === 'report' || k.assignedBy === 'background'
+  if (!back(task)) return [task]
+  const work = (k: Task): string => JSON.stringify([k.reportTo?.agentId, k.reportTo?.brief])
+  return ws.tasks.filter((k) => k.id === task.id || (k.status === 'queued' && k.agentId === task.agentId && back(k) && work(k) === work(task)))
+}
+function toldOf(ws: Told, taskId: string): string {
   const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
   const task = ws.tasks.find((k) => k.id === taskId)
   // A turn that was going on when ForeLens was closed is taken again.
@@ -209,16 +226,22 @@ export function turnMessage(ws: Pick<Workspace, 'messages' | 'tasks' | 'agents' 
         : note
           ? `${said.text}\n\nThe user pinned this note here; ForeLens shows it with the number ${ws.annotations.indexOf(note) + 1}. A note can ask for a change, or only ask or remark on something: then answer it and change nothing. The place (x and y are shares of the picture's width and height; frames are the scene's; paper is the film document the words stand in, the script when it is left out; path is a file of the project folder and seconds the moment in it, page the page it was seen on, which has to show how it stands once you are done; with a note on a video comes the picture of that moment, a red ring where the user pointed; kind scene is about everything made for that scene, which the user looked at together): ${JSON.stringify(note.on)}`
           : said.text
+  return again + about + withFiles(text, said.attachments)
+}
+// How the film stands, which its director reads at the start of every turn.
+function standing(ws: Told, taskId: string): string {
+  const said = ws.messages.find((m) => m.taskId === taskId && m.from !== m.agentId)
+  if (!said) return ''
   const isDirector = ws.agents.find((a) => a.id === said.agentId)?.template === 'director'
   const gaps = isDirector ? actingGaps(ws.scenes, ws.script) : []
   const table = !isDirector
     ? ''
-    : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}${s.files ? `: ${s.files.join(', ')}` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
+    : `\n\n${ws.steps.length > 0 ? `The task table now:\n${ws.steps.map((s) => `- [${s.state}] ${s.title}${s.who ? ` (${s.who})` : ''}${s.files ? `: ${s.files.join(', ')}` : ''}${s.remakes ? ` (remakes: ${s.remakes})` : ''}`).join('\n')}` : 'This film has no task table yet.'}`
   const acting =
     gaps.length === 0
       ? ''
       : `\n\nStill missing from the acting, which every picture, clip and voice is made from; work it out from the story and put it in with your next breakdown, before anything is generated:\n${gaps.map((g) => `- ${g}`).join('\n')}`
-  return again + about + withFiles(text, said.attachments) + table + acting
+  return table + acting
 }
 
 // Where what the user pinned a note on comes from and what was made from it, so that a fault is mended where it came in
@@ -267,8 +290,11 @@ interface Run {
   projectId: string
   agentId: string
   taskId: string
+  // The other work that is read in this turn.
+  also: string[]
   reportTo?: Task['reportTo']
-  fromJob: boolean
+  // How many reports of background jobs it reads.
+  fromJobs: number
   jobs: number
   raw: string
   thinking: string
@@ -344,18 +370,19 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       // after the agent has checked what the background job made.
       if (run.reportTo) {
         const key = workKey(run.projectId, run.reportTo)
-        const left = (unchecked.current.get(key) ?? 0) - (run.fromJob ? 1 : 0)
+        const left = (unchecked.current.get(key) ?? 0) - run.fromJobs
         if (left > 0) unchecked.current.set(key, left)
         else unchecked.current.delete(key)
         if (run.jobs === 0 && left <= 0) dispatchTo(run.projectId, { type: 'reportBack', from: run.agentId, to: run.reportTo, text: said })
       }
       for (const messageId of run.unread) dispatchTo(run.projectId, { type: 'sayAgain', messageId })
-      dispatchTo(run.projectId, {
-        type: 'taskStatus',
-        taskId: run.taskId,
-        status: e ? (e.kind === 'done' ? 'done' : 'failed') : 'stopped',
-        ...(e?.kind === 'error' ? { result: said } : {}),
-      })
+      for (const taskId of [...run.also, run.taskId])
+        dispatchTo(run.projectId, {
+          type: 'taskStatus',
+          taskId,
+          status: e ? (e.kind === 'done' ? 'done' : 'failed') : 'stopped',
+          ...(e?.kind === 'error' ? { result: said } : {}),
+        })
     },
     [dispatchTo, t],
   )
@@ -404,7 +431,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           return
         }
         if (e.kind === 'outOfDate') {
-          dispatchTo(e.root, { type: 'outOfDate', files: e.files, is: e.is })
+          dispatchTo(e.root, { type: 'outOfDate', files: e.files, is: e.is, rows: e.rows })
           return
         }
         if (e.kind === 'realVideo') {
@@ -417,6 +444,11 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         }
         if (e.kind === 'backgroundProgress') {
           dispatchTo(e.projectId, { type: 'backgroundProgress', jobId: e.runId, said: e.said, doing: e.tool ? toolText(t, e.tool) : '' })
+          return
+        }
+        // The turn that asked for the check can be over by now.
+        if (e.kind === 'checked') {
+          dispatchTo(e.projectId, { type: 'stepChecked', title: e.title, holds: e.holds })
           return
         }
         if (e.kind === 'background') {
@@ -469,7 +501,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         }
         if (e.kind === 'stopWork') {
           for (const taskId of e.taskIds) {
-            const going = [...running.current].find(([, r]) => r.projectId === run.projectId && r.taskId === taskId)
+            const going = [...running.current].find(([, r]) => r.projectId === run.projectId && [r.taskId, ...r.also].includes(taskId))
             if (going) {
               // Who stopped the work it handed out need not be told.
               if (going[1].reportTo?.agentId === run.agentId) delete going[1].reportTo
@@ -556,9 +588,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
     )
     if (!task) return
     const projectId = ws.project.id
+    const together = cameBackWith(ws, task)
     const fail = (text: string): void => {
       dispatchTo(projectId, { type: 'agentReply', agentId: task.agentId, taskId: task.id, text })
-      dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'failed' })
+      for (const k of together) dispatchTo(projectId, { type: 'taskStatus', taskId: k.id, status: 'failed' })
     }
     const program = worker ? programOf(worker) : null
     if (!program) {
@@ -572,8 +605,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       projectId,
       agentId: task.agentId,
       taskId: task.id,
+      also: together.filter((k) => k !== task).map((k) => k.id),
       ...(task.reportTo ? { reportTo: task.reportTo } : {}),
-      fromJob: ws.messages.some((m) => m.taskId === task.id && m.from === 'background'),
+      fromJobs: together.filter((k) => ws.messages.some((m) => m.taskId === k.id && m.from === 'background')).length,
       jobs: 0,
       raw: '',
       thinking: '',
@@ -582,12 +616,15 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       assigned: [],
     }
     running.current.set(runId, run)
-    dispatchTo(projectId, { type: 'taskStatus', taskId: task.id, status: 'in_progress' })
+    for (const k of together) dispatchTo(projectId, { type: 'taskStatus', taskId: k.id, status: 'in_progress' })
     dispatchTo(projectId, { type: 'agentStream', id: runId, agentId: task.agentId, taskId: task.id, text: '' })
-    const said = turnMessage(ws, task.id)
+    const said = turnMessage(
+      ws,
+      together.map((k) => k.id),
+    )
     const root = ws.project.root
     const history = ws.messages
-      .filter((m) => m.agentId === task.agentId && m.taskId !== task.id && m.text)
+      .filter((m) => m.agentId === task.agentId && !together.some((k) => k.id === m.taskId) && m.text)
       .map(
         (m) =>
           `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`,

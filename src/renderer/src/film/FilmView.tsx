@@ -15,12 +15,15 @@ import { versionInUse, type Workspace, type WorkspaceAction } from '../app/works
 import { ScriptDocument } from '../script/ScriptDocument.js'
 import type { TextNote } from '../script/Notable.js'
 import { paperMarks } from '../script/ScriptView.js'
+import { useFilmSeconds } from '../workspace/film-seconds.js'
 
 interface Props {
   ws: Workspace
   dispatch(action: WorkspaceAction): void
   t: Translate
   onJump(target: { sceneId: string; frame: number; final: boolean }): void
+  // Plays the finished film; none while a scene has no finished video.
+  onPlay: (() => void) | null
   onExport(): void
   onMaker(sceneId: string, cutId: string, shotId: string, maker: Maker): void
   onAnnotateScript(note: TextNote, at: { x: number; y: number }): void
@@ -36,7 +39,7 @@ interface Shot {
   actions: string[]
 }
 
-export function FilmView({ ws, dispatch, t, onJump, onExport, onMaker, onAnnotateScript }: Props): JSX.Element {
+export function FilmView({ ws, dispatch, t, onJump, onPlay, onExport, onMaker, onAnnotateScript }: Props): JSX.Element {
   const [showScript, setShowScript] = useState(true)
   const [playAll, setPlayAll] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
@@ -73,7 +76,7 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onMaker, onAnnotat
   )
   const worlds = useMemo(() => Object.fromEntries(scenes.map(({ scene, bundle }) => [scene.id, buildWorld(bundle)])) as Record<string, World>, [scenes])
   useEffect(() => () => Object.values(worlds).forEach((w) => w.dispose()), [worlds])
-  const totalSeconds = scenes.reduce((n, s) => n + s.bundle.scene.lengthFrames / s.bundle.fps, 0)
+  const totalSeconds = useFilmSeconds(ws)
 
   // Shots without a finished video are painted from their scene's world into their own card: the first frame at rest, a
   // loop of the shot while hovered or while every shot plays.
@@ -151,6 +154,12 @@ export function FilmView({ ws, dispatch, t, onJump, onExport, onMaker, onAnnotat
           {t(playAll ? 'film.stopAll' : 'film.playAll')}
         </button>
         <span className="sp" />
+        {onPlay && (
+          <button data-testid="film-play" onClick={onPlay}>
+            <Play />
+            {t('film.play')}
+          </button>
+        )}
         <button className="primary" data-testid="film-export" onClick={onExport}>
           {t('film.export')}
         </button>

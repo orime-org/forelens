@@ -234,6 +234,21 @@ export function openSceneProject(root: string): SceneProject {
     }
     return checked(bundle)
   }
+  // Agents write the scene file themselves, so what is the user's own is told by the record of changes, word for word.
+  const sameWaiver = ({ id, rule, entityId, reason }: Waiver): string => JSON.stringify([id, rule, entityId, reason])
+  const givenByUser = (sceneId: string): Set<string> => {
+    const rows = store.db
+      .prepare(
+        "select c.before_value, c.after_value from task_changes c join tasks t on t.id = c.task_id where t.source = 'user' and c.field_path = 'waivers' and c.target = ?",
+      )
+      .all(`scenes/${sceneId}/scene.json`) as { before_value: string; after_value: string }[]
+    return new Set(
+      rows.flatMap((r) => {
+        const before = new Set((JSON.parse(r.before_value) as Waiver[]).map(sameWaiver))
+        return (JSON.parse(r.after_value) as Waiver[]).map(sameWaiver).filter((w) => !before.has(w))
+      }),
+    )
+  }
   const writeWaivers = (sceneId: string, task: string | TaskInput, change: (file: SceneFile) => Waiver[]): CheckedScene => {
     const file = readScene(sceneId)
     const updated = SceneFileSchema.parse({ ...file, waivers: change(file) })
@@ -268,7 +283,11 @@ export function openSceneProject(root: string): SceneProject {
   return {
     format: () => ({ fps: store.project.fps, width: store.project.width, height: store.project.height, world: store.project.world }),
     has: (sceneId) => FILE_SAFE_ID.test(sceneId) && existsSync(sceneFile(root, sceneId)),
-    bundle: (sceneId) => bundleOf(readScene(sceneId)),
+    bundle: (sceneId) => {
+      const bundle = bundleOf(readScene(sceneId))
+      const theirs = givenByUser(sceneId)
+      return { ...bundle, waivers: bundle.waivers.map((w) => (theirs.has(sameWaiver(w)) ? { ...w, by: 'user' as const } : w)) }
+    },
     audio: (name) => new Uint8Array(readFileSync(join(root, 'audio', safeAudioName(name)))),
     createTask: (task) => insertTask(task, 'running'),
     applyOperation: (sceneId, task, op) => editAction(sceneId, task, { set: op }),

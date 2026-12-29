@@ -60,7 +60,7 @@ export function shotFrames(b: SceneBundle, shot: Segment): ShotFrame[] {
   const frames = shot.endFrame - shot.startFrame
   return Array.from({ length: frames }, (_, frame) => {
     const sceneFrame = shot.startFrame + frame
-    const { position, target, focalLength } = cameraPose(camera, sceneFrame)
+    const { position, target, focalLength } = cameraPose(camera, sceneFrame, fps)
     const things = Object.fromEntries(
       Object.entries(poses(evaluateFrame(b.scene, sceneFrame), b.shapes, b.world.gravity)).map(([id, p]) => [
         id,

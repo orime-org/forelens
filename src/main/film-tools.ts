@@ -9,8 +9,8 @@ import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, modelProblem } from '../shared/film-models.js'
-import { picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
-import { listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } from '../shared/workspace/roots.js'
+import { baseOf, basesIn, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
+import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } from '../shared/workspace/roots.js'
 import { madeOfStretch, recordingFile, whiteModelNotRight } from '../shared/workspace/white-model.js'
 import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
@@ -26,7 +26,9 @@ import { type Studio, type Submitting, type Keep, write, tool, problemsIn, planP
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
+import { measuredIn } from './frames-measured.js'
 import { notForUse } from './look-at-made.js'
+import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 
@@ -102,6 +104,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           bundle: b,
           meant,
           planned: planIn(loadRecords(root), [scene]).scenes.flatMap((s) => s.shots.map(shotText)),
+          looks: basesIn(readLibrary(loadRecords(root)), scene, Object.values(b.names)),
           judge,
           signal,
           pictures: async (frames) => {
@@ -154,7 +157,9 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             : ''
         return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${
           kind === 'white'
-            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, for the words of its clip:\n${changesOf(b)
+            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, who stands or sits in it and which way each turns, for the words of its clip:\n${changesOf(
+                b,
+              )
                 .framed.map((x) => `- ${x}`)
                 .join('\n')}${before}`
             : ''
@@ -284,7 +289,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'photograph_set',
-      "Two stills of a scene's set without its people, as the preview shows it, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).",
+      "Two stills of a scene's set without its people, in black and white, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).",
       z.object({
         scene: z.string(),
         views: z
@@ -318,22 +323,37 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'photograph_shot',
-      "One still of a scene through a shot's camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. With `over`, a picture made of that moment, or a clip at second `at`, comes back beside the white model, with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way, and who is in front of what. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.",
+      "One still of a scene through a shot's camera at one frame, into renders/<scene>/: what a first or last frame, or any picture of that moment, is painted over, so that everything stands where the scene has it, at its size. It is black and white, since colours of the white model get painted along: say in words what each thing is, by where it is. With `without`, a view of the place alone as this shot sees it. With `over`, a picture made of that moment, or a clip at second `at`, comes back beside the white model, with the outlines of the white model drawn over it in red, so you see what stands elsewhere, is another size or faces another way, and who is in front of what. It costs nothing: do it with every generated frame before a video is made from it, and with every finished clip.",
       z.object({
         scene: z.string(),
         frame: z.number().int().nonnegative(),
         camera: z.string().optional().describe('A camera id; left out, the one on air at that frame'),
         over: z.string().optional().describe('A picture or a clip in the project folder'),
         at: z.number().nonnegative().optional().describe('The second of the clip; left out, its last picture'),
+        without: z.array(z.string()).optional().describe('Ids of the people and things to leave out, such as everybody and what they carry'),
       }),
-      async ({ scene, frame, camera, over, at }) => {
+      async ({ scene, frame, camera, over, at, without }) => {
         const b = studio.bundle(root, scene)
         if (frame >= b.scene.lengthFrames) throw new Error(`this scene has ${b.scene.lengthFrames} frames`)
-        const bytes = await studio.window({ kind: 'photographShot', root, sceneId: scene, camera: camera ?? null, frame, over: over ?? null, at: at ?? null })
+        const strange = without?.filter((id) => !b.scene.entities[id]) ?? []
+        if (strange.length > 0) throw new Error(`this scene has no ${strange.join(', ')}; it has ${Object.keys(b.scene.entities).join(', ')}`)
+        const bytes = await studio.window({
+          kind: 'photographShot',
+          root,
+          sceneId: scene,
+          camera: camera ?? null,
+          frame,
+          over: over ?? null,
+          at: at ?? null,
+          ...(without && !over ? { without } : {}),
+        })
         const file = keep(
-          over ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined) : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}.jpg`,
+          over
+            ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined)
+            : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}${without?.length ? '-empty' : ''}.jpg`,
           bytes,
         )
+        if (!over && without?.length) noteMaker(root, file, agentId, undefined, { stands: standsIn(b) })
         return over
           ? `Took ${file}. Open it and look: where the red lines and the picture part, or somebody is in front of a thing that covers them in the white model at the left, it is the picture that is wrong.`
           : `Took ${file}.`
@@ -446,7 +466,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             'true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before of the same state. false when it is no longer wanted, such as after a note of the user',
           ),
       }),
-      async ({ file, ...rest }) => {
+      async ({ file, ...rest }, signal) => {
         const path = relative(root, resolve(root, file)).split(sep).join('/')
         if (path.startsWith('..') || !existsSync(join(root, path))) throw new Error(`there is no ${file} in the project folder; copy it there first`)
         const made = madeFiles(root)
@@ -475,8 +495,28 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           ...(rest.in_use === undefined ? {} : { inUse: rest.in_use, out }),
           ...kept,
         })
-        if (rests.length > 0) studio.outOfDate(root, rests, true)
         const sound = /\.(mp3|wav|m4a)$/i.test(path)
+        // A new look of a thing is looked for in every picture that was there before it had one.
+        const anew = rest.in_use && kept.base && !sound && baseOf(library, name!) !== path
+        let unseen = ''
+        const other = anew
+          ? await showingOld(root, name!, path, judge, signal).catch((error: unknown) => {
+              unseen = error instanceof Error ? error.message : String(error)
+              return []
+            })
+          : []
+        const rows = name
+          ? [
+              // The base picture itself has its new one; its states and views are drawn from that.
+              ...out
+                .filter((f) => !sound && f !== baseOf(library, name))
+                .map((f) => remake(studio, assetOf(library, f)?.state ? `${name} · ${assetOf(library, f)!.state}` : (assetOf(library, f)?.label ?? f), name, f))
+                .filter(() => !!kept.base),
+              ...other.map((o) => remake(studio, o.name, name, o.file)),
+              ...clipsToRemake(root, studio, { files: rests, name }),
+            ]
+          : []
+        if (rests.length > 0 || rows.length > 0) studio.outOfDate(root, rests, true, rows)
         return [
           `${path} is in the asset library${name ? ` as ${sound ? 'the voice' : kept.base ? 'the base picture' : 'a picture'} of ${name}${kept.state ? ` as "${kept.state}"` : ''}` : ''}${rest.in_use ? ', in use' : ''}.`,
           ...(out.length > 0 ? [`No longer in use: ${out.join(', ')}.`] : []),
@@ -485,6 +525,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
                 `Out of date with that, since it was made from what is no longer in use; none of it can be used or joined into the film any more:\n${affected.join('\n')}\nMake again what the film still needs of it, in this order: the pictures, then the clips, scene by scene. Before the first clip, tell the user in a sentence what changed and which scenes are made again because of it.`,
               ]
             : []),
+          ...(other.length > 0
+            ? [
+                `These are in use and show ${name} otherwise than ${path} does; have each made again with ${path} beside it, before any clip that is given them:\n${other.map((o) => `- ${o.file} (${o.name}): ${o.found}`).join('\n')}`,
+              ]
+            : []),
+          ...(unseen ? [`Whether the other pictures in use show ${name} like this could not be looked at (${unseen}): open them yourself and compare.`] : []),
+          ...(rows.length > 0 ? [`On the film's task table now, each until it is made again and checked:\n${rows.map((r) => `- ${r.title}`).join('\n')}`] : []),
         ].join('\n')
       },
     ),
@@ -542,7 +589,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'review_film',
-      'Has somebody who took no part in it judge the finished film as a whole, as its first viewer: the joins from scene to scene, whether people, voices, places and style stay the same, sound, music, pace, words on the screen, and whether the story is understood. It needs the finished video of every scene, and is called once they are all there and each is right by itself. It takes a few minutes and judges again when a scene has a new video.',
+      'Has somebody who took no part in it judge the finished film as a whole, as its first viewer: the joins from scene to scene, whether people, voices, places and style stay the same, sound, music, pace, words on the screen, and whether the story is understood. It judges the finished video that stands in each scene, as the user plays and exports them, and is called once they are all there and each is right by itself; what you mended elsewhere, sound too, is put into its scene with place_real_video first. It takes a few minutes and judges again when a scene has a new video.',
       z.object({
         meant: z
           .array(z.string().min(1))
@@ -571,13 +618,15 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           // brought by the user, was never held against it.
           const b = studio.bundle(root, s.id)
           const beside: string[] = []
-          for (const shot of Object.keys(b.scene.entities).length > 0 ? resolveSegments(b.cut, b.scene.lengthFrames) : []) {
+          const shots = Object.keys(b.scene.entities).length > 0 ? resolveSegments(b.cut, b.scene.lengthFrames) : []
+          for (const shot of shots) {
             const at = Math.round((shot.startFrame / b.fps) * 100) / 100
             if (at < last)
               beside.push(
                 `${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: s.id, camera: null, frame: shot.startFrame, over: file, at }))} (${at} s)`,
               )
           }
+          beside.push(...(await measuredIn(root, studio, file, shots.length > 0 ? shots.slice(1).map((x) => x.startFrame / b.fps) : null)))
           film.push({
             beside,
             title: s.title,
@@ -591,7 +640,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const { open, left, seen } = await reviewFilm(root, plan, film, judge, meant, signal)
         const blind = seen && `\nThe film as somebody told it who watched it and knew nothing about it; give it to the user in their words:\n${seen}`
         if (!open)
-          return `The film holds together.${left ? ` Small things, for the user to know:\n${left}` : ''}${blind && `${blind}\n`} Put it to the user as an awaiting_user row of the task table: they watch it whole in ForeLens and agree, or say what to change.`
+          return `The film holds together.${left ? ` Small things, for the user to know:\n${left}` : ''}${blind && `${blind}\n`} Put it to the user as an awaiting_user row of the task table that shows the film: they play it whole from its card, pin notes on it and agree, or say what to change.`
         return `The film does not hold together yet:\n${open}${blind}\nHave each mended where it comes from by the agent whose work it is, and call review_film again.`
       },
     ),
@@ -622,6 +671,21 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
     tool(
+      'take_clip',
+      'Takes a stretch out of a clip of the project, with its sound, into renders/clips/: to have the sounds of just these seconds made, to show them to the user. The clip stays as it is. It costs nothing.',
+      z.object({
+        file: z.string().describe('A video file in the project folder'),
+        from: z.number().nonnegative().describe('Seconds'),
+        to: z.number().positive().describe('Seconds'),
+      }),
+      async ({ file, from, to }) => {
+        if (from >= to || to > fileSeconds(root, file) + 0.1)
+          throw new Error(`${from} to ${to} s is no stretch of it: it is ${fileSeconds(root, file)} seconds long`)
+        const bytes = await studio.window({ kind: 'joinVideos', root, clips: [{ file, from, to }], ownSound: true, sounds: [], spoken: [] })
+        return `Took ${keep(`renders/clips/${basename(file).replace(/\.\w+$/, '')}-${from}-${to}.mp4`, bytes, [file])}: its second 0 is second ${from} of the clip.`
+      },
+    ),
+    tool(
       'take_sound',
       'Takes what is heard in a sound or video file of the project, from one second to another, into a WAV file in audio/: a stretch where a character speaks alone, to be their voice, or the whole sound of a clip, to have it taken apart. It costs nothing.',
       z.object({
@@ -637,6 +701,20 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           [file],
         )
         return `Took ${out}.`
+      },
+    ),
+    tool(
+      'listen',
+      'Has a sound or video file of the project listened to, since you cannot hear: you get what is heard, second by second, and how loud it is. Call it for every sound you mixed, cut or laid under a clip before you say that it is mended, and to find out what a noise in a clip is. Whoever listens sees no picture and is not told what it should be, so what makes a noise is their guess, and the loudness is measured. With `from` and `to` only that stretch is listened to, and its seconds count from `from`; take one of a few seconds around what you changed.',
+      z.object({
+        file: z.string().describe('A sound or video file in the project folder'),
+        from: z.number().nonnegative().default(0).describe('Seconds'),
+        to: z.number().positive().optional().describe('Seconds; left out, to its end'),
+      }),
+      async ({ file, from, to }) => {
+        const key = studio.gatewayKey()
+        if (!key) throw new Error('Nobody can listen without the Orime Token API key; the user puts it in under Settings.')
+        return (await heardIn(root, studio, file, { key, agentId }, { from, to: to ?? null })) ?? `There is no sound in ${file}.`
       },
     ),
     tool(

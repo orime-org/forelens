@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { resolveSegments } from '../shared/edit-version.js'
 import { mediaOf, titleOf } from '../shared/made-files.js'
+import { decodeWav } from '../shared/sound.js'
 import { FINAL_OF, SAMPLE_DAYS, STORY_VIDEO } from '../shared/film-models.js'
 import { fileOf, readLibrary, subjectOf } from '../shared/workspace/pictures.js'
 import { roleOf } from '../shared/workspace/roots.js'
@@ -23,6 +24,19 @@ export const referenceFiles = (input: Record<string, unknown>): { mark: string; 
 // Reference files the prompt says nothing about: the model would have to guess who or what they show.
 export const unnamedReferences = (input: Record<string, unknown>): string[] =>
   (input['prompt'] ? referenceFiles(input) : []).filter((r) => !String(input['prompt']).includes(r.mark)).map((r) => `${r.mark} (${r.file})`)
+
+// How long the words of a clip are, in Chinese characters, or two words of a language that is written with spaces for
+// one; lines that are spoken and the names of files do not count. The guide of the model has it at most 500
+// (https://docs.byteplus.com/docs/en/modelark/create-video-generation-task-api.md): with the same white model and
+// pictures, two scenes of six seconds came back with bodies nobody has and with cuts of the model's own from 1,500, and
+// as the white model has them from 480.
+// ponytail: the 50 for each second past ten are a guess, to be measured on a long scene.
+export function roomFor(prompt: string, seconds: number): { is: number; most: number } {
+  const told = prompt.replace(/\{\{[^}]*\}\}/g, ' ').replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, ' ')
+  const signs = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu
+  const words = told.replace(signs, ' ').match(/[\p{L}\p{N}]+/gu) ?? []
+  return { is: Math.round((told.match(signs) ?? []).length + words.length / 2), most: Math.max(500, Math.round(seconds) * 50) }
+}
 
 // The input of a clip's full size, with what the gateway reckons its price by; throws when the clip cannot be brought to it.
 export function finalInput(root: string, model: string, input: Record<string, unknown>, wanted: string | undefined): Record<string, unknown> {
@@ -127,19 +141,44 @@ export async function givenFiles(
   return { files, pictures }
 }
 
-// What is heard in a file; null when there is no sound in it.
-export async function heardIn(root: string, studio: Studio, file: string, by: { key: string; agentId: string }): Promise<string | null> {
-  const own = mediaOf(file) === 'audio' && /\.(wav|mp3)$/i.exec(file)?.[1]?.toLowerCase()
-  const bytes = own ? readFileSync(join(root, file)) : await studio.window({ kind: 'takeSound', root, file, from: 0, to: null }).catch(() => null)
-  return (
-    bytes &&
-    (await hear(
-      root,
-      by.key,
-      { bytes, format: own === 'mp3' ? 'mp3' : 'wav' },
-      { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) },
-    ))
+// What is heard in a file, or in some seconds of it; null when there is no sound in it.
+export async function heardIn(
+  root: string,
+  studio: Studio,
+  file: string,
+  by: { key: string; agentId: string },
+  part: { from: number; to: number | null } = { from: 0, to: null },
+): Promise<string | null> {
+  const whole = part.from === 0 && part.to === null
+  const own = whole && mediaOf(file) === 'audio' && /\.(wav|mp3)$/i.exec(file)?.[1]?.toLowerCase()
+  const bytes = own ? readFileSync(join(root, file)) : await studio.window({ kind: 'takeSound', root, file, ...part }).catch(() => null)
+  if (!bytes) return null
+  const heard = await hear(
+    root,
+    by.key,
+    { bytes, format: own === 'mp3' ? 'mp3' : 'wav' },
+    { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) },
   )
+  // A sound file of the user's may be written another way than the sound taken out of a clip.
+  let levels = ''
+  try {
+    if (own !== 'mp3') levels = `\n\n${levelsIn(bytes)}`
+  } catch {
+    // heard all the same
+  }
+  return heard + levels
+}
+
+// How loud it is at every half second, for whoever cannot listen: the one who does calls a rustle loud.
+export function levelsIn(wav: Uint8Array): string {
+  const { sampleRate, channel } = decodeWav(wav)
+  const tenth = Math.floor(sampleRate / 10)
+  const levels = Array.from({ length: Math.floor(channel.length / tenth) }, (_, n) => {
+    const energy = channel.subarray(n * tenth, (n + 1) * tenth).reduce((sum, x) => sum + x * x, 0) / tenth
+    return Math.max(-90, 10 * Math.log10(energy + 1e-12))
+  })
+  const halves = Array.from({ length: Math.ceil(levels.length / 5) }, (_, n) => `${n / 2} s ${Math.round(Math.max(...levels.slice(n * 5, n * 5 + 5)))}`)
+  return `Measured by the program, the loudest tenth of each half second in dBFS (somebody speaking stands at about -25; what is under -38 is a soft rustle or the room, whatever it was called above): ${halves.join(', ')}.`
 }
 
 // Sheets of a clip's pictures at these seconds.

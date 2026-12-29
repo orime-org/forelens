@@ -12,6 +12,7 @@ import type {
   Notification,
   Generation,
   Page,
+  Shown,
   Step,
   Task,
   WorkspaceRecords,
@@ -132,9 +133,11 @@ export type WorkspaceAction =
   // Files made in the project; one that is there already takes on only what is said about it.
   | { type: 'addToLibrary'; files: LibraryFile[] }
   // Something these files of the project were made from is no longer in use, or the user takes them as they are.
-  | { type: 'outOfDate'; files: string[]; is: boolean }
+  | { type: 'outOfDate'; files: string[]; is: boolean; rows: Step[] }
   | { type: 'setSteps'; steps: Step[] }
+  | { type: 'stepChecked'; title: string; holds: boolean }
   // The user agrees to a row that waits for them, or says what to change in it.
+  // `change`: what is to change; empty when the user turned it down without words of their own.
   | { type: 'answerStep'; title: string; change?: string }
   // Whether the picture is the one every video uses for whom it shows; `name` says whom, for a file without one.
   | { type: 'fileTaken'; from: string; url: string; path?: string; original?: string }
@@ -312,6 +315,13 @@ export function versionInUse(ws: Workspace, sceneId: string): Generation | null 
 // The finished version on screen for a scene. The one picked stays picked while the user moves around the film.
 export const versionShown = (ws: Workspace, sceneId: string): Generation | null =>
   sceneVersions(ws, sceneId).find((g) => g.id === ws.ui.finalBySceneId[sceneId]) ?? versionInUse(ws, sceneId)
+
+// The whole film can be watched once every scene has its finished video.
+export const filmReady = (ws: Workspace): boolean => ws.scenes.length > 0 && ws.scenes.every((s) => versionInUse(ws, s.id))
+
+// What a row that waits for the user has to be looked at. A row from before the director named it waits for the film
+// once there is one, else for the script.
+export const shownFor = (ws: Workspace, step: Step): Shown[] => step.shows ?? (step.files?.length ? [] : filmReady(ws) ? ['film'] : ['script'])
 
 const sameTarget = (a: Generation['target'], b: Generation['target']): boolean =>
   a.kind === b.kind && (a.kind === 'music' || a.sceneId === (b as { sceneId: string }).sceneId)

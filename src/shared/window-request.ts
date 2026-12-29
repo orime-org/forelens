@@ -30,12 +30,26 @@ export type WindowRequest =
   // A JPEG of the set without its people, from high in one of the two corners that see the most of it, or from `view`.
   | { kind: 'photographSet'; root: string; sceneId: string; corner: 0 | 1; view?: SetView }
   // A JPEG of one frame of a scene, through one camera or the final cut's; with `over`, that picture of the project, or
-  // the clip at second `at`, with the white model's outlines on it.
-  | { kind: 'photographShot'; root: string; sceneId: string; camera: string | null; frame: number; over: string | null; at: number | null }
+  // the clip at second `at`, with the white model's outlines on it; `without` these people and things. `view`: seen from
+  // there instead; `color`: in the colours of the preview, for people to look at.
+  | {
+      kind: 'photographShot'
+      root: string
+      sceneId: string
+      camera: string | null
+      frame: number
+      over: string | null
+      at: number | null
+      without?: string[]
+      view?: SetView & { fov?: number }
+      color?: true
+    }
   // Where the camera of a shot stands to film it as a shot of the library, with six pictures of it: JSON, not a picture.
   | { kind: 'placeCamera'; root: string; sceneId: string; shotId: string; library: string; who: string | null; other: string | null }
   // A JPEG of a clip at a second of it, or its last picture.
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
+  // How much each picture of a clip differs from the two before it: JSON, not a picture.
+  | { kind: 'measureFrames'; root: string; file: string }
   // A JPEG of a costume or hairstyle of the library from all its sides.
   | { kind: 'wearPicture'; shelf: WearShelf; id: string }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept;

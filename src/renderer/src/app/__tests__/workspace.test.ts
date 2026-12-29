@@ -21,6 +21,7 @@ import {
   sceneJob,
   pinOf,
   shownCutId,
+  shownFor,
   type Workspace,
 } from '../workspace.js'
 import { isAway, shownNames, railOf, firstGraphemes, avatarColor, avatarLetter, byTemplate } from '../crew.js'
@@ -38,6 +39,20 @@ describe('the sample project', () => {
     expect(state(['renders/one/cut-white-1.mp4'])).toBe('in_progress')
     expect(state()).toBe('awaiting_user')
     expect(state(['script.md'])).toBe('awaiting_user')
+  })
+
+  it('takes a row through its check, and puts what is to be made again before what is not done yet', () => {
+    const row = (title: string, state: 'todo' | 'done' | 'checking', remakes?: string) => ({ title, state, ...(remakes ? { remakes } : {}) })
+    let ws = workspaceReducer(sample(), { type: 'setSteps', steps: [row('Door', 'checking'), row('Bell', 'checking'), row('Film', 'todo')] })
+    ws = workspaceReducer(ws, { type: 'stepChecked', title: 'Door', holds: true })
+    ws = workspaceReducer(ws, { type: 'stepChecked', title: 'Bell', holds: false })
+    expect(ws.steps).toEqual([{ title: 'Door', state: 'done', checked: true }, { title: 'Bell', state: 'in_progress' }, row('Film', 'todo')])
+    const again = [row('Riding off again', 'todo', 'generated/old.mp4')]
+    const change = { type: 'outOfDate' as const, files: ['generated/old.mp4'], is: true, rows: again } satisfies Parameters<typeof workspaceReducer>[1]
+    ws = workspaceReducer(workspaceReducer(ws, change), change)
+    expect(ws.steps.map((s) => s.title)).toEqual(['Door', 'Riding off again', 'Bell', 'Film'])
+    ws = workspaceReducer(ws, { ...change, is: false, rows: [] })
+    expect(ws.steps[1]!.state).toBe('done')
   })
 
   it('shows every task status and every generation status at least once', () => {
@@ -755,6 +770,22 @@ describe('a row of the task table that waits for the user', () => {
     expect(ws.steps[0]!.state).toBe('in_progress')
     expect(ws.assets[0]!.step).toBe('verifying')
     expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.toChange' })
+  })
+
+  it('can be turned down without a word', () => {
+    const ws = workspaceReducer(start(), { type: 'answerStep', title: 'Pictures of Mei', change: '' })
+    expect(ws.steps[0]!.state).toBe('in_progress')
+    expect(ws.messages.at(-1)).toMatchObject({ agentId: 'director', from: 'user', text: 'table.refused' })
+  })
+
+  it('always leads to what it is about: what the director says, its files, else the film, or the script while there is none', () => {
+    const step = { title: 'The film', state: 'awaiting_user' as const }
+    expect(shownFor(sample(), { ...step, shows: ['plan', 'shots'] })).toEqual(['plan', 'shots'])
+    expect(shownFor(sample(), { ...step, files: ['story.md'] })).toEqual([])
+    expect(shownFor(start(), step)).toEqual(['script'])
+    const all = sample()
+    const filmed = { ...all, scenes: all.scenes.filter((s) => versionInUse(all, s.id)) }
+    expect(shownFor(filmed, step)).toEqual(['film'])
   })
 })
 

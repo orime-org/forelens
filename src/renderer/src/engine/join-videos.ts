@@ -105,6 +105,30 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
   return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer())
 }
 
+// How much each picture of a clip differs from the one before it and from the one before that, as the mean change of a
+// small grey copy, for the main process to find its cuts by.
+export async function measureFrames(bytes: Uint8Array): Promise<Uint8Array> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
+  const track = await input.getPrimaryVideoTrack()
+  if (!track) throw new Error('the file has no video in it')
+  const [width, height] = [64, 36]
+  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
+  context.imageSmoothingQuality = 'high'
+  const kept: Float32Array[] = []
+  const change = (a: Float32Array, b: Float32Array | undefined): number => (b ? a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length : 0)
+  const measured: { at: number; step: number; over: number }[] = []
+  for await (const sample of new VideoSampleSink(track).samples()) {
+    sample.draw(context, 0, 0, width, height)
+    const { data } = context.getImageData(0, 0, width, height)
+    const grey = Float32Array.from({ length: width * height }, (_, i) => data[i * 4]! * 0.299 + data[i * 4 + 1]! * 0.587 + data[i * 4 + 2]! * 0.114)
+    if (kept.length > 0) measured.push({ at: sample.timestamp, step: change(grey, kept.at(-1)), over: change(grey, kept.at(-2)) })
+    kept.push(grey)
+    if (kept.length > 2) kept.shift()
+    sample.close()
+  }
+  return new TextEncoder().encode(JSON.stringify(measured))
+}
+
 // Small pictures of a video at these seconds, as data URLs; null past its end.
 export async function filmFrames(bytes: Uint8Array, seconds: number[], width: number): Promise<(string | null)[]> {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })

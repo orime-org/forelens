@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Made } from '../shared/workspace/pictures.js'
+import { readLibrary, type Made } from '../shared/workspace/pictures.js'
+import { madeOutOf, replacedIn } from '../shared/workspace/roots.js'
+import { loadChat, loadRecords } from './chat-log.js'
 
 // Who made which file, and for a generated one from which files of the project, a line each time one is written: the
 // files themselves do not say.
@@ -28,3 +30,12 @@ export const madeFrom = (root: string, file: string): string[] => madeFiles(root
 // What the gateway calls the sample a clip is; undefined for any other file.
 export const sampleOf = (root: string, file: string): string | undefined => madeFiles(root).findLast((m) => m.file.normalize() === file.normalize())?.sample
 export const makers = (root: string): Map<string, string> => new Map(madeFiles(root).map(({ file, by }) => [file, by]))
+
+export const spokenSince = (root: string, at: string): boolean => loadChat(root).some((m) => m.from === 'user' && m.at > at)
+// Whether anything has been heard of these files since they were looked at: from the user, by a source of theirs having been
+// replaced, or by a clip that was made from them.
+export function heardSince(root: string, files: string[], at: string): boolean {
+  const made = madeFiles(root)
+  const library = readLibrary(loadRecords(root))
+  return spokenSince(root, at) || madeOutOf(made, files).some((f) => f.endsWith('.mp4')) || files.some((f) => replacedIn(library, made, f).length > 0)
+}

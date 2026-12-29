@@ -26,6 +26,8 @@ export type AgentEvent =
   | { runId: string; kind: 'stopWork'; taskIds: string[] }
   // The director wrote the film's task table.
   | { runId: string; kind: 'steps'; steps: Step[] }
+  // Somebody who did not make it has looked whether a row of it is done.
+  | { runId: string; kind: 'checked'; projectId: string; title: string; holds: boolean }
   // The director wrote the film's plan, script and shots.
   | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.

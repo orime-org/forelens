@@ -35,7 +35,7 @@ test('a camera that stands still or only turns has no path', () => {
 test('the drawn camera stands where the camera is at the frame, on the layer of the free view only', () => {
   const seen = buildThreeCamera(moving, 16 / 9)
   const marks = cameraMarks(moving, seen)
-  poseCamera(seen, moving, 40)
+  poseCamera(seen, moving, 40, 24)
   marks.show(true, false)
   expect(marks.group.children[0]!.position.toArray()).toEqual([2, 1.5, 3])
   marks.group.traverse((o) => expect(o.layers.mask).toBe(2))

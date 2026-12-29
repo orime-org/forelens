@@ -4,7 +4,7 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
-import { cameraPose, type Camera } from '../../../shared/camera.js'
+import { plannedPose, type Camera } from '../../../shared/camera.js'
 
 // On air is the red of the thumbnails' frame; a light blue keeps the others apart from the walls and the people.
 const ON_AIR = 0xff5c5c
@@ -19,7 +19,7 @@ export function cameraPath(camera: Camera): [number, number, number][] {
   const { moves } = camera
   if (!moves) return []
   const first = moves[0]!.frame
-  const path = Array.from({ length: moves.at(-1)!.frame - first + 1 }, (_, i) => cameraPose(camera, first + i).position)
+  const path = Array.from({ length: moves.at(-1)!.frame - first + 1 }, (_, i) => plannedPose(camera, first + i).position)
   return path.some((p) => Math.hypot(...p.map((v, k) => v - path[0]![k]!)) > 0.02) ? path : []
 }
 

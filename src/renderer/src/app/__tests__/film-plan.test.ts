@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { instructionsFor, turnMessage } from '../agent-runs.js'
+import { cameBackWith, instructionsFor, turnMessage } from '../agent-runs.js'
 import { BreakdownSchema } from '../../../../shared/workspace/breakdown.js'
 import { newProjectWorkspace, workspaceReducer } from '../workspace-reducer.js'
 import { plannedShots } from '../../../../shared/workspace/acting.js'
@@ -73,7 +73,7 @@ describe('the film plan', () => {
     })
     const told = ws.agents.map((a) => {
       const said = workspaceReducer(ws, { type: 'send', agentId: a.id, text: 'go on', attachments: [] })
-      return [a.template, turnMessage(said, said.messages.at(-1)!.taskId!).includes('- [awaiting_user] Pictures of Mei (Tony)')]
+      return [a.template, turnMessage(said, [said.messages.at(-1)!.taskId!]).includes('- [awaiting_user] Pictures of Mei (Tony)')]
     })
     expect(told).toEqual(ws.agents.map((a) => [a.template, a.template === 'director']))
   })
@@ -102,5 +102,34 @@ describe('the film plan', () => {
     expect(plannedShots(summary)).toEqual({ about: 'She waits.', shots: ['Wide: the room', 'Hand'] })
     expect(decodeText(new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]))).toBe('中文')
     expect(decodeText(new TextEncoder().encode('中文'))).toBe('中文')
+  })
+})
+
+describe('what comes back while an agent is at work', () => {
+  it('is read in one turn, each piece of work by itself', () => {
+    const back = (ws: ReturnType<typeof apply>, jobId: string, brief: string, report: string): typeof ws =>
+      workspaceReducer(ws, {
+        type: 'backgroundDone',
+        jobId,
+        agentId: 'filming',
+        title: jobId,
+        report,
+        state: 'done',
+        reportTo: { agentId: 'director', brief, title: brief },
+      })
+    let ws = apply(planned)
+    ws = back(ws, 'cup', 'pictures', 'The cup is made.')
+    ws = back(ws, 'clip', 'clips', 'The clip is made.')
+    ws = back(ws, 'lamp', 'pictures', 'The lamp is made.')
+    const [cup, clip, lamp] = ws.tasks.filter((k) => k.assignedBy === 'background')
+    expect(cameBackWith(ws, cup!)).toEqual([cup, lamp])
+    expect(cameBackWith(ws, clip!)).toEqual([clip])
+    const both = turnMessage(ws, [cup!.id, lamp!.id])
+    expect(both.indexOf('The cup is made.')).toBeGreaterThan(0)
+    expect(both.indexOf('The lamp is made.')).toBeGreaterThan(both.indexOf('The cup is made.'))
+    expect(turnMessage(ws, [clip!.id])).not.toContain('=== 1 of')
+    // Work somebody handed over is a turn of its own.
+    const asked = { ...cup!, id: 'asked', assignedBy: 'director' }
+    expect(cameBackWith({ tasks: [...ws.tasks, asked] }, asked)).toEqual([asked])
   })
 })

@@ -1203,7 +1203,9 @@ button.danger {
 }
 .task-status-in_progress,
 .task-status-awaiting_user { color: var(--color-annotation); }
+.task-status-checking,
 .task-status-verifying { color: var(--color-primary); }
+.task-status-checked,
 .task-status-done { color: var(--color-success); }
 .task-status-failed { color: var(--color-error); }
 .task-status-undone,
@@ -1891,6 +1893,12 @@ button.annotating-on {
   gap: var(--spacing-xl);
   background: var(--color-viewport-scrim);
   color: var(--color-on-viewport);
+}
+.overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
 }
 .timeline-tip {
   margin-left: auto;
@@ -3261,6 +3269,30 @@ input[aria-invalid='true'] {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   border-radius: var(--rounded-md);
+}
+/* One way it can go: its picture, and under it the words that pick it. */
+.ask-way {
+  display: flex;
+  flex: 1 1 calc(50% - var(--spacing-xs));
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  min-width: 0;
+}
+.ask-way button {
+  height: auto;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  white-space: normal;
+}
+.ask-way .ask-see {
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.ask-see img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
 }
 .ask-options button.on {
   border-color: var(--color-primary);

@@ -338,7 +338,7 @@ describe('what an agent gets back from a change', () => {
     expect(added.bundle.waivers).toEqual([wind])
     p.close()
     const again = openSceneProject(dir)
-    expect(again.bundle('reading').waivers).toEqual([wind])
+    expect(again.bundle('reading').waivers).toEqual([{ ...wind, by: 'user' }])
     expect(again.removeWaiver('reading', 't', 'w1').problems[0]!.waiver).toBeUndefined()
     expect(again.bundle('reading').waivers).toEqual([])
     again.close()

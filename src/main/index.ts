@@ -8,7 +8,7 @@ import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
 import { madeFrom } from './made-by.js'
-import { ownRecord } from './own-records.js'
+import { ownRecord, sameHere } from './own-records.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
 import { reviewsOf } from './film-review.js'
@@ -146,7 +146,7 @@ void app.whenReady().then(() => {
       textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
-    outOfDate: (root, files, is) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is }),
+    outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
     realVideo: (root, sceneId, file) =>
       windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
@@ -294,9 +294,10 @@ void app.whenReady().then(() => {
     const given = loadChat(root).flatMap((m) => m.attachments)
     const own = here === true && ownRecord(root, relative(root.normalize(), asked), line)
     if (own && typeof own !== 'string') return own
-    const path = own ? resolve(root, own).normalize() : (given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked)
-    if (![root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))].some((from) => path === from || path.startsWith(from + sep)))
-      return 'link.outside'
+    const found = own ? resolve(root, own).normalize() : (given.find((a) => a.original?.normalize() === asked)?.path?.normalize() ?? asked)
+    const known = [root.normalize(), ...given.flatMap((a) => (a.path ? [a.path.normalize()] : []))]
+    const path = known.some((from) => found === from || found.startsWith(from + sep)) ? found : sameHere(root.normalize(), found)
+    if (!path) return 'link.outside'
     if (!existsSync(path)) return 'link.missing'
     const shown = path.startsWith(root.normalize() + sep) && statSync(path).isFile() && viewedAs(relative(root.normalize(), path).split(sep).join('/'))
     if (here === true && shown && (shown !== 'text' || statSync(path).size < 2_000_000)) {

@@ -30,6 +30,8 @@ export interface LinkedFile {
   path: string
   line?: number
   text?: string
+  // What it is shown as, where its name says nothing to the user.
+  title?: string
 }
 // One of ForeLens's own records of the project, which a place in the window shows: what was spent (at one record, by its
 // id), what the agents made, an agent's chat.

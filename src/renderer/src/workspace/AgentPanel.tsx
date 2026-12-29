@@ -31,6 +31,8 @@ export interface PanelActions {
   // The place a note was made on, with the chat staying open.
   openNote(note: Annotation): void
   openPaper(paper: Paper): void
+  // The finished film, from its first scene to its last.
+  playFilm(): void
   openAssets(): void
   openPage(pageId: string): void
   openAsset(assetId: string): void
@@ -137,7 +139,15 @@ export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, d
         )}
         {tab === 'output' && <Output ws={ws} agent={agent} files={files} t={t} actions={actions} />}
       </div>
-      <Composer ws={ws} agent={agent} dispatch={dispatch} t={t} shown={tab === 'chat'} onStop={() => actions.stopAgent(agent.id)} />
+      <Composer
+        ws={ws}
+        agent={agent}
+        dispatch={dispatch}
+        t={t}
+        shown={tab === 'chat'}
+        onSee={(what) => (what === 'film' ? actions.playFilm() : actions.openPaper(what))}
+        onStop={() => actions.stopAgent(agent.id)}
+      />
     </aside>
   )
 })

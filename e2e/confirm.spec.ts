@@ -342,7 +342,7 @@ test('pictures and videos are made without a question once every step before the
   ]
   const clip = white.replace('cut-white-', 'cut-white-0-12-')
   const name = clip.split('/').pop()!.replace('.mp4', '')
-  const [notHeld, still, over, , , last, paired] = await call(
+  const [notHeld, still, over, , , last, paired, empty, strange] = await call(
     fromFrame,
     ['photograph_shot', { scene, frame: 10 }],
     ['photograph_shot', { scene, frame: 10, over: first }],
@@ -350,7 +350,11 @@ test('pictures and videos are made without a question once every step before the
     ['photograph_shot', { scene, frame: 6, over: clip, at: 0.25 }],
     ['take_frame', { file: clip }],
     fromFrame,
+    ['photograph_shot', { scene, frame: 10, without: ['mei'] }],
+    ['photograph_shot', { scene, frame: 10, without: ['nobody'] }],
   )
+  expect(empty).toContain(`renders/${scene}/cut-frame-10-empty.jpg`)
+  expect(strange).toContain('has no nobody')
   expect(notHeld).toContain(`Not held against the white model yet: ${first}`)
   expect(still).toContain(`renders/${scene}/cut-frame-10.jpg`)
   expect(over).toContain('renders/compared/Frame-')
@@ -586,13 +590,15 @@ test('the task table the director writes stands in its tasks tab, changes with t
   await write(
     [
       { title: 'Story outline', state: 'done' },
-      { title: 'Script', state: 'awaiting_user' },
+      { title: 'Script', state: 'awaiting_user', shows: ['script'] },
       { title: 'Pictures', state: 'todo' },
     ],
     'Story outline',
   )
   await expect(steps).toHaveCount(3)
   await expect(steps.nth(1)).toContainText(t('task.status.awaiting_user'))
+  // Said to be done, it is done once somebody who did not make it has looked.
+  await expect(steps.nth(0)).toContainText(t('task.status.checked'))
   // The tab counts what the table does: two to go, one done.
   await expect(win.getByTestId('tab-tasks')).toHaveText(`${t('agent.tab.allTasks')}21`)
   // The message box and the cards above it stand in the chat only, where the row that waits leads; the table does not.
@@ -1477,10 +1483,12 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   expect(await go(clip)).not.toContain('held against')
   // What is made never waits for the user; the words of the film do.
   expect(await go([{ title: 'Pictures', state: 'awaiting_user', files: ['generated/mei.png'] }])).toContain('does not wait for the user')
+  // Nor does it wait without a way to what it is about.
+  expect(await go([{ title: 'Sound', state: 'awaiting_user' }])).toContain('nothing to look at')
   writeFileSync(join(root, 'story.md'), 'She reads the letter.')
   await go([
     { title: 'Story', state: 'awaiting_user', files: ['story.md'] },
-    { title: 'Sound', state: 'awaiting_user' },
+    { title: 'Sound', state: 'awaiting_user', shows: ['plan'] },
   ])
   await expect(win.getByTestId('rail-director').locator('.rail-asking')).toHaveText('?')
   // It stands in the chat, and what is being written there is kept behind another tab; one row at a time.
@@ -1493,6 +1501,7 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   await expect(card).toContainText('Story')
   await card.getByTestId('ask-next').click()
   await expect(card).toContainText('Sound')
+  await expect(card.getByTestId('step-see-plan')).toBeVisible()
   await card.getByTestId('ask-previous').click()
   await card.locator('.file-chip').click()
   await expect(win.getByTestId('file-dialog')).toContainText('She reads the letter.')
@@ -1502,6 +1511,8 @@ test('a row of the task table that waits for the user is agreed to or sent back 
   await expect(win.getByTestId('message').filter({ hasText: t('table.agreed', { title: 'Story' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(1)
   await win.getByTestId('step-change').fill('Softer')
+  await card.getByTestId('step-see-plan').click()
+  await expect(win.getByTestId('paper-tab-plan')).toHaveClass('on')
   await win.getByTestId('step-change').press('Enter')
   await expect(win.getByTestId('message').filter({ hasText: t('table.toChange', { title: 'Sound', change: 'Softer' }) })).toHaveCount(1)
   await expect(win.getByTestId('step-agree')).toHaveCount(0)
@@ -1713,6 +1724,8 @@ test('the user picks another way to film a shot from pictures of their own scene
       .getByTestId('message')
       .filter({ hasText: t('shot.over-shoulder') }),
   ).toHaveCount(1)
+  // The director answers first: its turn begins a moment after the message is there, and would take the calls below.
+  await expect(win.getByTestId('agent-panel').getByText('E2E_DIRECTOR_REPLY')).toHaveCount(1, { timeout: 30_000 })
   await expect(win.getByTestId('stop')).toHaveCount(0, { timeout: 30_000 })
 
   writeFileSync(
@@ -1776,6 +1789,17 @@ test('what was not over when ForeLens was closed goes on when the project is ope
   await expect
     .poll(() => (JSON.parse(readFileSync(join(root, '.forelens/records.json'), 'utf8')) as { tasks: { status: string }[] }).tasks.map((k) => k.status))
     .toEqual(['done', 'done'])
+  await app.close()
+})
+
+test('a finished scene nobody has played yet shows its own first picture, not the small one of the timeline', async () => {
+  const { app, win } = await launch({ scene: 'reading' })
+  await win.getByTestId('look-final').click()
+  const video = win.getByTestId('final-video')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  await win.waitForTimeout(2000)
+  await win.screenshot({ path: test.info().outputPath('first.png') })
+  expect(await video.evaluate((v: HTMLVideoElement) => [v.poster, v.paused, v.currentTime])).toEqual(['', true, 0])
   await app.close()
 })
 

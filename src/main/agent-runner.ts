@@ -29,14 +29,17 @@ import { lookAtMade } from './look-at-made.js'
 import type { Studio } from './studio.js'
 import { noteMaker } from './made-by.js'
 import { whileSending } from './asked-once.js'
-import type { Judge } from './judging.js'
+import type { Fault, Judge } from './judging.js'
+import { decided, DRAWS, drawingMessage, drawingTools, pointsCard, type Point } from './draw-question.js'
+import { SOUND_OF_PICTURE } from '../shared/film-models.js'
+import { mediaOf } from '../shared/made-files.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
 import { loadProjectWorker, loadRecords } from './chat-log.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
 import { type AgentRun, type AgentEvent, loadSession, type Project, type AgentTool } from './agent-run.js'
 import { writePlan, writeTable } from './director-tools.js'
@@ -50,9 +53,9 @@ export function agentWorkdir(projectsDir: string, projectId: string): string {
 }
 
 // What the director has of the film tools.
-const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'trace']
+const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'listen', 'trace']
 const BACKGROUND_NOTE =
-  'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything, then reply with a short report: what you made or changed, where, and anything left open.'
+  'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything. You have no `generate` here: where something is to be generated, prepare it, its words and files, and say in your report that it is ready to be sent. Then reply with a short report: what you made or changed, where, and anything left open.'
 
 // The cards an agent is waiting at, by call id. Whether it still was says if the answer reached it.
 const asking = new Map<string, { runId: string; signal: AbortSignal | undefined; answer(answers: Answer): void }>()
@@ -133,24 +136,30 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   const lead = crew.find((a) => a.template === 'director')
   // One card after the other, when several scenes are judged at once.
   let before: Promise<unknown> = Promise.resolve()
-  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left }, signal) => {
-    const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
-    const card: AskUser = {
-      renewed: true,
-      questions: [
-        {
-          header: run.text('review.ask.header'),
-          question: run.text('review.ask.question', { what: [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80) }),
-          detail: left
-            .map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`)
-            .join('\n')
-            .slice(0, 12_000),
-          multiSelect: false,
-          options: (left.some((f) => f.weight === 'severe') ? [again, goOn] : [goOn, again]).map((label) => ({ label })),
-        },
-      ],
-    }
+  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left, given }, signal) => {
+    const what = [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80)
     const answered = before.then(async () => {
+      const points = run.studio && (await drawnFor(run, run.studio, what, left, given, signal))
+      if (points) {
+        const card = pointsCard(points, run.text('review.ask.header'), run.text)
+        return decided(points, card, await ask(card, signal), left.length)
+      }
+      const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
+      const card: AskUser = {
+        renewed: true,
+        questions: [
+          {
+            header: run.text('review.ask.header'),
+            question: run.text('review.ask.question', { what }),
+            detail: left
+              .map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`)
+              .join('\n')
+              .slice(0, 12_000),
+            multiSelect: false,
+            options: (left.some((f) => f.weight === 'severe') ? [again, goOn] : [goOn, again]).map((label) => ({ label })),
+          },
+        ],
+      }
       const [answer] = await ask(card, signal)
       return { goOn: !answer?.other && !!answer?.selected.includes(goOn), said: answer?.other ?? '' }
     })
@@ -168,6 +177,8 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
             run: async (raw: unknown, signal: AbortSignal) => {
               const card = AskUserSchema.safeParse(raw)
               if (!card.success) return { text: z.prettifyError(card.error), error: true }
+              const gone = card.data.questions.flatMap((q) => q.options.flatMap((o) => (o.picture && !isPicture(run.cwd, o.picture) ? [o.picture] : [])))
+              if (gone.length > 0) return { text: `There is no picture ${gone.join(', ')} in the project folder.`, error: true }
               return { text: JSON.stringify({ answers: await ask(card.data, signal) }) }
             },
           },
@@ -238,7 +249,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
           },
           {
             ...TABLE_TOOL,
-            run: async (raw: unknown) => writeTable(run, raw, names(), emit),
+            run: (raw: unknown, signal: AbortSignal) => writeTable(run, raw, names(), judge, signal, emit),
           },
         ]
       : []),
@@ -372,7 +383,20 @@ async function lookedAt(
 }
 async function fetched(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<{ report: string; files: string[] }> {
   try {
-    const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
+    const got = await waitForTask(run.cwd, key, task, studio.text)
+    const { sample } = got
+    let { report, files } = got
+    // It gives back the clip with its sound in it; what is wanted, and judged, is the sound.
+    if (task.model === SOUND_OF_PICTURE)
+      files = await Promise.all(
+        files.map(async (file) => {
+          const sound = file.replace(/\.\w+$/, '.wav')
+          writeFileSync(join(run.cwd, sound), await studio.window({ kind: 'takeSound', root: run.cwd, file, from: 0, to: null }))
+          rmSync(join(run.cwd, file))
+          report = report.replace(file, sound)
+          return sound
+        }),
+      )
     for (const file of files) {
       noteMaker(run.cwd, file, task.agentId, task.from, sample ? { sample } : {})
       studio.addToLibrary(run.cwd, {
@@ -455,49 +479,82 @@ async function generateNow(
   )
 }
 
-// Someone new, of the same program, who is told only what they are to judge and has only the tool to answer with.
-const judgeIn =
-  (parent: Pick<AgentRun, 'cwd' | 'projectId' | 'program' | 'agentId' | 'text'>): Judge =>
-  (instructions, message, { schema, take }, signal) => {
-    const runId = randomUUID()
-    const answer: Tool = {
-      name: 'judge',
-      description: 'Your verdicts. Call it once with all of them, or several times.',
-      inputSchema: z.toJSONSchema(schema),
-      run: async (raw) => {
-        try {
-          return { text: take(raw) }
-        } catch (error) {
-          return { text: error instanceof Error ? error.message : String(error), error: true }
-        }
+// Someone new, of the same program, who is told only what is here and has only these tools.
+type Parent = Pick<AgentRun, 'cwd' | 'projectId' | 'program' | 'agentId' | 'text'>
+function someoneNew(
+  { cwd, projectId, program, text, agentId }: Parent,
+  instructions: string,
+  message: string,
+  only: Tool[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const runId = randomUUID()
+  signal?.addEventListener('abort', () => stopAgent(runId))
+  return new Promise<void>((resolve, reject) => {
+    void runAgent(
+      {
+        cwd,
+        projectId,
+        program,
+        text,
+        runId,
+        agentId: `${agentId.replace(/\.job-.*$/, '')}.job-${runId}`,
+        instructions,
+        message,
+        history: '',
+        crew: [],
+        director: false,
+        background: true,
+        only,
       },
-    }
-    signal?.addEventListener('abort', () => stopAgent(runId))
-    const { cwd, projectId, program, text } = parent
-    return new Promise<void>((resolve, reject) => {
-      void runAgent(
+      (e) => {
+        if (e.kind === 'done') resolve()
+        if (e.kind === 'error') reject(new Error(e.message))
+      },
+    )
+  })
+}
+const judgeIn =
+  (parent: Parent): Judge =>
+  (instructions, message, { schema, take }, signal) =>
+    someoneNew(
+      parent,
+      instructions,
+      message,
+      [
         {
-          cwd,
-          projectId,
-          program,
-          text,
-          runId,
-          agentId: `${parent.agentId.replace(/\.job-.*$/, '')}.job-${runId}`,
-          instructions,
-          message,
-          history: '',
-          crew: [],
-          director: false,
-          background: true,
-          only: [answer],
+          name: 'judge',
+          description: 'Your verdicts. Call it once with all of them, or several times.',
+          inputSchema: z.toJSONSchema(schema),
+          run: async (raw) => {
+            try {
+              return { text: take(raw) }
+            } catch (error) {
+              return { text: error instanceof Error ? error.message : String(error), error: true }
+            }
+          },
         },
-        (e) => {
-          if (e.kind === 'done') resolve()
-          if (e.kind === 'error') reject(new Error(e.message))
-        },
-      )
-    })
-  }
+      ],
+      signal,
+    )
+// What the user has to decide, drawn; null when nobody could draw it in ten minutes, and the words have to do.
+async function drawnFor(run: AgentRun, studio: Studio, title: string, left: Fault[], given: string, signal?: AbortSignal): Promise<Point[] | null> {
+  let points: Point[] | null = null
+  const tools = drawingTools(
+    run.cwd,
+    studio,
+    left.length,
+    (p) => isPicture(run.cwd, p),
+    (shown) => (points = shown),
+  )
+  const late = AbortSignal.timeout(600_000)
+  await someoneNew(run, DRAWS, drawingMessage(title, left, given), tools, signal ? AbortSignal.any([signal, late]) : late).catch(() => undefined)
+  signal?.throwIfAborted()
+  return points
+}
+// A picture of the project, inside its folder.
+const isPicture = (root: string, path: string): boolean =>
+  mediaOf(path) === 'image' && !relative(root, resolve(root, path)).startsWith('..') && existsSync(join(root, path))
 // A job runs as a session of its own with the agent's role.
 function startBackground(parent: AgentRun, title: string, brief: string, emit: (event: AgentEvent) => void): void {
   inBackground(

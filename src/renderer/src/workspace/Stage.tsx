@@ -57,6 +57,7 @@ const holdStill = (controls: MapControls, still: boolean): void => {
 
 interface Props {
   bundle: SceneBundle
+  // May lie past the white model's last frame while a longer finished video is shown.
   frame: number
   look: Look
   view: PreviewView
@@ -78,10 +79,11 @@ interface Props {
   started: { from: number; token: number } | null
   // The finished film that plays after this one, loaded ahead.
   nextVideo: string | null
+  // The whole film is being watched: nothing covers its picture.
+  watching: boolean
+  onFilmLength(url: string, seconds: number): void
   // How loud this film plays, so that every scene of the whole film is equally loud.
   volume: number
-  // The film's first picture, when it is at hand, until the film itself is loaded.
-  still: string | null
   t: Translate
   onView(view: PreviewView): void
   onFinal(generationId: string): void
@@ -101,7 +103,7 @@ interface Props {
 const PIN_WINDOW_FRAMES = 36
 
 export function Stage(props: Props): JSX.Element {
-  const { bundle, frame, look, view, versions, final, inUseId, compare, annotating, pins, highlight, t } = props
+  const { bundle, look, view, versions, final, inUseId, compare, annotating, pins, highlight, t } = props
   // Without a finished video the final look shows the preview of the cut and plays on the preview clock.
   const finalVideo = look === 'final' ? (final?.videoUrl ?? null) : null
   const drawn: Look = finalVideo ? 'final' : 'preview'
@@ -123,6 +125,8 @@ export function Stage(props: Props): JSX.Element {
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(new Set())
   const [labels, setLabels] = useState<Label[]>([])
   const aspect = bundle.width / bundle.height
+  // The white model stands on its last frame while a finished video goes on.
+  const frame = Math.min(props.frame, bundle.scene.lengthFrames - 1)
   const liveCamera = cameraAt(bundle.cut, bundle.scene.lengthFrames, frame)
   const viewerCamera = shown.kind === 'camera' ? shown.cameraId : liveCamera
   const world = useMemo(() => buildWorld(bundle, { grid: props.grid }), [bundle, props.grid])
@@ -288,7 +292,7 @@ export function Stage(props: Props): JSX.Element {
 
   const pip: Pip =
     look === 'final'
-      ? finalVideo
+      ? finalVideo && !props.watching
         ? { kind: 'cut' }
         : null
       : shown.kind !== 'cut'
@@ -390,8 +394,8 @@ export function Stage(props: Props): JSX.Element {
   const fps = bundle.fps
   useEffect(() => {
     const v = video.current
-    if (v && finalVideo && !props.started && Math.abs(v.currentTime - frame / fps) > 0.5 / fps) v.currentTime = frame / fps
-  }, [frame, fps, props.started, finalVideo])
+    if (v && finalVideo && !props.started && Math.abs(v.currentTime - props.frame / fps) > 0.5 / fps) v.currentTime = props.frame / fps
+  }, [props.frame, fps, props.started, finalVideo])
   useEffect(() => {
     if (video.current) video.current.volume = props.volume
   }, [props.volume, finalVideo])
@@ -402,13 +406,13 @@ export function Stage(props: Props): JSX.Element {
     const v = video.current
     if (!v || !finalVideo) return
     if (!props.started) return v.pause()
-    const from = (startedToken.current === props.started.token ? frame : props.started.from) / fps
+    const from = (startedToken.current === props.started.token ? props.frame : props.started.from) / fps
     // A film loaded ahead stands at its beginning; moving it there again would take its picture away for a moment.
     if (Math.abs(v.currentTime - from) > 0.5 / fps) v.currentTime = from
     startedToken.current = props.started.token
     void v.play()
     let id = requestAnimationFrame(function tick() {
-      props.onFinalFrame(Math.min(bundle.scene.lengthFrames - 1, Math.floor(v.currentTime * fps)), v.ended)
+      props.onFinalFrame(Math.floor(v.currentTime * fps), v.ended)
       if (!v.ended) id = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(id)
@@ -465,7 +469,7 @@ export function Stage(props: Props): JSX.Element {
     ({ annotation: { on } }) =>
       on.kind === 'picture' &&
       on.look === drawn &&
-      Math.abs(on.frame - frame) <= PIN_WINDOW_FRAMES &&
+      Math.abs(on.frame - props.frame) <= PIN_WINDOW_FRAMES &&
       (on.look === 'preview' ? onSamePicture(on.view) : !on.generationId || on.generationId === final?.id),
   )
 
@@ -539,7 +543,7 @@ export function Stage(props: Props): JSX.Element {
                     hidden={url !== finalVideo}
                     src={url}
                     preload="auto"
-                    poster={url === finalVideo ? (props.still ?? undefined) : undefined}
+                    onLoadedMetadata={(e) => props.onFilmLength(url, e.currentTarget.duration)}
                     onLoadedData={() => setLoaded((all) => new Set(all).add(url))}
                     data-testid={url === finalVideo ? 'final-video' : 'next-video'}
                   />

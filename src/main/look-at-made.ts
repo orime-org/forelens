@@ -18,8 +18,8 @@ import {
   thingsIn,
   type Library,
 } from '../shared/workspace/pictures.js'
-import { roleOf } from '../shared/workspace/roots.js'
-import { viewsAsNow } from '../shared/workspace/standing.js'
+import { assetOf, roleOf } from '../shared/workspace/roots.js'
+import { SET, viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
 import { lastLookedAt, lookAt, lookedSince, notedBefore, planIn, wrongWith, type Look } from './film-review.js'
@@ -29,6 +29,7 @@ import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
+import { measuredIn } from './frames-measured.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
 
 export interface MadeThing {
@@ -44,8 +45,6 @@ export interface MadeThing {
 // What several tries are tries of. A picture of one moment of a scene is painted over the still of it, and is told by
 // that still whatever each try is called; a still that shows something else since is another subject.
 const STILL = /^renders\/([^/]+)\/([^/]+)-frame-\d+\.jpg$/
-// So is a view of a place, over the still of its set; it is told by that still too, and not counted with the other views.
-const SET = /^renders\/[^/]+\/set-[^/]*\.jpg$/
 // The scenes whose stills these files hold: a picture painted over one shows that scene, whether or not anybody says so.
 export const scenesOfStills = (library: Pick<Library, 'scenes'>, files: string[]): string[] => [
   ...new Set(files.flatMap((f) => library.scenes.flatMap((s) => (STILL.exec(f)?.[1] === s.id ? [s.id] : [])))),
@@ -72,19 +71,25 @@ export function besideMoment(
   }
   return [...settled.map((file) => ({ mark: '', file })), ...[...others.values()].map((file) => ({ mark: 'Another moment of the same scene:', file }))]
 }
-// How the try before came out, when it was made from some of the pictures that are sent again: a judge of the words would
-// otherwise have to guess what they bring into a clip.
+// How clips came out that were made from some of the pictures that are sent again: the try before, and for the other
+// pictures the newest clip of any scene. A judge of the words would otherwise have to guess what they bring into a clip.
 export function tryBefore(root: string, subject: string, sent: string[]): { files: string[]; pictures: string[] } {
-  const clip = lastLookedAt(root, subject).find((f) => mediaOf(f) === 'video')
-  const again = clip ? madeFrom(root, clip).filter((f) => mediaOf(f) === 'image' && sent.includes(f)) : []
-  const stem = clip && basename(clip).replace(/\.\w+$/, '')
-  const sheets = Array.from({ length: 9 }, (_, i) => `renders/looked/${stem}-${i + 1}.jpg`).filter((f) => existsSync(join(root, f)))
-  return again.length === 0 || sheets.length === 0
-    ? { files: [], pictures: [] }
-    : {
-        files: [`Not given to the model: ${clip}, the try before this one, was made from ${again.join(', ')} too.`],
-        pictures: sheets.map((f) => `${f}: how the try before this one came out`),
-      }
+  const own = lastLookedAt(root, subject).find((f) => mediaOf(f) === 'video')
+  const others = madeFiles(root).flatMap((m) => (mediaOf(m.file) === 'video' && m.file !== own ? [m.file] : []))
+  const open = new Set(sent.filter((f) => mediaOf(f) === 'image'))
+  const seen: { files: string[]; pictures: string[] } = { files: [], pictures: [] }
+  for (const clip of [...(own ? [own] : []), ...others.reverse()]) {
+    if (open.size === 0) break
+    const again = madeFrom(root, clip).filter((f) => open.has(f))
+    const stem = basename(clip).replace(/\.\w+$/, '')
+    const sheets = Array.from({ length: 9 }, (_, i) => `renders/looked/${stem}-${i + 1}.jpg`).filter((f) => existsSync(join(root, f)))
+    if (again.length === 0 || sheets.length === 0) continue
+    for (const f of again) open.delete(f)
+    const which = clip === own ? 'the try before this one' : 'a clip of this film'
+    seen.files.push(`Not given to the model: ${clip}, ${which}, was made from ${again.join(', ')} too.`)
+    seen.pictures.push(...sheets.map((f) => `${f}: how ${which} came out`))
+  }
+  return seen
 }
 // What the picture of a place or thing is held against besides its base picture: the set it stands in as the white model
 // has it, with the size of everything there, and the pictures in use of the place and of what stands in it. A clip is
@@ -142,6 +147,28 @@ export function playersIn(library: Library, made: Pick<MadeThing, 'shows' | 'sce
     )
   const all = [...new Set(made.scenes.flatMap((id) => seenIn(library, id, inSet)))].filter((name) => isCharacter(library, name))
   return made.scene ? all : all.filter((name) => made.prompt.includes(name))
+}
+// The things and the places of a clip with the pictures of theirs it was made from; one that is only named has its base
+// picture. Whoever is played looks at themself.
+export function looksIn(library: Library, made: Pick<MadeThing, 'scenes' | 'prompt' | 'from'>, inSet: string[]): { name: string; files: string[] }[] {
+  const shown = made.from.flatMap((f) => assetOf(library, f) ?? []).flatMap((a) => (a.media === 'image' ? (subjectOf(a) ?? []) : []))
+  const names = [...new Set([...shown, ...thingsIn(library, made.scenes, inSet, made.prompt).filter((n) => made.prompt.includes(n))])]
+  return names.flatMap((name) => {
+    if (isCharacter(library, name)) return []
+    const given = picturesOf(library, name)
+      .map((a) => fileOf(a.url!))
+      .filter((f) => made.from.includes(f))
+    const files = given.length > 0 ? given : [baseOf(library, name) ?? []].flat()
+    return files.length > 0 ? [{ name, files }] : []
+  })
+}
+// The clip a sound was made for, as pictures: each sound has its moment in it.
+async function seenWith(root: string, studio: Studio, keep: (file: string, bytes: Uint8Array) => string, from: string[]): Promise<string[]> {
+  const clip = from.find((f) => mediaOf(f) === 'video')
+  if (!clip) return []
+  const moments = Array.from({ length: Math.ceil(fileSeconds(root, clip) * 4) }, (_, i) => i / 4)
+  const taken = await clipSheets(root, studio, keep, `renders/looked/${basename(clip).replace(/\.\w+$/, '')}-sound`, clip, spread(moments, 45))
+  return taken.map((p) => `${p}: what is seen in the clip this is the sound of; whatever is heard has to come at the moment it is seen to happen`)
 }
 // Runs an actor's look at themself as that actor's own work, and gives what they said.
 export type AsActor = (name: string, title: string, look: (judge: Judge) => Promise<string>) => Promise<string>
@@ -203,6 +230,7 @@ export async function lookAtMade(
         }
         causes.push(...causesOf(root, stretch!.scene, b))
       }
+      pictures.push(...(await measuredIn(root, studio, file, same ? segments.slice(1).map((x) => second(x.startFrame)) : null)))
       shots.push(
         ...(segments.length > 0
           ? segments.map((x, i) => `Shot ${i + 1} of the clip, ${second(x.startFrame).toFixed(1)}-${second(x.endFrame).toFixed(1)} s.`)
@@ -239,10 +267,12 @@ export async function lookAtMade(
         ...(await givenFiles(root, studio, keep, given)).files,
         ...set.sizes,
         ...(media === 'video' ? await besideIt(root, studio, keep, made.from, files) : []),
+        ...(media === 'audio' ? await seenWith(root, studio, keep, made.from) : []),
       ],
       plan: planIn(loadRecords(root), made.scenes),
       shots,
       causes,
+      looks: media === 'video' ? looksIn(library, made, inSet) : [],
     }
     const film = planIn(loadRecords(root))
     const about = (name: string): string =>

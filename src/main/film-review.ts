@@ -5,13 +5,31 @@ import { z } from 'zod'
 import { plannedShots } from '../shared/workspace/acting.js'
 import { summaryOf, type Breakdown } from '../shared/workspace/breakdown.js'
 import { ActingSchema, KeptLookSchema, ScriptSchema, type Acting, StateSchema, type State } from '../shared/workspace/records.js'
-import { loadChat } from './chat-log.js'
+import { heardSince, spokenSince } from './made-by.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
-import { PRINCIPLES } from './scene-review.js'
-import { WHITE_MODEL } from '../shared/white-model.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
-import { BETWEEN, CARRIED, CARRY_JUDGE, HELD, PLACE_THROUGH, THING_THROUGH, THINGS_IN_CLIP } from './review-questions.js'
+import {
+  asOnPicture,
+  BETWEEN,
+  BY_EAR,
+  CARRIED,
+  CARRY_JUDGE,
+  DRAWN,
+  DRAWN_JUDGE,
+  BODY_IN_CLIP,
+  BODY_IN_WORDS,
+  HELD,
+  LOOK_JUDGE,
+  LOOK_PLAN_JUDGE,
+  PLACE_THROUGH,
+  SCRIPT_JUDGE,
+  TEST,
+  THING_THROUGH,
+  THINGS_IN_CLIP,
+  WORDS_FIRST,
+  WORDS_JUDGE,
+} from './review-questions.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
 // open is made up by whoever comes next: whoever builds the white model, the picture model, the video model. So the
@@ -152,9 +170,9 @@ const sceneText = (s: PlannedScene): string =>
     .join('\n')
 const filmText = (p: Plan): string => [p.style && `Style of the film: ${p.style}`, p.music && `Music of the film: ${p.music}`].filter(Boolean).join('\n')
 
-const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
+export const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
 const folder = (root: string): string => join(root, '.forelens', 'reviews')
-const keptIn = (root: string, name: string, stage: Stage, title: string, by?: string): Pick<Judging, 'known' | 'keep'> => {
+export const keptIn = (root: string, name: string, stage: Stage, title: string, by?: string): Pick<Judging, 'known' | 'keep'> => {
   const file = join(folder(root), `${name}.json`)
   let known: Kept = unjudged(stage, title)
   try {
@@ -187,27 +205,6 @@ export function reviewsOf(root: string): ReviewRecord[] {
   return all.sort((a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || a.history[0]!.at.localeCompare(b.history[0]!.at))
 }
 
-const TEST = `The test is always the same. Two people who never speak to each other, and cannot ask, each make it from these words alone. Would what they make be the same in everything a viewer notices? What both would do alike without being told is settled. What each would have to make up is open, however fine the words sound. Work it out: picture two ways of doing it that both obey the words; when somebody watching the film once would tell them apart, because the space, what someone does or feels, or what it looks and sounds like is another, it is open.
-
-What the words do not say is as such things ordinarily are, and both would take it so: a door falls shut, a bell on a door rings when it opens, shoes are heard on wood. How a thing works inside is nobody's question. Only where the ordinary way leaves two that look different, or where this film needs another, do the words have to say it.
-
-It is open too when the words
-- contradict each other, or something else you are given;
-- ask for what cannot happen. Everything follows from these principles:
-${PRINCIPLES}
-- name an idea nobody can see or hear ("tense", "beautiful", "sad") without what shows it.
-
-The words are not equally fine everywhere. Where bodies and things are, how they get from one place or posture to another, what touches, holds and moves what: all of it has to be settled, since whoever makes it cannot know, and a guess is a mistake. How somebody plays a feeling on the spot, with their face, breath and small movements, is theirs: once the feeling, its strength and one sign of it are there, it is settled, and two who play it differently have both done what was asked. Only where a shot stands on a face, near enough to be read, and the feeling turns into another in it or is hidden behind the words or a smile, do the words also have to say what brow, eyes and mouth change from and to, since one sentence is played as the smile alone. Never ask for more of it, nor for this in a shot that is wider, from behind, or has one plain feeling.
-
-Not open: a difference nobody would notice while the film runs; how a thing is built or fixed on; a fraction of a second, unless something no longer fits in; which finger; exact metres, lens numbers and frames; how it is worded; whether you would have made the film another way. What the story, the style and the user's own choices are is not yours to judge. Where nothing of the kind is there (nobody is seen, nothing moves), it is settled.
-
-Look for what is missing: nobody needs you to say that it is good. But every point you raise costs a round of work, so raise what a viewer would see, and say in mend what exactly is left open, the two ways it could go, and words that would settle it: the plainest way it would really happen, in one short sentence. They bring in no thing, part or movement that was not there, since each of those would have to be settled again.`
-
-// The words come before what is made from them. Held against the old white model, a changed plan could never pass, and
-// the white model waits for the plan.
-const WORDS_FIRST =
-  'You judge the words. Sets, white models, pictures and clips that are already in the project were made from an earlier writing of them and are brought in line once the words are settled: that one of them shows something else is no fault of the words, so do not go and compare. A picture that settles the looks of someone or something settles only those: where the words say how it opens, moves or stands, the words hold.'
-
 const PLAN_JUDGE = `You judge the plan of a film before anything is built from it. You did not write it. Someone will place people and cameras in 3D from these words, someone else will make the pictures, and a video model the clips; none of them can ask.
 
 ${WORDS_FIRST}
@@ -216,57 +213,13 @@ ${TEST}
 
 What is settled elsewhere in what you are given counts for every shot: the style of the film, the light of the scene, the shot before, the script.`
 
-// For whoever looks at a picture and whoever looks at the words it is given with, so that both weigh it alike.
-const SHADOW =
-  'A dark patch on the floor or a wall that the light and the thing before it account for is the shadow of that thing, however hard its edge and whatever colour its rim: it comes into a clip as a shadow, and is minor at most. It is a mat or a stain only where nothing throws it, or when it has a thickness, a weave or a pattern.'
-
-const WORDS_JUDGE = `You judge the words a model is about to be given to make a picture, a clip or a sound of a film. You did not write them. The model cannot ask: it makes exactly what the words and files say and makes up the rest, and each try is paid for.
-
-${WHITE_MODEL}
-
-${TEST}
-
-A file the words name settles what they say to take from it: a white-model video the camera, the cuts, where people stand, their paths, turns and timing; a picture what someone or something looks like; a voice its timbre. Open the pictures before you judge, beside the white model. All that a picture shows comes into the clip, whatever the words say to leave of it ("only the material" does not hold): a place that ends, stands or opens otherwise than in the white model, a thing drawn into a wall or street of its own, something worn that is on nobody in any picture. Where that would be seen in the clip it is severe, and what mends it is another picture, or this one cut down, not more words. ${SHADOW} Everyone and everything looks as on the one base picture of them, or as in the state the plan has for these scenes, and the words say for each state what is different from the base picture, where and how much, and that all else is as on it. The words have to say who is who in it, and must not tell another story than the file, nor ask to see what the white model leaves outside its frame. Where someone is has three directions, and the words have to settle each of them in every shot, seen from the camera, for each person and each thing they stand at or pass: across the picture (left or right of it), in depth (nearer the camera than it or farther, and what that hides) and in height; and which way they face, what they stand between, and on which side they pass it. The facts from the white model list all of it: go through them one by one. A direction the words leave out is open, however long they are and also when they say to follow the white model. "The chair is behind him to his right" goes by his side, gives one direction, and lets him stand in the seat or on the far side of it. Hold the words and the white model together moment by moment: a chair is seen whole until somebody comes to stand before it, and to ask for the whole chair is wrong only for the time they do. A picture of the place with nobody in it is how it looks before they come and contradicts nothing; one in which the thing stands elsewhere does. What is on somebody or something for a time (snow, rain, dirt, blood, a tear, an open collar) has a place and an amount, and both have to be settled, by a picture that shows the same in every view or by the words: "snow on the shoulders" is open. Where pictures of a clip this one is cut to are given, hold every picture and the words against them, piece by piece from head to foot and round the room: snow, clothes, what they carry, hair, walls, furniture, what lies on the table, light. What this clip would show otherwise jumps at the cut, and is severe unless the story changes it between the two. Hands are not in a white model: every hand that is seen on a thing needs the words to say on which side of it, at which part, and what is in front of the hand as the camera sees it. Hold that against the picture of the thing too: a grip that sits on wood hides the hand on its far side, also where the white model has a pane. Words that ask to see a hand something solid hides ask for what cannot be, and it comes out on the near side: that is severe. How large each person is in each shot is given with what happens in the white model, and settles the size of the shot by whoever is largest in it, also where the plan names another: a clip comes as near as its words say, whatever the white model shows. Words that name a nearer or a wider size are severe. What the plan says and the words leave out is open: the model never sees the plan.
-
-Where a clip made before from some of the same files is given, it shows what those files bring. What such a picture might bring in, and did not bring in there, is not to be feared of it now and holds nothing back. What did go wrong there goes wrong again unless the words, the white model or another file now answer it.
-
-Give in "words" the pieces of the prompt that settle it, copied exactly (the {{ref:…}} mark for what a file settles).`
-
-const LOOK_JUDGE = `You judge a picture or clip that a model made for a film. You did not make it, and the one who did wants to go on. Open every picture you are given first, and look for what is wrong in it before you look for what is right.
-
-${WHITE_MODEL}
-
-For every question hold what is really seen against what was asked: the prompt, the plan, the white model, the pictures of people and places. Where the white model stands beside the clip, the red lines are its outlines at that moment: hands, cloth and faces may leave them; a table edge, a person's place, size and side may not. The lines do not tell who is in front: see in the white model itself, for each person and each thing they stand at or pass, where they are across the picture, in depth and in height, and which covers which, and hold the clip against all three in every shot. Someone who stands inside a chair, or on the other side of it than in the white model or in the shot before, is severe. The white model has been judged and settles the camera: what its frame cuts off, how near it is and when it cuts is as agreed, and a clip that shows the same holds, whatever the words or the plan want to see besides. The camera is what a white model is made for: a clip in which people stand clearly larger or smaller than there, or whose frame cuts off what is seen there, floor, feet, neighbouring houses, is severe. And whatever was asked, it has to be possible. Everything follows from these principles:
-${PRINCIPLES}
-A picture named as the base picture of somebody or something, a person, a place or a thing, is what every other picture and clip of them is held against, side by side and part by part, and not only the picture it was made from: only what the plan puts under "Changes" for that state may differ, and what it puts under "Stays" is looked for one by one (for another age the shape of the eyes, the ears, the marks; for an overturned table its wood, its size, the scratches it had). Whatever else differs is severe, in a picture as in a clip, when a viewer would take it for somebody or something else or for another room: a pack of another build, a mat or a lamp that is gone or somewhere else. So is a thing the white model has elsewhere at that moment or leaves outside its frame. A picture is filmed as it is, and no word of the prompt mends it. What differs less is major. A thing is built as the white model has it, also on its base picture: the same parts, as wide, high, deep and thick to each other as the sizes given say, a narrow edge narrow, since a hand has to be seen past it; and it stands alone, with nothing of its surroundings that would come into every clip. Where two pictures in use build or colour one thing differently, the door in the picture of the place and the picture of the door, one of them is wrong, whichever was there first: say which goes against the white model. ${SHADOW} A further view of a place is seen from the camera of the still of the set it was painted over: its angle and what its frame cuts off are held against that still and not against the base picture. Pictures of other moments of the same scene are held against this one in the same way, since one clip is given them all: where two differ, say which of them goes against the base picture or the white model, and only when it is this one does it not hold.
-Go over each person piece by piece, cap, hair, collar, left shoulder, right shoulder, sleeves, front, back, what they carry, trousers, shoes, and say of each what lies on it, where and how much: snow, wet, dirt, blood, wear. A picture that shows one person several times has to show the same each time, and the same as the other pictures of them you are given; so does a clip, and so does the clip it is cut to, where pictures of that are given, for people and for the room: walls, furniture, what lies on the table, light. Thick snow on a shoulder in one and flakes in the other is major in a picture of a person, since every clip takes one or the other by chance, and severe between two clips that are cut together, unless the story changes it in between. "The same clothes" is no answer to this.
-Follow each person and each thing from picture to picture: what has moved, and what moved it? What is suddenly somewhere else, another size, doubled or gone? Which hand, how many fingers, which way does the head sit on the neck? Follow each touch from its first picture to its last: it is the same hand on the same part of the thing, on the side where the person is, and it is in front of or behind the thing's edge, pane or grip as it would be there. A hand that is on this side of a door in one picture and on the other in the next has passed through it.
-
-Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. A difference nobody watching would notice is no fault.
-
-What is heard of a clip or sound was written down for you by somebody who listened to it and was not told what it should be: hold it against the lines and sounds asked for, word for word, who says them, when, and with what feeling. A word written with another character that sounds the same is the same word.
-
-Give in found what is seen or heard, and for what does not hold in mend what is wrong, at which second, and what it comes from: the white model, a picture it was made from, the words of the prompt, or the plan.`
-
-const SCRIPT_JUDGE = `You judge the script of a film before anything is planned from it. You did not write it. Nobody asks you whether you like it: you say where it does not work.
-
-${WORDS_FIRST}
-
-Read it as somebody who knows nothing but what stands there and what a viewer would see and hear. Follow each person: what do they want here, what do they know, what have they just gone through? Then ask of each question whether it is so, and point to the line where it is not.
-
-What the user decided is theirs: what the story is about, how it ends, its tone, and every line that is given to you as the user's own. Such a line you name only when it contradicts another one. A short film may leave much unsaid, as long as what is seen can be understood.`
-
-const LOOK_PLAN_JUDGE = `You judge the look and sound that were settled for a film, before anyone draws, builds or shoots by them. You did not write them. Every picture, clip and piece of music of the film is made from these words by models that cannot ask.
-
-${WORDS_FIRST}
-
-${TEST}`
-
 const FILM_JUDGE = `You judge a finished film as its first viewer: every scene of it is made, one after the other. You took no part in it. Look at what shows when its scenes stand together, and at whether each still stands where the film was planned. Open every picture first, in order.
 
 Some pictures have a frame of the white model at the left and the same moment of the clip at the right, with the outlines of the white model on it in red. The white model is the scene as it was built and judged, and the scenes that play in one place are built in the same one: it settles where everybody and everything is. Say for each of these pictures, first from the left half alone and then from the right half alone, who is at which side, end or corner of what, in front of or behind what, and facing where; then hold the two against each other, and against the other scenes in that place. Light, faces and how finely a thing is made are not the white model's to say. Somebody who sits, stands or goes on another side of a thing than there is severe.
 
-What is heard was written down for you by somebody who listened to each scene and was not told what it should be. A word written with another character that sounds the same is the same word.
+What is heard was written down for you by somebody who listened to each scene and was not told what it should be. A word written with another character that sounds the same is the same word.${BY_EAR}
+
+The film is the files of its scenes named below, and nothing else: that is what the user plays and takes out. What was mended in another file, such as a version of the whole film put together beside them, is not in the film; judge the scenes as they are, and call it major when a mend stands only there.
 
 Say only what you see or read there, with the scene and the second. For what does not hold, say in mend in which scene it is mended and what it comes from: the script, a picture or voice it was made from, the white model, or how the clips are joined.`
 
@@ -537,6 +490,8 @@ export interface Words {
   plan: Plan
   whole: boolean
   causes: string[]
+  // How long the words are, and may be.
+  room?: { is: number; most: number } | undefined
 }
 
 // Judges the words of a clip, and of a picture or sound whether anything comes in that does not belong. A thing made again under the same name goes on from what was settled before.
@@ -557,6 +512,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         ...parts,
         carried,
         { key: hash('held', text), text: HELD },
+        { key: hash('body', text), text: BODY_IN_WORDS },
         {
           key: hash(text, ...w.files),
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
@@ -570,6 +526,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     message: (asked) =>
       [
         `It is for: ${w.title}${w.still ? '' : ', a clip'}.`,
+        ...(w.room ? [`Its words are ${w.room.is} long, of at most ${w.room.most}, counted in Chinese characters or half an English word each.`] : []),
         ...Object.entries(w.input)
           .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
           .map(([k, v]) => `${k}: ${String(v)}`),
@@ -621,6 +578,8 @@ export interface Look {
   // The shots of the clip, each with its seconds; none for a picture or a sound.
   shots: string[]
   causes: string[]
+  // The things and places seen in a clip that have a picture, and which of theirs it was made from.
+  looks?: { name: string; files: string[] }[] | undefined
   // Looked at by the one who plays them, `about`: who they are and their way through the whole film.
   own?: { name: string; about: string; of: keyof typeof OWN } | undefined
 }
@@ -651,7 +610,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
-  if (l.shots.length > 0 && !l.own) parts.push(THINGS_IN_CLIP)
+  if (l.shots.length > 0 && !l.own) parts.push(BODY_IN_CLIP, THINGS_IN_CLIP, ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)))
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)
@@ -748,25 +707,32 @@ export function letGoInWords(root: string, clip: string, point: string): boolean
 
 // Asks the user once a subject has been made three times and was wrong each time, before the next one is paid for; what
 // the agent is told when it is not to be made again. A moment or a view of a place painted twice is good enough for the
-// sample once nothing severe is wrong with it, until somebody has a reason to paint it `again`.
+// sample once nothing severe is wrong with it. It is painted `again` only for what has happened since: the user spoke, a
+// picture it is made from was replaced, or a clip was made from it and showed what is wrong.
 export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
-  const twice = l && !again && /^(moment|view) /.test(subject) && l.history.length > 1
+  const last = l?.history.at(-1)?.at ?? ''
+  const reason = again && l && (heldBackBy(l).length > 0 || heardSince(root, l.files, last))
+  const twice = l && !reason && /^(moment|view) /.test(subject) && l.history.length > 1
   const view = subject.startsWith('view ')
   if (twice && !view && heldBackBy(l).length > 0)
     return `Not generated: this moment has been painted ${l.history.length} times and something severe was wrong with it each time. A clip made from the white model needs no picture of its moments: the white model has where everything is, and the base pictures what it looks like. Leave ${l.files.join(', ')} out and go on. Only when a clip has to start from this very picture, or the user wants it, say what is different this time in \`again\`.`
   if (twice && heldBackBy(l).length === 0)
-    return `Not generated: this ${view ? 'view of the place' : 'moment'} has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. ${view ? 'Hold it and the view that was in use before against the base picture, lamp, walls, door and furniture, put the one that is more like it in use, say in the words where small things stand,' : 'Use that one'} and go on to the sample, where what is left shows in movement. When the user wants it otherwise, or a picture it is made from has changed since, say that in \`again\`.`
+    return `Not generated: this ${view ? 'view of the place' : 'moment'} has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. ${view ? 'Hold it and the view that was in use before against the base picture, lamp, walls, door and furniture, put the one that is more like it in use, say in the words where small things stand,' : 'Use that one'} and go on to the sample, where what is left shows in movement. Small things the review left are no reason to paint it another time. When the user wants it otherwise, a picture it is made from has been replaced, or a clip made from it came out wrong because of it, say that in \`again\`.`
   if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
   // They have seen what came back and spoken since: that is the answer, and asking again would only make them wait.
-  const last = l.history.at(-1)?.at ?? ''
-  if (loadChat(root).some((m) => m.from === 'user' && m.at > last)) {
+  if (spokenSince(root, last)) {
     writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
     return null
   }
   const { goOn, said } = await judge.user(
-    { stage: l.stage, title: l.title, left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })) },
+    {
+      stage: l.stage,
+      title: l.title,
+      left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })),
+      given: `The files: ${l.files.join(', ')}`,
+    },
     signal,
   )
   if (goOn) for (const f of l.files) letGo(root, f)
@@ -776,17 +742,6 @@ export async function askBeforeNext(root: string, subject: string, judge: Judge,
     ? `Not generated yet: it has been made ${ROUNDS} times and was wrong each time, so the user was asked. They say: "${said}". Change what that asks for, and then call generate again.`
     : null
 }
-
-// What a shot drawn by code is judged by; nobody but its author has seen it so far.
-const DRAWN = [
-  'Words and figures: every word, name, number and unit is spelled as the script and the plan have it, in the language of the film; all of it can be read at the size of a telephone in the time it stands; nothing covers it, cuts it off, runs into it or lies too near the edge.',
-  'What is shown: it is what the plan wants of this shot and all of it; what a chart, map or screen says agrees with its figures and is to scale; parts meet where they belong, and none is missing, doubled or half out of the picture unless it is meant to be.',
-  'Movement: from picture to picture everything comes, goes and moves as it would in the world of this film; nothing jumps, flickers or freezes halfway, and no stretch is empty or dead unless it lets something sink in.',
-  'Style: it belongs to one film with the shots beside it, in kind of picture, colour, light and lettering.',
-]
-const DRAWN_JUDGE = `You judge a shot of a film that was drawn by code: a title, a map, a screen, an effect or a drawn movement. You did not make it, and the one who did sees what they meant to draw. Open every picture you are given first, in order; each says at which second it is. Look for what is wrong before you look for what is right.
-
-Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. In mend say what is to be changed on the picture, not in the code.`
 
 export interface DrawnLook {
   title: string
@@ -916,7 +871,7 @@ export async function reviewFilm(
         `What somebody told who watched it and had read nothing:\n${seen || '(nobody has)'}\n`,
         ...scenes.map(
           (s, i) =>
-            `Scene ${i + 1} "${s.title}", ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}.\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
+            `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
         ),
         saidOn(meant),
         '',

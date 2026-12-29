@@ -41,6 +41,7 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__photograph_set: 'shoot',
   mcp__forelens__photograph_shot: 'shoot',
   mcp__forelens__take_frame: 'shoot',
+  mcp__forelens__take_clip: 'shoot',
   mcp__forelens__render_shot: 'render',
   mcp__forelens__generate: 'generate',
   mcp__forelens__library: 'library',
@@ -48,6 +49,7 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__add_to_library: 'library',
   mcp__forelens__place_real_video: 'place',
   mcp__forelens__take_sound: 'sound',
+  mcp__forelens__listen: 'check',
   mcp__forelens__list_models: 'guide',
   mcp__forelens__scene_format: 'guide',
 }

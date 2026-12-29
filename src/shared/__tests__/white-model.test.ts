@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../film-models.js'
-import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
+import { clipsBeside, madeOfStretch, recordingFile, shotsNotHeld, whiteFramesIn, whiteModelProblem, type StagedScene } from '../workspace/white-model.js'
 
 const scene = (id: string, more: Partial<StagedScene> = {}): StagedScene => ({
   id,
@@ -62,6 +62,15 @@ describe('the white model before a clip', () => {
     expect(modelProblem('wan-3.0-reference-to-video')).toContain('wan-3.0-reference-to-video is none of them')
     expect(modelProblem('toString')).not.toBeNull()
   })
+})
+
+it('knows a picture taken out of a white-model video, whose colours a painting keeps', () => {
+  const made = [
+    { file: 'renders/frames/cut-white-279-538-b979ba4a-0.jpg', from: ['renders/s1/cut-white-279-538-b979ba4a.mp4'] },
+    { file: 'renders/frames/Clip-1-last.jpg', from: ['generated/Clip-1.mp4'] },
+    { file: 'renders/s1/cut-frame-279.jpg' },
+  ]
+  expect(whiteFramesIn(made, [...made.map((m) => m.file), 'generated/other.png'])).toEqual([made[0]!.file])
 })
 
 describe('the clips one is cut to', () => {

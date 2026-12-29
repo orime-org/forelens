@@ -430,6 +430,30 @@ describe('falls and jumps of every height', () => {
 })
 
 describe('what holds things up', () => {
+  it('lets nothing stay up on a thing it is only attached to', () => {
+    // A bag against the back of a chair, as an agent had it filmed; on the seat, lying or standing, it is carried.
+    const chair: Shape = {
+      size: [0.5, 0.45, 0.5],
+      attachPoints: {
+        back: { position: [0, 0.61, -0.35], rotationDeg: [0, 180, 0] },
+        seat: { position: [0, 0.45, 0], rotationDeg: [0, 0, 0] },
+        flat: { position: [0, 0.525, 0], rotationDeg: [90, 0, 0] },
+      },
+    }
+    const on = (point: string, yaw = 0) =>
+      check({
+        chair: { shape: chair, at: [0, 0, 0], yawDeg: yaw },
+        bag: { shape: { size: [0.35, 0.3, 0.15], attachPoints: {} }, at: [0, 0.61, -0.35], on: { entityId: 'chair', point } },
+      })
+    expect(on('back').problems).toEqual([
+      expect.objectContaining({ rule: 'support', detail: 'hangs', entityId: 'bag', otherId: 'chair', startFrame: 0, endFrame: 119 }),
+    ])
+    expect(on('back').problems[0]!.measured).toBeCloseTo(0.61, 2)
+    expect(details(on('back', 45))).toEqual(['bag hangs'])
+    expect(details(on('seat'))).toEqual([])
+    expect(details(on('flat'))).toEqual([])
+  })
+
   it('reports a person in the air and one sunk into the floor, just past the tolerance', () => {
     const at = (y: number) => details(check({ ann: person([0, y, 0]) }))
     expect(at(0.04)).toEqual([])

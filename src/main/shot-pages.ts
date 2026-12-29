@@ -177,15 +177,15 @@ async function measured(): Promise<{ height: number; missing: string[] }> {
 const READ_WIDTH = 900
 const READ_HEIGHT = 8000
 // A page written for the user to read, all of its height in one picture, for the agent that wrote it to look at. What
-// could not be loaded is among the problems.
-export async function photographWhole(page: string): Promise<{ picture: Uint8Array; problems: string[] }> {
+// could not be loaded is among the problems. With `height`, the picture is that high, whatever the page holds.
+export async function photographWhole(page: string, height?: number): Promise<{ picture: Uint8Array; problems: string[] }> {
   const win = new BrowserWindow({
     show: false,
     frame: false,
     useContentSize: true,
     enableLargerThanScreen: true,
     width: READ_WIDTH,
-    height: 1000,
+    height: height ?? 1000,
     webPreferences: { offscreen: true, sandbox: true, backgroundThrottling: false },
   })
   const problems: string[] = []
@@ -196,10 +196,10 @@ export async function photographWhole(page: string): Promise<{ picture: Uint8Arr
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   try {
     await win.loadURL(`${SCHEME}://read/${page.split('/').map(encodeURIComponent).join('/')}`)
-    const { height, missing } = (await win.webContents.executeJavaScript(`(${measured.toString()})()`)) as Awaited<ReturnType<typeof measured>>
+    const { height: whole, missing } = (await win.webContents.executeJavaScript(`(${measured.toString()})()`)) as Awaited<ReturnType<typeof measured>>
     problems.push(...missing.map((address) => `could not be loaded: ${decodeURIComponent(address)}`))
-    if (height > READ_HEIGHT) problems.push(`the page is ${height} pixels high, too much to read; the picture shows its first ${READ_HEIGHT}`)
-    win.setContentSize(READ_WIDTH, Math.min(Math.max(height, 200), READ_HEIGHT))
+    if (!height && whole > READ_HEIGHT) problems.push(`the page is ${whole} pixels high, too much to read; the picture shows its first ${READ_HEIGHT}`)
+    win.setContentSize(READ_WIDTH, height ?? Math.min(Math.max(whole, 200), READ_HEIGHT))
     await win.webContents.executeJavaScript('new Promise((painted) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(painted)), 100))')
     return { picture: new Uint8Array((await win.webContents.capturePage()).toJPEG(85)), problems }
   } finally {
