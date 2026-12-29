@@ -14,7 +14,8 @@ The video model makes the sound together with the picture: the words with the mo
 | Music heard in the scene (a radio, someone playing) | the video model |
 | The score, when it starts and ends inside one clip | the video model, from the words of the plan |
 | The score, when it runs on into another clip | one piece for the whole stretch, laid under the joined clips |
-| Something missing or wrong in a clip that is otherwise right | from outside, laid under it |
+| The sounds of what is seen (steps, a bowl set down, cloth, a door), missing or wrong in a clip that is otherwise right | made from its finished picture, laid under it |
+| Something that is heard and not seen | from words, laid under it |
 
 ## What is heard, and why
 
@@ -61,7 +62,16 @@ Ask first: does this music go on after this clip ends?
 
 ## Filling a gap, taking apart
 
-`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above, and for an effect the clip lacks (`sfx-1.6-text-to-audio`).
+`place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above and for what the clip lacks.
+
+What is seen and not heard, or heard wrong, is made from the picture and not from words: `hunyuan-video-foley` watches the clip and puts every step, touch and fall at the moment it happens, all of them in one go. Made from words, a sound knows neither when nor how hard, and has to be tried and pushed about one by one.
+
+- `video` is the finished clip; of one longer than 15 seconds the stretch that needs it, from `take_clip`. The picture has to be the one that stays, so cut first.
+- The prompt names in a line what is seen to make a sound, in order, with what it is made of ("a thick china bowl set down on wood, a small paper unfolded"), then how quiet the place behind them is; at its end: no voice, no music. Leave out what makes no sound anybody would hear.
+- It comes back as a sound file of the same length. Lay it in at the second its stretch begins, beside the clip's own sound when that is right but thin, or in place of its effects: the clip taken apart, `own_sound` false, its voices and this.
+- Its loudness is its own: a bowl may stand out too far or the steps be lost, so set `volume` by the levels in the report.
+
+Only what is not seen, a phone in the next room, a car that stops outside, is made from words (`sfx-1.6-text-to-audio`).
 
 How loud the whole is, is ForeLens's work: joined clips are made equally loud by their voices, a clip nobody speaks in keeps its place beside them, joins do not click, and the scenes of the film play equally loud one after another. The mix a clip came with stays as it is. So do not even out a clip by `volume`; when a voice is drowned inside a clip, take the clip apart as below. ForeLens knows when somebody speaks from the lines on the timeline: keep them where they are said in the finished clip.
 
@@ -71,6 +81,6 @@ A clip whose picture and acting are right but whose sound is not: do not throw i
 
 You cannot hear what you mixed, so have it listened to with `listen`: the few seconds you changed, and once more the whole when it is joined. Hold what is heard against what is seen in those seconds, and read the loudness beside it: under −38 dBFS is a rustle, whatever it is called. The same second of room sound used twice in a row is heard as a repeat, so take a longer stretch or another one.
 
-A small sound of things that touch, paper unfolding, cloth, a wheel on snow, is hardly ever named right by somebody who sees no picture: one hears a page torn, the next one water. That it is called something else is no fault of it. Ask three things: does it come at the moment the thing is seen to move, is it as loud as such a thing is, and is there nothing in it that cannot be there, a voice, music, a door? When two tries have not brought it, leave the sound of the place alone in that spot, which is right as it is, and tell the user in a line what is not heard there. The film does not wait for it.
+A small sound of things that touch, paper unfolding, cloth, a wheel on snow, is hardly ever named right by somebody who sees no picture: one hears a page torn, the next one water. That it is called something else is no fault of it. Ask three things: does it come at the moment the thing is seen to move, is it as loud as such a thing is, and is there nothing in it that cannot be there, a voice, music, a door? When two tries from the picture have not brought it, leave the sound of the place alone in that spot, which is right as it is, and tell the user in a line what is not heard there. The film does not wait for it.
 
 When the voice itself is wrong, make the clip again; a line dubbed over it is the last resort, and only when the user asks for it.

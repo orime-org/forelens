@@ -180,6 +180,36 @@ export function changesOf(b: SceneBundle): {
       found.push({ at: o.startFrame, frames: [at], text: `${span(o.startFrame, o.startFrame + o.frames)}: ${name(id)} ${how}.\n    then: ${around(id, at)}` })
     }
   }
+  // The camera on the other side of two people, or of somebody on their way: right in the set, and in the picture they have
+  // changed places or turned back.
+  const people = s.ids.filter(s.isPerson)
+  for (const { startFrame: f } of segments.slice(1)) {
+    const [was, is] = [f - 1, f].map((x) => new Map(people.flatMap((id) => ((seen(x)[id] ?? 0) > 0 ? [[id, look.place(x, id)!] as const] : []))))
+    const both = people.filter((id) => was!.has(id) && is!.has(id))
+    const crossed = both.flatMap((a, i) =>
+      both.slice(i + 1).flatMap((o) => {
+        const [before, after] = [was!, is!].map((m) => m.get(a)!.across - m.get(o)!.across) as [number, number]
+        if (before * after > 0 || Math.min(Math.abs(before), Math.abs(after)) < 5) return []
+        return [
+          `${name(a)} is to the ${before < 0 ? 'left' : 'right'} of ${name(o)} in the picture before it and to the ${after < 0 ? 'left' : 'right'} after it`,
+        ]
+      }),
+    )
+    const back = both.flatMap((id) => {
+      const walks = (x: number, y: number): boolean => all[x]!.poses[id]!.position.distanceTo(all[y]!.poses[id]!.position) > 0.04
+      const side = (m: typeof was): string => /to the (left|right)/.exec(m!.get(id)!.faces)?.[1] ?? ''
+      if (f < 4 || f + 3 >= n || !walks(f - 4, f - 1) || !walks(f, f + 3) || Math.abs(nearest(s.yaw(id, f) - s.yaw(id, f - 1))) > 45) return []
+      return side(was) && side(is) && side(was) !== side(is)
+        ? [`${name(id)} walks to the ${side(was)} of the picture before it and to the ${side(is)} after it`]
+        : []
+    })
+    if (crossed.length + back.length > 0)
+      found.push({
+        at: f,
+        frames: [f - 1, f],
+        text: `the cut at frame ${f} (${round(f / fps)} s) goes to the other side of them: ${[...crossed, ...back].join('; ')}. A viewer takes it that they have changed places or turned round. It holds when the plan wants the viewer to lose their bearings there; else it is major, and mend says on which side the camera of which shot has to stand.`,
+      })
+  }
   found.sort((x, y) => x.at - y.at)
   const setting = [
     `${n} frames at ${fps} a second. y is up, metres. Gravity ${b.world.gravity} m/s². ${segments.length > 0 ? `Shots: ${segments.map((x, i) => `${i + 1}: frames ${x.startFrame}-${x.endFrame - 1}`).join('; ')}.` : 'No shots yet.'}`,

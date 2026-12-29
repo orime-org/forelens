@@ -31,13 +31,14 @@ import { noteMaker } from './made-by.js'
 import { whileSending } from './asked-once.js'
 import type { Fault, Judge } from './judging.js'
 import { decided, DRAWS, drawingMessage, drawingTools, pointsCard, type Point } from './draw-question.js'
+import { SOUND_OF_PICTURE } from '../shared/film-models.js'
 import { mediaOf } from '../shared/made-files.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
 import { loadProjectWorker, loadRecords } from './chat-log.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
 import { type AgentRun, type AgentEvent, loadSession, type Project, type AgentTool } from './agent-run.js'
@@ -382,7 +383,20 @@ async function lookedAt(
 }
 async function fetched(run: Project, key: string, task: WaitingTask, studio: Studio): Promise<{ report: string; files: string[] }> {
   try {
-    const { report, files, sample } = await waitForTask(run.cwd, key, task, studio.text)
+    const got = await waitForTask(run.cwd, key, task, studio.text)
+    const { sample } = got
+    let { report, files } = got
+    // It gives back the clip with its sound in it; what is wanted, and judged, is the sound.
+    if (task.model === SOUND_OF_PICTURE)
+      files = await Promise.all(
+        files.map(async (file) => {
+          const sound = file.replace(/\.\w+$/, '.wav')
+          writeFileSync(join(run.cwd, sound), await studio.window({ kind: 'takeSound', root: run.cwd, file, from: 0, to: null }))
+          rmSync(join(run.cwd, file))
+          report = report.replace(file, sound)
+          return sound
+        }),
+      )
     for (const file of files) {
       noteMaker(run.cwd, file, task.agentId, task.from, sample ? { sample } : {})
       studio.addToLibrary(run.cwd, {

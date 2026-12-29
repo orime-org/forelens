@@ -222,6 +222,33 @@ describe('who is in front of what', () => {
   })
 })
 
+describe('a cut to the other side of two people', () => {
+  // Mei and somebody else face each other across x; the cameras of the two shots stand at these z.
+  const said = (first: number, second: number): string[] => {
+    const b = readingSample()
+    const [one, two] = b.cut.shots
+    b.scene.entities['ann'] = b.scene.entities['mei']!
+    b.shapes['ann'] = b.shapes['mei']!
+    b.scene.startState.transforms['mei'] = { position: [-0.6, 0, 0], yawDeg: 90 }
+    b.scene.startState.transforms['ann'] = { position: [0.6, 0, 0], yawDeg: -90 }
+    b.scene.tracks = {}
+    b.room = null
+    const [{ sensor }] = b.cameras as [(typeof b.cameras)[0]]
+    b.cameras = [first, second].map((z, i) => ({ id: `c${i}`, sensor, position: [0.2, 1.4, z], target: [0, 1, 0], focalLength: 24 }))
+    b.cut.shots = [
+      { ...one!, cameraId: 'c0' },
+      { ...two!, cameraId: 'c1' },
+    ]
+    return changesOf(b).changes.flatMap((c) => (c.text.includes('other side of them') ? [c.text] : []))
+  }
+
+  it('is a change of its own, and one on the same side is none', () => {
+    expect(said(5, 4)).toEqual([])
+    expect(said(5, -4)).toHaveLength(1)
+    expect(said(5, -4)[0]).toMatch(/\(mei\) is to the left of .*ann.* in the picture before it and to the right after it/)
+  })
+})
+
 describe('where somebody is from what is near them', () => {
   // The chair in the middle, Mei to one side of it and nearer a camera at +z, a table beyond her.
   const said = (camera: number): string[] => {

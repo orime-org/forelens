@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { resolveSegments } from '../shared/edit-version.js'
-import { FINAL_OF, isFinal, modelProblem, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
+import { FINAL_OF, isFinal, modelProblem, SOUND_OF_PICTURE, SOUND_OF_PICTURE_SECONDS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import {
   fileOf,
@@ -31,7 +31,7 @@ import { madeFiles } from './made-by.js'
 import { causesOf } from './scene-review.js'
 import { askBeforeNext, planIn, reviewWords, wrongWith } from './film-review.js'
 import type { Judge } from './judging.js'
-import { filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
+import { fileSeconds, filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
 import type { Tool } from './agent-tools.js'
 import { askedOnce } from './asked-once.js'
 import { loadRecords } from './chat-log.js'
@@ -236,6 +236,10 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             `The full size shows everything the sample shows, and this is still wrong in it:\n${draft}\nMend it and make a new sample first, or, when the user has said that it is good as it is, put that down with accept_result.`,
           )
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
+        if (model === SOUND_OF_PICTURE && fileSeconds(root, String(input['video'])) > SOUND_OF_PICTURE_SECONDS + 0.1)
+          throw new Error(
+            `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip.`,
+          )
         const listed = (await listModels()).find((m) => m.id === model)
         if (listed?.modality === 'video' && !isFinal(model)) {
           const shapes = shapeProblem(await pictureSizes(root, input))

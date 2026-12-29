@@ -160,7 +160,13 @@ export async function heardIn(
     { agentId: by.agentId, title: studio.text('gen.heard', { file: titleOf(file) }) },
   )
   // A sound file of the user's may be written another way than the sound taken out of a clip.
-  return own ? heard : `${heard}\n\n${levelsIn(bytes)}`
+  let levels = ''
+  try {
+    if (own !== 'mp3') levels = `\n\n${levelsIn(bytes)}`
+  } catch {
+    // heard all the same
+  }
+  return heard + levels
 }
 
 // How loud it is at every half second, for whoever cannot listen: the one who does calls a rustle loud.

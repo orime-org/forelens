@@ -162,6 +162,14 @@ export function looksIn(library: Library, made: Pick<MadeThing, 'scenes' | 'prom
     return files.length > 0 ? [{ name, files }] : []
   })
 }
+// The clip a sound was made for, as pictures: each sound has its moment in it.
+async function seenWith(root: string, studio: Studio, keep: (file: string, bytes: Uint8Array) => string, from: string[]): Promise<string[]> {
+  const clip = from.find((f) => mediaOf(f) === 'video')
+  if (!clip) return []
+  const moments = Array.from({ length: Math.ceil(fileSeconds(root, clip) * 4) }, (_, i) => i / 4)
+  const taken = await clipSheets(root, studio, keep, `renders/looked/${basename(clip).replace(/\.\w+$/, '')}-sound`, clip, spread(moments, 45))
+  return taken.map((p) => `${p}: what is seen in the clip this is the sound of; whatever is heard has to come at the moment it is seen to happen`)
+}
 // Runs an actor's look at themself as that actor's own work, and gives what they said.
 export type AsActor = (name: string, title: string, look: (judge: Judge) => Promise<string>) => Promise<string>
 
@@ -259,6 +267,7 @@ export async function lookAtMade(
         ...(await givenFiles(root, studio, keep, given)).files,
         ...set.sizes,
         ...(media === 'video' ? await besideIt(root, studio, keep, made.from, files) : []),
+        ...(media === 'audio' ? await seenWith(root, studio, keep, made.from) : []),
       ],
       plan: planIn(loadRecords(root), made.scenes),
       shots,

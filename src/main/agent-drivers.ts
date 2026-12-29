@@ -41,6 +41,7 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__photograph_set: 'shoot',
   mcp__forelens__photograph_shot: 'shoot',
   mcp__forelens__take_frame: 'shoot',
+  mcp__forelens__take_clip: 'shoot',
   mcp__forelens__render_shot: 'render',
   mcp__forelens__generate: 'generate',
   mcp__forelens__library: 'library',
