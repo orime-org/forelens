@@ -61,7 +61,7 @@ export function finalInput(root: string, model: string, input: Record<string, un
     ...input,
     draft: file,
     duration: Math.round(fileSeconds(root, file)),
-    ...(model === FINAL_OF[STORY_VIDEO] ? { video_seconds: Math.ceil(read) } : {}),
+    ...(model === FINAL_OF[STORY_VIDEO] ? { video_seconds: Math.ceil(read - 0.05) } : {}),
   }
 }
 
