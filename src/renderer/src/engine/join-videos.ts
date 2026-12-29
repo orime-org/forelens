@@ -1,6 +1,7 @@
-import { ALL_FORMATS, BufferSource, Input, VideoSampleSink, type InputVideoTrack } from 'mediabunny'
+import { ALL_FORMATS, BufferSource, Input, VideoSampleSink, type InputVideoTrack, type VideoSample } from 'mediabunny'
 import { encodeWav } from '../../../shared/sound.js'
 import { duckOf, levelOf, levelsAmong, ratio, type Span } from '../../../shared/loudness.js'
+import type { Measured } from '../../../shared/uneven.js'
 import { channelsOf, encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
 
 const ownLevel =
@@ -19,11 +20,64 @@ export async function filmLevel(bytes: Uint8Array, spoken: Span[]): Promise<numb
   return ownLevel(spoken)({ sound, at: 0, from: 0, to: sound?.duration ?? 0 })
 }
 
+// The top corner that has nothing in it that matters differs from scene to scene.
+export type Corner = 'right' | 'left'
+// A video that plays in a top corner of a clip; `second` says which of its seconds belongs to one of the clip.
+export interface Beside {
+  bytes: Uint8Array
+  corner: Corner
+  second(at: number): number
+}
+// How wide it is of the picture and how far from its edges: small enough to stay clear of a head in the middle.
+const BESIDE = { width: 0.233, gap: 0.0125 }
+
+// The picture of a video at a second, asked for in the order they are played.
+async function follow(bytes: Uint8Array): Promise<{ at(second: number): Promise<VideoSample>; end(): Promise<void> }> {
+  const track = await new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).getPrimaryVideoTrack()
+  const pictures = track && new VideoSampleSink(track).samples()
+  const first = await pictures?.next()
+  if (!pictures || !first || first.done) throw new Error('the preview has no picture in it')
+  let now = first.value
+  let next = await pictures.next()
+  return {
+    at: async (second) => {
+      while (!next.done && next.value.timestamp <= second + 1e-3) {
+        now.close()
+        now = next.value
+        next = await pictures.next()
+      }
+      return now
+    },
+    end: async () => {
+      now.close()
+      if (!next.done) next.value.close()
+      await pictures.return()
+    },
+  }
+}
+
+function drawBeside(context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, picture: VideoSample, corner: Corner): void {
+  const { width, height } = context.canvas
+  const [w, gap, edge] = [BESIDE.width * width, BESIDE.gap * width, width / 480]
+  const h = (w * height) / width
+  const x = corner === 'left' ? gap : width - gap - w
+  context.save()
+  context.beginPath()
+  context.roundRect(x - edge, gap - edge, w + 2 * edge, h + 2 * edge, 3.5 * edge)
+  context.fillStyle = '#fff'
+  context.fill()
+  context.beginPath()
+  context.roundRect(x, gap, w, h, 2.5 * edge)
+  context.clip()
+  picture.draw(context, x, gap, w, h)
+  context.restore()
+}
+
 // The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
 // of `frame`. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
 // (`spoken`, in seconds of the whole, and each clip's own, in seconds of the clip), and `laid` is heard with it: music goes down by itself under the voices.
 export async function joinVideos(
-  clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined; spoken?: Span[] }[],
+  clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined; spoken?: Span[]; beside?: Beside | undefined }[],
   ownSound = true,
   laid: { bytes: Uint8Array; at: number; volume: number; music: boolean }[] = [],
   lines: Span[] = [],
@@ -32,15 +86,15 @@ export async function joinVideos(
 ): Promise<Uint8Array> {
   let seconds = 0
   const spoken = [...lines]
-  const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null }[] = []
-  for (const [i, { bytes, from = 0, to, spoken: own = [] }] of clips.entries()) {
+  const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined }[] = []
+  for (const [i, { bytes, from = 0, to, spoken: own = [], beside }] of clips.entries()) {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error(`clip ${i + 1} has no video`)
     const whole = await input.computeDuration()
     const end = Math.min(whole, to ?? whole)
     if (from >= end) throw new Error(`clip ${i + 1} is ${whole.toFixed(1)} seconds long: there is nothing of it from ${from} to ${end.toFixed(1)}`)
-    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null })
+    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null, beside })
     spoken.push(...own.map((s) => ({ from: s.from + seconds - from, to: s.to + seconds - from })))
     seconds += end - from
   }
@@ -59,7 +113,8 @@ export async function joinVideos(
     sounds.push({ sound, at, volume: loud, duck: music && loud > 0 ? duckOf(channelsOf(sound), sound.sampleRate, 20 * Math.log10(loud)) : 0 })
   }
   return encodeCanvas({ width, height }, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds, spoken) : null, async (context, add) => {
-    for (const { track, at, from, to } of parts) {
+    for (const { track, at, from, to, beside } of parts) {
+      const preview = beside && (await follow(beside.bytes))
       // A model's 16:9 is a few pixels off: such a clip fills the frame. One of another shape stands in it whole.
       const shape = track.displayWidth / track.displayHeight / (width / height)
       const fit = Math.abs(shape - 1) < 0.05 ? 'cover' : 'contain'
@@ -69,10 +124,12 @@ export async function joinVideos(
         // The first picture may have begun before `from`.
         const begins = Math.max(from, sample.timestamp)
         const ends = Math.min(to, sample.timestamp + sample.duration)
+        if (preview) drawBeside(context, await preview.at(beside.second(begins)), beside.corner)
         if (ends > begins) await add(at + begins - from, ends - begins)
         onProgress?.(at + ends - from)
         sample.close()
       }
+      await preview?.end()
     }
   })
 }
@@ -106,8 +163,8 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
 }
 
 // How much each picture of a clip differs from the one before it and from the one before that, as the mean change of a
-// small grey copy, for the main process to find its cuts by.
-export async function measureFrames(bytes: Uint8Array): Promise<Uint8Array> {
+// small grey copy, to find its cuts by.
+export async function measureFrames(bytes: Uint8Array): Promise<Measured> {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
   const track = await input.getPrimaryVideoTrack()
   if (!track) throw new Error('the file has no video in it')
@@ -116,7 +173,7 @@ export async function measureFrames(bytes: Uint8Array): Promise<Uint8Array> {
   context.imageSmoothingQuality = 'high'
   const kept: Float32Array[] = []
   const change = (a: Float32Array, b: Float32Array | undefined): number => (b ? a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length : 0)
-  const measured: { at: number; step: number; over: number }[] = []
+  const measured: Measured = []
   for await (const sample of new VideoSampleSink(track).samples()) {
     sample.draw(context, 0, 0, width, height)
     const { data } = context.getImageData(0, 0, width, height)
@@ -126,7 +183,7 @@ export async function measureFrames(bytes: Uint8Array): Promise<Uint8Array> {
     if (kept.length > 2) kept.shift()
     sample.close()
   }
-  return new TextEncoder().encode(JSON.stringify(measured))
+  return measured
 }
 
 // Small pictures of a video at these seconds, as data URLs; null past its end.

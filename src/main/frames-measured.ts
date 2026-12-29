@@ -1,35 +1,5 @@
-import { z } from 'zod'
 import type { Studio } from './studio.js'
-
-// What the window answers to measureFrames: how much each picture of a clip differs from the one before it (`step`) and
-// from the one before that (`over`), as the mean change of a small grey copy, 0 to 255, and the second it comes at.
-const MeasuredSchema = z.array(z.object({ at: z.number(), step: z.number(), over: z.number() }))
-export type Measured = z.infer<typeof MeasuredSchema>
-
-// A cut changes the whole picture at once: far more than what moves around it does. Lamps going out change a small copy by
-// up to 17, the real cuts of some fifty clips by more than 20.
-const CUT = 20
-const STILL = 0.02
-const STILL_FRAMES = 6
-
-export function unevenIn(frames: Measured): { cuts: number[]; flashes: number[]; still: [number, number][] } {
-  const cuts: number[] = []
-  const flashes: number[] = []
-  const still: [number, number][] = []
-  let run = 0
-  frames.forEach(({ at, step }, i) => {
-    const near = [...frames.slice(Math.max(0, i - 6), i), ...frames.slice(i + 1, i + 7)].map((f) => f.step).sort((a, b) => a - b)
-    if (step > CUT && step > 4 * (near[near.length >> 1] ?? 0) + 2) {
-      // Back to what it was a picture later: something flashed up between two pictures of one shot.
-      if ((frames[i + 1]?.over ?? Infinity) < step / 3) flashes.push(at)
-      else if (flashes.at(-1) === undefined || frames[i - 1]?.at !== flashes.at(-1)) cuts.push(at)
-    }
-    run = step < STILL ? run + 1 : 0
-    if (run === STILL_FRAMES) still.push([frames[i - STILL_FRAMES]?.at ?? 0, at])
-    else if (run > STILL_FRAMES) still.at(-1)![1] = at
-  })
-  return { cuts, flashes, still }
-}
+import { MeasuredSchema, unevenIn, type Measured } from '../shared/uneven.js'
 
 const said = (seconds: number[]): string => seconds.map((s) => s.toFixed(2)).join(', ')
 // The same for whoever judges it, held against the seconds the white model cuts at.
