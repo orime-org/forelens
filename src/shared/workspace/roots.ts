@@ -96,6 +96,17 @@ export function replacedIn(library: Library, made: Made[], file: string, itself 
   return [...found.values()]
 }
 
+// What something is about to be made from and is out of date. Which pictures of `shows` may go into another picture of it
+// is told by `drawnFromProblem`: of a candidate that is mended beside its base picture only the sources are looked at, and
+// of what goes into a new base picture (`anew`) nothing.
+export function oldAmong(library: Library, made: Made[], files: string[], shows?: string, anew = false): string[] {
+  const own = shows === undefined ? [] : picturesOf(library, shows).map((a) => fileOf(a.url!))
+  return files.filter((f) => {
+    const mine = own.some((x) => same(x, f))
+    return !(mine && anew) && replacedIn(library, made, f, !mine).length > 0
+  })
+}
+
 // Everything that was made from a file, near or far, in the order it was made.
 export function madeOutOf(made: Made[], files: string[]): string[] {
   const all = new Set(files)

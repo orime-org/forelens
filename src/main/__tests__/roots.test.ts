@@ -13,7 +13,7 @@ import {
   type Library,
   type Made,
 } from '../../shared/workspace/pictures.js'
-import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
+import { drawnFromProblem, madeForScene, madeOutOf, oldAmong, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
 import { placeInLibrary, scenesBeside } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
@@ -152,6 +152,19 @@ describe('one base picture, and what is drawn from it', () => {
     expect(mend('generated/view.png', 'generated/table.png')).toBeNull()
     expect(mend('generated/view.png')).toContain('take out generated/view.png')
     expect(mend('generated/mended.png', 'generated/table.png')).toContain('take out generated/mended.png')
+  })
+  it('lets a candidate that is not in use be mended beside the base picture, unless it was made from something old', () => {
+    const candidate = picture('Table', 'generated/view.png', { step: 'review' })
+    const library = film(base, candidate, picture('Lamp', 'lamp.png', { base: true }), picture('Lamp', 'old-lamp.png', { step: 'review' }))
+    const of = (from: string[]): Made[] => [{ file: 'generated/view.png', from }]
+    const sources = ['generated/view.png', 'generated/table.png']
+    expect(drawnFromProblem(library, { shows: 'Table' }, { images: sources }, of(['generated/table.png']))).toBeNull()
+    expect(oldAmong(library, of(['generated/table.png']), sources, 'Table')).toEqual([])
+    expect(oldAmong(library, of(['generated/table.png', 'old-lamp.png']), sources, 'Table')).toEqual(['generated/view.png'])
+    // Into a picture of anything else a candidate does not go.
+    expect(oldAmong(library, of(['generated/table.png']), sources, 'Lamp')).toEqual(['generated/view.png'])
+    expect(oldAmong(library, of(['generated/table.png']), sources)).toEqual(['generated/view.png'])
+    expect(oldAmong(library, of(['old-lamp.png']), sources, 'Table', true)).toEqual([])
   })
   it('takes into use only what comes from the base picture, and says what goes out', () => {
     const library = film(base, fallen)
