@@ -34,3 +34,20 @@ test('a clip as wide as a sample, taken over and over, stays where it is and kee
   for (const [i, v] of last.ground.entries()) expect(Math.abs(v - first.ground[i]!)).toBeLessThanOrEqual(4)
   expect(readFileSync(join(root, 'e2e-answers.json'), 'utf8')).not.toContain('"isError":true')
 })
+
+test('one finished clip is placed exactly as it is, however loud its voices are', async () => {
+  const root = seededProject('place')
+  saveProjectWorker(root, 'claude')
+  const input = ['-f', 'lavfi', '-i', 'color=c=0x9a7a5a:s=854x480:r=24:d=4', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-af', 'volume=-20dB']
+  execFileSync('ffmpeg', ['-v', 'error', ...input, '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'done.mp4')])
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_real_video', { scene: 'reading', clips: ['done.mp4'] }]]))
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 60_000 }).toBe(true)
+  await app.close()
+  const placed = /renders\/[^ "]*\/real-\d+\.mp4/.exec(readFileSync(join(root, 'e2e-answers.json'), 'utf8'))
+  expect(placed).not.toBeNull()
+  expect(readFileSync(join(root, placed![0])).equals(readFileSync(join(root, 'done.mp4')))).toBe(true)
+})

@@ -1,4 +1,4 @@
-import { ALL_FORMATS, BufferSource, Input, VideoSampleSink, type InputVideoTrack, type VideoSample } from 'mediabunny'
+import { ALL_FORMATS, BufferSource, Input, MP4, VideoSampleSink, type InputVideoTrack, type VideoSample } from 'mediabunny'
 import { encodeWav } from '../../../shared/sound.js'
 import { duckOf, levelOf, levelsAmong, ratio, type Span } from '../../../shared/loudness.js'
 import type { Measured } from '../../../shared/uneven.js'
@@ -73,6 +73,14 @@ function drawBeside(context: CanvasRenderingContext2D | OffscreenCanvasRendering
   context.restore()
 }
 
+// Whether a file is what joining gives: drawn again it would only lose, and playing and exporting the film make its scenes
+// equally loud by themselves.
+async function asJoined(bytes: Uint8Array): Promise<boolean> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
+  const [format, video, audio] = [await input.getFormat(), await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()]
+  return format === MP4 && video?.codec === 'avc' && (!audio || audio.codec === 'aac')
+}
+
 // The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
 // of `frame`. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
 // (`spoken`, in seconds of the whole, and each clip's own, in seconds of the clip), and `laid` is heard with it: music goes down by itself under the voices.
@@ -84,6 +92,9 @@ export async function joinVideos(
   frame?: { width: number; height: number },
   onProgress?: (seconds: number) => void,
 ): Promise<Uint8Array> {
+  const [only, ...others] = clips
+  const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside
+  if (whole && ownSound && laid.length === 0 && !frame && (await asJoined(only.bytes))) return only.bytes
   let seconds = 0
   const spoken = [...lines]
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined }[] = []

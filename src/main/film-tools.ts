@@ -750,7 +750,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'place_real_video',
-      "Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene's real video and shows it as the scene's newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. ForeLens makes the clips equally loud by their voices, takes the clicks off the joins and turns music down while a line of the timeline is said. The voices-and-sound skill says when.",
+      "Joins the clips of a scene made shot by shot, generated or rendered by code, in the order of its shots, into the scene's real video and shows it as the scene's newest finished version (the finished view, 成品, and the film). The clips keep their own sound; `sounds` lays more under it, such as music that runs on over the cuts or an effect that is missing. ForeLens makes the clips equally loud by their voices, takes the clicks off the joins and turns music down while a line of the timeline is said. One whole MP4 by itself, with no `sounds`, is placed exactly as it is, picture and sound. The voices-and-sound skill says when.",
       z.object({
         scene: z.string(),
         clips: z
