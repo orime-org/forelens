@@ -617,7 +617,7 @@ export function letGo(root: string, file: string, own = false): boolean {
 export function letGoInWords(root: string, clip: string, point: string): boolean {
   if (!existsSync(folder(root))) return false
   let found = false
-  for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('words-'))) {
+  for (const name of readdirSync(folder(root)).filter((f) => /^(words|still)-/.test(f))) {
     const at = join(folder(root), name)
     const read = KeptSchema.safeParse(JSON.parse(readFileSync(at, 'utf8')))
     if (!read.success || read.data.title !== clip) continue

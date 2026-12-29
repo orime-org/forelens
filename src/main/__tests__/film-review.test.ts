@@ -212,18 +212,18 @@ describe('judging the words for a model', () => {
     expect(told.at(-1)).toContain('- the bell on the lintel')
   })
   it('looks in the words for a picture only for what does not belong in it', async () => {
-    const still = (by: Judge): ReturnType<typeof reviewWords> =>
-      reviewWords(
-        root,
-        { title: 'Mei, alone', still: true, input: { prompt: 'Mei in an office' }, files: [], pictures: [], plan: plan(), whole: false, causes: [] },
-        by,
-      )
+    const still = (by: Judge, prompt = 'Mei in an office'): ReturnType<typeof reviewWords> =>
+      reviewWords(root, { title: 'Mei, alone', still: true, input: { prompt }, files: [], pictures: [], plan: plan(), whole: false, causes: [] }, by)
     expect((await still(judge(/^What does not belong/, [], 'severe'))).open).toContain('which hand')
     expect(asked).toEqual([[1]])
     // Looked at once it is there, so it is not held back for ever, and is no row of the reviews.
     await still(judge(/^What does not belong/, [], 'severe'))
     expect((await still(judge(/^What does not belong/, [], 'severe'))).open).toBe('')
     expect(reviewsOf(root)).toEqual([])
+    // What the user takes in it is known to whoever reads it next.
+    expect(letGoInWords(root, 'Mei, alone', 'the lamp in the second picture')).toBe(true)
+    await still(judge(null), 'Mei in a shop')
+    expect(told.at(-1)).toContain('- the lamp in the second picture')
   })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)
