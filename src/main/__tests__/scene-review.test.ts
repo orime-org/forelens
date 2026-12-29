@@ -374,3 +374,32 @@ describe('reviewing a scene', () => {
     )
   }, 20_000)
 })
+
+describe('a cut to nearly the same picture', () => {
+  // Mei stands at the middle; each camera is this many degrees round her and this many metres away.
+  const said = (first: [number, number], second: [number, number]): string[] => {
+    const b = readingSample()
+    const [one, two] = b.cut.shots
+    b.scene.startState.transforms['mei'] = { position: [0, 0, 0], yawDeg: 0 }
+    b.scene.tracks = {}
+    b.room = null
+    const [{ sensor }] = b.cameras as [(typeof b.cameras)[0]]
+    b.cameras = [first, second].map(([degrees, away], i) => {
+      const turn = (degrees * Math.PI) / 180
+      return { id: `c${i}`, sensor, position: [Math.sin(turn) * away, 1, Math.cos(turn) * away], target: [0, 1, 0], focalLength: 24 }
+    })
+    b.cut.shots = [
+      { ...one!, cameraId: 'c0' },
+      { ...two!, cameraId: 'c1' },
+    ]
+    return changesOf(b).changes.flatMap((c) => (c.text.includes('nearly the same picture') ? [c.text] : []))
+  }
+
+  it('is a question of its own, unless the camera goes thirty degrees round, a size nearer, or stays', () => {
+    expect(said([0, 4], [7, 4.2])).toHaveLength(1)
+    expect(said([0, 4], [7, 4.2])[0]).toMatch(/the camera is 7° further round .* 0\.9\d times as large/)
+    expect(said([0, 4], [40, 4])).toEqual([])
+    expect(said([0, 4], [7, 2])).toEqual([])
+    expect(said([0, 4], [0, 4])).toEqual([])
+  })
+})

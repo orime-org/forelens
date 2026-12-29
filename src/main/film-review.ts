@@ -27,6 +27,8 @@ import {
   TEST,
   THING_THROUGH,
   THINGS_IN_CLIP,
+  WEATHER_IN_CLIP,
+  EMPTY_IN_CLIP,
   WORDS_FIRST,
   WORDS_JUDGE,
 } from './review-questions.js'
@@ -610,7 +612,8 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
   // Each try is judged whole, and is one more round of the same subject.
-  if (l.shots.length > 0 && !l.own) parts.push(BODY_IN_CLIP, THINGS_IN_CLIP, ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)))
+  if (l.shots.length > 0 && !l.own)
+    parts.push(BODY_IN_CLIP, THINGS_IN_CLIP, WEATHER_IN_CLIP, EMPTY_IN_CLIP, ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)))
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)
