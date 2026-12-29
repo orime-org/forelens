@@ -225,6 +225,23 @@ describe('judging the words for a model', () => {
     await still(judge(null), 'Mei in a shop')
     expect(told.at(-1)).toContain('- the lamp in the second picture')
   })
+  it('is told what the user has pinned on the film, on whichever scene, and asks again when more is pinned', async () => {
+    const pinned = (...texts: string[]): void => {
+      mkdirSync(join(root, '.forelens'), { recursive: true })
+      const on = { kind: 'timeline', sceneId: 'two', row: 'cut', startFrame: 0, endFrame: 9, label: 'street' }
+      const script = { id: 's', taskId: 't', text: 'a better title', on: { kind: 'script', quote: 'One' } }
+      const notes = texts.map((text, i) => ({ id: `n${i}`, taskId: 't', text, on }))
+      writeFileSync(join(root, '.forelens/records.json'), JSON.stringify({ scenes: [{ id: 'two', title: 'Two' }], annotations: [script, ...notes] }))
+    }
+    pinned('no footprints in the snow')
+    await review('Mei walks', judge(null, ['Mei walks']))
+    expect(told.at(-1)).toContain('- "Two", street: no footprints in the snow')
+    expect(told.at(-1)).not.toContain('a better title')
+    pinned('no footprints in the snow', 'no snow on the lever')
+    await review('Mei walks', judge(null, ['Mei walks']))
+    expect(asked[1]).toHaveLength(1)
+    expect(told.at(-1)).toContain('no snow on the lever')
+  })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)
   })

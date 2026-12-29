@@ -154,3 +154,7 @@ Say only what you see, with the second it is seen at; when the pictures do not s
 What is heard of a clip or sound was written down for you by somebody who listened to it and was not told what it should be: hold it against the lines and sounds asked for, word for word, who says them, when, and with what feeling. A word written with another character that sounds the same is the same word.${BY_EAR}
 
 Give in found what is seen or heard, and for what does not hold in mend what is wrong, at which second, and what it comes from: the white model, a picture it was made from, the words of the prompt, or the plan.`
+
+// Nobody else knows what the user has already said, so the same fault came back in the next scene.
+export const NOTED = (notes: string[]): string =>
+  `What the user has pinned on this film so far:\n${notes.map((n) => `   - ${n}`).join('\n')}\n   Take them one by one, and write into found for each what kind of fault it names and whether that kind can come up here. A note counts wherever its kind comes up, and not only in the scene it was pinned on: snow without footprints named in one street is looked for on every ground that keeps a track. Where it can come up, look whether it is there again, or, of words, whether anything in them settles it: what they do not name, the model leaves out or makes up. The same fault again is severe. A note holds where it cannot come up here, where it is settled, and where a later note or the plan has changed what it asks for.`

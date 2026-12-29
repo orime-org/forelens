@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSy
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './plan.js'
-import { heardSince, spokenSince } from './made-by.js'
+import { heardSince, notedOnFilm, spokenSince } from './made-by.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
@@ -23,6 +23,7 @@ import {
   HELD,
   LOOK_JUDGE,
   LOOK_PLAN_JUDGE,
+  NOTED,
   PLACE_THROUGH,
   SCRIPT_JUDGE,
   TEST,
@@ -417,6 +418,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
       ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
   const carried = { key: hash('carried', text, ...w.files), text: CARRIED }
+  const noted = notedOnFilm(root)
   const questions = w.still
     ? [carried]
     : [
@@ -425,6 +427,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         { key: hash('held', text), text: HELD },
         { key: hash('body', text), text: BODY_IN_WORDS },
         ...(w.counted ? [{ key: hash('count', text, ...w.files), text: COUNT_IN_WORDS }] : []),
+        ...(noted.length > 0 ? [{ key: hash('noted', text, ...noted), text: NOTED(noted) }] : []),
         {
           key: hash(text, ...w.files),
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
@@ -523,6 +526,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
+  const noted = notedOnFilm(root)
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
     parts.push(
@@ -531,6 +535,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       THINGS_IN_CLIP,
       WEATHER_IN_CLIP,
       EMPTY_IN_CLIP,
+      ...(noted.length > 0 ? [NOTED(noted)] : []),
       ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)),
     )
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
@@ -765,6 +770,7 @@ export async function reviewFilm(
 ): Promise<Found & { seen: string }> {
   let seen = ''
   const mark = filmMark(scenes.map((s) => s.file))
+  const noted = notedOnFilm(root)
   const questions = [
     'The joins: from the last picture of each scene to the first of the next, a viewer knows at once where and when they are, and nothing jumps that should go on (people, clothes, things, light, hour).',
     'The people: everyone is the same person in every scene, by face, hair, build, clothes and what they carry, unless the story changes it.',
@@ -783,6 +789,8 @@ export async function reviewFilm(
     ),
     CUTS_IN_FILM,
   ].map((text, i) => ({ key: `${mark}-${i}`, text }))
+  // What is pinned later is asked of the same film.
+  if (noted.length > 0) questions.push({ key: `${mark}-${hash('noted', ...noted)}`, text: NOTED(noted) })
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, 'film', 'film', ''),
     questions,
