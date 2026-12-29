@@ -51,6 +51,12 @@ const STILL = /^renders\/([^/]+)\/([^/]+)-frame-\d+\.jpg$/
 export const scenesOfStills = (library: Pick<Library, 'scenes'>, files: string[]): string[] => [
   ...new Set(files.flatMap((f) => library.scenes.flatMap((s) => (STILL.exec(f)?.[1] === s.id ? [s.id] : [])))),
 ]
+// The stills that the pictures a new one is made from were painted over themselves: one that is mended on itself still has
+// to agree with the white model it was first held against.
+export const stillsBehind = (root: string, from: string[]): string[] =>
+  [...new Set(from.flatMap((f) => (f.startsWith('generated/') ? madeFrom(root, f) : [])))].filter(
+    (f) => (SET.test(f) || STILL.test(f)) && !from.includes(f) && existsSync(join(root, f)),
+  )
 // What the picture of a moment is held against besides what it was made from: the picture that settles the looks of
 // everyone, the place and every thing of its scenes, and the newest picture of each other camera of them. A clip is given
 // them together, and what they show differently jumps in it.
@@ -257,7 +263,9 @@ export async function lookAtMade(
     // Furniture that was moved since the base picture was made is where these have it.
     if (moment.length > 0)
       moment.push(...viewsAsNow(library, madeFiles(root), placedIn(studio, root, library, made.scenes)).map((file) => ({ mark: '', file })))
-    const around = [...moment, ...set.given]
+    const behind =
+      media === 'image' ? stillsBehind(root, made.from).map((file) => ({ mark: 'The white model that what it was made from was painted over:', file })) : []
+    const around = [...behind, ...moment, ...set.given]
     const given = [...own, ...around.filter((m, i) => !files.includes(m.file) && ![...own, ...around.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
     const look: Look = {

@@ -23,7 +23,7 @@ import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
 import { wayOf } from '../own-look.js'
-import { besideMoment, notForUse, playersIn, scenesOfStills, subjectOfMade, tryBefore } from '../look-at-made.js'
+import { besideMoment, notForUse, playersIn, scenesOfStills, stillsBehind, subjectOfMade, tryBefore } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 import type { Studio } from '../studio.js'
 
@@ -641,6 +641,11 @@ describe('judging what was made', () => {
       noteMaker(root, `generated/${file}`, 'filming', [still])
     }
     painted('c-before.png', 'renders/one/cam-c-frame-200.jpg')
+    // Mended on itself, it is still held against the still it was painted over.
+    mkdirSync(join(root, 'renders/one'), { recursive: true })
+    writeFileSync(join(root, 'renders/one/cam-c-frame-200.jpg'), '')
+    expect(stillsBehind(root, ['generated/c-before.png'])).toEqual(['renders/one/cam-c-frame-200.jpg'])
+    expect(stillsBehind(root, ['generated/c-before.png', 'renders/one/cam-c-frame-200.jpg'])).toEqual([])
     painted('d-1.png', 'renders/one/cam-d-frame-279.jpg')
     painted('d-2.png', 'renders/one/cam-d-frame-280.jpg')
     painted('yard.png', 'renders/two/cam-a-frame-0.jpg')
