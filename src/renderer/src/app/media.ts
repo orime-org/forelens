@@ -27,7 +27,8 @@ export function sceneBundle(ws: Workspace, sceneId: string, cutId?: string): Sce
   const id = cutId ?? ws.ui.cutBySceneId[sceneId] ?? scene.files.scene.finalCutId
   const version = scene.files.scene.editVersions.find((v) => v.id === id)
   const cut = version ? cutOf(bundle, version) : bundle.cut
-  return { ...bundle, cut, names: shownNames(ws, scene.files.scene.entities) }
+  const { before } = scene.files
+  return { ...bundle, cut, ...(before?.length ? { before } : {}), names: shownNames(ws, scene.files.scene.entities) }
 }
 
 // The sounds of a scene, decoded; its lines without a voice of their own are read by the computer.

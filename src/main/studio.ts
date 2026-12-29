@@ -86,10 +86,10 @@ export const comparedFile = (file: string, at?: number): string =>
 
 // A name for everything of a scene that its white-model video shows, another one as soon as any of it changes.
 // ponytail: a model file exchanged under the same name goes unseen; hash the .glb files when crews do that.
-export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, room, models }: SceneBundle): string =>
+export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, room, models, soft, before }: SceneBundle): string =>
   createHash('sha256')
     .update(
-      JSON.stringify({ fps, width, height, scene, cameras, cut, shapes, room, models }, (key, value: unknown) =>
+      JSON.stringify({ fps, width, height, scene, cameras, cut, shapes, room, models, soft, before }, (key, value: unknown) =>
         key === 'madeBy' || key === 'no' ? undefined : value,
       ),
     )

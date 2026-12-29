@@ -303,7 +303,11 @@ export function App(): JSX.Element {
     (projectRoot: string, sceneId: string) =>
       bridge.sceneBundle(sceneId).then(
         (bundle) =>
-          dispatchTo(projectRoot, { type: 'loadSceneFiles', sceneId, files: (({ file, prefabs }) => ({ scene: file, prefabs }))(fromSample(bundle)) }),
+          dispatchTo(projectRoot, {
+            type: 'loadSceneFiles',
+            sceneId,
+            files: (({ file, prefabs, before }) => ({ scene: file, prefabs, before }))(fromSample(bundle)),
+          }),
         () => undefined,
       ),
     [dispatchTo],

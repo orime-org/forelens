@@ -24,6 +24,9 @@ export const ShapeSchema = z.object({
   look: z.enum(LOOKS).optional(),
   // Props one can see through, such as a glass door: what is behind is seen in the pictures.
   glass: z.boolean().optional(),
+  // Props: where its wheels, runners or dragged ends touch the ground, [right, forward] of its middle in metres, for the
+  // lines they leave in snow, mud and sand. Left out, a bicycle and a car have theirs and anything else leaves none.
+  wheels: z.array(z.tuple([z.number(), z.number()])).optional(),
   // Props held up by the building, such as a door or a hanging lamp: nothing has to carry them.
   fixed: z.boolean().optional(),
   // How it moves when it goes along a path: a person, a four-legged animal, a bird, a vehicle or an object pushed or

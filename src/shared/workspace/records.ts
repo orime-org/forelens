@@ -2,6 +2,7 @@ import { WorkerSchema } from '../agents.js'
 import { WorldSchema } from '../world.js'
 import { z } from 'zod'
 import { mediaOf } from '../made-files.js'
+import { GroundMarkSchema } from '../ground-marks.js'
 import { AnswerSchema, CardSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 import { MovingSchema, NumberSchema, PlaceThingsSchema } from './things.js'
@@ -358,7 +359,13 @@ export const SpendingSchema = z.discriminatedUnion('kind', [
 export type Spending = z.infer<typeof SpendingSchema>
 
 // A scene as it is stored (scenes/<id>/scene.json and world/prefabs), turned into a SceneBundle to be shown.
-export const SceneFilesSchema = z.object({ scene: SceneFileSchema, prefabs: z.record(z.string(), PrefabSchema) })
+export const SceneFilesSchema = z.object({
+  scene: SceneFileSchema,
+  prefabs: z.record(z.string(), PrefabSchema),
+  // Marks in the ground from the scenes before.
+  // ponytail: as they were when this scene was last read; read it again when an earlier scene changes, if that is missed.
+  before: z.array(GroundMarkSchema).optional(),
+})
 
 // What one character does and feels in one planned shot, counted from 1.
 export const ActingSchema = z.object({

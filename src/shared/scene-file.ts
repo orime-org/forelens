@@ -14,6 +14,8 @@ import {
   type SceneData,
   type SceneIntent,
 } from './operations.js'
+import type { GroundMark, SoftGround } from './ground-marks.js'
+import { SoftGroundSchema } from './ground-marks.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { WrittenSoundSchema, type Sound, type WrittenSound } from './sound.js'
@@ -60,7 +62,7 @@ const NotBuiltSchema = z
   .array(z.object({ no: No, shownBy: z.string().min(1) }))
   .default([])
   .describe(
-    'Numbers of the list no entity and no model stands for, each with what shows it instead: the walls or the floor of the room, or the words of the clip for the sky and for snow in the air. Nothing that has a shape of its own and can be built.',
+    'Numbers of the list no entity and no model stands for, each with what shows it instead: the walls or the floor of the room, the marks ForeLens leaves in soft ground, or the words of the clip for the sky and for snow in the air. Nothing that has a shape of its own and can be built.',
   )
 export const SceneModelSchema = z.object({
   id: z.string().min(1),
@@ -108,6 +110,13 @@ export type SceneLight = z.infer<typeof SceneLightSchema>
 
 const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1), no: NoSchema }))
 
+const SoftSchema = z
+  .array(SoftGroundSchema)
+  .default([])
+  .describe(
+    'Ground out of doors that takes marks. ForeLens leaves footprints and wheel lines in it by itself wherever somebody walks or rolls something, from the frame they pass, and keeps them for the later scenes of the place. Its rectangles end where hard floor begins, such as at a doorstep.',
+  )
+
 // world/places/<id>.json: a place, kept once for every scene that is played there.
 export const PlaceFileSchema = z.object({
   name: z.string().min(1).describe('What the place is called in the film'),
@@ -116,6 +125,7 @@ export const PlaceFileSchema = z.object({
   room: RoomSchema.nullable().default(null),
   models: z.array(SceneModelSchema).default([]),
   lights: z.array(SceneLightSchema).default([]),
+  soft: SoftSchema,
   notBuilt: NotBuiltSchema,
 })
 export type PlaceFile = z.infer<typeof PlaceFileSchema>
@@ -139,6 +149,11 @@ export const SceneFileSchema = z
       .default([])
       .describe('Ids of what stands in the place and is not there in this scene, because the list of things has it gone in a scene before'),
     notBuilt: NotBuiltSchema,
+    soft: SoftSchema,
+    marksBefore: z
+      .boolean()
+      .default(true)
+      .describe('Whether the marks of the scenes before in this place are still there. false only when the story covers or clears them in between.'),
     startState: StartStateSchema,
     tracks: z.record(z.string(), z.array(StoredOperationSchema)),
     cameras: z.array(CameraSchema),
@@ -196,6 +211,7 @@ export function inPlace({ place: _, ...file }: SceneFile, place: PlaceFile): Sce
     room: file.room !== undefined ? file.room : place.room,
     models: [...place.models.filter((m) => !file.models.some((x) => x.id === m.id) && !file.without.includes(m.id)), ...file.models],
     notBuilt: [...place.notBuilt, ...file.notBuilt],
+    soft: [...place.soft, ...file.soft],
     lights: file.lights.length > 0 ? file.lights : place.lights,
   }
 }
@@ -226,6 +242,9 @@ export interface SceneBundle {
   // The number each thing has on the film's list, by entity id, and the numbers nothing was built for.
   numbers?: Record<string, number[]>
   notBuilt?: { no: number; shownBy: string }[]
+  // Ground that takes marks, and the marks scenes before have left in it.
+  soft?: SoftGround[]
+  before?: GroundMark[]
   sounds: Sound[]
   room: RoomBounds | null
   models: SceneModel[]
@@ -275,6 +294,7 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
     world: project.world,
     ...(Object.keys(numbers).length > 0 ? { numbers } : {}),
     ...(file.notBuilt.length > 0 ? { notBuilt: file.notBuilt } : {}),
+    ...(file.soft.length > 0 ? { soft: file.soft } : {}),
     ...(file.room !== undefined ? { room: file.room } : {}),
     models: file.models,
     lights: file.lights,
@@ -348,7 +368,7 @@ export function cutOf(bundle: Pick<SceneBundle, 'spans' | 'scene'>, version: Wri
   return resolveCut(version, bundle.spans, bundle.scene.lengthFrames)
 }
 
-export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab> } {
+export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Record<string, Prefab>; before: GroundMark[] } {
   const prefabs: Record<string, Prefab> = {}
   for (const [id, e] of Object.entries(sample.scene.entities)) {
     const shape = sample.shapes[id]!
@@ -372,7 +392,10 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
       waivers: sample.written.waivers,
       without: [],
       notBuilt: [],
+      soft: sample.soft ?? [],
+      marksBefore: true,
     },
     prefabs,
+    before: sample.before ?? [],
   }
 }
