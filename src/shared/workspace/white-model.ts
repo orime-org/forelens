@@ -54,7 +54,7 @@ export const joinedInside = (s: Pick<StagedScene, 'shots' | 'fps'>, end: number,
 export function whiteModelNotRight(scenes: StagedScene[]): string | null {
   const bad = scenes.filter((s) => s.problems > 0)
   if (bad.length > 0)
-    return `The white model is not right yet: check_scene has ${bad.map((s) => `${s.problems} open for ${s.id}`).join(', ')}. The clip copies the white model with its mistakes, so mend the set and the performance first, then record it.`
+    return `The white model is not right yet: check_scene has ${bad.map((s) => `${s.problems} open for ${s.id}`).join(', ')}. The clip copies the white model with its mistakes, so call check_scene, which names each, and mend them first; record it again when anything that is seen has changed.`
   const unjudged = scenes.filter((s) => s.broken === null)
   if (unjudged.length > 0)
     return `Nobody has judged yet whether ${unjudged.map((s) => s.id).join(', ')} could be filmed as it is now. Call review_scene, and mend what does not hold.`
