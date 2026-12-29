@@ -489,6 +489,8 @@ describe('judging what was made', () => {
     expect(await askBeforeNext(root, first, judge(null))).toBeNull()
     await paint('2.png', judge(/Light/))
     expect(await askBeforeNext(root, first, judge(null))).toContain('nothing severe is wrong with 2.png')
+    // A new base picture is mended as long as something major is wrong with it, up to four in all.
+    expect(await askBeforeNext(root, first, judge(null), undefined, undefined, true)).toBeNull()
     // What its review left is no reason; a clip made from it is, and so is the user having spoken.
     const again = (): ReturnType<typeof askBeforeNext> => askBeforeNext(root, first, judge(null), undefined, 'The lamp hangs too high')
     expect(await again()).toContain('nothing severe is wrong with 2.png')

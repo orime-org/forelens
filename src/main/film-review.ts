@@ -630,13 +630,14 @@ export function letGoInWords(root: string, clip: string, point: string): boolean
 // Asks the user once a subject has been made three times and was wrong each time, before the next one is paid for; what
 // the agent is told when it is not to be made again. A moment or a view of a place painted twice is good enough for the
 // sample once nothing severe is wrong with it. It is painted `again` only for what has happened since: the user spoke, a
-// picture it is made from was replaced, or a clip was made from it and showed what is wrong.
-export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string): Promise<string | null> {
+// picture it is made from was replaced, or a clip was made from it and showed what is wrong. What is to be the `base`
+// picture passes its faults on to everything drawn from it, so while something major is left it may be mended twice more.
+export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string, base = false): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
   const last = l?.history.at(-1)?.at ?? ''
   const reason = again && l && (heldBackBy(l).length > 0 || heardSince(root, l.files, last))
-  const twice = l && !reason && /^(moment|view) /.test(subject) && l.history.length > 1
+  const twice = l && !reason && /^(moment|view) /.test(subject) && l.history.length >= (base && l.left.some((x) => x.weight === 'major' && !x.accepted) ? 4 : 2)
   const view = subject.startsWith('view ')
   if (twice && !view && heldBackBy(l).length > 0)
     return `Not generated: this moment has been painted ${l.history.length} times and something severe was wrong with it each time. A clip made from the white model needs no picture of its moments: the white model has where everything is, and the base pictures what it looks like. Leave ${l.files.join(', ')} out and go on. Only when a clip has to start from this very picture, or the user wants it, say what is different this time in \`again\`.`

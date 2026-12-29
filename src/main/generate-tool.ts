@@ -349,6 +349,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             judge,
             signal,
             again,
+            anew !== undefined,
           )
           if (stop) throw new Error(stop)
           const plan = planIn(records, scenes ?? [])
