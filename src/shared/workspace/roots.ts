@@ -31,8 +31,8 @@ export function roleOf(library: Library, file: string): string | null {
 
 // Why this picture of somebody or something cannot be drawn yet: it has to be made from their base picture itself, or
 // from that of the state it is a change of, and from no other picture of them, since each copy of a copy differs a little
-// more. One that was drawn from it may go beside it, for a small thing in it to be mended with the rest kept, and that
-// once: what comes of it is no picture to mend again. `anew`: it is meant to become the base picture.
+// more. One that was drawn from it may go in itself, alone or beside it, for a small thing in it to be mended with the
+// rest kept, and that once: what comes of it is no picture to mend again. `anew`: it is meant to become the base picture.
 export function drawnFromProblem(
   library: Library,
   { shows, state, anew }: { shows: string; state?: string | undefined; anew?: string | undefined },
@@ -65,8 +65,8 @@ export function drawnFromProblem(
   const ofThem = (f: string): boolean => picturesOf(library, shows).some((a) => same(fileOf(a.url!), f))
   const mended = others.length === 1 ? (recordOf(made, others[0]!)?.from ?? []) : []
   const once = mended.some((f) => same(f, source)) && mended.every((f) => same(f, source) || !ofThem(f))
-  if (given.some((f) => same(f, source)) && (others.length === 0 || once)) return null
-  return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which one small thing is wrong can go beside it to be mended, once. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
+  if (once || (others.length === 0 && given.some((f) => same(f, source)))) return null
+  return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which only small things are wrong can go in itself to be mended, once, with ${source} beside it or alone. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
 }
 
 // What makes a file out of date: the pictures and voices it was made from, near or far back, that are not in use any more
