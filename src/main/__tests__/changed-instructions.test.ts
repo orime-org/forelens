@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCodex } from '../agent-drivers.js'
-import type { AgentRun } from '../agent-run.js'
+import { saveSession, skillsAnew, type AgentRun } from '../agent-run.js'
 
 // Stands in for Codex: notes down what it is asked, and answers every turn at once. `old`: it cannot have anything put
 // into a thread.
@@ -61,4 +61,16 @@ describe.skipIf(process.platform === 'win32')('instructions that changed since a
     expect((await turn('Every scene goes when it is ready.')).turn).toContain('Every scene goes when it is ready.')
     expect((await turn('Every scene goes when it is ready.')).turn).toBe('Go on.')
   }, 20_000)
+})
+
+describe('skills that changed since a conversation began', () => {
+  it('are named to the agent once', () => {
+    const run = { cwd: mkdtempSync(join(tmpdir(), 'skills-')), agentId: 'director', program: 'claude' as const }
+    // As a project from before the skills were marked has it.
+    saveSession(run.cwd, run.agentId, run.program, 's')
+    writeFileSync(join(run.cwd, '.forelens', 'agents', 'director.json'), JSON.stringify({ program: 'claude', sessionId: 's' }))
+    expect(skillsAnew(run)).toContain('open its file again')
+    saveSession(run.cwd, run.agentId, run.program, 's')
+    expect(skillsAnew(run)).toBe('')
+  })
 })

@@ -1,5 +1,6 @@
 import type { AskUser, Tool } from './agent-tools.js'
 import type { Program } from '../shared/agents.js'
+import { SKILLS_MARK } from './project-rules.js'
 import type { Studio } from './studio.js'
 import type { Breakdown } from '../shared/workspace/breakdown.js'
 import type { CrewMember, Step, Task } from '../shared/workspace/records.js'
@@ -51,7 +52,8 @@ export type AgentEvent =
 // Each agent of a project keeps one session of its program, resumed on every message, so it remembers the
 // conversation itself. The session id is kept in the agent's working folder, with a mark of the instructions the session
 // was last given: a program goes on with the ones a session began with, whatever it is started with later.
-type Session = { program?: string; sessionId?: string; told?: string }
+// `skills`: the mark of the skills that were in the project then; an agent does not read one again by itself.
+type Session = { program?: string; sessionId?: string; told?: string; skills?: string }
 const sessionFile = (cwd: string, agentId: string): string => join(cwd, '.forelens', 'agents', `${agentId}.json`)
 const session = (cwd: string, agentId: string, program: Program): Session | null => {
   try {
@@ -66,12 +68,17 @@ export const loadSession = (cwd: string, agentId: string, program: Program): str
 // Whether the session it goes on with has been given these instructions.
 export const wasTold = (run: Pick<AgentRun, 'cwd' | 'agentId' | 'program' | 'instructions'>): boolean =>
   session(run.cwd, run.agentId, run.program)?.told === markOf(run.instructions)
+// What an agent that goes on with a session is told when the skills are no longer those it may have read in it.
+export const skillsAnew = (run: Pick<AgentRun, 'cwd' | 'agentId' | 'program'>): string =>
+  session(run.cwd, run.agentId, run.program)?.skills === SKILLS_MARK
+    ? ''
+    : 'The skills ForeLens keeps in this project have changed since you last worked here. One you read earlier in this conversation may be out of date: open its file again before you go by it.\n\n'
 // `told`: the instructions the session has now been given; left out, what was known of that stays.
 export function saveSession(cwd: string, agentId: string, program: Program, sessionId: string, told?: string): void {
   mkdirSync(join(cwd, '.forelens', 'agents'), { recursive: true })
   const before = session(cwd, agentId, program)
   const mark = told === undefined ? (before?.sessionId === sessionId ? before.told : undefined) : markOf(told)
-  writeFileSync(sessionFile(cwd, agentId), JSON.stringify({ program, sessionId, ...(mark ? { told: mark } : {}) }))
+  writeFileSync(sessionFile(cwd, agentId), JSON.stringify({ program, sessionId, skills: SKILLS_MARK, ...(mark ? { told: mark } : {}) }))
 }
 // What a session is told when its instructions have changed since it was last given them.
 export const toldAnew = (instructions: string): string =>

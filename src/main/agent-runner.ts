@@ -42,7 +42,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { join, relative, resolve } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
 import { run as runProgram } from './agent-process.js'
-import { type AgentRun, type AgentEvent, loadSession, type Project, type AgentTool } from './agent-run.js'
+import { type AgentRun, type AgentEvent, loadSession, skillsAnew, type Project, type AgentTool } from './agent-run.js'
 import { writePlan, writeTable } from './director-tools.js'
 import { runClaude, runCodex, runAcp } from './agent-drivers.js'
 
@@ -309,8 +309,9 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
       .map((f) => f.replace(/\.json$/, ''))
       .join(', ') || 'none yet'
   }. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
+  const skills = skillsAnew(run)
   const start = (isNew: boolean): string =>
-    `${isNew && run.history ? `Earlier conversation in this project, held in another session:\n\n${run.history}\n\nCarry on from there. Now:\n\n` : ''}${run.message}\n\n${inProject}`
+    `${isNew ? '' : skills}${isNew && run.history ? `Earlier conversation in this project, held in another session:\n\n${run.history}\n\nCarry on from there. Now:\n\n` : ''}${run.message}\n\n${inProject}`
   if (run.program === 'claude') runClaude({ ...run, message: start(fresh) }, anew, emit)
   else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, emit)
   else runAcp(run, start, run.background ? null : ask, emit)
