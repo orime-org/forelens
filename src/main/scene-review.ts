@@ -495,7 +495,7 @@ export function shotSize({ head, feet }: { head: number; feet: number }): string
   return `${shown > 0.6 ? 'medium full' : nearest(['MS', 'MCU', 'CU', 'ECU'], 'visibleFraction', shown)}, cut off below, ${Math.round(shown * 100)}% of them seen${head < -2 ? ' and the top of the head cut off' : `, ${Math.max(0, Math.round(head))}% free above the head`}`
 }
 
-interface View {
+export interface View {
   // Where the camera on air stands on a frame, which way it looks and its focal length; null when there is none.
   from(f: number): { position: THREE.Vector3; quaternion: THREE.Quaternion; focalLength: number } | null
   // How much of everything the camera on air sees on a frame, in per cent: from a grid of points on each body, those
@@ -507,6 +507,9 @@ interface View {
   before(f: number, hand: THREE.Vector3): string[] | null
   // What one sees through.
   clear(id: string): boolean
+  // Who or what stands close before the camera and hides what it looks at, and how much of the picture all such fill, in
+  // per cent; undefined when nothing does. A wall never does: a camera outside a room looks through the nearest one.
+  close(f: number): { id: string; share: number } | undefined
   // Where the middle of something is for the camera: across the picture from its left edge, in per cent of its width,
   // and how far away, in metres along the floor; and which way it faces in the picture. null when it is behind the
   // camera or there is none.
@@ -534,7 +537,7 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
   // The frame asked for last is kept: each is asked about for one thing after another.
   let latest: { f: number; shot: ReturnType<typeof film> } | null = null
   const shoot = (f: number): ReturnType<typeof film> => (latest?.f === f ? latest : (latest = { f, shot: film(f) })).shot
-  const film = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[] } | null => {
+  const film = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[]; target: THREE.Vector3 } | null => {
     const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
     if (!spec) return null
     const pose = cameraPose(spec, f, b.fps)
@@ -551,13 +554,14 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
       const [w, h, d] = sizeOf(id, f) as [number, number, number]
       const mesh = box(w, h, d)
       mesh.geometry.translate(0, h / 2, 0)
+      mesh.geometry.computeBoundingBox()
       mesh.name = id
       mesh.position.copy(all[f]!.poses[id]!.position)
       mesh.quaternion.copy(all[f]!.poses[id]!.quaternion)
       mesh.updateMatrixWorld()
       return mesh
     })
-    return { camera, bodies }
+    return { camera, bodies, target: new THREE.Vector3(...pose.target) }
   }
   // Everything on the way from the camera to a point, nearest first; null when the point is outside the picture.
   const onTheWay = (camera: THREE.PerspectiveCamera, p: THREE.Vector3, things: THREE.Object3D[]): THREE.Intersection[] | null => {
@@ -605,6 +609,23 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
     // Two that overlap, as somebody on their seat, are each before some of the other: the one before more is in front.
     return [...share].filter(([pair, v]) => v >= 15 && v > (share.get(pair.split('\n').reverse().join('\n')) ?? 0)).map(([pair, v]) => [pair, Math.round(v)])
   }
+  // Close is nearer than half of the way to what the camera looks at; that itself may be as near as it likes.
+  const close = (f: number): { id: string; share: number } | undefined => {
+    const shot = shoot(f)
+    if (!shot) return undefined
+    const { camera, bodies, target } = shot
+    const before = bodies.filter((m) => !clear(m.name) && !m.geometry.boundingBox!.clone().expandByScalar(0.1).containsPoint(m.worldToLocal(target.clone())))
+    const count = new Map<string, number>()
+    const [across, down] = [9, 7]
+    for (let i = 0; i < across * down; i++) {
+      ray.setFromCamera(new THREE.Vector2(((i % across) * 2 + 1) / across - 1, (Math.floor(i / across) * 2 + 1) / down - 1), camera)
+      ray.far = camera.position.distanceTo(target) / 2
+      const hit = ray.intersectObjects(before)[0]
+      if (hit) count.set(hit.object.name, (count.get(hit.object.name) ?? 0) + 1)
+    }
+    const most = [...count].sort((a, b) => b[1] - a[1])[0]
+    return most && { id: most[0], share: Math.round((100 * [...count.values()].reduce((a, b) => a + b, 0)) / (across * down)) }
+  }
   // Where somebody's front points in the picture, with their face turned by some degrees to their left.
   const facing = (f: number, id: string, turned: number): string => {
     const camera = shoot(f)?.camera
@@ -639,6 +660,7 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
     seen,
     covered,
     clear,
+    close,
     place,
     front: (f, id, turned = 0) => {
       const camera = shoot(f)?.camera

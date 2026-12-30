@@ -16,7 +16,7 @@ import { brokenChanges } from './scene-review.js'
 import { reviewPlan } from './film-review.js'
 import { planIn } from './plan.js'
 import { countOpen } from './counting.js'
-import { cutsOpen } from './cuts.js'
+import { picturesOpen } from './cuts.js'
 import type { Judge } from './judging.js'
 import type { OutsideTools } from './outside-tools.js'
 import type { Tool } from './agent-tools.js'
@@ -113,7 +113,7 @@ export const showsNow = (file: string, b: SceneBundle): boolean => [recordingMar
 export const problemsIn = (b: SceneBundle): number => checkPhysics(b).problems.filter((p) => !p.waiver).length
 
 // All that check_scene has open.
-export const openIn = (root: string, id: string, b: SceneBundle): number => problemsIn(b) + countOpen(root, id, b).length + cutsOpen(b).length
+export const openIn = (root: string, id: string, b: SceneBundle): number => problemsIn(b) + countOpen(root, id, b).length + picturesOpen(b).length
 
 export const staged = (root: string, b: SceneBundle, id: string): StagedScene => ({
   id,

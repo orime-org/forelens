@@ -31,6 +31,7 @@ import {
   THINGS_IN_CLIP,
   WEATHER_IN_CLIP,
   EMPTY_IN_CLIP,
+  LETTERS_IN_CLIP,
   CUTS_IN_PLAN,
   CUTS_IN_FILM,
   WORDS_FIRST,
@@ -535,6 +536,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       THINGS_IN_CLIP,
       WEATHER_IN_CLIP,
       EMPTY_IN_CLIP,
+      LETTERS_IN_CLIP,
       ...(noted.length > 0 ? [NOTED(noted)] : []),
       ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)),
     )

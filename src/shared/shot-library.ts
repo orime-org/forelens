@@ -150,7 +150,8 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     id: 'side-tracking',
     group: 'move',
     place: person('FS', 40, 90, 0, { follow: true }),
-    words: 'Beside somebody who walks or runs, at their speed. They stay in place in the picture and the world goes by.',
+    words:
+      'Beside somebody who walks or runs, at their speed. They stay in place in the picture and the world goes by; what passes close to the lens makes it fast.',
   },
   {
     id: 'following',
@@ -493,7 +494,8 @@ export const SHOT_LIBRARY: LibraryShot[] = [
   {
     id: 'neon-rain',
     group: 'light',
-    words: 'Night, wet ground, coloured signs: blue and violet from two sides, every light twice. A big city that does not care.',
+    words:
+      'Night, wet ground, coloured lamps and bare lit panels, no writing on them: blue and violet from two sides, every light twice. A big city that does not care.',
   },
   { id: 'golden-hour', group: 'light', words: 'Low warm sun, long shadows, hair lit from behind. Happiness that will not last, a memory.' },
   { id: 'moonlight', group: 'light', words: 'Cold and bluish from high up, edges only, deep shadows. Alone and quiet.' },
@@ -564,7 +566,8 @@ export const SHOT_LIBRARY: LibraryShot[] = [
   {
     id: 'passing-cover',
     group: 'join',
-    words: 'Something passes close before the camera and fills the picture; when it has gone we are elsewhere. A pillar, a coat, a train.',
+    words:
+      'Something passes close before the camera and fills the picture for less than a second; when it has gone we are elsewhere. A pillar, a coat, a train.',
   },
   {
     id: 'whip-join',
