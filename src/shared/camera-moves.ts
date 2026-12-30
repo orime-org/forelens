@@ -187,6 +187,7 @@ export interface Moves {
 // ponytail: figures from two dozen shots whose cameras are known; to be weighed again on more films.
 const STILL = 0.012 // widths of the picture a second, over half a second
 const SEEN = 0.03 // widths of the picture all in all, before a viewer sees that the camera moved
+const SLIGHT = 0.06 // under this, people close to the camera were taken for a move of it
 const JOIN = 0.35 // seconds of rest within one movement
 export function movesIn(steps: Step[], from: number, to: number): Moves {
   const every = steps.length > 1 ? (steps.at(-1)!.at - steps[0]!.at) / (steps.length - 1) : 0
@@ -225,7 +226,7 @@ export function movesWords({ moves, shake }: Moves): string {
       ...(Math.abs(y) >= 0.02 ? [`${y > 0 ? 'down' : 'up'} by ${Math.abs(y).toFixed(2)}`] : []),
       ...(Math.abs(larger - 1) >= 0.03 ? [`things get ${larger.toFixed(2)} times as large`] : []),
     ]
-    return `${from.toFixed(1)}-${to.toFixed(1)} s ${parts.join(', ') || 'a little movement'}`
+    return `${from.toFixed(1)}-${to.toFixed(1)} s ${parts.join(', ') || 'a little movement'}${Math.hypot(x, y, Math.log(larger) / 2) < SLIGHT ? ' (so little that it may be somebody moving instead: look)' : ''}`
   })
   return `${said.join('; ') || 'the camera stands still'}${shake > 4 ? '; it shakes as if carried' : ''}`
 }
