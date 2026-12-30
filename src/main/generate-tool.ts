@@ -41,7 +41,6 @@ import {
   tool,
   FILE_INPUTS,
   staged,
-  heldClip,
   namesInSet,
   comparedFile,
   hasCameras,
@@ -266,9 +265,6 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               input,
               model,
               [...madeFiles(root), ...coming],
-              madeFiles(root)
-                .filter((m) => heldClip(studio, root, m))
-                .map((m) => m.file),
               again,
             )
             if (problem) throw new Error(problem)

@@ -49,6 +49,7 @@ import { notForUse } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
+import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 
 // What the window answers to placeCamera.
@@ -448,7 +449,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'library',
       'The asset library the user sees: every character, place and thing of the film with its pictures, the voice of each character, which of them are in use, that is, go into every clip, and the other files, those the user gave and those made here.',
       z.object({}),
-      () => libraryText(readLibrary(loadRecords(root))),
+      () => [libraryText(readLibrary(loadRecords(root))), sceneOrder(studio, root)].filter(Boolean).join('\n\n'),
     ),
     tool(
       'add_to_library',

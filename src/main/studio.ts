@@ -7,7 +7,7 @@ import type { ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest, Step } from '../shared/workspace/records.js'
 import type { SceneBundle } from '../shared/scene-file.js'
-import type { Library, Made } from '../shared/workspace/pictures.js'
+import type { Library } from '../shared/workspace/pictures.js'
 import { standsIn, type Placed } from '../shared/workspace/standing.js'
 import { joinedInside, madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFrom } from './made-by.js'
@@ -170,16 +170,6 @@ export function notHeldYet(studio: Studio, root: string, file: string): string |
   return open.length > 0
     ? `${file} has not been held against its white model in ${open.join(', ')}. Have the one who made it call photograph_shot for each of these shots, with the clip as \`over\` and \`at\` a second inside the shot, open every picture and look whether people stand where the red lines are, at that distance and size, seen from that side. What does not is mended.`
     : null
-}
-
-// Whether a clip made from a white model was held against it in every shot. A scene that is gone has none to hold it to.
-export function heldClip(studio: Studio, root: string, made: Made): boolean {
-  if (!madeOfStretch(made.from ?? [])) return false
-  try {
-    return notHeldYet(studio, root, made.file) === null
-  } catch {
-    return true
-  }
 }
 
 // The names of the people standing in a scene's set; none when the scene has no set yet.

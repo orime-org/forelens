@@ -3,6 +3,7 @@ import { mediaOf } from '../shared/made-files.js'
 import { TableSchema, PlanSchema, type ToolAnswer } from './agent-tools.js'
 import { filmNotJudged, restingOn } from './film-library.js'
 import { notHeldYet } from './studio.js'
+import { sceneOrder } from './scene-order.js'
 import { clipsToRemake, rowProblem, stillOld } from './row-check.js'
 import { KeptLookSchema, StepSchema, withRemakes, type Step } from '../shared/workspace/records.js'
 import { pieceNames } from '../shared/workspace/things.js'
@@ -209,6 +210,7 @@ export async function writeTable(
   return {
     text: [
       'The user sees the table now.',
+      ...(run.studio ? [sceneOrder(run.studio, run.cwd)].filter(Boolean) : []),
       ...(fresh.length > found.length ? [`Checked by somebody who did not make it, and done: ${fresh.length - found.length} of ${fresh.length}.`] : []),
       ...found,
       ...(added.length > 0
