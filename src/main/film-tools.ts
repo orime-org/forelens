@@ -15,7 +15,6 @@ import { madeOfStretch, recordingFile, whiteModelNotRight } from '../shared/work
 import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
 import { standsIn } from '../shared/workspace/standing.js'
-import { placeNotes } from './scene-store.js'
 import { changesOf, reviewScene } from './scene-review.js'
 import { letGo, letGoInWords, lookAtDrawn, reviewFilm, type FilmScene } from './film-review.js'
 import { planIn, shotText } from './plan.js'
@@ -40,7 +39,7 @@ import {
   FILE_INPUTS,
 } from './studio.js'
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
-import { leftWithout, libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
+import { leftWithout, libraryText, placeInLibrary, filmFiles, outOfDate, sharedPlace } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { picturesText } from './cuts.js'
 import { OUTSIDE_DIR } from '../shared/outside-tools.js'
@@ -50,6 +49,7 @@ import { notForUse } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
+import { takeApart } from './take-apart.js'
 
 // What the window answers to placeCamera.
 const PlacedSchema = z.object({
@@ -58,15 +58,6 @@ const PlacedSchema = z.object({
 })
 
 const Point = z.tuple([z.number(), z.number(), z.number()])
-
-function sharedPlace(root: string, scene: string): string {
-  const said = placeNotes(
-    root,
-    scene,
-    readLibrary(loadRecords(root)).scenes.map(({ id, title, set }) => ({ id, title, place: set?.name ?? null })),
-  )
-  return said && `${said}\n`
-}
 
 // The tools of an agent that shoots and makes. `make`: left out for a background job, which has no chat to show it in.
 export function filmTools(root: string, studio: Studio, agentId: string, judge: Judge, make?: Submitting): Tool[] {
@@ -809,5 +800,5 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
   ]
-  return make ? [...tools, generateTool(root, studio, judge, keep, make)] : tools
+  return [...tools, takeApart(root, studio, keep), ...(make ? [generateTool(root, studio, judge, keep, make)] : [])]
 }

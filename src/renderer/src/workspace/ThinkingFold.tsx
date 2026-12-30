@@ -35,6 +35,7 @@ const NAMED_TOOLS = [
   'stopWork',
   'background',
   'check',
+  'apart',
   'review',
   'record',
   'shoot',

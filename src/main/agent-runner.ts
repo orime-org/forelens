@@ -53,7 +53,7 @@ export function agentWorkdir(projectsDir: string, projectId: string): string {
 }
 
 // What the director has of the film tools.
-const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'listen', 'trace']
+const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'listen', 'take_apart', 'trace']
 const BACKGROUND_NOTE =
   'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything. You have no `generate` here: where something is to be generated, prepare it, its words and files, and say in your report that it is ready to be sent. Then reply with a short report: what you made or changed, where, and anything left open.'
 

@@ -2,6 +2,7 @@ import { ALL_FORMATS, BufferSource, Input, MP4, VideoSampleSink, type InputVideo
 import { encodeWav } from '../../../shared/sound.js'
 import { duckOf, levelOf, levelsAmong, ratio, type Span } from '../../../shared/loudness.js'
 import type { Measured } from '../../../shared/uneven.js'
+import { GREY, stepBetween, type Step } from '../../../shared/camera-moves.js'
 import { channelsOf, encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
 
 const ownLevel =
@@ -173,28 +174,57 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
   return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer())
 }
 
+const change = (a: Float32Array, b: Float32Array | undefined): number => (b ? a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length : 0)
+// Small grey copies of a video's pictures.
+function greyCopies(width: number, height: number): (sample: VideoSample) => Float32Array {
+  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
+  context.imageSmoothingQuality = 'high'
+  return (sample) => {
+    sample.draw(context, 0, 0, width, height)
+    const { data } = context.getImageData(0, 0, width, height)
+    return Float32Array.from({ length: width * height }, (_, i) => data[i * 4]! * 0.299 + data[i * 4 + 1]! * 0.587 + data[i * 4 + 2]! * 0.114)
+  }
+}
+
 // How much each picture of a clip differs from the one before it and from the one before that, as the mean change of a
-// small grey copy, to find its cuts by.
-export async function measureFrames(bytes: Uint8Array): Promise<Measured> {
+// small grey copy, to find its cuts by. `see`: called with every picture.
+export async function measureFrames(bytes: Uint8Array, from = 0, to = Infinity, see?: (sample: VideoSample) => void): Promise<Measured> {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
   const track = await input.getPrimaryVideoTrack()
   if (!track) throw new Error('the file has no video in it')
-  const [width, height] = [64, 36]
-  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
-  context.imageSmoothingQuality = 'high'
+  const grey = greyCopies(64, 36)
   const kept: Float32Array[] = []
-  const change = (a: Float32Array, b: Float32Array | undefined): number => (b ? a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length : 0)
   const measured: Measured = []
-  for await (const sample of new VideoSampleSink(track).samples()) {
-    sample.draw(context, 0, 0, width, height)
-    const { data } = context.getImageData(0, 0, width, height)
-    const grey = Float32Array.from({ length: width * height }, (_, i) => data[i * 4]! * 0.299 + data[i * 4 + 1]! * 0.587 + data[i * 4 + 2]! * 0.114)
-    if (kept.length > 0) measured.push({ at: sample.timestamp, step: change(grey, kept.at(-1)), over: change(grey, kept.at(-2)) })
-    kept.push(grey)
+  for await (const sample of new VideoSampleSink(track).samples(from, to)) {
+    const copy = grey(sample)
+    if (kept.length > 0) measured.push({ at: sample.timestamp, step: change(copy, kept.at(-1)), over: change(copy, kept.at(-2)) })
+    kept.push(copy)
     if (kept.length > 2) kept.shift()
+    see?.(sample)
     sample.close()
   }
   return measured
+}
+
+// The same of a part of a film, with how its camera moves, twelve times a second.
+export async function measureShots(
+  bytes: Uint8Array,
+  from: number,
+  to: number,
+): Promise<{ seconds: number; width: number; height: number; frames: Measured; steps: Step[] }> {
+  const track = await new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).getPrimaryVideoTrack()
+  if (!track) throw new Error('the file has no video in it')
+  const grey = greyCopies(GREY.width, GREY.height)
+  const steps: Step[] = []
+  let last: { at: number; copy: Float32Array } | null = null
+  const frames = await measureFrames(bytes, from, to, (sample) => {
+    const at = sample.timestamp
+    if (last && at - last.at < 1 / 12 - 1e-3) return
+    const copy = grey(sample)
+    if (last) steps.push({ at, ...stepBetween(last.copy, copy) })
+    last = { at, copy }
+  })
+  return { seconds: await track.computeDuration(), width: track.displayWidth, height: track.displayHeight, frames, steps }
 }
 
 // Small pictures of a video at these seconds, as data URLs; null past its end.

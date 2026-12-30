@@ -1,6 +1,6 @@
 import type { SceneFile } from '../../../shared/scene-file.js'
 import { FILMING_MAX, type Agent, type Attachment } from '../../../shared/workspace/records.js'
-import type { Text, Workspace, NewAgent } from './workspace.js'
+import type { Text, Workspace, WorkspaceAction, NewAgent } from './workspace.js'
 
 // The characters of a text as the user sees them: an emoji with a skin tone, a flag or a family is one.
 export const graphemes = (value: string): string[] => [...new Intl.Segmenter().segment(value)].map((g) => g.segment)
@@ -43,6 +43,12 @@ export const startingCrew = (text: Text): Agent[] => [
 
 export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
 export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!
+// Said for the user by a button, with the chat it is said in opened.
+export function sayToDirector(ws: Pick<Workspace, 'agents'>, dispatch: (action: WorkspaceAction) => void, text: string): void {
+  const agentId = defaultDirector(ws).id
+  dispatch({ type: 'send', agentId, text, attachments: [] })
+  dispatch({ type: 'selectAgent', agentId, tab: 'chat' })
+}
 
 // Why an agent cannot be added or saved as it stands, as a message key; null when it can.
 export function agentProblem(ws: Workspace, agent: NewAgent, editing: string | null): string | null {

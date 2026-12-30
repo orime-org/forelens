@@ -20,6 +20,7 @@ import { madeFiles, madeFrom } from './made-by.js'
 import { filmHolds, wrongWith } from './film-review.js'
 import { type Plan } from './plan.js'
 import { loadRecords } from './chat-log.js'
+import { placeNotes } from './scene-store.js'
 
 // The asset library in words: under each name its pictures and voice, and which of them the clips are made from.
 export function libraryText(library: Library): string {
@@ -237,4 +238,14 @@ export function filmNotJudged(root: string): string | null {
   const files = filmFiles(loadRecords(root)).flatMap((s) => s.file ?? [])
   if (files.length === 0 || files.length < filmFiles(loadRecords(root)).length || filmHolds(root, files)) return null
   return 'Every scene has its video, and nobody has judged the film as a whole yet, or what they found is not mended. Call review_film, have what it finds mended, and then mark the last rows done.'
+}
+
+// What is said of the place of a scene that other scenes share.
+export function sharedPlace(root: string, scene: string): string {
+  const said = placeNotes(
+    root,
+    scene,
+    readLibrary(loadRecords(root)).scenes.map(({ id, title, set }) => ({ id, title, place: set?.name ?? null })),
+  )
+  return said && `${said}\n`
 }

@@ -1,6 +1,6 @@
 ---
 name: storyboard
-description: How to decide the shots of a scene in a ForeLens film - why each shot is there, where the camera stands, how close it is, how shots join and how long they last. Use it before you write a scene's shots in the film's plan, before you place cameras and cut a previz, when the user names a director or film they want it to be like, and when they say a scene feels flat, confusing, slow or rushed.
+description: How to decide the shots of a scene in a ForeLens film - why each shot is there, where the camera stands, how close it is, how shots join and how long they last. Use it before you write a scene's shots in the film's plan, before you place cameras and cut a previz, when the user names a director or film they want it to be like or gives a video to go by, and when they say a scene feels flat, confusing, slow or rushed.
 ---
 
 # Storyboard
@@ -14,6 +14,14 @@ A film has a way of looking at its people, and it shows in habits. Settle three 
 Then every choice can answer **why now**: why nearer at this line and not the one before, why so far off with a long lens, why the light goes here. "Because now he knows" is an answer; "it looks good" is none, and the plainer shot takes its place.
 
 When the user names a director or a film, find out what they love in it, look up how it is done, and turn it into such habits: how it treats people, space, time and sound, not its costumes and colours. Say too what it is not, so that nobody takes it for its nearest neighbour: a camera that trembles beside someone who cannot decide is another film than one that runs after someone who wants something. Of two names one leads, and the other gives a single thing. The name itself goes into no prompt.
+
+## When the user gives a film to go by
+
+A video with "shoot it like this" is about how it is shot. Take it apart with `take_apart`, look at every sheet and `listen` to it, then write its page. Read it for habits, not for a pattern to trace: which size it opens on and which it keeps for the turn, when its camera moves and what makes it, whether it cuts on a movement, a look or a sound, how the lengths tighten and where one is held, what the music does at the cuts. Say on the page which of them the user's story takes over, and which not, since they served another story.
+
+Then write the shots of their film by those habits, and say with each which one it follows. Where they want it shot for shot, keep the order of the sizes, the lengths and the moves, and find for each shot what in their own story it is there for; one that finds nothing goes, and say so. A move that was only measured is described anew, by what causes it here.
+
+The film's people, places, costumes, words and music are somebody's work: none of them goes into the plan, a picture or a prompt, and neither does its name. When what they want is that very scene rebuilt from footage of their own, that is another task; say so and ask.
 
 ## Before any camera
 

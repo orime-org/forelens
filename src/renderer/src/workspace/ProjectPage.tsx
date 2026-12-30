@@ -3,7 +3,7 @@ import { Maximize, MessageSquarePlus, X } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import { shownPath, withDuration, writtenActions } from './actions.js'
 import { type Locale, type Translate } from '../i18n.js'
-import { defaultDirector } from '../app/crew.js'
+import { defaultDirector, sayToDirector } from '../app/crew.js'
 import {
   filmReady,
   nameOf,
@@ -335,6 +335,7 @@ export function ProjectPage({
     editAgent: (agent) => setAgentDialog({ agent }),
   })
 
+  const askDirector = (text: string): void => sayToDirector(ws, dispatch, text)
   // An annotation box opens next to the point; it goes to whoever the point and any @ name call for.
   const annotateAt = (on: AnnotationOn, screen: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] } = {}): void => {
     stopPlay()
@@ -749,11 +750,7 @@ export function ProjectPage({
             onClose={() => setDrawer(null)}
             onOpen={openAsset}
             retake={retake}
-            onAsk={(text) => {
-              const agentId = defaultDirector(ws).id
-              dispatch({ type: 'send', agentId, text, attachments: [] })
-              dispatch({ type: 'selectAgent', agentId, tab: 'chat' })
-            }}
+            onAsk={askDirector}
           />
         )}
       </main>
@@ -823,6 +820,7 @@ export function ProjectPage({
             highlight={highlight}
             onAnnotate={annotateAt}
             onSay={(on, text) => dispatch({ type: 'annotate', on, text, attachments: [] })}
+            onAsk={askDirector}
             onPin={openNote}
           />
         </FileOpening>

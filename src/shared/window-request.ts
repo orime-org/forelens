@@ -50,6 +50,10 @@ export type WindowRequest =
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
   // How much each picture of a clip differs from the two before it: JSON, not a picture.
   | { kind: 'measureFrames'; root: string; file: string }
+  // The same of a part of a film, with how its camera moves from each twelfth of a second to the next: JSON, not a picture.
+  | { kind: 'measureShots'; root: string; file: string; from: number; to: number }
+  // One JPEG with the pictures of a video at these seconds, in rows of three.
+  | { kind: 'framesOf'; root: string; file: string; at: number[] }
   // A JPEG of a costume or hairstyle of the library from all its sides.
   | { kind: 'wearPicture'; shelf: WearShelf; id: string }
   // `sounds` are heard with the clips, each from its second on; `ownSound`: whether the clips' own sound is kept;
