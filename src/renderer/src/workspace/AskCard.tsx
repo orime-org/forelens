@@ -39,16 +39,38 @@ function Places({ t, place, count, onGo }: { t: Translate; place: number; count:
   )
 }
 
+// The files a card is about, or that were made just before it: each opens in ForeLens.
+function ToSee({ t, files, onOpen }: { t: Translate; files: string[]; onOpen(href: string): void }): JSX.Element | null {
+  if (files.length === 0) return null
+  return (
+    <div className="agree-files">
+      {files.map((path) => {
+        const kind = viewedAs(path)
+        return (
+          <FileChip
+            key={path}
+            file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(path) }}
+            onOpen={() => onOpen(path.split('/').map(encodeURIComponent).join('/'))}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
 // The questions an agent waits on, above the message box, one at a time: answering one brings up the next. The answers
 // to one card go out together, once its last question is answered or skipped.
 export function AskCard({
   t,
   asks,
+  pages,
   markdown,
   onAnswer,
 }: {
   t: Translate
   asks: Asked[]
+  // What the agent wrote for the user to read since they last spoke: the chat stands still at the question, and what it has to say about them comes after.
+  pages: string[]
   markdown(text: string): ReactNode
   onAnswer(message: Asked, answers: Answer): void
 }): JSX.Element | null {
@@ -98,6 +120,7 @@ export function AskCard({
         <b>{question.header}</b>
         <Places t={t} place={place} count={steps.length} onGo={(to) => setAt(steps[to]!.key)} />
       </div>
+      <ToSee t={t} files={pages} onOpen={open} />
       <span>{question.question}</span>
       {question.detail && (
         <div key={key} className="ask-detail markdown" data-testid="ask-detail">
@@ -224,20 +247,7 @@ export function AgreeCard({
         </div>
       )}
       {shown.length > 0 && <span className="hint">{t(shown.includes('film') ? 'table.noteFilm' : 'table.notePaper')}</span>}
-      {files.length > 0 && (
-        <div className="agree-files">
-          {files.map((path) => {
-            const kind = viewedAs(path)
-            return (
-              <FileChip
-                key={path}
-                file={{ id: path, name: madeName(t, path), kind: !kind || kind === 'text' || kind === 'page' ? 'file' : kind, url: fileAddress(path) }}
-                onOpen={() => open(path.split('/').map(encodeURIComponent).join('/'))}
-              />
-            )
-          })}
-        </div>
-      )}
+      <ToSee t={t} files={files} onOpen={open} />
       {problem && <span className="hint">{t(problem)}</span>}
       <div className="ask-options">
         {/* The second click of a double click lands on the next row. */}

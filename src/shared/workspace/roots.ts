@@ -1,4 +1,4 @@
-import { baseOf, fileOf, filesInState, givenImages, picturesInUse, picturesOf, stateOf, subjectOf, type Library, type Made } from './pictures.js'
+import { baseOf, cutFrom, fileOf, filesInState, givenImages, picturesInUse, picturesOf, stateOf, subjectOf, type Library, type Made } from './pictures.js'
 import type { Asset } from './records.js'
 import { madeOfStretch } from './white-model.js'
 
@@ -29,10 +29,20 @@ export function roleOf(library: Library, file: string): string | null {
     : `a view or part of ${name}, the same as on the base picture`
 }
 
+// Whether this picture of somebody was drawn from that one itself and from no other picture of them: such a one may be
+// mended on itself, once, and what comes of it still counts as drawn from the same.
+export function drawnStraight(library: Library, made: Made[], shows: string, source: string, file: string): boolean {
+  const from = recordOf(made, file)?.from ?? []
+  return (
+    from.some((f) => cutFrom(made, f, source)) &&
+    from.every((f) => cutFrom(made, f, source) || !picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+  )
+}
+
 // Why this picture of somebody or something cannot be drawn yet: it has to be made from their base picture itself, or
 // from that of the state it is a change of, and from no other picture of them, since each copy of a copy differs a little
-// more. One that was drawn from it may go beside it, for a small thing in it to be mended with the rest kept, and that
-// once: what comes of it is no picture to mend again. `anew`: it is meant to become the base picture.
+// more. One that was drawn from it may go in itself, alone or beside it, for a small thing in it to be mended with the
+// rest kept, and that once: what comes of it is no picture to mend again. `anew`: it is meant to become the base picture.
 export function drawnFromProblem(
   library: Library,
   { shows, state, anew }: { shows: string; state?: string | undefined; anew?: string | undefined },
@@ -61,12 +71,10 @@ export function drawnFromProblem(
   const source = planned?.of ? filesInState(library, shows, planned.of)[0] : base
   if (!source) return `"${state}" is a change of ${shows} as "${planned!.of}", of which no picture is in use yet. Make that one first.`
   const given = givenImages(input)
-  const others = given.filter((f) => !same(f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
-  const ofThem = (f: string): boolean => picturesOf(library, shows).some((a) => same(fileOf(a.url!), f))
-  const mended = others.length === 1 ? (recordOf(made, others[0]!)?.from ?? []) : []
-  const once = mended.some((f) => same(f, source)) && mended.every((f) => same(f, source) || !ofThem(f))
-  if (given.some((f) => same(f, source)) && (others.length === 0 || once)) return null
-  return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which one small thing is wrong can go beside it to be mended, once. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
+  const others = given.filter((f) => !cutFrom(made, f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+  const once = others.length === 1 && drawnStraight(library, made, shows, source, others[0]!)
+  if (once || (others.length === 0 && given.some((f) => cutFrom(made, f, source)))) return null
+  return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which only small things are wrong can go in itself to be mended, once, with ${source} beside it or alone. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
 }
 
 // What makes a file out of date: the pictures and voices it was made from, near or far back, that are not in use any more
@@ -95,6 +103,26 @@ export function replacedIn(library: Library, made: Made[], file: string, itself 
   walk(file, !itself)
   return [...found.values()]
 }
+
+// What something is about to be made from and is out of date. Which pictures of `shows` may go into another picture of it
+// is told by `drawnFromProblem`: of a candidate that is mended beside its base picture only the sources are looked at, and
+// of what goes into a new base picture (`anew`) nothing.
+export function oldAmong(library: Library, made: Made[], files: string[], shows?: string, anew = false): string[] {
+  const own = shows === undefined ? [] : picturesOf(library, shows).map((a) => fileOf(a.url!))
+  return files.filter((f) => {
+    const mine = own.some((x) => same(x, f))
+    return !(mine && anew) && replacedIn(library, made, f, !mine).length > 0
+  })
+}
+
+// Whether a picture that something is wrong with goes in to be mended itself, so that what is wrong with it is what
+// changes: it is a picture of the very thing and state that is made, and no base picture that others are drawn from,
+// unless a new one is made in its place.
+export const mendsItself = (
+  library: Library,
+  file: string,
+  { shows, state, anew }: { shows: string | undefined; state?: string | undefined; anew?: string | undefined },
+): boolean => shows !== undefined && picturesOf(library, shows).some((a) => same(fileOf(a.url!), file) && a.state === state && (anew !== undefined || !a.base))
 
 // Everything that was made from a file, near or far, in the order it was made.
 export function madeOutOf(made: Made[], files: string[]): string[] {

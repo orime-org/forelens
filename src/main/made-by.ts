@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { readLibrary, type Made } from '../shared/workspace/pictures.js'
+import { AnnotationSchema } from '../shared/workspace/records.js'
 import { madeOutOf, replacedIn } from '../shared/workspace/roots.js'
 import { loadChat, loadRecords } from './chat-log.js'
 
@@ -38,4 +40,21 @@ export function heardSince(root: string, files: string[], at: string): boolean {
   const made = madeFiles(root)
   const library = readLibrary(loadRecords(root))
   return spokenSince(root, at) || madeOutOf(made, files).some((f) => f.endsWith('.mp4')) || files.some((f) => replacedIn(library, made, f).length > 0)
+}
+
+const NotesSchema = z
+  .object({ annotations: z.array(AnnotationSchema).catch([]), scenes: z.array(z.object({ id: z.string(), title: z.string() })).catch([]) })
+  .catch({ annotations: [], scenes: [] })
+// What the user has pinned on the pictures and clips of the film, the newest last, each with where it was pinned.
+// ponytail: the last 40; a film with more needs them settled one by one and left out.
+export function notedOnFilm(root: string): string[] {
+  const { annotations, scenes } = NotesSchema.parse(loadRecords(root))
+  return annotations
+    .flatMap(({ on, text }) => {
+      if (on.kind === 'file') return /\.(mp4|mov|webm)$/i.test(on.path) ? [`${on.path}: ${text}`] : []
+      if (on.kind !== 'picture' && on.kind !== 'timeline' && on.kind !== 'scene') return []
+      const scene = scenes.find((s) => s.id === on.sceneId)?.title ?? on.sceneId
+      return [`"${scene}"${on.kind === 'timeline' && on.label ? `, ${on.label}` : ''}: ${text}`]
+    })
+    .slice(-40)
 }

@@ -13,9 +13,9 @@ import {
   type Library,
   type Made,
 } from '../../shared/workspace/pictures.js'
-import { drawnFromProblem, madeForScene, madeOutOf, replacedIn, traced } from '../../shared/workspace/roots.js'
+import { drawnFromProblem, madeForScene, madeOutOf, mendsItself, oldAmong, replacedIn, traced } from '../../shared/workspace/roots.js'
 import { BreakdownSchema, statesProblem } from '../../shared/workspace/breakdown.js'
-import { placeInLibrary, scenesBeside } from '../film-library.js'
+import { leftWithout, placeInLibrary, scenesBeside } from '../film-library.js'
 import { noteTrace } from '../../renderer/src/app/agent-runs.js'
 import { madeFiles, madeFrom, noteMaker } from '../made-by.js'
 
@@ -110,6 +110,16 @@ describe('one base picture, and what is drawn from it', () => {
     const cut = film(picture('Table', 'renders/half.png', { base: true }))
     for (const file of ['renders/half.png', 'renders/leg.png'])
       expect(pictureProblem(cut, ['Table'], wholePictures(cut, all, { images: [file] }), ['s1'])).toBeNull()
+    // A part kept under the name of the thing stands for its base picture too; one drawn anew, or out of use, does not.
+    const kept = film(picture('Table', 'generated/table.png', { base: true }), picture('Table', 'renders/leg.png'), picture('Table', 'generated/copy.png'))
+    const asKept = (file: string): string | null => {
+      const input = wholePictures(kept, all, { images: [file] })
+      return pictureProblem(kept, ['Table'], input, ['s1']) ?? pictureTooMany(kept, ['Table'], input, ['s1'])
+    }
+    expect(asKept('renders/leg.png')).toBeNull()
+    expect(asKept('generated/copy.png')).toContain('missing: Table')
+    kept.assets[1]!.step = 'verifying'
+    expect(asKept('renders/leg.png')).toContain('missing: Table')
   })
   it('gives a clip the base picture, and the state where the plan has it', () => {
     const library = film(base, fallen)
@@ -128,6 +138,20 @@ describe('one base picture, and what is drawn from it', () => {
     library.scenes[1]!.states![0]!.pictured = true
     expect(pictureProblem(library, ['Table'], { images: ['generated/table.png'] }, ['s2'])).toContain('no picture of')
   })
+  it('says how a state without a picture of its own follows another state than the base', () => {
+    const library = film(base, fallen)
+    library.scenes[1]!.states!.push({ name: 'Table', state: 'carried', changes: 'in two hands', stays: 'the wood', pictured: false })
+    const ask = (): string | null => pictureProblem(library, ['Table'], { images: ['generated/fallen.png'] }, ['s2'])
+    expect(ask()).toContain('have the director write "of": "on its side" into that state')
+    library.scenes[1]!.states!.at(-1)!.of = 'on its side'
+    expect(ask()).toBeNull()
+    // A shot that no state is named for shows it as on its base picture.
+    library.scenes[1]!.summary = '1. A | wide\n2. B | close'
+    library.scenes[1]!.states!.at(-1)!.shots = [2]
+    expect(ask()).toContain('have the director add those shots to that state')
+    library.scenes[1]!.states![0]!.shots = [1, 2]
+    expect(ask()).toBeNull()
+  })
   it('draws every other picture from the base picture itself', () => {
     const library = film(base, fallen, picture('Boy', 'boy.png'))
     const ask = (shows: string, images: string[], more: object = {}): string | null => drawnFromProblem(library, { shows, ...more }, { images })
@@ -142,7 +166,7 @@ describe('one base picture, and what is drawn from it', () => {
     expect(ask('Table', ['generated/table.png'], { state: 'burnt' })).toContain('knows no state "burnt"')
     expect(ask('Boy', ['boy.png'], { state: 'old, in a coat' })).toContain('of which no picture is in use yet')
     expect(ask('Lamp', [])).toBeNull()
-    // A view drawn from the base picture is mended beside it, and what comes of that is not.
+    // A view drawn from the base picture is mended, alone or beside it, and what comes of that is not.
     const views = film(base, picture('Table', 'generated/view.png'), picture('Table', 'generated/mended.png'))
     const mend = (view: string, ...more: string[]): string | null =>
       drawnFromProblem(views, { shows: 'Table' }, { images: [view, ...more] }, [
@@ -150,16 +174,59 @@ describe('one base picture, and what is drawn from it', () => {
         { file: 'generated/mended.png', from: ['generated/view.png', 'generated/table.png'] },
       ])
     expect(mend('generated/view.png', 'generated/table.png')).toBeNull()
-    expect(mend('generated/view.png')).toContain('take out generated/view.png')
+    expect(mend('generated/view.png')).toBeNull()
+    expect(mend('generated/mended.png')).toContain('take out generated/mended.png')
     expect(mend('generated/mended.png', 'generated/table.png')).toContain('take out generated/mended.png')
+  })
+  it('lets a candidate that is not in use be mended beside the base picture, unless it was made from something old', () => {
+    const candidate = picture('Table', 'generated/view.png', { step: 'review' })
+    const library = film(base, candidate, picture('Lamp', 'lamp.png', { base: true }), picture('Lamp', 'old-lamp.png', { step: 'review' }))
+    const of = (from: string[]): Made[] => [{ file: 'generated/view.png', from }]
+    const sources = ['generated/view.png', 'generated/table.png']
+    expect(drawnFromProblem(library, { shows: 'Table' }, { images: sources }, of(['generated/table.png']))).toBeNull()
+    expect(oldAmong(library, of(['generated/table.png']), sources, 'Table')).toEqual([])
+    expect(oldAmong(library, of(['generated/table.png', 'old-lamp.png']), sources, 'Table')).toEqual(['generated/view.png'])
+    // Into a picture of anything else a candidate does not go.
+    expect(oldAmong(library, of(['generated/table.png']), sources, 'Lamp')).toEqual(['generated/view.png'])
+    expect(oldAmong(library, of(['generated/table.png']), sources)).toEqual(['generated/view.png'])
+    expect(oldAmong(library, of(['old-lamp.png']), sources, 'Table', true)).toEqual([])
+  })
+  it('lets a picture something is wrong with go into its own mending, and into nothing else', () => {
+    const library = film(base, fallen, picture('Table', 'generated/view.png', { step: 'review' }))
+    const goes = (file: string, shows: string | undefined, more: object = {}): boolean => mendsItself(library, file, { shows, ...more })
+    expect(goes('generated/view.png', 'Table')).toBe(true)
+    expect(goes('generated/view.png', 'Table', { anew: 'the lamp is lit in it' })).toBe(true)
+    expect(goes('generated/view.png', undefined)).toBe(false)
+    expect(goes('generated/view.png', 'Lamp')).toBe(false)
+    expect(goes('generated/view.png', 'Table', { state: 'on its side' })).toBe(false)
+    expect(goes('generated/fallen.png', 'Table', { state: 'on its side' })).toBe(true)
+    // What is wrong with the base picture comes into every view of it, and goes only with a new one.
+    expect(goes('generated/table.png', 'Table')).toBe(false)
+    expect(goes('generated/table.png', 'Table', { anew: 'its drawer is missing' })).toBe(true)
   })
   it('takes into use only what comes from the base picture, and says what goes out', () => {
     const library = film(base, fallen)
     const put = (file: string, more: object = {}): ReturnType<typeof placeInLibrary> =>
       placeInLibrary(library, made, file, { shows: 'Table', in_use: true, ...more })
     expect(placeInLibrary(film(), [], 'x.png', { shows: 'Table', in_use: true })).toEqual({ name: 'Table', out: [], base: true })
-    expect(put('generated/copy.png', { state: 'on its side' })).toContain('a copy of a copy')
+    // Mended once on itself, as the drawing of it allows, it still counts as drawn from the base; mended again it does not.
+    expect(put('generated/copy.png', { state: 'on its side' })).toEqual({ name: 'Table', state: 'on its side', out: ['generated/fallen.png'] })
+    const again = [...made, { file: 'generated/twice.png', from: ['generated/copy.png'] }]
+    expect(placeInLibrary(library, again, 'generated/twice.png', { shows: 'Table', in_use: true, state: 'on its side' })).toContain('a copy of a copy')
+    // A part cut out of the base picture, and that cut once more, are still the base picture.
+    const cut = [
+      { file: 'renders/part.png', from: ['generated/table.png'] },
+      { file: 'renders/leg.png', from: ['renders/part.png'] },
+      { file: 'generated/snowy.png', from: ['renders/leg.png'] },
+    ]
+    const snowy = { shows: 'Table', state: 'on its side' }
+    expect(placeInLibrary(library, cut, 'generated/snowy.png', { ...snowy, in_use: true })).toMatchObject({ state: 'on its side' })
+    expect(drawnFromProblem(library, snowy, { images: ['renders/leg.png'] }, cut)).toBeNull()
     expect(put('new.png')).toContain('was not drawn from generated/table.png')
+    // The only picture of a state is missed when it goes, with all that was made from it.
+    expect(leftWithout(library, made, 'generated/fallen.png')).toContain('No picture of Table as "on its side" is in use any more')
+    expect(leftWithout(library, made, 'generated/fallen.png')).toContain('generated/two.mp4')
+    expect(leftWithout(library, made, 'generated/copy.png')).toBeNull()
     expect(put('new.png', { base: true })).toContain('Say in `because`')
     expect(put('new.png', { base: true, because: 'the user wants a round one' })).toEqual({
       name: 'Table',

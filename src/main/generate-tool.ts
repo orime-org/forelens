@@ -5,7 +5,6 @@ import { resolveSegments } from '../shared/edit-version.js'
 import { FINAL_OF, isFinal, modelProblem, SOUND_OF_PICTURE, SOUND_OF_PICTURE_SECONDS, STORY_VIDEO, WORDS_VIDEO } from '../shared/film-models.js'
 import type { GenerationRequest } from '../shared/workspace/records.js'
 import {
-  fileOf,
   generatedFrames,
   isCharacter,
   isPlace,
@@ -14,7 +13,6 @@ import {
   pictureProblem,
   pictureTooMany,
   wholePictures,
-  picturesOf,
   readLibrary,
   thingsIn,
   seenIn,
@@ -24,7 +22,7 @@ import {
   type Library,
 } from '../shared/workspace/pictures.js'
 import { standingProblem, viewProblem, viewsAsNow } from '../shared/workspace/standing.js'
-import { drawnFromProblem } from '../shared/workspace/roots.js'
+import { drawnFromProblem, mendsItself, oldAmong } from '../shared/workspace/roots.js'
 import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
 import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/workspace/white-model.js'
 import { madeFiles } from './made-by.js'
@@ -130,7 +128,9 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .string()
         .min(1)
         .optional()
-        .describe('Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice'),
+        .describe(
+          'Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice, and their agreeing to the film or telling you to go on is not asking for it',
+        ),
       not_seen: z
         .array(z.string())
         .optional()
@@ -201,10 +201,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         )
         if (early.length > 0)
           throw new Error(`Somebody who did not make it is still looking at ${early.join(', ')}. Their report comes by itself; make nothing from it before.`)
-        // A picture or clip found wrong is wrong in everything made from it.
+        // A picture or clip found wrong is wrong in everything made from it, but for the picture that is mended here itself.
         const faulty = FILE_INPUTS.flatMap((name) => input[name])
           .filter((f): f is string => typeof f === 'string')
           .map((f) => f.replace(/^\.?\//, ''))
+          .filter((f) => isFinal(model) || !mendsItself(readLibrary(records), f, { shows, state, anew }))
           .flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
         if (faulty.length > 0)
           throw new Error(
@@ -219,13 +220,8 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           throw new Error(
             `Nobody can tell where these come from: ${unknown.join(', ')}. For one you cut out of another file, say so with add_to_library (\`cut_from\`); a still of the scene you take again with photograph_shot or photograph_set; anything else is made with generate.`,
           )
-        const old = outOfDate(
-          root,
-          [...files, ...(isFinal(model) ? [String(input['draft'])] : [])].filter(
-            (f) => !(anew && shows && picturesOf(readLibrary(records), shows).some((a) => fileOf(a.url!) === f.replace(/^\.?\//, ''))),
-          ),
-          true,
-        )
+        const sources = [...files, ...(isFinal(model) ? [String(input['draft'])] : [])].map((f) => f.replace(/^\.?\//, ''))
+        const old = outOfDate(root, oldAmong(readLibrary(records), madeFiles(root), sources, shows, anew !== undefined), true)
         const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root)) : null
         if (rooted) throw new Error(rooted)
         const unplaced = shows && state === undefined && !anew && !isFinal(model) ? viewProblem(readLibrary(records), madeFiles(root), shows, input) : null
@@ -239,7 +235,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         if (gone.length > 0) throw new Error(`There is no such file in the project folder: ${gone.join(', ')}.`)
         if (model === SOUND_OF_PICTURE && fileSeconds(root, String(input['video'])) > SOUND_OF_PICTURE_SECONDS + 0.1)
           throw new Error(
-            `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip.`,
+            `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip and silent.`,
           )
         const listed = (await listModels()).find((m) => m.id === model)
         if (listed?.modality === 'video' && !isFinal(model)) {
@@ -356,6 +352,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             judge,
             signal,
             again,
+            anew !== undefined,
           )
           if (stop) throw new Error(stop)
           const plan = planIn(records, scenes ?? [])

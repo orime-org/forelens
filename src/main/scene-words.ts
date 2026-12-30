@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { z } from 'zod'
-import { colorName, entityColors } from '../shared/entity-colors.js'
+import { colorName, colorsOf } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
 import { PlaceFileSchema, PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
@@ -47,11 +47,11 @@ export function actionFrames(b: SceneBundle): string {
 // The people and things of a scene by the colour they have in its white-model video, for the prompt to say who is who.
 export function whoIsWhichColor(b: SceneBundle): string {
   const ids = Object.keys(b.scene.entities)
-  const colors = entityColors(ids.length)
+  const colors = colorsOf(b.scene.entities)
   return ids
-    .map((id, i) => {
+    .map((id) => {
       const person = b.scene.entities[id]!.kind === 'character'
-      return `${colorName(colors[i]!)} ${person ? 'pillar' : 'shape'}: ${b.names[id] ?? id}`
+      return `${colorName(colors[id]!)} ${person ? 'pillar' : 'shape'}: ${b.names[id] ?? id}`
     })
     .join('; ')
 }

@@ -29,6 +29,8 @@ interface Props {
   t: Translate
   onAnnotate(on: AnnotationOn, at: { x: number; y: number }, extra: { quote?: string; shown?: Attachment[] }): void
   onSay(on: AnnotationOn, text: string): void
+  // Said to the director in the chat.
+  onAsk(text: string): void
   onPin(annotation: Annotation): void
   // Annotation ids lit for a few seconds after Take a look.
   highlight: ReadonlySet<string>
@@ -42,7 +44,7 @@ const stateHint = (t: Translate, { changes, stays }: { changes: string; stays: s
 
 // A picture, video, sound or text of the project, with the notes on it: on a picture they are pinned to a point, in a
 // video to a point at a moment, in a sound to a moment, in a text to words. The box beside it takes one on all of it.
-export function FileDialog({ ws, looked, t, onAnnotate, onSay, onPin, highlight }: Props): JSX.Element {
+export function FileDialog({ ws, looked, t, onAnnotate, onSay, onAsk, onPin, highlight }: Props): JSX.Element {
   const { back, close, moments } = looked
   const viewed = looked.viewed!
   const asset = 'assetId' in viewed ? ws.assets.find((a) => a.id === viewed.assetId)! : ws.assets.find((a) => projectFile(a) === viewed.path.normalize())
@@ -261,6 +263,19 @@ export function FileDialog({ ws, looked, t, onAnnotate, onSay, onPin, highlight 
           <div className="picture-side">
             <div>
               <div className="file-infos">
+                {/* A film they gave can be gone by in how it is shot. */}
+                {media === 'video' && path?.startsWith('assets/originals/') && (
+                  <button
+                    className="file-info"
+                    data-testid="shoot-like"
+                    onClick={() => {
+                      onAsk(t('apart.like.ask', { name: title, path }))
+                      close()
+                    }}
+                  >
+                    <span>{t('apart.like')}</span>
+                  </button>
+                )}
                 {card && card.versions.length > 1 && (
                   <Info
                     testId="file-versions"

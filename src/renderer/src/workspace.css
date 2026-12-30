@@ -354,6 +354,17 @@ button.danger {
   white-space: nowrap;
   font: var(--font-caption);
 }
+.outside-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.field .outside-paste {
+  min-height: 0;
+}
+.outside-tool > .hint.error {
+  overflow-wrap: anywhere;
+}
 .field-row {
   flex-direction: row;
   align-items: flex-start;
@@ -2949,6 +2960,11 @@ button.annotating-on {
 }
 .picture video:fullscreen {
   object-position: center;
+  padding-bottom: var(--spacing-player-controls);
+  overflow: visible;
+}
+.picture video:fullscreen::-webkit-media-controls {
+  transform: translateY(var(--spacing-player-controls));
 }
 
 /* Where a prop with states moves: a band along the bottom of its row, so the states above it can be read. */

@@ -29,7 +29,7 @@ import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
 import { madeFiles, madeFrom } from './made-by.js'
-import { type Studio, write, sceneMark, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
+import { type Studio, write, showsNow, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
 import { measuredIn } from './frames-measured.js'
 import { countShots, shotLists } from './counting.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
@@ -51,6 +51,12 @@ const STILL = /^renders\/([^/]+)\/([^/]+)-frame-\d+\.jpg$/
 export const scenesOfStills = (library: Pick<Library, 'scenes'>, files: string[]): string[] => [
   ...new Set(files.flatMap((f) => library.scenes.flatMap((s) => (STILL.exec(f)?.[1] === s.id ? [s.id] : [])))),
 ]
+// The stills that the pictures a new one is made from were painted over themselves: one that is mended on itself still has
+// to agree with the white model it was first held against.
+export const stillsBehind = (root: string, from: string[]): string[] =>
+  [...new Set(from.flatMap((f) => (f.startsWith('generated/') ? madeFrom(root, f) : [])))].filter(
+    (f) => (SET.test(f) || STILL.test(f)) && !from.includes(f) && existsSync(join(root, f)),
+  )
 // What the picture of a moment is held against besides what it was made from: the picture that settles the looks of
 // everyone, the place and every thing of its scenes, and the newest picture of each other camera of them. A clip is given
 // them together, and what they show differently jumps in it.
@@ -214,7 +220,7 @@ export async function lookAtMade(
       const b = stretch && studio.bundle(root, stretch.scene)
       const fps = b?.fps ?? 24
       // The scene as it was when the clip was made; changed since, it says nothing about the clip.
-      const same = !!b && made.from.some((f) => f.includes('-white') && f.endsWith(`-${sceneMark(b)}.mp4`))
+      const same = !!b && made.from.some((f) => f.includes('-white') && showsNow(f, b))
       const start = stretch?.from ?? 0
       const segments = same ? resolveSegments(b.cut, b.scene.lengthFrames).filter((x) => x.startFrame < stretch!.to && x.endFrame > start) : []
       const second = (frame: number): number => Math.min(Math.max(0, frame - start) / fps, seconds - 1 / fps)
@@ -257,7 +263,9 @@ export async function lookAtMade(
     // Furniture that was moved since the base picture was made is where these have it.
     if (moment.length > 0)
       moment.push(...viewsAsNow(library, madeFiles(root), placedIn(studio, root, library, made.scenes)).map((file) => ({ mark: '', file })))
-    const around = [...moment, ...set.given]
+    const behind =
+      media === 'image' ? stillsBehind(root, made.from).map((file) => ({ mark: 'The white model that what it was made from was painted over:', file })) : []
+    const around = [...behind, ...moment, ...set.given]
     const given = [...own, ...around.filter((m, i) => !files.includes(m.file) && ![...own, ...around.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
     const look: Look = {

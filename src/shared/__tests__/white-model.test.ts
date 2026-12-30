@@ -68,6 +68,8 @@ describe('the white model before a clip', () => {
     expect(shotsNotHeld(shots, part, [], 24)).toEqual(['r2'])
     expect(shotsNotHeld(shots, part, [0.5], 24)).toEqual([])
     expect(madeOfStretch(['generated/mei.png'])).toBeNull()
+    // One held on its last picture is still that stretch.
+    expect(madeOfStretch([recordingFile('s1', undefined, 'white', '-48-96-tail-held', 'aaaaaaaa')])).toEqual(part)
   })
   it('makes every shot in one piece: no stretch breaks off inside one, and no two parts are joined inside one', () => {
     const shots = [

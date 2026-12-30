@@ -23,7 +23,7 @@ import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
 import { wayOf } from '../own-look.js'
-import { besideMoment, notForUse, playersIn, scenesOfStills, subjectOfMade, tryBefore } from '../look-at-made.js'
+import { besideMoment, notForUse, playersIn, scenesOfStills, stillsBehind, subjectOfMade, tryBefore } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 import type { Studio } from '../studio.js'
 
@@ -212,18 +212,35 @@ describe('judging the words for a model', () => {
     expect(told.at(-1)).toContain('- the bell on the lintel')
   })
   it('looks in the words for a picture only for what does not belong in it', async () => {
-    const still = (by: Judge): ReturnType<typeof reviewWords> =>
-      reviewWords(
-        root,
-        { title: 'Mei, alone', still: true, input: { prompt: 'Mei in an office' }, files: [], pictures: [], plan: plan(), whole: false, causes: [] },
-        by,
-      )
+    const still = (by: Judge, prompt = 'Mei in an office'): ReturnType<typeof reviewWords> =>
+      reviewWords(root, { title: 'Mei, alone', still: true, input: { prompt }, files: [], pictures: [], plan: plan(), whole: false, causes: [] }, by)
     expect((await still(judge(/^What does not belong/, [], 'severe'))).open).toContain('which hand')
     expect(asked).toEqual([[1]])
     // Looked at once it is there, so it is not held back for ever, and is no row of the reviews.
     await still(judge(/^What does not belong/, [], 'severe'))
     expect((await still(judge(/^What does not belong/, [], 'severe'))).open).toBe('')
     expect(reviewsOf(root)).toEqual([])
+    // What the user takes in it is known to whoever reads it next.
+    expect(letGoInWords(root, 'Mei, alone', 'the lamp in the second picture')).toBe(true)
+    await still(judge(null), 'Mei in a shop')
+    expect(told.at(-1)).toContain('- the lamp in the second picture')
+  })
+  it('is told what the user has pinned on the film, on whichever scene, and asks again when more is pinned', async () => {
+    const pinned = (...texts: string[]): void => {
+      mkdirSync(join(root, '.forelens'), { recursive: true })
+      const on = { kind: 'timeline', sceneId: 'two', row: 'cut', startFrame: 0, endFrame: 9, label: 'street' }
+      const script = { id: 's', taskId: 't', text: 'a better title', on: { kind: 'script', quote: 'One' } }
+      const notes = texts.map((text, i) => ({ id: `n${i}`, taskId: 't', text, on }))
+      writeFileSync(join(root, '.forelens/records.json'), JSON.stringify({ scenes: [{ id: 'two', title: 'Two' }], annotations: [script, ...notes] }))
+    }
+    pinned('no footprints in the snow')
+    await review('Mei walks', judge(null, ['Mei walks']))
+    expect(told.at(-1)).toContain('- "Two", street: no footprints in the snow')
+    expect(told.at(-1)).not.toContain('a better title')
+    pinned('no footprints in the snow', 'no snow on the lever')
+    await review('Mei walks', judge(null, ['Mei walks']))
+    expect(asked[1]).toHaveLength(1)
+    expect(told.at(-1)).toContain('no snow on the lever')
   })
   it('takes no piece that is not in the prompt', async () => {
     await expect(review('Mei sits', judge(null, ['Mei stands']))).rejects.toThrow(/does not stand in the words/)
@@ -489,6 +506,8 @@ describe('judging what was made', () => {
     expect(await askBeforeNext(root, first, judge(null))).toBeNull()
     await paint('2.png', judge(/Light/))
     expect(await askBeforeNext(root, first, judge(null))).toContain('nothing severe is wrong with 2.png')
+    // A new base picture is mended as long as something major is wrong with it, up to four in all.
+    expect(await askBeforeNext(root, first, judge(null), undefined, undefined, true)).toBeNull()
     // What its review left is no reason; a clip made from it is, and so is the user having spoken.
     const again = (): ReturnType<typeof askBeforeNext> => askBeforeNext(root, first, judge(null), undefined, 'The lamp hangs too high')
     expect(await again()).toContain('nothing severe is wrong with 2.png')
@@ -622,6 +641,11 @@ describe('judging what was made', () => {
       noteMaker(root, `generated/${file}`, 'filming', [still])
     }
     painted('c-before.png', 'renders/one/cam-c-frame-200.jpg')
+    // Mended on itself, it is still held against the still it was painted over.
+    mkdirSync(join(root, 'renders/one'), { recursive: true })
+    writeFileSync(join(root, 'renders/one/cam-c-frame-200.jpg'), '')
+    expect(stillsBehind(root, ['generated/c-before.png'])).toEqual(['renders/one/cam-c-frame-200.jpg'])
+    expect(stillsBehind(root, ['generated/c-before.png', 'renders/one/cam-c-frame-200.jpg'])).toEqual([])
     painted('d-1.png', 'renders/one/cam-d-frame-279.jpg')
     painted('d-2.png', 'renders/one/cam-d-frame-280.jpg')
     painted('yard.png', 'renders/two/cam-a-frame-0.jpg')

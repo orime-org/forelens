@@ -37,6 +37,12 @@ contextBridge.exposeInMainWorld('forelens', {
   listAgents: () => ipcRenderer.invoke('agent:list'),
   gatewayKeyEnd: () => ipcRenderer.invoke('gateway:end'),
   setGatewayKey: (key: string) => ipcRenderer.invoke('gateway:set', key),
+  outsideTools: (root: string | null) => ipcRenderer.invoke('outside:list', root),
+  addOutsideTools: (root: string | null, pasted: string) => ipcRenderer.invoke('outside:add', root, pasted),
+  removeOutsideTool: (id: string) => ipcRenderer.invoke('outside:remove', id),
+  askAgainForOutsideTool: (id: string) => ipcRenderer.invoke('outside:askAgain', id),
+  checkOutsideTool: (id: string) => ipcRenderer.invoke('outside:check', id),
+  signInToOutsideTool: (id: string) => ipcRenderer.invoke('outside:signIn', id),
   appVersion: () => ipcRenderer.invoke('app:version'),
   latestRelease: () => ipcRenderer.invoke('app:latest'),
   onShowAbout: (listener: () => void) => {

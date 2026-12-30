@@ -145,6 +145,7 @@ export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, d
         dispatch={dispatch}
         t={t}
         shown={tab === 'chat'}
+        made={files ?? []}
         onSee={(what) => (what === 'film' ? actions.playFilm() : actions.openPaper(what))}
         onStop={() => actions.stopAgent(agent.id)}
       />

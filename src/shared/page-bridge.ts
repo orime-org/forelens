@@ -1,5 +1,6 @@
 // What the window and an agent's page say to each other. The page runs apart from the window, in an origin and a
 // process of its own, so the window cannot look into it and asks instead.
+import { keepControls } from './player.js'
 import { boxOfWords, rangesOf } from './text-ranges.js'
 
 export const PAGE_SCHEME = 'forelens-page'
@@ -42,9 +43,9 @@ export type FromPage =
   | { forelens: 'selected'; words: { quote: string; box: Box } | null }
   // A picture or video was pointed at: which file, where on it as shares of its size, and where that is on the page.
   | { forelens: 'pointed'; file: string; x: number; y: number; seconds?: number; at: { x: number; y: number }; box: Box }
-  // The pointer is on a player that is all controls, a sound or a very low video, which keeps the clicks: where it is,
-  // for a button beside them. `seconds`: where it stands.
-  | { forelens: 'player'; player: { file: string; seconds: number; box: Box; picture: boolean } | null }
+  // The pointer is on the player of a sound, which keeps the clicks: where it is, for a button beside them. `seconds`:
+  // where it stands.
+  | { forelens: 'player'; player: { file: string; seconds: number; box: Box } | null }
   | { forelens: 'mark'; id: string }
   // A link was followed: a file of the project by its path, or an address.
   | { forelens: 'open'; href: string }
@@ -53,7 +54,14 @@ export type FromPage =
 
 // Runs inside the page, before anything of the page's own; it is turned into text, so it uses nothing from outside.
 // Whatever it needs later is taken now: the page may give the same names to things of its own.
-function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords): void {
+function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords, keep: typeof keepControls): void {
+  keep(document)
+  // A player's controls stand below its picture, so that all of it can be seen and pointed at while they are there.
+  const players = new CSSStyleSheet()
+  players.replaceSync(
+    'video[controls]{box-sizing:content-box;padding:0 0 64px!important;overflow:visible!important;object-fit:contain;background:#000}video[controls]::-webkit-media-controls{transform:translateY(64px)}',
+  )
+  document.adoptedStyleSheets.push(players)
   const host = window.parent
   const tell = (message: FromPage): void => host.postMessage(message, '*')
   const view = document
@@ -103,7 +111,7 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
     }
     for (const note of notes?.points ?? []) {
       const el = mediaOf(note.file).find((m) => note.seconds === undefined || !(m instanceof HTMLMediaElement) || Math.abs(m.currentTime - note.seconds) < 0.5)
-      const box = el?.getBoundingClientRect()
+      const box = el && pictureOf(el)
       places[note.id] = box ? { x: box.left + note.x * box.width, y: box.top + note.y * box.height } : null
     }
     const now = JSON.stringify([places, view.scrollingElement?.scrollTop ?? 0])
@@ -135,6 +143,11 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
     return url && url.protocol === location.protocol && url.host === location.host ? decodeURIComponent(url.pathname).slice(1) : null
   }
   const shownBy = (el: Element): string | null => (el instanceof HTMLImageElement || el instanceof HTMLMediaElement ? fileAt(el.currentSrc || el.src) : null)
+  // Where a picture or video shows its picture: a player's controls stand below it, in its padding.
+  const pictureOf = (el: Element): DOMRect => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return new DOMRect(x, y, width, height - (el instanceof HTMLVideoElement ? parseFloat(getComputedStyle(el).paddingBottom) : 0))
+  }
   const mediaOf = (file: string): Element[] => [...view.querySelectorAll('img, video, audio')].filter((el) => shownBy(el)?.normalize() === file.normalize())
   const mark = (): void => {
     if (!notes || !view.body) return
@@ -154,8 +167,6 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
   }
   view.addEventListener('selectionchange', tellSelection)
   view.addEventListener('scroll', tellSelection, true)
-  // A player's own controls stand in the lowest part of its picture and stay the player's.
-  const CONTROLS = 64
   let player: HTMLMediaElement | null = null
   const tellPlayer = (): void => {
     const file = player && shownBy(player)
@@ -163,11 +174,11 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
     if (!player || !file) return tell({ forelens: 'player', player: null })
     const { x, y, width, height } = player.getBoundingClientRect()
     const seconds = Math.round(player.currentTime * 10) / 10
-    tell({ forelens: 'player', player: { file, seconds, box: { x, y, width, height }, picture: player instanceof HTMLVideoElement } })
+    tell({ forelens: 'player', player: { file, seconds, box: { x, y, width, height } } })
   }
   // The button stands in the window, over the page: going onto it leaves the page without entering anything else in it.
   addEventListener('pointerover', (e) => {
-    const on = e.target instanceof HTMLMediaElement && e.target.controls && e.target.clientHeight < 2 * CONTROLS ? e.target : null
+    const on = e.target instanceof HTMLAudioElement && e.target.controls ? e.target : null
     if (on === player) return
     player = on
     tellPlayer()
@@ -184,9 +195,9 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
         return tell({ forelens: 'open', href: fileAt(link.href)?.split('/').map(encodeURIComponent).join('/') ?? link.href })
       }
       const file = e.target instanceof HTMLAudioElement ? null : shownBy(e.target)
-      const box = e.target.getBoundingClientRect()
+      const box = pictureOf(e.target)
       const video = e.target instanceof HTMLVideoElement ? e.target : null
-      if (file && !e.target.closest('button, label, summary') && !(video?.controls && e.clientY > box.bottom - CONTROLS)) {
+      if (file && !e.target.closest('button, label, summary') && !(video && e.clientY > box.bottom)) {
         e.preventDefault()
         e.stopPropagation()
         video?.pause()
@@ -259,7 +270,7 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
   // it carries a file, as Windows does for a picture; the pointer moves only once a drag is over.
   let ownDrag = false
   addEventListener('dragstart', () => void (ownDrag = true), true)
-  for (const type of ['dragend', 'pointermove'] as const) addEventListener(type, () => void (ownDrag = false), true)
+  for (const type of ['dragend', 'pointermove'] as const) addEventListener(type, (e) => void (ownDrag &&= !e.isTrusted), true)
   for (const type of ['dragenter', 'dragover', 'drop'] as const) {
     addEventListener(type, (e) => {
       if (ownDrag || !e.dataTransfer?.types.includes('Files')) return
@@ -274,7 +285,7 @@ function pageBridge(rangesOfWords: typeof rangesOf, boxAround: typeof boxOfWords
 // The page as it is served: the bridge, and a style when it has one, go in front of everything but the doctype, which has
 // to come before them, with any comments above the doctype.
 export function withBridge(html: string, style = ''): string {
-  return inFront(html, `<script>(${pageBridge.toString()})(${rangesOf.toString()}, ${boxOfWords.toString()})</script>${style}`)
+  return inFront(html, `<script>(${pageBridge.toString()})(${rangesOf.toString()}, ${boxOfWords.toString()}, ${keepControls.toString()})</script>${style}`)
 }
 export function inFront(html: string, what: string): string {
   const doctype = /^(?:\s|<!--(?:(?!-->)[^])*-->)*<!doctype[^>]*>/i.exec(html)?.[0] ?? ''

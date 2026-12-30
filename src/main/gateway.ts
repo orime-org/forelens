@@ -41,7 +41,10 @@ export interface GatewayModel {
 }
 
 export async function listModels(): Promise<GatewayModel[]> {
-  const r = await fetch(`${GATEWAY}/v1/models`)
+  // Asking for the list costs nothing, so it is asked for again whatever went wrong on the way.
+  const r = await send(`${GATEWAY}/v1/models`, {}, () => true).catch((error: unknown) => {
+    throw new Error(`the gateway's list of models could not be read, nothing was sent or paid for: ${networkReason(error)}`)
+  })
   if (!r.ok) throw new Error(`gateway model list: ${r.status} ${await r.text()}`)
   const body = (await r.json()) as { data?: GatewayModel[] } | GatewayModel[]
   return Array.isArray(body) ? body : (body.data ?? [])
@@ -247,14 +250,23 @@ export const filesIn = (root: string, input: Record<string, unknown>): string[] 
 
 export const fileSeconds = (root: string, file: string): number => (existsSync(join(root, file)) ? movieSeconds(readFileSync(join(root, file))) : 0)
 
-// The length an MP4 or MOV file states in its movie header; 0 when it states none.
-function movieSeconds(bytes: Buffer): number {
-  const at = bytes.indexOf('mvhd', bytes.indexOf('moov')) + 4
-  if (at < 4 || at + 32 > bytes.length) return 0
-  const long = bytes[at] === 1
-  const scale = bytes.readUInt32BE(at + (long ? 20 : 12))
-  const length = long ? Number(bytes.readBigUInt64BE(at + 24)) : bytes.readUInt32BE(at + 16)
-  return scale > 0 ? Math.round((length / scale) * 10) / 10 : 0
+// The length an MP4 or MOV file states, in seconds; 0 when it states none. Of a video it is that of its pictures: the sound
+// of one often runs on for a moment, and a picture asked for there is none.
+export function movieSeconds(bytes: Buffer): number {
+  const moov = bytes.indexOf('moov')
+  const movie = moov < 0 ? -1 : bytes.indexOf('mvhd', moov) + 4
+  if (movie < 4 || movie + 32 > bytes.length) return 0
+  const scale = bytes.readUInt32BE(movie + (bytes[movie] === 1 ? 20 : 12))
+  // A track is as long as it is played, which a header further in does not say: some of it may only be there to be decoded.
+  const lasts = (at: number, short: number): number => {
+    const length = bytes[at] === 1 ? Number(bytes.readBigUInt64BE(at + short + 8)) : bytes.readUInt32BE(at + short)
+    return scale > 0 ? Math.round((length / scale) * 1000) / 1000 : 0
+  }
+  for (let track = bytes.indexOf('trak', moov); track >= 0; track = bytes.indexOf('trak', track + 4)) {
+    const kind = bytes.indexOf('hdlr', track) + 12
+    if (bytes.toString('latin1', kind, kind + 4) === 'vide') return lasts(bytes.indexOf('tkhd', track) + 4, 20)
+  }
+  return lasts(movie, 16)
 }
 
 // The results of a finished task; null when a file did not come through, so the task is read again.

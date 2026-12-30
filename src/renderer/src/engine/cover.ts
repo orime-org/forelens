@@ -159,6 +159,12 @@ export async function whiteFrames(bundle: SceneBundle, frames: number[]): Promis
 export const sheetOf = async (pictures: Uint8Array[]): Promise<Uint8Array> =>
   onOneSheet(await Promise.all(pictures.map((p) => createImageBitmap(new Blob([p as BlobPart])))))
 
+// The pictures of a video at these seconds, the same way.
+export const framesOf = async (bytes: Uint8Array, at: number[]): Promise<Uint8Array> => {
+  const pictures = await filmFrames(bytes, at, 640)
+  return onOneSheet(await Promise.all(pictures.flatMap((p) => (p ? [fetch(p).then(async (r) => createImageBitmap(await r.blob()))] : []))))
+}
+
 async function onOneSheet(images: ImageBitmap[]): Promise<Uint8Array> {
   const columns = Math.min(3, images.length)
   const width = 640

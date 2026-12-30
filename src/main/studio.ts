@@ -16,8 +16,9 @@ import { brokenChanges } from './scene-review.js'
 import { reviewPlan } from './film-review.js'
 import { planIn } from './plan.js'
 import { countOpen } from './counting.js'
-import { cutsOpen } from './cuts.js'
+import { picturesOpen } from './cuts.js'
 import type { Judge } from './judging.js'
+import type { OutsideTools } from './outside-tools.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
 import type { SpokenLine } from './voice.js'
@@ -40,6 +41,8 @@ export interface Studio {
   // A page written for the user to read, all of it in one picture.
   photographWhole(page: string, height?: number): Promise<{ picture: Uint8Array; problems: string[] }>
   gatewayKey(): string | null
+  // The programs and services of others the user has added.
+  outside: OutsideTools
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
   text(key: string, values?: Record<string, string | number>): string
@@ -97,14 +100,24 @@ export const sceneMark = ({ fps, width, height, scene, cameras, cut, shapes, roo
     .digest('hex')
     .slice(0, 8)
 
+// The name of a recording of it: another one also when the colours in it are given out in another way, since the words of a
+// clip say who is who by them.
+export const recordingMark = (b: SceneBundle): string =>
+  createHash('sha256')
+    .update(`${sceneMark(b)} people first`)
+    .digest('hex')
+    .slice(0, 8)
+// Whether a white-model video shows the scene as it is now, whatever its colours.
+export const showsNow = (file: string, b: SceneBundle): boolean => [recordingMark(b), sceneMark(b)].some((mark) => file.endsWith(`-${mark}.mp4`))
+
 export const problemsIn = (b: SceneBundle): number => checkPhysics(b).problems.filter((p) => !p.waiver).length
 
 // All that check_scene has open.
-export const openIn = (root: string, id: string, b: SceneBundle): number => problemsIn(b) + countOpen(root, id, b).length + cutsOpen(b).length
+export const openIn = (root: string, id: string, b: SceneBundle): number => problemsIn(b) + countOpen(root, id, b).length + picturesOpen(b).length
 
 export const staged = (root: string, b: SceneBundle, id: string): StagedScene => ({
   id,
-  mark: sceneMark(b),
+  mark: recordingMark(b),
   problems: openIn(root, id, b),
   broken: brokenChanges(root, id, sceneMark(b)),
   seconds: b.scene.lengthFrames / b.fps,

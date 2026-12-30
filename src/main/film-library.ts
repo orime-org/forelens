@@ -5,6 +5,7 @@ import {
   isCharacter,
   isPlace,
   baseOf,
+  cutFrom,
   filesInState,
   readLibrary,
   stateOf,
@@ -14,11 +15,12 @@ import {
   type Library,
   type Made,
 } from '../shared/workspace/pictures.js'
-import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
+import { assetOf, drawnStraight, listed as listedFiles, madeForScene, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { filmHolds, wrongWith } from './film-review.js'
 import { type Plan } from './plan.js'
 import { loadRecords } from './chat-log.js'
+import { placeNotes } from './scene-store.js'
 
 // The asset library in words: under each name its pictures and voice, and which of them the clips are made from.
 export function libraryText(library: Library): string {
@@ -166,6 +168,18 @@ export function restingOn(root: string, before: Plan, now: Plan): string {
     : ''
 }
 
+// What is lost when this picture goes out of use, in words: it is the only one of somebody or something as they are there;
+// null for any other file.
+export function leftWithout(library: Library, made: Made[], file: string): string | null {
+  const a = assetOf(library, file)
+  const name = a && a.media === 'image' ? subjectOf(a) : null
+  if (!a || !name) return null
+  const used = filesInState(library, name, a.state ?? null)
+  if (used.length !== 1 || used[0] !== file) return null
+  const from = listedFiles(library, madeOutOf(made, [file]))
+  return `No picture of ${name}${a.state ? ` as "${a.state}"` : ''} is in use any more: no clip that shows it so can be made${from.length > 0 ? `, and what was made from this one is out of date:\n${from.join('\n')}\n` : '. '}Put it back in use, unless another one takes its place now.`
+}
+
 // Where a file goes in the library, and which files of the same person, place or thing go out of use for it; or why it
 // cannot go there. A picture is the base, or was drawn from it.
 export function placeInLibrary(
@@ -214,7 +228,7 @@ export function placeInLibrary(
   const from = made.findLast((m) => m.file === file)?.from ?? []
   const of = as === undefined ? undefined : stateOf(library, name, as)?.of
   const source = of ? filesInState(library, name, of)[0] : old
-  if (!source || !from.includes(source))
+  if (!source || !from.some((f) => cutFrom(made, f, source) || drawnStraight(library, made, name, source, f)))
     return `This picture was not drawn from ${source ?? `${name} as "${of}"`}, so it shows another ${name} in small things nobody asked for. ${madeOutOf(made, [source ?? old]).includes(file) ? 'It is a copy of a copy. ' : ''}Make it again with generate, with ${source ?? old} in \`images\` and what changes in the words. When you cut it out of that file yourself, say so in \`cut_from\`; when it is to be the base picture from now on, say \`base\` and \`because\`.`
   return { ...kept, out: as === undefined ? [] : [...inState, ...resting] }
 }
@@ -224,4 +238,14 @@ export function filmNotJudged(root: string): string | null {
   const files = filmFiles(loadRecords(root)).flatMap((s) => s.file ?? [])
   if (files.length === 0 || files.length < filmFiles(loadRecords(root)).length || filmHolds(root, files)) return null
   return 'Every scene has its video, and nobody has judged the film as a whole yet, or what they found is not mended. Call review_film, have what it finds mended, and then mark the last rows done.'
+}
+
+// What is said of the place of a scene that other scenes share.
+export function sharedPlace(root: string, scene: string): string {
+  const said = placeNotes(
+    root,
+    scene,
+    readLibrary(loadRecords(root)).scenes.map(({ id, title, set }) => ({ id, title, place: set?.name ?? null })),
+  )
+  return said && `${said}\n`
 }

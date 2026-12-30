@@ -66,12 +66,13 @@ Ask first: does this music go on after this clip ends?
 
 What is seen and not heard, or heard wrong, is made from the picture and not from words: `hunyuan-video-foley` watches the clip and puts every step, touch and fall at the moment it happens, all of them in one go. Made from words, a sound knows neither when nor how hard, and has to be tried and pushed about one by one.
 
-- `video` is the finished clip; of one longer than 15 seconds the stretch that needs it, from `take_clip`. The picture has to be the one that stays, so cut first.
+- `video` is the finished clip without the sound it has now, or the stretch that needs it, 15 seconds at most: `take_clip` with `silent`. The picture has to be the one that stays, so cut first.
 - The prompt names in a line what is seen to make a sound, in order, with what it is made of ("a thick china bowl set down on wood, a small paper unfolded"), then how quiet the place behind them is; at its end: no voice, no music. Leave out what makes no sound anybody would hear.
 - It comes back as a sound file of the same length. Lay it in at the second its stretch begins, beside the clip's own sound when that is right but thin, or in place of its effects: the clip taken apart, `own_sound` false, its voices and this.
+- Where people are in the picture it may make them talk, in any language, though the prompt says no voice, and there is no way to turn that off. Listen to all of it with `listen` before any of it is laid in; a stretch that sits at the right moment may still be a word. With a voice in it, or the sounds at the wrong moments, do not run it a second time: make the one or two sounds that matter from words, each by itself, find in the report where in its file the sound begins, and lay it in so that this falls on the moment seen in the clip.
 - Its loudness is its own: a bowl may stand out too far or the steps be lost, so set `volume` by the levels in the report.
 
-Only what is not seen, a phone in the next room, a car that stops outside, is made from words (`sfx-1.6-text-to-audio`).
+Otherwise only what is not seen, a phone in the next room, a car that stops outside, is made from words (`sfx-1.6-text-to-audio`).
 
 How loud the whole is, is ForeLens's work: joined clips are made equally loud by their voices, a clip nobody speaks in keeps its place beside them, joins do not click, and the scenes of the film play equally loud one after another. The mix a clip came with stays as it is. So do not even out a clip by `volume`; when a voice is drowned inside a clip, take the clip apart as below. ForeLens knows when somebody speaks from the lines on the timeline: keep them where they are said in the finished clip.
 

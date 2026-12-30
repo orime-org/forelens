@@ -210,15 +210,31 @@ export function loneFrames(library: Pick<Library, 'assets' | 'scenes'>, made: Ma
   })
 }
 
+// Whether a file is that picture or a part cut out of it, however many cuts lie between: a cut leaves what it shows as it is.
+export function cutFrom(made: Made[], file: string, source: string): boolean {
+  for (const known = new Set<string>(); file.normalize() !== source.normalize(); file = made.findLast((m) => m.file === file)!.from![0]!) {
+    if (known.has(file) || /^(generated|renders\/compared)\//.test(file) || made.findLast((m) => m.file === file)?.from?.length !== 1) return false
+    known.add(file)
+  }
+  return true
+}
+
 // The input with every part that was cut out of a picture standing for that picture. A part is that very picture, without
-// what does not belong in this clip, so it shows nothing another way. One drawn anew from it is another picture, and one the
-// library has under a name, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
+// what does not belong in this clip, so it shows nothing another way, also when the library has it under the same name. One
+// drawn anew from it is another picture, and the base picture or that of a state, cut out or not, stands for itself. The frame a clip goes on from is out of a video and stands for
 // nothing in the library, so it is left out.
-export function wholePictures(library: Pick<Library, 'assets'>, made: Made[], input: Record<string, unknown>): Record<string, unknown> {
+export function wholePictures(library: Library, made: Made[], input: Record<string, unknown>): Record<string, unknown> {
   const from = new Map(made.map((m) => [m.file, m.from ?? []]))
-  const named = new Set(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [fileOf(a.url)] : [])))
+  const named = new Map(library.assets.flatMap((a) => (a.url && subjectOf(a) ? [[fileOf(a.url), a] as const] : [])))
+  // The base picture that a part of it, in the library under the same name, was cut from.
+  const baseBehind = (file: string): string | null => {
+    const part = named.get(file)
+    const base = part && part.step === 'ready' && part.state === undefined ? baseOf(library, subjectOf(part)!) : null
+    return base && cutFrom(made, file, base) ? base : null
+  }
   const whole = (x: unknown): unknown => {
     let file = typeof x === 'string' ? x.replace(/^\.?\//, '') : ''
+    file = baseBehind(file) ?? file
     for (const known = new Set<string>(); !known.has(file) && !named.has(file) && !/^(generated|renders\/compared)\//.test(file);) {
       known.add(file)
       const [source, ...more] = from.get(file) ?? []
@@ -318,7 +334,21 @@ export function pictureProblem(library: Library, seen: string[], input: Record<s
     return `The plan has them otherwise in these scenes: ${[...new Set(other)].join('; ')}. Take it out, or have the director put that state into the plan.`
   const left = wanted.filter((w) => !w.files.some((file) => given.includes(file)))
   if (left.length === 0) return null
-  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view drawn from a picture does not take its place. A part cut out of it does, when the rest of it does not belong in this clip: say with add_to_library (\`cut_from\`) what it was cut from. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.`
+  // A state without a picture of its own looks as what it comes from, the base picture when nothing is said.
+  const like = left.flatMap((w) => {
+    if (w.state !== null && stateOf(library, w.name, w.state)?.pictured !== false) return []
+    const shown = wanted.find((x) => x.name === w.name && x.state !== null && x.files.some((file) => given.includes(file)))
+    if (shown && w.state === null)
+      return [
+        ` ${w.name} is wanted as on its base picture too, because some shots here are in "shots" of none of its states. When it looks as in "${shown.state}" there as well, have the director add those shots to that state.`,
+      ]
+    return shown
+      ? [
+          ` "${w.state}" of ${w.name} has no picture of its own. When it looks as in "${shown.state}", have the director write "of": "${shown.state}" into that state; its picture is then enough.`,
+        ]
+      : []
+  })
+  return `Put the pictures in use into \`images\` and name each in the prompt; missing: ${left.map((w) => `${w.called} (${w.files.join(', ')})`).join('; ')}. A view drawn from a picture does not take its place. A part cut out of it does, when the rest of it does not belong in this clip: say with add_to_library (\`cut_from\`) what it was cut from. A model that takes no \`images\` cannot keep them the same: use one that does. Who is not to be seen in this clip goes into not_seen.${like.join('')}`
 }
 export const givenImages = (input: Record<string, unknown>): string[] =>
   [input['image'], ...(Array.isArray(input['images']) ? input['images'] : [])]

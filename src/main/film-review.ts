@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSy
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './plan.js'
-import { heardSince, spokenSince } from './made-by.js'
+import { heardSince, notedOnFilm, spokenSince } from './made-by.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
@@ -23,6 +23,7 @@ import {
   HELD,
   LOOK_JUDGE,
   LOOK_PLAN_JUDGE,
+  NOTED,
   PLACE_THROUGH,
   SCRIPT_JUDGE,
   TEST,
@@ -30,6 +31,7 @@ import {
   THINGS_IN_CLIP,
   WEATHER_IN_CLIP,
   EMPTY_IN_CLIP,
+  LETTERS_IN_CLIP,
   CUTS_IN_PLAN,
   CUTS_IN_FILM,
   WORDS_FIRST,
@@ -417,6 +419,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
       ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
   const carried = { key: hash('carried', text, ...w.files), text: CARRIED }
+  const noted = notedOnFilm(root)
   const questions = w.still
     ? [carried]
     : [
@@ -425,6 +428,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         { key: hash('held', text), text: HELD },
         { key: hash('body', text), text: BODY_IN_WORDS },
         ...(w.counted ? [{ key: hash('count', text, ...w.files), text: COUNT_IN_WORDS }] : []),
+        ...(noted.length > 0 ? [{ key: hash('noted', text, ...noted), text: NOTED(noted) }] : []),
         {
           key: hash(text, ...w.files),
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
@@ -523,6 +527,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
+  const noted = notedOnFilm(root)
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
     parts.push(
@@ -531,6 +536,8 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       THINGS_IN_CLIP,
       WEATHER_IN_CLIP,
       EMPTY_IN_CLIP,
+      LETTERS_IN_CLIP,
+      ...(noted.length > 0 ? [NOTED(noted)] : []),
       ...(l.looks ?? []).map((x) => asOnPicture(x.name, x.files)),
     )
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
@@ -617,7 +624,7 @@ export function letGo(root: string, file: string, own = false): boolean {
 export function letGoInWords(root: string, clip: string, point: string): boolean {
   if (!existsSync(folder(root))) return false
   let found = false
-  for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('words-'))) {
+  for (const name of readdirSync(folder(root)).filter((f) => /^(words|still)-/.test(f))) {
     const at = join(folder(root), name)
     const read = KeptSchema.safeParse(JSON.parse(readFileSync(at, 'utf8')))
     if (!read.success || read.data.title !== clip) continue
@@ -630,13 +637,14 @@ export function letGoInWords(root: string, clip: string, point: string): boolean
 // Asks the user once a subject has been made three times and was wrong each time, before the next one is paid for; what
 // the agent is told when it is not to be made again. A moment or a view of a place painted twice is good enough for the
 // sample once nothing severe is wrong with it. It is painted `again` only for what has happened since: the user spoke, a
-// picture it is made from was replaced, or a clip was made from it and showed what is wrong.
-export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string): Promise<string | null> {
+// picture it is made from was replaced, or a clip was made from it and showed what is wrong. What is to be the `base`
+// picture passes its faults on to everything drawn from it, so while something major is left it may be mended twice more.
+export async function askBeforeNext(root: string, subject: string, judge: Judge, signal?: AbortSignal, again?: string, base = false): Promise<string | null> {
   const file = lookFile(root, subject)
   const l = looked(file)
   const last = l?.history.at(-1)?.at ?? ''
   const reason = again && l && (heldBackBy(l).length > 0 || heardSince(root, l.files, last))
-  const twice = l && !reason && /^(moment|view) /.test(subject) && l.history.length > 1
+  const twice = l && !reason && /^(moment|view) /.test(subject) && l.history.length >= (base && l.left.some((x) => x.weight === 'major' && !x.accepted) ? 4 : 2)
   const view = subject.startsWith('view ')
   if (twice && !view && heldBackBy(l).length > 0)
     return `Not generated: this moment has been painted ${l.history.length} times and something severe was wrong with it each time. A clip made from the white model needs no picture of its moments: the white model has where everything is, and the base pictures what it looks like. Leave ${l.files.join(', ')} out and go on. Only when a clip has to start from this very picture, or the user wants it, say what is different this time in \`again\`.`
@@ -764,6 +772,7 @@ export async function reviewFilm(
 ): Promise<Found & { seen: string }> {
   let seen = ''
   const mark = filmMark(scenes.map((s) => s.file))
+  const noted = notedOnFilm(root)
   const questions = [
     'The joins: from the last picture of each scene to the first of the next, a viewer knows at once where and when they are, and nothing jumps that should go on (people, clothes, things, light, hour).',
     'The people: everyone is the same person in every scene, by face, hair, build, clothes and what they carry, unless the story changes it.',
@@ -782,6 +791,8 @@ export async function reviewFilm(
     ),
     CUTS_IN_FILM,
   ].map((text, i) => ({ key: `${mark}-${i}`, text }))
+  // What is pinned later is asked of the same film.
+  if (noted.length > 0) questions.push({ key: `${mark}-${hash('noted', ...noted)}`, text: NOTED(noted) })
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, 'film', 'film', ''),
     questions,

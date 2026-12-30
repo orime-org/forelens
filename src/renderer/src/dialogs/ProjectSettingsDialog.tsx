@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react'
 import { DEFAULT_SPEEDS, PRESET_GRAVITY, presetOf, WorldSchema, type Speeds, type World, type WorldPreset } from '../../../shared/world.js'
 import { fileName } from '../app/folder.js'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
+import { OutsideToolsSection } from './OutsideToolsSection.js'
 import { SpendingSection } from './SpendingSection.js'
 import { WorkerPicker } from './WorkerPicker.js'
 import type { Translate } from '../i18n.js'
@@ -142,6 +143,7 @@ export function ProjectSettingsDialog({ t, locale, root, name: initialName, name
         <h3>{t('setup.worker')}</h3>
         <WorkerPicker t={t} worker={worker} onPick={setWorker} />
       </section>
+      {root && <OutsideToolsSection t={t} root={root} />}
       {root && <SpendingSection t={t} locale={locale} root={root} nameOf={nameOf} />}
       <label className="field">
         <h3>{t('projectSettings.world')}</h3>

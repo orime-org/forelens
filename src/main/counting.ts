@@ -34,7 +34,7 @@ export function countText(root: string, scene: string, b: SceneBundle): string {
   const open = countOpen(root, scene, b)
   return `Things of this scene, all there is besides its people: ${pieceNames(plan.things)}.\n${
     open.length > 0
-      ? `The count does not agree, and the scene goes no further until it does:\n${open.map((x) => `- ${x}`).join('\n')}\nBuild what is missing, once in the file of the place when it stands there in every scene, and give each entity and model its number in "no". What is there and not on the list either goes, or the director puts it on the list: never leave it, and never give it the number of something else.`
+      ? `The count does not agree, and the scene goes no further until it does:\n${open.map((x) => `- ${x}`).join('\n')}\nBuild what is missing, once in the file of the place when it stands there in every scene, and give each entity and model its number in "no". What is seen without having been built (the walls, floor and ceiling that the room draws, the sky) goes into "notBuilt" as { "no", "shownBy" }. What is there and not on the list either goes, or the director puts it on the list: never leave it, and never give it the number of something else.`
       : 'The count agrees: each is there, and nothing else.'
   }\n`
 }

@@ -50,8 +50,11 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__place_real_video: 'place',
   mcp__forelens__take_sound: 'sound',
   mcp__forelens__listen: 'check',
+  mcp__forelens__take_apart: 'apart',
   mcp__forelens__list_models: 'guide',
   mcp__forelens__scene_format: 'guide',
+  mcp__forelens__outside_tools: 'outside',
+  mcp__forelens__use_outside_tool: 'outside',
 }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 

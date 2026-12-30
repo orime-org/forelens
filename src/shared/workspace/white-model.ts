@@ -54,7 +54,7 @@ export const joinedInside = (s: Pick<StagedScene, 'shots' | 'fps'>, end: number,
 export function whiteModelNotRight(scenes: StagedScene[]): string | null {
   const bad = scenes.filter((s) => s.problems > 0)
   if (bad.length > 0)
-    return `The white model is not right yet: check_scene has ${bad.map((s) => `${s.problems} open for ${s.id}`).join(', ')}. The clip copies the white model with its mistakes, so mend the set and the performance first, then record it.`
+    return `The white model is not right yet: check_scene has ${bad.map((s) => `${s.problems} open for ${s.id}`).join(', ')}. The clip copies the white model with its mistakes, so call check_scene, which names each, and mend them first; record it again when anything that is seen has changed.`
   const unjudged = scenes.filter((s) => s.broken === null)
   if (unjudged.length > 0)
     return `Nobody has judged yet whether ${unjudged.map((s) => s.id).join(', ')} could be filmed as it is now. Call review_scene, and mend what does not hold.`
@@ -82,7 +82,7 @@ export function whiteModelProblem(
   if (model !== STORY_VIDEO)
     return `This clip shows the film's story, so it is made with ${STORY_VIDEO}, the one model that is given the white-model video together with the pictures and voices. ${model} would never see the white model: camera, paths, turns and timing would be its own.`
   const videos = Array.isArray(input['videos']) ? input['videos'].map(clean) : []
-  const given = (s: StagedScene): string[] => videos.filter((f) => f.startsWith(`renders/${s.id}/`) && f.includes('-white-') && f.endsWith(`-${s.mark}.mp4`))
+  const given = (s: StagedScene): string[] => videos.filter((f) => madeOfStretch([f])?.scene === s.id && f.endsWith(`-${s.mark}.mp4`))
   const without = scenes.filter((s) => given(s).length === 0)
   if (without.length > 0)
     return `Put the white-model video into \`videos\` and say in the prompt what to take from it; missing: ${without.map(whole).join(', ')}, or a stretch of it. record_video (kind white, no camera, no stretch) records it from the scene as it is now; watch it person by person and shot by shot before you give it: sizes beside each other, where everyone walks and which way they face and turn, what hands and things do, what each camera sees.`
@@ -107,9 +107,10 @@ export function whiteModelProblem(
 }
 
 // The frames of its scene a clip was made of, read from the recording it was made from; null for a clip made without one.
+// Words may stand between the frames and the mark: a short stretch whose last picture is held says so there.
 export function madeOfStretch(from: string[]): { scene: string; from: number; to: number } | null {
   for (const file of from) {
-    const found = /^renders\/([^/]+)\/[^/]*-white(?:-(\d+)-(\d+))?-[^/-]+\.mp4$/.exec(file)
+    const found = /^renders\/([^/]+)\/[^/]*-white(?:-(\d+)-(\d+))?(?:-[a-z]+)*-[^/-]+\.mp4$/.exec(file)
     if (found) return { scene: found[1]!, from: Number(found[2] ?? 0), to: Number(found[3] ?? Infinity) }
   }
   return null

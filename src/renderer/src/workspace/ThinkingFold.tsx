@@ -35,6 +35,7 @@ const NAMED_TOOLS = [
   'stopWork',
   'background',
   'check',
+  'apart',
   'review',
   'record',
   'shoot',
@@ -44,6 +45,7 @@ const NAMED_TOOLS = [
   'place',
   'sound',
   'guide',
+  'outside',
 ]
 export const toolText = (t: Translate, tool: string): string => (NAMED_TOOLS.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool }))
 

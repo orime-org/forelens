@@ -495,7 +495,7 @@ export function shotSize({ head, feet }: { head: number; feet: number }): string
   return `${shown > 0.6 ? 'medium full' : nearest(['MS', 'MCU', 'CU', 'ECU'], 'visibleFraction', shown)}, cut off below, ${Math.round(shown * 100)}% of them seen${head < -2 ? ' and the top of the head cut off' : `, ${Math.max(0, Math.round(head))}% free above the head`}`
 }
 
-interface View {
+export interface View {
   // Where the camera on air stands on a frame, which way it looks and its focal length; null when there is none.
   from(f: number): { position: THREE.Vector3; quaternion: THREE.Quaternion; focalLength: number } | null
   // How much of everything the camera on air sees on a frame, in per cent: from a grid of points on each body, those
@@ -507,6 +507,9 @@ interface View {
   before(f: number, hand: THREE.Vector3): string[] | null
   // What one sees through.
   clear(id: string): boolean
+  // Who or what stands close before the camera and hides what it looks at, and how much of the picture all such fill, in
+  // per cent; undefined when nothing does. A wall never does: a camera outside a room looks through the nearest one.
+  close(f: number): { id: string; share: number } | undefined
   // Where the middle of something is for the camera: across the picture from its left edge, in per cent of its width,
   // and how far away, in metres along the floor; and which way it faces in the picture. null when it is behind the
   // camera or there is none.
@@ -534,7 +537,7 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
   // The frame asked for last is kept: each is asked about for one thing after another.
   let latest: { f: number; shot: ReturnType<typeof film> } | null = null
   const shoot = (f: number): ReturnType<typeof film> => (latest?.f === f ? latest : (latest = { f, shot: film(f) })).shot
-  const film = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[] } | null => {
+  const film = (f: number): { camera: THREE.PerspectiveCamera; bodies: THREE.Mesh[]; target: THREE.Vector3 } | null => {
     const spec = b.cameras.find((c) => c.id === segments.find((x) => f >= x.startFrame && f < x.endFrame)?.cameraId)
     if (!spec) return null
     const pose = cameraPose(spec, f, b.fps)
@@ -551,13 +554,14 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
       const [w, h, d] = sizeOf(id, f) as [number, number, number]
       const mesh = box(w, h, d)
       mesh.geometry.translate(0, h / 2, 0)
+      mesh.geometry.computeBoundingBox()
       mesh.name = id
       mesh.position.copy(all[f]!.poses[id]!.position)
       mesh.quaternion.copy(all[f]!.poses[id]!.quaternion)
       mesh.updateMatrixWorld()
       return mesh
     })
-    return { camera, bodies }
+    return { camera, bodies, target: new THREE.Vector3(...pose.target) }
   }
   // Everything on the way from the camera to a point, nearest first; null when the point is outside the picture.
   const onTheWay = (camera: THREE.PerspectiveCamera, p: THREE.Vector3, things: THREE.Object3D[]): THREE.Intersection[] | null => {
@@ -605,6 +609,23 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
     // Two that overlap, as somebody on their seat, are each before some of the other: the one before more is in front.
     return [...share].filter(([pair, v]) => v >= 15 && v > (share.get(pair.split('\n').reverse().join('\n')) ?? 0)).map(([pair, v]) => [pair, Math.round(v)])
   }
+  // Close is nearer than half of the way to what the camera looks at; that itself may be as near as it likes.
+  const close = (f: number): { id: string; share: number } | undefined => {
+    const shot = shoot(f)
+    if (!shot) return undefined
+    const { camera, bodies, target } = shot
+    const before = bodies.filter((m) => !clear(m.name) && !m.geometry.boundingBox!.clone().expandByScalar(0.1).containsPoint(m.worldToLocal(target.clone())))
+    const count = new Map<string, number>()
+    const [across, down] = [9, 7]
+    for (let i = 0; i < across * down; i++) {
+      ray.setFromCamera(new THREE.Vector2(((i % across) * 2 + 1) / across - 1, (Math.floor(i / across) * 2 + 1) / down - 1), camera)
+      ray.far = camera.position.distanceTo(target) / 2
+      const hit = ray.intersectObjects(before)[0]
+      if (hit) count.set(hit.object.name, (count.get(hit.object.name) ?? 0) + 1)
+    }
+    const most = [...count].sort((a, b) => b[1] - a[1])[0]
+    return most && { id: most[0], share: Math.round((100 * [...count.values()].reduce((a, b) => a + b, 0)) / (across * down)) }
+  }
   // Where somebody's front points in the picture, with their face turned by some degrees to their left.
   const facing = (f: number, id: string, turned: number): string => {
     const camera = shoot(f)?.camera
@@ -639,6 +660,7 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
     seen,
     covered,
     clear,
+    close,
     place,
     front: (f, id, turned = 0) => {
       const camera = shoot(f)?.camera
@@ -709,7 +731,7 @@ Where a cut leaves out time, somebody or something is at once somewhere else, an
 
 What was taken on somebody's word comes first: whoever built the scene said something is held, fixed, able to or meant to, and the check let it pass for that. You are the first to ask. It holds when you can point to what makes it so: a part seen on a base picture, a size, a line of the plan, or how such a thing plainly works (a lid turns on its hinge, a lever on its pin, a door closer shuts the door). It does not hold because it is said, however well it is put, and when it does not, what the check found is there and is severe.
 
-Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, tracks and what lies on things, sound, what hands do, a change within a thing) is not asked here. Each is a picture too: when a third of it or more has nothing in it, bare sky, bare wall or bare ground, and the plan does not leave it empty for a reason, or when what tells where we are, a roof, a door, is cut to a sliver, it is major, and mend says whether the camera goes nearer, lower or is turned.
+Then the planned shots, each a question of its own: find the shot in the white model and hold it against the plan's words. Who and what they say is seen has to be seen, from that side, at that size, doing that in that order, and nobody and nothing may be cut off or hidden that the words need. A shot may be told in another way than planned, or two of them in one, as long as everything the words say is seen; what the white model cannot show (faces, light, looks, tracks and what lies on things, sound, what hands do, a change within a thing) is not asked here. Each is a picture too: when a third of it or more has nothing in it, bare sky, bare wall or bare ground, and the plan does not leave it empty for a reason, or when what tells where we are, a roof, a door, is cut to a sliver, it is major, and mend says whether the camera goes nearer, lower or is turned. And each house, room and piece of furniture in it is whole as far as this camera sees: look at the ends of every roof and wall for a place where the sky or the ground behind shows through it. A roof with no wall under its end, a wall that is only a front, a table without a leg could not stand there: that is severe, and mend names the part to build.
 
 What is not a fault: people are drawn as pillars with a beak where they look, without arms, legs or a bend in the body, and a seated body overlaps its seat. No hand is in the picture: the numbers give a point for one only to say who acts on a thing, and from when to when. Ask of it only that the body stands within reach, turned the right way, that it is at the thing by the time the thing begins to change, and that a thing it carries goes along with it. Which corner, edge or side it takes, how it grips, pinches or turns over a small thing, the way it takes through the air and where the other hand rests are told to the video model in words, and are no fault here, however exactly the plan has them. How arms, legs and feet bend is not in it, and the video model bends them as a living body does: judge where the body stands, which way it is turned and how high it is, whether a hand can get to its point from there, and whether the pillar itself runs into something, never an elbow, a knee, a shin or a sole, also when another picture in the project shows a figure with limbs; every thing is one solid shape in one colour: how paper, cloth, food, water or a bag folds, bends, opens, tears or pours is told to the video model in words, never by the white model. It holds when the thing keeps its shape through that, or has its new shape from one frame to the next, with the hand that does it there at that moment; it does not when the thing is stretched or squashed bit by bit to look like it. A planned shot with such a change is told as soon as the body, the thing and the camera are where its words have them; sizes are rough to 3 cm and times to 3 frames; how good the shot looks is not yours to judge. What is said to be meant by the story, or done by a machine, holds when those words name a cause that can act there and then.
 
