@@ -156,7 +156,7 @@ export const takeApart = (root: string, studio: Studio, keep: Keep): Tool =>
           Buffer.from(pageOf(file, shots, seen, lesson!, sheets, film, studio.text)),
           [file],
         )
-        return `The page is ${page}. Look at it with photograph_page, then link it for the user with what their film takes over, and go on with the storyboard by it.`
+        return `The page is ${page}. Look at it with photograph_page, then, before you ask the user anything or write on, link it for them with what their film takes over. The storyboard goes by it.`
       }
       return [
         `${file}, ${from.toFixed(1)}-${end.toFixed(1)} s. ${rhythmWords(shots)}`,

@@ -38,6 +38,25 @@ test('a film is taken apart into its shots, and a page shows them', async () => 
   expect(made!.content[0]!.text).toContain('The page is pages/')
   expect(readdirSync(join(root, 'pages'))).toHaveLength(1)
 
+  // A question asked right after leaves the chat no word about the page: the card has it.
+  const question = { question: 'Which style?', header: 'Style', options: [{ label: 'One' }, { label: 'Two' }], multiSelect: false }
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['take_apart', { file: film, shots, lesson: 'l2' }],
+      ['ask_user', { questions: [question] }],
+    ]),
+  )
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  const card = win.getByTestId('ask-card')
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await card.locator('.agree-files .file-chip').click()
+  await expect(win.getByTestId('file-dialog')).toBeVisible()
+  await win.keyboard.press('Escape')
+  await card.getByRole('button', { name: 'One' }).click()
+  await expect(card).toBeHidden()
+
   // From a film the user gave, opened.
   mkdirSync(join(root, 'assets/originals'), { recursive: true })
   copyFileSync(join(root, film), join(root, 'assets/originals/chase.mp4'))

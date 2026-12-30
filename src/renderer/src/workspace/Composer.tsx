@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { ArrowUp, ChevronRight, Plus, Square } from 'lucide-react'
 import type { Agent, Attachment, Shown } from '../../../shared/workspace/records.js'
+import type { MadeFile } from '../../../shared/made-files.js'
 import type { Answer } from '../../../shared/ask-user.js'
 import type { Translate } from '../i18n.js'
 import { givenFiles, handedOut, shownFor, type Workspace, type WorkspaceAction } from '../app/workspace.js'
@@ -17,6 +18,7 @@ export function Composer({
   dispatch,
   t,
   shown,
+  made,
   onSee,
   onStop,
 }: {
@@ -26,6 +28,8 @@ export function Composer({
   t: Translate
   // Out of sight behind another tab it keeps what is being written.
   shown: boolean
+  // What the agent made.
+  made: MadeFile[]
   // Opens what a row that waits for the user is about.
   onSee(what: Shown): void
   onStop(): void
@@ -53,6 +57,8 @@ export function Composer({
   const working = handedOut(ws, agent.id)
   const links = useLinks(t)
   const asks = ws.messages.filter((m): m is Asked => m.agentId === agent.id && m.ask !== undefined && !m.ask.answers)
+  const spoke = Math.max(0, ...ws.messages.filter((m) => m.agentId === agent.id && m.from === 'user').map((m) => Date.parse(m.at)))
+  const pages = asks.length > 0 ? made.filter((f) => f.path.startsWith('pages/') && f.at > spoke).map((f) => f.path) : []
   const answer = (m: Asked, answers: Answer): void => {
     dispatch({ type: 'agentAnswered', callId: m.ask.callId, answers })
     const message = { ...m, ask: { ...m.ask, answers } }
@@ -131,7 +137,7 @@ export function Composer({
           ))}
         </div>
       )}
-      <AskCard t={t} asks={asks} markdown={(text) => <ChatMarkdown links={links} text={text} />} onAnswer={answer} />
+      <AskCard t={t} asks={asks} pages={pages} markdown={(text) => <ChatMarkdown links={links} text={text} />} onAnswer={answer} />
       {/* A question of the director comes first. */}
       {agent.template === 'director' && asks.length === 0 && (
         <AgreeCard
