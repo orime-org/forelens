@@ -18,6 +18,7 @@ import { planIn } from './plan.js'
 import { countOpen } from './counting.js'
 import { cutsOpen } from './cuts.js'
 import type { Judge } from './judging.js'
+import type { OutsideTools } from './outside-tools.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
 import type { SpokenLine } from './voice.js'
@@ -40,6 +41,8 @@ export interface Studio {
   // A page written for the user to read, all of it in one picture.
   photographWhole(page: string, height?: number): Promise<{ picture: Uint8Array; problems: string[] }>
   gatewayKey(): string | null
+  // The programs and services of others the user has added.
+  outside: OutsideTools
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
   text(key: string, values?: Record<string, string | number>): string

@@ -43,6 +43,7 @@ import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers
 import { leftWithout, libraryText, placeInLibrary, filmFiles, outOfDate } from './film-library.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { cutsText } from './cuts.js'
+import { OUTSIDE_DIR } from '../shared/outside-tools.js'
 import { countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './counting.js'
 import { cutsIn } from './frames-measured.js'
 import { notForUse } from './look-at-made.js'
@@ -783,6 +784,8 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       }),
       async ({ scene, clips, sounds, own_sound }) => {
         const b = studio.bundle(root, scene)
+        const outside = clips.map((c) => (typeof c === 'string' ? c : c.file)).find((f) => new RegExp(`^(\\./)?${OUTSIDE_DIR}/`).test(f))
+        if (outside) throw new Error(`${outside} was made by an outside tool. The film's clips are made with generate and the render tools of ForeLens.`)
         const old = outOfDate(root, [...clips.map((c) => (typeof c === 'string' ? c : c.file)), ...sounds.map((x) => x.file)])
         if (old) throw new Error(old)
         const inside = joinsInside(root, scene, b, clips)

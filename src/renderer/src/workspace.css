@@ -354,6 +354,17 @@ button.danger {
   white-space: nowrap;
   font: var(--font-caption);
 }
+.outside-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.field .outside-paste {
+  min-height: 0;
+}
+.outside-tool > .hint.error {
+  overflow-wrap: anywhere;
+}
 .field-row {
   flex-direction: row;
   align-items: flex-start;

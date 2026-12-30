@@ -4,6 +4,7 @@ import { LANGUAGE_NAMES, LOCALES, type Locale, type Translate } from '../i18n.js
 import type { AppSettings } from '../bridge.js'
 import { Dialog } from './Dialog.js'
 import { GatewayKeyField } from './GatewayKeyField.js'
+import { OutsideToolsSection } from './OutsideToolsSection.js'
 
 interface Props {
   t: Translate
@@ -84,6 +85,7 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
           <option value="dark">{t('theme.dark')}</option>
         </select>
       </label>
+      {!firstRun && <OutsideToolsSection t={t} root={null} />}
     </Dialog>
   )
 }

@@ -18,6 +18,9 @@ import { photographPage, photographWhole, serveShotPages } from './shot-pages.js
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './studio.js'
 import { textFor } from './text.js'
+import { OutsideTools } from './outside-tools.js'
+import { loadOutsideTools, saveOutsideTools } from './outside-tools-kept.js'
+import { readServers } from '../shared/outside-tools.js'
 import { fromSample, PrefabSchema, SceneFileSchema } from '../shared/scene-file.js'
 import { BUILT_IN_PREFABS } from '../shared/builtin-prefabs.js'
 import { readingSample } from '../shared/samples/reading.js'
@@ -126,6 +129,14 @@ void app.whenReady().then(() => {
   serveProjectMedia(() => host.state().root)
   serveShotPages(() => host.state().root)
   let windowContents: Electron.WebContents | null = null
+  const text: Studio['text'] = (key, values = {}) =>
+    textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole))
+  const outside = new OutsideTools({
+    load: () => loadOutsideTools(dir),
+    save: (tools) => saveOutsideTools(dir, tools),
+    open: (address) => void shell.openExternal(address),
+    text,
+  })
   const studio: Studio = {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
@@ -142,8 +153,8 @@ void app.whenReady().then(() => {
     photographWhole,
     gatewayKey: () => loadGatewayKey(dir),
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
-    text: (key, values = {}) =>
-      textFor(loadSettings(dir).language)(key).replace(/\{(\w+)(?:, number)?\}/g, (hole, name: string) => String(values[name] ?? hole)),
+    text,
+    outside,
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
@@ -161,6 +172,7 @@ void app.whenReady().then(() => {
   const opened = (problem: ProjectProblem | null): ProjectOpenResult => (problem ? { problem } : { root: host.state().root! })
   app.on('will-quit', () => {
     stopAgents()
+    outside.closeAll()
     host.dispose()
   })
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(WorkerSchema.parse(program)))
@@ -434,6 +446,18 @@ void app.whenReady().then(() => {
     return result
   })
   ipcMain.handle('gateway:end', () => loadGatewayKey(dir)?.slice(-4) ?? null)
+  // The programs and services of others the crew may use: `root`, those of one project; null, those for all.
+  const RootSchema = z.string().nullable()
+  ipcMain.handle('outside:list', (_event, root: unknown) => outside.list(RootSchema.parse(root)))
+  ipcMain.handle('outside:add', (_event, root: unknown, pasted: unknown): boolean => {
+    const servers = readServers(z.string().parse(pasted))
+    if (servers) outside.add(RootSchema.parse(root), servers)
+    return servers !== null
+  })
+  ipcMain.handle('outside:remove', (_event, id: unknown) => outside.remove(z.string().parse(id)))
+  ipcMain.handle('outside:askAgain', (_event, id: unknown) => outside.setAlways(z.string().parse(id), false))
+  ipcMain.handle('outside:check', (_event, id: unknown) => outside.check(z.string().parse(id)))
+  ipcMain.handle('outside:signIn', (_event, id: unknown) => outside.signIn(z.string().parse(id)))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
   // A project from the home page's cards: a folder created or opened before, which may have moved since.
   ipcMain.handle('project:openAt', (_event, raw: unknown): ProjectOpenResult => {

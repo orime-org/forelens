@@ -13,6 +13,7 @@ import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
 import type { LinkedFile, MadeFile, OwnRecord } from '../../shared/made-files.js'
 import type { Sound } from '../../shared/sound.js'
+import type { OutsideState, OutsideTool } from '../../shared/outside-tools.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
 
@@ -179,6 +180,15 @@ interface ForeLensBridge {
   // or null when none is saved.
   gatewayKeyEnd(): Promise<string | null>
   setGatewayKey(key: string): Promise<void>
+  // The programs and services of others the crew may use: those of one project, or with null those for every project.
+  outsideTools(root: string | null): Promise<OutsideTool[]>
+  // What a tool's own page gives to set it up; resolves to false when nothing can be read from it.
+  addOutsideTools(root: string | null, pasted: string): Promise<boolean>
+  removeOutsideTool(id: string): Promise<void>
+  askAgainForOutsideTool(id: string): Promise<void>
+  checkOutsideTool(id: string): Promise<OutsideState>
+  // Opens the service's own page in the browser and waits for the user to come back from it.
+  signInToOutsideTool(id: string): Promise<OutsideState>
   // A project folder created or opened before, from the home page's cards.
   openProjectAt(root: string): Promise<ProjectOpenResult>
   // The window moved to the sample or a project that lives in memory: the folder project closes and is forgotten.

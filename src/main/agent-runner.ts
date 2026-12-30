@@ -291,6 +291,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
       : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
+    ...(run.studio?.outside.tools(run.cwd, run.background ? null : ask) ?? []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, run.only ? tools : tools.map((t) => outlasting(run, t, emit))), toolNames: tools.map((t) => t.name) }
   if (stopped) {
