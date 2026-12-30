@@ -16,6 +16,7 @@ import {
   type Made,
 } from '../shared/workspace/pictures.js'
 import { assetOf, drawnStraight, listed as listedFiles, madeForScene, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
+import { SET } from '../shared/workspace/standing.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { filmHolds, wrongWith } from './film-review.js'
 import { type Plan } from './plan.js'
@@ -180,6 +181,17 @@ export function leftWithout(library: Library, made: Made[], file: string): strin
   return `No picture of ${name}${a.state ? ` as "${a.state}"` : ''} is in use any more: no clip that shows it so can be made${from.length > 0 ? `, and what was made from this one is out of date:\n${from.join('\n')}\n` : '. '}Put it back in use, unless another one takes its place now.`
 }
 
+// The side a picture shows its place from: the still of the empty set it was drawn over, or that of the picture of the
+// same place and state it was mended from; null for one drawn from the base picture alone.
+function sideOf(library: Library, made: Made[], name: string, state: string, file: string, seen: string[] = []): string | null {
+  const from = made.findLast((m) => m.file === file)?.from ?? []
+  const before = from.filter((f) => {
+    const a = assetOf(library, f)
+    return a && a.state === state && subjectOf(a) === name && ![...seen, file].includes(f)
+  })
+  return from.find((f) => SET.test(f)) ?? before.map((f) => sideOf(library, made, name, state, f, [...seen, file])).find(Boolean) ?? null
+}
+
 // Where a file goes in the library, and which files of the same person, place or thing go out of use for it; or why it
 // cannot go there. A picture is the base, or was drawn from it.
 export function placeInLibrary(
@@ -227,10 +239,16 @@ export function placeInLibrary(
   if (!old) return `Several pictures of ${name} are in use and none is the base: ${all.join(', ')}. Name one first, with \`base\` and \`because\`.`
   const from = made.findLast((m) => m.file === file)?.from ?? []
   const of = as === undefined ? undefined : stateOf(library, name, as)?.of
-  const source = of ? filesInState(library, name, of)[0] : old
+  const sources = of ? filesInState(library, name, of) : [old]
+  const source = sources.find((s) => from.some((f) => cutFrom(made, f, s))) ?? sources[0]
   if (!source || !from.some((f) => cutFrom(made, f, source) || drawnStraight(library, made, name, source, f)))
     return `This picture was not drawn from ${source ?? `${name} as "${of}"`}, so it shows another ${name} in small things nobody asked for. ${madeOutOf(made, [source ?? old]).includes(file) ? 'It is a copy of a copy. ' : ''}Make it again with generate, with ${source ?? old} in \`images\` and what changes in the words. When you cut it out of that file yourself, say so in \`cut_from\`; when it is to be the base picture from now on, say \`base\` and \`because\`.`
-  return { ...kept, out: as === undefined ? [] : [...inState, ...resting] }
+  if (as === undefined) return { ...kept, out: [] }
+  if (!isPlace(library, name)) return { ...kept, out: [...inState, ...resting] }
+  const side = sideOf(library, made, name, as, file)
+  const replaced = inState.filter((f) => sideOf(library, made, name, as, f) === side)
+  const after = madeOutOf(made, replaced)
+  return { ...kept, out: [...inState.filter((f) => replaced.includes(f) || after.includes(f)), ...(replaced.length > 0 ? resting : [])] }
 }
 
 // Why the film cannot be called finished yet; null as long as scenes are still to be made, and once it was judged whole.

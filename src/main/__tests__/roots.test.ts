@@ -242,6 +242,25 @@ describe('one base picture, and what is drawn from it', () => {
     ).toEqual({ name: 'Table', state: 'on its side', out: ['generated/fallen.png'] })
     expect(put('generated/table.png', { in_use: false })).toContain('is the base picture of Table')
   })
+  it('keeps a place seen from another side beside the one in use, in the same state', () => {
+    const shop = (file: string, more: object = {}): Library['assets'][number] => picture('Shop', file, { kind: 'location', ...more })
+    const night = { state: 'at night' }
+    const library = film(shop('generated/shop.png', { base: true }), shop('generated/night.png', night), shop('generated/night-behind.png', night))
+    library.scenes[0]!.states = [...(library.scenes[0]!.states ?? []), { name: 'Shop', state: 'at night', changes: 'dark', stays: 'the furniture' }]
+    const over = (still: string, ...from: string[]): string[] => [`renders/s1/cut-frame-${still}-empty.jpg`, 'generated/shop.png', ...from]
+    const shots = [
+      { file: 'generated/night.png', from: over('200') },
+      { file: 'generated/night-behind.png', from: over('10') },
+      { file: 'generated/door.png', from: over('90', 'generated/night.png') },
+      { file: 'generated/night-mended.png', from: ['generated/night.png', 'generated/shop.png'] },
+    ]
+    const put = (file: string): ReturnType<typeof placeInLibrary> => placeInLibrary(library, shots, file, { shows: 'Shop', in_use: true, ...night })
+    expect(put('generated/door.png')).toMatchObject({ out: [] })
+    // The same side drawn again takes its place, and what was made from that one goes with it.
+    expect(put('generated/night-mended.png')).toMatchObject({ out: ['generated/night.png'] })
+    shots[1]!.from.push('generated/night.png')
+    expect(put('generated/night-mended.png')).toMatchObject({ out: ['generated/night.png', 'generated/night-behind.png'] })
+  })
   it('finds everything a change touches, up to the finished scene', () => {
     expect(madeOutOf(made, ['generated/table.png'])).toEqual(['generated/fallen.png', 'generated/copy.png', 'generated/two.mp4', 'renders/s2/real-1.mp4'])
     const now = film(

@@ -320,18 +320,22 @@ export async function lookAtMade(
   }
 }
 
-// Why a picture that was drawn by code or cut out of a file cannot go into use; null when nothing severe is wrong with
-// it. One that came back from generate was looked at then; the user's own files are theirs.
+// Why a picture cannot go into use; null when nothing severe is wrong with it. One that came back from generate was
+// looked at then, and one an agent drew by code or cut out itself is looked at now, wherever it saved it; the user's own
+// files are theirs. `over`: it takes the place of one that clips were made from, all of which are then made again, so
+// something major holds it back too, unless `because` says what is worse in that one.
 export async function notForUse(
   root: string,
   studio: Studio,
   judge: Judge,
   file: string,
-  as: { title: string; shows: string; cut?: string | undefined; anew?: string | undefined },
+  as: { title: string; shows: string; cut?: string | undefined; anew?: string | undefined; over?: boolean; because?: string | undefined },
   agentId: string,
 ): Promise<string | null> {
-  if (mediaOf(file) !== 'image' || /^(assets|generated)\//.test(file)) return null
-  if (!lookedSince(root, file, statSync(join(root, file)).mtimeMs))
+  if (mediaOf(file) !== 'image' || file.startsWith('assets/')) return null
+  const known = madeFiles(root).find((m) => m.file.normalize() === file.normalize())
+  const own = !file.startsWith('generated/') || !!as.cut || !known || !!known.own
+  if (own && !lookedSince(root, file, statSync(join(root, file)).mtimeMs))
     await lookAtMade(
       root,
       studio,
@@ -347,5 +351,5 @@ export async function notForUse(
       [file],
       { key: '', agentId },
     )
-  return wrongWith(root, file)
+  return wrongWith(root, file, as.over && !as.because)
 }

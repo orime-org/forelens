@@ -9,7 +9,7 @@ import { loadChat, loadRecords } from './chat-log.js'
 // Who made which file, and for a generated one from which files of the project, a line each time one is written: the
 // files themselves do not say.
 const makersFile = (root: string): string => join(root, '.forelens', 'made-by.jsonl')
-export function noteMaker(root: string, file: string, agentId: string, from?: string[], more: Pick<Made, 'sample' | 'asIs' | 'stands'> = {}): void {
+export function noteMaker(root: string, file: string, agentId: string, from?: string[], more: Pick<Made, 'sample' | 'asIs' | 'stands' | 'own'> = {}): void {
   mkdirSync(join(root, '.forelens'), { recursive: true })
   // A background job works for the agent that started it.
   appendFileSync(makersFile(root), JSON.stringify({ file, by: agentId.replace(/\.job-.*$/, ''), ...(from ? { from } : {}), ...more }) + '\n')

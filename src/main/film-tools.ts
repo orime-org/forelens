@@ -473,7 +473,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           .describe(
             'This is their base picture, the one everything else of them is drawn from. The first one put in use is it by itself; say it to name one where several are in use, or to exchange it, with `because`',
           ),
-        because: z.string().min(1).optional().describe('Why another picture becomes the base: what the user said, or what is wrong in the old one'),
+        because: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Why another picture becomes the base, or takes the place of one that clips were made from although something is still wrong with it: what the user said, or what is wrong in the old one',
+          ),
         shows: z
           .string()
           .optional()
@@ -484,7 +490,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           .boolean()
           .optional()
           .describe(
-            'true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before of the same state. false when it is no longer wanted, such as after a note of the user',
+            'true once you have opened this picture and it is right against the script and the style: from then on it goes into every clip they are in, and takes the place of the one before of the same state; a place in one state keeps a picture from each side it is seen from. false when it is no longer wanted, such as after a note of the user',
           ),
       }),
       async ({ file, ...rest }, signal) => {
@@ -497,17 +503,16 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const library = readLibrary(loadRecords(root))
         const place = placeInLibrary(library, cut ? [...made, { file: path, from: [cut] }] : made, path, rest)
         if (typeof place === 'string') throw new Error(place)
-        const wrong =
-          rest.in_use && place.name
-            ? await notForUse(root, studio, judge, path, { title: rest.title, shows: place.name, cut, anew: place.base && rest.because }, agentId)
-            : null
-        if (wrong)
-          throw new Error(
-            `Not put in use: somebody who did not make it looked at it, beside the white model and the pictures in use. Mend it and call this again:\n${wrong}`,
-          )
-        if (cut || (!before && !path.startsWith('assets/'))) noteMaker(root, path, agentId, cut ? [cut] : undefined)
         const { name, out, ...kept } = place
         const rests = out.length > 0 ? madeOutOf(made, out).filter((f) => f !== path) : []
+        const over = rests.some((f) => f.endsWith('.mp4'))
+        const as = { title: rest.title, shows: name ?? '', cut, anew: kept.base && rest.because, over, because: rest.because }
+        const wrong = rest.in_use && name ? await notForUse(root, studio, judge, path, as, agentId) : null
+        if (wrong)
+          throw new Error(
+            `Not put in use: somebody who did not make it looked at it, beside the white model and the pictures in use. Mend it and call this again${over ? `; until then ${out.join(', ')} and the clips made from it stay as they are` : ''}:\n${wrong}`,
+          )
+        if (cut || (!before && !path.startsWith('assets/'))) noteMaker(root, path, agentId, cut ? [cut] : undefined, { own: true })
         const affected = listedFiles(library, rests)
         studio.addToLibrary(root, {
           file: path,

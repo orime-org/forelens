@@ -68,7 +68,8 @@ export function drawnFromProblem(
       return `Several pictures of ${shows} are in use and none is the base: ${picturesInUse(library, shows).join(', ')}. Name one first with add_to_library (\`in_use\`, \`base\`, \`because\`).`
     return state === undefined ? null : `${shows} has no base picture yet, and "${state}" is drawn from it. Make that first and put it in use.`
   }
-  const source = planned?.of ? filesInState(library, shows, planned.of)[0] : base
+  const sources = planned?.of ? filesInState(library, shows, planned.of) : [base]
+  const source = sources.find((s) => givenImages(input).some((f) => cutFrom(made, f, s))) ?? sources[0]
   if (!source) return `"${state}" is a change of ${shows} as "${planned!.of}", of which no picture is in use yet. Make that one first.`
   const given = givenImages(input)
   const others = given.filter((f) => !cutFrom(made, f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))

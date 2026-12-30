@@ -548,17 +548,48 @@ describe('judging what was made', () => {
       text: (key: string) => key,
       bundle: () => ({ scene: { entities: { d: { kind: 'prop' } } }, names: { d: 'Door' }, shapes: { d: { size: [0.9, 2.1, 0.05] } } }),
     } as unknown as Studio
-    const use = (by: Judge, file = door): ReturnType<typeof notForUse> => notForUse(root, studio, by, file, { title: 'Door', shows: 'Door' }, 'filming')
+    const use = (by: Judge, file = door, more: object = {}): ReturnType<typeof notForUse> =>
+      notForUse(root, studio, by, file, { title: 'Door', shows: 'Door', ...more }, 'filming')
     expect(await use(judge(/Light/, [], 'severe'))).toContain('severe')
     for (const given of [`The white model of "Shop": ${still}`, 'In use beside it: generated/shop.png', 'Door 0.9 x 2.1 x 0.05'])
       expect(told[0]).toContain(given)
     // Not looked at again until it is drawn again; what generate made was looked at when it came.
     expect(await use(judge(null))).toContain('severe')
+    noteMaker(root, 'generated/door.png', 'filming', [])
     expect(await use(judge(null), 'generated/door.png')).toBeNull()
     expect(asked).toHaveLength(1)
+    // One an agent made itself and saved beside those is looked at too.
+    expect(await use(judge(/Light/, [], 'severe'), at('generated/own.png'))).toContain('severe')
+    expect(asked).toHaveLength(2)
     utimesSync(join(root, door), new Date(), new Date(Date.now() + 2000))
     expect(await use(judge(null))).toBeNull()
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(3)
+    // Something major keeps it from taking the place of one that clips were made from, unless that one is worse.
+    const larger = at('generated/larger.png')
+    expect(await use(judge(/Light/), larger, { over: true })).toContain('major')
+    expect(await use(judge(null), larger, { over: true, because: 'the one in use has two handles' })).toBeNull()
+    expect(await use(judge(null), larger)).toBeNull()
+    // What came from generate is held back by what was found then.
+    writeFileSync(join(root, 'generated/came.png'), 'x')
+    noteMaker(root, 'generated/came.png', 'filming', [])
+    await lookAt(
+      root,
+      {
+        subject: 'image Came',
+        cast: true,
+        title: 'Door',
+        prompt: 'a door',
+        files: ['generated/came.png'],
+        pictures: ['generated/came.png'],
+        heard: null,
+        given: [],
+        plan: plan(),
+        shots: [],
+        causes: [],
+      },
+      judge(/Light/, [], 'severe'),
+    )
+    expect(await use(judge(null), 'generated/came.png')).toContain('severe')
   })
   it('counts the views of a place painted over one still of its set, and takes the second when nothing severe is wrong with it', async () => {
     const still = 'renders/one/set-1-15259ce9.jpg'

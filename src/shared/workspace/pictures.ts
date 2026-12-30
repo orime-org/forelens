@@ -172,6 +172,8 @@ export interface Made {
   asIs?: true
   // For a still of a set: where its furniture stood.
   stands?: Stands
+  // An agent drew it by code or cut it out itself, so nobody has looked at it as it came.
+  own?: true
 }
 
 // The first and last frames given for a clip that a model made.
