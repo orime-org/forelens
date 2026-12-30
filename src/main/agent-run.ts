@@ -3,6 +3,7 @@ import type { Program } from '../shared/agents.js'
 import type { Studio } from './studio.js'
 import type { Breakdown } from '../shared/workspace/breakdown.js'
 import type { CrewMember, Step, Task } from '../shared/workspace/records.js'
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -48,20 +49,33 @@ export type AgentEvent =
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }
 
 // Each agent of a project keeps one session of its program, resumed on every message, so it remembers the
-// conversation itself. The session id is kept in the agent's working folder.
+// conversation itself. The session id is kept in the agent's working folder, with a mark of the instructions the session
+// was last given: a program goes on with the ones a session began with, whatever it is started with later.
+type Session = { program?: string; sessionId?: string; told?: string }
 const sessionFile = (cwd: string, agentId: string): string => join(cwd, '.forelens', 'agents', `${agentId}.json`)
-export function loadSession(cwd: string, agentId: string, program: Program): string | null {
+const session = (cwd: string, agentId: string, program: Program): Session | null => {
   try {
-    const saved = JSON.parse(readFileSync(sessionFile(cwd, agentId), 'utf8')) as { program?: string; sessionId?: string }
-    return saved.program === program && typeof saved.sessionId === 'string' ? saved.sessionId : null
+    const saved = JSON.parse(readFileSync(sessionFile(cwd, agentId), 'utf8')) as Session
+    return saved.program === program && typeof saved.sessionId === 'string' ? saved : null
   } catch {
     return null
   }
 }
-export function saveSession(cwd: string, agentId: string, program: Program, sessionId: string): void {
+const markOf = (instructions: string): string => createHash('sha256').update(instructions).digest('hex')
+export const loadSession = (cwd: string, agentId: string, program: Program): string | null => session(cwd, agentId, program)?.sessionId ?? null
+// Whether the session it goes on with has been given these instructions.
+export const wasTold = (run: Pick<AgentRun, 'cwd' | 'agentId' | 'program' | 'instructions'>): boolean =>
+  session(run.cwd, run.agentId, run.program)?.told === markOf(run.instructions)
+// `told`: the instructions the session has now been given; left out, what was known of that stays.
+export function saveSession(cwd: string, agentId: string, program: Program, sessionId: string, told?: string): void {
   mkdirSync(join(cwd, '.forelens', 'agents'), { recursive: true })
-  writeFileSync(sessionFile(cwd, agentId), JSON.stringify({ program, sessionId }))
+  const before = session(cwd, agentId, program)
+  const mark = told === undefined ? (before?.sessionId === sessionId ? before.told : undefined) : markOf(told)
+  writeFileSync(sessionFile(cwd, agentId), JSON.stringify({ program, sessionId, ...(mark ? { told: mark } : {}) }))
 }
+// What a session is told when its instructions have changed since it was last given them.
+export const toldAnew = (instructions: string): string =>
+  `<instructions>\nYour instructions have changed. These replace all of the ones you were given before; where something said or done earlier in this conversation goes by the old ones, go by these from now on.\n\n${instructions}\n</instructions>`
 
 export interface AgentRun {
   runId: string
