@@ -178,7 +178,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 ### 7.2 Codex
 
 - 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`thread/resume`、`turn/start`。
-- 接着旧对话时，`thread/resume` 传的 `developerInstructions` 不会改掉对话开始时那份；说明变了就用 `thread/inject_items` 补一条 developer 消息（codex-cli 0.180.0 实测）。Claude Code 同样只用第一次的说明，启动时加 `--system-prompt-snapshot off` 才每次重读（2.1.358 实测）。
+- 接着旧对话时，`thread/resume` 传的 `developerInstructions` 不会马上进对话，要等对话太长、自动压缩时才换上；说明变了就用 `thread/inject_items` 补一条 developer 消息（codex-cli 0.180.0 实测）。Claude Code 同样一直用第一次的说明，压缩后才换，启动时加 `--system-prompt-snapshot off` 才每次重读（2.1.358 实测）。
 - 会员账号：没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `codex login`，在浏览器里完成；ForeLens 不碰凭据。
 - 用别家 key 的用户：在自己的 `~/.codex/config.toml` 里配 provider。`account/read` 返回有账号，或 `requiresOpenaiAuth` 为 false，都算能用。
 - 权限用自定义的 permission profile（`src/main/agent-limits.ts`，继承 `:workspace`，用 `-c` 传入，盖过用户自己的 `sandbox_mode`）：能联网，只能写项目文件夹；个人文件夹和外接磁盘里，除了通往项目的那条路径和装着程序的文件夹，其余都读不到。逐项关闭时每条命令会变慢（约 200 项多 0.4 秒），超过 300 项改为整个关闭，这时 Node 运行文件会失败。Windows 只设联网和写的限制。`approvalPolicy` 是 `never`：能做的直接做，做不了的直接失败。
