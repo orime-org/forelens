@@ -20,7 +20,7 @@ No step begins before the one above it has passed. generate checks this and turn
 | 4. The sample | the prompt judged by generate, as it is sent: nothing in it contradicts itself or cannot happen. Then the whole scene in one clip, 480p. The first scene of the film goes alone: the others begin once its clip has been held against its white model in every shot |
 | 5. The check | the clip looked at and listened to by somebody who did not make it, against the plan, the prompt and the white model (below). While something severe is open, nothing is made from it: mend it where it comes from and make it again. What is major goes to the user with the clip. When the user says it is good as it is, `accept_result` puts that down |
 | The film | every scene has its video: `review_film`, by the director, judges it as a whole, across the scenes, before the user is asked to agree to it |
-| 6. The full size | only when the user has asked for it larger, and nothing major is left in the sample |
+| 6. The full size | only when the user has asked for it larger (agreeing to the film or saying to go on is not that), and nothing major is left in the sample |
 
 Going back is part of it: what is wrong in a later step is mended in the step it comes from, and everything after it is done again.
 

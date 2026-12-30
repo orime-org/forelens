@@ -128,7 +128,9 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .string()
         .min(1)
         .optional()
-        .describe('Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice'),
+        .describe(
+          'Only for the full size of a sample: what the user said when they asked for it larger, in their words. Never your own choice, and their agreeing to the film or telling you to go on is not asking for it',
+        ),
       not_seen: z
         .array(z.string())
         .optional()
