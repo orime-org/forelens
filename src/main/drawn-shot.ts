@@ -79,3 +79,10 @@ export const goneTooSoon = (texts: { text: string; frames: number }[], fps: numb
   texts
     .filter(({ text, frames }) => text.length > 1 && frames / fps >= 0.25 && frames / fps < secondsToRead(text) - 0.05)
     .map(({ text, frames }) => `"${text.length > 60 ? `${text.slice(0, 60)}…` : text}" ${(frames / fps).toFixed(1)} s of ${secondsToRead(text).toFixed(1)}`)
+
+// Words that run into others or out of the picture, longer than it takes to come in or go. `seen` is from how many
+// pictures on it counts.
+export const wordsInTheWay = (clashes: { text: string; frames: number }[], seen: number): string => {
+  const found = clashes.filter(({ frames }) => frames >= seen).map(({ text }) => text)
+  return found.length > 0 ? `\nWords in the way: ${found.join('; ')}. Give each its own room, unless it is meant so.` : ''
+}

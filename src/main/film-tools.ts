@@ -47,7 +47,7 @@ import { countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './co
 import { cutsIn } from './frames-measured.js'
 import { notForUse } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
-import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches } from './drawn-shot.js'
+import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, wordsInTheWay } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
@@ -221,14 +221,14 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const logged = (problems: string[]): string => (problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : '')
         if (at) {
           const wanted = [...new Set(at.map((s) => Math.min(Math.round(s * b.fps), frames.length - 1)))].sort((x, y) => x - y)
-          const { pictures, problems } = await studio.photographPage(
+          const { pictures, problems, clashes } = await studio.photographPage(
             page,
             wanted.map((f) => frames[f]!),
             { width: b.width, height: b.height },
           )
-          return `Took ${keep(`${name}-sheet.jpg`, await studio.window({ kind: 'sheetOf', root, pictures }))}: seconds ${wanted.map((f) => (f / b.fps).toFixed(2)).join(', ')} of ${(frames.length / b.fps).toFixed(1)}, left to right, then down.${logged(problems)}`
+          return `Took ${keep(`${name}-sheet.jpg`, await studio.window({ kind: 'sheetOf', root, pictures }))}: seconds ${wanted.map((f) => (f / b.fps).toFixed(2)).join(', ')} of ${(frames.length / b.fps).toFixed(1)}, left to right, then down.${wordsInTheWay(clashes, 1)}${logged(problems)}`
         }
-        const { pictures, marks, problems, texts, unsteady } = await studio.photographPage(
+        const { pictures, marks, problems, texts, clashes, unsteady } = await studio.photographPage(
           page,
           frames,
           { width: b.width, height: b.height },
@@ -293,7 +293,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const found = looked.open
           ? `\nSomebody who did not make it found it wrong; mend the page and render it again:\n${looked.open}`
           : looked.left && `\nSomebody who did not make it looked at it, and nothing keeps it back. What they noted:\n${looked.left}`
-        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${unsteady.length > 0 ? `\nDrawn once more by itself, the picture at ${unsteady.map((i) => (i / b.fps).toFixed(2)).join(', ')} s came out otherwise: the page adds something up from frame to frame. The video has it as it ran from the first frame on, but the sheet of single moments shows it otherwise. Work it out from \`at\`.` : ''}${logged(problems)}${found}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${wordsInTheWay(clashes, b.fps / 2)}${unsteady.length > 0 ? `\nDrawn once more by itself, the picture at ${unsteady.map((i) => (i / b.fps).toFixed(2)).join(', ')} s came out otherwise: the page adds something up from frame to frame. The video has it as it ran from the first frame on, but the sheet of single moments shows it otherwise. Work it out from \`at\`.` : ''}${logged(problems)}${found}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
     tool(

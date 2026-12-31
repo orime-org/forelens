@@ -174,6 +174,19 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
       render('shots/title.html'),
       // Music goes down while the line of the scene is said; the clip under it stays as it is.
       ['place_real_video', { scene: 'reading', clips: Array(4).fill('shots/clip.mp4'), sounds: [{ file: 'shots/score.wav', music: true }], own_sound: false }],
+      // Two lines in one place, a third that runs out at the right, and a shadow, which is the same words twice.
+      [
+        'render_shot',
+        {
+          scene: 'reading',
+          shot: 's4',
+          at: [0],
+          page: page(
+            'crowded.html',
+            '<style>p{position:absolute;margin:0;font:80px sans-serif;white-space:nowrap}</style><p style="left:100px;top:100px">Copper pipe</p><p style="left:140px;top:120px">Steel tank</p><p style="left:1700px;top:600px">Pressure valve</p><p style="left:104px;top:804px">Shadow</p><p style="left:100px;top:800px">Shadow</p><script>window.renderFrame = () => {}</script>',
+          ),
+        },
+      ],
     ]),
   )
   await win.getByTestId('scene-reading').click()
@@ -233,6 +246,9 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
   const scored = join(root, /renders\/reading\/real-\d+\.mp4/.exec(answers[21]!)![0])
   expect(loudness(scored, 1)).toBeCloseTo(loudness(join(root, 'shots/score.wav'), 1), 0)
   expect(loudness(scored, 1) - loudness(scored, line + 0.5)).toBeGreaterThan(3)
+  expect(answers[22]).toContain('Words in the way: "Copper pipe" and "Steel tank" lie over each other; "Pressure valve" runs out of the picture.')
+  expect(answers[22]).not.toContain('Shadow')
+  expect(answers[1]).not.toContain('Words in the way')
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')
