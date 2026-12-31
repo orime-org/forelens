@@ -174,13 +174,10 @@ test('a note in the free view goes to the agent of what was clicked', async () =
   await win.getByTestId('view-free').click()
   await win.getByTestId('annotate').click()
   let found = false
-  // The window in the top-right corner (the cut) is left out: a click there leaves the free view.
-  const pip = (await win.getByTestId('pip').boundingBox())!
   for (let fy = 0.4; fy < 0.95 && !found; fy += 0.05)
     for (let fx = 0.05; fx < 0.95 && !found; fx += 0.04) {
       await expect(win.getByTestId('viewer')).toHaveAttribute('data-camera', 'free')
       const at = await viewerPoint(win, fx, fy)
-      if (at.x >= pip.x && at.x <= pip.x + pip.width && at.y >= pip.y && at.y <= pip.y + pip.height) continue
       await win.mouse.click(at.x, at.y)
       if ((await win.getByTestId('annotation-box').count()) === 0) continue
       found = (await win.getByTestId('annotation-to-lin').getAttribute('class')) === 'on'
@@ -591,7 +588,7 @@ test('a trial version is labelled and is not the version the scene uses', async 
   await app.close()
 })
 
-test('pins stay off the free view, and the window in its corner still goes back to the cut', async () => {
+test('pins stay off the free view, and the small window still goes back to the cut', async () => {
   const { app, win } = await launch()
   await expect(win.getByTestId('pin-p1')).toBeVisible()
   await win.getByTestId('view-free').click()

@@ -264,6 +264,8 @@
   "viewer.lookFinal": "Final",
   "viewer.freeView": "Free view",
   "viewer.compare": "Compare versions",
+  "viewer.beside": "Beside the preview",
+  "scene.made": "This scene has its finished video",
   "viewer.fullscreen": "Full screen",
   "viewer.fullscreenTip": "Double-clicking the picture also works",
   "viewer.final": "Final · version {version}",

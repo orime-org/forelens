@@ -1,8 +1,9 @@
+import { Check } from 'lucide-react'
 import { useRef, useState, type JSX } from 'react'
 import { sceneBundle } from '../app/media.js'
 import type { Checked } from '../app/physics.js'
 import { physicsEntries, type PhysicsMark } from '../app/physics-marks.js'
-import type { Workspace } from '../app/workspace.js'
+import { versionInUse, type Workspace } from '../app/workspace.js'
 import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { ProblemList } from '../drawers/ProblemList.js'
 import { sceneLabel, type Translate } from '../i18n.js'
@@ -17,7 +18,7 @@ interface Props {
   onProblem(mark: PhysicsMark, at: Anchor, sceneId: string): void
 }
 
-// The scenes of the film in a row, each with how many problems of its white model are still open.
+// The scenes of the film in a row, each with a tick once it has a finished video, and how many problems of its white model are still open.
 export function SceneTabs({ ws, openId, physicsOf, t, onOpen, onProblem }: Props): JSX.Element {
   return (
     <div className="scene-strip" data-testid="scene-strip">
@@ -25,6 +26,11 @@ export function SceneTabs({ ws, openId, physicsOf, t, onOpen, onProblem }: Props
       {ws.scenes.map((s, i) => (
         <div key={s.id} className="scene-tab">
           <button data-testid={`scene-${s.id}`} className={`scene-chip${s.id === openId ? ' on' : ''}`} onClick={() => onOpen(s.id)}>
+            {versionInUse(ws, s.id) && (
+              <span title={t('scene.made')} data-testid={`made-${s.id}`}>
+                <Check className="scene-made" />
+              </span>
+            )}
             {sceneLabel(t, i, s.title)}
           </button>
           <ProblemCount ws={ws} sceneId={s.id} checked={physicsOf(s.id)} t={t} onProblem={onProblem} />

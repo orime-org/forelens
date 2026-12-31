@@ -264,6 +264,8 @@
   "viewer.lookFinal": "완성본",
   "viewer.freeView": "자유 시점",
   "viewer.compare": "버전 비교",
+  "viewer.beside": "미리보기와 나란히",
+  "scene.made": "이 장면에는 완성본이 있습니다",
   "viewer.fullscreen": "전체 화면",
   "viewer.fullscreenTip": "화면을 더블클릭해도 됩니다",
   "viewer.final": "완성본 · 버전 {version}",

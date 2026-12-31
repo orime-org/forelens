@@ -299,7 +299,7 @@ button:disabled {
 .vbody:fullscreen {
   grid-template-columns: 1fr;
 }
-.vbody:fullscreen > .thumbs {
+.vbody:fullscreen > .viewer-side {
   display: none;
 }
 .stage-canvas {
@@ -309,9 +309,15 @@ button:disabled {
   height: 100%;
   pointer-events: none;
 }
-/* A finished video lies over the canvas, and the cut in the corner is painted on it, so the canvas goes on top. */
+/* A finished video lies over the canvas, and the preview beside it is painted on it, so the canvas goes on top. */
 .vbody.final .stage-canvas {
   z-index: 1;
+}
+.viewer-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  min-height: 0;
 }
 .thumbs {
   display: flex;

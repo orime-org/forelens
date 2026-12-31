@@ -579,6 +579,12 @@ button.danger {
   background: var(--color-surface-control);
   color: var(--color-on-surface);
 }
+/* A scene that has its finished video. */
+.scene-made {
+  width: var(--spacing-lg);
+  height: var(--spacing-lg);
+  color: var(--color-success);
+}
 .tab-done {
   display: inline-flex;
   align-items: center;
@@ -1829,24 +1835,15 @@ button.annotating-on {
   border-radius: var(--rounded-full);
   border-width: 1px;
 }
+/* Apart from the list under it, and over the canvas its picture is painted on. */
 .pip {
-  position: absolute;
-  z-index: 3;
-  top: var(--spacing-lg);
-  right: var(--spacing-lg);
-  width: 30%;
-  aspect-ratio: 16 / 9;
-  padding: 0;
-  border: 2px solid var(--color-on-air-viewport);
-  border-radius: var(--rounded-md);
-  background: transparent;
+  margin-bottom: var(--spacing-sm);
+  border-color: var(--color-on-air-viewport);
   overflow: hidden;
-  height: auto;
-  display: block;
 }
-.pip:hover:not(:disabled),
-.pip:active:not(:disabled) {
-  background: transparent;
+.pip .viewport-label,
+.viewer-second .viewport-label {
+  z-index: 2;
 }
 .pip-final {
   border-color: var(--color-on-viewport);
@@ -1856,11 +1853,6 @@ button.annotating-on {
   height: 100%;
   object-fit: contain;
   background: var(--color-viewport);
-}
-.pip .viewport-label {
-  position: absolute;
-  left: var(--spacing-sm);
-  bottom: var(--spacing-xs);
 }
 .in-use-badge {
   position: absolute;

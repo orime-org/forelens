@@ -19,7 +19,7 @@ import type { Look, pinOf, PreviewView } from '../app/workspace.js'
 import { Pin } from './Pin.js'
 import { SubtitlesOver } from './Subtitles.js'
 
-// What the small picture in the top-right corner of the viewer shows (design section 7, demo L888-893).
+// What the small picture above the list at the left shows: the other look, or the cut while a camera is followed.
 export type Pip = { kind: 'cut' } | { kind: 'final'; generation: Generation } | null
 
 export interface Pick {
@@ -47,7 +47,7 @@ export function newFreeRig(): FreeRig {
 }
 
 // What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
-const OVER_PICTURE = '.pip, .pin, .genbar, .overlay, .path-bar'
+const OVER_PICTURE = '.pin, .genbar, .overlay, .path-bar'
 
 const poseOf = (camera: THREE.Camera, controls: MapControls): FreePose => ({ position: camera.position.toArray(), target: controls.target.toArray() })
 const samePose = (a: FreePose, b: FreePose): boolean => [...a.position, ...a.target].every((v, i) => Math.abs(v - [...b.position, ...b.target][i]!) < 1e-3)
@@ -70,6 +70,8 @@ interface Props {
   inUseId: string | null
   // The second edit version drawn beside the first while comparing.
   compare: SceneBundle | null
+  // Whether the preview plays beside the finished video, as large.
+  beside: boolean
   annotating: boolean
   // Whether the ground grid shows in the preview.
   grid: boolean
@@ -81,8 +83,6 @@ interface Props {
   started: { from: number; token: number } | null
   // The finished film that plays after this one, loaded ahead.
   nextVideo: string | null
-  // The whole film is being watched: nothing covers its picture.
-  watching: boolean
   onFilmLength(url: string, seconds: number): void
   // How loud this film plays, so that every scene of the whole film is equally loud.
   volume: number
@@ -111,6 +111,7 @@ export function Stage(props: Props): JSX.Element {
   // Without a finished video the final look shows the preview of the cut and plays on the preview clock.
   const finalVideo = look === 'final' ? (final?.videoUrl ?? null) : null
   const drawn: Look = finalVideo ? 'final' : 'preview'
+  const beside = props.beside && drawn === 'final'
   // The view on screen: the final look without a finished video shows the cut.
   const shown: PreviewView = look === 'preview' ? view : { kind: 'cut' }
   const free = shown.kind === 'free'
@@ -296,7 +297,7 @@ export function Stage(props: Props): JSX.Element {
 
   const pip: Pip =
     look === 'final'
-      ? finalVideo && !props.watching
+      ? finalVideo && !beside
         ? { kind: 'cut' }
         : null
       : shown.kind !== 'cut'
@@ -335,6 +336,7 @@ export function Stage(props: Props): JSX.Element {
     if (look === 'preview' && compare && second.current) {
       paint(second.current, world.cameras[cameraAt(compare.cut, bundle.scene.lengthFrames, frame)])
     }
+    if (beside) paint(second.current, world.cameras[liveCamera])
     if (drawn === 'preview' && free && viewer.current) {
       const b = innerBox(viewer.current)
       const size = fitAspect({ x: 0, y: 0, width: b.width, height: b.height }, aspect)
@@ -346,7 +348,7 @@ export function Stage(props: Props): JSX.Element {
     const camera = free ? freeCamera : world.cameras[viewerCamera]
     if (v && camera && drawn === 'preview') {
       const b = innerBox(v)
-      const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair, :scope > .pip')].map((el) => {
+      const keepOut = [...v.querySelectorAll(':scope > .viewer-name, :scope > .viewer-onair')].map((el) => {
         const r = el.getBoundingClientRect()
         return { x: r.left - b.left, y: r.top - b.top, width: r.width, height: r.height }
       })
@@ -355,7 +357,25 @@ export function Stage(props: Props): JSX.Element {
       const named = (id: string): boolean => bundle.scene.entities[id]?.kind === 'character'
       setLabels(viewerLabels(world.graph, bundle.names, camera, b, aspect, keepOut, named))
     } else setLabels([])
-  }, [world, bundle, frame, aspect, viewerCamera, liveCamera, look, drawn, free, compare, freeCamera, cameras, pip?.kind, pathGroup, adjusting, modelsIn])
+  }, [
+    world,
+    bundle,
+    frame,
+    aspect,
+    viewerCamera,
+    liveCamera,
+    look,
+    drawn,
+    free,
+    compare,
+    beside,
+    freeCamera,
+    cameras,
+    pip?.kind,
+    pathGroup,
+    adjusting,
+    modelsIn,
+  ])
 
   const latestDraw = useRef(draw)
   latestDraw.current = draw
@@ -479,48 +499,64 @@ export function Stage(props: Props): JSX.Element {
 
   return (
     <div className={`vbody${finalVideo ? ' final' : ''}`} ref={host}>
-      <div className="thumbs" onScroll={() => latestDraw.current()}>
-        {look === 'preview' ? (
-          bundle.cameras.map((c) => (
-            <button
-              key={c.id}
-              data-testid={`thumb-${c.id}`}
-              className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
-              onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
-            >
-              <canvas
-                className="card-canvas"
-                ref={(el) => {
-                  thumbs.current[c.id] = el
-                }}
-              />
-              <span className="viewport-label">
-                {c.id} · {focal(c.id)}
-              </span>
-              {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
-            </button>
-          ))
-        ) : versions.length === 0 ? (
-          <p className="none">{t('viewer.noFinal')}</p>
-        ) : (
-          versions.map((g) => (
-            <button
-              key={g.id}
-              data-testid={`version-${g.version}`}
-              className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`}
-              onClick={() => props.onFinal(g.id)}
-            >
-              {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
-              <span className="viewport-label">
-                {t('viewer.version', { version: g.version })}
-                {g.mode === 'trial' && ` · ${t('asset.trial')}`}
-              </span>
-              {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
-            </button>
-          ))
+      <div className="viewer-side">
+        {pip && (
+          <button
+            ref={pipBox}
+            className={`thumb pip${pip.kind === 'final' ? ' pip-final' : ''}`}
+            data-testid="pip"
+            title={t('viewer.pipSwap')}
+            onClick={props.onSwapPip}
+          >
+            {pip.kind === 'final' && pip.generation.videoUrl && <video ref={pipVideo} src={pip.generation.videoUrl} muted />}
+            <span className="viewport-label">
+              {pip.kind === 'final' ? t('viewer.final', { version: pip.generation.version }) : t(look === 'final' ? 'viewer.lookPreview' : 'viewer.cut')}
+            </span>
+          </button>
         )}
+        <div className="thumbs" onScroll={() => latestDraw.current()}>
+          {look === 'preview' ? (
+            bundle.cameras.map((c) => (
+              <button
+                key={c.id}
+                data-testid={`thumb-${c.id}`}
+                className={`thumb${c.id === liveCamera ? ' live' : ''}${shown.kind === 'camera' && shown.cameraId === c.id ? ' sel' : ''}`}
+                onClick={() => props.onView({ kind: 'camera', cameraId: c.id })}
+              >
+                <canvas
+                  className="card-canvas"
+                  ref={(el) => {
+                    thumbs.current[c.id] = el
+                  }}
+                />
+                <span className="viewport-label">
+                  {c.id} · {focal(c.id)}
+                </span>
+                {c.id === liveCamera && <span className="on-air-badge">{t('viewer.onAir')}</span>}
+              </button>
+            ))
+          ) : versions.length === 0 ? (
+            <p className="none">{t('viewer.noFinal')}</p>
+          ) : (
+            versions.map((g) => (
+              <button
+                key={g.id}
+                data-testid={`version-${g.version}`}
+                className={`thumb thumb-version${final?.id === g.id ? ' sel' : ''}`}
+                onClick={() => props.onFinal(g.id)}
+              >
+                {g.videoUrl && <video src={g.videoUrl} muted preload="metadata" />}
+                <span className="viewport-label">
+                  {t('viewer.version', { version: g.version })}
+                  {g.mode === 'trial' && ` · ${t('asset.trial')}`}
+                </span>
+                {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
+              </button>
+            ))
+          )}
+        </div>
       </div>
-      <div className={`viewer-wrap${compare ? ' comparing' : ''}`}>
+      <div className="viewer-wrap">
         <div
           className={`viewer${annotating ? ' annotating' : ''}${free && !annotating ? ' free' : ''}`}
           ref={viewer}
@@ -567,21 +603,6 @@ export function Stage(props: Props): JSX.Element {
           {visiblePins.map((p) => (
             <Pin key={p.annotation.id} pin={p} lit={highlight.has(p.annotation.id)} onOpen={props.onPin} />
           ))}
-          {pip && (
-            <button
-              ref={pipBox}
-              className={`pip${pip.kind === 'final' ? ' pip-final' : ''}`}
-              data-testid="pip"
-              title={t('viewer.pipSwap')}
-              onClick={(e) => {
-                e.stopPropagation()
-                props.onSwapPip()
-              }}
-            >
-              {pip.kind === 'final' && pip.generation.videoUrl && <video ref={pipVideo} src={pip.generation.videoUrl} muted />}
-              <span className="viewport-label">{pip.kind === 'final' ? t('viewer.final', { version: pip.generation.version }) : t('viewer.cut')}</span>
-            </button>
-          )}
           {/* Bars over the picture stack up from its bottom left, each in sight of the others and of an open drawer. */}
           <div className="picture-bars">
             {editing && (
@@ -596,9 +617,9 @@ export function Stage(props: Props): JSX.Element {
           </div>
           {props.overlay}
         </div>
-        {compare && (
+        {(compare || beside) && (
           <div className="viewer viewer-second" ref={second} data-testid="viewer-compare">
-            <span className="viewport-label viewer-name">{compare.cut.id}</span>
+            <span className="viewport-label viewer-name">{compare?.cut.id ?? t('viewer.preview', { camera: liveCamera, focal: focal(liveCamera) })}</span>
           </div>
         )}
       </div>

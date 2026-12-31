@@ -264,6 +264,8 @@
   "viewer.lookFinal": "成品",
   "viewer.freeView": "自由視角",
   "viewer.compare": "對比版本",
+  "viewer.beside": "對照預演",
+  "scene.made": "這一場已經有成品",
   "viewer.fullscreen": "全螢幕",
   "viewer.fullscreenTip": "雙擊畫面也可以",
   "viewer.final": "成品 · 第 {version} 版",

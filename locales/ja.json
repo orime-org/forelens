@@ -264,6 +264,8 @@
   "viewer.lookFinal": "完成版",
   "viewer.freeView": "自由視点",
   "viewer.compare": "バージョンを比較",
+  "viewer.beside": "プレビューと並べる",
+  "scene.made": "このシーンには完成版があります",
   "viewer.fullscreen": "全画面",
   "viewer.fullscreenTip": "映像をダブルクリックしても切り替わります",
   "viewer.final": "完成版 · バージョン {version}",

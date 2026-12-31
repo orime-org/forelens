@@ -15,6 +15,7 @@ import {
   shownFor,
   versionInUse,
   versionShown,
+  type Look,
   type PreviewView,
   type Workspace,
   type WorkspaceAction,
@@ -122,7 +123,7 @@ export function ProjectPage({
   const stopPlay = (): void => setPlay(null)
   const [played, setPlayed] = useState(false)
   const [filmEnded, setFilmEnded] = useState(false)
-  const [compare, setCompare] = useState(false)
+  const [compare, setCompare] = useState<Look | null>(null)
   const [agentDialog, setAgentDialog] = useState<{ agent: Agent | null } | null>(null)
   // One of the film's papers takes the main area until something else is opened there.
   const [paper, setPaper] = useState<Paper | null>(null)
@@ -187,7 +188,8 @@ export function ProjectPage({
   useEffect(() => {
     setFrame(pendingFrame.current ?? 0)
     pendingFrame.current = null
-    setCompare(false)
+    // The preview stays beside the finished video while the film goes on to the next scene.
+    setCompare((c) => (c === 'final' ? c : null))
     setFilmEnded(false)
     setInspected(null)
     setProblemBox(null)
@@ -448,7 +450,7 @@ export function ProjectPage({
   }
 
   const shownCut = sceneId ? shownCutId(ws, sceneId) : undefined
-  const otherCut = compare && ws.ui.look === 'preview' ? scene?.files?.scene.editVersions.find((v) => v.id !== shownCut) : undefined
+  const otherCut = compare === 'preview' && ws.ui.look === 'preview' ? scene?.files?.scene.editVersions.find((v) => v.id !== shownCut) : undefined
   const compareBundle = otherCut && scene ? sceneBundle(ws, scene.id, otherCut.id) : null
 
   const page = ws.ui.pageId ? ws.pages.find((p) => p.id === ws.ui.pageId) : null
@@ -607,9 +609,13 @@ export function ProjectPage({
                   </div>
                 )}
                 <div className="sp" />
-                {scene.files.scene.editVersions.length > 1 && ws.ui.look === 'preview' && (
-                  <button data-testid="compare" className={compare ? 'open' : ''} onClick={() => setCompare(!compare)}>
-                    {t('viewer.compare')}
+                {(ws.ui.look === 'final' ? final?.videoUrl : scene.files.scene.editVersions.length > 1) && (
+                  <button
+                    data-testid="compare"
+                    className={compare === ws.ui.look ? 'open' : ''}
+                    onClick={() => setCompare(compare === ws.ui.look ? null : ws.ui.look)}
+                  >
+                    {t(ws.ui.look === 'final' ? 'viewer.beside' : 'viewer.compare')}
                   </button>
                 )}
                 <button
@@ -662,7 +668,7 @@ export function ProjectPage({
                 highlight={highlight}
                 started={play}
                 nextVideo={nextFilm}
-                watching={watching}
+                beside={compare === 'final'}
                 onFilmLength={(url, seconds) => setFilmFrames((all) => ({ ...all, [url]: Math.floor(seconds * bundle.fps) }))}
                 volume={filmSound.volume}
                 subtitles={subtitles.over}
