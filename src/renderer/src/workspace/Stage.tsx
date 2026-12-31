@@ -38,12 +38,27 @@ export interface Pick {
 export interface FreeRig {
   camera: THREE.PerspectiveCamera
   target: THREE.Vector3
+  // Whether it has been put before its scene; from then on it stays where the user leaves it.
+  aimed: boolean
 }
 export function newFreeRig(): FreeRig {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 200)
-  camera.position.set(0.8, 6, 6)
   camera.layers.enable(1)
-  return { camera, target: new THREE.Vector3(0.8, 0, 0.8) }
+  return { camera, target: new THREE.Vector3(), aimed: false }
+}
+
+// Puts the free view above what is filmed: all the scene's cameras and what is three metres ahead of each. A set may
+// stand anywhere, so no fixed place would do.
+function aimAt(rig: FreeRig, cameras: THREE.Camera[]): void {
+  const box = new THREE.Box3()
+  for (const c of cameras) {
+    c.updateWorldMatrix(true, false)
+    box.expandByPoint(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld)).expandByPoint(new THREE.Vector3(0, 0, -3).applyMatrix4(c.matrixWorld))
+  }
+  if (!box.isEmpty()) box.getCenter(rig.target).setY(0)
+  const far = THREE.MathUtils.clamp(box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() * 1.2, 8, 20)
+  rig.camera.position.set(0, 0.75, 0.66).setLength(far).add(rig.target)
+  rig.aimed = true
 }
 
 // What sits over the picture and does its own job when clicked: a click there is not a click on the picture.
@@ -164,6 +179,7 @@ export function Stage(props: Props): JSX.Element {
   const [freePose, setFreePose] = useState<FreePose | null>(null)
   useEffect(() => {
     if (!free || !surface.current) return
+    if (!props.freeRig.aimed) aimAt(props.freeRig, Object.values(world.cameras))
     const c = new MapControls(freeCamera, surface.current)
     c.target = freeTarget
     c.minDistance = 2
