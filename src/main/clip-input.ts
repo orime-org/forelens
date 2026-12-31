@@ -176,16 +176,34 @@ export async function heardIn(
   return heard + levels
 }
 
-// How loud it is at every half second, for whoever cannot listen: the one who does calls a rustle loud.
+// Nothing at all is heard below this, in dBFS, not even a room, and a gap this many seconds long is noticed.
+const NOTHING = -70
+const GAP = 0.1
+// How loud it is at every half second, for whoever cannot listen: the one who does calls a rustle loud. Beside it where
+// nothing is heard at all: the loudest of a half second hides that a clock ticks out of a void.
 export function levelsIn(wav: Uint8Array): string {
   const { sampleRate, channel } = decodeWav(wav)
-  const tenth = Math.floor(sampleRate / 10)
-  const levels = Array.from({ length: Math.floor(channel.length / tenth) }, (_, n) => {
-    const energy = channel.subarray(n * tenth, (n + 1) * tenth).reduce((sum, x) => sum + x * x, 0) / tenth
-    return Math.max(-90, 10 * Math.log10(energy + 1e-12))
-  })
+  const every = (seconds: number): number[] => {
+    const size = Math.floor(sampleRate * seconds)
+    return Array.from({ length: Math.floor(channel.length / size) }, (_, n) => {
+      const energy = channel.subarray(n * size, (n + 1) * size).reduce((sum, x) => sum + x * x, 0) / size
+      return Math.max(-90, 10 * Math.log10(energy + 1e-12))
+    })
+  }
+  const levels = every(0.1)
+  const gaps: string[] = []
+  const fine = [...every(0.02).map((l) => l < NOTHING), false]
+  for (let i = 0, from = 0; i < fine.length; i++) {
+    if (fine[i]) continue
+    if ((i - from) * 0.02 >= GAP - 1e-9) gaps.push(`${(from * 0.02).toFixed(2)}-${(i * 0.02).toFixed(2)}`)
+    from = i + 1
+  }
   const halves = Array.from({ length: Math.ceil(levels.length / 5) }, (_, n) => `${n / 2} s ${Math.round(Math.max(...levels.slice(n * 5, n * 5 + 5)))}`)
-  return `Measured by the program, the loudest tenth of each half second in dBFS (somebody speaking stands at about -25; what is under -38 is a soft rustle or the room, whatever it was called above): ${halves.join(', ')}.`
+  return `Measured by the program, the loudest tenth of each half second in dBFS (somebody speaking stands at about -25; what is under -38 is a soft rustle or the room, whatever it was called above): ${halves.join(', ')}.${
+    gaps.length > 0
+      ? ` Nothing at all is heard, no room either, at ${gaps.slice(0, 40).join(', ')} s${gaps.length > 40 ? ` and at ${gaps.length - 40} more places` : ''}: between the lines of a voice by itself that is right; in a scene it sounds like a fault, and whatever the listener wrote down for these seconds is not there.`
+      : ''
+  }`
 }
 
 // Sheets of a clip's pictures at these seconds.
