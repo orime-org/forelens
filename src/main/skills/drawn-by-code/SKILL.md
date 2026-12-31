@@ -74,7 +74,7 @@ Three dimensions need a light with a direction, a softer one from the other side
 
 ## Words over the picture
 
-Subtitles are made when the user wants them. The words are those of the script, never those somebody heard; when each is said comes from the finished clip (`listen`). They break where the sentence breathes, one or two short lines at a time, come with the first word and go after the last one, lie clear of faces and of other words, and look the same in the whole film.
+Subtitles of what is spoken are never drawn on the page: ForeLens lays them over the film itself, in time with the voices, and the user chooses at the export whether they are in the picture (`subtitles` breaks them otherwise or writes a second language). They stand at the bottom of the picture, so keep that part clear of words and of what matters.
 
 ## Look at it as a stranger
 

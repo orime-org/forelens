@@ -7,6 +7,7 @@ import type { ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest, Step } from '../shared/workspace/records.js'
 import type { SceneBundle } from '../shared/scene-file.js'
+import type { SubtitleLine } from '../shared/subtitles.js'
 import type { Library } from '../shared/workspace/pictures.js'
 import { standsIn, type Placed } from '../shared/workspace/standing.js'
 import { joinedInside, madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspace/white-model.js'
@@ -56,6 +57,8 @@ export interface Studio {
   // A real video of a scene is ready: the window shows it as the scene's newest finished version. null: none is coming
   // any more, so the scene stops saying that one is being generated.
   realVideo(root: string, sceneId: string, file: string | null): void
+  // Lines of a scene's subtitles, written anew; the other lines stay.
+  writeSubtitles(root: string, sceneId: string, lines: SubtitleLine[]): void
   // A file of the project goes into the asset library, where the user sees it: `shows`, who or what it is of; `inUse`,
   // it is right and goes into every clip they are in; `base`, it is the one picture the rest of them is drawn from;
   // `state`, how they look in it; `out`, the files of them that are no longer in use.

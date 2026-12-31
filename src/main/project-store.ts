@@ -129,6 +129,16 @@ export function writeFileAtomic(file: string, data: string | Uint8Array): void {
   }
 }
 
+// A film with its subtitles beside it under the same name. A subtitle file that is already there is somebody's: it stays.
+export function saveFilm(file: string, bytes: Uint8Array, srt: string | null): void {
+  writeFileAtomic(file, bytes)
+  if (srt === null) return
+  const stem = file.replace(/\.[^./\\]+$/, '')
+  let beside = `${stem}.srt`
+  for (let n = 2; existsSync(beside); n++) beside = `${stem}-${n}.srt`
+  writeFileAtomic(beside, srt)
+}
+
 export function writeJsonAtomic(file: string, value: unknown): void {
   writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`)
 }

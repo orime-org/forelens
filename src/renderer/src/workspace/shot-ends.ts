@@ -3,7 +3,7 @@ import type { SceneBundle } from '../../../shared/scene-file.js'
 import { sceneBundle } from '../app/media.js'
 import { versionShown, type Workspace } from '../app/workspace.js'
 import { drawShotEnds, type ShotEnds } from '../engine/cover.js'
-import { bytesOf, useFilmVolume } from './film-volume.js'
+import { bytesOf, useFilmSound } from './film-volume.js'
 
 type Drawn = Record<string, ShotEnds[]>
 const NONE: ShotEnds[] = []
@@ -45,13 +45,13 @@ function filmAfter(ws: Workspace, sceneId: string | null): { sceneId: string; fi
 
 // The pictures each shot begins and ends on, of the preview or the finished film on screen, drawn a moment after the
 // last change; the old ones stay until then. Those of the finished film played next are drawn ahead,
-// and that film's address comes with them, and how loud the one on screen plays.
+// and that film's address comes with them, and what is heard in the one on screen.
 export function useShotEnds(
   ws: Workspace,
   bundle: SceneBundle | null,
   sceneId: string | null,
   film: string | null,
-): [ShotEnds[], nextFilm: string | null, volume: number] {
+): [ShotEnds[], nextFilm: string | null, sound: ReturnType<typeof useFilmSound>] {
   const next = film === null ? null : filmAfter(ws, sceneId)
   const [drawn, setDrawn] = useState<Drawn>({})
   const keep = (key: string, ends: ShotEnds[]): void => setDrawn((all) => ({ ...all, [key]: ends }))
@@ -60,5 +60,5 @@ export function useShotEnds(
   const nextBundle = useMemo(() => (nextId ? sceneBundle(ws, nextId) : null), [nextId, nextFiles, nextId && ws.ui.cutBySceneId[nextId], ws.project.format])
   useDrawn(bundle, ws.project.root, sceneId, film, keep)
   useDrawn(nextBundle, ws.project.root, nextId, next?.film ?? null, keep)
-  return [(sceneId && drawn[keyOf(sceneId, film)]) || NONE, next?.film ?? null, useFilmVolume(ws, film === null ? null : sceneId)]
+  return [(sceneId && drawn[keyOf(sceneId, film)]) || NONE, next?.film ?? null, useFilmSound(ws, film === null ? null : sceneId)]
 }

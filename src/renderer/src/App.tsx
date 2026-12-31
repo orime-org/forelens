@@ -26,7 +26,7 @@ import { Home } from './home/Home.js'
 import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
 import { newFreeRig } from './workspace/Stage.js'
 import { worldRefusal } from './workspace/actions.js'
-import { useSceneExport } from './workspace/SceneExportMenu.js'
+import { useSceneExport } from './workspace/scene-export.js'
 
 type Page = 'home' | 'project'
 

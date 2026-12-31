@@ -4,6 +4,7 @@ import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { cameraAt } from '../../../shared/edit-version.js'
 import { fitAspect } from '../../../shared/camera.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
+import type { Cue } from '../../../shared/subtitles.js'
 import type { Annotation, FreePose, Generation, PictureView } from '../../../shared/workspace/records.js'
 import { createIdPass, type IdPass } from '../engine/id-buffer.js'
 import { viewerLabels, type Label } from '../engine/labels.js'
@@ -16,6 +17,7 @@ import type { Vec3 } from '../../../shared/operations.js'
 import type { Translate } from '../i18n.js'
 import type { Look, pinOf, PreviewView } from '../app/workspace.js'
 import { Pin } from './Pin.js'
+import { SubtitlesOver } from './Subtitles.js'
 
 // What the small picture in the top-right corner of the viewer shows (design section 7, demo L888-893).
 export type Pip = { kind: 'cut' } | { kind: 'final'; generation: Generation } | null
@@ -84,6 +86,8 @@ interface Props {
   onFilmLength(url: string, seconds: number): void
   // How loud this film plays, so that every scene of the whole film is equally loud.
   volume: number
+  // Drawn over the picture; none while they are switched off.
+  subtitles: Cue[]
   t: Translate
   onView(view: PreviewView): void
   onFinal(generationId: string): void
@@ -550,6 +554,7 @@ export function Stage(props: Props): JSX.Element {
                 ),
             )}
           {finalVideo && !loaded.has(finalVideo) && <span className="film-loading" data-testid="film-loading" />}
+          {props.subtitles.length > 0 && !free && !compare && <SubtitlesOver cues={props.subtitles} at={props.frame / fps} aspect={aspect} />}
           <span className="viewport-label viewer-name">{viewerLabel}</span>
           {labels
             .filter((l) => l.visible)

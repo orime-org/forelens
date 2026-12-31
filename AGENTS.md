@@ -53,5 +53,5 @@ ForeLens is an open-source (Apache-2.0), local-first desktop app for film previs
 ## Dependencies and licences
 
 - **MIT, Apache-2.0, BSD and ISC dependencies may be added; anything else is checked before adding.** MPL-2.0 is allowed unmodified (file-level copyleft). No GPL or AGPL code in the app bundle; scripts that call Blender's Python API are GPL and live in their own separately shipped component.
-- **Bundled assets (models, animations, textures) are CC0 or Apache-2.0-compatible and may be redistributed in this repository.**
+- **Bundled assets (models, animations, textures) are CC0 or Apache-2.0-compatible and may be redistributed in this repository.** Fonts may also be under OFL-1.1, unmodified.
 - **Secrets never enter the repository.** `.env` is ignored; `.env.example` lists names only.

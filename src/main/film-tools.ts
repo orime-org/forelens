@@ -51,6 +51,7 @@ import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, w
 import { generateTool } from './generate-tool.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
+import { subtitleTool } from './subtitle-tool.js'
 
 // What the window answers to placeCamera.
 const PlacedSchema = z.object({
@@ -806,5 +807,5 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
   ]
-  return [...tools, takeApart(root, studio, keep), ...(make ? [generateTool(root, studio, judge, keep, make)] : [])]
+  return [...tools, takeApart(root, studio, keep), subtitleTool(root, studio), ...(make ? [generateTool(root, studio, judge, keep, make)] : [])]
 }

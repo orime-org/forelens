@@ -569,6 +569,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       if (waiting) return { ...ws, generations: ws.generations.map((g) => (g === waiting ? { ...g, ...ready } : g)) }
       return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), mode: 'delivery', costUsd: 0, ...ready }] }
     }
+    case 'writeSubtitles':
+      return {
+        ...ws,
+        scenes: ws.scenes.map((s) =>
+          s.id === action.sceneId
+            ? { ...s, subtitles: [...(s.subtitles ?? []).filter((k) => !action.lines.some((l) => l.line === k.line)), ...action.lines] }
+            : s,
+        ),
+      }
     // A generation waited for again after a reopen already has its message.
     case 'backgroundStarted': {
       const id = `job-${action.jobId}`
@@ -691,6 +700,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       set: s.place ? { id: placeId(s.place), name: s.place } : (same?.set ?? null),
       files: same?.files ?? null,
       lightCues: same?.lightCues ?? [],
+      ...(same?.subtitles ? { subtitles: same.subtitles } : {}),
     }
   })
   const format = b.format ?? ws.script.format

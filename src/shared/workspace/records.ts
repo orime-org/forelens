@@ -6,6 +6,7 @@ import { GroundMarkSchema } from '../ground-marks.js'
 import { AnswerSchema, CardSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 import { MovingSchema, NumberSchema, PlaceThingsSchema } from './things.js'
+import { SubtitleLineSchema } from '../subtitles.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
 // project records use the same shapes; how they are stored on disk is decided when each record is wired up.
@@ -413,6 +414,8 @@ export const WorkspaceSceneSchema = z.object({
   // null until the scene has been staged; the sample's scenes always have one.
   files: SceneFilesSchema.nullable(),
   lightCues: z.array(LightCueSchema),
+  // What was written or moved in its subtitles; the rest follows from its lines and their voices.
+  subtitles: z.array(SubtitleLineSchema).optional(),
 })
 
 export const QueuedMessageSchema = z.object({ id: Id, agentId: Id, text: z.string(), attachments: z.array(AttachmentSchema) })

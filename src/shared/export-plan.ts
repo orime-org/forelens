@@ -7,8 +7,8 @@ import type { SceneBundle } from './scene-file.js'
 export const ExportTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cut'), sceneId: z.string() }),
   z.object({ kind: z.literal('camera'), sceneId: z.string(), cameraId: z.string().min(1) }),
-  // A scene's finished video with its preview in the corner.
-  z.object({ kind: z.literal('beside'), sceneId: z.string() }),
+  // A scene's finished video, by itself or with its preview.
+  z.object({ kind: z.literal('final'), sceneId: z.string() }),
   // The whole film, called what the project is called.
   z.object({ kind: z.literal('film'), title: z.string() }),
 ])

@@ -13,6 +13,7 @@ import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
 import type { LinkedFile, MadeFile, OwnRecord } from '../../shared/made-files.js'
 import type { Sound } from '../../shared/sound.js'
+import type { SubtitleLine } from '../../shared/subtitles.js'
 import type { OutsideState, OutsideTool } from '../../shared/outside-tools.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
@@ -144,7 +145,8 @@ interface ForeLensBridge {
             state?: string
             out?: string[]
           }
-        | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null },
+        | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }
+        | { runId: string; kind: 'subtitles'; root: string; sceneId: string; lines: SubtitleLine[] },
     ) => void,
   ): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
@@ -165,8 +167,9 @@ interface ForeLensBridge {
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same
   // key share what they store.
   showPage(key: string, html: string, file?: string): Promise<string>
-  // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
-  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
+  // root is the folder of the project the export started in; null asks where to save. `srt`: its subtitles, saved beside
+  // it under the same name. Resolves to null when cancelled.
+  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array, srt: string | null): Promise<string | null>
   // Shows a file exported in this run in the system's file manager.
   showExport(file: string): Promise<void>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the

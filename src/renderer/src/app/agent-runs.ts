@@ -439,6 +439,10 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           dispatchTo(e.root, { type: 'addRealVideo', sceneId: e.sceneId, url: e.url })
           return
         }
+        if (e.kind === 'subtitles') {
+          dispatchTo(e.root, { type: 'writeSubtitles', sceneId: e.sceneId, lines: e.lines })
+          return
+        }
         if (e.kind === 'plan') {
           dispatchTo(e.projectId, { type: 'applyBreakdown', breakdown: e.plan })
           return

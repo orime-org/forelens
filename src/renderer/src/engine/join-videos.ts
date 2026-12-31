@@ -1,9 +1,12 @@
 import { ALL_FORMATS, BufferSource, Input, MP4, VideoSampleSink, type InputVideoTrack, type VideoSample } from 'mediabunny'
 import { encodeWav } from '../../../shared/sound.js'
-import { duckOf, levelOf, levelsAmong, ratio, type Span } from '../../../shared/loudness.js'
+import { duckOf, levelOf, levelsAmong, ratio, spokenSpans, type Span } from '../../../shared/loudness.js'
+import { plannedSpans, saidIn, spokenLines, type Cue, type Languages } from '../../../shared/subtitles.js'
+import type { Sound } from '../../../shared/sound.js'
 import type { Measured } from '../../../shared/uneven.js'
 import { GREY, stepBetween, type Step } from '../../../shared/camera-moves.js'
 import { channelsOf, encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
+import { drawSubtitles, loadSubtitleFont } from './subtitles.js'
 
 const ownLevel =
   (spoken: Span[]) =>
@@ -15,18 +18,25 @@ const ownLevel =
       spoken.map((s) => ({ from: s.from - at, to: s.to - at })),
     )
 
-// By how many decibels a film has to be moved for its voices to stand where those of all films do; null when it has none.
-export async function filmLevel(bytes: Uint8Array, spoken: Span[]): Promise<number | null> {
+// What is heard in the finished film of a scene: by how many decibels it has to be moved for its voices to stand where
+// those of all films do, null when it has none, and when each line is said.
+export async function filmSound(bytes: Uint8Array, sounds: Sound[], fps: number): Promise<{ level: number | null; said: Record<string, Span> }> {
+  const spoken = spokenSpans(sounds, fps)
+  const planned = plannedSpans(sounds, fps)
   const sound = spoken.length > 0 ? await soundOf(bytes) : null
-  return ownLevel(spoken)({ sound, at: 0, from: 0, to: sound?.duration ?? 0 })
+  if (!sound) return { level: null, said: planned }
+  return {
+    level: ownLevel(spoken)({ sound, at: 0, from: 0, to: sound.duration }),
+    said: spokenLines(sounds).length > 0 ? saidIn(channelsOf(sound), sound.sampleRate, planned) : planned,
+  }
 }
 
-// The top corner that has nothing in it that matters differs from scene to scene.
-export type Corner = 'right' | 'left'
-// A video that plays in a top corner of a clip; `second` says which of its seconds belongs to one of the clip.
+// Where the preview of a finished video plays: whole and as large below it, beside it when the film is upright, or small in the top corner that has nothing
+// in it that matters, which differs from scene to scene.
+export type Place = 'under' | 'right' | 'left'
+// A video that plays with a clip; `second` says which of its seconds belongs to one of the clip.
 export interface Beside {
   bytes: Uint8Array
-  corner: Corner
   second(at: number): number
 }
 // How wide it is of the picture and how far from its edges: small enough to stay clear of a head in the middle.
@@ -57,11 +67,21 @@ async function follow(bytes: Uint8Array): Promise<{ at(second: number): Promise<
   }
 }
 
-function drawBeside(context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, picture: VideoSample, corner: Corner): void {
-  const { width, height } = context.canvas
+// The size of a film with its whole preview, and where in it the preview begins.
+const upright = (film: { width: number; height: number }): boolean => film.height > film.width
+export const withPreview = (film: { width: number; height: number }): { width: number; height: number } =>
+  upright(film) ? { width: film.width * 2, height: film.height } : { width: film.width, height: film.height * 2 }
+const previewAt = (film: { width: number; height: number }): [x: number, y: number] => (upright(film) ? [film.width, 0] : [0, film.height])
+function drawBeside(
+  context: OffscreenCanvasRenderingContext2D,
+  { width, height }: { width: number; height: number },
+  picture: VideoSample,
+  place: Place,
+): void {
+  if (place === 'under') return picture.draw(context, ...previewAt({ width, height }), width, height)
   const [w, gap, edge] = [BESIDE.width * width, BESIDE.gap * width, width / 480]
   const h = (w * height) / width
-  const x = corner === 'left' ? gap : width - gap - w
+  const x = place === 'left' ? gap : width - gap - w
   context.save()
   context.beginPath()
   context.roundRect(x - edge, gap - edge, w + 2 * edge, h + 2 * edge, 3.5 * edge)
@@ -74,6 +94,8 @@ function drawBeside(context: CanvasRenderingContext2D | OffscreenCanvasRendering
   context.restore()
 }
 
+export const secondsOf = (bytes: Uint8Array): Promise<number> => new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).computeDuration()
+
 // Whether a file is what joining gives: drawn again it would only lose, and playing and exporting the film make its scenes
 // equally loud by themselves.
 async function asJoined(bytes: Uint8Array): Promise<boolean> {
@@ -85,28 +107,38 @@ async function asJoined(bytes: Uint8Array): Promise<boolean> {
 // The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
 // of `frame`. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
 // (`spoken`, in seconds of the whole, and each clip's own, in seconds of the clip), and `laid` is heard with it: music goes down by itself under the voices.
+// With `place` each clip's preview plays with it there; "under" makes the picture twice as large, and a clip that is itself
+// a preview stands in the half of the previews. `subtitles`: the languages in which each clip's `cues` are drawn into its picture.
 export async function joinVideos(
-  clips: { bytes: Uint8Array; from?: number | undefined; to?: number | undefined; spoken?: Span[]; beside?: Beside | undefined }[],
+  clips: {
+    bytes: Uint8Array
+    from?: number | undefined
+    to?: number | undefined
+    spoken?: Span[]
+    beside?: Beside | undefined
+    cues?: Cue[] | undefined
+  }[],
   ownSound = true,
   laid: { bytes: Uint8Array; at: number; volume: number; music: boolean }[] = [],
   lines: Span[] = [],
   frame?: { width: number; height: number },
   onProgress?: (seconds: number) => void,
+  { place, subtitles }: { place?: Place | undefined; subtitles?: Languages | undefined } = {},
 ): Promise<Uint8Array> {
   const [only, ...others] = clips
   const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside
   if (whole && ownSound && laid.length === 0 && !frame && (await asJoined(only.bytes))) return only.bytes
   let seconds = 0
   const spoken = [...lines]
-  const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined }[] = []
-  for (const [i, { bytes, from = 0, to, spoken: own = [], beside }] of clips.entries()) {
+  const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined; cues: Cue[] }[] = []
+  for (const [i, { bytes, from = 0, to, spoken: own = [], beside, cues = [] }] of clips.entries()) {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error(`clip ${i + 1} has no video`)
     const whole = await input.computeDuration()
     const end = Math.min(whole, to ?? whole)
     if (from >= end) throw new Error(`clip ${i + 1} is ${whole.toFixed(1)} seconds long: there is nothing of it from ${from} to ${end.toFixed(1)}`)
-    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null, beside })
+    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null, beside, cues: subtitles ? cues : [] })
     spoken.push(...own.map((s) => ({ from: s.from + seconds - from, to: s.to + seconds - from })))
     seconds += end - from
   }
@@ -124,19 +156,29 @@ export async function joinVideos(
     const loud = volume * ratio(under)
     sounds.push({ sound, at, volume: loud, duck: music && loud > 0 ? duckOf(channelsOf(sound), sound.sampleRate, 20 * Math.log10(loud)) : 0 })
   }
-  return encodeCanvas({ width, height }, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds, spoken) : null, async (context, add) => {
-    for (const { track, at, from, to, beside } of parts) {
+  await loadSubtitleFont(parts.flatMap((p) => p.cues))
+  const size = place === 'under' ? withPreview({ width, height }) : { width, height }
+  // The picture of the film alone, when it is only half of what is encoded.
+  const own = place === 'under' ? new OffscreenCanvas(width, height).getContext('2d')! : null
+  return encodeCanvas(size, undefined, sounds.length > 0 ? await soundTogether(sounds, seconds, spoken) : null, async (context, add) => {
+    for (const { track, at, from, to, beside, cues } of parts) {
       const preview = beside && (await follow(beside.bytes))
       // A model's 16:9 is a few pixels off: such a clip fills the frame. One of another shape stands in it whole.
       const shape = track.displayWidth / track.displayHeight / (width / height)
       const fit = Math.abs(shape - 1) < 0.05 ? 'cover' : 'contain'
       for await (const sample of new VideoSampleSink(track).samples(from, to)) {
-        context.fillRect(0, 0, width, height)
-        sample.drawWithFit(context, { fit })
+        context.fillRect(0, 0, size.width, size.height)
+        const film = own ?? context
+        film.fillRect(0, 0, width, height)
+        sample.drawWithFit(film, { fit })
+        const [x, y] = own && !beside ? previewAt({ width, height }) : [0, 0]
+        if (own) context.drawImage(own.canvas, x, y)
         // The first picture may have begun before `from`.
         const begins = Math.max(from, sample.timestamp)
         const ends = Math.min(to, sample.timestamp + sample.duration)
-        if (preview) drawBeside(context, await preview.at(beside.second(begins)), beside.corner)
+        if (preview && place) drawBeside(context, { width, height }, await preview.at(beside.second(begins)), place)
+        const now = cues.filter((c) => c.from <= begins + 1e-3 && begins + 1e-3 < c.to)
+        if (subtitles && now.length > 0) drawSubtitles(context, { x, y, width, height }, now, subtitles)
         if (ends > begins) await add(at + begins - from, ends - begins)
         onProgress?.(at + ends - from)
         sample.close()

@@ -51,7 +51,7 @@ import type { ProjectOpenResult, ProjectProblem } from '../shared/project-proble
 import type { PhysicsInput, SceneBundle } from '../shared/scene-file.js'
 import { forgetPages, serveAgentPages, staysPut, trackPages } from './agent-pages.js'
 import { setAppMenu } from './menu.js'
-import { writeFileAtomic } from './project-store.js'
+import { saveFilm } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
 import { speak, SpokenLineSchema } from './voice.js'
@@ -158,6 +158,7 @@ void app.whenReady().then(() => {
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
+    writeSubtitles: (root, sceneId, lines) => windowContents?.send('agent:event', { runId: '', kind: 'subtitles', root, sceneId, lines }),
     realVideo: (root, sceneId, file) =>
       windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
@@ -474,14 +475,15 @@ void app.whenReady().then(() => {
     return file
   }
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
-  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
+  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown, rawSrt: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
-    if (typeof root === 'string') return remember(host.saveExport(root, target, bytes))
+    const srt = z.string().nullable().parse(rawSrt)
+    if (typeof root === 'string') return remember(host.saveExport(root, target, bytes, srt))
     const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
       defaultPath: exportFileName(ExportTargetSchema.parse(target), new Date()),
     })
     if (picked.canceled || !picked.filePath) return null
-    writeFileAtomic(picked.filePath, bytes)
+    saveFilm(picked.filePath, bytes, srt)
     return remember(picked.filePath)
   })
   ipcMain.handle('export:show', (_event, file: unknown) => {

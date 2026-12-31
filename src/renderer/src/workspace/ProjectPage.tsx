@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { Maximize, MessageSquarePlus, X } from 'lucide-react'
+import { Maximize, MessageSquarePlus } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
 import { shownPath, withDuration, writtenActions } from './actions.js'
 import { type Locale, type Translate } from '../i18n.js'
@@ -38,7 +38,10 @@ import { StatusBar } from './StatusBar.js'
 import { Stage, type FreeRig, type Pick } from './Stage.js'
 import { Timeline, type PlayState } from './Timeline.js'
 import { SceneTabs } from './SceneTabs.js'
-import { SceneExportMenu, type SceneExport } from './SceneExportMenu.js'
+import type { SceneExport } from './scene-export.js'
+import { SceneExportMenu } from './SceneExportMenu.js'
+import { useSubtitles } from './Subtitles.js'
+import { LatestNotice } from './LatestNotice.js'
 import { FilmView } from '../film/FilmView.js'
 import { PageView } from '../pages/PageView.js'
 import { AssetLibrary } from '../library/AssetLibrary.js'
@@ -149,7 +152,8 @@ export function ProjectPage({
     // An agent that was removed has no chat to open; the director answers for its work.
     dispatch({ type: 'selectAgent', agentId: (ws.agents.find((a) => a.id === to.agentId) ?? defaultDirector(ws)).id, tab: 'chat' })
   }
-  const [filmExport, setFilmExport] = useState(false)
+  // The film, or the one scene, whose export is being asked about.
+  const [filmExport, setFilmExport] = useState<{ sceneId?: string } | null>(null)
   const [note, setNote] = useState<NoteDraft | null>(null)
   const [highlight, setHighlight] = useState<ReadonlySet<string>>(NO_HIGHLIGHT)
   const [dropZone, setDropZone] = useState<'chat' | 'note' | 'assets' | null>(null)
@@ -175,7 +179,9 @@ export function ProjectPage({
   // While the whole film is watched, the white model does not cover its picture.
   const [watching, setWatching] = useState(false)
 
-  const [shotEnds, nextFilm, volume] = useShotEnds(ws, bundle, sceneId, finalPlays ? final!.videoUrl : null)
+  const [shotEnds, nextFilm, filmSound] = useShotEnds(ws, bundle, sceneId, finalPlays ? final!.videoUrl : null)
+
+  const subtitles = useSubtitles({ ws, dispatch, bundle, film: finalPlays ? final!.videoUrl : null, said: filmSound.said, buffers, t })
 
   // A newly opened scene starts at its first frame, or where a jump asked it to.
   useEffect(() => {
@@ -445,7 +451,6 @@ export function ProjectPage({
   const otherCut = compare && ws.ui.look === 'preview' ? scene?.files?.scene.editVersions.find((v) => v.id !== shownCut) : undefined
   const compareBundle = otherCut && scene ? sceneBundle(ws, scene.id, otherCut.id) : null
 
-  const latestNote = ws.notifications.at(-1)
   const page = ws.ui.pageId ? ws.pages.find((p) => p.id === ws.ui.pageId) : null
 
   const statusBar = (
@@ -507,20 +512,7 @@ export function ProjectPage({
             }}
             onProblem={openProblem}
           />
-          {latestNote && (
-            <div className="notice" data-testid="notice">
-              <span className="notice-text" title={latestNote.text}>
-                <b>{t('notification.speaker', { name: t('notification.director') })}</b> {latestNote.text}
-                {ws.notifications.length > 1 && ` ${t('notification.more', { count: ws.notifications.length - 1 })}`}
-              </span>
-              <button className="look" data-testid="notice-look" onClick={() => openNotification(latestNote)}>
-                {t('notification.look')}
-              </button>
-              <button className="icon-button" data-testid="notice-dismiss" onClick={() => dispatch({ type: 'dismissNotification' })}>
-                <X />
-              </button>
-            </div>
-          )}
+          <LatestNotice ws={ws} dispatch={dispatch} t={t} onLook={openNotification} />
         </div>
         {paper ? (
           <ScriptView
@@ -543,7 +535,7 @@ export function ProjectPage({
               jumpTo(target)
             }}
             onPlay={filmReady(ws) ? playFilm : null}
-            onExport={() => setFilmExport(true)}
+            onExport={() => setFilmExport({})}
             onMaker={(...shot) => void setShotMaker(...shot)}
             onAnnotateScript={(note, at) => annotateAt({ kind: 'script', ...note }, at)}
           />
@@ -628,6 +620,7 @@ export function ProjectPage({
                 >
                   {t('viewer.grid')}
                 </button>
+                {subtitles.toggle}
                 <button
                   data-testid="annotate"
                   className={ws.ui.annotating ? 'annotating-on' : ''}
@@ -644,7 +637,7 @@ export function ProjectPage({
                 >
                   <Maximize />
                 </button>
-                <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} job={sceneExport} t={t} />
+                <SceneExportMenu ws={ws} bundle={bundle} buffers={buffers} job={sceneExport} t={t} onFinal={() => setFilmExport({ sceneId: scene.id })} />
                 <button
                   data-testid="open-results"
                   className={drawer === 'results' ? 'open' : ''}
@@ -671,7 +664,8 @@ export function ProjectPage({
                 nextVideo={nextFilm}
                 watching={watching}
                 onFilmLength={(url, seconds) => setFilmFrames((all) => ({ ...all, [url]: Math.floor(seconds * bundle.fps) }))}
-                volume={volume}
+                volume={filmSound.volume}
+                subtitles={subtitles.over}
                 t={t}
                 onView={(view) => dispatch({ type: 'setUi', ui: { preview: view } })}
                 onFinal={(id) => pickFinal(scene.id, id)}
@@ -697,6 +691,7 @@ export function ProjectPage({
               bundle={bundle}
               entities={scene.files.scene.entities}
               soundDurations={durationsOf(buffers ?? {})}
+              {...subtitles.row}
               frame={frame}
               length={length}
               playState={playState}
@@ -785,6 +780,7 @@ export function ProjectPage({
           />
         </FileOpening>
       )}
+      {subtitles.box}
       {problemBox && bundle && sceneId && (
         <ProblemBox
           key={`${problemBox.mark.entityId}-${problemBox.mark.startFrame}-${problemBox.mark.problems[0]?.detail ?? problemBox.mark.stale?.id}`}
@@ -828,7 +824,7 @@ export function ProjectPage({
       {spending && ws.project.root && (
         <SpendingRecords t={t} locale={locale} root={ws.project.root} nameOf={(id) => nameOf(ws, id)} shown={spending.id} onClose={() => setSpending(null)} />
       )}
-      {filmExport && <FilmExportDialog ws={ws} job={sceneExport} t={t} onClose={() => setFilmExport(false)} />}
+      {filmExport && <FilmExportDialog ws={ws} {...filmExport} job={sceneExport} t={t} onAsk={askDirector} onClose={() => setFilmExport(null)} />}
       {note && (
         <AnnotationBox
           ws={ws}

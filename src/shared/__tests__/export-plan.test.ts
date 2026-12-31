@@ -33,7 +33,7 @@ describe('exportFileName', () => {
   it('names the file after the scene, the target and the time', () => {
     const at = new Date('2026-12-12T07:10:05Z')
     expect(exportFileName({ kind: 'cut', sceneId: 'reading' }, at)).toBe('reading-cut-20261212-071005.mp4')
-    expect(exportFileName({ kind: 'beside', sceneId: 'reading' }, at)).toBe('reading-beside-20261212-071005.mp4')
+    expect(exportFileName({ kind: 'final', sceneId: 'reading' }, at)).toBe('reading-final-20261212-071005.mp4')
     expect(exportFileName({ kind: 'camera', sceneId: 'reading', cameraId: 'cam-b' }, at)).toBe('reading-cam-b-20261212-071005.mp4')
   })
 

@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('forelens', {
   getAudio: (file: string) => ipcRenderer.invoke('project:audio', file),
   getVoice: (line: unknown) => ipcRenderer.invoke('project:voice', line),
   showPage: (key: string, html: string, file?: string) => ipcRenderer.invoke('page:show', key, html, file),
-  saveExport: (root: string | null, target: unknown, bytes: Uint8Array) => ipcRenderer.invoke('export:save', root, target, bytes),
+  saveExport: (root: string | null, target: unknown, bytes: Uint8Array, srt: string | null) => ipcRenderer.invoke('export:save', root, target, bytes, srt),
   showExport: (file: string) => ipcRenderer.invoke('export:show', file),
   pickProjectFolder: () => ipcRenderer.invoke('project:pickFolder'),
   createProject: (path: string) => ipcRenderer.invoke('project:create', path),

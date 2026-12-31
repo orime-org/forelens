@@ -1756,6 +1756,15 @@ button.annotating-on {
   object-fit: contain;
   background: var(--color-viewport);
 }
+/* As an export draws them, over a film or the preview. */
+.subtitles-over {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 /* A film still loading: a ring that turns, not shown for one that comes at once. */
 .film-loading {
   position: absolute;
@@ -3182,6 +3191,19 @@ input[aria-invalid='true'] {
   width: calc(var(--spacing-md) + var(--spacing-xs));
   height: 100%;
   cursor: ew-resize;
+}
+.block-grip.start {
+  right: auto;
+  left: 0;
+}
+.subtitle-block {
+  cursor: grab;
+  touch-action: none;
+}
+.subtitle-box label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
 }
 .block-grip:hover {
   background: var(--color-primary);
