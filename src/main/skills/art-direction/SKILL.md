@@ -41,6 +41,10 @@ Clothes say who someone is, what they can afford, what they want to be taken for
 
 ForeLens comes with a library of costumes, hats and bags of many times, countries and trades: `costumes.md`, beside this file, one line each. The user picks from it by looking, and names one as their interface does; search the file for that name. For a period, a people or a trade, search it yourself before you describe clothes from memory. Write the costume's id and its words into the person's description, and add what makes it theirs: how worn it is, what is missing, mended or stained, how it sits on this body. When the look the film needs is not there, describe it in words. Hair works the same way: `hairstyles.md`, beside this file, has the hairstyles that come with ForeLens. A person's description always says the hair: its cut, length, parting, texture, colour and how it is tied. Clothes or hair somebody wears only for a time are a state, with the id in what changes.
 
+People who are only seen in a photo, on a poster, on a screen or in a painting are people of the film too. Say who they are, how old they are there and what they have on, and whether they are somebody the film also shows in the flesh, or each picture shows someone else.
+
+How large things are is seen by what is beside them. Write down once, for whatever is handled or seen near, what goes into what and what is as large as what: the photo fits into the lid, the lid covers the dial, the watch lies in a palm. The white model is built to that, and it holds in every shot.
+
 ## Writing it down
 
 The film's "style" opens the prompt of every picture and video, of an empty room, a person on plain ground and a single cup alike, and whatever it names is painted there. So ask of each word: is it still true of a picture of one cup on empty ground? What is not has a place of its own:

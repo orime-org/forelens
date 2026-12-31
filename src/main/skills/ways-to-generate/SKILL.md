@@ -46,19 +46,13 @@ People, light and movement hold together inside one clip and drift apart between
 Settle each join before either side is made:
 
 - Cut where something carries the eye across: a look, a turn, a line that begins, a change of size. Put down for both sides where everyone is, how they stand, where they look, what is in which hand and which way things move. The last picture of the clip before (`take_frame`) may go into `images` of the next for the clothes, the things held and the light, never for its framing: say so in the prompt.
-- Keep a movement of a body on one side of the join, or let the second shot begin when it is over.
+- Keep a movement of a body on one side of the join, or let the second shot begin when it is over. Where the second one has to come into it, its words say how far it has got ("the lid is already half open, his thumb still on its edge"), or it is done all over again.
 - Record both stretches a little longer at the join than the final cut has them, half a second or more, so that each is a whole number of seconds. `place_real_video` takes a clip in part (`from`, `to`), so you choose the frame each side is cut at.
 - Then look at both sides together, half a second of each: pose, eyes, hands, things, light, the sound of the room, how loud and from how near the voice is. What does not meet is made again; a dissolve does not hide it.
 
 ## Shots drawn by code
 
-Nobody takes a movement drawn by code for a living one, so it has to mean something. What makes it look cheap is nearly always that things move because they can.
-
-- **Everything between coming and going does something**: it counts, grows, points, gives way to the next. What only sways, breathes or drifts so that the picture is not still is left out; a still picture is better.
-- **The sound leads.** Where somebody speaks, a thing appears on the word that names it, not before. When there is more to read than the words leave time for, cut the text, never stretch the shot.
-- **A rest before what matters**: a third of a second in which nothing moves, then the number, the name, the turn.
-- **Over a cut the movement goes on**: what leaves to the left at some speed is followed by what comes from the right at that speed, along the same line. Two shots that move against each other read as a jolt.
-- **Few ways of changing over**: two or three for the whole film, each with its meaning (another place, another time, a blow), and a plain cut for all the rest.
+Whatever has to be exact, words, figures, maps, screens, how a thing works inside, is a page that `render_shot` films. The drawn-by-code skill says how such a shot is made so that it is understood.
 
 ## Hold it against the white model
 
@@ -81,7 +75,7 @@ Never send the same input again. Say what is wrong, find the step it comes from,
 | Refused by the service, nothing made | the reason it gives. Never send it again as it is. When it names something the story does not need, change that one thing; when the story needs it, or no reason is given, tell the user which shot it is and offer another way to show it: a sound, a shadow, the face of somebody who sees it |
 | A strange voice, music that should not be there | the voice file, or the words on sound |
 
-When only one shot of a scene is wrong, make that shot again, whole, from its own stretch and join it in at its cuts with `place_real_video`. When it shows nearly the same view as the shot before it, make the two again as one, or give it a clearly different camera first. When the second try has not mended it, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.
+When only one shot of a scene is wrong, make that shot again, whole, from its own stretch and join it in at its cuts with `place_real_video`. When it shows nearly the same view as the shot before it, make the two again as one, or give it a clearly different camera first. When the same fault is there after the second try, no third one goes out with only other words: draw the moment first (reference-pictures, "One moment of a shot"), when it is a size, a hand or the feeling a face ends in; when the reason is that the seconds are too few, the plan takes acts out or gives the shot more time. When that does not mend it either, stop and tell the user what you found and what you propose: a change to the shot often does what another try does not, such as a camera from where the hand and the thing are both plain, a cut just before the touch and one just after it, or showing only what the touch does.
 
 One fault comes back however it is told: a clip that cuts back to a view it has shown before shows it as it was then. Something was switched, opened, broken or put down in between, and the picture after the cut has it on, shut, whole or up again; two clips in a row lit a lamp anew and stood its lever up. More words do not mend it. Make the shots after the change as a stretch of their own, given only pictures of how things are by then and none of how they were; its words say how things are from the first picture on and do not name the change. A stretch too short to be sent is recorded longer, with stillness before or after, and trimmed when it is joined in.
 

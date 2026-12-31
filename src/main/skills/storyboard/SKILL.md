@@ -48,12 +48,21 @@ The user sees the same shots as pictures and can pick one for a shot of the film
 
 Do not spend the closest shot early, or on everything. When all is close, nothing is.
 
+## What can be filmed
+
+A video model has seen a thousand people pour tea and hardly one set a hairspring. So for each act the story turns on, keep two things apart: **what it has to tell**, which is settled, and **how it is shown**, which is not. "He sees that it runs again" can be the wheel, or his breath held and let go and the ticking.
+
+- **Hard for a model**: something small that turns, swings or is threaded; a thing handed over and turned round in one go; the same thing passing from one hand into the other; an act done behind glass or at the edge of a door; an expression that lets go. Look for the everyday acts that tell the same, for a sound, or for the moment just after. Where it has to be seen, give it a shot of its own, near, with that one thing in it, or put a cut between the hand that gives and the hand that has it.
+- **One thing is done in a shot**, with a state it starts from and one it comes to rest in, and time to see both. A shot of six seconds with seven acts came back with most of them half done; cut down to three, each had its time. When it is too full, take acts out; do not make them faster.
+- **The same fault twice means another way of showing it**, not another wording: another part of the body, another side, a cut, a sound. What the shot has to tell stays.
+- **What nobody can see happen**, somebody who is gone, a thing that is suddenly another, is told by before and after, with the cut or a look away between them.
+
 ## Fights and chases
 
 - What does each of them want here, and what are they afraid to lose? People differ in what they give up under pressure, not in the colour of their blows.
 - Every move answers the one before: a balance lost, a hand that is busy, a way that is shut. Take one out: if the next could still happen unchanged, it does nothing.
 - One clear picture of who is where, how far apart and where the way out is, before it gets close; then a landmark that stays in sight.
-- One blow turns it, and the viewer can say why it worked this time. That one gets the time and the closeness; the others are told in a sentence. What nobody could reach from where they stand is mended in the staging.
+- One blow turns it, and the viewer can say why it worked this time. What it has done to a body, a coat, a wall is seen in every shot after it. That one gets the time and the closeness; the others are told in a sentence. What nobody could reach from where they stand is mended in the staging.
 - Whoever is not fighting does something too: nobody stands and waits for their turn.
 - The more they move, the less the camera does, or nobody can read it: a great move of the camera is over before the blow, or begins after it. The blow that turns it is seen from where it starts to what it does, in one shot.
 

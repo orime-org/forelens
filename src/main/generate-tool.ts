@@ -373,7 +373,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             const of = shows && `${shows}${state ? ` as "${state}"` : ''}`
             const still =
               listed?.modality === 'audio'
-                ? `"${title}", a sound: ${of ? `the voice of ${of}, alone` : 'music, an effect or an ambience, by itself'}`
+                ? `"${title}", a sound: ${of ? `the voice of ${of}, alone` : 'music, an effect, an ambience or the words of a narrator, by itself'}`
                 : of
                   ? isPlace(library, shows)
                     ? `the picture that settles what the place ${of} looks like, with nobody in it`

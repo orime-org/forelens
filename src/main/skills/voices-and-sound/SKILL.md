@@ -16,6 +16,7 @@ The video model makes the sound together with the picture: the words with the mo
 | The score, when it runs on into another clip | one piece for the whole stretch, laid under the joined clips |
 | The sounds of what is seen (steps, a bowl set down, cloth, a door), missing or wrong in a clip that is otherwise right | made from its finished picture, laid under it |
 | Something that is heard and not seen | from words, laid under it |
+| A narrator, whom nobody ever sees | from words, the whole narration in one go, laid under the pictures |
 
 ## What is heard, and why
 
@@ -26,6 +27,7 @@ A list of everything that could make a noise is heard as noise. Settle for each 
 - **What goes away?** Before the moment that matters take a sound out rather than putting one in: the fridge stops, the street is gone, and everybody listens.
 - **Who hears it?** The sound can be with one person: dull behind a door, everything far off after bad news.
 - **What need not be seen?** A car that stops outside, a plate in the next room: heard, it tells as much as a shot of it, and leaves the viewer something to picture.
+- **Will a telephone play it?** What lives only in the depth, an engine far off, a rumble, thunder, is nothing on a small loudspeaker. When the story needs it, it has something higher in it too: a window that rattles, a cup that rings.
 - **What is the music for?** It does not say again what the faces say. Let it come in once something has happened, and leave before anyone is used to it.
 
 ## One voice for each character
@@ -47,11 +49,17 @@ Then:
 
 ## In the prompt
 
-`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. A voice from elsewhere is told as one: "Wang's voice from the next room; nobody in the picture speaks". Of a stretch without a line, where mouths are seen, say that nobody speaks. Before each line comes what the speaker feels and how it is said: loudness, pace, what the voice does ("ashamed, almost in a whisper, the voice breaking on the last word"). A line without it is read out in any mood, so a calm one says so too: "calm and friendly, at an even pace". Name the language when it is not the prompt's own. The words stay exactly as in the script.
+`audios` hold the voice of everyone who speaks in the clip, each named: "{{ref:audios:1}} is Lin's voice: take only its timbre, not its words, its pace or its mood." With several speakers say of each line who says it, by name and by what is seen of them ("Lin, on the left, without looking up, says coldly: …"), and never let two speak at once. A voice from elsewhere is told as one: "Wang's voice from the next room; nobody in the picture speaks". A clip that is given a voice likes to use it: one of two people bent over a watch came back with a sentence nobody had written. So say of every clip with `audios`, once for the whole of it, that only the lines in quotes are spoken, and that apart from them nobody says, hums or whispers anything and mouths stay as people keep them who are silent; and of a stretch without a line, where mouths are seen, that nobody speaks. A clip longer than what happens in it is filled with talk as well. Before each line comes what the speaker feels and how it is said: loudness, pace, what the voice does ("ashamed, almost in a whisper, the voice breaking on the last word"). A line without it is read out in any mood, so a calm one says so too: "calm and friendly, at an even pace". Name the language when it is not the prompt's own. The words stay exactly as in the script. One case is different: a character that came back with a wrong reading or as another word twice may be written in the prompt, and only there, with a common one that has just the sound it should have; the script, the timeline and any subtitle keep the right one. That is worth one try and does not always help; then the director finds another word.
 
 A model that takes no `audios`, such as Kling 4.5, cannot keep a voice.
 
 The stand-in voice of the previz only shows when a line is said and how long it takes. It is never a reference and never in the film.
+
+## A narrator
+
+A voice nobody in the film belongs to is made with `qwen3-tts-voice-design`: its `prompt` is the words, its `voice_description` who speaks and how (age, pitch, rough or clear, how fast, how near), its `language` the film's. Two runs with the same description need not give the same person, so the whole narration of a film is spoken in one run, with a blank line where a pause should be, and never sentence by sentence. Have it listened to with `listen`: every word there, once, read right, at one pace. The report says at which seconds nothing is heard; that is where one sentence ends and the next begins. Take each with `take_sound` and give it as the `file` of its line on the timeline, and set the lengths of the shots by them before the pictures are made, since the voice cannot be stretched afterwards without being heard. In the finished scene it is laid under the clips with `sounds`, at the second its line has on the timeline. When words change, make the whole run again if the new sentence would come from another mouth.
+
+A character who tells the story from off the screen is no narrator: they have the voice in use of that character.
 
 ## Music
 
@@ -80,7 +88,7 @@ Clips made apart each make up the sound of the room, so tell that of a place in 
 
 A clip whose picture and acting are right but whose sound is not: do not throw it away. `take_sound` gets its whole sound; `seed-audio-1.5-stem-separation` takes it apart into voices, effects and music; then `place_real_video` with `own_sound` false and, in `sounds`, the parts that stay together with what replaces the rest. That is how music which came uninvited is removed, or changed, without touching a word. Do this only with a clip that has music: where there is none, the part named music can be a second copy of the voice, so leave it out.
 
-You cannot hear what you mixed, so have it listened to with `listen`: the few seconds you changed, and once more the whole when it is joined. Hold what is heard against what is seen in those seconds, and read the loudness beside it: under −38 dBFS is a rustle, whatever it is called. The same second of room sound used twice in a row is heard as a repeat, so take a longer stretch or another one.
+You cannot hear what you mixed, so have it listened to with `listen`: the few seconds you changed, and once more the whole when it is joined. Hold what is heard against what is seen in those seconds, and read the loudness beside it: under −38 dBFS is a rustle, whatever it is called. The same second of room sound used twice in a row is heard as a repeat, so take a longer stretch or another one; one recorded step or knock used again and again is too, so take two or three and change between them. When the report names seconds in which nothing at all is heard, lay the quiet of the place under them: a clock that ticks out of a void sounds broken.
 
 A small sound of things that touch, paper unfolding, cloth, a wheel on snow, is hardly ever named right by somebody who sees no picture: one hears a page torn, the next one water. That it is called something else is no fault of it. Ask three things: does it come at the moment the thing is seen to move, is it as loud as such a thing is, and is there nothing in it that cannot be there, a voice, music, a door? When two tries from the picture have not brought it, leave the sound of the place alone in that spot, which is right as it is, and tell the user in a line what is not heard there. The film does not wait for it.
 

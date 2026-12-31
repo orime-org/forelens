@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import artDirection from './skills/art-direction/SKILL.md?raw'
+import drawnByCode from './skills/drawn-by-code/SKILL.md?raw'
 import drawnMovement from './skills/drawn-movement/SKILL.md?raw'
 import explainOnAPage from './skills/explain-on-a-page/SKILL.md?raw'
 import referencePictures from './skills/reference-pictures/SKILL.md?raw'
@@ -23,6 +24,7 @@ import { WEAR, type WearShelf } from '../shared/wear.js'
 // .claude/skills, Codex reads .agents/skills.
 const SKILLS = {
   'art-direction': artDirection,
+  'drawn-by-code': drawnByCode,
   'drawn-movement': drawnMovement,
   'explain-on-a-page': explainOnAPage,
   'reference-pictures': referencePictures,

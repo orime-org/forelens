@@ -1,6 +1,6 @@
 ---
 name: screenwriting
-description: How to find the story of a ForeLens film, adapt a novel, a story or an idea for the screen, and write scenes and lines that play. Use it before you propose an adaptation and before you write or rewrite a screenplay or a single line of dialogue. A finished screenplay the user brought is carried over word for word and does not need it.
+description: How to find the story of a ForeLens film, adapt a novel, a story or an idea for the screen, write a commercial or a film for a product, a place or a cause, and write scenes and lines that play. Use it before you propose a story or an adaptation and before you write or rewrite a screenplay or a single line of dialogue. A finished screenplay the user brought is carried over word for word and does not need it.
 ---
 
 # Screenwriting
@@ -18,6 +18,30 @@ Before the first scene, know these, and tell the user in a few plain sentences:
 - **What it leaves unsaid.** The viewer should have something to work out.
 
 How much fits: play it in your head at its real speed. Speech runs at about four Chinese characters or two and a half English words a second, and what people do in silence takes as long as it takes. A film of a minute or two holds one situation, few places and one turn. When it is too full, take something out; hurrying it saves nothing.
+
+## When there is no story yet
+
+The first idea is mostly the one everybody has. Before you settle, write down several, a sentence or two each, that really differ: another person at the centre, another moment, another way of telling, not one story with other names. Let one of them be one you would not have chosen. Then hold two at a time against each other:
+
+- Could somebody tell it to a friend in a sentence, and would the friend ask how it ends?
+- Which picture of it is still there after a week?
+- Would it be as true of any other person, town or thing? Then it is about nothing yet.
+
+Say of the one you like best what speaks against it, as somebody who dislikes it would. Then tell the user which one you would make and why, with the others in a sentence each, so that they can choose.
+
+## When the film is to win people for something
+
+A commercial, a film for a product, a place, a cause: the questions above hold for it too, and these come first.
+
+- **One thing, in the words of those who watch.** Not what the maker is proud of, but what is different in somebody's day. Three merits are none.
+- **It follows a person with something real at stake, and what is shown is why it turns out as it does.** Take it out of the film: when the story still works, it is only a sign held into the picture.
+- **It is seen at work**, in the hand it is made for, once and clearly. How it is held, opened and used is exactly as in life: look at the real thing, or ask for pictures of it.
+- **Nothing is claimed that the user did not give**: no figure, no prize, no "best", no thanks of customers who do not exist, no effect on health or money. Ask for what you need. In the script it says where each claim comes from.
+- The first picture already is one: many see it small, without sound, as one of a row, so it has to say something with neither title nor voice, and it is never black.
+- The name comes once, when it is wanted, and stays long enough to be read. Its lettering and mark are the user's own files, laid on by code; a video model draws them wrong.
+- Whoever has seen it once can say what it was for, and what was good about it.
+
+A film with no people in it, only the thing, has its turn as well: closed and open, still and at work, the question and what answers it. Say so in `meant` when you write the plan, with the reason, so that nobody misses people who want something.
 
 ## From a novel or a story
 
@@ -44,9 +68,10 @@ You keep what the story is about, not everything that is in it.
 ## What people say
 
 - A line is something one person does to another: asks, dodges, tests, hurts, holds back. When you cannot say what it does, it goes.
-- What matters most is seldom said straight. People talk about the soup.
+- What matters most is seldom said straight. People talk about the soup. But they do so because they have something to hide, to save or to lose: whoever has no reason to talk round a thing says it, and a plain question may get a plain answer.
 - Nobody tells another what both know so that the viewer hears it.
-- Cover the names: is it still clear who speaks? Age, region, trade and mood are in the words, the length and what they avoid.
+- Cover the names: is it still clear who speaks? Age, region, trade and mood are in the words, the length and what they avoid, and also in how each one gets their way: one gives reasons, one makes a joke of it, one waits.
+- Talk that sounds written has these signs: every question is answered, and in full; whoever is refused says the same thing again; hard words are spoken and nobody does anything otherwise because of them; a long speech ends where it began. Cut the answer, change the try, or cut the speech down to where it turns.
 - Try the moment without the line. A look, a sound or nothing is often stronger.
 - Write speech as it is spoken in that language, never as if translated. No one sums up the theme, least of all at the end.
 
