@@ -32,6 +32,7 @@ import {
   WEATHER_IN_CLIP,
   EMPTY_IN_CLIP,
   LETTERS_IN_CLIP,
+  CAMERA_IN_PLAN,
   CUTS_IN_PLAN,
   CUTS_IN_FILM,
   WORDS_FIRST,
@@ -128,6 +129,7 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
       key: hash(film, sceneText(s)),
       text: 'The scene as a whole: every line and every event of the script is told by a shot; from each shot to the next, people, things, hands, light and sides go on from where they were; nothing said in one place is said otherwise in another; nobody feels or gets ready for what they cannot know yet; where there would be other people, in a street, a class, a restaurant, it is said whether there are any, about how many, and what those near do; and it all fits in its seconds.',
     },
+    { key: hash('camera says', film, sceneText(s)), text: CAMERA_IN_PLAN },
     ...(s.shots.length > 1 ? [{ key: hash('cuts', film, sceneText(s)), text: CUTS_IN_PLAN }] : []),
   ]
 }

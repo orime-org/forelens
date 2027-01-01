@@ -66,7 +66,7 @@ describe('judging a plan', () => {
     expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toMatch(
       /Scene "One":\n- \[severe\] Shot 2\. Bodies.*\n +She does it with no hand\. which hand/,
     )
-    expect(asked[0]).toHaveLength(2 * 8 + 2)
+    expect(asked[0]).toHaveLength(2 * 8 + 3)
     expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toContain('which hand')
     expect(asked[1]).toEqual([10])
     // Whoever judges the second time knows what did not hold the first time.

@@ -45,7 +45,8 @@ export interface ShotFrame {
   height: number
   // The scene's own frame, which its actions and sounds are timed by.
   sceneFrame: number
-  camera: { position: number[]; target: number[]; fov: number }
+  // `roll` is how far the picture leans, in degrees: camera.lookAt(target), then camera.rotateZ of it.
+  camera: { position: number[]; target: number[]; fov: number; roll: number }
   things: Record<string, { position: number[]; quaternion: number[] }>
 }
 
@@ -76,7 +77,7 @@ export function shotFrames(b: SceneBundle, shot: Segment): ShotFrame[] {
       width,
       height,
       sceneFrame,
-      camera: { position, target, fov: (verticalFov(camera.sensor, focalLength, width / height) * 180) / Math.PI },
+      camera: { position, target, fov: (verticalFov(camera.sensor, focalLength, width / height) * 180) / Math.PI, roll: camera.roll ?? 0 },
       things,
     }
   })

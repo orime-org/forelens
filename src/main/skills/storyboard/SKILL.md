@@ -35,7 +35,7 @@ The film's people, places, costumes, words and music are somebody's work: none o
 Ask what must be seen, how close we should be to this person now, and what they are up against. Then:
 
 - **Size** is how much of the world is let in. Wide: a person in their place, alone, small, free. Close: what a face or a hand gives away. A small thing the story turns on (a letter, a ring, a name) needs a shot in which it can be read. Words a viewer has to read are drawn by code in that shot, since a video model garbles them; in every other shot they are turned away or too small, or the thing is bare, and the shot says so: whatever ordinarily carries writing, a shop sign, a poster, a number plate, a screen, gets letters nobody can read when nothing is said of it.
-- **Height and angle** say how we stand to someone. Eye level is with them. Higher or lower says something only when it differs from the shots around it; it is not a code.
+- **Height and angle** say how we stand to someone: at their eyes we are their equal, from below they are more than we are, from above less. What each place says is told below.
 - **Distance and lens.** Near with a short focal length puts us in the room and stretches the space. Far with a long one watches, and presses things together.
 - **What is in front, behind and left empty.** A doorway, a window, a back in the foreground, the empty chair can say what no line does. Emptiness is chosen: a wide shot is as wide as what it has to show, and a third of blank sky or wall with a roof cut to a line shows nothing. Go nearer, or give it what it needs to be read: the whole edge of the roof, clouds, the lamps of the street.
 - **A touch is filmed from the side the hand is on.** Who opens a door is seen from where they stand, or from the other side only once it is open: the cut falls before the hand is on it or after, and the opening itself is told by the bell, the light, the shoulder in the gap. A camera across the door from the hand sees wood, not a hand, and a video model that has to show the hand puts it through the door.
@@ -48,6 +48,35 @@ Ask what must be seen, how close we should be to this person now, and what they 
 The user sees the same shots as pictures and can pick one for a shot of the film ("film scene 1, shot 3 as over the shoulder"). Then it is theirs: write it into the plan's shot, bring the shots beside it in line (sizes, side, who looks where), and have the scene's camera placed with `place_camera` under that very id and person. If it breaks something they care about, say so with the shot made, not instead of making it.
 
 Do not spend the closest shot early, or on everything. When all is close, nothing is.
+
+## What a place of the camera says
+
+Viewers have learnt from every film they ever saw how to read where a camera stands, and they read it whether it was meant or not. So decide first what they are to feel about this person at this moment, and take the place that says it:
+
+| They are to feel | Where the camera stands | What makes it stronger, or turns it round |
+|---|---|---|
+| This one has the power, is a threat, is proud | Below their eyes, looking up; the sky, a ceiling or a wall over them | The other one of the two seen from above. Just under the eyes is dignity; from the floor it is menace. When we have just seen somebody small look up, it is that one's fear we are in |
+| This one is weak, beaten, has done wrong, is a child among grown-ups | Above their eyes, looking down; the ground round them | The further up, the less they matter. With somebody asleep or hurt and the camera near, it is tenderness |
+| We are with them, believe them, they are equals | At the height of their eyes, whether they stand, sit or lie | It is also the ground the others stand out from: after level shots one high or low one is felt at once |
+| Something is wrong, they have lost their hold: fear, madness, drink, a lie | The picture leans, its horizon slopes (`roll` in the white model) | Level shots before it. Ten degrees are felt, twenty-five are seen. For a whole scene it is a mannerism |
+| Fate, a pattern, a person as a dot, somebody watching who knows more | Straight down from above, or high in a corner of the room | Nobody looks up. Lines, a crowd or a shadow make the pattern |
+| Alone, lost, or free | Very wide, they are small, much room left empty on the side they look to or behind them | Hold it. A grey, closed place is lonely, a wide bright one is free |
+| Close to them: love, a secret, a thought | Near, a face that fills the picture, a lens of 65 mm or more, what is behind them soft | Kept for when it counts. The same nearness with a short lens crowds and distorts them: unwelcome, comic or mad |
+| Shut in, pressed, no way out | A long lens that lays walls or people close on them, a tight frame with little room before their eyes, a door frame or bars round them | The frame opens when they get out |
+| Something is dawning on them | Slowly nearer, while they keep still | A still camera before it. It ends on the face that knows |
+| Left behind, or it is over | Slowly away from them, until what is round them shows | They do not move after us |
+| Two against each other, or two who belong together | Both from the side, as large as each other, the space between them in the middle. For who leads in the talk: over the shoulder of one, whose back is large, on the other | The space gets narrower or wider. Each alone in a frame of their own: they are apart, though they sit at one table |
+| They hide something, or go where we cannot follow | From behind, or the face turned away or covered by something in front | Turning round is then an event |
+| Panic, a fight, being in the middle of it | Carried by hand, near, hardly keeping up | Stillness straight after it |
+| Calm, order, or a judgement already passed | Still, straight on, the same on both sides | The longer it is held, the colder |
+
+It is what places are commonly read as, to start from and not to be matched line by line. Three things decide whether it works:
+
+- **The turn is seen in the camera.** When power passes from one to the other, so does the low place; when somebody is no longer alone, the room round them goes. Write for a scene where the camera stands to each of its people at the beginning and where at the end, and what moved it.
+- **The shots beside it do half of the work.** A low shot among low shots says nothing any more. Where the whole film looks up at somebody, the one level shot is the strong one.
+- **Against the custom is a choice with a reason.** The winner seen from high up, alone in a hall: he has it all and nobody to share it with. Write the reason into the shot. Without one it is a mistake, and the picture tells another story than the words: somebody who is being humbled and filmed from below looks as if they were winning.
+
+Say in the plan's shot both, where the camera stands and what that says of the person, in one sentence: "from above his shoulder height, looking down on her: she has no answer left". Most shots of a talk are level, and that needs no reason.
 
 ## What can be filmed
 

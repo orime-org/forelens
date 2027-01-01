@@ -549,6 +549,7 @@ export function viewOf(b: SceneBundle, ids: string[], all: { poses: ReturnType<t
     )
     camera.position.set(...pose.position)
     camera.lookAt(...pose.target)
+    camera.rotateZ(THREE.MathUtils.degToRad(spec.roll ?? 0))
     camera.updateMatrixWorld(true)
     const bodies = ids.map((id) => {
       const [w, h, d] = sizeOf(id, f) as [number, number, number]

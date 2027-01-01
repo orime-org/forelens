@@ -21,6 +21,7 @@ const SHOWN = {
   'high-angle': `Looking steeply down from above on ${HER}, who stands alone on wet paving and looks up; her body is shortened, the ground fills the picture.`,
   'low-angle': `Looking up from near the ground at ${HER}, who stands tall against the sky, chin raised, roofs falling away behind her.`,
   'eye-level': `${HER} and ${HIM} stand facing us, from the waist up, at exactly the height of their eyes, equal in size, calm, a plain street behind them.`,
+  'dutch-angle': `The whole picture leans hard to one side, its horizon, street lamps and house walls all sloping by fifteen degrees: ${HER}, from the waist up, stands in a narrow empty street at dusk and looks past us, uneasy.`,
   'ultra-wide': `Extremely wide lens very close: the outstretched hand of ${HER} is huge in front, her body small behind it, the lines of a big hall bent and rushing away behind her.`,
   'long-lens': `Very long lens: ${HER} in the middle of a dense crowd in a street; people before and behind her are pressed flat together, rows of lanterns stacked close behind.`,
   'over-shoulder': `Over the blurred dark shoulder and back of the head of ${HIM} at the left edge, on the face of ${HER}, who sits across a table and speaks to him.`,

@@ -1027,6 +1027,8 @@
   "shot.low-angle.about": "下から見上げる。強さや威圧感が出る。",
   "shot.eye-level": "アイレベル",
   "shot.eye-level.about": "目の高さで正面から。対等で自然。",
+  "shot.dutch-angle": "ダッチアングル",
+  "shot.dutch-angle.about": "画面が傾き、地平線も斜めになる。何かがおかしい、心の支えを失いかけている。",
   "shot.ultra-wide": "超広角",
   "shot.ultra-wide.about": "近いものが大きくなり、空間が引き裂かれる。",
   "shot.long-lens": "望遠圧縮",

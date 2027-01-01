@@ -20,6 +20,8 @@ export const CameraSchema = z.object({
   target: vec3,
   focalLength: z.number().positive(),
   sensor: z.enum(Object.keys(SENSORS) as [SensorId, ...SensorId[]]),
+  // How many degrees the picture leans: above 0 the horizon falls to the right, below 0 to the left.
+  roll: z.number().min(-45).max(45).optional(),
   // A camera that moves passes smoothly through these; before the first and after the last it holds still.
   moves: z
     .array(CameraKeySchema)

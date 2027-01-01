@@ -19,8 +19,17 @@ export interface Stance {
 }
 export type Placing =
   // `to`: what it has become by the end of the shot; `follow`: the camera goes along with them; `quick`: the change
-  // takes a third of a second in the middle of the shot; `handheld`: how somebody carries it; `at`: the part of them looked at.
-  | { of: 'person'; from: Stance; to?: Partial<Stance>; follow?: true; quick?: true; handheld?: NonNullable<Camera['handheld']>; at?: 'hand' | 'feet' }
+  // takes a third of a second in the middle of the shot; `handheld`: how somebody carries it; `roll`: how far the picture leans; `at`: the part of them looked at.
+  | {
+      of: 'person'
+      from: Stance
+      to?: Partial<Stance>
+      follow?: true
+      quick?: true
+      handheld?: NonNullable<Camera['handheld']>
+      roll?: number
+      at?: 'hand' | 'feet'
+    }
   | { of: 'shoulder' | 'eyes' | 'profile' | 'whip' }
   | { of: 'thing' }
   | { of: 'set' }
@@ -88,6 +97,13 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     place: person('MS', 50, 0, 0),
     words:
       'The camera at the height of the eyes, straight on. Nobody is made larger or smaller: honest and equal. The ground from which high and low angles get their meaning.',
+  },
+  {
+    id: 'dutch-angle',
+    group: 'size',
+    place: person('MS', 35, 25, -8, { roll: 15 }),
+    words:
+      'The camera leans, and the horizon and every upright with it. Something is wrong, or somebody is losing their hold: dread, madness, drink, a lie. Level shots before it, and level again once it is over; for a whole scene it is a mannerism.',
   },
   {
     id: 'ultra-wide',
