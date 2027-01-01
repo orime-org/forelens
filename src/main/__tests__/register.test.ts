@@ -28,6 +28,10 @@ describe('the register of places and things', () => {
     expect(lackingOf(library, readRegister(root), ['Chair', 'Desk'], ['one']).join()).toContain('Desk')
     expect(lackingOf(library, { pieces: [piece('Lamp')], places: [] }, ['Lamp'], ['one']).join()).toContain('on')
     expect(lackingOf(library, { pieces: [piece('Lamp'), piece('Lamp', 'on')], places: [] }, ['Lamp'], ['one'])).toEqual([])
+    // Two states that only place it somewhere else are the one thing to register.
+    const moved = (at: string) => ({ ...state, name: 'Cup', state: at, pictured: false })
+    const twice = { assets: [], scenes: [{ id: 'one', states: [moved('on the desk'), moved('on the floor')] }] } as never
+    expect(lackingOf(twice, { pieces: [], places: [] }, ['Cup'], ['one'])).toEqual(['Cup'])
   })
   it('asks everybody about what is theirs, and nothing about the sound of a silent clip', () => {
     expect(asksOf({ name: THINGS, of: 'clip' }).length - asksOf({ name: THINGS, of: 'clip' }, false).length).toBe(1)

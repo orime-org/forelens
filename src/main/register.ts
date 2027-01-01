@@ -39,14 +39,17 @@ export const registeredIn = (library: Library, register: Register, name: string,
 
 // Which of these pieces nobody has registered, each in the states it is in in these scenes. One that differs only in
 // where it is or how it is turned looks as it did before.
-export const lackingOf = (library: Library, register: Register, names: string[], scenes: string[]): string[] =>
-  [...new Set(names)].flatMap((name) =>
-    statesIn(library, name, scenes).flatMap((state) => {
-      const planned = state === null ? undefined : stateOf(library, name, state)
-      const as = planned?.pictured === false ? (planned.of ?? null) : state
-      return registeredIn(library, register, name, as) ? [] : [as === null ? name : `${name} as "${as}"`]
-    }),
-  )
+export const lackingOf = (library: Library, register: Register, names: string[], scenes: string[]): string[] => [
+  ...new Set(
+    names.flatMap((name) =>
+      statesIn(library, name, scenes).flatMap((state) => {
+        const planned = state === null ? undefined : stateOf(library, name, state)
+        const as = planned?.pictured === false ? (planned.of ?? null) : state
+        return registeredIn(library, register, name, as) ? [] : [as === null ? name : `${name} as "${as}"`]
+      }),
+    ),
+  ),
+]
 
 // From a two-hundredth of the picture on, somebody watching sees what colour and shape it has.
 const PLAINLY = 1 / 200

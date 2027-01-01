@@ -26,7 +26,7 @@ import { lastLookedAt, lookAt, lookedSince, notedBefore, wrongWith, type Look } 
 import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
 import { wholeFilm, type Owned } from './owners.js'
-import { heardFile, ofThings } from './things-look.js'
+import { ofThings } from './things-look.js'
 import { byKey, DIRECTOR } from '../shared/review.js'
 import { inOwnWords } from './actors.js'
 import type { Judge } from './judging.js'
@@ -217,7 +217,6 @@ export async function lookAtMade(
           return ''
         })
         if (words !== '') heard.push(words ?? 'Nothing: it has no sound.')
-        if (words && media === 'video') keep(heardFile(file), new TextEncoder().encode(words))
       }
     for (const file of media === 'video' ? files : []) {
       const stem = `renders/looked/${basename(file).replace(/\.\w+$/, '')}`
@@ -320,7 +319,7 @@ export async function lookAtMade(
       ...(asActor ? playersIn(library, made, media, inSet) : []).map((name) => theirs({ name, about: about(name), of })),
       ...(things
         ? [
-            ofThings(root, studio, keep, library, made, media)
+            ofThings(root, studio, keep, library, made, media, by)
               .then(({ own: mine, ...more }) => theirs(mine, more))
               .catch((error: unknown) => studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })),
           ]
