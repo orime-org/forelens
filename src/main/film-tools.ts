@@ -181,6 +181,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           kind === 'white'
             ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, who stands or sits in it and which way each turns, for the words of its clip:\n${changesOf(
                 b,
+                camera,
               )
                 .framed.map((x) => `- ${x}`)
                 .join('\n')}${lists}${before}`

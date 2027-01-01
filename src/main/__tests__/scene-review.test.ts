@@ -302,6 +302,17 @@ describe('how large somebody is in the picture', () => {
 })
 
 describe('whether somebody stands or sits', () => {
+  it('tells the size as one camera sees it, when one is named', () => {
+    const b = readingSample()
+    for (const { id } of b.cameras) {
+      const { framed } = changesOf(b, id)
+      const whole = changesOf({ ...b, cut: { ...b.cut, shots: [{ shotId: 'only', startFrame: 0, cameraId: id }] } })
+      expect(framed).toEqual(whole.framed)
+      expect(framed.some((c) => c.startsWith('shot 2'))).toBe(false)
+    }
+    expect(changesOf(b).framed.some((c) => c.startsWith('shot 2'))).toBe(true)
+  })
+
   it('is told of everyone in each shot, since a pillar does not show it', () => {
     const b = readingSample()
     const bodies = changesOf(b).framed.filter((c) => c.includes('stands or sits'))

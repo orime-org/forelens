@@ -48,7 +48,11 @@ export interface Change {
 // person is in each shot, since a clip follows the size its words name and not the one of its white model, and whether they
 // stand or sit. `turns`: over which shoulder each of them turns, and which side of them the camera then sees.
 const nearest = (degrees: number): number => THREE.MathUtils.euclideanModulo(degrees + 180, 360) - 180
-export function changesOf(b: SceneBundle): {
+// `through`: as one camera sees the scene from its first frame to its last, whatever the final cut shows.
+export function changesOf(
+  scene: SceneBundle,
+  through?: string,
+): {
   setting: string
   changes: Change[]
   contacts: string[]
@@ -57,6 +61,7 @@ export function changesOf(b: SceneBundle): {
   turns: string[]
   framed: string[]
 } {
+  const b = through ? { ...scene, cut: { ...scene.cut, shots: [{ shotId: through, startFrame: 0, cameraId: through }] } } : scene
   const s = physicsScene(b)
   const { fps } = b
   const n = b.scene.lengthFrames
