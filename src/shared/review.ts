@@ -28,6 +28,12 @@ export const DIRECTOR = '@director'
 // The ending of the words that say who looked.
 export const byKey = (by: string): '' | '.things' | '.director' => (by === THINGS ? '.things' : by === DIRECTOR ? '.director' : '')
 
+// How a clip that came back stands: still being looked at, or with something severe in it. One that passed has none.
+export interface ClipState {
+  file: string
+  state: 'judging' | 'wrong'
+}
+
 // How an actor would have a shot of theirs filmed, though nothing is wrong with it as it is. It holds nothing up: the
 // director takes it or not, and says why.
 const ProposalSchema = z.object({ id: z.string(), what: z.string(), taken: z.boolean().optional(), why: z.string().optional() })

@@ -1,3 +1,4 @@
+import type { StateOf } from './clip-states.js'
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
@@ -81,6 +82,8 @@ interface Props {
   freeRig: FreeRig
   // The finished versions of this scene, newest first, and the one shown in the final look.
   versions: Generation[]
+  // How one of them stands; none when it passed.
+  stateOf: StateOf
   final: Generation | null
   inUseId: string | null
   // The second edit version drawn beside the first while comparing.
@@ -565,6 +568,7 @@ export function Stage(props: Props): JSX.Element {
                 <span className="viewport-label">
                   {t('viewer.version', { version: g.version })}
                   {g.mode === 'trial' && ` · ${t('asset.trial')}`}
+                  {props.stateOf(g.videoUrl) && <b className={`clip-state ${props.stateOf(g.videoUrl)}`}>{t(`clip.${props.stateOf(g.videoUrl)!}`)}</b>}
                 </span>
                 {inUseId === g.id && <span className="in-use-badge">{t('viewer.inUse')}</span>}
               </button>

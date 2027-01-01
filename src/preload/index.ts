@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('forelens', {
   saveRecords: (root: string, records: unknown) => ipcRenderer.invoke('project:saveRecords', root, records),
   madeFiles: (root: string) => ipcRenderer.invoke('project:madeFiles', root),
   reviews: (root: string) => ipcRenderer.invoke('project:reviews', root),
+  clipStates: (root: string) => ipcRenderer.invoke('project:clipStates', root),
   points: (root: string) => ipcRenderer.invoke('project:points', root),
   forgetPoint: (root: string, id: string) => ipcRenderer.invoke('project:forgetPoint', root, id),
   loadRecords: (root: string) => ipcRenderer.invoke('project:loadRecords', root),

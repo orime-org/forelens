@@ -573,9 +573,16 @@ test('a picture ForeLens was closed on while it was being judged is judged when 
   await win.getByTestId('rail-filming').click()
   await expect.poll(() => readFileSync(waiting, 'utf8'), { timeout: 30_000 }).toBe('[]')
   const reviews = readdirSync(join(root, '.forelens/reviews')).map(
-    (f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string },
+    (f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string; by?: string },
   )
-  expect(reviews.map((r) => [r.stage, r.title])).toEqual([['cast', 'Mei']])
+  // Once by somebody who did not make it, and once by the one who has what nobody plays.
+  expect(reviews.map((r) => [r.stage, r.title, r.by ?? ''])).toEqual(
+    expect.arrayContaining([
+      ['cast', 'Mei', ''],
+      ['cast', 'Mei', '@things'],
+    ]),
+  )
+  expect(reviews).toHaveLength(2)
   await app.close()
 })
 

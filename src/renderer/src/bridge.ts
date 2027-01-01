@@ -1,4 +1,4 @@
-import type { ReviewRecord } from '../../shared/review.js'
+import type { ClipState, ReviewRecord } from '../../shared/review.js'
 import type { Point } from '../../shared/pointed-out.js'
 import type { Maker } from '../../shared/edit-version.js'
 import type { WindowRequest } from '../../shared/window-request.js'
@@ -84,6 +84,8 @@ interface ForeLensBridge {
   // How every review of the film stands, in the order of the stages.
   reviews(root: string): Promise<ReviewRecord[]>
   // What the user said in a chat that the film has to hold to, and one of it taken off.
+  // The clips somebody still looks at, or found something severe in.
+  clipStates(root: string): Promise<ClipState[]>
   points(root: string): Promise<Point[]>
   forgetPoint(root: string, id: string): Promise<void>
   loadRecords(root: string): Promise<unknown>

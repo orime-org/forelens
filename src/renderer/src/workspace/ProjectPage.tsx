@@ -1,3 +1,4 @@
+import { useVersions } from './clip-states.js'
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Maximize, MessageSquarePlus } from 'lucide-react'
 import type { Agent, Annotation, AnnotationOn, Attachment, Notification, Task } from '../../../shared/workspace/records.js'
@@ -10,7 +11,6 @@ import {
   pinOf,
   resultPage,
   sceneJob,
-  sceneVersions,
   shownCutId,
   shownFor,
   versionInUse,
@@ -163,7 +163,7 @@ export function ProjectPage({
   const seconds = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [locale])
 
   const sceneOrder = ws.scenes.map((s) => s.id)
-  const versions = sceneId ? sceneVersions(ws, sceneId) : []
+  const [versions, stateOf] = useVersions(ws, sceneId)
   const inUse = sceneId ? versionInUse(ws, sceneId) : null
   const final = sceneId ? versionShown(ws, sceneId) : null
   const pickFinal = (scene: string, generationId: string): void =>
@@ -504,6 +504,7 @@ export function ProjectPage({
             ws={ws}
             openId={!paper && !ws.ui.film && !page ? sceneId : null}
             physicsOf={physicsOf}
+            stateOf={stateOf}
             t={t}
             onOpen={(id) => {
               stopPlay()
@@ -660,6 +661,7 @@ export function ProjectPage({
                 look={ws.ui.look}
                 view={ws.ui.preview}
                 versions={versions}
+                stateOf={stateOf}
                 final={final}
                 inUseId={inUse?.id ?? null}
                 compare={compareBundle}

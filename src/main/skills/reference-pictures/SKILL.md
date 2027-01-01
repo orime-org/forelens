@@ -144,6 +144,17 @@ The model leaves out walls and the ceiling; the finished room has them all: <wha
 
 A place outdoors is made the same way; say what is far off in place of walls and ceiling. When the set changes, a wall moved, a house added, a camera that now sees another side, the picture of the place is made again before the next clip: an old one brings the old place back, however it is cropped. When only furniture stands elsewhere, in this scene or from now on, the base picture stays and a view is drawn from it: `photograph_set` again, the still that sees what the clip sees, the base picture in `images` for what everything looks like, `shows` the place, put in use; the clip is given that view in place of the base picture. A clip with a wide shot, one that shows about as much of the place as its picture does, needs the view from that very shot, since a clip that was given one from higher up comes back filmed from higher up; so does a shot whose camera goes along with somebody or moves while its lens changes, from its first frame: take the still with `photograph_shot`, everybody and what they carry in `without`, and paint it from the base picture. What an earlier scene left on the ground, footprints, a wheel track, is drawn into it, as on the last frame of that scene. ForeLens knows from each still where the furniture stood, and turns down a picture of the place that has it elsewhere. The same place at another hour of the day or in other weather, night, dusk, snow on the ground, wet after the rain, is a state of it with a picture of its own, drawn from the base picture, which says what stays: walls, doors and things, each where it was. An inside needs one too when a window or an open door is seen. Told only in words, it did not come: beside a picture of the lane at dusk the last shot of a film, deep night after the rain, stayed at dusk, and so did the window of a room twice. What changes within a clip, a lamp that is lit, a cloud that passes, is told in the prompt.
 
+## Then the register
+
+"The same room" is only worth something piece by piece. Of each place and thing whose base picture is in use, enter with `register` every piece that a clip will show well: the walls and the floor, each piece of furniture, each thing that is handled.
+
+- **Its looks**, read off the finished picture and never off the white model: the colour by name and how dark or light, the material, the size in metres.
+- **A picture of it alone.** Give its `box` on the base picture and ForeLens cuts it out. Take it from the picture that shows it nearest and with the least before it, and leave a narrow margin, so that no neighbour comes along.
+- **Every state the plan has of it**, each from the picture of that state: a lamp that is lit, a chair on its side.
+- **The place as a whole**: where its light comes from and what it is like, and the quiet it has when nobody speaks, in the few words every prompt of a clip there uses again.
+
+ForeLens submits no clip in which something is clearly seen that is not registered. When a base picture changes, the pieces cut from it are entered again. What the register says is what the words of a clip say: `library` prints it.
+
 ## One moment of a shot
 
 Most clips made from the white model need no pictures of their moments: the white model has where everything is, the base pictures what it looks like, and every picture more is one more that can say something else. Draw a moment before the clip where the shot turns on something that neither of them shows and words do not carry:

@@ -585,6 +585,22 @@ button.danger {
   height: var(--spacing-lg);
   color: var(--color-success);
 }
+.scene-made.judging {
+  color: var(--color-count);
+}
+.scene-made.wrong {
+  color: var(--color-error);
+}
+.clip-state {
+  margin-left: var(--spacing-xs);
+  font-weight: 600;
+}
+.clip-state.judging {
+  color: var(--color-count);
+}
+.clip-state.wrong {
+  color: var(--color-on-air-viewport);
+}
 .tab-done {
   display: inline-flex;
   align-items: center;

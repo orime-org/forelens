@@ -17,7 +17,7 @@ A video model charges for every try. In the white model, moving an actor, changi
 | Step | What happens |
 |---|---|
 | Start from anything | Type an idea, or drop in a script, pictures and other files. Type `@` to name one of them. |
-| Work with a crew | The Director writes and breaks down the script and hands out the work. Filming builds sets, cameras and videos. Every character gets an Actor. Add agents of your own for anything else. |
+| Work with a crew | The Director writes and breaks down the script and hands out the work. Look & sound builds the sets and props and keeps every one the same from scene to scene, with the light, ambience and music. Filming stages the scenes, places the cameras and makes the videos. Every character gets an Actor. Add agents of your own for anything else. |
 | Watch the previz | Each scene plays in 3D with its actors, moving cameras and cuts. Look through any camera, or fly around freely. |
 | Read the timeline | Every actor's actions, with their dialogue and narration right below. Lights, sound effects and music have rows of their own. |
 | Hear the lines | On macOS, lines are read out by the computer's own voices, a different one for each speaker where it can. It costs nothing. |
