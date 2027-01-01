@@ -440,10 +440,17 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
         },
       ]
-  const kept = (): ReturnType<typeof keptIn> =>
-    keptIn(root, `${w.still ? 'still' : 'words'}-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title)
+  const { known, keep } = keptIn(
+    root,
+    `${w.still ? 'still' : 'words'}-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`,
+    'words',
+    w.called ?? w.title,
+  )
   const { open, left, note } = await judgeOpen({
-    ...kept(),
+    // The version after the first clip has its three rounds again. Until that clip is there they stay used up, since the
+    // gateway may fail it.
+    known: known.first && !w.first ? { ...known, rounds: 0 } : known,
+    keep: (now, whole) => keep({ ...now, first: w.first || undefined }, whole),
     questions,
     words: text,
     instructions: w.still ? CARRY_JUDGE : WORDS_JUDGE,
@@ -473,11 +480,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     signal,
   })
   // A picture or sound is looked at once it is there: turned down that often, its words go through, and nobody is asked.
-  if ((w.still || w.first) && note) {
-    // The next version of a clip has its three rounds again.
-    if (w.first) kept().keep({ ...kept().known, rounds: 0 }, true)
-    return { open: '', left: told([...open, ...left]), asked: false }
-  }
+  if ((w.still || w.first) && note) return { open: '', left: told([...open, ...left]), asked: false }
   return { open: told(open, note), left: told(left), asked: note !== '' }
 }
 

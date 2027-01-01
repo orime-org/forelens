@@ -253,6 +253,8 @@ describe('judging the words for a model', () => {
     expect(await first('c')).toMatchObject({ open: '', left: expect.stringContaining('which hand') as string })
     expect(wrong.user).not.toHaveBeenCalled()
     expect(notedBefore(root, 'One')).toContain('which hand')
+    // The gateway failed it, so the scene still has no clip: it is not held back anew.
+    expect((await first('c2')).open).toBe('')
     // The next version is mended again, and is not let through at once.
     expect((await first('d', false)).open).toContain('which hand')
     expect(wrong.user).not.toHaveBeenCalled()

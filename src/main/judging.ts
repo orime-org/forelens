@@ -39,6 +39,8 @@ export const KeptSchema = ReviewRecordSchema.extend({
   left: ReviewRecordSchema.shape.left.catch([]),
   proposals: ReviewRecordSchema.shape.proposals.catch([]),
   rounds: z.number().catch(0),
+  // These rounds were those of a scene's first clip.
+  first: z.boolean().optional().catch(undefined),
   verdicts: z.record(z.string(), VerdictSchema),
   // The places that were looked at, for the stages that are looked at once.
   seen: z.array(z.string()).catch([]),
