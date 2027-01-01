@@ -51,6 +51,7 @@ import {
 } from './studio.js'
 import { finalInput, neverShown, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
+import { colouredAsInModel, thingsColoured, withModelOnly } from './white-colors.js'
 import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
 
 // The library for a clip made from a stretch of its scene: only the shots seen in it, counted as the plan counts them. A
@@ -187,7 +188,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         // Every clip is a sample first, which the user sees before its full size is paid for.
         const input = isFinal(model)
           ? finalInput(root, model, asked, wanted)
-          : onlyTimbre(readLibrary(records), model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked)
+          : withModelOnly(onlyTimbre(readLibrary(records), model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked))
         const unnamed = unnamedReferences(input)
         if (unnamed.length > 0)
           throw new Error(
@@ -247,7 +248,12 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           const shapes = shapeProblem(await pictureSizes(root, input))
           if (shapes) throw new Error(shapes)
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
-          const room = roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0)
+          const green = colouredAsInModel(String(asked['prompt'] ?? ''), thingsColoured(studio, root, readLibrary(records), filesIn(root, input)))
+          if (green.length > 0)
+            throw new Error(
+              `${green.join(', ')}: these are colours of the white model, where they only tell things apart, and the model paints what it reads: "the green chair" came out green beside a picture with a blue one. Name a thing by what it is and where it stands and say whose picture it has ("the chair at the window, as in {{ref:images:2}}"), and a colour only when it is the one it has in that picture, as anyone would describe it. People may still be told apart by the colour of their pillar.`,
+            )
+          const room = roomFor(String(asked['prompt'] ?? ''), Number(input['duration']) || 0)
           if (room.is > room.most)
             throw new Error(
               `the prompt is ${room.is} long, and there is room for ${room.most} (Chinese characters, or half an English word each; spoken lines and file marks are not counted). The more it says, the less the model follows the white model, and what it does right by itself comes apart. Do not shorten sentence by sentence: write it anew. Say who is who in the white model and what each picture is; then for each shot its size, as it is in the white model, and what happens, as whole movements with the way they go in the picture, what is felt, and what a hand touches; then what is heard. Leave out what the white model shows (places, paths, seconds), what the pictures show, how a body does what everybody does, and what would be so anyway.`,
@@ -396,7 +402,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
                 ...given,
                 plan,
                 whole: scene !== undefined,
-                ...(clip ? { room: roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
+                ...(clip ? { room: roomFor(String(asked['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
                 causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
               },
               judge,
