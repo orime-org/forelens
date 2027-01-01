@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Joined } from '../edit-plan.js'
 import { plannedShots } from './acting.js'
 import { ActingSchema, AssetSchema, ScriptSchema, StateSchema, type Asset, type State } from './records.js'
 
@@ -172,6 +173,8 @@ export interface Made {
   asIs?: true
   // For a still of a set: where its furniture stood.
   stands?: Stands
+  // For a finished video: the clips and sounds place_real_video put it together from.
+  joined?: Joined
   // An agent drew it by code or cut it out itself, so nobody has looked at it as it came.
   own?: true
 }

@@ -95,8 +95,8 @@ export function levelsAmong(levels: (number | null)[]): number[] {
 }
 
 // How far music is turned down while somebody speaks, in decibels; nothing when it lies low enough as it is.
-export const duckOf = (channels: Float32Array[], rate: number, level: number): number =>
-  Math.min(0, VOICE - UNDER_VOICE - ((loudnessOf(channels, rate) ?? -70) + level))
+export const duckFrom = (loudness: number | null, level: number): number => Math.min(0, VOICE - UNDER_VOICE - ((loudness ?? -70) + level))
+export const duckOf = (channels: Float32Array[], rate: number, level: number): number => duckFrom(loudnessOf(channels, rate), level)
 
 // Stretches with less than a second and a half between them as one, so that music does not come and go between two lines.
 export const together = (spans: Span[]): Span[] =>
@@ -109,9 +109,21 @@ export const together = (spans: Span[]): Span[] =>
 
 export const ratio = (decibels: number): number => 10 ** (decibels / 20)
 
+// How high a sound goes, but for one sample in ten thousand: a click of a millisecond does not count.
+export function peakOf(channels: Float32Array[]): number {
+  const steps = 1000
+  const counts = Array.from({ length: steps + 1 }, () => 0)
+  for (const c of channels) for (const v of c) counts[Math.min(steps, Math.ceil(Math.abs(v) * steps))]!++
+  let left = (channels.length * channels[0]!.length) / 10_000
+  for (let i = steps; i > 0; i--) if ((left -= counts[i]!) < 0) return i / steps
+  return 0
+}
+
+// As loud as a film goes at most.
+export const LOUDEST = ratio(-1.5)
 // Turns down the moments that would be louder than a file can hold, smoothly into them and out again, in place;
 // everything else stays as it is.
-export function limit(channels: Float32Array[], rate: number, loudest = ratio(-1.5)): void {
+export function limit(channels: Float32Array[], rate: number, loudest = LOUDEST): void {
   const gain = channels[0]!.map((_, i) => loudest / Math.max(loudest, ...channels.map((c) => Math.abs(c[i]!))))
   if (gain.every((g) => g === 1)) return
   const [into, out] = [1 / (0.005 * rate), 1 / (0.1 * rate)]

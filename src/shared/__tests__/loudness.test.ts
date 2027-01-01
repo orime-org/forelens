@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duckOf, levelOf, levelsAmong, limit, loudnessOf, ratio, spokenSpans, together } from '../loudness.js'
+import { duckOf, levelOf, levelsAmong, limit, loudnessOf, peakOf, ratio, spokenSpans, together } from '../loudness.js'
 
 const RATE = 48000
 // A tone of these decibels below the loudest a file holds, for each stretch of seconds one level.
@@ -24,6 +24,17 @@ describe('how loud a sound is', () => {
   it('gives the same at another sample rate', () => {
     const t = Float32Array.from({ length: 44100 * 3 }, (_, i) => ratio(-20) * Math.sin((2 * Math.PI * 997 * i) / 44100))
     expect(loudnessOf([t, t], 44100)).toBeCloseTo(-20, 1)
+  })
+})
+
+describe('how high a sound goes', () => {
+  it('leaves out a click, not what lasts', () => {
+    const sound = new Float32Array(48_000).fill(0.25)
+    sound[100] = 1
+    expect(peakOf([sound])).toBe(0.25)
+    sound.fill(-0.75, 200, 300)
+    expect(peakOf([sound])).toBe(0.75)
+    expect(peakOf([new Float32Array(100)])).toBe(0)
   })
 })
 

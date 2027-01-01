@@ -7,7 +7,10 @@ import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
-import { madeFrom } from './made-by.js'
+import { joinedFiles, madeFrom } from './made-by.js'
+import { draftsFolder } from './edit-files/jianying.js'
+import { saveEdit } from './edit-files/save.js'
+import { DRAFT_EDITORS, EDITORS, isDraftEditor } from '../shared/edit-plan.js'
 import { ownRecord, sameHere } from './own-records.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
@@ -366,6 +369,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:madeFrom', (_event, root: unknown, file: unknown) => madeFrom(z.string().parse(root), z.string().parse(file)))
   ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
   // A file of the open project folder, such as a model an agent made; nothing outside the folder is read.
+  ipcMain.handle('project:joinedFiles', (_event, root: unknown) => joinedFiles(z.string().parse(root)))
   ipcMain.handle('project:readFile', (_event, rawRoot: unknown, rawFile: unknown): Uint8Array => {
     const root = resolve(z.string().parse(rawRoot))
     const file = resolve(root, z.string().parse(rawFile))
@@ -511,6 +515,18 @@ void app.whenReady().then(() => {
     saveFilm(picked.filePath, bytes, srt)
     return remember(picked.filePath)
   })
+  ipcMain.handle('export:edit', async (event, rawRoot: unknown, rawEditor: unknown, plan: unknown): Promise<string | null> => {
+    const root = z.string().nullable().parse(rawRoot)
+    const editor = z.enum(EDITORS).parse(rawEditor)
+    let beside = root === null ? '' : host.exportsOf(root)
+    if (root === null && !isDraftEditor(editor)) {
+      const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender)!, { properties: ['openDirectory', 'createDirectory'] })
+      if (picked.canceled || !picked.filePaths[0]) return null
+      beside = picked.filePaths[0]
+    }
+    return remember(await saveEdit(editor, plan, root, beside, app.getPath('home')))
+  })
+  ipcMain.handle('export:draftEditors', () => DRAFT_EDITORS.filter((e) => draftsFolder(e, app.getPath('home'))))
   ipcMain.handle('export:show', (_event, file: unknown) => {
     if (saved.has(z.string().parse(file))) shell.showItemInFolder(file as string)
   })

@@ -11,7 +11,7 @@
 | 模型接入 | Coding Agent 用用户自己装、自己登录的，账号或 key 由用户在 Agent 里设置。图像、视频、声音生成走我们的 gateway，地址和 key 在设置页填，或由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
 | Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）、Codex（`codex app-server`）和 Agent Client Protocol 名单里的其他 Agent | 都有流式输出、取消、逐次审批；名单里的 Agent 说同一种协议，接一次就都能用 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
-| 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
+| 交换格式 | 导出剪辑工程：剪映和 CapCut 草稿、FCP7 XML（Premiere Pro、DaVinci Resolve）、FCPXML（Final Cut Pro）、OTIO，都从同一张剪辑表写出（`src/shared/edit-plan.ts`、`src/main/edit-files`，写法参照 MIT 的 OpenFilm）；glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
 | Agent 分工 | 四个种类：编导、摄制、演员、通用。新建项目时有一个编导和一个摄制；编导拆完剧本，每个有名字的角色加一个演员；用户可以加任何种类，每种几个都行，可以改名，写明每个 Agent 负责什么。只有编导派活；每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板） |
 | 剧本显示 | React 直接按剧本格式排版；剧本、视听方案、分镜都由编导写，用户选中文字写批注 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染 ID 缓冲（每个实体一种颜色），算出每个镜头出现了哪些人物和道具；出现的给它那一整张参考图 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |

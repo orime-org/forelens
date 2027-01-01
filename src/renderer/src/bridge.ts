@@ -8,6 +8,7 @@ import type { ChatMessage, CrewMember, Spending, Step, Task } from '../../shared
 import type { Breakdown } from '../../shared/workspace/breakdown.js'
 import type { Release } from '../../shared/release.js'
 import type { Settings, Software } from '../../shared/settings.js'
+import type { DraftEditor, Editor, EditPlan, Joined } from '../../shared/edit-plan.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
@@ -176,6 +177,13 @@ interface ForeLensBridge {
   // root is the folder of the project the export started in; null asks where to save. `srt`: its subtitles, saved beside
   // it under the same name. Resolves to null when cancelled.
   saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array, srt: string | null): Promise<string | null>
+  // Saves the film as a project of an editing program, a folder with every file it uses; for 剪映 and CapCut among their
+  // own drafts. Resolves to what there is to open, or null when cancelled.
+  saveEdit(root: string | null, editor: Editor, plan: EditPlan): Promise<string | null>
+  // Which of 剪映 and CapCut keep their drafts on this computer.
+  draftEditors(): Promise<DraftEditor[]>
+  // How the finished videos of a project were put together, as far as it was noted.
+  joinedFiles(root: string): Promise<Record<string, Joined>>
   // Shows a file exported in this run in the system's file manager.
   showExport(file: string): Promise<void>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the

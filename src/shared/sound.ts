@@ -81,24 +81,28 @@ export function soundRows(sounds: Sound[], durationsSec: Record<string, number>,
   )
 }
 
-// 16-bit PCM mono WAV.
-export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
-  const bytes = new Uint8Array(44 + samples.length * 2)
+// 16-bit PCM WAV, mono or with these channels.
+export function encodeWav(sound: Float32Array | Float32Array[], sampleRate: number): Uint8Array {
+  const channels = Array.isArray(sound) ? sound : [sound]
+  const length = channels[0]!.length
+  const size = length * channels.length * 2
+  const bytes = new Uint8Array(44 + size)
   const v = new DataView(bytes.buffer)
   const ascii = (at: number, s: string): void => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)))
   ascii(0, 'RIFF')
-  v.setUint32(4, 36 + samples.length * 2, true)
+  v.setUint32(4, 36 + size, true)
   ascii(8, 'WAVEfmt ')
   v.setUint32(16, 16, true)
   v.setUint16(20, 1, true)
-  v.setUint16(22, 1, true)
+  v.setUint16(22, channels.length, true)
   v.setUint32(24, sampleRate, true)
-  v.setUint32(28, sampleRate * 2, true)
-  v.setUint16(32, 2, true)
+  v.setUint32(28, sampleRate * channels.length * 2, true)
+  v.setUint16(32, channels.length * 2, true)
   v.setUint16(34, 16, true)
   ascii(36, 'data')
-  v.setUint32(40, samples.length * 2, true)
-  samples.forEach((x, i) => v.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, x)) * 32767), true))
+  v.setUint32(40, size, true)
+  for (const [c, samples] of channels.entries())
+    samples.forEach((x, i) => v.setInt16(44 + (i * channels.length + c) * 2, Math.round(Math.max(-1, Math.min(1, x)) * 32767), true))
   return bytes
 }
 

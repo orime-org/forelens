@@ -124,11 +124,15 @@ export class ProjectHost {
     saveSettings(this.userData, { ...loadSettings(this.userData), lastProject: null })
   }
 
-  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array, srt: string | null = null): string {
+  exportsOf(root: string): string {
     const folder = resolve(root)
     if (!this.opened.has(folder)) throw new Error(`exports are saved only into a project opened in this run: ${folder}`)
+    return join(folder, 'exports')
+  }
+
+  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array, srt: string | null = null): string {
+    const dir = this.exportsOf(root)
     const target: ExportTarget = ExportTargetSchema.parse(rawTarget)
-    const dir = join(folder, 'exports')
     mkdirSync(dir, { recursive: true })
     const file = join(dir, exportFileName(target, new Date()))
     saveFilm(file, bytes, srt)

@@ -778,18 +778,19 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         if (old) throw new Error(old)
         const inside = joinsInside(root, scene, b, clips)
         if (inside) throw new Error(inside)
+        const joined = { clips: clips.map((c) => (typeof c === 'string' ? { file: c } : c)), ownSound: own_sound, sounds }
         const bytes = await studio.window({
           kind: 'joinVideos',
           root,
-          clips: clips.map((c) => (typeof c === 'string' ? { file: c } : c)),
-          ownSound: own_sound,
-          sounds,
+          ...joined,
           spoken: spokenSpans(b.sounds, b.fps),
         })
         const file = keep(`renders/${scene}/real-${Date.now()}.mp4`, bytes, [
           ...clips.map((c) => (typeof c === 'string' ? c : c.file)),
           ...sounds.map((x) => x.file),
         ])
+        const plain = <T extends { file: string }>(all: T[]): T[] => all.map((x) => ({ ...x, file: x.file.replace(/^\.?\//, '') }))
+        noteMaker(root, file, agentId, undefined, { joined: { ...joined, clips: plain(joined.clips), sounds: plain(sounds) } })
         const called = readLibrary(loadRecords(root)).scenes.find((s) => s.id === scene)?.title ?? scene
         studio.addToLibrary(root, { file, title: `${studio.text('made.real')} · ${called}`, scenes: [scene] })
         studio.realVideo(root, scene, file)

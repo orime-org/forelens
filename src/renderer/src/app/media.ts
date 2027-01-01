@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cutOf, toBundle, type SceneBundle } from '../../../shared/scene-file.js'
+import type { Sound } from '../../../shared/sound.js'
 import { readingSample } from '../../../shared/samples/reading.js'
 import { bridge } from '../bridge.js'
 import { loadSoundBuffers, type SoundBuffers } from '../engine/sound.js'
@@ -31,11 +32,13 @@ export function sceneBundle(ws: Workspace, sceneId: string, cutId?: string): Sce
   return { ...bundle, cut, ...(before?.length ? { before } : {}), names: shownNames(ws, scene.files.scene.entities) }
 }
 
-// The sounds of a scene, decoded; its lines without a voice of their own are read by the computer.
+// The bytes of a sound; a line without a voice of its own is read by the computer.
+export const soundBytes = ({ file, text, speaker, voice }: Sound, source: Workspace['project']['source']): Promise<Uint8Array> =>
+  !file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file)
+
+// The sounds of a scene, decoded.
 export const sceneSounds = (bundle: SceneBundle, source: Workspace['project']['source']): Promise<SoundBuffers> =>
-  loadSoundBuffers(audioContext(), bundle.sounds, ({ file, text, speaker, voice }) =>
-    !file ? bridge.getVoice({ text, speaker, voice }) : source === 'folder' ? bridge.getAudio(file) : sampleAudio(file),
-  )
+  loadSoundBuffers(audioContext(), bundle.sounds, (s) => soundBytes(s, source))
 
 export function useSceneMedia(ws: Workspace | null, sceneId: string | null): { bundle: SceneBundle | null; buffers: SoundBuffers | null } {
   const cutId = ws && sceneId ? ws.ui.cutBySceneId[sceneId] : undefined

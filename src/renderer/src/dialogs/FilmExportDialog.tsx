@@ -1,4 +1,5 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
+import { EDITORS, isDraftEditor, type DraftEditor, type Editor } from '../../../shared/edit-plan.js'
 import { LANGUAGES, spokenLines, untranslated, type Languages } from '../../../shared/subtitles.js'
 import { sceneLabel, type Translate } from '../i18n.js'
 import { fileName } from '../app/folder.js'
@@ -53,8 +54,8 @@ function AskTranslation({ first, count, t, onAsk }: { first: string; count: numb
   )
 }
 
-// The whole film, or one scene of it, as one MP4: which version of each scene goes into it, where its preview plays, and
-// whether and how its subtitles come with it. The export goes on when the dialog is closed.
+// The whole film, or one scene of it, as one MP4 or as a project of an editing program: which version of each scene goes
+// into it, where its preview plays, and whether and how its subtitles come with it. The export goes on when the dialog is closed.
 export function FilmExportDialog({
   ws: whole,
   sceneId,
@@ -77,6 +78,11 @@ export function FilmExportDialog({
   const [place, setPlace] = useState<Place | ''>('')
   const [subtitles, setSubtitles] = useState<NonNullable<FilmOptions['subtitles']> | ''>('')
   const [picked, setPicked] = useState<Languages | null>(null)
+  const [asked, setEditor] = useState<Editor | null>(null)
+  const [drafts, setDrafts] = useState<DraftEditor[] | null>(null)
+  useEffect(() => void bridge.draftEditors().then(setDrafts), [])
+  const missing = (e: Editor): boolean => isDraftEditor(e) && drafts !== null && !drafts.includes(e)
+  const editor = asked ?? EDITORS.find((e) => !missing(e))!
   const spoken = ws.scenes.flatMap((s) => {
     const sounds = sceneBundle(ws, s.id, s.files?.scene.finalCutId)?.sounds ?? []
     const lines = spokenLines(sounds)
@@ -136,7 +142,7 @@ export function FilmExportDialog({
                     <option value="picture">{t('filmExport.subtitles.picture')}</option>
                     <option value="file">{t('filmExport.subtitles.file')}</option>
                   </select>
-                  {subtitles && second && (
+                  {second && (
                     <select data-testid="film-export-languages" value={languages} onChange={(e) => setPicked(e.target.value as Languages)}>
                       {LANGUAGES.map((l) => (
                         <option key={l} value={l}>
@@ -169,12 +175,25 @@ export function FilmExportDialog({
         >
           {running ? t('export.running', { percent: Math.floor(job.progress! * 100) }) : t('filmExport.mp4')}
         </button>
-        {!sceneId && (
-          <button disabled data-testid="film-export-edit">
-            {t('filmExport.editProject')}
-          </button>
-        )}
       </p>
+      <p className="row-actions">
+        <select data-testid="film-export-editor" value={editor} onChange={(e) => setEditor(e.target.value as Editor)}>
+          {EDITORS.map((e) => (
+            <option key={e} value={e} disabled={missing(e)}>
+              {t(`filmExport.editor.${e}`)}
+              {missing(e) && t('filmExport.editorMissing')}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={job.progress !== null || missing(editor) || filmParts(ws).length === 0}
+          data-testid="film-export-edit"
+          onClick={() => job.runEdit(whole, editor, languages, sceneId)}
+        >
+          {t('filmExport.editProject')}
+        </button>
+      </p>
+      <p className="hint">{t(`filmExport.editHint.${isDraftEditor(editor) ? 'draft' : editor === 'finalcut' ? 'titles' : 'srt'}`)}</p>
       {result && 'error' in result && (
         <p className="status status-error" data-testid="film-export-result">
           {t('export.failed', { reason: result.error })}
@@ -183,14 +202,15 @@ export function FilmExportDialog({
       {result && 'file' in result && (
         <p className="row-actions" data-testid="film-export-result">
           <span className="status status-success" title={result.file}>
-            {t('export.done', { file: fileName(result.file) })}
+            {result.editor && isDraftEditor(result.editor)
+              ? t('filmExport.draftDone', { name: fileName(result.file), editor: t(`filmExport.editor.${result.editor}`) })
+              : t('export.done', { file: fileName(result.file) })}
           </span>
           <button data-testid="film-export-show" onClick={() => void bridge.showExport(result.file)}>
             {t('export.show')}
           </button>
         </p>
       )}
-      {!sceneId && <p className="hint">{t('filmExport.notYet')}</p>}
     </Dialog>
   )
 }

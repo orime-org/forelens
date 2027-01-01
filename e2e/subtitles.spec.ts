@@ -69,6 +69,27 @@ test('subtitles are there by themselves, can be moved and translated, and come w
   ])
   const [width, height] = size.toString().trim().split(',').map(Number) as [number, number]
   expect(height / width).toBeCloseTo((9 / 16) * 2, 2)
+
+  // The same film for an editing program: a folder with every file its project names.
+  await win.getByTestId('film-export-editor').selectOption('premiere')
+  await win.getByTestId('film-export-edit').click()
+  await expect(win.getByTestId('film-export-result')).toContainText('.xml', { timeout: 120_000 })
+  const edit = join(
+    root,
+    'exports',
+    readdirSync(join(root, 'exports')).find((f) => f.includes('-premiere-'))!,
+  )
+  const xml = readFileSync(
+    join(
+      edit,
+      readdirSync(edit).find((f) => f.endsWith('.xml'))!,
+    ),
+    'utf8',
+  )
+  const named = [...xml.matchAll(/<pathurl>([^<]+)</g)].map((m) => decodeURIComponent(m[1]!).split('/').at(-1)!)
+  expect(named.length).toBeGreaterThan(1)
+  for (const name of named) expect(readdirSync(edit)).toContain(name)
+  expect(readdirSync(edit).some((f) => f.endsWith('.srt'))).toBe(true)
 })
 
 test('the crew reads what the user wrote and writes a second language, which is seen at once and kept', async () => {
