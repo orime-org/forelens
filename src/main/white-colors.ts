@@ -31,7 +31,7 @@ export interface Coloured {
 }
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-// What a thing is called by, without what tells it from others: "chair" of "窗边工位椅子 2" and of "office chair (left)".
+// What a thing is called by, without what tells it from others: "chair" of "临街茶座椅子 2" and of "office chair (left)".
 function headOf(name: string): { han: string | null; word: string | null } {
   const bare = name.replace(/[(（【[].*$/, '').trim()
   const han = /(\p{Script=Han})[\p{Script=Hiragana}\p{Script=Katakana}]?$/u.exec(

@@ -11,7 +11,7 @@ const room = [
 
 describe('the colours of the white model in the words of a clip', () => {
   it('are found where they are given to a thing as its own', () => {
-    expect(colouredAsInModel('红桌绿椅、橙窗框紫窗下墙青矮柜按窗边工位{{ref:images:2}}。', room)).toEqual(['红桌', '绿椅', '紫窗下墙', '青矮柜'])
+    expect(colouredAsInModel('红桌绿椅、橙窗框紫窗下墙青矮柜按临街茶座{{ref:images:2}}。', room)).toEqual(['红桌', '绿椅', '紫窗下墙', '青矮柜'])
     expect(colouredAsInModel('绿色的椅子在窗边', room)).toEqual(['绿色的椅'])
     expect(colouredAsInModel('He sits down on the green office chair.', [{ name: 'office chair', color: GREEN, looks: '' }])).toEqual(['green office chair'])
   })
