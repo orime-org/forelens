@@ -661,10 +661,23 @@ test('the task table the director writes stands in its tasks tab, changes with t
     }),
   )
 
+  // And what the user pointed out in a chat, above it.
+  const list = join(root, '.forelens/pointed-out.json')
+  const points = ['The bag stands on the table or the floor; it never hangs in the air behind the chair.', 'There are two balls all through the scene.']
+  writeFileSync(list, JSON.stringify({ read: [], points: points.map((must, i) => ({ id: `m${i}`, at: round.at, must })) }))
+
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
   await again.win.getByTestId('tab-tasks').click()
   await expect(again.win.getByTestId('step')).toHaveCount(3)
+  const pointed = again.win.getByTestId('points')
+  await expect(pointed).toContainText(points[0]!)
+  await pointed.scrollIntoViewIfNeeded()
+  if (process.env['SHOT']) await again.win.screenshot({ path: process.env['SHOT'] })
+  await pointed.getByTitle(t('points.forget')).first().click()
+  await expect(pointed).not.toContainText(points[0]!)
+  await expect(pointed).toContainText(points[1]!)
+  await expect.poll(() => readFileSync(list, 'utf8')).not.toContain(points[0]!)
   const review = again.win.getByTestId('review')
   await expect(review).toContainText(`${t('review.stage.shots')} · Kitchen`)
   await expect(review).toContainText(t('review.in_progress', { count: 1 }))

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { Check, ChevronDown, ChevronRight, Circle, CircleDot, ScanSearch } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Circle, CircleDot, ScanSearch, X } from 'lucide-react'
 import type { Step } from '../../../shared/workspace/records.js'
 import { heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
 import { bridge } from '../bridge.js'
@@ -25,6 +25,9 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
   }, [open, at])
   // A row that passed says so itself.
   const reviews = (useFromFolder(root, bridge.reviews) ?? []).filter((r) => r.stage !== 'work' || r.left.length > 0)
+  const points = useFromFolder(root, bridge.points) ?? []
+  const [forgotten, setForgotten] = useState<string[]>([])
+  const wanted = points.filter((p) => !forgotten.includes(p.id))
   if (steps.length === 0) return null
   return (
     <section className="task-table" data-testid="task-table">
@@ -62,6 +65,27 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
               </li>
             )
           })}
+          {wanted.length > 0 && (
+            <li className="reviews points" data-testid="points">
+              <b>{t('points.title')}</b>
+              <span className="hint">{t('points.about')}</span>
+              {wanted.map((p) => (
+                <p key={p.id}>
+                  <span>{p.must}</span>
+                  <button
+                    className="icon-button"
+                    title={t('points.forget')}
+                    onClick={() => {
+                      setForgotten([...forgotten, p.id])
+                      void bridge.forgetPoint(root!, p.id)
+                    }}
+                  >
+                    <X />
+                  </button>
+                </p>
+              ))}
+            </li>
+          )}
           {reviews.length > 0 && (
             <li className="reviews">
               <b>{t('review.title')}</b>

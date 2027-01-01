@@ -47,14 +47,14 @@ const NotesSchema = z
   .catch({ annotations: [], scenes: [] })
 // What the user has pinned on the pictures and clips of the film, the newest last, each with where it was pinned.
 // ponytail: the last 40; a film with more needs them settled one by one and left out.
-export function notedOnFilm(root: string): string[] {
+export function notesOnFilm(root: string): { taskId: string; said: string }[] {
   const { annotations, scenes } = NotesSchema.parse(loadRecords(root))
   return annotations
-    .flatMap(({ on, text }) => {
-      if (on.kind === 'file') return /\.(mp4|mov|webm)$/i.test(on.path) ? [`${on.path}: ${text}`] : []
+    .flatMap(({ on, text, taskId }) => {
+      if (on.kind === 'file') return /\.(mp4|mov|webm)$/i.test(on.path) ? [{ taskId, said: `${on.path}: ${text}` }] : []
       if (on.kind !== 'picture' && on.kind !== 'timeline' && on.kind !== 'scene') return []
       const scene = scenes.find((s) => s.id === on.sceneId)?.title ?? on.sceneId
-      return [`"${scene}"${on.kind === 'timeline' && on.label ? `, ${on.label}` : ''}: ${text}`]
+      return [{ taskId, said: `"${scene}"${on.kind === 'timeline' && on.label ? `, ${on.label}` : ''}: ${text}` }]
     })
     .slice(-40)
 }

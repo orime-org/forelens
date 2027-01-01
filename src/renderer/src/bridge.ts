@@ -1,4 +1,5 @@
 import type { ReviewRecord } from '../../shared/review.js'
+import type { Point } from '../../shared/pointed-out.js'
 import type { Maker } from '../../shared/edit-version.js'
 import type { WindowRequest } from '../../shared/window-request.js'
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
@@ -82,6 +83,9 @@ interface ForeLensBridge {
   madeFiles(root: string): Promise<MadeFile[]>
   // How every review of the film stands, in the order of the stages.
   reviews(root: string): Promise<ReviewRecord[]>
+  // What the user said in a chat that the film has to hold to, and one of it taken off.
+  points(root: string): Promise<Point[]>
+  forgetPoint(root: string, id: string): Promise<void>
   loadRecords(root: string): Promise<unknown>
   // What the project used: every agent call and generation, newest first.
   loadSpending(root: string): Promise<Spending[]>

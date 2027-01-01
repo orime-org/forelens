@@ -17,6 +17,7 @@ import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Ques
 import { distance } from './physics-geometry.js'
 import { calledIn, claimsOf } from './scene-claims.js'
 import { physicsScene } from './physics-scene.js'
+import { wantedInWhite, wantedOfFilm } from './pointed-out.js'
 
 // Whether a scene could have been filmed. A list of mistakes to look for is never complete, so there is none: the
 // program lists every change of the scene, which it can do without leaving one out, with where everything is as each
@@ -815,6 +816,7 @@ export async function reviewScene({
 }: ReviewWork): Promise<string> {
   const { setting, changes, contacts, covers, relations, turns } = changesOf(bundle)
   const segments = resolveSegments(bundle.cut, bundle.scene.lengthFrames)
+  const frames = segments.map((x) => Math.floor((x.startFrame + x.endFrame) / 2))
   const shots: (Question & { frames: number[] })[] = planned.map((words, i) => ({
     // Whatever changes in the scene can change what a shot shows.
     key: createHash('sha256').update(`${mark}\n${words}`).digest('hex').slice(0, 16),
@@ -828,14 +830,15 @@ export async function reviewScene({
       text: `This is said to go against nature because the story wants it: "${m}" Does the plan say so, in the script or in a shot, and only that much?`,
       frames: [0],
     })),
-    ...claimed.map((text) => ({ text, frames: segments.map((x) => Math.floor((x.startFrame + x.endFrame) / 2)) })),
+    ...claimed.map((text) => ({ text, frames })),
   ].map((c) => ({
     ...c,
     text: `Said by whoever built the scene, and checked by nobody yet. ${c.text}`,
     key: createHash('sha256').update(c.text).digest('hex').slice(0, 16),
     place: 'claims',
   }))
-  const questions = [...claims, ...changes.map((c) => ({ ...c, place: 'changes' })), ...shots]
+  const wanted = wantedInWhite(await wantedOfFilm(root, judge, signal)).map((q) => ({ ...q, frames }))
+  const questions = [...claims, ...changes.map((c) => ({ ...c, place: 'changes' })), ...shots, ...wanted]
   const known: Kept = { ...(readReview(root, sceneId) ?? unjudged('white', title)), stage: 'white', title }
   const { verdicts, open, left, note } = await judgeOpen({
     questions,

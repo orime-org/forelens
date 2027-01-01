@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSy
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './plan.js'
-import { heardSince, notedOnFilm, spokenSince } from './made-by.js'
+import { heardSince, spokenSince } from './made-by.js'
+import { NOTED, wantedOfFilm } from './pointed-out.js'
 import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type Proposal, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
@@ -23,7 +24,6 @@ import {
   HELD,
   LOOK_JUDGE,
   LOOK_PLAN_JUDGE,
-  NOTED,
   PLACE_THROUGH,
   SCRIPT_JUDGE,
   TEST,
@@ -425,7 +425,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
       ? shots.flatMap((shot, i) => OF_CLIP.map((a) => ({ key: hash(a, shotText(shot)), text: `Shot ${i + 1}. ${ASPECTS[a]}.` })))
       : OF_CLIP.map((a) => ({ key: hash(w.title, a), text: `${ASPECTS[a]}.` }))
   const carried = { key: hash('carried', text, ...w.files), text: CARRIED }
-  const noted = notedOnFilm(root)
+  const noted = w.still ? [] : await wantedOfFilm(root, judge, signal)
   const questions = w.still
     ? [carried]
     : [
@@ -542,7 +542,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
-  const noted = notedOnFilm(root)
+  const noted = l.shots.length > 0 && !l.own ? await wantedOfFilm(root, judge) : []
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
     parts.push(
@@ -793,7 +793,7 @@ export async function reviewFilm(
 ): Promise<Found & { seen: string }> {
   let seen = ''
   const mark = filmMark(scenes.map((s) => s.file))
-  const noted = notedOnFilm(root)
+  const noted = await wantedOfFilm(root, judge, signal)
   const questions = [
     'The joins: from the last picture of each scene to the first of the next, a viewer knows at once where and when they are, and nothing jumps that should go on (people, clothes, things, light, hour).',
     'The people: everyone is the same person in every scene, by face, hair, build, clothes and what they carry, unless the story changes it.',
