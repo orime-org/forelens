@@ -359,7 +359,8 @@ test('pictures and videos are made without a question once every step before the
     ['photograph_shot', { scene, frame: 10, without: ['mei'] }],
     ['photograph_shot', { scene, frame: 10, without: ['nobody'] }],
   )
-  expect(empty).toContain(`renders/${scene}/cut-frame-10-empty.jpg`)
+  // Lin stays in it, so the name says so: without everyone it is another picture.
+  expect(empty).toMatch(new RegExp(`renders/${scene}/cut-frame-10-[0-9a-f]{6}-empty\\.jpg`))
   expect(strange).toContain('has no nobody')
   expect(notHeld).toContain(`Not held against the white model yet: ${first}`)
   expect(still).toContain(`renders/${scene}/cut-frame-10.jpg`)

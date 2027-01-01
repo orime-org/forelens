@@ -133,6 +133,8 @@ export interface Entity {
   clips: string[]
   attachPoints: string[]
   states: string[]
+  // Only fills the room: on the list of things, with no actor and no picture of their own.
+  extra?: true
 }
 
 export type Vec3 = z.infer<typeof vec3>

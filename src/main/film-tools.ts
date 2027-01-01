@@ -38,6 +38,7 @@ import {
 } from './studio.js'
 import { HOW_SCENES_ARE_DRAWN, sceneFields, actionFrames, spokenLines, strangers, motionProblems, whoIsWhichColor } from './scene-words.js'
 import { leftWithout, libraryText, placeInLibrary, filmFiles, outOfDate, sharedPlace } from './film-library.js'
+import { isExtra, type SceneBundle } from '../shared/scene-file.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { picturesText } from './cuts.js'
 import { OUTSIDE_DIR } from '../shared/outside-tools.js'
@@ -62,6 +63,22 @@ const PlacedSchema = z.object({
 })
 
 const Point = z.tuple([z.number(), z.number(), z.number()])
+
+// A mark for the name of a still that leaves some people in, or the next one of the same frame without them, or with
+// others, would be saved over it.
+function stays(b: SceneBundle, without: string[]): string {
+  const left = Object.keys(b.scene.entities).filter((id) => b.scene.entities[id]!.kind === 'character' && !without.includes(id))
+  return left.length > 0 ? `-${createHash('sha256').update(left.toSorted().join('\n')).digest('hex').slice(0, 6)}` : ''
+}
+
+// Who of the extras a still has, from left to right: seen from the other end of the room the picture had two of them the
+// wrong way round.
+function extrasIn(b: SceneBundle, frame: number, camera: string | undefined, without: string[] = []): string {
+  if (!Object.keys(b.scene.entities).some((id) => isExtra(b, id) && !without.includes(id))) return ''
+  const shot = camera ? 1 : resolveSegments(b.cut, b.scene.lengthFrames).findIndex((x) => frame >= x.startFrame && frame < x.endFrame) + 1
+  const said = changesOf(b, camera).extras.find((x) => x.startsWith(`shot ${shot},`))
+  return said ? ` The extras in it${said.slice(said.indexOf(','))} Say of each by this order who it is.` : ''
+}
 
 // The tools of an agent that shoots and makes. `make`: left out for a background job, which has no chat to show it in.
 export function filmTools(root: string, studio: Studio, agentId: string, judge: Judge, make?: Submitting, asActor?: AsActor): Tool[] {
@@ -134,7 +151,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             : ''
         return `Recorded ${file}: ${((end - from) / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}.${
           kind === 'white'
-            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nThe size of each shot, who stands or sits in it and which way each turns, for the words of its clip:\n${changesOf(
+            ? ` In it, those in the picture are: ${whoIsWhichColor(b)}.\nWho is where from left to right in each shot, its size, who stands or sits in it and which way each turns, for the words of its clip:\n${changesOf(
                 b,
                 camera,
               )
@@ -267,7 +284,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'photograph_set',
-      "Two stills of a scene's set without its people, in black and white, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).",
+      "Two stills of a scene's set without its people, or with its extras alone, in black and white, from high in the two corners that see the most of it, into renders/<scene>/. The pictures of the place are painted over them (the reference-pictures skill).",
       z.object({
         scene: z.string(),
         views: z
@@ -275,26 +292,37 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           .length(2)
           .optional()
           .describe('Where to stand and look, in metres as in the scene file, when the corners chosen by themselves do not show the place well'),
+        extras: z
+          .literal(true)
+          .optional()
+          .describe('With the extras of this scene, the people who are on its list of things: for the picture of the state in which they are there'),
       }),
-      async ({ scene, views }) => {
+      async ({ scene, views, extras }) => {
         const b = studio.bundle(root, scene)
         const files: string[] = []
         // Another name as soon as the set or the view is another: what was painted over a still can be held against it.
         const mark = createHash('sha256')
-          .update(sceneMark(b) + JSON.stringify(views ?? null))
+          .update(sceneMark(b) + JSON.stringify(views ?? null) + (extras ? 'extras' : ''))
           .digest('hex')
           .slice(0, 8)
         for (const corner of [0, 1] as const) {
           const file = keep(
             `renders/${scene}/set-${corner + 1}-${mark}.jpg`,
-            await studio.window({ kind: 'photographSet', root, sceneId: scene, corner, ...(views ? { view: views[corner]! } : {}) }),
+            await studio.window({
+              kind: 'photographSet',
+              root,
+              sceneId: scene,
+              corner,
+              ...(views ? { view: views[corner]! } : {}),
+              ...(extras ? { extras } : {}),
+            }),
           )
           noteMaker(root, file, agentId, undefined, { stands: standsIn(b) })
           files.push(file)
         }
         return `Took ${files.join(' and ')}. The things of this set, as far as they are in the picture: ${
           Object.entries(b.scene.entities)
-            .flatMap(([id, e]) => (e.kind === 'character' ? [] : [b.names[id] ?? id]))
+            .flatMap(([id, e]) => (e.kind === 'character' && !(extras && isExtra(b, id)) ? [] : [b.names[id] ?? id]))
             .join(', ') || 'none'
         }.`
       },
@@ -328,13 +356,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const file = keep(
           over
             ? comparedFile(over, mediaOf(over) === 'video' ? at : undefined)
-            : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}${without?.length ? '-empty' : ''}.jpg`,
+            : `renders/${scene}/${camera ?? 'cut'}-frame-${frame}${without?.length ? `${stays(b, without)}-empty` : ''}.jpg`,
           bytes,
         )
         if (!over && without?.length) noteMaker(root, file, agentId, undefined, { stands: standsIn(b) })
         return over
           ? `Took ${file}. Open it and look: where the red lines and the picture part, or somebody is in front of a thing that covers them in the white model at the left, it is the picture that is wrong.`
-          : `Took ${file}.`
+          : `Took ${file}.${extrasIn(b, frame, camera, without)}`
       },
     ),
     tool(

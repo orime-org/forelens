@@ -27,8 +27,8 @@ export interface ClipPart {
 // with the bytes of the file made.
 export type WindowRequest =
   | { kind: 'recordVideo'; root: string; sceneId: string; camera: string | null; depth: boolean; from: number; to: number | null }
-  // A JPEG of the set without its people, from high in one of the two corners that see the most of it, or from `view`.
-  | { kind: 'photographSet'; root: string; sceneId: string; corner: 0 | 1; view?: SetView }
+  // A JPEG of the set without its people, or with its `extras`, from high in one of the two corners that see the most of it, or from `view`.
+  | { kind: 'photographSet'; root: string; sceneId: string; corner: 0 | 1; view?: SetView; extras?: true }
   // A JPEG of one frame of a scene, through one camera or the final cut's; with `over`, that picture of the project, or
   // the clip at second `at`, with the white model's outlines on it; `without` these people and things. `view`: seen from
   // there instead; `color`: in the colours of the preview, for people to look at.

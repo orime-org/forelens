@@ -314,10 +314,12 @@ describe('whether somebody stands or sits', () => {
     expect(changesOf(b).framed.some((c) => c.startsWith('shot 2'))).toBe(true)
   })
 
-  it('is told of everyone in each shot, since a pillar does not show it', () => {
+  it('is told of everyone seen in each shot, since a pillar does not show it', () => {
     const b = readingSample()
-    const bodies = changesOf(b).framed.filter((c) => c.includes('stands or sits'))
-    expect(bodies).toHaveLength(b.cut.shots.length * 2)
+    const { framed } = changesOf(b)
+    const bodies = framed.filter((c) => c.includes('stands or sits'))
+    const who = (said: string[]): string[] => said.map((c) => `${/^shot \d+/.exec(c)![0]} ${/\((lin|mei)\)/.exec(c)![1]}`).toSorted()
+    expect(who(bodies)).toEqual(who(framed.filter((c) => c.includes('how large'))))
     expect(bodies.join('\n')).toMatch(/\(lin\) stands.*sitting on .*\(chair\) from \d/)
     expect(bodies.join('\n')).toMatch(/\(mei\) stands.*: on their feet from its first frame to its last\./)
   })

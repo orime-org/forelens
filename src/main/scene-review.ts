@@ -10,7 +10,8 @@ import { evaluateFrame } from '../shared/evaluate.js'
 import { HAND_FRAMES } from '../shared/operations.js'
 import { poses, sizeAt } from '../shared/pose.js'
 import { wallAt, wallPieces, WALLS } from '../shared/room.js'
-import type { SceneBundle } from '../shared/scene-file.js'
+import { isExtra, type SceneBundle } from '../shared/scene-file.js'
+import { acrossOf } from './across.js'
 import { SHOT_SIZES, verticalFov, type ShotSizeId } from '../shared/vendor/blockout/camera.js'
 import { heldBackBy } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
@@ -48,7 +49,8 @@ export interface Change {
 // where each hand is while it is on something, which the white model cannot show. `covers`: who is in front of what as the
 // camera sees it, which a video model does not reliably read from the white model by itself. `relations`: where each person
 // is from what is near them, one thing related to another in one frame of reference as ISO 24617-7 puts a spatial
-// relation, here the camera's, along all three axes: across the picture, in depth and in height. `framed`: how large each
+// relation, here the camera's, along all three axes: across the picture, in depth and in height. `framed`: who is where
+// from the left of each shot to its right, how large each
 // person is in each shot, since a clip follows the size its words name and not the one of its white model, and whether they
 // stand or sit. `turns`: over which shoulder each of them turns, and which side of them the camera then sees.
 const nearest = (degrees: number): number => THREE.MathUtils.euclideanModulo(degrees + 180, 360) - 180
@@ -64,6 +66,7 @@ export function changesOf(
   relations: string[]
   turns: string[]
   framed: string[]
+  extras: string[]
 } {
   const b = through ? { ...scene, cut: { ...scene.cut, shots: [{ shotId: through, startFrame: 0, cameraId: through }] } } : scene
   const s = physicsScene(b)
@@ -192,9 +195,11 @@ export function changesOf(
   // The camera on the other side of two people, or of somebody on their way: right in the set, and in the picture they have
   // changed places or turned back.
   const people = s.ids.filter(s.isPerson)
+  // Extras sit there through the whole scene, and are told together and not one by one.
+  const cast = people.filter((id) => !isExtra(b, id))
   for (const { startFrame: f } of segments.slice(1)) {
-    const [was, is] = [f - 1, f].map((x) => new Map(people.flatMap((id) => ((seen(x)[id] ?? 0) > 0 ? [[id, look.place(x, id)!] as const] : []))))
-    const both = people.filter((id) => was!.has(id) && is!.has(id))
+    const [was, is] = [f - 1, f].map((x) => new Map(cast.flatMap((id) => ((seen(x)[id] ?? 0) > 0 ? [[id, look.place(x, id)!] as const] : []))))
+    const both = cast.filter((id) => was!.has(id) && is!.has(id))
     const crossed = both.flatMap((a, i) =>
       both.slice(i + 1).flatMap((o) => {
         const [before, after] = [was!, is!].map((m) => m.get(a)!.across - m.get(o)!.across) as [number, number]
@@ -313,7 +318,7 @@ export function changesOf(
   })
   const relations = segments.flatMap((x, i) =>
     s.ids
-      .filter((id) => s.isPerson(id))
+      .filter((id) => cast.includes(id))
       .flatMap((person) => {
         const at = (id: string, f: number): THREE.Vector3 => all[f]!.poses[id]!.position
         const flat = (a: THREE.Vector3, c: THREE.Vector3): THREE.Vector2 => new THREE.Vector2(c.x - a.x, c.z - a.z)
@@ -384,7 +389,7 @@ export function changesOf(
       .map((r) => r.text),
   )
   const framed = segments.flatMap((x, i) =>
-    s.ids.filter(s.isPerson).flatMap((person) => {
+    cast.flatMap((person) => {
       const said = [x.startFrame, Math.floor((x.startFrame + x.endFrame) / 2), x.endFrame - 1].map((f) => {
         const rise = seen(f)[person]! > 0 ? look.rise(f, person) : null
         return rise ? shotSize(rise) : 'not in the picture'
@@ -403,7 +408,9 @@ export function changesOf(
     return `${low ? { sit: 'sitting', crouch: 'crouching', kneel: 'kneeling', squat: 'crouching', lie: 'lying' }[low] : 'on the way up or down'}${on ? ` on ${name(on)}` : ''}`
   }
   const bodies = segments.flatMap((x, i) =>
-    s.ids.filter(s.isPerson).flatMap((person) => {
+    cast.flatMap((person) => {
+      const moments = Array.from({ length: Math.ceil((x.endFrame - x.startFrame) / 6) }, (_, k) => x.startFrame + k * 6)
+      if (!moments.some((f) => look.seen(f)[person]! > 0)) return []
       const runs: { is: string; from: number }[] = []
       for (let f = x.startFrame; f < x.endFrame; f++) {
         const is = posture(person, f)
@@ -419,7 +426,7 @@ export function changesOf(
   // the words named waved behind the other, which nobody can do. "Over his own left shoulder" went the other way too, three
   // times of three; "towards the wall, his back to the camera" was right six times of six. So what the camera sees comes first.
   const turns = segments.flatMap((x, i) =>
-    s.ids.filter(s.isPerson).flatMap((person) => {
+    cast.flatMap((person) => {
       const [first, end] = [x.startFrame, Math.min(x.endFrame, n) - 1]
       // A whole round in one frame is only the number starting anew.
       const step = (f: number): number => (s.leftOut(person, f) ? 0 : nearest(s.yaw(person, f + 1) - s.yaw(person, f)))
@@ -485,7 +492,14 @@ export function changesOf(
     covers,
     relations,
     turns,
-    framed: [...framed, ...bodies, ...turns],
+    framed: [...acrossOf(b, people, (id) => isExtra(b, id), look), ...framed, ...bodies, ...turns],
+    // One by one, for the pictures they are painted into.
+    extras: acrossOf(
+      b,
+      people.filter((id) => isExtra(b, id)),
+      () => false,
+      look,
+    ),
     changes: found.map(({ text, frames }) => ({ text, frames, key: createHash('sha256').update(text).digest('hex').slice(0, 16) })),
   }
 }

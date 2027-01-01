@@ -108,7 +108,13 @@ export const SceneLightSchema = z
   })
 export type SceneLight = z.infer<typeof SceneLightSchema>
 
-const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1), no: NoSchema }))
+const ExtraSchema = z
+  .literal(true)
+  .optional()
+  .describe(
+    'For a person who only fills the room, one of a jury or a guest at another table, and stands on the list of things: no actor and no picture of their own',
+  )
+const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1), no: NoSchema, extra: ExtraSchema }))
 
 const SoftSchema = z
   .array(SoftGroundSchema)
@@ -255,6 +261,9 @@ export interface SceneBundle {
   waivers: (Waiver & { gone?: true; by?: 'user' })[]
 }
 
+// One of a jury or of the guests at the other tables, who has no actor and no picture of their own.
+export const isExtra = (b: Pick<SceneBundle, 'scene'>, id: string): boolean => b.scene.entities[id]?.extra === true
+
 // What the physics check reads of a scene. Without a cut it is one shot from beginning to end.
 export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'> & Partial<Pick<SceneBundle, 'cut'>>
 export type ProjectFormat = Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>
@@ -264,12 +273,18 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   const shapes: Shapes = {}
   const names: Record<string, string> = {}
   const numbers: Record<string, number[]> = {}
-  for (const [id, { prefab, name, no }] of Object.entries(file.entities)) {
+  for (const [id, { prefab, name, no, extra }] of Object.entries(file.entities)) {
     names[id] = name
     if (no !== undefined) numbers[id] = [no].flat()
     const p = prefabs[prefab]
     if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
-    entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
+    entities[id] = {
+      kind: p.kind,
+      clips: p.clips,
+      attachPoints: Object.keys(p.attachPoints),
+      states: p.states,
+      ...(extra && p.kind === 'character' ? { extra } : {}),
+    }
     const { kind: _kind, states: _states, clips: _clips, ...shape } = p
     const look = shape.look ?? (p.kind === 'prop' ? lookOf(prefab) : undefined)
     shapes[id] = look ? { ...shape, look } : shape

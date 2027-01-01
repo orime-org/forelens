@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { colorName, colorsOf } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
-import { PlaceFileSchema, PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
+import { PlaceFileSchema, PrefabSchema, SceneFileSchema, isExtra, type SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
 import { wavSeconds } from './voice.js'
 import type { Studio } from './studio.js'
@@ -49,12 +49,15 @@ export function actionFrames(b: SceneBundle): string {
 export function whoIsWhichColor(b: SceneBundle): string {
   const ids = Object.keys(b.scene.entities)
   const colors = colorsOf(b.scene.entities)
-  return ids
-    .map((id) => {
+  const extras = ids.filter((id) => isExtra(b, id))
+  return [
+    ...ids.flatMap((id) => {
+      if (extras.includes(id)) return []
       const person = b.scene.entities[id]!.kind === 'character'
       return `${colorName(colors[id]!)} ${person ? 'pillar' : 'shape'}: ${b.names[id] ?? id}`
-    })
-    .join('; ')
+    }),
+    ...(extras.length > 0 ? [`${extras.length} grey pillars: the extras`] : []),
+  ].join('; ')
 }
 
 // The people of a scene whose name is not that of a character with an actor: the user would see them under another name
@@ -65,7 +68,9 @@ export function strangers(b: SceneBundle, records: unknown): string {
     .catch({ agents: [] })
     .parse(records)
   const cast = agents.flatMap((a) => a.boundEntityId ?? [])
-  const unknown = Object.keys(b.scene.entities).filter((id) => b.scene.entities[id]!.kind === 'character' && !cast.includes(id) && !cast.includes(b.names[id]!))
+  const unknown = Object.keys(b.scene.entities).filter(
+    (id) => b.scene.entities[id]!.kind === 'character' && !isExtra(b, id) && !cast.includes(id) && !cast.includes(b.names[id]!),
+  )
   if (cast.length === 0 || unknown.length === 0) return ''
   return `Names: ${unknown.map((id) => `"${b.names[id]}" (${id})`).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not the name of a character with an actor, who are: ${cast.join(', ')}. If one of these is meant, set the entity's "name" to exactly that, in the same script and spelling: it is how ForeLens finds the actor and the name the user reads above the person's head. Someone without an actor, such as a passer-by, keeps a name in the language of the script.\n`
 }

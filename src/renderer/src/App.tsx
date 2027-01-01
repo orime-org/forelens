@@ -228,7 +228,7 @@ export function App(): JSX.Element {
                   ),
                 )
             : request.kind === 'photographSet'
-              ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
+              ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view, request.extras))
               : request.kind === 'photographShot'
                 ? Promise.all([
                     bridge.sceneBundle(request.sceneId),

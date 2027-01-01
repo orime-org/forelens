@@ -1,5 +1,5 @@
 import { resolveSegments } from '../shared/edit-version.js'
-import type { SceneBundle } from '../shared/scene-file.js'
+import { isExtra, type SceneBundle } from '../shared/scene-file.js'
 import { countProblems, inShot, pieceNames, type Piece } from '../shared/workspace/things.js'
 import { loadRecords } from './chat-log.js'
 import { planIn } from './plan.js'
@@ -10,11 +10,11 @@ import type { Studio } from './studio.js'
 
 const piecesIn = (root: string, scene: string): Piece[] | null => planIn(loadRecords(root), [scene]).scenes[0]?.things ?? null
 
-// What does not agree between the white model and the list; nothing while the place has no list.
+// What does not agree between the white model and the list; nothing while the place has no list. Extras are counted too.
 export function countOpen(root: string, scene: string, b: SceneBundle): string[] {
   const pieces = piecesIn(root, scene)
   if (!pieces) return []
-  const things = Object.entries(b.scene.entities).filter(([, e]) => e.kind !== 'character')
+  const things = Object.entries(b.scene.entities).filter(([id, e]) => e.kind !== 'character' || isExtra(b, id))
   return countProblems(
     pieces,
     [
