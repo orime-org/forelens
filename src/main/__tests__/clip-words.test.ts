@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
-import { roomFor, unnamedReferences } from '../clip-input.js'
+import { neverShown, roomFor, unnamedReferences } from '../clip-input.js'
 import { whoIsWhichColor } from '../scene-words.js'
 
 const input = {
@@ -40,5 +40,16 @@ describe('the room for the words of a clip', () => {
   it('gives more room to a longer clip', () => {
     expect(roomFor('', 10).most).toBe(500)
     expect(roomFor('', 15).most).toBe(750)
+  })
+})
+
+describe('words that mean nothing to a model', () => {
+  it('names other scenes, colour codes and camera figures', () => {
+    expect(neverShown('Warm light, 2700K, wall #a1b2c3, f/2.8, ISO 800, the coat as in scene 2.')).toEqual(['#a1b2c3', '2700K', 'f/2.8', 'ISO 800', 'scene 2'])
+    expect(neverShown('他穿着跟上一场一样的外套，灯跟第2场相同')).toEqual(['上一场', '第2场'])
+  })
+  it('leaves alone what is spoken or read, file marks, and words that only look alike', () => {
+    expect(neverShown('He says: "See you in scene 2." The sign reads “第3场”. {{ref:images:1}} 下了一场雨，第一场雪')).toEqual([])
+    expect(neverShown('A 4K monitor in the scene; the shot before shows 2 people.')).toEqual([])
   })
 })

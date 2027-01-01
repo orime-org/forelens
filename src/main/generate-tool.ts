@@ -48,7 +48,7 @@ import {
   planProblem,
   weighed,
 } from './studio.js'
-import { finalInput, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
+import { finalInput, neverShown, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
 import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
 
@@ -237,6 +237,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip and silent.`,
           )
         const listed = (await listModels()).find((m) => m.id === model)
+        const strange = listed?.modality === 'audio' ? [] : neverShown(String(input['prompt'] ?? ''))
+        if (strange.length > 0)
+          throw new Error(
+            `the model sees this prompt and its files, and nothing else of the film: ${strange.join(', ')} says nothing to it, or is painted into the picture as writing. Say a colour and a light as anyone sees them ("warm lamplight", "dull brick red"), and of another scene or clip what it is that is to be the same, or give its picture. Where the words come from the film's style, put them right there too.`,
+          )
         if (listed?.modality === 'video' && !isFinal(model)) {
           const shapes = shapeProblem(await pictureSizes(root, input))
           if (shapes) throw new Error(shapes)

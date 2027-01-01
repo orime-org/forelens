@@ -19,6 +19,8 @@ Before the first scene, know these, and tell the user in a few plain sentences:
 
 How much fits: play it in your head at its real speed. Speech runs at about four Chinese characters or two and a half English words a second, and what people do in silence takes as long as it takes. A film of a minute or two holds one situation, few places and one turn. When it is too full, take something out; hurrying it saves nothing.
 
+Then tell the whole film in five to eight short sentences, one for each step, and look at what joins each to the next. It has to be a "but" or a "so". Where you find only "and then", the second happens for no reason; "meanwhile" holds only when the two come to stand in each other's way later on. Put these sentences before the user together with the rest: a step that is wrong is turned round there in a moment, and not in a finished script. In a film about people, things or events that exist, each "but" is one that was really there. Ask for it, and never make one up.
+
 ## When there is no story yet
 
 The first idea is mostly the one everybody has. Before you settle, write down several, a sentence or two each, that really differ: another person at the centre, another moment, another way of telling, not one story with other names. Let one of them be one you would not have chosen. Then hold two at a time against each other:
@@ -43,6 +45,17 @@ A commercial, a film for a product, a place, a cause: the questions above hold f
 
 A film with no people in it, only the thing, has its turn as well: closed and open, still and at work, the question and what answers it. Say so in `meant` when you write the plan, with the reason, so that nobody misses people who want something.
 
+## When it is met while scrolling
+
+For a film that is to run in the feed of a telephone, ask the user which one. Whoever meets it there has not chosen to watch and is gone with one thumb.
+
+- It opens in the middle of something, understood in the first three seconds: no greeting, no logo, no street to set the place.
+- One question opens there and stays open until near the end. On the way there is something new to know every few seconds, and one turn. What is promised at the start is given.
+- It is upright, one thing large in the middle, clear of the places where the app lays its own buttons and words.
+- Where the story allows it, the last picture leads back into the first.
+
+These are habits that have proved themselves there, and no law: a film that needs a slow beginning and has a reason for it gets one, and you tell the user what it may cost.
+
 ## From a novel or a story
 
 You keep what the story is about, not everything that is in it.
@@ -58,9 +71,11 @@ You keep what the story is about, not everything that is in it.
 - **What does the viewer think of somebody before it, and what after?** A turn makes them see a person otherwise: the coward was protecting someone. Where the two are the same, there was news and no turn.
 - **Who wants what, right now, and what resists?** Two people who want different things in one room is a scene.
 - **What does a try that fails change?** It shuts one way and teaches them something, so that the next one is another. Tries that could change places are one try told twice.
+- **Is it harder than what came before, and dearer?** Each thing in the way costs them more than the last one, and the hardest comes late, when they have least left to meet it with. One that is gone a moment later with nothing lost was none; spent early, the hardest makes all that follows small.
 - Come in as late as you can and leave once it has changed.
 - Each scene happens because of the one before, or against it. When you can swap two scenes, one of them is not doing its work.
 - Something in it should not be what the viewer expects, and seem right as soon as it has happened.
+- What comes back, a tune, a coat, a way of knocking, is seen once plainly, then again in another light, and means something else at the turn. Twice the same is only a habit of the film.
 - The place takes part. It gives people something to do with their hands and something that gets in their way.
 
 - **What does each person feel, moment by moment,** and what gives it away? Know it for everyone who is there, also the one who says nothing, and calm is an answer. The page shows it by what is done; the acting of the shots names it. Where a novel or the user's script leaves it out, find it in what has just happened to them and what they want.

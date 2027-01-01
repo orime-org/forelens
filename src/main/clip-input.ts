@@ -39,6 +39,22 @@ export function roomFor(prompt: string, seconds: number): { is: number; most: nu
   return { is: Math.round((told.match(signs) ?? []).length + words.length / 2), most: Math.max(500, Math.round(seconds) * 50) }
 }
 
+// Words of a prompt that mean nothing to a model that sees only this one prompt: another scene or clip it was never
+// shown, and codes and camera figures, which come out painted on a wall. What stands in quotes is spoken or is meant to
+// be read, so it is left alone.
+const NEVER_SHOWN = [
+  /#[0-9a-f]{6}\b/gi,
+  /\b\d{4,5}\s?(?:K|Kelvin)\b/g,
+  /\bf\/\d+(?:\.\d+)?/gi,
+  /\bISO\s?\d{2,5}\b/g,
+  /(?:上一|前一|下一)(?:场(?!雨|雪)|段视频|条视频)|第\s?[\d一二三四五六七八九十]+\s?场(?!雨|雪|比赛|球)|同上/g,
+  /\b(?:previous|last|next|earlier) (?:scene|clip|video)s?\b|\bscene \d+\b|\bas (?:in|with) the (?:scene|clip) before\b/gi,
+]
+export const neverShown = (prompt: string): string[] => {
+  const told = prompt.replace(/\{\{[^}]*\}\}/g, ' ').replace(/"[^"]*"|“[^”]*”|「[^」]*」/g, ' ')
+  return [...new Set(NEVER_SHOWN.flatMap((words) => told.match(words) ?? []))]
+}
+
 // The input of a clip's full size, with what the gateway reckons its price by; throws when the clip cannot be brought to it.
 export function finalInput(root: string, model: string, input: Record<string, unknown>, wanted: string | undefined): Record<string, unknown> {
   const file = String(input['draft'] ?? '').replace(/^\.?\//, '')

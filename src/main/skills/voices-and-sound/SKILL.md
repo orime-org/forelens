@@ -68,6 +68,13 @@ Ask first: does this music go on after this clip ends?
 - **No**, it belongs to this clip: write it into the prompt, in the words of the plan: instruments, mood, tempo, where it comes in, how loud beside the voices, where it stops.
 - **Yes**: clips made apart each make up a piece of their own, and at the cut one breaks off and another begins. Say in each of these prompts that no music is heard (no BGM, no score, no instruments, no melody), at the beginning and at the end, make one piece for the whole stretch with `lyria-3-pro-music`, and lay it under with `place_real_video` and its `sounds`, `music` true. It goes down by itself under every line of the timeline and comes back after it, so `volume` only says how loud it is where nobody speaks.
 
+The prompt of such a piece is its course beside the pictures, so write it only when the lengths of the shots are settled:
+
+- First that it is instrumental, how long it is, its key and beats a minute, the few instruments there are, and what it is for in this film.
+- Then stretch by stretch with its times (`[00:00 - 00:12]`): what plays, how strongly, and what it leaves to the picture. Ask of each stretch who has the viewer's ear, a voice, a sound or the music. Under talk there are fewer instruments and no tune in the range of the voices, which helps more than turning all of it down; where nobody speaks the tune may come forward. What steps back also gets a way to come back: one instrument first, not all at once.
+- Never leave the depth alone: a bass by itself is nothing on a telephone. And silence once at most, just before what matters.
+- The times are kept roughly and no two runs are alike. Have it listened to, find in the report where its turn really is, and lay the piece in so that this falls on the turn of the film.
+
 ## Filling a gap, taking apart
 
 `place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above and for what the clip lacks.
