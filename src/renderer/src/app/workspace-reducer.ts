@@ -411,7 +411,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
           agentId: defaultDirector(ws).id,
           text:
             change === undefined
-              ? ws.text('table.agreed', { title: step.title })
+              ? ws.text(step.shows?.includes('film') ? 'table.agreedFilm' : 'table.agreed', { title: step.title })
               : change
                 ? ws.text('table.toChange', { title: step.title, change })
                 : ws.text('table.refused', { title: step.title }),

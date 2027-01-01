@@ -219,7 +219,7 @@ export function jianyingDraft(
     meta: {
       ...{ cloud_package_completed_time: '', draft_cloud_capcut_purchase_info: '', draft_cloud_last_action_download: false },
       ...{ draft_cloud_materials: [], draft_cloud_purchase_info: '', draft_cloud_template_id: '', draft_cloud_tutorial_info: '' },
-      ...{ draft_cloud_videocut_purchase_info: '', draft_cover: '', draft_deeplink_url: '' },
+      ...{ draft_cloud_videocut_purchase_info: '', draft_cover: plan.cover ? 'draft_cover.jpg' : '', draft_deeplink_url: '' },
       draft_enterprise_info: { draft_enterprise_extra: '', draft_enterprise_id: '', draft_enterprise_name: '', enterprise_material: [] },
       ...{ draft_fold_path: folder, draft_id: id, draft_is_ai_packaging_used: false, draft_is_ai_shorts: false, draft_is_ai_translate: false },
       ...{ draft_is_article_video_draft: false, draft_is_from_deeplink: 'false', draft_is_invisible: false },

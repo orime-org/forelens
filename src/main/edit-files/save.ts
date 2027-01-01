@@ -40,6 +40,7 @@ export async function saveEdit(editor: Editor, rawPlan: unknown, root: string | 
     let opens = ''
     if (isDraftEditor(editor)) {
       const { info, meta } = jianyingDraft(plan, editor, { name, folder, drafts: parent, now: now.getTime() })
+      if (plan.cover) await writeFile(join(making, 'draft_cover.jpg'), plan.cover)
       await writeFile(join(making, draftFile()), JSON.stringify(info))
       await writeFile(join(making, 'draft_meta_info.json'), JSON.stringify(meta))
     } else {

@@ -44,6 +44,8 @@ export const EditPlanSchema = z.object({
   width: z.number().positive(),
   height: z.number().positive(),
   media: z.array(EditMediaSchema).min(1),
+  // A JPEG of its first picture, for where a program lists its projects.
+  cover: z.custom<Uint8Array>((v) => v instanceof Uint8Array).optional(),
   // One after another without a gap.
   pictures: z.array(EditClipSchema).min(1),
   sounds: z.array(z.object({ name: z.string(), clips: z.array(EditClipSchema).min(1) })),
@@ -56,6 +58,15 @@ export type EditMedia = EditPlan['media'][number]
 export type EditClip = EditPlan['pictures'][number]
 
 export const lengthOf = (plan: EditPlan): number => plan.pictures.at(-1)!.end
+
+// The files a clip's sound was taken apart into. `rest`: everything but the voice, when somebody speaks in it; `effects`:
+// that without the music too, when there is some.
+export interface SoundApart {
+  voice: string | null
+  rest: string | null
+  effects: string | null
+  music: string | null
+}
 
 // How a finished video was put together by place_real_video.
 export interface Joined {
@@ -72,7 +83,7 @@ export interface Piece {
   // Whether its own sound is heard.
   heard: boolean
 }
-export type LaidPiece = Omit<Piece, 'heard'> & Pick<LaidSound, 'volume' | 'music'>
+export type LaidPiece = Omit<Piece, 'heard'> & Pick<LaidSound, 'volume' | 'music' | 'voice'>
 export interface Parts {
   pieces: Piece[]
   laid: LaidPiece[]
@@ -104,8 +115,7 @@ export async function partsOf(
     const last = own.pieces.at(-1)!
     at += last.at + last.to - last.from
   }
-  for (const { file: sound, at: begins, volume, music } of whole.sounds)
-    all.laid.push({ file: sound, at: begins, from: 0, to: await secondsOf(sound), volume, music })
+  for (const { file: sound, at: begins, ...how } of whole.sounds) all.laid.push({ file: sound, at: begins, from: 0, to: await secondsOf(sound), ...how })
   const end = Math.min(at, to)
   return { pieces: taken(all.pieces, from, end), laid: taken(all.laid, from, end) }
 }

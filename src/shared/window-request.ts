@@ -1,4 +1,6 @@
 import type { Span } from './loudness.js'
+import type { Editor } from './edit-plan.js'
+import type { Languages } from './subtitles.js'
 import type { WearShelf } from './wear.js'
 
 // Where the set is seen from, in metres.
@@ -14,6 +16,8 @@ export interface LaidSound {
   at: number
   volume: number
   music: boolean
+  // Words spoken by somebody: a narrator, or a line recorded anew.
+  voice?: boolean | undefined
 }
 
 // A clip of the project, or the part of it from one second to another.
@@ -68,5 +72,7 @@ export type WindowRequest =
   // The people, things and models each shot of the final cut shows, by shot id: JSON, not a picture. `share`: only what
   // takes up at least this much of the picture at some moment.
   | { kind: 'seenInShots'; root: string; sceneId: string; share?: number }
+  // The film, or one scene of it, saved as a project of an editing program: where it is, not a picture.
+  | { kind: 'exportEdit'; root: string; editor: Editor; sceneId: string | null; languages: Languages | null }
   // `pictures` are JPEG files, one a frame; `sound` is a sound or video file of the project heard with them.
   | { kind: 'encodePictures'; root: string; pictures: Uint8Array[]; fps: number; sound: string | null }

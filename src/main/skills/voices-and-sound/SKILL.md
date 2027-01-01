@@ -79,7 +79,7 @@ The prompt of such a piece is its course beside the pictures, so write it only w
 
 `place_real_video` lays sound under the finished clips: `sounds` with the file, the second it starts at and how loud. Use it for the score above and for what the clip lacks.
 
-Give it every sound as a file of its own. The user can take the film into an editing program, where each of these lies on a track by itself and can be moved, turned down or exchanged; what was mixed into one file, or into the sound of a clip, cannot be taken out again there. So do not mix music, effects and the sound of a room together with a command first: cut a sound to length or fade its end if it needs it, and lay each in by itself.
+Give it every sound as a file of its own. The user can take the film into an editing program, where each of these lies on a track by itself and can be moved, turned down or exchanged; what was mixed into one file, or into the sound of a clip, cannot be taken out again there. So do not mix music, effects and the sound of a room together with a command first: cut a sound to length or fade its end if it needs it, and lay each in by itself. Mark what somebody says (`voice`), a narrator or a line recorded anew, so that it lies with the dialogue there.
 
 What is seen and not heard, or heard wrong, is made from the picture and not from words: `hunyuan-video-foley` watches the clip and puts every step, touch and fall at the moment it happens, all of them in one go. Made from words, a sound knows neither when nor how hard, and has to be tried and pushed about one by one.
 

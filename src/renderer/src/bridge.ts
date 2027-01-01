@@ -8,7 +8,7 @@ import type { ChatMessage, CrewMember, Spending, Step, Task } from '../../shared
 import type { Breakdown } from '../../shared/workspace/breakdown.js'
 import type { Release } from '../../shared/release.js'
 import type { Settings, Software } from '../../shared/settings.js'
-import type { DraftEditor, Editor, EditPlan, Joined } from '../../shared/edit-plan.js'
+import type { DraftEditor, Editor, EditPlan, Joined, SoundApart } from '../../shared/edit-plan.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
@@ -180,6 +180,8 @@ interface ForeLensBridge {
   // Saves the film as a project of an editing program, a folder with every file it uses; for 剪映 and CapCut among their
   // own drafts. Resolves to what there is to open, or null when cancelled.
   saveEdit(root: string | null, editor: Editor, plan: EditPlan): Promise<string | null>
+  // The sound of a clip in parts, as files of the project; null without the key.
+  soundApart(root: string, wav: Uint8Array, spoken: boolean): Promise<SoundApart | null>
   // Which of 剪映 and CapCut keep their drafts on this computer.
   draftEditors(): Promise<DraftEditor[]>
   // How the finished videos of a project were put together, as far as it was noted.

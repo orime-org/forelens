@@ -69,16 +69,41 @@ async function editOf(
     {
       read: (file) => (root && !/^[a-z-]+:/i.test(file) ? bridge.readProjectFile(root, file) : bytesOf(root, file)),
       sound: (sound) => ({ file: root && sound.file ? `audio/${sound.file}` : null, read: () => soundBytes(sound, source) }),
+      apart: async (wav, spoken) => {
+        const files = root ? await bridge.soundApart(root, wav, spoken) : null
+        if (!files) return null
+        const read = (f: string | null): Promise<Uint8Array> | null => (f ? bridge.readProjectFile(root!, f) : null)
+        return { voice: await read(files.voice), rest: await read(files.rest), effects: await read(files.effects), music: await read(files.music) }
+      },
       folder: root !== null,
       joined: root ? await bridge.joinedFiles(root) : {},
     },
     {
       languages,
-      tracks: { dialogue: t('timeline.dialogue'), narration: t('timeline.narration'), sfx: t('timeline.sfx'), music: t('timeline.music') },
+      tracks: {
+        ...{ dialogue: t('timeline.dialogue'), narration: t('timeline.narration'), sfx: t('timeline.sfx'), music: t('timeline.music') },
+        ...{ ambience: t('filmExport.editAmbience'), whole: t('filmExport.editWhole') },
+      },
       preview: t('filmExport.editPreview'),
     },
     onProgress,
   )
+}
+
+// Saves the film, or one scene of it, as a project of an editing program; where it is, or null when the user gave no place.
+// Without `languages`, its subtitles come in both where there is a second one.
+export function saveEditOf(
+  ws: Workspace,
+  editor: Editor,
+  languages: Languages | null,
+  t: Translate,
+  onProgress: (done: number) => void,
+  sceneId?: string,
+): Promise<string | null> {
+  const own = sceneId ? { ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) } : ws
+  const title = [ws.project.title, ...(sceneId ? own.scenes.map((s) => s.title.trim() || s.id) : [])].join('-')
+  const second = own.scenes.some((s) => s.subtitles?.some((k) => k.parts.some((p) => p.second?.trim())))
+  return editOf(own, ws.scenes, title, languages ?? (second ? 'both' : 'first'), t, onProgress).then((plan) => bridge.saveEdit(ws.project.root, editor, plan))
 }
 
 // The export of a scene's white model or of the whole film, one at a time, kept by the window so it survives a change of scene, page or project. The project
@@ -116,14 +141,6 @@ export function useSceneExport(t: Translate): SceneExport {
         exportVideo(bundle, target, buffers, setProgress).then((film) => ({ film, srt: null })),
       ),
     runFilm: (ws, options, sceneId) => start(ws.project.root, targetOf(ws, sceneId), exportFilm(filmParts(ws), ws.project.format, setProgress, options)),
-    runEdit: (ws, editor, languages, sceneId) => {
-      const own = sceneId ? { ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) } : ws
-      const title = [ws.project.title, ...(sceneId ? own.scenes.map((s) => s.title.trim() || s.id) : [])].join('-')
-      begin(
-        targetOf(ws, sceneId),
-        editOf(own, ws.scenes, title, languages, t, setProgress).then((plan) => bridge.saveEdit(ws.project.root, editor, plan)),
-        editor,
-      )
-    },
+    runEdit: (ws, editor, languages, sceneId) => begin(targetOf(ws, sceneId), saveEditOf(ws, editor, languages, t, setProgress, sceneId), editor),
   }
 }

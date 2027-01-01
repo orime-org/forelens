@@ -193,6 +193,7 @@ export function FilmExportDialog({
           {t('filmExport.editProject')}
         </button>
       </p>
+      <p className="hint">{t('filmExport.editSound')}</p>
       <p className="hint">{t(`filmExport.editHint.${isDraftEditor(editor) ? 'draft' : editor === 'finalcut' ? 'titles' : 'srt'}`)}</p>
       {result && 'error' in result && (
         <p className="status status-error" data-testid="film-export-result">

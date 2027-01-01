@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duckOf, levelOf, levelsAmong, limit, loudnessOf, peakOf, ratio, spokenSpans, together } from '../loudness.js'
+import { duckOf, levelOf, levelsAmong, limit, loudnessOf, peakOf, ratio, saidIn, spokenSpans, together } from '../loudness.js'
 
 const RATE = 48000
 // A tone of these decibels below the loudest a file holds, for each stretch of seconds one level.
@@ -71,6 +71,14 @@ describe('the seconds in which somebody speaks', () => {
     expect(together(spans)).toEqual([{ from: spans[0]!.from, to: spans[1]!.to }])
     expect(together([spans[0]!, { from: 9, to: 10 }])).toHaveLength(2)
   })
+})
+
+it('finds the stretch of a voice in which something is said, and nothing in silence', () => {
+  const t = tone([1, -90], [0.5, -20], [1, -90])
+  const said = saidIn([t], RATE, { from: 0.2, to: 2.5 })!
+  expect(said.from).toBeCloseTo(0.85, 1)
+  expect(said.to).toBeCloseTo(1.65, 1)
+  expect(saidIn([t], RATE, { from: 1.6, to: 2.5 })).toBeNull()
 })
 
 it('holds a sound that would be too loud under what a file can take and leaves the rest of it alone', () => {

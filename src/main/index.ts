@@ -13,6 +13,7 @@ import { saveEdit } from './edit-files/save.js'
 import { DRAFT_EDITORS, EDITORS, isDraftEditor } from '../shared/edit-plan.js'
 import { ownRecord, sameHere } from './own-records.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { soundApart } from './sound-apart.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
 import { clipStates } from './clip-states.js'
 import { reviewsOf } from './film-review.js'
@@ -526,6 +527,9 @@ void app.whenReady().then(() => {
     }
     return remember(await saveEdit(editor, plan, root, beside, app.getPath('home')))
   })
+  ipcMain.handle('export:soundApart', (_event, root: unknown, wav: unknown, spoken: unknown) =>
+    soundApart(z.string().parse(root), loadGatewayKey(dir), z.custom<Uint8Array>((v) => v instanceof Uint8Array).parse(wav), z.boolean().parse(spoken), text),
+  )
   ipcMain.handle('export:draftEditors', () => DRAFT_EDITORS.filter((e) => draftsFolder(e, app.getPath('home'))))
   ipcMain.handle('export:show', (_event, file: unknown) => {
     if (saved.has(z.string().parse(file))) shell.showItemInFolder(file as string)

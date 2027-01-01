@@ -90,6 +90,10 @@ test('subtitles are there by themselves, can be moved and translated, and come w
   expect(named.length).toBeGreaterThan(1)
   for (const name of named) expect(readdirSync(edit)).toContain(name)
   expect(readdirSync(edit).some((f) => f.endsWith('.srt'))).toBe(true)
+  // The pictures carry no sound: every file on the audio tracks is a sound file.
+  const sounds = xml.slice(xml.lastIndexOf('</video>'))
+  expect(sounds).toContain('<clipitem')
+  expect(sounds).not.toMatch(/\.mp4/)
 })
 
 test('the crew reads what the user wrote and writes a second language, which is seen at once and kept', async () => {

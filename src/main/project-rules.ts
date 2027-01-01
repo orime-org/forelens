@@ -5,6 +5,7 @@ import artDirection from './skills/art-direction/SKILL.md?raw'
 import drawnByCode from './skills/drawn-by-code/SKILL.md?raw'
 import drawnMovement from './skills/drawn-movement/SKILL.md?raw'
 import explainOnAPage from './skills/explain-on-a-page/SKILL.md?raw'
+import fineEditing from './skills/fine-editing/SKILL.md?raw'
 import referencePictures from './skills/reference-pictures/SKILL.md?raw'
 import screenwriting from './skills/screenwriting/SKILL.md?raw'
 import seedancePrompt from './skills/seedance-video-prompt/SKILL.md?raw'
@@ -27,6 +28,7 @@ const SKILLS = {
   'drawn-by-code': drawnByCode,
   'drawn-movement': drawnMovement,
   'explain-on-a-page': explainOnAPage,
+  'fine-editing': fineEditing,
   'reference-pictures': referencePictures,
   screenwriting,
   'seedance-video-prompt': seedancePrompt,

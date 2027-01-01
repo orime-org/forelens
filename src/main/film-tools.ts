@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { CameraSchema } from '../shared/camera.js'
@@ -54,6 +55,7 @@ import { ownersOnFilm } from './owners-look.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
+import { exportEditTool } from './edit-tool.js'
 import { reviewSceneTool } from './white-review.js'
 
 // What the window answers to placeCamera.
@@ -111,6 +113,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${picturesText(b)}${countText(root, scene, b)}${motionProblems(b, studio.text)}`
       },
     ),
+    exportEditTool(root, studio, homedir()),
     reviewSceneTool(root, studio, judge, keep, asActor),
     tool(
       'record_video',
@@ -762,6 +765,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
               at: z.number().nonnegative().default(0).describe('The second of the finished video it starts at'),
               volume: z.number().min(0).max(4).default(1).describe('How loud: 1 as it is, 0.5 half; of music, how loud where nobody speaks'),
               music: z.boolean().default(false).describe('true for music: it goes down by itself under every line and comes back after it'),
+              voice: z.boolean().optional().describe('true for words spoken by somebody, such as a narrator or a line recorded anew'),
             }),
           )
           .default([]),
