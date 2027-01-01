@@ -243,7 +243,9 @@ export function App(): JSX.Element {
                   : request.kind === 'whiteFrames'
                     ? bridge.sceneBundle(request.sceneId).then((bundle) => whiteFrames(bundle, request.frames))
                     : request.kind === 'seenInShots'
-                      ? bridge.sceneBundle(request.sceneId).then(async (bundle) => new TextEncoder().encode(JSON.stringify(await seenInShots(bundle))))
+                      ? bridge
+                          .sceneBundle(request.sceneId)
+                          .then(async (bundle) => new TextEncoder().encode(JSON.stringify(await seenInShots(bundle, request.share))))
                       : request.kind === 'sheetOf'
                         ? sheetOf(request.pictures)
                         : request.kind === 'takeFrame'

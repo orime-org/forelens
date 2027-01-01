@@ -47,6 +47,9 @@ import { notForUse, type AsActor } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, wordsInTheWay } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
+import { registerText } from './register.js'
+import { registerTool } from './register-tool.js'
+import { ownersOnFilm } from './owners-look.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
@@ -403,7 +406,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       'library',
       'The asset library the user sees: every character, place and thing of the film with its pictures, the voice of each character, which of them are in use, that is, go into every clip, and the other files, those the user gave and those made here.',
       z.object({}),
-      () => [libraryText(readLibrary(loadRecords(root))), sceneOrder(studio, root)].filter(Boolean).join('\n\n'),
+      () => [libraryText(readLibrary(loadRecords(root))), registerText(root), sceneOrder(studio, root)].filter(Boolean).join('\n\n'),
     ),
     tool(
       'add_to_library',
@@ -570,7 +573,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
     ),
     tool(
       'review_film',
-      'Has somebody who took no part in it judge the finished film as a whole, as its first viewer: the joins from scene to scene, whether people, voices, places and style stay the same, sound, music, pace, words on the screen, and whether the story is understood. It judges the finished video that stands in each scene, as the user plays and exports them, and is called once they are all there and each is right by itself; what you mended elsewhere, sound too, is put into its scene with place_real_video first. It takes a few minutes and judges again when a scene has a new video.',
+      'Has somebody who took no part in it judge the finished film as a whole, as its first viewer: the joins from scene to scene, whether people, voices, places and style stay the same, sound, music, pace, words on the screen, and whether the story is understood. At the same time every actor looks at the one they play from the first scene to the last, and the audiovisual agent at every place, thing and sound. It judges the finished video that stands in each scene, as the user plays and exports them, and is called once they are all there and each is right by itself; what you mended elsewhere, sound too, is put into its scene with place_real_video first. It takes a few minutes and judges again when a scene has a new video.',
       z.object({
         meant: z
           .array(z.string().min(1))
@@ -619,7 +622,13 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             script: plan.scenes[i]?.script ?? '',
           })
         }
-        const { open, left, seen } = await reviewFilm(root, plan, film, judge, meant, signal)
+        const [found, theirs] = await Promise.all([
+          reviewFilm(root, plan, film, judge, meant, signal),
+          asActor ? ownersOnFilm(root, studio, plan, film, meant, asActor, signal) : { open: '', left: '', said: [] },
+        ])
+        const { seen } = found
+        const open = [found.open, theirs.open].filter(Boolean).join('\n')
+        const left = [found.left, theirs.left].filter(Boolean).join('\n')
         const blind = seen && `\nThe film as somebody told it who watched it and knew nothing about it; give it to the user in their words:\n${seen}`
         if (!open)
           return `The film holds together.${left ? ` Small things, for the user to know:\n${left}` : ''}${blind && `${blind}\n`} Put it to the user as an awaiting_user row of the task table that shows the film: they play it whole from its card, pin notes on it and agree, or say what to change.`
@@ -760,5 +769,11 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
   ]
-  return [...tools, takeApart(root, studio, keep), subtitleTool(root, studio), ...(make ? [generateTool(root, studio, judge, keep, make)] : [])]
+  return [
+    ...tools,
+    registerTool(root, keep),
+    takeApart(root, studio, keep),
+    subtitleTool(root, studio),
+    ...(make ? [generateTool(root, studio, judge, keep, make, asActor)] : []),
+  ]
 }

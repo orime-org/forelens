@@ -5,9 +5,12 @@ import { z } from 'zod'
 import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './plan.js'
 import { heardSince, spokenSince } from './made-by.js'
 import { NOTED, wantedOfFilm } from './pointed-out.js'
-import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type Proposal, type ReviewRecord, type Stage } from '../shared/review.js'
+import { DIRECTOR, heldBackBy, once, THINGS, ReviewRecordSchema, ROUNDS, STAGES, type Proposal, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
-import { OWN, ownJudge, wayOf } from './own-look.js'
+import { wayOf } from './own-look.js'
+import { loadRecords } from './chat-log.js'
+import { readLibrary } from '../shared/workspace/pictures.js'
+import { asksOf, foundBy, ownerJudge, proposes, thingsWay, type Owned } from './owners.js'
 import {
   asOnPicture,
   BETWEEN,
@@ -136,9 +139,9 @@ function planQuestions(plan: Plan, s: PlannedScene): Question[] {
 
 const everyScene = (scenes: PlannedScene[]): string => scenes.map(sceneText).join('\n\n')
 
-const saidOn = (meant: string[]): string =>
+export const saidOn = (meant: string[]): string =>
   meant.length > 0 ? `\nMeant so, or the user's own, with the reason; judge whether it holds:\n${meant.map((m) => `- ${m}`).join('\n')}` : ''
-const judged = (asked: (Question & { n: number })[], of: Question[]): string =>
+export const judged = (asked: (Question & { n: number })[], of: Question[]): string =>
   [
     `Judge ${asked.length === of.length ? 'all of these' : 'these, which are new, different or were open before'}:`,
     ...asked.map((q) => `${q.n}. ${q.text}`),
@@ -243,27 +246,34 @@ export async function reviewLook(root: string, plan: Plan, judge: Judge, meant: 
       text: 'With the story: nothing in the look, light or music tells the viewer something else than the script does in that scene.',
     },
   ]
-  const { open, left, note } = await judgeOpen({
-    ...keptIn(root, 'look', 'look', ''),
-    questions,
-    instructions: LOOK_PLAN_JUDGE,
-    message: (asked) =>
-      [
-        filmText(plan) || 'Nothing is said about the look or the music of the film.',
-        '',
-        'The scenes:',
-        ...scenes,
-        '',
-        'The script:',
-        ...plan.scenes.map((s) => `Scene "${s.title}"\n${s.script || s.about}`),
-        saidOn(meant),
-        '',
-        judged(asked, questions),
-      ].join('\n'),
-    judge,
-    signal,
-  })
-  return { open: told(open, note), left: told(left) }
+  const own = asksOf({ name: THINGS, of: 'look' }).map((text) => ({ key: hash('own', text, all), place: place(text), text }))
+  const look = (by?: string): ReturnType<typeof judgeOpen> => {
+    const asks = by ? own : questions
+    return judgeOpen({
+      ...keptIn(root, by ? 'look-own' : 'look', 'look', '', by),
+      questions: asks,
+      own: by ? { proposes: false } : undefined,
+      instructions: by ? `${ownerJudge(by)}\n\n${WORDS_FIRST}` : LOOK_PLAN_JUDGE,
+      message: (asked) =>
+        [
+          filmText(plan) || 'Nothing is said about the look or the music of the film.',
+          '',
+          'The scenes:',
+          ...scenes,
+          '',
+          'The script:',
+          ...plan.scenes.map((s) => `Scene "${s.title}"\n${s.script || s.about}`),
+          saidOn(meant),
+          '',
+          judged(asked, asks),
+        ].join('\n'),
+      judge,
+      signal,
+    })
+  }
+  const [found, things] = await Promise.all([look(), look(THINGS)])
+  const say = (here: string, theirs: string): string => [here, theirs && `${foundBy(THINGS)}:\n${theirs}`].filter(Boolean).join('\n')
+  return { open: say(told(found.open, found.note), told(things.open)), left: say(told(found.left), told(things.left)) }
 }
 
 // Judges the shots of a plan, scene by scene, each by somebody new, and what the scenes share; `part`: these are only
@@ -341,6 +351,23 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
             about: `${everyScene(there)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}`,
           }
         })),
+    ...(part || !planned.some((x) => x.place || x.things)
+      ? []
+      : [
+          {
+            title: '',
+            said: foundBy(THINGS),
+            name: `plan-own-${hash(THINGS)}`,
+            stage: 'shots' as const,
+            by: THINGS,
+            questions: asksOf({ name: THINGS, of: 'way' }).map((text) => ({
+              key: hash('own', text, everyScene(planned), shared),
+              place: [text, ...planned.map((s) => s.title)].join('\n'),
+              text,
+            })),
+            about: `${thingsWay(plan)}\n\nThe scenes:\n${everyScene(planned)}${shared ? `\n\nWho and what is in the film:\n${shared}` : ''}`,
+          },
+        ]),
     ...(part ? [] : cast).map(({ name, words }) => {
       const way = wayOf(plan, name)
       return {
@@ -349,7 +376,7 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
         name: `plan-own-${hash(name)}`,
         stage: 'shots' as const,
         by: name,
-        questions: OWN.way.map((text) => ({ key: hash('own', text, words, way), text })),
+        questions: asksOf({ name, of: 'way' }).map((text) => ({ key: hash('own', text, words, way), text })),
         about: `You play ${name}: ${words}\n\nYour way through the film:\n${way}\n\nThe scenes you are in:\n${everyScene(planned.filter((s) => playedIn(s, name)))}`,
       }
     }),
@@ -372,8 +399,8 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
         const { open, left, note } = await judgeOpen({
           ...keptIn(root, name, stage, title, by),
           questions,
-          own: by ? { proposes: true } : undefined,
-          instructions: by ? `${ownJudge(by)}\n\n${WORDS_FIRST}` : PLAN_JUDGE,
+          own: by ? { proposes: proposes(by) } : undefined,
+          instructions: by ? `${ownerJudge(by)}\n\n${WORDS_FIRST}` : PLAN_JUDGE,
           message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'),
           judge,
           signal,
@@ -409,16 +436,45 @@ export interface Words {
   plan: Plan
   whole: boolean
   causes: string[]
+  // What the register says of what is seen in it.
+  register?: string | undefined
   // How long the words are, and may be.
   room?: { is: number; most: number } | undefined
 }
 
-// Judges the words of a clip, and of a picture or sound whether anything comes in that does not belong. A thing made again under the same name goes on from what was settled before.
-export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found & { asked: boolean }> {
-  const text = Object.entries(w.input)
+export const wordsIn = (input: Record<string, unknown>): string =>
+  Object.entries(input)
     .filter(([, v]) => typeof v === 'string')
     .map(([k, v]) => (k === 'prompt' || k === 'text' ? v : `${k}: ${String(v)}`))
     .join('\n')
+// What somebody who judges the words of something is given to read.
+export const wordsText = (w: Words, asked: (Question & { n: number })[], of: Question[]): string =>
+  [
+    `It is for: ${w.title}${w.still ? '' : ', a clip'}.`,
+    ...(w.room ? [`Its words are ${w.room.is} long, of at most ${w.room.most}, counted in Chinese characters or half an English word each.`] : []),
+    ...Object.entries(w.input)
+      .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
+      .map(([k, v]) => `${k}: ${String(v)}`),
+    ...(w.files.length > 0 ? ['', 'The files it is given:', ...w.files.map((f) => `- ${f}`)] : []),
+    ...(w.pictures.length > 0 ? ['', `Open these first: ${w.pictures.join(', ')}.`] : []),
+    '',
+    'THE WORDS, from here',
+    wordsIn(w.input),
+    'to here.',
+    '',
+    `What the film's plan says, which the model does not see:`,
+    filmText(w.plan),
+    ...w.plan.scenes.map(sceneText),
+    ...(w.register ? ['', w.register] : []),
+    ...(w.causes.length > 0 ? ['', 'What happens in the white model, and what causes it:', ...w.causes.map((c) => `- ${c}`)] : []),
+    '',
+    `Judge ${asked.length === of.length ? 'all of these' : 'these; the others are settled'}:`,
+    ...asked.map((q) => `${q.n}. ${q.text}`),
+  ].join('\n')
+
+// Judges the words of a clip, and of a picture or sound whether anything comes in that does not belong. A thing made again under the same name goes on from what was settled before.
+export async function reviewWords(root: string, w: Words, judge: Judge, signal?: AbortSignal): Promise<Found & { asked: boolean }> {
+  const text = wordsIn(w.input)
   const shots = w.whole ? w.plan.scenes.flatMap((s) => s.shots) : []
   const parts: Question[] =
     shots.length > 0
@@ -454,28 +510,7 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
     questions,
     words: text,
     instructions: w.still ? CARRY_JUDGE : WORDS_JUDGE,
-    message: (asked) =>
-      [
-        `It is for: ${w.title}${w.still ? '' : ', a clip'}.`,
-        ...(w.room ? [`Its words are ${w.room.is} long, of at most ${w.room.most}, counted in Chinese characters or half an English word each.`] : []),
-        ...Object.entries(w.input)
-          .filter(([, v]) => typeof v === 'number' || typeof v === 'boolean')
-          .map(([k, v]) => `${k}: ${String(v)}`),
-        ...(w.files.length > 0 ? ['', 'The files it is given:', ...w.files.map((f) => `- ${f}`)] : []),
-        ...(w.pictures.length > 0 ? ['', `Open these first: ${w.pictures.join(', ')}.`] : []),
-        '',
-        'THE WORDS, from here',
-        text,
-        'to here.',
-        '',
-        `What the film's plan says, which the model does not see:`,
-        filmText(w.plan),
-        ...w.plan.scenes.map(sceneText),
-        ...(w.causes.length > 0 ? ['', 'What happens in the white model, and what causes it:', ...w.causes.map((c) => `- ${c}`)] : []),
-        '',
-        `Judge ${asked.length === questions.length ? 'all of these' : 'these; the others are settled'}:`,
-        ...asked.map((q) => `${q.n}. ${q.text}`),
-      ].join('\n'),
+    message: (asked) => wordsText(w, asked, questions),
     judge: w.still || w.first ? (...given) => judge(...given) : judge,
     signal,
   })
@@ -513,8 +548,8 @@ export interface Look {
   causes: string[]
   // The things and places seen in a clip that have a picture, and which of theirs it was made from.
   looks?: { name: string; files: string[] }[] | undefined
-  // Looked at by the one who plays them, `about`: who they are and their way through the whole film.
-  own?: { name: string; about: string; of: keyof typeof OWN } | undefined
+  // Looked at by somebody as their own.
+  own?: Owned | undefined
 }
 
 // How much of what somebody found about themself still holds the work back: the director has the last word on it, so
@@ -536,13 +571,14 @@ function looked(file: string): z.infer<typeof LookedSchema> | null {
 export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found & { proposed: Proposal[] }> {
   const clip = l.heard === null ? OF_CLIP.filter((a) => a !== 'sound') : OF_CLIP
   const parts = l.own
-    ? OWN[l.own.of].filter((_, i) => l.own!.of !== 'clip' || l.heard !== null || i !== OWN.clip.length - 2)
+    ? asksOf(l.own, l.heard !== null)
     : l.shots.length > 0
       ? l.shots.flatMap((shot) => clip.map((a) => `${shot} ${ASPECTS[a]}.`))
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
-  const noted = l.shots.length > 0 && !l.own ? await wantedOfFilm(root, judge) : []
+  const noted = l.shots.length > 0 && (!l.own || l.own.name === DIRECTOR) ? await wantedOfFilm(root, judge) : []
+  if (l.own && noted.length > 0) parts.push(NOTED(noted))
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
     parts.push(
@@ -560,7 +596,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
   const before = looked(file)
   const { open, left, proposed } = await judgeOpen({
     questions,
-    own: l.own && { proposes: l.own.of === 'clip' },
+    own: l.own && { proposes: l.own.of === 'clip' && proposes(l.own.name) },
     known: {
       ...unjudged(l.cast ? 'cast' : 'sample', l.title),
       history: before?.history ?? [],
@@ -571,7 +607,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, JSON.stringify({ ...kept, files: l.files, ...(l.own ? { by: l.own.name } : {}) }, null, 1))
     },
-    instructions: l.own ? `${ownJudge(l.own.name)}\n\n${LOOK_JUDGE}` : LOOK_JUDGE,
+    instructions: [...(l.own ? [ownerJudge(l.own.name)] : []), ...(l.own?.name === DIRECTOR ? [] : [LOOK_JUDGE])].join('\n\n'),
     message: () =>
       [
         `It is: ${l.title}.`,
@@ -612,7 +648,7 @@ export function wrongWith(root: string, file: string, strict?: boolean): string 
   for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
     const l = looked(join(folder(root), name))
     const wrong = l?.files.includes(file) ? holding(l, strict) : []
-    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.by ? `${l!.by}, by the one who plays them` : l!.title, ...x })))
+    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.by ? foundBy(l!.by) : l!.title, ...x })))
   }
   return null
 }
@@ -749,11 +785,15 @@ export interface FilmScene {
   // Moments of it beside its white model; none for a scene that has no white model.
   beside: string[]
 }
-const filmMark = (files: string[]): string => hash(...files)
+export const filmMark = (files: string[]): string => hash(...files)
 // Whether the film, made of these files, has been judged as it is and nothing holds it back.
 export function filmHolds(root: string, files: string[]): boolean {
-  const { known } = keptIn(root, 'film', 'film', '')
-  return Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && heldBackBy(known).length === 0
+  const holds = ({ known }: Pick<Judging, 'known'>, by?: string): boolean =>
+    Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && ((by && known.rounds >= ROUNDS) || heldBackBy(known).length === 0)
+  const { agents } = readLibrary(loadRecords(root))
+  // Whoever is not in the film any more has nothing to say of it.
+  const own = reviewsOf(root).flatMap((r) => (r.stage === 'film' && r.by && (r.by === THINGS || agents.some((a) => a.boundEntityId === r.by)) ? [r.by] : []))
+  return holds(keptIn(root, 'film', 'film', '')) && own.every((by) => holds(keptIn(root, `film-own-${hash(by)}`, 'film', '', by), by))
 }
 
 // The film told by somebody who has read nothing about it, which whoever knows the plan cannot do.
@@ -781,6 +821,12 @@ async function toldBlind(scenes: FilmScene[], judge: Judge, signal?: AbortSignal
   )
   return said
 }
+
+export const filmScenes = (scenes: FilmScene[]): string[] =>
+  scenes.map(
+    (s, i) =>
+      `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
+  )
 
 // `seen`: the film as somebody told it who had read nothing about it; empty when it was judged before.
 export async function reviewFilm(
@@ -824,10 +870,7 @@ export async function reviewFilm(
         filmText(plan),
         '',
         `What somebody told who watched it and had read nothing:\n${seen || '(nobody has)'}\n`,
-        ...scenes.map(
-          (s, i) =>
-            `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
-        ),
+        ...filmScenes(scenes),
         saidOn(meant),
         '',
         judged(asked, questions),

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { ReviewRecordSchema, type Proposal } from '../shared/review.js'
+import { ReviewRecordSchema, THINGS, type Proposal, type Stage } from '../shared/review.js'
 import { loadRecords } from './chat-log.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
 import { folder, hash, reviewsOf } from './film-review.js'
@@ -66,19 +66,23 @@ export function answerActors(root: string, raw: unknown): ToolAnswer {
   return { text: `Put down; the user reads it in the task table. ${proposalsOpen(root)}`.trim() }
 }
 
-// What each actor last found of their way through the plan, by the agent who plays them. Looked at before the plan is in
+// What each actor last found of their way through the plan, and the audiovisual agent of its places, things and sounds, by
+// the agent whose it is. Looked at before the plan is in
 // the project, when there may be no agent of theirs yet.
-export function saidOfPlan(root: string, text: Studio['text']): { agentId: string; at: string; said: string }[] {
+export function saidOfPlan(root: string, text: Studio['text']): { agentId: string; by: string; stage: Stage; at: string; said: string }[] {
   const { agents } = readLibrary(loadRecords(root))
   return agents.flatMap((a) => {
-    if (!a.boundEntityId || !a.id) return []
-    try {
-      const r = ReviewRecordSchema.parse(JSON.parse(readFileSync(join(folder(root), `plan-own-${hash(a.boundEntityId)}.json`), 'utf8')))
-      const last = r.history.at(-1)
-      const found = told(r.left.map((x) => ({ ...x, text: r.title })))
-      return last ? [{ agentId: a.id, at: last.at, said: inOwnWords([found], r.proposals, text) }] : []
-    } catch {
-      return [] // nobody looked
-    }
+    const by = a.template === 'audiovisual' ? THINGS : a.boundEntityId
+    if (!by || !a.id) return []
+    return [`plan-own-${hash(by)}`, ...(by === THINGS ? ['look-own'] : [])].flatMap((name) => {
+      try {
+        const r = ReviewRecordSchema.parse(JSON.parse(readFileSync(join(folder(root), `${name}.json`), 'utf8')))
+        const last = r.history.at(-1)
+        const found = told(r.left.map((x) => ({ ...x, text: r.title })))
+        return last ? [{ agentId: a.id!, by, stage: r.stage, at: last.at, said: inOwnWords([found], r.proposals, text) }] : []
+      } catch {
+        return [] // nobody looked
+      }
+    })
   })
 }

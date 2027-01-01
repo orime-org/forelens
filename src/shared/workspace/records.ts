@@ -22,12 +22,14 @@ export const AvatarSchema = z.discriminatedUnion('kind', [
 ])
 
 // The roles an agent can have; a project can hold any number of each. The director writes the script, knows the whole
-// project and hands out the work; filming builds the sets and makes the pictures, sound and generated assets; an actor
+// project and hands out the work; filming stages the scenes and makes the clips; audiovisual has everything that is seen
+// or heard and is no person, its places, things, light, ambience, effects and music, through the whole film; an actor
 // plays one character of the script (boundEntityId holds the character's name).
-export const TEMPLATES = ['director', 'filming', 'actor', 'general'] as const
+export const TEMPLATES = ['director', 'filming', 'audiovisual', 'actor', 'general'] as const
 export type Template = (typeof TEMPLATES)[number]
-// The kinds that can join a crew: a film has the one director its project started with.
-export const JoiningSchema = z.enum(TEMPLATES).exclude(['director'])
+// The kinds that can join a crew: a film has the one director its project started with, and the one who keeps its places,
+// things and sounds, since two hands would keep them two ways.
+export const JoiningSchema = z.enum(TEMPLATES).exclude(['director', 'audiovisual'])
 // So many filming agents a film can have; how many it needs, the director settles by its scenes.
 export const FILMING_MAX = 20
 

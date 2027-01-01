@@ -21,6 +21,13 @@ export const holdsBack = (stage: Stage, weight: Weight, strict = stage === 'film
 // A thing turned down this often is not sent back once more: the user is asked.
 export const ROUNDS = 3
 
+// Who looks at what is theirs besides the actors, as the `by` of a review: the one who has the places, things and sounds,
+// and the director.
+export const THINGS = '@things'
+export const DIRECTOR = '@director'
+// The ending of the words that say who looked.
+export const byKey = (by: string): '' | '.things' | '.director' => (by === THINGS ? '.things' : by === DIRECTOR ? '.director' : '')
+
 // How an actor would have a shot of theirs filmed, though nothing is wrong with it as it is. It holds nothing up: the
 // director takes it or not, and says why.
 const ProposalSchema = z.object({ id: z.string(), what: z.string(), taken: z.boolean().optional(), why: z.string().optional() })
@@ -31,7 +38,8 @@ export const ReviewRecordSchema = z.object({
   stage: z.enum(STAGES),
   // What was judged, such as a scene or a person; empty for the whole film.
   title: z.string(),
-  // The character whose actor looked at themself; left out when it was judged by somebody with no part in it.
+  // Who looked at what is their own: the character whose actor did, or THINGS or DIRECTOR; left out when it was judged by
+  // somebody with no part in it.
   by: z.string().optional(),
   history: z.array(RoundSchema),
   // What is still to be mended or was let go, as the judge put it.

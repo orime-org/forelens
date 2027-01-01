@@ -31,7 +31,7 @@ const KeptRecordsSchema = KeptLookSchema.extend({
 })
 import { titleOf } from '../../../shared/made-files.js'
 import { makeWorkspace, type Text, type Workspace } from './workspace.js'
-import { startingCrew } from './crew.js'
+import { keptCrew, startingCrew } from './crew.js'
 import { workspaceReducer } from './workspace-reducer.js'
 
 // The last part of a path, which names the file or folder.
@@ -76,7 +76,7 @@ export async function folderWorkspace(root: string, text: Text): Promise<Workspa
                 lightCues: [],
               },
             ],
-      agents: records ? [...startingCrew(text).filter((d) => !records.agents.some((a) => a.template === d.template)), ...records.agents] : startingCrew(text),
+      agents: records ? keptCrew(text, records.agents) : startingCrew(text),
       ...(records?.withoutActor ? { withoutActor: records.withoutActor } : {}),
       // A run lives only as long as the window that started it, so a task kept as still running was cut off when
       // ForeLens closed; its agent takes it up again, told so by the result it carries.

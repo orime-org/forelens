@@ -60,11 +60,15 @@ export interface ShotCount {
   unbuilt: Piece[]
 }
 
-// What each shot of the final cut shows of the list, read from the white model; null while there is no list.
-export async function countShots(studio: Studio, root: string, scene: string, b: SceneBundle): Promise<ShotCount[] | null> {
+// What each shot of the final cut shows of the list, read from the white model; null while there is no list. `share`:
+// only what takes up that much of the picture at some moment.
+export async function countShots(studio: Studio, root: string, scene: string, b: SceneBundle, share?: number): Promise<ShotCount[] | null> {
   const pieces = piecesIn(root, scene)
   if (!pieces) return null
-  const seen = JSON.parse(new TextDecoder().decode(await studio.window({ kind: 'seenInShots', root, sceneId: scene }))) as Record<string, string[]>
+  const seen = JSON.parse(new TextDecoder().decode(await studio.window({ kind: 'seenInShots', root, sceneId: scene, ...(share ? { share } : {}) }))) as Record<
+    string,
+    string[]
+  >
   const numbersOf = (id: string): number[] =>
     id.startsWith('model:') ? [b.models.find((m) => `model:${m.id}` === id)?.no ?? []].flat() : (b.numbers?.[id] ?? [])
   const not = new Set((b.notBuilt ?? []).map((n) => n.no))

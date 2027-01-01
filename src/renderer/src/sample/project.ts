@@ -34,6 +34,7 @@ type AgentSeed = [id: string, template: Agent['template'], color: (typeof AVATAR
 const AGENTS: AgentSeed[] = [
   ['director', 'director', 'blue', 'default'],
   ['filming', 'filming', 'orange', 'default'],
+  ['audiovisual', 'audiovisual', 'green', 'default'],
   ['lin', 'actor', 'pink', 'director', 'lin'],
   ['mei', 'actor', 'pink', 'director', 'mei'],
   ['tao', 'actor', 'pink', 'director', 'tao'],

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { Check, ChevronDown, ChevronRight, Circle, CircleDot, ScanSearch, X } from 'lucide-react'
 import type { Step } from '../../../shared/workspace/records.js'
-import { heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
+import { byKey, heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { useFromFolder } from './MadeFiles.js'
@@ -127,7 +127,11 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
   return (
     <details data-testid="review" open={open > 0}>
       <summary>
-        <span>{[t(`review.stage.${r.stage}`), r.title, r.by && r.by !== r.title && r.by, r.by && t('review.own')].filter(Boolean).join(' · ')}</span>
+        <span>
+          {[t(`review.stage.${r.stage}`), r.title, r.by && !byKey(r.by) && r.by !== r.title && r.by, r.by && t(`review.own${byKey(r.by)}`)]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
         <span className="hint">
           <span className={`task-status-${now}`}>{t(`review.${now}`, { count: open })}</span>
           {noted > 0 && t('review.noted', { count: noted })}

@@ -107,7 +107,7 @@ function deliver(ws: Workspace, agentId: string, text: string, attachments: Atta
 // The colour of the i-th agent about to join.
 const nextColor = (ws: Workspace, i: number): Agent['avatar'] => ({ kind: 'color', value: AVATAR_COLORS[(ws.agents.length + 1 + i) % AVATAR_COLORS.length]! })
 
-// The crew without an agent, with what was still waiting for it; the two the project started with stay.
+// The crew without an agent, with what was still waiting for it; those the project started with stay.
 function withoutAgent(ws: Workspace, agentId: string): Workspace {
   const agent = ws.agents.find((a) => a.id === agentId)
   if (!agent || agent.addedBy === 'default') return ws

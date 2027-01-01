@@ -39,6 +39,7 @@ import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from '
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
 import { loadChat, loadProjectWorker, loadRecords } from './chat-log.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
+import { byKey, DIRECTOR, THINGS } from '../shared/review.js'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
@@ -332,40 +333,52 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
 const asActorIn =
   (run: Project, program: AgentRun['program'], text: Studio['text'], emit: (event: AgentEvent) => void, of?: { files: string[]; job: string }): AsActor =>
   (name, title, look) => {
-    const agentId = readLibrary(loadRecords(run.cwd)).agents.find((a) => a.boundEntityId === name)!.id!
+    const { agents } = readLibrary(loadRecords(run.cwd))
+    // A project from before there was one for the places and things has them from when the window saves it next.
+    const agentId =
+      name === THINGS
+        ? (agents.find((a) => a.template === 'audiovisual')?.id ?? 'audiovisual')
+        : agents.find((a) => (name === DIRECTOR ? a.template === 'director' : a.boundEntityId === name))!.id!
+    const own = byKey(name)
     const judge = judgeIn({ ...run, program, agentId, text })
     return new Promise((resolve) =>
       inBackground(
         { projectId: run.projectId, agentId },
-        text('own.job', { title }),
+        text(`own.job${own}`, { title }),
         async () => {
           const said = await look(judge).catch((error: unknown) =>
             text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) }),
           )
           resolve(said)
-          return `${of ? text('own.said', { title, files: of.files.join(', ') }) : text('own.saidOf', { title })}\n\n${said}`
+          return `${of ? text(`own.said${own}`, { title, files: of.files.join(', ') }) : text(`own.saidOf${own}`, { title })}\n\n${said}`
         },
         emit,
         { jobId: `own-${of?.job ?? randomUUID()}-${agentId}`, reportTo: null, said: true },
       ),
     )
   }
-// What the actors found of their way through the plan goes into their chats too, once there is an agent for each: the
+// What the actors, and the one who has the places and things, found in the plan goes into their chats too, once there is an agent for each: the
 // window takes them in with the plan and saves them a moment later.
 const toldOfPlan = new Set<string>()
 async function tellOfPlan(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
-  const title = run.text('review.stage.shots')
   for (let i = 0; i < 6; i++) {
     const kept = loadChat(run.cwd)
-    for (const { agentId, at, said } of saidOfPlan(run.cwd, run.text)) {
+    for (const { agentId, by, stage, at, said } of saidOfPlan(run.cwd, run.text)) {
+      const title = run.text(`review.stage.${stage}`)
       const jobId = `own-plan-${agentId}-${at}`
       if (toldOfPlan.has(jobId) || kept.some((m) => m.id === `job-${jobId}`)) continue
       toldOfPlan.add(jobId)
-      inBackground({ projectId: run.projectId, agentId }, run.text('own.job', { title }), async () => `${run.text('own.saidOf', { title })}\n\n${said}`, emit, {
-        jobId,
-        reportTo: null,
-        said: true,
-      })
+      inBackground(
+        { projectId: run.projectId, agentId },
+        run.text(`own.job${byKey(by)}`, { title }),
+        async () => `${run.text(`own.saidOf${byKey(by)}`, { title })}\n\n${said}`,
+        emit,
+        {
+          jobId,
+          reportTo: null,
+          said: true,
+        },
+      )
     }
     await new Promise((done) => setTimeout(done, 1000))
   }

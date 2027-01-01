@@ -65,7 +65,8 @@ export type WindowRequest =
   | { kind: 'sheetOf'; root: string; pictures: Uint8Array[] }
   // One JPEG with the white model at these frames, each with its number, in rows of three.
   | { kind: 'whiteFrames'; root: string; sceneId: string; frames: number[] }
-  // The people, things and models each shot of the final cut shows, by shot id: JSON, not a picture.
-  | { kind: 'seenInShots'; root: string; sceneId: string }
+  // The people, things and models each shot of the final cut shows, by shot id: JSON, not a picture. `share`: only what
+  // takes up at least this much of the picture at some moment.
+  | { kind: 'seenInShots'; root: string; sceneId: string; share?: number }
   // `pictures` are JPEG files, one a frame; `sound` is a sound or video file of the project heard with them.
   | { kind: 'encodePictures'; root: string; pictures: Uint8Array[]; fps: number; sound: string | null }

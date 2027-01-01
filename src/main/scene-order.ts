@@ -2,6 +2,8 @@ import { loadRecords } from './chat-log.js'
 import { wrongWith } from './film-review.js'
 import { beingJudged, waitingTasks } from './gateway.js'
 import { madeFiles } from './made-by.js'
+import { planIn } from './plan.js'
+import { lackingOf, readRegister } from './register.js'
 import { brokenChanges } from './scene-review.js'
 import { namesInSet, sceneMark, type Studio } from './studio.js'
 import { filesInState, readLibrary, seenIn, speakersIn, statesIn, thingsIn, type Library } from '../shared/workspace/pictures.js'
@@ -62,7 +64,9 @@ export function sceneOrder(studio: Studio, root: string): string {
     if (!holds.has(file)) holds.set(file, !judged.includes(file) && !wrongWith(root, file))
     return holds.get(file)!
   }
-  return orderText(
+  const plan = planIn(loadRecords(root))
+  const register = readRegister(root)
+  const order = orderText(
     library.scenes
       .filter((s) => !begun.includes(s.id))
       .map((s) => ({
@@ -71,6 +75,20 @@ export function sceneOrder(studio: Studio, root: string): string {
         whiteModel: whiteModelHolds(studio, root, s.id),
       })),
   )
+  // Whether a piece is plainly seen shows only when the white model is there, so all of a scene's are told beforehand.
+  const unregistered = library.scenes.flatMap((s) => {
+    const names = plan.scenes.find((x) => x.title === s.title)?.things?.map((p) => p.name) ?? []
+    const lacks = lackingOf(library, register, names, [s.id])
+    return lacks.length > 0 ? [`- ${s.title}: ${lacks.join(', ')}`] : []
+  })
+  return [
+    ...(order ? [order] : []),
+    ...(unregistered.length > 0
+      ? [
+          `Not in the register yet, so no clip is made that plainly shows them. The audiovisual agent registers them all at once, from the base pictures:\n${unregistered.join('\n')}`,
+        ]
+      : []),
+  ].join('\n\n')
 }
 
 // Reviewed as it is now, which review_scene does only when check_scene has nothing open; the check itself, which takes

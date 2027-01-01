@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { heldBackBy, ROUNDS } from '../shared/review.js'
+import { byKey, DIRECTOR, heldBackBy, ROUNDS, THINGS } from '../shared/review.js'
 import { resolveSegments } from '../shared/edit-version.js'
 import type { SceneBundle } from '../shared/scene-file.js'
 import { basesIn, isCharacter, readLibrary } from '../shared/workspace/pictures.js'
@@ -15,7 +15,8 @@ import { filmText, planIn, sceneText, shotText } from './plan.js'
 import { folder } from './film-review.js'
 import { allSettled, judgeOpen, told, unjudged, type Judge, type Question } from './judging.js'
 import type { AsActor } from './look-at-made.js'
-import { OWN, ownJudge, wayOf } from './own-look.js'
+import { wayOf } from './own-look.js'
+import { asksOf, foundBy, ownerJudge, proposes, thingsWay, wholeFilm } from './owners.js'
 import { calledIn } from './scene-claims.js'
 import { brokenByItself, changesOf, ownReviews, reviewScene, type OwnReview } from './scene-review.js'
 import { whoIsWhichColor } from './scene-words.js'
@@ -36,8 +37,12 @@ export function castIn(b: SceneBundle, plays: (name: string) => boolean): { name
   })
 }
 
-// Everybody of the film seen in the scene looks at how its cameras have them. What is severe holds the scene back as what
-// somebody else found does. Nothing is asked of who has looked at it before.
+const THINGS_WHITE = `What you look at is the white model: the scene as it stands in 3D before any clip is made. Pictures and words bring colours, materials and light into the clip, so judge here only what stands where, how large it is, how it is turned, what is open, shut, on or off, and who holds it. That everything is plain and in flat colours is no fault. Somebody else has judged whether what happens could happen. In "mend" say which piece it is, where it has to stand or what size or state it has to have, and in which shot.`
+const DIRECTOR_WHITE = `What you look at is the white model: the scene as it stands in 3D before any clip is made, with everybody as a plain figure or a pillar with a beak where they look. Faces, clothes, light and expression come with the clip. Judge what the staging, the cameras, the order and the length of the shots tell.`
+
+// Everybody of the film seen in the scene looks at how its cameras have them, and the one who has the places and things at
+// those; then, once nothing severe is left, the director at whether it is told. What is severe holds the scene back as
+// what somebody else found does. Nothing is asked of who has looked at it before.
 async function ownLooks(
   root: string,
   studio: Studio,
@@ -53,7 +58,14 @@ async function ownLooks(
   const planned = planIn(loadRecords(root), [scene]).scenes[0]
   const mark = sceneMark(b)
   const segments = resolveSegments(b.cut, b.scene.lengthFrames)
-  const cast = castIn(b, (name) => isCharacter(library, name))
+  const stands = Object.entries(b.scene.entities).flatMap(([id, e]) =>
+    e.kind === 'character' ? [] : [`${b.names[id] ?? id}, ${b.shapes[id]!.size.join(' x ')} m (width x height x depth)`],
+  )
+  const cast = [
+    ...castIn(b, (name) => isCharacter(library, name)),
+    { name: THINGS, facts: [stands.length > 0 ? `there stand ${stands.join('; ')}.` : 'nothing stands there.'] },
+    { name: DIRECTOR, facts: changesOf(b).framed },
+  ]
   // Who is not in the scene any more has nothing to say of it.
   const files = cast.map((c) => ownFile(root, scene, c.name))
   const before = ownReviews(root, scene)
@@ -84,72 +96,77 @@ async function ownLooks(
     return `its camera ${moves ? 'moves' : 'stands still'}${c?.handheld ? ` and is carried by hand (${c.handheld})` : ''}`
   }
   const at = (f: number): string => (f / b.fps).toFixed(1)
-  const results = await Promise.all(
-    cast.map(async ({ name, facts }, i) => {
-      const file = files[i]!
-      const about = `You play ${name}: ${plan.shared.find((x) => x.name === name)?.words ?? ''}\n\nYour way through the film:\n${wayOf(plan, name)}`
-      const questions: Question[] = OWN.white.map((text) => ({
-        key: createHash('sha256').update(`${mark}\n${name}\n${text}`).digest('hex').slice(0, 16),
-        text,
-      }))
-      const known = before.find((o) => o.file === file)?.review ?? unjudged('white', title)
-      const look = (judge: Judge): ReturnType<typeof judgeOpen> =>
-        judgeOpen({
-          questions,
-          known: { ...known, stage: 'white', title },
-          own: { proposes: true },
-          keep: (kept, whole) => {
-            mkdirSync(dirname(file), { recursive: true })
-            const broken = kept.rounds >= ROUNDS ? 0 : heldBackBy(kept).length
-            writeFileSync(file, JSON.stringify({ ...kept, mark: whole ? mark : '', broken, scene, by: name } satisfies OwnReview, null, 1))
-          },
-          instructions: `${ownJudge(name)}\n\n${OWN_WHITE}`,
-          message: async (asked) =>
-            [
-              about,
-              '',
-              `The scene "${title}", as the plan has it:`,
-              ...(planned ? [filmText(plan), sceneText(planned)] : []),
-              ...(meant.length > 0 ? ['', 'Meant so, with the reason; judge whether it holds:', ...meant.map((m) => `- ${m}`)] : []),
-              '',
-              'Its shots as they stand in 3D:',
-              ...segments.map((x, k) => `- shot ${k + 1}, ${at(x.startFrame)}-${at(x.endFrame)} s: ${camera(x)}`),
-              '',
-              `Measured in them: ${facts.join(' ')}`,
-              '',
-              'Open these first:',
-              ...(await pictures()).map((p) => `- ${p}`),
-              `Who has which colour there: ${whoIsWhichColor(b)}.`,
-              '',
-              'Judge these:',
-              ...asked.map((q) => `${q.n}. ${q.text}`),
-            ].join('\n'),
-          judge,
-          signal,
-        })
-      if (allSettled(questions, { ...known, stage: 'white' })) {
-        await look(() => Promise.reject(new Error('nothing is to be judged')))
-        return { open: '', said: '', failed: '' }
-      }
-      let open = ''
-      let failed = ''
-      const said = await asActor(name, `${studio.text('review.stage.white')} · ${title}`, async (self) => {
-        try {
-          const found = await look(self)
-          open = told(found.open)
-          return inOwnWords([open, told(found.left)], found.proposed, studio.text)
-        } catch (error) {
-          failed = error instanceof Error ? error.message : String(error)
-          throw error
-        }
+  const one = async ({ name, facts }: (typeof cast)[number]): Promise<{ open: string; said: string; failed: string }> => {
+    const file = ownFile(root, scene, name)
+    const about =
+      name === THINGS
+        ? thingsWay(plan)
+        : name === DIRECTOR
+          ? wholeFilm(plan)
+          : `You play ${name}: ${plan.shared.find((x) => x.name === name)?.words ?? ''}\n\nYour way through the film:\n${wayOf(plan, name)}`
+    const questions: Question[] = asksOf({ name, of: 'white' }).map((text) => ({
+      key: createHash('sha256').update(`${mark}\n${name}\n${text}`).digest('hex').slice(0, 16),
+      text,
+    }))
+    const known = before.find((o) => o.file === file)?.review ?? unjudged('white', title)
+    const look = (judge: Judge): ReturnType<typeof judgeOpen> =>
+      judgeOpen({
+        questions,
+        known: { ...known, stage: 'white', title },
+        own: { proposes: proposes(name) },
+        keep: (kept, whole) => {
+          mkdirSync(dirname(file), { recursive: true })
+          const broken = kept.rounds >= ROUNDS ? 0 : heldBackBy(kept).length
+          writeFileSync(file, JSON.stringify({ ...kept, mark: whole ? mark : '', broken, scene, by: name } satisfies OwnReview, null, 1))
+        },
+        instructions: `${ownerJudge(name)}\n\n${name === THINGS ? THINGS_WHITE : name === DIRECTOR ? DIRECTOR_WHITE : OWN_WHITE}`,
+        message: async (asked) =>
+          [
+            about,
+            '',
+            `The scene "${title}", as the plan has it:`,
+            ...(planned ? [filmText(plan), sceneText(planned)] : []),
+            ...(meant.length > 0 ? ['', 'Meant so, with the reason; judge whether it holds:', ...meant.map((m) => `- ${m}`)] : []),
+            '',
+            'Its shots as they stand in 3D:',
+            ...segments.map((x, k) => `- shot ${k + 1}, ${at(x.startFrame)}-${at(x.endFrame)} s: ${camera(x)}`),
+            '',
+            `Measured in them: ${facts.join(' ')}`,
+            '',
+            'Open these first:',
+            ...(await pictures()).map((p) => `- ${p}`),
+            `Who has which colour there: ${whoIsWhichColor(b)}.`,
+            '',
+            'Judge these:',
+            ...asked.map((q) => `${q.n}. ${q.text}`),
+          ].join('\n'),
+        judge,
+        signal,
       })
-      return {
-        open: open && `${name}, by the one who plays them:\n${open}`,
-        said: `${studio.text('gen.looked.own', { name })}\n${said}`,
-        failed: failed && `${name}: ${failed}`,
+    if (allSettled(questions, { ...known, stage: 'white' })) {
+      await look(() => Promise.reject(new Error('nothing is to be judged')))
+      return { open: '', said: '', failed: '' }
+    }
+    let open = ''
+    let failed = ''
+    const said = await asActor(name, `${studio.text('review.stage.white')} · ${title}`, async (self) => {
+      try {
+        const found = await look(self)
+        open = told(found.open)
+        return inOwnWords([open, told(found.left)], found.proposed, studio.text)
+      } catch (error) {
+        failed = error instanceof Error ? error.message : String(error)
+        throw error
       }
-    }),
-  )
+    })
+    return {
+      open: open && `${foundBy(name)}:\n${open}`,
+      said: `${studio.text(`gen.looked.own${byKey(name)}`, { name })}\n${said}`,
+      failed: failed && `${foundBy(name)}: ${failed}`,
+    }
+  }
+  const results = await Promise.all(cast.filter((c) => c.name !== DIRECTOR).map(one))
+  if (results.every((r) => !r.open && !r.failed)) results.push(await one(cast.at(-1)!))
   const all = (key: 'open' | 'said' | 'failed'): string[] => results.flatMap((r) => r[key] || [])
   return { open: all('open'), said: all('said'), failed: all('failed') }
 }
@@ -157,7 +174,7 @@ async function ownLooks(
 export function reviewSceneTool(root: string, studio: Studio, judge: Judge, keep: Keep, asActor?: AsActor): Tool {
   return tool(
     'review_scene',
-    'Has someone who did not build the scene judge whether it could have been filmed for real. ForeLens lists every change in it (each thing or person that moves, turns, sits, is taken, let go, opened or reached for) with where everything is as it begins and ends, and a fresh agent finds the cause of each and says which could not happen this way, and what would mend it; it also holds every planned shot against what the white model shows. ForeLens brings that agent itself: nobody has to be found or asked for it. Call it when check_scene has nothing open and the scene plays as it should; it takes a few minutes, and waits for the answer. A scene is judged once: only what could not happen, or contradicts the plan, is sent back, and what you change then goes on without a second look. Once nothing of that holds it back, everybody of the film seen in it looks at how the cameras have them, each in their own chat: a shot that keeps out of sight what they play there is sent back too, and what would only serve them better is a proposal to the director. The whole white-model video is recorded, and a clip generated, only from a scene with nothing of that kind open. What it says of the causes is what the prompt of the video tells.',
+    'Has someone who did not build the scene judge whether it could have been filmed for real. ForeLens lists every change in it (each thing or person that moves, turns, sits, is taken, let go, opened or reached for) with where everything is as it begins and ends, and a fresh agent finds the cause of each and says which could not happen this way, and what would mend it; it also holds every planned shot against what the white model shows. ForeLens brings that agent itself: nobody has to be found or asked for it. Call it when check_scene has nothing open and the scene plays as it should; it takes a few minutes, and waits for the answer. A scene is judged once: only what could not happen, or contradicts the plan, is sent back, and what you change then goes on without a second look. Once nothing of that holds it back, everybody of the film seen in it looks at how the cameras have them, each in their own chat: a shot that keeps out of sight what they play there is sent back too, and what would only serve them better is a proposal to the director. At the same time the audiovisual agent looks at the place and the things, whether each is as in the other scenes and in the state the story has it in; and when nothing severe is left the director looks last, whether the scene is told, whether it feels as it should, and how it joins the scenes beside it. The whole white-model video is recorded, and a clip generated, only from a scene with nothing of that kind open. What it says of the causes is what the prompt of the video tells.',
     z.object({
       scene: z.string(),
       meant: z
@@ -206,10 +223,10 @@ export function reviewSceneTool(root: string, studio: Studio, judge: Judge, keep
       const own = await ownLooks(root, studio, scene, b, meant, keep, asActor, signal)
       if (own.failed.length > 0)
         throw new Error(
-          `Nothing else keeps scene ${scene} from going on, but these could not look at themselves in it:\n${own.failed.join('\n')}\nCall review_scene again; what was judged is kept.`,
+          `Nothing else keeps scene ${scene} from going on, but these could not look at what is theirs in it:\n${own.failed.join('\n')}\nCall review_scene again; what was judged is kept.`,
         )
       if (own.open.length > 0)
-        return `How the cameras of scene ${scene} have its actors does not hold:\n${own.open.join('\n')}\nMend the cameras in the scene file, run check_scene and review_scene again, and record it only then. What they propose besides is the director's to take.\n\n${own.said.join('\n\n')}`
+        return `Scene ${scene} does not hold for those who follow their own through the film:\n${own.open.join('\n')}\nMend it in the scene file; what is wrong in the file of the place, or in a model, goes to the audiovisual agent through the director. Run check_scene and review_scene again, and record it only then. What they propose besides is the director's to take.\n\n${own.said.join('\n\n')}`
       return own.said.length > 0
         ? `${said}\n\n${own.said.join('\n\n')}\n\nWhat they propose is the director's to take and holds nothing up: put it into your report word for word.`
         : said
