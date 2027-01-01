@@ -110,9 +110,13 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   writeProjectRules(run.cwd)
   const ask = (card: AskUser, signal?: AbortSignal): Promise<Answer> => {
     const callId = randomUUID()
-    emit({ runId: run.runId, kind: 'ask', callId, card })
-    signal?.addEventListener('abort', () => asking.delete(callId))
-    return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, signal, answer }))
+    // In the chat of the agent whose work it is, also when its turn is over or a background job of it asks.
+    emit({ runId: run.runId, kind: 'ask', projectId: run.projectId, agentId: run.agentId.replace(/\.job-.*$/, ''), callId, card })
+    return new Promise<Answer>((answer, reject) => {
+      asking.set(callId, { runId: run.runId, signal, answer })
+      // Work that is stopped waits for nobody, and the next card does not wait for this one.
+      signal?.addEventListener('abort', () => asking.delete(callId) && reject(signal.reason))
+    })
   }
   const submit = (generation: GenerationRequest, signal: AbortSignal): Promise<string> | void => {
     const project = { cwd: run.cwd, projectId: run.projectId }
@@ -168,8 +172,8 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
     before = answered.catch(() => undefined)
     return answered
   }
-  // The user is asked in the chat of a turn; what goes on after it reports instead.
-  const judge = Object.defineProperty(judgeIn(run), 'user', { get: () => (run.background || !running.has(run.runId) ? undefined : askWhetherGoodEnough) })
+  // The card comes up by itself wherever the work goes on: one that waited for the agent to ask again never came.
+  const judge: Judge = Object.assign(judgeIn(run), { user: askWhetherGoodEnough })
   const tools: Tool[] = run.only ?? [
     ...(run.background
       ? []
@@ -236,11 +240,11 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
               return answer
             },
           },
+          { ...ANSWER_TOOL, run: async (raw: unknown) => answerActors(run.cwd, raw) },
         ]
       : []),
     ...(run.director && !run.background
       ? [
-          { ...ANSWER_TOOL, run: async (raw: unknown) => answerActors(run.cwd, raw) },
           {
             ...ASSIGN_TOOL,
             run: async (raw: unknown) => {
@@ -300,7 +304,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
       : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
-    ...(run.studio?.outside.tools(run.cwd, run.background ? null : ask) ?? []),
+    ...(run.studio?.outside.tools(run.cwd, ask) ?? []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, run.only ? tools : tools.map((t) => outlasting(run, t, emit))), toolNames: tools.map((t) => t.name) }
   // Claude Code goes on with the instructions a session began with unless it is told not to; older ones know no such setting.
@@ -324,10 +328,6 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, emit)
   else runAcp(run, start, run.background ? null : ask, emit)
 }
-const following = new Set<string>()
-
-// Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
-// its result is in and somebody who did not make it has looked at it, and opening the project again goes on from there.
 // In the actor's own chat, as their work, so that the user sees who looked and what they said.
 const asActorIn =
   (run: Project, program: AgentRun['program'], text: Studio['text'], emit: (event: AgentEvent) => void, of?: { files: string[]; job: string }): AsActor =>
@@ -370,6 +370,10 @@ async function tellOfPlan(run: AgentRun, emit: (event: AgentEvent) => void): Pro
     await new Promise((done) => setTimeout(done, 1000))
   }
 }
+const following = new Set<string>()
+
+// Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
+// its result is in and somebody who did not make it has looked at it, and opening the project again goes on from there.
 async function follow(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): Promise<string> {
   following.add(task.id)
   setWaiting(run.cwd, task, true)
@@ -624,8 +628,8 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
               tool = e.tool
               progress()
             }
-            // What the director writes into the film is there whoever wrote it.
-            if (e.kind === 'plan') emit(e)
+            // What the director writes into the film is there whoever wrote it, and a card is for the user.
+            if (e.kind === 'plan' || e.kind === 'ask') emit(e)
             if (e.kind === 'done') resolve(e.text)
             if (e.kind === 'error') reject(new Error(e.message))
           },

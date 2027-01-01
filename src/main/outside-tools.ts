@@ -148,9 +148,8 @@ export class OutsideTools {
     }
   }
 
-  // What an agent has of them in a turn: a look at what they offer, and the use of it. `ask`: null while nobody is there to
-  // be asked, as in the background.
-  tools(root: string, ask: Ask | null): Tool[] {
+  // What an agent has of them in a turn or a background job: a look at what they offer, and the use of it.
+  tools(root: string, ask: Ask): Tool[] {
     const mine = (): KeptTool[] => this.#around.load().filter((k) => k.root === null || k.root === root)
     const names = mine().map((k) => k.name)
     if (names.length === 0) return []
@@ -197,10 +196,6 @@ export class OutsideTools {
             const { name, function: does, arguments: args } = UseSchema.parse(raw)
             const kept = named(name)
             if (!kept.always) {
-              if (!ask)
-                throw new Error(
-                  `The user has not let ${name} be used without asking, and in the background nobody can ask them. Leave this step out and say so in your report; in your conversation it can be used, where the user is asked.`,
-                )
               const said = await this.#allowed(kept, does, args, ask, signal)
               if (said !== null) throw new Error(`The user does not allow it.${said && ` They say: ${said}`}`)
             }

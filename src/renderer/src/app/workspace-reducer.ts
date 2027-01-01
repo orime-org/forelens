@@ -522,7 +522,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
             from: action.agentId,
             text: '',
             attachments: [],
-            taskId: action.taskId,
+            ...(action.taskId ? { taskId: action.taskId } : {}),
             ask: { callId: action.callId, card: action.card },
             at: now(),
           },

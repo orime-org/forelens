@@ -209,8 +209,8 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
       },
       missing().length === 0,
     )
-  // Nothing was changed since the third round, and now there is a chat to ask the user in.
-  const waited = rounds >= ROUNDS && !!judge.user && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
+  // Nothing was changed since the third round, and ForeLens was closed before the user had answered.
+  const waited = rounds >= ROUNDS && !!askUser && asked.length > 0 && asked.every((q) => known.verdicts[q.key] && blocks(known.verdicts[q.key]!))
   if (waited) for (const q of asked) verdicts.set(q.key, known.verdicts[q.key]!)
   else if (asked.length > 0) {
     // Whoever judges now did not judge the last time.
@@ -332,8 +332,7 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
         : goOn
           ? ''
           : `The user was asked about these after ${ROUNDS} rounds and wants them mended.`
-    } else
-      note = `This was round ${rounds}, so ForeLens asks the user now, on a card that only comes up when this same tool is called from a chat. In your chat, call it again with the same input before you write anything: there is nothing for the user to choose until then. In a job in the background, change nothing more, end, and report these points as they are, for whoever gave you the work to make that call.`
+    } else note = `This was round ${rounds}.`
   }
   return { verdicts, open: not().filter(blocks), left: not().filter((q) => !blocks(q)), note, proposed }
 }

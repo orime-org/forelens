@@ -102,7 +102,7 @@ export type WorkspaceAction =
   | { type: 'addRealVideo'; sceneId: string; url: string | null }
   // Lines of a scene's subtitles as the user or an agent wants them; the other lines stay.
   | { type: 'writeSubtitles'; sceneId: string; lines: SubtitleLine[] }
-  | { type: 'agentAsk'; agentId: string; taskId: string; callId: string; card: AskUser }
+  | { type: 'agentAsk'; agentId: string; taskId?: string; callId: string; card: AskUser }
   | { type: 'agentAnswered'; callId: string; answers: Answer }
   // Nobody was waiting for the answer to a card any more: it goes to the agent as a message.
   | { type: 'answerLate'; message: ChatMessage }

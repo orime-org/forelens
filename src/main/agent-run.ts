@@ -15,7 +15,7 @@ export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
   | { runId: string; kind: 'done'; text: string }
   | { runId: string; kind: 'error'; message: string }
-  | { runId: string; kind: 'ask'; callId: string; card: AskUser }
+  | { runId: string; kind: 'ask'; projectId: string; agentId: string; callId: string; card: AskUser }
   | { runId: string; kind: 'thinking'; text: string }
   | { runId: string; kind: 'tool'; tool: AgentTool | null }
   // The agent has read the first of the messages said to it in the middle of its turn that it had not read yet.

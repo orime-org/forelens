@@ -109,7 +109,7 @@ interface ForeLensBridge {
         | { runId: string; kind: 'delta'; text: string }
         | { runId: string; kind: 'done'; text: string }
         | { runId: string; kind: 'error'; message: string }
-        | { runId: string; kind: 'ask'; callId: string; card: AskUser }
+        | { runId: string; kind: 'ask'; projectId: string; agentId: string; callId: string; card: AskUser }
         | { runId: string; kind: 'thinking'; text: string }
         | { runId: string; kind: 'heard' }
         | { runId: string; kind: 'tool'; tool: string | null }

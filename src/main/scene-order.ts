@@ -35,7 +35,9 @@ export function orderText(scenes: { title: string; lacks: string[]; whiteModel: 
     .sort((a, b) => b.by.length - a.by.length)
   return [
     'What each scene without a clip still waits for. A scene waits for nothing else, and for no other scene.',
-    ...(ready.length > 0 ? [`- Can go to their sample now, side by side: ${ready.map((s) => s.title).join('; ')}.`] : []),
+    ...(ready.length > 0
+      ? [`- Can go to their sample now, side by side: ${ready.map((s) => s.title).join('; ')}. They go before any scene is made again.`]
+      : []),
     ...waiting.map((s) => `- ${s.title}: ${[...s.lacks, ...(s.whiteModel ? [] : ['its own white model, built, checked and reviewed'])].join('; ')}.`),
     ...(shared.length > 0
       ? [`More than one of them waits for these, so they come first: ${shared.map((x) => `${x.what} (${x.by.join(', ')})`).join('; ')}.`]

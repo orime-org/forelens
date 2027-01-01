@@ -1805,6 +1805,38 @@ test('the user picks another way to film a shot from pictures of their own scene
   await app.close()
 })
 
+test('what was turned down three times is put to the user on a card, also by work in the background, which goes on with the answer', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  writeFileSync(join(root, 'e2e-severe'), '')
+  const { app, win } = await launch({ project: root })
+  const review = ['review_scene', { scene }]
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['next', [review, review, review]],
+      ['run_in_background', { title: 'Look at the scene', brief: 'Have it looked at' }],
+    ]),
+  )
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  const card = win.getByTestId('ask-card')
+  await expect(card).toContainText('The bag is another one', { timeout: 30_000 })
+  // The turn that sent it off is over.
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+  await expect(win.getByTestId('rail-filming').locator('.rail-asking')).toHaveText('?')
+  await card.getByText(t('review.ask.goOn'), { exact: true }).click()
+  await expect(win.getByText(t('agent.backgroundDone', { title: 'Look at the scene' }))).toBeVisible({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+  const answers = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
+  expect(answers[0]).toContain('one bag')
+  expect(answers[2]).toContain('Nothing keeps')
+  await app.close()
+})
+
 test('what was not over when ForeLens was closed goes on when the project is opened again: a turn, and work in the background', async () => {
   const root = seededProject()
   saveProjectWorker(root, 'claude')

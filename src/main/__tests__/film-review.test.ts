@@ -121,7 +121,7 @@ describe('judging a plan', () => {
     expect((await look('Wide', judge(/Camera/, [], 'severe'))).open).not.toContain('user')
     await look('Wide', judge(/Camera/, [], 'severe'))
     // Nothing goes on by itself, and a job in the background, which cannot ask, says that the user has to be.
-    expect((await look('Wide', judge(/Camera/, [], 'severe'))).open).toMatch(/round 3.*asks the user/s)
+    expect((await look('Wide', judge(/Camera/, [], 'severe'))).open).toMatch(/round 3/)
     // Once there is a chat to ask in, what nobody changed is put to the user without another judgement.
     const said: Judge = Object.assign(judge(/Camera/, [], 'severe'), { user: async () => ({ goOn: false, said: 'closer' }) })
     expect((await look('Wide', said)).open).toContain('"closer"')
