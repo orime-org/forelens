@@ -394,6 +394,9 @@ export interface Words {
   title: string
   // A picture or a sound: only what does not belong in it is looked for, since it is there soon and looked at then.
   still?: boolean | undefined
+  // The scene has no clip yet. The user wants to see the whole film in its samples first, so its words hold it back no
+  // longer than three rounds; what is still wrong is told with the sample.
+  first?: boolean | undefined
   // What the user knows it as, where the title is an id.
   called?: string | undefined
   input: Record<string, unknown>
@@ -437,8 +440,10 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
           text: 'All of it together: the words agree with themselves, with every file they are given and with the plan, every file is told what it is for, and everything they ask for can happen.',
         },
       ]
+  const kept = (): ReturnType<typeof keptIn> =>
+    keptIn(root, `${w.still ? 'still' : 'words'}-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title)
   const { open, left, note } = await judgeOpen({
-    ...keptIn(root, `${w.still ? 'still' : 'words'}-${hash('video', w.title, ...w.plan.scenes.map((s) => s.title))}`, 'words', w.called ?? w.title),
+    ...kept(),
     questions,
     words: text,
     instructions: w.still ? CARRY_JUDGE : WORDS_JUDGE,
@@ -464,11 +469,15 @@ export async function reviewWords(root: string, w: Words, judge: Judge, signal?:
         `Judge ${asked.length === questions.length ? 'all of these' : 'these; the others are settled'}:`,
         ...asked.map((q) => `${q.n}. ${q.text}`),
       ].join('\n'),
-    judge: w.still ? (...given) => judge(...given) : judge,
+    judge: w.still || w.first ? (...given) => judge(...given) : judge,
     signal,
   })
   // A picture or sound is looked at once it is there: turned down that often, its words go through, and nobody is asked.
-  if (w.still && note) return { open: '', left: told([...open, ...left]), asked: false }
+  if ((w.still || w.first) && note) {
+    // The next version of a clip has its three rounds again.
+    if (w.first) kept().keep({ ...kept().known, rounds: 0 }, true)
+    return { open: '', left: told([...open, ...left]), asked: false }
+  }
   return { open: told(open, note), left: told(left), asked: note !== '' }
 }
 
@@ -477,7 +486,7 @@ export const notedBefore = (root: string, scene: string): string =>
   told(
     reviewsOf(root)
       .filter((r) => r.title === scene && (once(r.stage) || r.stage === 'words'))
-      .flatMap((r) => r.left.filter((x) => x.weight === 'major' && !x.accepted).map((x) => ({ text: r.stage, ...x }))),
+      .flatMap((r) => r.left.filter((x) => x.weight !== 'minor' && !x.accepted).map((x) => ({ text: r.stage, ...x }))),
   )
 
 export interface Look {

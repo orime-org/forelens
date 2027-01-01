@@ -28,6 +28,7 @@ import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/works
 import { madeFiles } from './made-by.js'
 import { causesOf } from './scene-review.js'
 import { askBeforeNext, reviewWords, wrongWith } from './film-review.js'
+import { scenesBegun } from './scene-order.js'
 import { planIn } from './plan.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
@@ -389,6 +390,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               {
                 title: clip ? (shows ?? scene ?? title) : still,
                 still: !clip,
+                first: clip && !!scenes?.length && !scenes.some((id) => scenesBegun(root).includes(id)),
                 called: shows ?? (clip ? undefined : title) ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title,
                 input,
                 ...given,

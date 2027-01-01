@@ -245,6 +245,18 @@ describe('judging the words for a model', () => {
     await review('Mei stands up', judge(null))
     expect(told.at(-1)).toContain('- the bell on the lintel')
   })
+  it('holds the first clip of a scene back three times at the most, and tells with it what is still wrong', async () => {
+    const wrong = Object.assign(judge(/Light/, undefined, 'severe'), { user: vi.fn() })
+    const first = (prompt: string, yet = true): ReturnType<typeof reviewWords> =>
+      reviewWords(root, { title: 'One', first: yet, input: { prompt }, files: [], pictures: [], plan: plan(), whole: true, causes: [] }, wrong)
+    for (const n of ['a', 'b']) expect((await first(n)).open).toContain('which hand')
+    expect(await first('c')).toMatchObject({ open: '', left: expect.stringContaining('which hand') as string })
+    expect(wrong.user).not.toHaveBeenCalled()
+    expect(notedBefore(root, 'One')).toContain('which hand')
+    // The next version is mended again, and is not let through at once.
+    expect((await first('d', false)).open).toContain('which hand')
+    expect(wrong.user).not.toHaveBeenCalled()
+  })
   it('looks in the words for a picture only for what does not belong in it', async () => {
     const still = (by: Judge, prompt = 'Mei in an office'): ReturnType<typeof reviewWords> =>
       reviewWords(root, { title: 'Mei, alone', still: true, input: { prompt }, files: [], pictures: [], plan: plan(), whole: false, causes: [] }, by)

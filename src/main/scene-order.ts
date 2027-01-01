@@ -46,12 +46,17 @@ export function orderText(scenes: { title: string; lacks: string[]; whiteModel: 
   ].join('\n')
 }
 
+// The scenes that have a clip, or whose first one is being made.
+export function scenesBegun(root: string): string[] {
+  // A stretch cut out of the white model is made from it too, and is no clip.
+  const clips = [...madeFiles(root).filter((m) => m.file.startsWith('generated/')), ...waitingTasks(root)]
+  return clips.flatMap((m) => madeOfStretch(m.from ?? [])?.scene ?? [])
+}
+
 export function sceneOrder(studio: Studio, root: string): string {
   const library = readLibrary(loadRecords(root))
   const judged = beingJudged(root)
-  // A stretch cut out of the white model is made from it too, and is no clip.
-  const clips = [...madeFiles(root).filter((m) => m.file.startsWith('generated/')), ...waitingTasks(root)]
-  const begun = clips.flatMap((m) => madeOfStretch(m.from ?? [])?.scene ?? [])
+  const begun = scenesBegun(root)
   const holds = new Map<string, boolean>()
   const usable = (file: string): boolean => {
     if (!holds.has(file)) holds.set(file, !judged.includes(file) && !wrongWith(root, file))
