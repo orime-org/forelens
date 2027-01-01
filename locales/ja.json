@@ -1904,5 +1904,11 @@
   "own.right": "問題は見つかりませんでした。",
   "own.job": "自分の確認：{title}",
   "own.said": "「{title}」での自分を確認しました（{files}）：",
+  "own.saidOf": "「{title}」での自分の姿を見ました：",
+  "own.proposes": "こう撮るともっとよくなると思います。作業はそのまま進み、採用するかは脚本・監督が決めます：",
+  "review.proposal": "提案",
+  "review.taken": "採用",
+  "review.notTaken": "不採用",
+  "review.unanswered": "脚本・監督の返答待ち",
   "review.own": "俳優の自己確認"
 }

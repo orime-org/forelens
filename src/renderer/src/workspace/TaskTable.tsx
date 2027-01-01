@@ -123,6 +123,14 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
           <b>{t(x.accepted ? 'review.accepted' : `review.weight.${x.weight}`)}</b> {x.mend}
         </p>
       ))}
+      {r.proposals.map((p) => (
+        <p key={p.id}>
+          <b>{t('review.proposal')}</b> {p.what}{' '}
+          <span className="hint">
+            {p.taken === undefined ? t('review.unanswered') : `${t(p.taken ? 'review.taken' : 'review.notTaken')}${p.why ? `: ${p.why}` : ''}`}
+          </span>
+        </p>
+      ))}
     </details>
   )
 }

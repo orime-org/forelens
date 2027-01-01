@@ -9,15 +9,15 @@ import { SHOT_LIBRARY } from '../shared/shot-library.js'
 import { shotFrames, shotOf } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, modelProblem } from '../shared/film-models.js'
-import { baseOf, basesIn, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
+import { baseOf, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
 import { assetOf, listed as listedFiles, madeForScene, madeOutOf, replacedIn, traced } from '../shared/workspace/roots.js'
 import { madeOfStretch, recordingFile, whiteModelNotRight } from '../shared/workspace/white-model.js'
 import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
 import { standsIn } from '../shared/workspace/standing.js'
-import { changesOf, reviewScene } from './scene-review.js'
+import { changesOf } from './scene-review.js'
 import { letGo, letGoInWords, lookAtDrawn, reviewFilm, type FilmScene } from './film-review.js'
-import { planIn, shotText } from './plan.js'
+import { planIn } from './plan.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, listModels, priceText } from './gateway.js'
 import type { Tool } from './agent-tools.js'
@@ -28,8 +28,6 @@ import {
   type Keep,
   write,
   tool,
-  openIn,
-  planProblem,
   recordingMark,
   sceneMark,
   showsNow,
@@ -43,15 +41,16 @@ import { leftWithout, libraryText, placeInLibrary, filmFiles, outOfDate, sharedP
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { picturesText } from './cuts.js'
 import { OUTSIDE_DIR } from '../shared/outside-tools.js'
-import { countShots, countText, notBuiltClaim, outOfTurn, shotLists } from './counting.js'
+import { countShots, countText, shotLists } from './counting.js'
 import { cutsIn } from './frames-measured.js'
-import { notForUse } from './look-at-made.js'
+import { notForUse, type AsActor } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, wordsInTheWay } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
+import { reviewSceneTool } from './white-review.js'
 
 // What the window answers to placeCamera.
 const PlacedSchema = z.object({
@@ -62,7 +61,7 @@ const PlacedSchema = z.object({
 const Point = z.tuple([z.number(), z.number(), z.number()])
 
 // The tools of an agent that shoots and makes. `make`: left out for a background job, which has no chat to show it in.
-export function filmTools(root: string, studio: Studio, agentId: string, judge: Judge, make?: Submitting): Tool[] {
+export function filmTools(root: string, studio: Studio, agentId: string, judge: Judge, make?: Submitting, asActor?: AsActor): Tool[] {
   const keep: Keep = (file, bytes, from = []) => {
     noteMaker(
       root,
@@ -92,54 +91,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         return `Scene ${scene} is valid: ${b.scene.lengthFrames} frames at ${b.fps} fps, ${b.width}x${b.height}. Cameras: ${b.cameras.map((c) => (c.moves ? `${c.id} (moves, frames ${c.moves[0]!.frame}-${c.moves.at(-1)!.frame})` : c.id)).join(', ') || 'none'}. Final cut shots:\n${shots.join('\n')}\n${actionFrames(b)}\n${await spokenLines(b, root, studio)}\n${strangers(b, loadRecords(root))}${sharedPlace(root, scene)}${picturesText(b)}${countText(root, scene, b)}${motionProblems(b, studio.text)}`
       },
     ),
-    tool(
-      'review_scene',
-      'Has someone who did not build the scene judge whether it could have been filmed for real. ForeLens lists every change in it (each thing or person that moves, turns, sits, is taken, let go, opened or reached for) with where everything is as it begins and ends, and a fresh agent finds the cause of each and says which could not happen this way, and what would mend it; it also holds every planned shot against what the white model shows. ForeLens brings that agent itself: nobody has to be found or asked for it. Call it when check_scene has nothing open and the scene plays as it should; it takes a few minutes, and waits for the answer. A scene is judged once: only what could not happen, or contradicts the plan, is sent back, and what you change then goes on without a second look. The whole white-model video is recorded, and a clip generated, only from a scene with nothing of that kind open. What it says of the causes is what the prompt of the video tells.',
-      z.object({
-        scene: z.string(),
-        meant: z
-          .array(z.string().min(1))
-          .default([])
-          .describe('What goes against nature because the story wants it, each with the reason, such as a ghost that opens the door; nothing else'),
-      }),
-      async ({ scene, meant }, signal) => {
-        const b = studio.bundle(root, scene)
-        const open = openIn(root, scene, b)
-        if (open > 0) throw new Error(`check_scene has ${open} open for ${scene}; mend those first`)
-        const unsettled = await planProblem(root, [scene], judge, signal)
-        if (unsettled) throw new Error(unsettled)
-        const planned = planIn(loadRecords(root), [scene]).scenes.flatMap((s) => s.shots.map(shotText))
-        const early = outOfTurn((await countShots(studio, root, scene, b)) ?? [], planned.length)
-        if (early.length > 0)
-          throw new Error(
-            `The film's list of things has these come later or go before:\n${early.map((x) => `- ${x}`).join('\n')}\nMove the thing out of the picture until then, or, when the list is wrong, have the director change it.`,
-          )
-        return reviewScene({
-          root,
-          sceneId: scene,
-          title: planIn(loadRecords(root), [scene]).scenes[0]?.title ?? scene,
-          mark: sceneMark(b),
-          bundle: b,
-          meant,
-          planned,
-          claimed: notBuiltClaim(root, scene, b),
-          looks: basesIn(readLibrary(loadRecords(root)), scene, Object.values(b.names)),
-          judge,
-          signal,
-          pictures: async (frames) => {
-            const files: string[] = []
-            for (let i = 0; i < frames.length; i += 9)
-              files.push(
-                keep(
-                  `renders/${scene}/review-${i / 9 + 1}.jpg`,
-                  await studio.window({ kind: 'whiteFrames', root, sceneId: scene, frames: frames.slice(i, i + 9) }),
-                ),
-              )
-            return files
-          },
-        })
-      },
-    ),
+    reviewSceneTool(root, studio, judge, keep, asActor),
     tool(
       'record_video',
       'Records a scene as white-model video or depth video (near is white, far is black), through one camera or along the final cut, whole or a stretch of it, into renders/<scene>/. The white-model video is what the real video is generated from. A depth video is recorded only when the user asks for one: given to the video model it adds nothing to the white model, makes every second cost half as much again and can turn people into the bare shapes it shows. The answer says which colour each person and thing has in the white model. The file is named after the scene as it is now: after any change to the scene, record it again.',

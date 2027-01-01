@@ -23,6 +23,7 @@ import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
 import { wayOf } from '../own-look.js'
+import { answerActors, proposalsOpen } from '../actors.js'
 import { besideMoment, notForUse, playersIn, scenesOfStills, stillsBehind, subjectOfMade, tryBefore } from '../look-at-made.js'
 import type { Judge } from '../judging.js'
 import type { Studio } from '../studio.js'
@@ -139,6 +140,39 @@ describe('judging a plan', () => {
     expect(asked).toHaveLength(0)
     await reviewPlan(root, mei(), judge(null))
     expect(asked).toHaveLength(1)
+  })
+  it('takes what an actor proposes, never asks the user about them, and has the director answer it once', async () => {
+    const mei = (by: Judge, feels = 'calm'): ReturnType<typeof reviewPlan> =>
+      reviewPlan(
+        root,
+        planOf(BreakdownSchema.parse({ style: 'ink', characters: [{ name: 'Mei' }], scenes: [{ title: 'One', shots: [shot('Wide', feels)] }] })),
+        by,
+      )
+    const acting =
+      (proposals: string[], weight?: string): Judge =>
+      async (instructions, message, answer) => {
+        if (!instructions.includes('You judge yourself')) return judge(null)(instructions, message, answer)
+        if (instructions.startsWith(DOUBTS)) return
+        told.push(message)
+        await judge(weight ? /^How you are seen/ : null, [], weight)(instructions, message, {
+          ...answer,
+          take: (raw) => answer.take({ ...(raw as object), proposals }),
+        })
+      }
+    // Three times severe: the director decides then, and no card comes up.
+    const user = vi.fn()
+    for (const open of [true, true, false]) expect(!!(await mei(Object.assign(acting(['Nearer'], 'severe'), { user }))).open).toBe(open)
+    expect(user).not.toHaveBeenCalled()
+    expect(told.at(-1)).toContain('propose none of it again:\n- Nearer')
+    const waiting = proposalsOpen(root)
+    expect(waiting.match(/Nearer \(Mei, Mei\)/g)).toHaveLength(1)
+    const id = /\[([0-9a-f]{6})\]/.exec(waiting)![1]!
+    expect(answerActors(root, { answers: [{ id: 'nobody', taken: true, why: 'x' }] })).toMatchObject({ error: true })
+    answerActors(root, { answers: [{ id, taken: false, why: 'We have to see the door.' }] })
+    expect(proposalsOpen(root)).toBe('')
+    expect(reviewsOf(root).find((r) => r.by)).toMatchObject({ proposals: [{ what: 'Nearer', taken: false, why: 'We have to see the door.' }] })
+    // Somebody who is no actor proposes nothing.
+    await expect(reviewPlan(root, plan(shot('Close')), acting(['Nearer']))).resolves.toMatchObject({ open: '' })
   })
   it('follows each thing and place through the film, and again when it comes into another scene', async () => {
     const film = (more: string): Plan =>

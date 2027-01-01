@@ -25,7 +25,8 @@ import { programOf } from '../shared/agents.js'
 import { WEB_TOOLS } from './web.js'
 import { affectedBy } from './film-library.js'
 import { filmTools } from './film-tools.js'
-import { lookAtMade } from './look-at-made.js'
+import { lookAtMade, type AsActor } from './look-at-made.js'
+import { ANSWER_TOOL, answerActors, saidOfPlan } from './actors.js'
 import type { Studio } from './studio.js'
 import { noteMaker } from './made-by.js'
 import { whileSending } from './asked-once.js'
@@ -36,7 +37,7 @@ import { mediaOf } from '../shared/made-files.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
-import { loadProjectWorker, loadRecords } from './chat-log.js'
+import { loadChat, loadProjectWorker, loadRecords } from './chat-log.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -229,12 +230,17 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
       ? [
           {
             ...PLAN_TOOL,
-            run: (raw: unknown, signal: AbortSignal) => writePlan(run, raw, judge, signal, emit),
+            run: async (raw: unknown, signal: AbortSignal) => {
+              const answer = await writePlan(run, raw, judge, signal, emit)
+              void tellOfPlan(run, emit)
+              return answer
+            },
           },
         ]
       : []),
     ...(run.director && !run.background
       ? [
+          { ...ANSWER_TOOL, run: async (raw: unknown) => answerActors(run.cwd, raw) },
           {
             ...ASSIGN_TOOL,
             run: async (raw: unknown) => {
@@ -288,7 +294,9 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
           ]),
     // The director checks; shooting and making is the crew's.
     ...(run.studio
-      ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { submit }).filter((t) => !run.director || DIRECTORS.includes(t.name))
+      ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { submit }, asActorIn(run, run.program, run.text, emit)).filter(
+          (t) => !run.director || DIRECTORS.includes(t.name),
+        )
       : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
@@ -320,6 +328,48 @@ const following = new Set<string>()
 
 // Waits for a generation at the gateway, also when ForeLens is closed before it ends: the project keeps the task until
 // its result is in and somebody who did not make it has looked at it, and opening the project again goes on from there.
+// In the actor's own chat, as their work, so that the user sees who looked and what they said.
+const asActorIn =
+  (run: Project, program: AgentRun['program'], text: Studio['text'], emit: (event: AgentEvent) => void, of?: { files: string[]; job: string }): AsActor =>
+  (name, title, look) => {
+    const agentId = readLibrary(loadRecords(run.cwd)).agents.find((a) => a.boundEntityId === name)!.id!
+    const judge = judgeIn({ ...run, program, agentId, text })
+    return new Promise((resolve) =>
+      inBackground(
+        { projectId: run.projectId, agentId },
+        text('own.job', { title }),
+        async () => {
+          const said = await look(judge).catch((error: unknown) =>
+            text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) }),
+          )
+          resolve(said)
+          return `${of ? text('own.said', { title, files: of.files.join(', ') }) : text('own.saidOf', { title })}\n\n${said}`
+        },
+        emit,
+        { jobId: `own-${of?.job ?? randomUUID()}-${agentId}`, reportTo: null, said: true },
+      ),
+    )
+  }
+// What the actors found of their way through the plan goes into their chats too, once there is an agent for each: the
+// window takes them in with the plan and saves them a moment later.
+const toldOfPlan = new Set<string>()
+async function tellOfPlan(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  const title = run.text('review.stage.shots')
+  for (let i = 0; i < 6; i++) {
+    const kept = loadChat(run.cwd)
+    for (const { agentId, at, said } of saidOfPlan(run.cwd, run.text)) {
+      const jobId = `own-plan-${agentId}-${at}`
+      if (toldOfPlan.has(jobId) || kept.some((m) => m.id === `job-${jobId}`)) continue
+      toldOfPlan.add(jobId)
+      inBackground({ projectId: run.projectId, agentId }, run.text('own.job', { title }), async () => `${run.text('own.saidOf', { title })}\n\n${said}`, emit, {
+        jobId,
+        reportTo: null,
+        said: true,
+      })
+    }
+    await new Promise((done) => setTimeout(done, 1000))
+  }
+}
 async function follow(run: Project, key: string, task: WaitingTask, studio: Studio, emit: (event: AgentEvent) => void): Promise<string> {
   following.add(task.id)
   setWaiting(run.cwd, task, true)
@@ -359,27 +409,8 @@ async function lookedAt(
           },
           files,
           { key, agentId: task.agentId },
-          // In the actor's own chat, as their work, so that the user sees who looked and what they said.
-          (name, title, look) => {
-            const agentId = readLibrary(loadRecords(run.cwd)).agents.find((a) => a.boundEntityId === name)!.id!
-            const judge = judgeIn({ ...run, program: programOf(worker), agentId, text: studio.text })
-            return new Promise((resolve) =>
-              inBackground(
-                { projectId: run.projectId, agentId },
-                studio.text('own.job', { title }),
-                async () => {
-                  const said = await look(judge).catch((error: unknown) =>
-                    studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) }),
-                  )
-                  resolve(said)
-                  return `${studio.text('own.said', { title, files: files.join(', ') })}\n\n${said}`
-                },
-                emit,
-                // The same again when ForeLens was closed meanwhile and the look is made anew.
-                { jobId: `own-${task.id}-${agentId}`, reportTo: null, said: true },
-              ),
-            )
-          },
+          // The same again when ForeLens was closed meanwhile and the look is made anew.
+          asActorIn(run, programOf(worker), studio.text, emit, { files, job: task.id }),
         )
       : ''
   // Whoever mends it is told at once where the fault can have come in, and what else rests on that.

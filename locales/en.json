@@ -1904,5 +1904,11 @@
   "own.right": "Nothing found.",
   "own.job": "Looking at myself: {title}",
   "own.said": "I looked at myself in \"{title}\" ({files}):",
+  "own.saidOf": "I looked at myself in “{title}”:",
+  "own.proposes": "I think this would be better; nothing waits for it, and the director decides:",
+  "review.proposal": "Proposal",
+  "review.taken": "Taken",
+  "review.notTaken": "Not taken",
+  "review.unanswered": "waiting for the director",
   "review.own": "actor’s own look"
 }

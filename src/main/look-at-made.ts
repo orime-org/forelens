@@ -25,6 +25,7 @@ import { causesOf, changesOf } from './scene-review.js'
 import { lastLookedAt, lookAt, lookedSince, notedBefore, wrongWith, type Look } from './film-review.js'
 import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
+import { inOwnWords } from './actors.js'
 import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
@@ -298,7 +299,7 @@ export async function lookAtMade(
       ...(asActor ? playersIn(library, made, media, inSet) : []).map(async (name) => {
         const said = await asActor!(name, look.title, async (self) => {
           const found = await lookAt(root, { ...look, subject: `own ${name} ${look.subject}`, own: { name, about: about(name), of } }, self)
-          return weighed([found.open, found.left].filter(Boolean).join('\n'), text) || text('own.right')
+          return inOwnWords([found.open, found.left], found.proposed, text)
         })
         return `${studio.text('gen.looked.own', { name })}\n${said}`
       }),

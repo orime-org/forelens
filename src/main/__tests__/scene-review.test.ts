@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { Judge } from '../judging.js'
 import { claimsOf } from '../scene-claims.js'
+import { castIn } from '../white-review.js'
 import { brokenChanges, changesOf, reviewScene, shotSize } from '../scene-review.js'
 
 let root: string
@@ -384,4 +385,33 @@ describe('reviewing a scene', () => {
       /say in weight/,
     )
   }, 20_000)
+})
+
+describe('the actors of a white model', () => {
+  it('are everybody of the film its cameras see, also when a name is the id itself', () => {
+    const b = readingSample()
+    const plays = (name: string): boolean => name === 'Lin' || name === 'lin'
+    expect(castIn(b, plays)).toMatchObject([{ name: 'Lin' }])
+    const same = castIn({ ...b, names: { ...b.names, lin: 'lin' } }, plays)
+    expect(same).toMatchObject([{ name: 'lin' }])
+    expect(same[0]!.facts.length).toBeGreaterThan(0)
+  })
+  it('hold the scene back beside what somebody else found, and only as it is now', () => {
+    const own = (mark: string, broken: number, scene = 'reading'): void =>
+      writeFileSync(
+        join(root, '.forelens/reviews', `white-own-${scene}.json`),
+        JSON.stringify({ stage: 'white', title: 'Reading', history: [], left: [], rounds: 0, verdicts: {}, mark, broken, scene, by: 'Lin' }),
+      )
+    mkdirSync(join(root, '.forelens/reviews'), { recursive: true })
+    writeFileSync(
+      join(root, '.forelens/reviews/reading.json'),
+      JSON.stringify({ stage: 'white', title: 'Reading', history: [], left: [], rounds: 0, verdicts: {}, mark: 'now', broken: 0 }),
+    )
+    expect(brokenChanges(root, 'reading', 'now')).toBe(0)
+    own('now', 2)
+    own('before', 1, 'another')
+    expect(brokenChanges(root, 'reading', 'now')).toBe(2)
+    own('before', 0)
+    expect(brokenChanges(root, 'reading', 'now')).toBeNull()
+  })
 })

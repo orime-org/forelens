@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import * as THREE from 'three'
 import { z } from 'zod'
@@ -15,7 +15,7 @@ import { SHOT_SIZES, verticalFov, type ShotSizeId } from '../shared/vendor/block
 import { heldBackBy } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Kept, type Question } from './judging.js'
 import { distance } from './physics-geometry.js'
-import { claimsOf } from './scene-claims.js'
+import { calledIn, claimsOf } from './scene-claims.js'
 import { physicsScene } from './physics-scene.js'
 
 // Whether a scene could have been filmed. A list of mistakes to look for is never complete, so there is none: the
@@ -32,6 +32,9 @@ export const PRINCIPLES = [
 
 const ReviewSchema = KeptSchema.extend({ mark: z.string(), broken: z.number() })
 type Review = z.infer<typeof ReviewSchema>
+// What an actor found about themself in the white model of a scene, beside what somebody else found in it.
+const OwnReviewSchema = ReviewSchema.extend({ scene: z.string(), by: z.string() })
+export type OwnReview = z.infer<typeof OwnReviewSchema>
 
 export interface Change {
   text: string
@@ -69,7 +72,7 @@ export function changesOf(
     const frames = evaluateFrame(b.scene, f)
     return { frames, poses: poses(frames, b.shapes, b.world.gravity) }
   })
-  const name = (id: string): string => (b.names[id] && b.names[id] !== id ? `${b.names[id]} (${id})` : id)
+  const name = (id: string): string => calledIn(b, id)
   const round = (v: number): number => Math.round(v * 100) / 100
   const sizeOf = (id: string, f: number): number[] => sizeAt(b.shapes[id]!, all[f]!.frames[id]!)
   const segments = resolveSegments(b.cut, n)
@@ -716,10 +719,26 @@ function readReview(root: string, sceneId: string): Review | null {
     return null // never reviewed
   }
 }
-// How many changes of the scene as it is now have to be mended; null when it has not been judged as it is now.
+export function ownReviews(root: string, sceneId: string): { file: string; review: OwnReview }[] {
+  const folder = dirname(reviewFile(root, sceneId))
+  if (!existsSync(folder)) return []
+  return readdirSync(folder).flatMap((name) => {
+    if (!name.startsWith('white-own-')) return []
+    try {
+      const review = OwnReviewSchema.parse(JSON.parse(readFileSync(join(folder, name), 'utf8')))
+      return review.scene === sceneId ? [{ file: join(folder, name), review }] : []
+    } catch {
+      return [] // being written
+    }
+  })
+}
+// The same without its actors.
+export const brokenByItself = (root: string, sceneId: string): number => readReview(root, sceneId)?.broken ?? 0
+// How many changes of the scene as it is now have to be mended, with what its actors found of themselves; null when it
+// has not been judged as it is now.
 export function brokenChanges(root: string, sceneId: string, mark: string): number | null {
-  const review = readReview(root, sceneId)
-  return review?.mark === mark ? review.broken : null
+  const all = [readReview(root, sceneId), ...ownReviews(root, sceneId).map((o) => o.review)]
+  return all.every((r) => r?.mark === mark) ? all.reduce((sum, r) => sum + r!.broken, 0) : null
 }
 
 export const JUDGE = `You judge whether a scene staged in 3D for a film could really have been filmed that way. You did not build it, and nobody asks you to be kind: a video model copies this white model, with everything impossible in it.

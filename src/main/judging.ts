@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { holdsBack, once, ReviewRecordSchema, ROUNDS, WEIGHTS, type Stage } from '../shared/review.js'
+import { holdsBack, once, ReviewRecordSchema, ROUNDS, WEIGHTS, type Proposal, type Stage } from '../shared/review.js'
 
 // Who made something does not see what they left out, so every stage of a film is judged by somebody new before the next
 // one builds on it: the script, the look, the shots, the white model, the words a model is given, and what comes back.
@@ -36,6 +37,7 @@ export const KeptSchema = ReviewRecordSchema.extend({
   title: z.string().catch(''),
   history: ReviewRecordSchema.shape.history.catch([]),
   left: ReviewRecordSchema.shape.left.catch([]),
+  proposals: ReviewRecordSchema.shape.proposals.catch([]),
   rounds: z.number().catch(0),
   verdicts: z.record(z.string(), VerdictSchema),
   // The places that were looked at, for the stages that are looked at once.
@@ -44,7 +46,17 @@ export const KeptSchema = ReviewRecordSchema.extend({
   taken: z.array(z.string()).catch([]),
 })
 export type Kept = z.infer<typeof KeptSchema>
-export const unjudged = (stage: Stage, title: string): Kept => ({ stage, title, history: [], left: [], rounds: 0, verdicts: {}, seen: [], taken: [] })
+export const unjudged = (stage: Stage, title: string): Kept => ({
+  stage,
+  title,
+  history: [],
+  left: [],
+  rounds: 0,
+  proposals: [],
+  verdicts: {},
+  seen: [],
+  taken: [],
+})
 
 export interface Question {
   // What is judged, as it is now: with the same key it needs no second judgement once it holds.
@@ -104,6 +116,19 @@ const AnswerSchema = z.object({
   ),
 })
 
+// An actor who looks at how they are filmed may also say what would serve them better.
+const PROPOSALS = 2
+const OwnAnswerSchema = AnswerSchema.extend({
+  proposals: z
+    .array(z.string().trim().min(1))
+    .max(PROPOSALS)
+    .optional()
+    .describe(
+      `How a shot you are in could be filmed so that more comes across of what you play, though nothing is wrong with it as it is: at most the ${PROPOSALS} that would do most, none when it serves you as it is. Each by itself, in plain words and in the language the film is written in: which shot, where the camera would stand or how it would move instead, and what of you is then seen that is lost now`,
+    ),
+})
+export const proposalLines = (proposals: Proposal[]): string => proposals.map((p) => `- [${p.id}] ${p.what}`).join('\n')
+
 export interface Judging {
   questions: Question[]
   known: Kept
@@ -113,40 +138,50 @@ export interface Judging {
   message(open: (Question & { n: number })[]): Promise<string> | string
   judge: Judge
   signal?: AbortSignal | undefined
+  // An actor looks at themself: the user is never asked, and after the last round the director decides. `proposes`: they
+  // look at how they are filmed, and may say what would serve them better.
+  own?: { proposes: boolean } | undefined
   // The words that are judged: what a piece of them settled stays settled as long as the piece is still in them.
   words?: string
 }
 
 const plain = (words: string): string => words.replace(/\s+/g, ' ').trim()
 
+// Whether nobody has to be called: every question is answered, or is not looked at twice.
+export const allSettled = (questions: Question[], known: Kept): boolean => unanswered(questions, known, null).length === 0
+const blocking = (known: Kept, v: Verdict): boolean => !v.holds && !v.accepted && holdsBack(known.stage, v.weight ?? 'major')
+// Looked at once: what was changed since goes on without a second look. What was held back and comes again as it was is
+// disputed, and looked at again. `given`: the words that are judged, when it is words.
+const place = (q: Question): string => q.place ?? q.text
+const standing = (known: Kept, v: Verdict, given: string | null): boolean =>
+  !blocking(known, v) && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
+function unanswered<Q extends Question>(questions: Q[], known: Kept, given: string | null): Q[] {
+  const again = (v: Verdict | undefined): boolean => !!v && blocking(known, v) && (given === null || v.words?.[0] === given)
+  const passed = (q: Question): boolean => once(known.stage) && known.seen.includes(place(q)) && !again(known.verdicts[q.key])
+  return questions.filter((q) => !(known.verdicts[q.key] && standing(known, known.verdicts[q.key]!, given)) && !passed(q))
+}
+
 // Has every question judged that is still open. `open`: what keeps it from going on, and `note` what is to be done about
 // it besides mending; `left`: what goes on as it is, being small or let go by the user.
-export async function judgeOpen({
-  questions,
-  known,
-  keep,
-  instructions,
-  message,
-  judge,
-  signal,
-  words,
-}: Judging): Promise<{ verdicts: Map<string, Verdict>; open: (Fault & { n: number })[]; left: (Fault & { n: number })[]; note: string }> {
-  const blocks = (v: Verdict): boolean => !v.holds && !v.accepted && holdsBack(known.stage, v.weight ?? 'major')
+export async function judgeOpen({ questions, known, keep, instructions, message, judge, signal, own, words }: Judging): Promise<{
+  verdicts: Map<string, Verdict>
+  open: (Fault & { n: number })[]
+  left: (Fault & { n: number })[]
+  note: string
+  proposed: Proposal[]
+}> {
+  const askUser = own ? undefined : judge.user
+  const blocks = (v: Verdict): boolean => blocking(known, v)
   const given = words === undefined ? null : plain(words)
-  const stands = (v: Verdict): boolean => !blocks(v) && (given === null || !!v.words?.every((w) => given.includes(plain(w))))
   const numbered = questions.map((q, i) => ({ ...q, n: i + 1 }))
   const verdicts = new Map<string, Verdict>()
   const pieces = new Map<string, string[] | undefined>()
   for (const q of numbered) {
     const before = known.verdicts[q.key]
-    if (before && stands(before)) verdicts.set(q.key, before)
+    if (before && standing(known, before, given)) verdicts.set(q.key, before)
   }
-  // Looked at once: what was changed since goes on without a second look. What was held back and comes again as it was is
-  // disputed, and looked at again.
-  const place = (q: Question): string => q.place ?? q.text
-  const again = (v: Verdict | undefined): boolean => !!v && blocks(v) && (given === null || v.words?.[0] === given)
-  const passed = (q: Question): boolean => once(known.stage) && known.seen.includes(place(q)) && !again(known.verdicts[q.key])
-  const asked = numbered.filter((q) => !verdicts.has(q.key) && !passed(q))
+  const asked = unanswered(numbered, known, given)
+  const proposed: Proposal[] = []
   // A place counts as looked at once everything asked about it is answered.
   const seen = (): string[] => {
     const waiting = new Set(asked.filter((q) => !verdicts.has(q.key)).map(place))
@@ -170,6 +205,7 @@ export async function judgeOpen({
         verdicts: Object.fromEntries(verdicts),
         seen: seen(),
         taken,
+        proposals: [...known.proposals, ...proposed],
       },
       missing().length === 0,
     )
@@ -191,15 +227,28 @@ export async function judgeOpen({
             `The user knows of these and takes them as they are:\n${taken.map((x) => `- ${x}`).join('\n')}\nNone of them is a fault any more, however it would be put now: weigh what else you find by itself.`,
           ]
         : []),
+      ...(own?.proposes && known.proposals.length > 0
+        ? [
+            `What you proposed before, and what the director said; propose none of it again:\n${known.proposals
+              .map((p) => `- ${p.what}${p.taken === undefined ? '' : ` (${p.taken ? 'taken' : 'not taken'}: ${p.why ?? ''})`}`)
+              .join('\n')}`,
+          ]
+        : []),
     ].join('\n\n')
     try {
       await judge(
         `${instructions}\n\n${weighing(known.stage)}\n\nAnswer with the judge tool, a verdict for every number. When all are judged, end with one sentence.`,
         text,
         {
-          schema: AnswerSchema,
+          schema: own?.proposes ? OwnAnswerSchema : AnswerSchema,
           take: (raw) => {
-            for (const { n, ...verdict } of AnswerSchema.parse(raw).verdicts) {
+            const answer = OwnAnswerSchema.parse(raw)
+            for (const what of own?.proposes ? (answer.proposals ?? []) : []) {
+              if ([...known.proposals, ...proposed].some((p) => p.what === what)) continue
+              if (proposed.length >= PROPOSALS) throw new Error(`at most ${PROPOSALS} proposals: you gave ${proposed.length} before this`)
+              proposed.push({ id: createHash('sha256').update(`${known.stage} ${known.title} ${what}`).digest('hex').slice(0, 6), what })
+            }
+            for (const { n, ...verdict } of answer.verdicts) {
               const q = asked.find((x) => x.n === n)
               if (!q) throw new Error(`there is no question ${n} to answer`)
               if (!verdict.holds && !verdict.mend?.trim()) throw new Error(`${n} does not hold: say in mend what is wrong and what would settle it`)
@@ -267,9 +316,11 @@ export async function judgeOpen({
   const wrong = not().filter(blocks)
   if (wrong.length === 0) rounds = 0
   save()
+  // What an actor still finds wrong after the last round is told, and holds nothing back.
+  if (own && rounds >= ROUNDS) return { verdicts, open: [], left: not(), note: '', proposed }
   if (wrong.length > 0 && rounds >= ROUNDS) {
-    if (judge.user) {
-      const { goOn, said, keeps = [] } = await judge.user({ stage: known.stage, title: known.title, left: wrong, given: await message(wrong) }, signal)
+    if (askUser) {
+      const { goOn, said, keeps = [] } = await askUser({ stage: known.stage, title: known.title, left: wrong, given: await message(wrong) }, signal)
       const kept = goOn ? wrong : wrong.filter((_, i) => keeps.includes(i))
       rounds = 0
       taken = [...taken, ...kept.map((q) => [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '))]
@@ -284,7 +335,7 @@ export async function judgeOpen({
     } else
       note = `This was round ${rounds}, so ForeLens asks the user now, on a card that only comes up when this same tool is called from a chat. In your chat, call it again with the same input before you write anything: there is nothing for the user to choose until then. In a job in the background, change nothing more, end, and report these points as they are, for whoever gave you the work to make that call.`
   }
-  return { verdicts, open: not().filter(blocks), left: not().filter((q) => !blocks(q)), note }
+  return { verdicts, open: not().filter(blocks), left: not().filter((q) => !blocks(q)), note, proposed }
 }
 
 // The faults as whoever has to mend them reads them.

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './plan.js'
 import { heardSince, notedOnFilm, spokenSince } from './made-by.js'
-import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type ReviewRecord, type Stage } from '../shared/review.js'
+import { heldBackBy, once, ReviewRecordSchema, ROUNDS, STAGES, type Proposal, type ReviewRecord, type Stage } from '../shared/review.js'
 import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { OWN, ownJudge, wayOf } from './own-look.js'
 import {
@@ -69,7 +69,7 @@ const HEARD = {
 } as const
 
 export const hash = (...parts: string[]): string => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
-const folder = (root: string): string => join(root, '.forelens', 'reviews')
+export const folder = (root: string): string => join(root, '.forelens', 'reviews')
 export const keptIn = (root: string, name: string, stage: Stage, title: string, by?: string): Pick<Judging, 'known' | 'keep'> => {
   const file = join(folder(root), `${name}.json`)
   let known: Kept = unjudged(stage, title)
@@ -372,6 +372,7 @@ export async function reviewPlan(root: string, plan: Plan, judge: Judge, meant: 
         const { open, left, note } = await judgeOpen({
           ...keptIn(root, name, stage, title, by),
           questions,
+          own: by ? { proposes: true } : undefined,
           instructions: by ? `${ownJudge(by)}\n\n${WORDS_FIRST}` : PLAN_JUDGE,
           message: (asked) => [filmText(plan), '', about, saidOn(meant), '', judged(asked, questions)].join('\n'),
           judge,
@@ -520,7 +521,7 @@ function looked(file: string): z.infer<typeof LookedSchema> | null {
 }
 
 // Has somebody who did not make it look at and read what is heard of a picture, clip or sound.
-export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found> {
+export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found & { proposed: Proposal[] }> {
   const clip = l.heard === null ? OF_CLIP.filter((a) => a !== 'sound') : OF_CLIP
   const parts = l.own
     ? OWN[l.own.of].filter((_, i) => l.own!.of !== 'clip' || l.heard !== null || i !== OWN.clip.length - 2)
@@ -545,9 +546,15 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)
-  const { open, left } = await judgeOpen({
+  const { open, left, proposed } = await judgeOpen({
     questions,
-    known: { ...unjudged(l.cast ? 'cast' : 'sample', l.title), history: before?.history ?? [], rounds: before?.rounds ?? 0 },
+    own: l.own && { proposes: l.own.of === 'clip' },
+    known: {
+      ...unjudged(l.cast ? 'cast' : 'sample', l.title),
+      history: before?.history ?? [],
+      rounds: before?.rounds ?? 0,
+      proposals: before?.proposals ?? [],
+    },
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, JSON.stringify({ ...kept, files: l.files, ...(l.own ? { by: l.own.name } : {}) }, null, 1))
@@ -583,7 +590,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       ].join('\n'),
     judge,
   })
-  return { open: told(open), left: told(left) }
+  return { open: told(open), left: told(left), proposed }
 }
 
 // What was found wrong with a file that was made and has not been let go; null when nothing holds it back. `strict`: from

@@ -260,6 +260,12 @@ test('pictures and videos are made without a question once every step before the
   )
   expect(unjudged).toContain('Nobody has judged yet')
   expect(judged).toContain('Nothing keeps scene reading from going on')
+  // Mei's actor looked at how the cameras have her, in her own chat, and what she proposes waits for the director.
+  expect(judged).toMatch(/- \[[0-9a-f]{6}\] Shot 1: nearer, so that my face is seen/)
+  expect(existsSync(join(root, `renders/${scene}/own-1.jpg`))).toBe(true)
+  await expect
+    .poll(() => (existsSync(join(root, '.forelens/agents/actor-mei.jsonl')) ? readFileSync(join(root, '.forelens/agents/actor-mei.jsonl'), 'utf8') : ''))
+    .toContain('Shot 1: nearer')
   expect(other).toContain('is none of them')
   const white = /renders\/\S+\/cut-white-[0-9a-f]{8}\.mp4/.exec(recorded!)![0]
   expect(notYet).toContain('Nobody has judged yet')

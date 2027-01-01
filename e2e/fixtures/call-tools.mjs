@@ -12,11 +12,15 @@ const callTool = async (id, name, args) => {
   return (await reply.json()).result
 }
 if (process.argv.some((a) => a.startsWith('You judge '))) {
-  // Asked to judge something: everything holds.
+  // Asked to judge something: everything holds, or the first thing does not while e2e-severe is there.
   while (!unread.includes('\n')) await new Promise((done) => setTimeout(done, 5))
   const { message } = JSON.parse(unread.split('\n')[0])
   const asked = typeof message.content === 'string' ? message.content : message.content.map((c) => c.text ?? '').join('\n')
-  await callTool(1, 'judge', { verdicts: [...asked.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), found: 'as written', holds: true })) })
+  const severe = existsSync('e2e-severe')
+  await callTool(1, 'judge', { verdicts: [...asked.matchAll(/^(\d+)\. /gm)].map((m, i) => severe && i === 0 ? { n: Number(m[1]), noticed: 'The bag is another one', found: 'two bags', holds: false, weight: 'severe', mend: 'one bag' } : { n: Number(m[1]), found: 'as written', holds: true }),
+    // The actor of a scene in 3D has an idea of their own.
+    ...(asked.includes('Its shots as they stand in 3D') ? { proposals: ['Shot 1: nearer, so that my face is seen'] } : {}),
+  })
 } else if (existsSync('e2e-calls.json')) {
   const answers = []
   const calls = JSON.parse(readFileSync('e2e-calls.json', 'utf8'))

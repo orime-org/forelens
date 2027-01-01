@@ -1904,5 +1904,11 @@
   "own.right": "문제를 찾지 못했습니다.",
   "own.job": "자신을 확인하는 중: {title}",
   "own.said": "\"{title}\" 속 내 모습을 봤습니다({files}):",
+  "own.saidOf": "「{title}」에서 제 모습을 살펴봤습니다:",
+  "own.proposes": "이렇게 찍으면 더 좋겠습니다. 작업은 그대로 진행되고, 채택 여부는 작가 겸 감독이 정합니다:",
+  "review.proposal": "제안",
+  "review.taken": "채택",
+  "review.notTaken": "채택 안 함",
+  "review.unanswered": "작가 겸 감독의 답을 기다리는 중",
   "review.own": "배우 자체 확인"
 }

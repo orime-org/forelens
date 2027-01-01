@@ -1904,5 +1904,11 @@
   "own.right": "沒有發現問題。",
   "own.job": "看自己：{title}",
   "own.said": "我看了自己在「{title}」裡的樣子（{files}）：",
+  "own.saidOf": "我看了自己在「{title}」裡的樣子：",
+  "own.proposes": "我覺得這樣拍會更好。不耽誤往下做，採不採納由編導決定：",
+  "review.proposal": "建議",
+  "review.taken": "採納",
+  "review.notTaken": "不採納",
+  "review.unanswered": "等編導答覆",
   "review.own": "演員自查"
 }

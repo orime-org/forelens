@@ -21,6 +21,11 @@ export const holdsBack = (stage: Stage, weight: Weight, strict = stage === 'film
 // A thing turned down this often is not sent back once more: the user is asked.
 export const ROUNDS = 3
 
+// How an actor would have a shot of theirs filmed, though nothing is wrong with it as it is. It holds nothing up: the
+// director takes it or not, and says why.
+const ProposalSchema = z.object({ id: z.string(), what: z.string(), taken: z.boolean().optional(), why: z.string().optional() })
+export type Proposal = z.infer<typeof ProposalSchema>
+
 const RoundSchema = z.object({ at: z.string(), severe: z.number(), major: z.number(), minor: z.number() })
 export const ReviewRecordSchema = z.object({
   stage: z.enum(STAGES),
@@ -33,6 +38,7 @@ export const ReviewRecordSchema = z.object({
   left: z.array(z.object({ weight: z.enum(WEIGHTS), mend: z.string(), accepted: z.boolean().default(false) })),
   // How often it was turned down since it last went on.
   rounds: z.number(),
+  proposals: z.array(ProposalSchema).default([]),
 })
 export type ReviewRecord = z.infer<typeof ReviewRecordSchema>
 export const heldBackBy = (r: Pick<ReviewRecord, 'stage' | 'left'>, strict?: boolean): ReviewRecord['left'] =>
