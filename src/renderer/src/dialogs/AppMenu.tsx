@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { Menu } from 'lucide-react'
-import { COPIED, THIRD_PARTY } from '../../../shared/third-party.js'
+import { COPIED, PROGRAMS, THIRD_PARTY } from '../../../shared/third-party.js'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { AboutDialog } from './AboutDialog.js'
@@ -42,7 +42,7 @@ export function AppMenu({ t, locale, onSettings }: { t: Translate; locale: strin
                 {p.name} · {p.author} · {p.license}
               </li>
             ))}
-            {THIRD_PARTY.map((p) => (
+            {[...THIRD_PARTY, ...PROGRAMS].map((p) => (
               <li key={p.name}>
                 {p.name} · {p.license}
               </li>

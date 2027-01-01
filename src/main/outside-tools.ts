@@ -50,7 +50,7 @@ interface Around {
   open(address: string): void
   text(key: string, values?: Record<string, string>): string
 }
-type Ask = (card: AskUser, signal?: AbortSignal) => Promise<Answer>
+export type Ask = (card: AskUser, signal?: AbortSignal) => Promise<Answer>
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const wantsSignIn = (error: unknown): boolean => error instanceof UnauthorizedError || (error instanceof SdkHttpError && error.status === 401)
@@ -343,7 +343,7 @@ const UseSchema = z.object({
   function: z.string().describe('Its function'),
   arguments: z.record(z.string(), z.unknown()).default({}).describe('What the function takes, as outside_tools gives it'),
 })
-const answered = async (work: () => Promise<string>, why: (error: unknown) => string = messageOf): Promise<{ text: string; error?: boolean }> => {
+export const answered = async (work: () => Promise<string>, why: (error: unknown) => string = messageOf): Promise<{ text: string; error?: boolean }> => {
   try {
     return { text: await work() }
   } catch (error) {
@@ -351,7 +351,7 @@ const answered = async (work: () => Promise<string>, why: (error: unknown) => st
   }
 }
 
-async function started(server: Extract<Server, { command: string }>, cwd: string): Promise<Client> {
+export async function started(server: Extract<Server, { command: string }>, cwd: string): Promise<Client> {
   const transport = new StdioClientTransport({
     command: server.command,
     args: server.args,

@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('forelens', {
   addOutsideTools: (root: string | null, pasted: string) => ipcRenderer.invoke('outside:add', root, pasted),
   removeOutsideTool: (id: string) => ipcRenderer.invoke('outside:remove', id),
   askAgainForOutsideTool: (id: string) => ipcRenderer.invoke('outside:askAgain', id),
+  allowedSoftware: () => ipcRenderer.invoke('computer:allowed'),
+  askAgainForSoftware: (id: string) => ipcRenderer.invoke('computer:askAgain', id),
   checkOutsideTool: (id: string) => ipcRenderer.invoke('outside:check', id),
   signInToOutsideTool: (id: string) => ipcRenderer.invoke('outside:signIn', id),
   appVersion: () => ipcRenderer.invoke('app:version'),

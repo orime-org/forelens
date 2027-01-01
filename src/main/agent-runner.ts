@@ -306,6 +306,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
     ...(run.studio?.outside.tools(run.cwd, ask) ?? []),
+    ...(run.studio?.computer.tools(run.cwd, crew.find((a) => a.id === run.agentId.replace(/\.job-.*$/, ''))?.name ?? 'ForeLens', ask) ?? []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, run.only ? tools : tools.map((t) => outlasting(run, t, emit))), toolNames: tools.map((t) => t.name) }
   // Claude Code goes on with the instructions a session began with unless it is told not to; older ones know no such setting.

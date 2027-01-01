@@ -9,7 +9,16 @@ const projectsDir = join(homedir(), 'ForeLens')
 
 describe('app settings', () => {
   it('starts with the system language and the system theme', () => {
-    expect(loadSettings(dir())).toEqual({ language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })
+    expect(loadSettings(dir())).toEqual({
+      language: null,
+      theme: 'system',
+      lastProject: null,
+      setupDone: false,
+      worker: null,
+      projectsDir,
+      recentProjects: [],
+      software: [],
+    })
   })
 
   it('keeps what the user picked', () => {
@@ -22,6 +31,7 @@ describe('app settings', () => {
       worker: 'claude',
       projectsDir: '/films',
       recentProjects: ['/films/one'],
+      software: [{ id: 'org.example.editor', name: 'Editor' }],
     })
     expect(loadSettings(d)).toEqual({
       language: 'ja',
@@ -31,25 +41,53 @@ describe('app settings', () => {
       worker: 'claude',
       projectsDir: '/films',
       recentProjects: ['/films/one'],
+      software: [{ id: 'org.example.editor', name: 'Editor' }],
     })
   })
 
   it('falls back to defaults for a damaged settings file', () => {
     const d = dir()
     writeFileSync(join(d, 'settings.json'), '{"theme":"neon"')
-    expect(loadSettings(d)).toEqual({ language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })
+    expect(loadSettings(d)).toEqual({
+      language: null,
+      theme: 'system',
+      lastProject: null,
+      setupDone: false,
+      worker: null,
+      projectsDir,
+      recentProjects: [],
+      software: [],
+    })
   })
 
   it('refuses to save an unsupported value', () => {
     expect(() =>
-      saveSettings(dir(), { language: 'fr' as never, theme: 'dark', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] }),
+      saveSettings(dir(), {
+        language: 'fr' as never,
+        theme: 'dark',
+        lastProject: null,
+        setupDone: false,
+        worker: null,
+        projectsDir,
+        recentProjects: [],
+        software: [],
+      }),
     ).toThrow()
   })
 
   it('reads a settings file written before the last project was remembered', () => {
     const d = dir()
     writeFileSync(join(d, 'settings.json'), '{"language":"ko","theme":"light"}')
-    expect(loadSettings(d)).toEqual({ language: 'ko', theme: 'light', lastProject: null, setupDone: false, worker: null, projectsDir, recentProjects: [] })
+    expect(loadSettings(d)).toEqual({
+      language: 'ko',
+      theme: 'light',
+      lastProject: null,
+      setupDone: false,
+      worker: null,
+      projectsDir,
+      recentProjects: [],
+      software: [],
+    })
   })
 
   it('creates the projects folder before it is offered to the new-project picker', () => {

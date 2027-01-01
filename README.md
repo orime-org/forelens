@@ -77,6 +77,7 @@ ForeLens is written in TypeScript with Electron, React and Three.js.
 | `pnpm typecheck` | Checks the types |
 | `pnpm test` | Runs the unit tests |
 | `pnpm e2e` | Runs the end-to-end tests in the real app |
+| `pnpm driver` | Fetches the driver with which agents operate other software (Mac with Apple silicon); `pnpm package` does it too |
 | `pnpm package` | Builds `release/ForeLens.app` |
 
 The rules for changing code are in [AGENTS.md](AGENTS.md), and the product and architecture documents (in Chinese) are in [docs/](docs/README.md). Bug reports and ideas are welcome in [Issues](https://github.com/orime-org/forelens/issues).

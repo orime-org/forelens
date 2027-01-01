@@ -7,7 +7,7 @@ import type { AskUser } from '../../shared/ask-user.js'
 import type { ChatMessage, CrewMember, Spending, Step, Task } from '../../shared/workspace/records.js'
 import type { Breakdown } from '../../shared/workspace/breakdown.js'
 import type { Release } from '../../shared/release.js'
-import type { Settings } from '../../shared/settings.js'
+import type { Settings, Software } from '../../shared/settings.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
@@ -195,6 +195,9 @@ interface ForeLensBridge {
   addOutsideTools(root: string | null, pasted: string): Promise<boolean>
   removeOutsideTool(id: string): Promise<void>
   askAgainForOutsideTool(id: string): Promise<void>
+  // The other software on this computer the crew operates without asking.
+  allowedSoftware(): Promise<Software[]>
+  askAgainForSoftware(id: string): Promise<void>
   checkOutsideTool(id: string): Promise<OutsideState>
   // Opens the service's own page in the browser and waits for the user to come back from it.
   signInToOutsideTool(id: string): Promise<OutsideState>

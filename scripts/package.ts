@@ -5,11 +5,13 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { packager } from '@electron/packager'
+import { DRIVER_DIR, fetchDriver } from './fetch-driver.ts'
 
 const root = join(import.meta.dirname, '..')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const electronVersion: string = JSON.parse(readFileSync(join(root, 'node_modules/electron/package.json'), 'utf8')).version
 
+await fetchDriver()
 execFileSync('pnpm', ['-s', 'build'], { cwd: root, stdio: 'inherit' })
 
 const work = mkdtempSync(join(tmpdir(), 'forelens-package-'))
@@ -27,6 +29,8 @@ const [built] = await packager({
   electronVersion,
   out: join(work, 'out'),
   asar: true,
+  // A program cannot be started from inside the archive.
+  extraResource: [DRIVER_DIR],
   prune: false,
   overwrite: true,
 })

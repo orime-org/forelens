@@ -13,6 +13,7 @@
     "format:check": "oxfmt --check .",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "driver": "node scripts/fetch-driver.ts",
     "package": "node scripts/package.ts",
     "start": "electron-vite preview",
     "build:test": "electron-vite build --mode test",

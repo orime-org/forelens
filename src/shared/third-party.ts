@@ -19,6 +19,9 @@ export const THIRD_PARTY = [
   { name: 'zod', license: 'MIT', source: 'https://github.com/colinhacks/zod' },
 ] as const
 
+// Programs shipped beside it, fetched by scripts/fetch-driver.ts.
+export const PROGRAMS = [{ name: 'cua-driver', license: 'MIT', source: 'https://github.com/trycua/cua' }] as const
+
 // Code and models copied into ours, with their author. The text is in NOTICE.
 export const COPIED = [
   // Its notice asks for its author in the list the user sees.

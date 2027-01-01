@@ -13,7 +13,7 @@ const DRAW = ['use_outside_tool', { name: 'Toy', function: 'draw_cube', argument
 test('an outside tool is added once, asked about at its first use and used by the crew', async () => {
   const root = seededProject('outside')
   saveProjectWorker(root, 'claude')
-  const { app, win } = await launch({ project: root, fresh: true })
+  const { app, win, userData } = await launch({ project: root, fresh: true })
   await win.getByTestId('app-menu').click()
   await win.getByTestId('menu-settings').click()
   const tools = win.getByTestId('outside-tools')
@@ -47,5 +47,18 @@ test('an outside tool is added once, asked about at its first use and used by th
   await expect(tools.getByTestId('outside-ask-again')).toBeHidden()
   await tools.getByTestId('outside-remove').click()
   await expect(tools.getByTestId('outside-tool')).toHaveCount(0)
+  await win.getByTestId('settings-cancel').click()
+
+  // Other software allowed for good is listed, and asked about again once the user says so.
+  await expect(win.getByTestId('software')).toHaveCount(0)
+  const settings = join(userData, 'settings.json')
+  const allowed = { software: [{ id: 'org.example.editor', name: 'Editor' }] }
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(readFileSync(settings, 'utf8')), ...allowed }))
+  await win.getByTestId('app-menu').click()
+  await win.getByTestId('menu-settings').click()
+  await expect(win.getByTestId('software')).toContainText('Editor')
+  await win.getByTestId('software-ask-again').click()
+  await expect(win.getByTestId('software')).toHaveCount(0)
+  expect(JSON.parse(readFileSync(settings, 'utf8')).software).toEqual([])
   await app.close()
 })

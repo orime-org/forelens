@@ -19,6 +19,7 @@ import { planIn } from './plan.js'
 import { countOpen } from './counting.js'
 import { picturesOpen } from './cuts.js'
 import type { Judge } from './judging.js'
+import type { ComputerUse } from './computer-use.js'
 import type { OutsideTools } from './outside-tools.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
@@ -51,6 +52,8 @@ export interface Studio {
   gatewayKey(): string | null
   // The programs and services of others the user has added.
   outside: OutsideTools
+  // The other software on this computer.
+  computer: ComputerUse
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
   text(key: string, values?: Record<string, string | number>): string

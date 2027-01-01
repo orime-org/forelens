@@ -20,6 +20,7 @@ import { photographPage, photographWhole, serveShotPages } from './shot-pages.js
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './studio.js'
 import { textFor } from './text.js'
+import { ComputerUse } from './computer-use.js'
 import { OutsideTools } from './outside-tools.js'
 import { loadOutsideTools, saveOutsideTools } from './outside-tools-kept.js'
 import { readServers } from '../shared/outside-tools.js'
@@ -42,7 +43,7 @@ import {
   saveRecords,
 } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, Notification, shell, systemPreferences } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -139,6 +140,21 @@ void app.whenReady().then(() => {
     open: (address) => void shell.openExternal(address),
     text,
   })
+  const driver = app.isPackaged ? join(process.resourcesPath, 'cua-driver/cua-driver') : join(app.getAppPath(), 'vendor/cua-driver/cua-driver')
+  const computer = new ComputerUse({
+    program: process.platform === 'darwin' && existsSync(driver) ? driver : null,
+    dir,
+    always: () => loadSettings(dir).software,
+    setAlways: (software) => saveSettings(dir, { ...loadSettings(dir), software }),
+    // Each of these puts ForeLens in the system's list; the page with the switch is opened for the one macOS does not ask about itself.
+    permit: ({ accessibility, screen }) => {
+      if (accessibility) systemPreferences.isTrustedAccessibilityClient(true)
+      if (!screen) return
+      void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => undefined)
+      void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
+    },
+    text,
+  })
   const studio: Studio = {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
@@ -157,6 +173,7 @@ void app.whenReady().then(() => {
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text,
     outside,
+    computer,
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
@@ -176,6 +193,7 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => {
     stopAgents()
     outside.closeAll()
+    computer.close()
     host.dispose()
   })
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(WorkerSchema.parse(program)))
@@ -462,6 +480,8 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('outside:remove', (_event, id: unknown) => outside.remove(z.string().parse(id)))
   ipcMain.handle('outside:askAgain', (_event, id: unknown) => outside.setAlways(z.string().parse(id), false))
+  ipcMain.handle('computer:allowed', () => loadSettings(dir).software)
+  ipcMain.handle('computer:askAgain', (_event, id: unknown) => computer.askAgain(z.string().parse(id)))
   ipcMain.handle('outside:check', (_event, id: unknown) => outside.check(z.string().parse(id)))
   ipcMain.handle('outside:signIn', (_event, id: unknown) => outside.signIn(z.string().parse(id)))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
