@@ -12,6 +12,7 @@ ForeLens is an open-source (Apache-2.0), local-first desktop app for film previs
 - **Never change an assertion, an expected value or skip a test to make code pass,** unless the contract changed, the feature was removed or the test itself is wrong.
 - **A design that touches a data format, a module boundary, the agent protocol or a dependency is written down before code.** Maintainers keep design documents privately; the public result lands in `docs/`.
 - **Commits and pull requests follow Conventional Commits (`feat|fix|refactor|docs|test|chore|perf|ci: summary`), imperative, at most 72 characters, no trailing full stop.**
+- **The version is the release tag's; `package.json` stays at `0.0.0-dev`, and no other file names a version.** Pushing a tag `v1.2.3` on `main` has `installers.yml` build, install and open that version on each system and put the installers on a draft release, which whoever releases completes and publishes.
 
 ## Tests
 

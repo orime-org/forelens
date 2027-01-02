@@ -69,7 +69,7 @@ export function AboutDialog({ t, locale, onClose }: { t: Translate; locale: stri
         {failed ? (
           <span className="hint error">{t('about.checkFailed', { reason: failed })}</span>
         ) : (
-          latest && !latest.newer && <span className="hint">{t('about.upToDate')}</span>
+          latest && !latest.newer && !current.endsWith('-dev') && <span className="hint">{t('about.upToDate')}</span>
         )}
         {latest?.notes && (
           <div className="markdown release-notes">

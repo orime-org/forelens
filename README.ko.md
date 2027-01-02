@@ -39,7 +39,7 @@ ForeLens는 AI로 영상을 만드는 오픈 소스 데스크톱 앱입니다. �
 | AI 에이전트 | 제작진은 내 에이전트로 일합니다. [Claude Code](https://code.claude.com/docs), [Codex](https://developers.openai.com/codex), [OpenCode](https://opencode.ai), 또는 [Agent Client Protocol](https://agentclientprotocol.com) 목록의 다른 에이전트를 쓸 수 있습니다. 이미 설치된 것은 ForeLens가 찾아내고, 없는 것은 클릭 한 번으로 설치하고 로그인할 수 있습니다 |
 | Orime Token API key | 이미지, 소리, 영상 생성에 필요합니다. 3D 미리보기까지는 없어도 됩니다 |
 
-> **초기 버전(0.0.2).** 아이디어에서 완성된 작품까지의 흐름은 동작하지만 기능은 아직 자주 바뀝니다. 부족한 점은 [아직 안 되는 것](#아직-안-되는-것)을 참고하세요.
+> **초기 버전입니다.** 아이디어에서 완성된 작품까지의 흐름은 동작하지만 기능은 아직 자주 바뀝니다. 부족한 점은 [아직 안 되는 것](#아직-안-되는-것)을 참고하세요.
 
 ## 아이디어에서 완성까지
 

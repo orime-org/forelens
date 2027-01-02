@@ -39,7 +39,7 @@ ForeLens 是一款開源的 AI 影視創作桌面應用程式。你帶來一個�
 | AI Agent | 劇組靠它工作，用你自己的：[Claude Code](https://code.claude.com/docs)、[Codex](https://developers.openai.com/codex)、[OpenCode](https://opencode.ai)，或 [Agent Client Protocol](https://agentclientprotocol.com) 名單裡的其他 Agent。本機已經裝了的，ForeLens 能認出來；沒裝的，點一下就能安裝和登入 |
 | Orime Token API key | 生成圖片、聲音和影片要用，做 3D 預演不需要 |
 
-> **早期版本（0.0.2）。** 從想法到成片的流程已經走通，功能仍在頻繁變動。還缺什麼請看[還沒做的](#還沒做的)。
+> **早期版本。** 從想法到成片的流程已經走通，功能仍在頻繁變動。還缺什麼請看[還沒做的](#還沒做的)。
 
 ## 從想法到成片
 

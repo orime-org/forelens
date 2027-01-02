@@ -39,7 +39,7 @@ On the first start, **Look at the sample first** opens a short film with three s
 | An AI agent | The crew works through one of yours: [Claude Code](https://code.claude.com/docs), [Codex](https://developers.openai.com/codex), [OpenCode](https://opencode.ai), or any other from the [Agent Client Protocol](https://agentclientprotocol.com) registry. ForeLens finds the ones you have, and installs the others and opens their sign-in at a click. |
 | An Orime Token API key | For generating pictures, sound and video. Everything up to the 3D preview works without one. |
 
-> **Early version (0.0.2).** The way from an idea to a finished film works, and things still change from week to week. [What is not there yet](#not-there-yet) lists the gaps.
+> **Early version.** The way from an idea to a finished film works, and things still change from week to week. [What is not there yet](#not-there-yet) lists the gaps.
 
 ## From an idea to a film
 
