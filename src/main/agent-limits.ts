@@ -26,7 +26,7 @@ const programFolders = (home: string): string[] =>
 
 // ponytail: Codex checks every closed path on every command (0.4 s for 200, over a second for 300). Past that the home
 // folder is closed as one, where programs that look at each folder above the project, such as Node running a file, fail.
-// Linux takes a millisecond for each, and there a Codex installed in the home folder could then run nothing at all.
+// Linux takes two thousandths of a second for each, and there a Codex installed in the home folder could then run nothing at all.
 const MOST_CLOSED = process.platform === 'linux' ? 1000 : 300
 
 // Everything beside the ways from `folder` down to what stays open, so the folders on the way can still be looked at: on

@@ -4,7 +4,7 @@ name: Ask again for a machine
 # it gets one; a job that ran and failed is left as it is.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Installers]
     types: [completed]
 
 permissions:

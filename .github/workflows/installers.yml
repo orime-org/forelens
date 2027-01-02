@@ -1,0 +1,93 @@
+name: Installers
+
+# What users download, built on each system and opened there as installed. The files are kept with the run; a release takes
+# them from the run of its commit on main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: installers-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: mac }
+          - { os: windows-latest, name: win }
+          - { os: ubuntu-latest, name: linux }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      electron_config_cache: ${{ github.workspace }}/.electron-cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v6
+        with:
+          path: .electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
+      - name: Download Electron
+        shell: bash
+        run: |
+          for wait in 0 30 60 120 240; do
+            sleep $wait
+            pnpm exec install-electron && exit 0
+          done
+          exit 1
+      - run: pnpm package --installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ matrix.name }}
+          path: release/ForeLens-*
+          if-no-files-found: error
+
+      - name: Install and open (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" release/ForeLens-*.dmg
+          cp -R "$RUNNER_TEMP/dmg/ForeLens.app" /Applications/
+          codesign --verify --deep --strict /Applications/ForeLens.app
+          test -x /Applications/ForeLens.app/Contents/Resources/cua-driver/cua-driver
+          FORELENS_APP=/Applications/ForeLens.app/Contents/MacOS/ForeLens pnpm exec playwright test e2e/packaged.spec.ts
+      - name: Install and open (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item release/ForeLens-*.exe).FullName -ArgumentList '/S', '/currentuser' -Wait
+          $env:FORELENS_APP = "$env:LOCALAPPDATA\Programs\ForeLens\ForeLens.exe"
+          if (-not (Test-Path $env:FORELENS_APP)) { throw "nothing was installed at $env:FORELENS_APP" }
+          pnpm exec playwright test e2e/packaged.spec.ts
+      # Ubuntu as users have it, with its limits on user namespaces left on.
+      - name: Install and open the deb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ./release/ForeLens-*.deb
+          FORELENS_APP=/opt/ForeLens/forelens xvfb-run --auto-servernum pnpm exec playwright test e2e/packaged.spec.ts
+      - name: Open the AppImage (Linux)
+        if: runner.os == 'Linux' && !cancelled()
+        run: |
+          chmod +x release/ForeLens-*.AppImage
+          FORELENS_APP="$(ls "$PWD"/release/ForeLens-*.AppImage)" xvfb-run --auto-servernum pnpm exec playwright test e2e/packaged.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opened-${{ matrix.name }}
+          path: test-results/installed-*.png
+          if-no-files-found: ignore
