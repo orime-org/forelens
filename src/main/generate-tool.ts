@@ -50,7 +50,7 @@ import {
   weighed,
 } from './studio.js'
 import { finalInput, neverShown, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
-import { ofUnknownOrigin, outOfDate } from './film-library.js'
+import { ofUnknownOrigin, outOfDate, pickedByUser } from './film-library.js'
 import { colouredAsInModel, thingsColoured, withModelOnly } from './white-colors.js'
 import { THINGS } from '../shared/review.js'
 import { ownersOnWords } from './owners-look.js'
@@ -232,8 +232,19 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             `Nobody can tell where these come from: ${unknown.join(', ')}. For one you cut out of another file, say so with add_to_library (\`cut_from\`); a still of the scene you take again with photograph_shot or photograph_set; anything else is made with generate.`,
           )
         const sources = [...files, ...(isFinal(model) ? [String(input['draft'])] : [])].map((f) => f.replace(/^\.?\//, ''))
-        const old = outOfDate(root, oldAmong(readLibrary(records), madeFiles(root), sources, shows, anew !== undefined), true)
-        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root)) : null
+        const picked = pickedByUser(root)
+        const old = outOfDate(
+          root,
+          oldAmong(
+            readLibrary(records),
+            madeFiles(root),
+            sources.filter((f) => !picked.includes(f)),
+            shows,
+            anew !== undefined,
+          ),
+          true,
+        )
+        const rooted = shows && !isFinal(model) ? drawnFromProblem(readLibrary(records), { shows, state, anew }, input, madeFiles(root), picked) : null
         if (rooted) throw new Error(rooted)
         const unplaced = shows && state === undefined && !anew && !isFinal(model) ? viewProblem(readLibrary(records), madeFiles(root), shows, input) : null
         if (unplaced) throw new Error(unplaced)

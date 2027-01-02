@@ -21,7 +21,7 @@ import { madeFiles, madeFrom } from './made-by.js'
 import { wrongWith } from './film-review.js'
 import { filmHolds } from './whole-film.js'
 import { type Plan } from './plan.js'
-import { loadRecords } from './chat-log.js'
+import { loadChat, loadRecords } from './chat-log.js'
 import { placeNotes } from './scene-store.js'
 
 // The asset library in words: under each name its pictures and voice, and which of them the clips are made from.
@@ -121,14 +121,27 @@ export function outOfDate(root: string, files: string[], itself = false): string
 
 // Pictures nobody can tell the origin of: neither given by the user, nor made with a tool here, nor said where they were
 // cut from.
+// The pictures the user chose on the cards they answered, which show what they want.
+export const pickedByUser = (root: string): string[] =>
+  loadChat(root).flatMap(({ ask }) =>
+    (ask?.answers ?? []).flatMap((a) =>
+      (ask!.card.questions[a.index]?.options ?? []).flatMap((o) => (o.picture && a.selected.includes(o.label) ? [o.picture] : [])),
+    ),
+  )
+
 export const ofUnknownOrigin = (root: string, files: string[]): string[] => {
+  const picked = pickedByUser(root)
   const known = new Map(madeFiles(root).map((m) => [m.file, m.from]))
   const { assets } = readLibrary(loadRecords(root))
   return files
     .map((f) => f.replace(/^\.?\//, ''))
     .filter(
       (f) =>
-        !/^[a-z]+:/i.test(f) && !/^(assets|generated)\//.test(f) && known.get(f) === undefined && !assets.some((a) => a.base && a.url && fileOf(a.url) === f),
+        !/^[a-z]+:/i.test(f) &&
+        !/^(assets|generated)\//.test(f) &&
+        !picked.includes(f) &&
+        known.get(f) === undefined &&
+        !assets.some((a) => a.base && a.url && fileOf(a.url) === f),
     )
 }
 

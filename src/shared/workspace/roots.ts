@@ -43,12 +43,15 @@ export function drawnStraight(library: Library, made: Made[], shows: string, sou
 // from that of the state it is a change of, and from no other picture of them, since each copy of a copy differs a little
 // more. One that was drawn from it may go in itself, alone or beside it, for a small thing in it to be mended with the
 // rest kept, and that once: what comes of it is no picture to mend again. `anew`: it is meant to become the base picture.
+// `picked`: the pictures the user chose on a card. They show what the user wants, whatever they were drawn over.
 export function drawnFromProblem(
   library: Library,
   { shows, state, anew }: { shows: string; state?: string | undefined; anew?: string | undefined },
   input: Record<string, unknown>,
   made: Made[] = [],
+  picked: string[] = [],
 ): string | null {
+  const wanted = (f: string): boolean => picked.some((p) => same(p, f))
   const planned = state === undefined ? undefined : stateOf(library, shows, state)
   if (state !== undefined && !planned)
     return `The plan knows no state "${state}" of ${shows}. How somebody or something looks otherwise than on their base picture, in which scenes, what changes and what stays, is written by the director into "states" of the scenes, and is the same words for everyone: pass it on with ask_director or in your report.`
@@ -57,7 +60,7 @@ export function drawnFromProblem(
     // Beside another source, the picture that is to go comes into the new one.
     const left = givenImages(input)
       .slice(1)
-      .filter((f) => picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+      .filter((f) => !wanted(f) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
     return left.length === 0
       ? null
       : `Take ${left.join(', ')} out of \`images\`: the new base picture of ${shows} is to replace it, and all that a picture shows comes into what is made from it, whatever the prompt says it is for. Say in words what you wanted from it. Only when that picture itself is mended does it go in, as the first one.`
@@ -72,7 +75,7 @@ export function drawnFromProblem(
   const source = sources.find((s) => givenImages(input).some((f) => cutFrom(made, f, s))) ?? sources[0]
   if (!source) return `"${state}" is a change of ${shows} as "${planned!.of}", of which no picture is in use yet. Make that one first.`
   const given = givenImages(input)
-  const others = given.filter((f) => !cutFrom(made, f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
+  const others = given.filter((f) => !wanted(f) && !cutFrom(made, f, source) && picturesOf(library, shows).some((a) => same(fileOf(a.url!), f)))
   const once = others.length === 1 && drawnStraight(library, made, shows, source, others[0]!)
   if (once || (others.length === 0 && given.some((f) => cutFrom(made, f, source)))) return null
   return `Every picture of ${shows} is drawn from ${source} itself${planned?.of ? ` (${shows} as "${planned.of}")` : ', the base picture'}: put it into \`images\`${others.length > 0 ? `, and take out ${others.join(', ')}: a copy of a copy moves further away each time` : ''}. Say in the prompt what changes and that all else stays as in it. A picture drawn from it in which only small things are wrong can go in itself to be mended, once, with ${source} beside it or alone. When the base picture itself is wrong, say why in \`new_base\`: a new one takes everything made from the old one with it.`
