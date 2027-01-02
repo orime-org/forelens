@@ -663,6 +663,7 @@
   "projectSettings.stopSeconds": "止まるまで（秒）",
   "agent.failed": "完了できませんでした：{message}",
   "agent.stopped": "このターンはユーザーが停止しました。",
+  "agent.stoppedBy": "{name}がこのターンを停止しました：{why}",
   "agent.noWorker": "作業を担当する Agent が選ばれていません。上のプロジェクト名をクリックし、プロジェクト情報で選んでください。",
   "menu.title": "メニュー",
   "setup.state.ready": "インストール済み",

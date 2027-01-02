@@ -103,11 +103,19 @@ export function changeCrew(crew: CrewMember[], { add, remove }: z.infer<typeof C
 
 export const StopSchema = z.object({
   ids: z.array(z.string()).default([]).describe('The ids of the work to stop; left out to see the list of what is going on and waiting'),
+  why: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Always with ids: why it is stopped and what is to wait for what, in a sentence in the user's language. It stands in the chat, and the agent reads it before it does anything else",
+    ),
 })
 export const STOP_TOOL = {
   name: 'stop_work',
   description:
-    'Stop work the user no longer wants: a turn an agent is in, work waiting for an agent, a background job. Call it without ids to see what there is, then with the ids to stop. ' +
+    'Stop work the user no longer wants: a turn an agent is in, work waiting for an agent, a background job. Call it without ids to see what there is, then with the ids to stop and why. ' +
     "The director can stop anybody's work, every other agent its own. What was made so far stays. A generation that has been submitted cannot be called back and is not listed.",
   inputSchema: z.toJSONSchema(StopSchema, { io: 'input' }),
 }

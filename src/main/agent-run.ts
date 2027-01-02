@@ -24,8 +24,8 @@ export type AgentEvent =
   | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
   // The project's director took agents into the crew, or let some go, by id.
   | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] }
-  // An agent stopped work, by task id, as the user asked it to.
-  | { runId: string; kind: 'stopWork'; taskIds: string[] }
+  // An agent, by its name, stopped work, by task id, and why.
+  | { runId: string; kind: 'stopWork'; taskIds: string[]; by: string; why: string }
   // The director wrote the film's task table.
   | { runId: string; kind: 'steps'; steps: Step[] }
   // Somebody who did not make it has looked whether a row of it is done.

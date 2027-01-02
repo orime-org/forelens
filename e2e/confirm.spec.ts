@@ -794,7 +794,14 @@ test('what is going on stands first in the task list, and the director stops it 
   await expect.poll(() => existsSync(records) && readFileSync(records, 'utf8')).toContain('Dress the street')
   const list = await director([['stop_work', {}]])
   const id = (what: string): string => new RegExp(`- (\\S+): [^\\n]*?${what}`).exec(list.replaceAll('\\n', '\n'))![1]!
-  await director([['stop_work', { ids: [id('Build the pier'), id('Dress the street')] }]])
+  const ids = [id('Build the pier'), id('Dress the street')]
+  expect(await director([['stop_work', { ids }]])).toContain('Say in `why`')
+  await director([['stop_work', { ids, why: 'The harbour moves first' }]])
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('tab-chat').click()
+  const stopped = t('agent.stoppedBy', { name: t('template.director'), why: 'The harbour moves first' })
+  await expect(win.getByTestId('agent-panel')).toContainText(stopped)
+  await win.getByTestId('rail-director').click()
   await win.getByTestId('tab-tasks').click()
   // The work left may be over by now too, and then the group of what is done is the only one.
   await expect(groups.last().locator('.task', { hasText: 'Build the pier' })).toContainText(t('task.status.stopped'))

@@ -122,7 +122,7 @@ interface ForeLensBridge {
         | { runId: string; kind: 'tool'; tool: string | null }
         | { runId: string; kind: 'assign'; agent: string; title: string; task: string }
         | { runId: string; kind: 'crew'; add: CrewMember[]; remove: string[] }
-        | { runId: string; kind: 'stopWork'; taskIds: string[] }
+        | { runId: string; kind: 'stopWork'; taskIds: string[]; by: string; why: string }
         | { runId: string; kind: 'steps'; steps: Step[] }
         | { runId: string; kind: 'checked'; projectId: string; title: string; holds: boolean }
         | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }

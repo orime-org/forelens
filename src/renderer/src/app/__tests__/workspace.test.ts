@@ -25,7 +25,7 @@ import {
   type Workspace,
 } from '../workspace.js'
 import { isAway, shownNames, railOf, firstGraphemes, avatarColor, avatarLetter, byTemplate } from '../crew.js'
-import { turnMessage } from '../agent-runs.js'
+import { nextOf, turnMessage } from '../agent-runs.js'
 
 const text = (key: string): string => key
 const sample = (): Workspace => sampleWorkspace(text)
@@ -286,6 +286,23 @@ describe('the bounds of a piece of work in a chat', () => {
     const shown = ws().messages.at(-1)!
     expect(shown).toMatchObject({ text: '', note: 'agent.backgroundDone' })
     expect(turnMessage(ws(), [shown.taskId!])).toContain('Row 2 is open again')
+    vi.useRealTimers()
+  })
+
+  it('reads what the user said before what came back earlier, and knows that and why its last turn was stopped', () => {
+    const { act, say, filming, ws } = run()
+    say(filming.id, 'Shoot scene 2')
+    const first = ws().tasks.at(-1)!.id
+    act({ type: 'taskStatus', taskId: first, status: 'in_progress' })
+    act({ type: 'backgroundDone', jobId: 'j', agentId: filming.id, title: 'Picture', report: 'Ready', state: 'done' })
+    act({ type: 'taskStatus', taskId: first, status: 'stopped', result: 'The director stopped this turn: the shots change' })
+    say(filming.id, 'Not before the new shots')
+    const waiting = ws().tasks.filter((k) => k.agentId === filming.id && k.status === 'queued' && k.updatedAt !== '')
+    const next = nextOf(waiting.slice(-2))!
+    expect(next.content).toBe('Not before the new shots')
+    expect(turnMessage(ws(), [next.id])).toMatch(/stopped.*the shots change.*Shoot scene 2[^]*Not before the new shots/)
+    act({ type: 'taskStatus', taskId: next.id, status: 'done' })
+    expect(turnMessage(ws(), [nextOf(waiting.slice(-2, -1))!.id])).not.toContain('was stopped')
     vi.useRealTimers()
   })
 

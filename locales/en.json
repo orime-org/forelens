@@ -663,6 +663,7 @@
   "projectSettings.stopSeconds": "Coming to a stop (s)",
   "agent.failed": "Could not finish: {message}",
   "agent.stopped": "The user stopped this turn.",
+  "agent.stoppedBy": "{name} stopped this turn: {why}",
   "agent.noWorker": "Nobody is chosen to do the work yet. Click the project name at the top and choose one in the project info.",
   "menu.title": "Menu",
   "setup.state.ready": "Installed",

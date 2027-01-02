@@ -454,6 +454,11 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         }
         // Asked for in a turn that is over, it is one piece of work with its judging, and has one report.
         signal.throwIfAborted()
+        // Looking at the words takes minutes, and what the user says meanwhile can be that it is not to be made.
+        if (make.spokenTo?.())
+          throw new Error(
+            'Nothing was sent: the user wrote to you while this was looked at, and you have not read it yet. Read it now, and call generate again only when it still fits what they say. Words that were found right are not looked at again.',
+          )
         const report = make.submit(request, signal)
         if (report) return report
         return `"${title}" is being generated. Its report, naming the files, comes to you as a new message once this reply of yours has ended: do not wait or check for it here, and do not call generate again for it. The user sees that it is being made, and sees the result by itself. End your reply; there is nothing for them to confirm.${left}`

@@ -242,4 +242,6 @@ export type Keep = (file: string, bytes: Uint8Array, from?: string[]) => string
 // `submit` generates at once.
 export interface Submitting {
   submit(generation: GenerationRequest, signal: AbortSignal): Promise<string> | void
+  // Whether the user has said something to the agent in this turn that it has not read yet.
+  spokenTo?(): boolean
 }

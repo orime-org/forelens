@@ -183,7 +183,21 @@ export function stopAgent(runId: string): void {
   running.get(runId)?.kill()
 }
 
-export const sayToAgent = async (runId: string, text: string): Promise<boolean> => (await running.get(runId)?.say?.(text)) ?? false
+// How many of the messages said to each agent in its turn it has not read yet.
+const waiting = new Map<string, number>()
+export const unheard = (runId: string): boolean => (waiting.get(runId) ?? 0) > 0
+export const heard = (runId: string, emit: (event: AgentEvent) => void): void => {
+  waiting.set(runId, (waiting.get(runId) ?? 1) - 1)
+  emit({ runId, kind: 'heard' })
+}
+export async function sayToAgent(runId: string, text: string): Promise<boolean> {
+  const say = running.get(runId)?.say
+  if (!say) return false
+  waiting.set(runId, (waiting.get(runId) ?? 0) + 1)
+  const taken = await say(text)
+  if (!taken) waiting.set(runId, (waiting.get(runId) ?? 1) - 1)
+  return taken
+}
 
 // The agents' programs are processes of their own and go on by themselves once the app is gone.
 export function stopAgents(): void {
@@ -205,6 +219,7 @@ export function finisher(run: AgentRun, tally: Tally, emit: (event: AgentEvent) 
     calls.delete(runId)
     running.get(runId)?.kill()
     running.delete(runId)
+    waiting.delete(runId)
     forgetRun(runId)
     emit(event)
     const tokens = tally.tokens()
