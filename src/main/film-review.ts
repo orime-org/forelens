@@ -665,6 +665,8 @@ export function wrongWith(root: string, file: string, strict?: boolean): string 
 
 export const lastLookedAt = (root: string, subject: string): string[] => looked(lookFile(root, subject))?.files ?? []
 
+// When a file was saved: one saved over under the same name is another picture or clip, which nobody has looked at yet.
+export const savedAt = (root: string, file: string): number => statSync(join(root, file), { throwIfNoEntry: false })?.mtimeMs ?? 0
 // Whether somebody has looked at a file since then, in milliseconds.
 export const lookedSince = (root: string, file: string, then: number): boolean =>
   existsSync(folder(root)) &&

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { resolveSegments } from '../shared/edit-version.js'
 import { mediaOf } from '../shared/made-files.js'
@@ -22,7 +22,7 @@ import { assetOf, roleOf } from '../shared/workspace/roots.js'
 import { SET, viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
-import { lastLookedAt, lookAt, lookedSince, notedBefore, wrongWith, type Look } from './film-review.js'
+import { lastLookedAt, lookAt, lookedSince, notedBefore, savedAt, wrongWith, type Look } from './film-review.js'
 import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
 import { wholeFilm, type Owned } from './owners.js'
@@ -373,7 +373,7 @@ export async function notForUse(
   if (mediaOf(file) !== 'image' || file.startsWith('assets/')) return null
   const known = madeFiles(root).find((m) => m.file.normalize() === file.normalize())
   const own = !file.startsWith('generated/') || !!as.cut || !known || !!known.own
-  if (own && !lookedSince(root, file, statSync(join(root, file)).mtimeMs))
+  if (own && !lookedSince(root, file, savedAt(root, file)))
     await lookAtMade(
       root,
       studio,

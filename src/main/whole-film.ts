@@ -2,7 +2,7 @@ import { heldBackBy, ROUNDS, THINGS } from '../shared/review.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
 import { z } from 'zod'
 import { loadRecords } from './chat-log.js'
-import { hash, judged, keptIn, reviewsOf, saidOn, type Found } from './film-review.js'
+import { hash, judged, keptIn, reviewsOf, savedAt, saidOn, type Found } from './film-review.js'
 import { judgeOpen, told, type Judge, type Judging } from './judging.js'
 import { filmText, type Plan } from './plan.js'
 import { NOTED, wantedOfFilm } from './pointed-out.js'
@@ -30,11 +30,11 @@ export interface FilmScene {
   // Moments of it beside its white model; none for a scene that has no white model.
   beside: string[]
 }
-export const filmMark = (files: string[]): string => hash(...files)
+export const filmMark = (root: string, files: string[]): string => hash(...files.map((f) => `${f}@${savedAt(root, f)}`))
 // Whether the film, made of these files, has been judged as it is and nothing holds it back.
 export function filmHolds(root: string, files: string[]): boolean {
   const holds = ({ known }: Pick<Judging, 'known'>, by?: string): boolean =>
-    Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && ((by && known.rounds >= ROUNDS) || heldBackBy(known).length === 0)
+    Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(root, files))) && ((by && known.rounds >= ROUNDS) || heldBackBy(known).length === 0)
   const { agents } = readLibrary(loadRecords(root))
   // Whoever is not in the film any more has nothing to say of it.
   const own = reviewsOf(root).flatMap((r) =>
@@ -96,7 +96,12 @@ export async function reviewFilm(
   edited?: EditedFilm,
 ): Promise<Found & { seen: string }> {
   let seen = ''
-  const mark = filmMark(edited ? [edited.mark] : scenes.map((s) => s.file))
+  const mark = edited
+    ? hash(edited.mark)
+    : filmMark(
+        root,
+        scenes.map((s) => s.file),
+      )
   const noted = await wantedOfFilm(root, judge, signal)
   const questions = [
     ...(edited ? [EDITED] : []),

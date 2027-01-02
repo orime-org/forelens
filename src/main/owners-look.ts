@@ -111,7 +111,12 @@ export const ownersOnFilm = (
 ): Promise<OwnersFound> => {
   const library = readLibrary(loadRecords(root))
   const cast = [...new Set(plan.scenes.flatMap((s) => s.shots.flatMap((x) => x.acting.map((a) => a.name))))].filter((name) => isCharacter(library, name))
-  const mark = filmMark(edited ? [edited.mark] : scenes.map((s) => s.file))
+  const mark = edited
+    ? hash(edited.mark)
+    : filmMark(
+        root,
+        scenes.map((s) => s.file),
+      )
   return askOwners(
     studio,
     studio.text('review.stage.film'),
