@@ -80,9 +80,53 @@ export const goneTooSoon = (texts: { text: string; frames: number }[], fps: numb
     .filter(({ text, frames }) => text.length > 1 && frames / fps >= 0.25 && frames / fps < secondsToRead(text) - 0.05)
     .map(({ text, frames }) => `"${text.length > 60 ? `${text.slice(0, 60)}…` : text}" ${(frames / fps).toFixed(1)} s of ${secondsToRead(text).toFixed(1)}`)
 
-// Words that run into others or out of the picture, longer than it takes to come in or go. `seen` is from how many
-// pictures on it counts.
+// How many squares round a spot have to be the same before and after it: about the size of a letter in a title.
+const ROUND = 4
+// Frames with a spot unlike the picture before and the one after, while those two agree there and all round it:
+// something blinked. The spot is still on both sides of it, which a figure that counts is not. Where a thing goes by, its surroundings differ between the two; where one goes by in leaps, the
+// frames next to it have such a spot too.
+export function blinks(marks: Uint8Array[], width: number): number[] {
+  const across = Math.ceil(width / SQUARE)
+  const far = (a: Uint8Array, b: Uint8Array, square: number, by: number): boolean =>
+    [0, 1, 2].some((c) => Math.abs((a[square * 3 + c] ?? 0) - (b[square * 3 + c] ?? 0)) > by)
+  const odd = marks.map((m, i) => {
+    const [before, after] = [marks[i - 1], marks[i + 1]]
+    if (!before || !after) return false
+    return Array.from({ length: m.length / 3 }, (_, s) => s).some((s) => {
+      if (!far(m, before, s, 24) || !far(m, after, s, 24)) return false
+      if (far(marks[i - 2] ?? before, before, s, 6) || far(marks[i + 2] ?? after, after, s, 6)) return false
+      for (let down = -ROUND; down <= ROUND; down++)
+        for (let right = -ROUND; right <= ROUND; right++) {
+          const [n, column] = [s + down * across + right, (s % across) + right]
+          if (n >= 0 && column >= 0 && column < across && far(before, after, n, 6)) return false
+        }
+      return true
+    })
+  })
+  return odd.flatMap((is, i) => (is && !odd[i - 1] && !odd[i + 1] ? [i] : []))
+}
+
+export const blinksInWords = (frames: number[], fps: number): string =>
+  frames.length === 0
+    ? ''
+    : `\nFor one frame only the picture is another at ${frames
+        .slice(0, 10)
+        .map((f) => (f / fps).toFixed(2))
+        .join(', ')} s, and then as before: look at that frame between its two neighbours. It is a fault, unless a flash is meant.`
+
+// Frames to be looked at one right after another: where the picture changes most, and where something blinked.
+export function closely(marks: Uint8Array[], width: number): number[] {
+  const change = marks.map((m, i) => (i === 0 ? 0 : m.reduce((sum, v, k) => sum + Math.abs(v - marks[i - 1]![k]!), 0)))
+  const around = [change.indexOf(Math.max(...change)), ...blinks(marks, width).slice(0, 2)].flatMap((i) => [i - 1, i, i + 1])
+  return [...new Set(around)].filter((i) => i >= 0 && i < marks.length).sort((a, b) => a - b)
+}
+
+// Words that run into others, out of the picture or too near its edge, or are too small, longer than it takes to come in
+// or go. `seen` is from how many pictures on it counts.
 export const wordsInTheWay = (clashes: { text: string; frames: number }[], seen: number): string => {
   const found = clashes.filter(({ frames }) => frames >= seen).map(({ text }) => text)
-  return found.length > 0 ? `\nWords in the way: ${found.join('; ')}. Give each its own room, unless it is meant so.` : ''
+  const more = found.length > 10 ? `; and ${found.length - 10} more` : ''
+  return found.length > 0
+    ? `\nWords that are hard to read: ${found.slice(0, 10).join('; ')}${more}. Give each its own room and size, unless it is meant so, as small print on a drawn screen is.`
+    : ''
 }

@@ -53,7 +53,7 @@ The film's "style" opens the prompt of every picture and video, of an empty room
 |---|---|
 | Medium, how things are made or drawn, line, grain, surface, the main colours | the style |
 | The time and the country, what buildings and rooms look like, plants, weather | the descriptions of the places |
-| How people are built and drawn, faces, clothes | the description of each person |
+| How people are built and drawn, faces, clothes; where their family comes from, when the time and place of the story settle that and a viewer would notice | the description of each person |
 | Windows, lamps, sun, how warm and how bright | the "light" of each scene |
 | How near and how high the camera is, the lens, what is sharp | the shots |
 

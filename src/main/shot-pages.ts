@@ -98,6 +98,16 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
       const [w, h] = [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)]
       return w > 0 && h > 0 && w * h > 0.25 * Math.min(a.width * a.height, b.width * b.height)
     }
+    // How tall the letters stand, whatever they are scaled by, and whether any of them lie near the edge.
+    const tall = (block: Element): number => {
+      const scale =
+        block instanceof HTMLElement
+          ? block.getBoundingClientRect().height / (block.offsetHeight || 1)
+          : ((block as SVGGraphicsElement).getScreenCTM?.()?.d ?? 1)
+      return parseFloat(getComputedStyle(block).fontSize) * scale
+    }
+    const atEdge = (l: DOMRect): boolean =>
+      l.left < 0.05 * innerWidth || l.right > 0.95 * innerWidth || l.top < 0.05 * innerHeight || l.bottom > 0.95 * innerHeight
     const short = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
     count(
       (kept.forelensClash ??= new Map()),
@@ -109,7 +119,10 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
           .map((b) => `${short(a.text)} and ${short(b.text)} lie over each other`),
         ...(a.lines.some((l) => l.left < -2 || l.top < -2 || l.right > innerWidth + 2 || l.bottom > innerHeight + 2)
           ? [`${short(a.text)} runs out of the picture`]
-          : []),
+          : a.lines.some(atEdge)
+            ? [`${short(a.text)} lies in the outer 5% of the picture`]
+            : []),
+        ...(tall(a.block) < 0.055 * innerHeight - 1 ? [`${short(a.text)} is too small to be read in passing`] : []),
       ]),
     )
     return null
@@ -122,8 +135,8 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
 const FRAME_MS = 60_000
 
 // `frames` holds what the page is told for each frame. The answer has a JPEG and a mark for each, what the page logged as
-// wrong, for its words in how many of the frames they can be read, and in how many they run into others or out of the
-// picture (words drawn on a canvas are not known), and which of the frames in `again` came out as another picture when they were drawn once more, each after another frame than before.
+// wrong, for its words in how many of the frames they can be read, and in how many they run into others, out of the
+// picture or too near its edge, or are too small (words drawn on a canvas are not known), and which of the frames in `again` came out as another picture when they were drawn once more, each after another frame than before.
 // ponytail: every picture is kept in memory until the video is encoded, about 0.4 MB each at 1080p; stream them to the
 // encoder when shots of minutes are rendered.
 export async function photographPage(

@@ -102,7 +102,7 @@ Wide picture, <how many> parts with clear space between them, all before one emp
 Left: the same outfit on the same body three times side by side at the same height, from the front, from the right side and from the back, full length from the collar down to the shoes, standing upright with arms relaxed and empty hands. No head and no neck in these three: the outfit ends at its collar like an invisible mannequin.
 Right: the head of this one person, large, <from the front looking straight at the viewer, calm, brow smooth, lips closed without pressing; and, at the same size in a row, each other side that matters: in exact profile from the right; from directly behind, showing the back of the head and no face>.
 <One line for each close-up: where it is, what is cropped, what it shows: "Right, lower: one close-up of the mouth alone, cropped from under the nose to the chin, lips open in a grin: the upper left canine is solid gold, all other teeth are natural.">
-The person: <age, build, face, hair, glasses, marks, each with its side and place>. The outfit: <every piece, its colour and cloth>.
+The person: <age, where their family comes from, build, face, hair, glasses, marks, each with its side and place>. The outfit: <every piece, its colour and cloth>.
 Soft even light. No text, no labels, no frame, no other people, nothing held in the hands.
 ```
 

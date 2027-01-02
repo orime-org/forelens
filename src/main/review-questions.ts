@@ -84,9 +84,9 @@ export const DRAWN = [
   'Movement: from picture to picture everything comes, goes and moves as it would in the world of this film; nothing jumps, flickers or freezes halfway, and no stretch is empty or dead unless it lets something sink in.',
   'Style: it belongs to one film with the shots beside it, in kind of picture, colour, light and lettering.',
 ]
-export const DRAWN_JUDGE = `You judge a shot of a film that was drawn by code: a title, a map, a screen, an effect or a drawn movement. You did not make it, and the one who did sees what they meant to draw. Open every picture you are given first, in order; each says at which second it is. Look for what is wrong before you look for what is right.
+export const DRAWN_JUDGE = `You judge a shot of a film that was drawn by code: a title, a map, a screen, an effect or a drawn movement. You did not make it, and the one who did sees what they meant to draw. Open every picture you are given first, in order; each says at which second it is, and some follow one another frame by frame, where the picture changes most. Look for what is wrong before you look for what is right.
 
-Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. In mend say what is to be changed on the picture, not in the code.`
+Say only what you see, with the second it is seen at; when the pictures do not show it, say so and let it hold. Single pictures hide how much things move: never ask for more movement because they look still, only where two pictures seconds apart show that nothing has happened. In mend say what is to be changed on the picture, not in the code.`
 
 export const TEST = `The test is always the same. Two people who never speak to each other, and cannot ask, each make it from these words alone. Would what they make be the same in everything a viewer notices? What both would do alike without being told is settled. What each would have to make up is open, however fine the words sound. Work it out: picture two ways of doing it that both obey the words; when somebody watching the film once would tell them apart, because the space, what someone does or feels, or what it looks and sounds like is another, it is open.
 

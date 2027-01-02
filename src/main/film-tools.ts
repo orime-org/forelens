@@ -47,7 +47,7 @@ import { countShots, countText, shotLists } from './counting.js'
 import { cutsIn } from './frames-measured.js'
 import { notForUse, type AsActor } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
-import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, wordsInTheWay } from './drawn-shot.js'
+import { blinks, blinksInWords, closely, drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, wordsInTheWay } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 import { registerText } from './register.js'
 import { registerTool } from './register-tool.js'
@@ -232,7 +232,6 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         studio.addToLibrary(root, { file, title: `${studio.text('made.code')} · ${shot}`, scenes: [scene] })
         const soon = goneTooSoon(texts, b.fps)
         const stills = [0, Math.floor(pictures.length / 2), pictures.length - 1].map((i, n) => keep(`${name}-${n + 1}.jpg`, pictures[i]!))
-        const n = b.cut.shots.findIndex((s) => s.shotId === shot)
         const seconds = pictures.length / b.fps
         const quarters = Array.from({ length: Math.ceil(seconds * 4) }, (_, i) => i / 4)
         const plan = planIn(loadRecords(root), [scene])
@@ -245,8 +244,15 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
               title: `${plan.scenes[0]?.title ?? scene} · ${shot}`,
               file,
               mark: createHash('sha256').update(kept.marks.join()).digest('hex'),
-              shot: `shot ${n + 1} of the scene, ${seconds.toFixed(1)} s long.`,
-              pictures: await clipSheets(root, studio, keep, `renders/looked/${scene}-${titleOf(file)}`, file, spread(quarters, 45)),
+              shot: `shot ${b.cut.shots.findIndex((s) => s.shotId === shot) + 1} of the scene, ${seconds.toFixed(1)} s long.`,
+              pictures: await clipSheets(
+                root,
+                studio,
+                keep,
+                `renders/looked/${scene}-${titleOf(file)}`,
+                file,
+                [...spread(quarters, 45), ...closely(marks, b.width).map((f) => (f + 0.5) / b.fps)].sort((x, y) => x - y),
+              ),
               beside:
                 beside > 0
                   ? await clipSheets(
@@ -270,7 +276,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const found = looked.open
           ? `\nSomebody who did not make it found it wrong; mend the page and render it again:\n${looked.open}`
           : looked.left && `\nSomebody who did not make it looked at it, and nothing keeps it back. What they noted:\n${looked.left}`
-        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${wordsInTheWay(clashes, b.fps / 2)}${unsteady.length > 0 ? `\nDrawn once more by itself, the picture at ${unsteady.map((i) => (i / b.fps).toFixed(2)).join(', ')} s came out otherwise: the page adds something up from frame to frame. The video has it as it ran from the first frame on, but the sheet of single moments shows it otherwise. Work it out from \`at\`.` : ''}${logged(problems)}${found}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${wordsInTheWay(clashes, b.fps / 2)}${blinksInWords(blinks(marks, b.width), b.fps)}${unsteady.length > 0 ? `\nDrawn once more by itself, the picture at ${unsteady.map((i) => (i / b.fps).toFixed(2)).join(', ')} s came out otherwise: the page adds something up from frame to frame. The video has it as it ran from the first frame on, but the sheet of single moments shows it otherwise. Work it out from \`at\`.` : ''}${logged(problems)}${found}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
     tool(

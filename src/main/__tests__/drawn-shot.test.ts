@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, markOf, samePicture, secondsToRead, stretches } from '../drawn-shot.js'
+import { blinks, closely, drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, markOf, samePicture, secondsToRead, stretches } from '../drawn-shot.js'
 
 let root: string
 beforeEach(() => {
@@ -50,4 +50,19 @@ it('names the words that are gone before they are read, and none of the steps of
     { text: '1,024 km', frames: 1 },
   ]
   expect(goneTooSoon(texts, 24)).toEqual(['"Three days later" 1.0 s of 1.5'])
+})
+
+it('finds what is there for one frame only, and takes neither a cut nor something that goes by for it', () => {
+  // Pictures of six squares in a row, each as bright as its figure.
+  const frames = (...rows: number[][]): Uint8Array[] => rows.map((r) => Uint8Array.from(r.flatMap((v) => [v, v, v])))
+  const [still, width] = [[9, 9, 9, 9, 9, 9], 120]
+  const blink = frames(still, still, still, [9, 9, 9, 90, 9, 9], still, still)
+  expect(blinks(blink, width)).toEqual([3])
+  expect(closely(blink, width)).toEqual([2, 3, 4])
+  expect(blinks(frames(still, still, [90, 90, 90, 90, 90, 90], [90, 90, 90, 90, 90, 90]), width)).toEqual([])
+  // A figure that counts, and comes by the same look again.
+  expect(blinks(frames(still, [9, 30, 9, 9, 9, 9], [9, 60, 9, 9, 9, 9], [9, 30, 9, 9, 9, 9], [9, 80, 9, 9, 9, 9]), width)).toEqual([])
+  // Going by in leaps, and one that only comes past at the edge.
+  expect(blinks(frames(still, [90, 9, 9, 9, 9, 9], [9, 9, 90, 9, 9, 9], [9, 9, 9, 9, 90, 9], still), width)).toEqual([])
+  expect(blinks(frames([90, 9, 9, 9, 9, 9], [90, 9, 9, 9, 9, 9], [9, 90, 9, 9, 9, 9], [9, 9, 90, 9, 9, 9], [9, 9, 90, 9, 9, 9]), width)).toEqual([])
 })
