@@ -145,6 +145,8 @@ export const ChatMessageSchema = z.object({
   action: z.enum(['look', 'confirm']).optional(),
   // A card of questions the agent put to the user with its ask_user tool, and the answers once given.
   ask: z.object({ callId: z.string().min(1), card: CardSchema, answers: AnswerSchema.optional() }).optional(),
+  // The agent could not work, since its program is not installed or not signed in: which one, and the tasks that wait for it.
+  signIn: z.object({ program: z.string().min(1), taskIds: z.array(Id) }).optional(),
   // What the agent thought before it replied, and for how long once it stopped.
   thinking: z.object({ text: z.string(), ms: z.number().optional() }).optional(),
   // The tool the agent is using while its reply is being written.

@@ -149,6 +149,9 @@ export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEven
         emit({ runId: run.runId, kind: 'delta', text: inner.delta.text })
       }
     }
+    // A try turned down is not that yet: the next one may come with a sign-in renewed by itself.
+    if (event['error'] === 'authentication_failed') end({ runId: run.runId, kind: 'error', message: 'authentication_failed', signIn: true })
+    else if (event['subtype'] === 'api_retry') emit({ runId: run.runId, kind: 'tool', tool: 'reconnect' })
     if (event['type'] === 'user' && event['isReplay'] === true && unread.includes(event['uuid'] as string)) {
       unread.splice(unread.indexOf(event['uuid'] as string), 1)
       if (event['uuid'] !== first) heard(run.runId, emit)
@@ -169,6 +172,12 @@ export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEven
   child.on('close', (code) =>
     end(code === 0 ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: stderr.trim() || `exited with ${code}` }),
   )
+}
+
+// Codex tries a request that was turned down for want of a sign-in ten times over, for half a minute and more.
+const isSignedOut = (error: unknown): boolean => {
+  const info = (error as { codexErrorInfo?: unknown } | null | undefined)?.codexErrorInfo
+  return info === 'unauthorized' || Object.values(Object(info)).some((v) => (v as { httpStatusCode?: unknown } | null)?.httpStatusCode === 401)
 }
 
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
@@ -204,8 +213,13 @@ export function runCodex(run: AgentRun, sandbox: WindowsSandbox | null, emit: (e
   const tally = codexTally()
   const end = finisher(run, tally, emit)
   let text = ''
+  let lost = false
   const io = rpc(child, {
     notification: (method, params) => {
+      if (lost && method.startsWith('item/')) {
+        lost = false
+        emit({ runId: run.runId, kind: 'tool', tool: null })
+      }
       if (method === 'thread/tokenUsage/updated') tally.read(params)
       if (method === 'turn/started') {
         turnId = String((params['turn'] as { id?: string } | undefined)?.id)
@@ -236,14 +250,21 @@ export function runCodex(run: AgentRun, sandbox: WindowsSandbox | null, emit: (e
       }
       if (method === 'item/completed' && item?.type && item.type !== 'reasoning' && item.type !== 'agentMessage')
         emit({ runId: run.runId, kind: 'tool', tool: null })
-      // An error Codex goes on to try again is not the end of the turn.
-      if (method === 'error' && params['willRetry'] !== true)
-        end({ runId: run.runId, kind: 'error', message: (params['error'] as { message?: string } | undefined)?.message ?? JSON.stringify(params) })
+      if (method === 'error') {
+        const message = (params['error'] as { message?: string } | undefined)?.message ?? JSON.stringify(params)
+        if (isSignedOut(params['error'])) end({ runId: run.runId, kind: 'error', message, signIn: true })
+        else if (params['willRetry'] !== true) end({ runId: run.runId, kind: 'error', message })
+        else {
+          // An error Codex goes on to try again is not the end of the turn.
+          lost = true
+          emit({ runId: run.runId, kind: 'tool', tool: 'reconnect' })
+        }
+      }
       if (method === 'turn/completed') {
         const turn = params['turn'] as { status?: string; error?: { message?: string } | null } | undefined
         end(
           turn?.status === 'failed'
-            ? { runId: run.runId, kind: 'error', message: turn.error?.message ?? 'the turn failed' }
+            ? { runId: run.runId, kind: 'error', message: turn.error?.message ?? 'the turn failed', ...(isSignedOut(turn.error) ? { signIn: true } : {}) }
             : { runId: run.runId, kind: 'done', text },
         )
       }
@@ -425,7 +446,8 @@ export async function runAcp(
     end({
       runId: run.runId,
       kind: 'error',
-      message: needsSignIn(error) ? run.text('agent.signInAgain') : error instanceof Error ? error.message : String(error),
+      message: error instanceof Error ? error.message : String(error),
+      ...(needsSignIn(error) ? { signIn: true } : {}),
     })
   }
 }

@@ -31,13 +31,17 @@ export async function agentStatus(program: Program): Promise<AgentStatus> {
 // Codex can work when it is signed in, and when its own configuration points it at a provider with a key of the user's.
 async function codexReady(): Promise<boolean> {
   const child = spawn(...starting('codex', ['app-server']), { cwd: homedir(), env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
-  const late = setTimeout(() => child.kill(), 15_000)
-  try {
+  let late: NodeJS.Timeout | undefined
+  const asked = async (): Promise<boolean> => {
     const io = rpc(child, { notification: () => undefined })
     await io.request('initialize', { clientInfo: { name: 'forelens', title: 'ForeLens', version: '0.0.0' }, capabilities: null })
     io.notify('initialized')
     const account = await io.request('account/read', {})
     return account['account'] != null || account['requiresOpenaiAuth'] === false
+  }
+  try {
+    // One that was started by another program goes on after that is killed, and would be waited for without end.
+    return await Promise.race([asked(), new Promise<boolean>((done) => (late = setTimeout(() => done(false), 15_000)))])
   } catch {
     return false
   } finally {

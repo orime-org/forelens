@@ -76,7 +76,9 @@ export interface NewAgent {
 export type WorkspaceAction =
   | { type: 'send'; agentId: string; text: string; attachments: Attachment[] }
   // What a coding agent running for one of the project's agents said, and how its task ended.
-  | { type: 'agentReply'; agentId: string; taskId?: string; text: string }
+  | { type: 'agentReply'; agentId: string; taskId?: string; text: string; signIn?: { program: string; taskIds: string[] } }
+  // The program that was not signed in is, or another one is picked: all that waited for it begins anew, and the word that it waits goes.
+  | { type: 'workAgain' }
   // A reply still being written: the message `id` is made on the first piece and its text replaced as more arrives.
   | { type: 'agentStream'; id: string; agentId: string; taskId: string; text: string; thinking?: { text: string; ms?: number }; tool?: string | null }
   | { type: 'taskStatus'; taskId: string; status: Task['status']; result?: string }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import { ASPECTS, aspectOf } from '../../../shared/picture.js'
 import type { Translate } from '../i18n.js'
-import { programOf } from '../../../shared/agents.js'
+import { ACCOUNTS, programOf } from '../../../shared/agents.js'
 import type { MadeFile } from '../../../shared/made-files.js'
 import { fileOf } from '../../../shared/workspace/pictures.js'
 import { listed, madeForScene, traced } from '../../../shared/workspace/roots.js'
@@ -322,6 +322,9 @@ const shownWhileWriting = (raw: string): string => {
 // What the user says to an agent at work reaches it at its next step, and its reply goes on below it.
 // Gives back how to stop what an agent is doing: what it has written stays, and its next message goes out.
 interface Run {
+  program: string
+  // The program as the user knows it.
+  name: string
   stopped?: true
   behind?: true
   part: number
@@ -344,6 +347,11 @@ interface Run {
   assigned: { agent: string; title: string; task: string }[]
 }
 type Dispatch = (projectId: string, action: WorkspaceAction) => void
+
+const notLoggedIn = (t: Translate, { program, name }: Run): string => {
+  const account = ACCOUNTS[program]
+  return account ? t('agent.notLoggedInTo', { name, account }) : t('agent.notLoggedIn', { name })
+}
 
 const partId = (runId: string, run: Run): string => (run.part === 0 ? runId : `${runId}-${run.part}`)
 
@@ -390,7 +398,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
   const unchecked = useRef(new Map<string, number>())
   // The end of a turn; without `e` it was stopped, by the user when it does not say by whom.
   const over = useCallback(
-    (runId: string, run: Run, e?: { kind: 'done'; text: string } | { kind: 'error'; message: string }, by?: { name: string; why: string }) => {
+    (runId: string, run: Run, e?: { kind: 'done'; text: string } | { kind: 'error'; message: string; signIn?: true }, by?: { name: string; why: string }) => {
       run.tool = null
       if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
       running.current.delete(runId)
@@ -403,8 +411,15 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
         handOut(dispatchTo, run)
       } else {
-        said = e ? t('agent.failed', { message: e.message }) : by ? t('agent.stoppedBy', by) : t('agent.stopped')
-        dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
+        // Work that waits for a sign-in is not over: nobody hears that it failed, and it goes on afterwards.
+        const waits = e?.signIn === true
+        if (waits) delete run.reportTo
+        said = waits ? notLoggedIn(t, run) : e ? t('agent.failed', { message: e.message }) : by ? t('agent.stoppedBy', by) : t('agent.stopped')
+        dispatchTo(run.projectId, {
+          type: 'agentReply',
+          ...{ agentId: run.agentId, taskId: run.taskId, text: said },
+          ...(waits ? { signIn: { program: run.program, taskIds: [run.taskId, ...run.also] } } : {}),
+        })
       }
       // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
       // after the agent has checked what the background job made.
@@ -640,8 +655,12 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
     if (!task) return
     const projectId = ws.project.id
     const together = cameBackWith(ws, task)
-    const fail = (text: string): void => {
-      dispatchTo(projectId, { type: 'agentReply', agentId: task.agentId, taskId: task.id, text })
+    const fail = (text: string, signIn?: string): void => {
+      dispatchTo(projectId, {
+        type: 'agentReply',
+        ...{ agentId: task.agentId, taskId: task.id, text },
+        ...(signIn ? { signIn: { program: signIn, taskIds: together.map((k) => k.id) } } : {}),
+      })
       for (const k of together) dispatchTo(projectId, { type: 'taskStatus', taskId: k.id, status: 'failed' })
     }
     const program = worker ? programOf(worker) : null
@@ -650,8 +669,12 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
       return
     }
     const runId = `run-${task.id}`
+    // Work begun anew after a sign-in leaves what it said before as it is.
+    const parts = ws.messages.flatMap((m) => (m.id === runId ? 0 : m.id.startsWith(`${runId}-`) ? Number(m.id.slice(runId.length + 1)) : []))
     const run: Run = {
-      part: 0,
+      program,
+      name: MAKERS[program] ?? program,
+      part: Math.max(-1, ...parts) + 1,
       unread: [],
       projectId,
       agentId: task.agentId,
@@ -681,18 +704,19 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           `${m.from === task.agentId ? 'You' : m.from === 'user' ? 'User' : (ws.agents.find((a) => a.id === m.from)?.name ?? 'Background work')}: ${withFiles(m.text, m.attachments)}`,
       )
       .join('\n\n')
-    const missing = async (): Promise<string | null> => {
+    const missing = async (): Promise<{ why: string; signIn?: string } | null> => {
       const status = await bridge.agentStatus(program)
+      if (!(program in MAKERS)) run.name = (await bridge.listAgents()).find((a) => a.id === program)?.name ?? program
+      const { name } = run
       if (status.installed && status.loggedIn) return null
-      const name = MAKERS[program] ?? (await bridge.listAgents()).find((a) => a.id === program)?.name ?? program
-      if (status.problem) return t('agent.problem', { name, reason: status.problem })
-      return t(status.installed ? 'agent.notLoggedIn' : 'agent.notInstalled', { name })
+      if (status.problem) return { why: t('agent.problem', { name, reason: status.problem }) }
+      return { why: status.installed ? notLoggedIn(t, run) : t('agent.notInstalled', { name }), signIn: program }
     }
     const start = async (): Promise<void> => {
-      const why = await missing()
+      const lacks = await missing()
       const message = said + (root && ws.annotations.some((a) => a.taskId === task.id) ? noteTrace(ws, task.id, await bridge.madeFiles(root)) : '')
       if (run.stopped) return
-      if (why === null)
+      if (lacks === null)
         return bridge.runAgent({
           runId,
           program,
@@ -707,7 +731,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           ...(task.reportTo ? { reportTo: task.reportTo } : {}),
         })
       running.current.delete(runId)
-      fail(why)
+      fail(lacks.why, lacks.signIn)
     }
     start().catch((error: unknown) => {
       if (run.stopped) return

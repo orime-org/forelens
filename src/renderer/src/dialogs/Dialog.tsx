@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type JSX, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type JSX, type MouseEvent, type ReactNode } from 'react'
 import { ChevronLeft, X } from 'lucide-react'
 
 interface Props {
@@ -16,6 +16,13 @@ interface Props {
 // A modal over the window: the platform <dialog> gives the top layer, Esc, the backdrop and focus return.
 export function Dialog({ title, className, testId, onClose, back, footer, children }: Props): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null)
+  // Where the button went down: text marked from a field to beyond the dialog ends with a click on the backdrop too.
+  const pressed = useRef(false)
+  const onBackdrop = (e: MouseEvent): boolean => {
+    if (e.target !== ref.current) return false
+    const b = ref.current!.getBoundingClientRect()
+    return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom
+  }
   // Before the effects of what is inside, which measure and scroll it.
   useLayoutEffect(() => {
     const d = ref.current!
@@ -34,8 +41,11 @@ export function Dialog({ title, className, testId, onClose, back, footer, childr
         if (back) back.go()
         else onClose?.()
       }}
+      onPointerDown={(e) => {
+        pressed.current = onBackdrop(e)
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose?.()
+        if (pressed.current && onBackdrop(e)) onClose?.()
       }}
     >
       <h2 className="dialog-title">

@@ -3304,6 +3304,12 @@ input[aria-invalid='true'] {
   color: var(--color-error);
 }
 
+.sign-in-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
 /* The question an agent waits on, above the message box. */
 .ask-card {
   display: flex;

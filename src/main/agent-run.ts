@@ -14,7 +14,8 @@ export type JobFor = { scene?: string; scenes: string[] }
 export type AgentEvent =
   | { runId: string; kind: 'delta'; text: string }
   | { runId: string; kind: 'done'; text: string }
-  | { runId: string; kind: 'error'; message: string }
+  // `signIn`: the service did not take the agent for one that is signed in.
+  | { runId: string; kind: 'error'; message: string; signIn?: true }
   | { runId: string; kind: 'ask'; projectId: string; agentId: string; callId: string; card: AskUser }
   | { runId: string; kind: 'thinking'; text: string }
   | { runId: string; kind: 'tool'; tool: AgentTool | null }
@@ -122,4 +123,4 @@ export interface AgentRun {
 export type Project = Pick<AgentRun, 'cwd' | 'projectId'>
 
 // What the agent's program is using now, in the kinds the chat names; any other tool goes by its own name.
-export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | string
+export type AgentTool = 'command' | 'writeFile' | 'readFile' | 'web' | 'ask' | 'plan' | 'assign' | 'passOn' | 'crew' | 'background' | 'reconnect' | string

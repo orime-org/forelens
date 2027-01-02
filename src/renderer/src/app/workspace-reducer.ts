@@ -470,10 +470,19 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
             text: action.text,
             attachments: [],
             ...(action.taskId ? { taskId: action.taskId } : {}),
+            ...(action.signIn ? { signIn: action.signIn } : {}),
             at: now(),
           },
         ],
       }
+    case 'workAgain': {
+      const waiting = new Set(ws.messages.flatMap((m) => m.signIn?.taskIds ?? []))
+      return {
+        ...ws,
+        messages: ws.messages.filter((m) => !m.signIn),
+        tasks: ws.tasks.map((k) => (waiting.has(k.id) && k.status === 'failed' ? { ...k, status: 'queued' as const, updatedAt: now() } : k)),
+      }
+    }
     case 'agentStream': {
       const patch = (m: Workspace['messages'][number]): Workspace['messages'][number] => {
         const { tool: _tool, ...rest } = m
