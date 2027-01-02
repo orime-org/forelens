@@ -58,6 +58,8 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__use_outside_tool: 'outside',
   mcp__forelens__computer: 'computer',
   mcp__forelens__use_computer: 'computer',
+  mcp__forelens__take_outside_files: 'files',
+  mcp__forelens__put_outside_files: 'files',
 }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 

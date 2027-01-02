@@ -208,6 +208,9 @@ interface ForeLensBridge {
   // The other software on this computer the crew operates without asking.
   allowedSoftware(): Promise<Software[]>
   askAgainForSoftware(id: string): Promise<void>
+  // The folders and files outside the projects the crew uses without asking.
+  allowedFiles(): Promise<string[]>
+  askAgainForFiles(path: string): Promise<void>
   checkOutsideTool(id: string): Promise<OutsideState>
   // Opens the service's own page in the browser and waits for the user to come back from it.
   signInToOutsideTool(id: string): Promise<OutsideState>

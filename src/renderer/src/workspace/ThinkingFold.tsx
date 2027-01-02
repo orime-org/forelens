@@ -47,6 +47,7 @@ const NAMED_TOOLS = [
   'guide',
   'outside',
   'computer',
+  'files',
 ]
 export const toolText = (t: Translate, tool: string): string => (NAMED_TOOLS.includes(tool) ? t(`chat.tool.${tool}`) : t('chat.tool.running', { tool }))
 

@@ -18,6 +18,7 @@ describe('app settings', () => {
       projectsDir,
       recentProjects: [],
       software: [],
+      files: [],
     })
   })
 
@@ -32,6 +33,7 @@ describe('app settings', () => {
       projectsDir: '/films',
       recentProjects: ['/films/one'],
       software: [{ id: 'org.example.editor', name: 'Editor' }],
+      files: ['/Users/mei/Desktop'],
     })
     expect(loadSettings(d)).toEqual({
       language: 'ja',
@@ -42,6 +44,7 @@ describe('app settings', () => {
       projectsDir: '/films',
       recentProjects: ['/films/one'],
       software: [{ id: 'org.example.editor', name: 'Editor' }],
+      files: ['/Users/mei/Desktop'],
     })
   })
 
@@ -57,6 +60,7 @@ describe('app settings', () => {
       projectsDir,
       recentProjects: [],
       software: [],
+      files: [],
     })
   })
 
@@ -71,6 +75,7 @@ describe('app settings', () => {
         projectsDir,
         recentProjects: [],
         software: [],
+        files: [],
       }),
     ).toThrow()
   })
@@ -87,6 +92,7 @@ describe('app settings', () => {
       projectsDir,
       recentProjects: [],
       software: [],
+      files: [],
     })
   })
 

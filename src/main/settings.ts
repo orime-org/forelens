@@ -15,6 +15,7 @@ const DEFAULTS: Settings = {
   projectsDir: null,
   recentProjects: [],
   software: [],
+  files: [],
 }
 const withProjectsDir = (s: Settings): Settings => ({ ...s, projectsDir: s.projectsDir ?? join(homedir(), 'ForeLens') })
 

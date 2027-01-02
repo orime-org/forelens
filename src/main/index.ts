@@ -25,6 +25,7 @@ import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './studio.js'
 import { textFor } from './text.js'
 import { ComputerUse } from './computer-use.js'
+import { OutsideFiles } from './outside-files.js'
 import { OutsideTools } from './outside-tools.js'
 import { loadOutsideTools, saveOutsideTools } from './outside-tools-kept.js'
 import { readServers } from '../shared/outside-tools.js'
@@ -159,6 +160,12 @@ void app.whenReady().then(() => {
     },
     text,
   })
+  const outsideFiles = new OutsideFiles({
+    home: app.getPath('home'),
+    always: () => loadSettings(dir).files,
+    setAlways: (files) => saveSettings(dir, { ...loadSettings(dir), files }),
+    text,
+  })
   const studio: Studio = {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
@@ -178,6 +185,7 @@ void app.whenReady().then(() => {
     text,
     outside,
     computer,
+    outsideFiles,
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
@@ -487,6 +495,8 @@ void app.whenReady().then(() => {
   ipcMain.handle('outside:askAgain', (_event, id: unknown) => outside.setAlways(z.string().parse(id), false))
   ipcMain.handle('computer:allowed', () => loadSettings(dir).software)
   ipcMain.handle('computer:askAgain', (_event, id: unknown) => computer.askAgain(z.string().parse(id)))
+  ipcMain.handle('files:allowed', () => loadSettings(dir).files)
+  ipcMain.handle('files:askAgain', (_event, path: unknown) => outsideFiles.askAgain(z.string().parse(path)))
   ipcMain.handle('outside:check', (_event, id: unknown) => outside.check(z.string().parse(id)))
   ipcMain.handle('outside:signIn', (_event, id: unknown) => outside.signIn(z.string().parse(id)))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))

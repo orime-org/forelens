@@ -3321,6 +3321,7 @@ input[aria-invalid='true'] {
   flex: 1;
 }
 .ask-detail {
+  overflow-wrap: anywhere;
   max-height: 16vh;
   overflow: auto;
   padding-right: var(--spacing-sm);

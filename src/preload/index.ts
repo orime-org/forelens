@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('forelens', {
   askAgainForOutsideTool: (id: string) => ipcRenderer.invoke('outside:askAgain', id),
   allowedSoftware: () => ipcRenderer.invoke('computer:allowed'),
   askAgainForSoftware: (id: string) => ipcRenderer.invoke('computer:askAgain', id),
+  allowedFiles: () => ipcRenderer.invoke('files:allowed'),
+  askAgainForFiles: (path: string) => ipcRenderer.invoke('files:askAgain', path),
   checkOutsideTool: (id: string) => ipcRenderer.invoke('outside:check', id),
   signInToOutsideTool: (id: string) => ipcRenderer.invoke('outside:signIn', id),
   appVersion: () => ipcRenderer.invoke('app:version'),

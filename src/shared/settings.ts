@@ -20,5 +20,7 @@ export const SettingsSchema = z.object({
   recentProjects: z.array(z.string().min(1)).default([]),
   // The other software on this computer the crew may operate without asking, by the system's name for it.
   software: z.array(SoftwareSchema).default([]),
+  // Folders and files outside the projects the crew may use without asking.
+  files: z.array(z.string().min(1)).default([]),
 })
 export type Settings = z.infer<typeof SettingsSchema>
