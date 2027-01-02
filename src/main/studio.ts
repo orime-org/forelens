@@ -40,6 +40,7 @@ export interface Studio {
     frames: ShotFrame[],
     size: { width: number; height: number },
     again?: number[],
+    open?: ShotFrame[][],
   ): Promise<{
     pictures: Uint8Array[]
     marks: Uint8Array[]
@@ -47,6 +48,7 @@ export interface Studio {
     texts: { text: string; frames: number }[]
     clashes: { text: string; frames: number }[]
     unsteady: number[]
+    blurred: number
   }>
   // A page written for the user to read, all of it in one picture.
   photographWhole(page: string, height?: number): Promise<{ picture: Uint8Array; problems: string[] }>

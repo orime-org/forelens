@@ -64,7 +64,7 @@ An arrow says that one thing drives, causes or goes to another. Where two things
 - What arrives slows down long before it stands; what leaves is gone in half that time. Several things come one a little after the other, neither in one block nor waiting for each other. Everything at the same speed over the same time is what looks made by a machine.
 - **What has weight shows it.** It sinks or draws back a little before it goes, travels in a curve, is pressed flat only while it touches and is itself again after; what hangs on it starts later and stops later. Something heavy takes long to get going and to stop, something light flutters to rest. Settle the few positions that matter first and look at them as still pictures: what cannot be told from them no movement will tell. Blur, sparks and sound come last, on a movement that already works without them.
 - **What walks, rolls or rides goes by the way it has made and not by the clock.** A wheel turns by the distance covered; a foot that is down stays on its spot of the ground until it lifts. Legs that swing by the clock slide, the more so when the speed changes.
-- What gets further than its own width from one frame to the next is seen as several things and not as one that is fast. Stretch it along its way, draw a few faint ones between the two places, or slow it down; only a style of held drawings leaves it sharp.
+- What gets further than its own width from one frame to the next is seen as several things and not as one that is fast. In a shot that is to look filmed, `render_shot` blurs it with `motion_blur`; in a flat style stretch it along its way, draw a few faint ones between the two places, or slow it down; only a style of held drawings leaves it sharp.
 - **The eye goes to whatever moves.** So while something is to be read or understood nothing else moves, and the next thing begins close to where the eye is, or something leads it there first. You know what is coming; the viewer needs the time to find it, to understand it, and a moment more.
 - **The camera moves to show something it could not see before**: into the part, round to the back, up to see how large it is. Circling a thing says nothing about it.
 - **Over a cut the movement goes on**: what leaves to the left at some speed is followed by what comes from the right at that speed, along the same line. Two shots that move against each other read as a jolt.
@@ -75,6 +75,18 @@ An arrow says that one thing drives, causes or goes to another. Where two things
 Every picture is worked out from `at` alone, as if no other had been drawn. What has a history, falling grains, water, a swarm, is worked out once while the page loads, for the whole shot, and only looked up for each frame; whatever is scattered by chance is scattered then too, or it dances from frame to frame. Give each thing its own chance, worked out from its number: with one row of chances for all, one grain more moves all the others, and to mend one moment changes the whole shot. What several shots share, the colours, how things arrive and leave, a figure that comes back, stands in one file that each page loads, as the figures do. A shape that depends on where two others are is computed from them in every frame.
 
 Three dimensions need a light with a direction, a softer one from the other side, a shadow where a thing stands on something, and a surface that is neither mirror nor plastic. Then it stands in a room and not in a program.
+
+With `motion_blur` a page is asked for moments between two frames as well. Work out everything that moves from `at.seconds`, `at.camera` and `at.things`, and what was worked out beforehand for each frame from the two frames beside that second; what follows `at.frame` stays sharp beside what is blurred. Words that come in fast are blurred too: let them arrive before they are to be read.
+
+## When a three-dimensional shot still looks like a program
+
+First what you can see for yourself: one light that leads, shadows that touch what casts them, no surface of one even colour, far things paler than near ones. When that is done and the picture is still poor beside what the film wants, `paint_target` has a model repaint the picture as it is now, and you work the page towards that.
+
+- **From the picture of now, never from words alone.** Only what is painted over your own picture has your camera and your things, so that what differs is light, surface and air, which you can change.
+- **Name the differences before you touch the page**, the largest first. Nearly always it is how dark the dark is allowed to be, how soft the shadow is at its edge, and that real surfaces are rough in some places and worn in others.
+- Look at the two side by side after every change, at the same second.
+- **Two targets at most.** When the same gap is there a second time, turning the same knobs will not close it: take another way to do it, a light with an area in place of a point, a real texture in place of a colour, a shape with worn edges in place of a clean box.
+- The target never comes into the film. What the viewer sees is drawn whole by the page.
 
 ## Words over the picture
 

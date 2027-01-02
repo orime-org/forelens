@@ -1,8 +1,8 @@
 import { join } from 'node:path'
-import { BrowserWindow, protocol } from 'electron'
+import { BrowserWindow, nativeImage, protocol } from 'electron'
 import { withThree } from '../shared/shot-page.js'
 import { styled } from './agent-pages.js'
-import { markOf, samePicture } from './drawn-shot.js'
+import { laidTogether, markOf, samePicture } from './drawn-shot.js'
 import { pathOf, serveFile } from './serve-file.js'
 
 // A web page an agent wrote to draw a shot, photographed frame by frame: ForeLens tells the page which frame it is,
@@ -22,6 +22,8 @@ export function serveShotPages(root: () => string | null): void {
     const open = root()
     if (!open) return new Response(null, { status: 404 })
     const path = pathOf(request)
+    // ForeLens's own folder holds, among others, the targets a shot is worked towards, which are never in its picture.
+    if (path.startsWith('.forelens/') && new URL(request.url).hostname === 'shot') return new Response(null, { status: 404 })
     const found = await (path.startsWith('~three/') ? serveFile(THREE_DIR, path.slice('~three/'.length), request) : serveFile(open, path, request))
     if (!found.ok || !/\.html?$/i.test(path)) return found
     const page = await found.text()
@@ -32,8 +34,9 @@ export function serveShotPages(root: () => string | null): void {
 }
 
 // Runs in the page for every frame. CSS animations and videos stand where the shot's time says; `window.renderFrame`
-// does the rest, and may be async. Two animation frames later the page has been painted.
-async function drawFrame(at: { frame: number; seconds: number; fps: number }, first: boolean): Promise<string | null> {
+// does the rest, and may be async. Two animation frames later the page has been painted. `later`: a further instant of the
+// same frame, for which videos stay (they are blurred already) and words are not counted again.
+async function drawFrame(at: { frame: number; seconds: number; fps: number }, first: boolean, later: boolean): Promise<string | null> {
   try {
     const page = window as unknown as { renderFrame?: (at: unknown) => unknown; forelensAt?: (at: unknown) => void }
     page.forelensAt?.(at)
@@ -41,6 +44,8 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
     if (first) {
       // Also those only a canvas writes with, which would load at their first letter and be too late for it.
       await Promise.all([...document.fonts].map((f) => f.load().catch(() => console.error(`the font ${f.family} could not be loaded`))))
+      const images = [...document.images].filter((i) => i.loading !== 'lazy')
+      await Promise.all(images.map((i) => i.decode().catch(() => console.error(`the picture ${i.src} could not be loaded`))))
       if (!page.renderFrame && videos.length === 0 && document.getAnimations().length === 0)
         return 'the page has nothing that moves: define window.renderFrame, which ForeLens calls for every frame'
     }
@@ -50,7 +55,7 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
       a.currentTime = at.seconds * 1000
     }
     await Promise.all(
-      videos.map(
+      (later ? [] : videos).map(
         (v) =>
           new Promise<void>((done, fail) => {
             v.pause()
@@ -67,6 +72,7 @@ async function drawFrame(at: { frame: number; seconds: number; fps: number }, fi
       ),
     )
     await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
+    if (later) return null
     const linesOf = (block: Element): DOMRect[] => {
       const words = document.createRange()
       words.selectNodeContents(block)
@@ -137,6 +143,8 @@ const FRAME_MS = 60_000
 // `frames` holds what the page is told for each frame. The answer has a JPEG and a mark for each, what the page logged as
 // wrong, for its words in how many of the frames they can be read, and in how many they run into others, out of the
 // picture or too near its edge, or are too small (words drawn on a canvas are not known), and which of the frames in `again` came out as another picture when they were drawn once more, each after another frame than before.
+// `open` holds the further instants of each frame that are to be blurred into it; `blurred` is how many frames something
+// moved in meanwhile.
 // ponytail: every picture is kept in memory until the video is encoded, about 0.4 MB each at 1080p; stream them to the
 // encoder when shots of minutes are rendered.
 export async function photographPage(
@@ -144,6 +152,7 @@ export async function photographPage(
   frames: { frame: number; seconds: number; fps: number }[],
   size: { width: number; height: number },
   again: number[] = [],
+  open: (typeof frames)[] = [],
 ): Promise<{
   pictures: Uint8Array[]
   marks: Uint8Array[]
@@ -151,6 +160,7 @@ export async function photographPage(
   texts: { text: string; frames: number }[]
   clashes: { text: string; frames: number }[]
   unsteady: number[]
+  blurred: number
 }> {
   const win = new BrowserWindow({
     show: false,
@@ -165,7 +175,7 @@ export async function photographPage(
     if ((level === 'error' || level === 'warning') && problems.length < 20) problems.push(message)
   })
   win.webContents.setAudioMuted(true)
-  win.webContents.setFrameRate(60)
+  win.webContents.setFrameRate(240)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const said = (): string => (problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : '')
   const inTime = <T>(work: Promise<T>, what: string): Promise<T> => {
@@ -177,17 +187,28 @@ export async function photographPage(
   }
   try {
     await inTime(win.loadURL(`${SCHEME}://shot/${page.split('/').map(encodeURIComponent).join('/')}`), 'loading the page')
-    const take = async (at: (typeof frames)[number]): Promise<Electron.NativeImage> => {
+    const take = async (at: (typeof frames)[number], later = false): Promise<Electron.NativeImage> => {
       const wrong = (await inTime(
-        win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)}, ${at === frames[0]})`),
+        win.webContents.executeJavaScript(`(${drawFrame.toString()})(${JSON.stringify(at)}, ${at === frames[0]}, ${later})`),
         `frame ${at.frame}`,
       )) as string | null
       if (wrong) throw new Error(`frame ${at.frame}: ${wrong}${said()}`)
       return win.webContents.capturePage()
     }
+    // Most frames of most shots stand still: what is the same at the end of the open shutter is taken once.
+    let blurred = 0
+    const blur = async (picture: Electron.NativeImage, instants: typeof frames = []): Promise<Electron.NativeImage> => {
+      if (instants.length === 0) return picture
+      const [first, last] = [picture.toBitmap(), (await take(instants.at(-1)!, true)).toBitmap()]
+      if (first.equals(last)) return picture
+      blurred++
+      const all: Uint8Array[] = [first, last]
+      for (const at of instants.slice(0, -1)) all.push((await take(at, true)).toBitmap())
+      return nativeImage.createFromBitmap(Buffer.from(laidTogether(all)), size)
+    }
     const pictures: Uint8Array[] = []
     const marks: Uint8Array[] = []
-    for (const at of frames) {
+    for (const [i, at] of frames.entries()) {
       let picture = await take(at)
       // On a busy computer the first picture can be caught before all of the page has reached the screen.
       if (at === frames[0])
@@ -200,15 +221,17 @@ export async function photographPage(
           picture = next
           if (settled) break
         }
+      picture = await blur(picture, open[i])
       pictures.push(new Uint8Array(picture.toJPEG(95)))
       marks.push(markOf(picture.toBitmap(), size))
     }
     const [texts, clashes] = ((await win.webContents.executeJavaScript('[[...window.forelensRead], [...window.forelensClash]]')) as [string, number][][]).map(
       (all) => all.map(([text, seen]) => ({ text, frames: seen })),
     )
+    const moved = blurred
     const unsteady: number[] = []
-    for (const i of again) if (!samePicture(marks[i]!, markOf((await take(frames[i]!)).toBitmap(), size))) unsteady.push(i)
-    return { pictures, marks, problems, texts: texts!, clashes: clashes!, unsteady }
+    for (const i of again) if (!samePicture(marks[i]!, markOf((await blur(await take(frames[i]!), open[i])).toBitmap(), size))) unsteady.push(i)
+    return { pictures, marks, problems, texts: texts!, clashes: clashes!, unsteady, blurred: moved }
   } finally {
     win.destroy()
   }

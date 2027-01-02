@@ -43,6 +43,22 @@ export function markOf(bitmap: Uint8Array, { width, height }: { width: number; h
 }
 export const samePicture = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= 1)
 
+// Several instants of one picture laid into one as film does it: by their light, not by their numbers, or what is bright
+// and fast comes out grey.
+const LIGHT = Uint16Array.from({ length: 256 }, (_, v) => Math.round(65535 * (v <= 10 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)))
+const SHOWN = Uint8Array.from({ length: 65536 }, (_, i) =>
+  Math.round(255 * (i / 65535 <= 0.0031308 ? (i / 65535) * 12.92 : 1.055 * (i / 65535) ** (1 / 2.4) - 0.055)),
+)
+export function laidTogether(bitmaps: Iterable<Uint8Array>): Uint8Array {
+  let sum = new Uint32Array()
+  let count = 0
+  for (const b of bitmaps) {
+    if (count++ === 0) sum = new Uint32Array(b.length)
+    for (let i = 0; i < b.length; i++) sum[i]! += LIGHT[b[i]!]!
+  }
+  return Uint8Array.from(sum, (v) => SHOWN[Math.round(v / count)]!)
+}
+
 export const drawn = (marks: Uint8Array[], size: { width: number; height: number }): Drawn => ({
   size: `${size.width}x${size.height}`,
   marks: marks.map((m) => Buffer.from(m).toString('base64')),
