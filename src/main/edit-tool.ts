@@ -37,7 +37,7 @@ export const exportEditTool = (root: string, studio: Studio, home: string): Tool
       if (!here(editor)) throw new Error(`${NAMES[editor]} is not on this computer, and its project can only be put among its own drafts.`)
       const made = new TextDecoder().decode(await studio.window({ kind: 'exportEdit', root, editor, sceneId: scene ?? null, languages: subtitles ?? null }))
       if (isDraftEditor(editor))
-        return `There is a new draft in ${NAMES[editor]}, called "${made.split(/[\\/]/).at(-1)}". The drafts of the user's own are as they were.`
+        return `There is a new draft in ${NAMES[editor]}, called "${made.split(/[\\/]/).at(-1)}". The drafts of the user's own are as they were. ${NAMES[editor]} reads its list only when it starts: when it is open already, the draft is not in it, so ask the user to close it and open it again, and do not close it for them.`
       return `Exported to ${relative(root, made)}, in a folder with every file it uses. To open it, give a program this path: ${made}${editor === 'finalcut' ? '' : '\nThe subtitles are the .srt file beside it and are imported there by themselves.'}${editor === 'otio' ? '\nThis format carries no loudness, so that is set again in the program.' : ''}`
     },
   )
