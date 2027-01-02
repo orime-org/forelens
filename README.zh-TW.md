@@ -10,7 +10,7 @@ ForeLens 是一款開源的 AI 影視創作桌面應用程式。你帶來一個�
 
 ![ForeLens 工作區：左邊是劇組，中間是 3D 場景，下面是時間軸](docs/images/workspace-zh-TW.png)
 
-> **早期版本（0.1.0）。** 從想法到真實影片的流程已經走通，功能仍在頻繁變動。還缺什麼請看[還沒做的](#還沒做的)。
+> **早期版本（0.0.1）。** 從想法到真實影片的流程已經走通，功能仍在頻繁變動。還缺什麼請看[還沒做的](#還沒做的)。
 
 ## 能做什麼
 
@@ -45,7 +45,8 @@ ForeLens 是一款開源的 AI 影視創作桌面應用程式。你帶來一個�
 git clone https://github.com/orime-org/forelens.git
 cd forelens
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
+pnpm exec install-electron
 pnpm dev
 ```
 
