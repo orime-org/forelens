@@ -5,6 +5,8 @@ import { z } from 'zod'
 const AgentId = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/)
 export const WorkerSchema = AgentId.refine((id) => id !== 'apiKey')
 export type Program = 'claude' | 'codex' | (string & {})
+// What the two that ForeLens speaks to directly are signed in to.
+export const ACCOUNTS: Record<string, string> = { claude: 'Claude', codex: 'ChatGPT' }
 export const programOf = (worker: string): Program => (worker === 'chatgpt' ? 'codex' : worker)
 
 const Binary = z.object({

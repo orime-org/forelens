@@ -79,5 +79,15 @@ export type WindowRequest =
   | { kind: 'seenInShots'; root: string; sceneId: string; share?: number }
   // The film, or one scene of it, saved as a project of an editing program: where it is, not a picture.
   | { kind: 'exportEdit'; root: string; editor: Editor; sceneId: string | null; languages: Languages | null }
+  // The same as one video, as the user exports it: where it is, not a picture. `beside`: where its preview plays with it;
+  // `subtitles`: drawn into the picture, or a file beside it.
+  | {
+      kind: 'exportFilm'
+      root: string
+      sceneId: string | null
+      beside: 'under' | 'right' | 'left' | null
+      subtitles: 'picture' | 'file' | null
+      languages: Languages | null
+    }
   // `pictures` are JPEG files, one a frame; `sound` is a sound or video file of the project heard with them.
   | { kind: 'encodePictures'; root: string; pictures: Uint8Array[]; fps: number; sound: string | null }

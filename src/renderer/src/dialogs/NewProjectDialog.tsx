@@ -1,6 +1,7 @@
 import { useEffect, useState, type JSX } from 'react'
 import { fileName } from '../app/folder.js'
-import { bridge, type AppSettings } from '../bridge.js'
+import { programOf } from '../../../shared/agents.js'
+import { bridge, messageOf, type AppSettings } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { Dialog } from './Dialog.js'
 import { GatewayKeyField } from './GatewayKeyField.js'
@@ -19,8 +20,8 @@ interface Props {
 }
 
 // Opened by Start on the home page. Each project is a folder of its own, so the user picks (or makes) an empty folder
-// for it every time, and picks who does its work; Create stays off until both are there. The gateway key is asked for
-// until one is saved, and can wait until something is generated.
+// for it every time, and picks who does its work; Create says below each of them what is still missing. The gateway key is
+// asked for until one is saved, and can wait until something is generated.
 export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element {
   const [folder, setFolder] = useState<{ path: string; problem: 'notEmpty' | 'alreadyProject' | null } | null>(null)
   // Null until the user types one: it follows the folder picked.
@@ -32,9 +33,30 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
     // The agent picked last comes preselected; the user can still pick another per project.
     void bridge.getSettings().then((s) => setWorker((w) => w ?? s.worker))
   }, [])
-  const ready = folder !== null && folder.problem === null && worker !== null
+  // What was missing when Create was clicked; of the folder it is seen from the folder itself.
+  const [asked, setAsked] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [workerProblem, setWorkerProblem] = useState<string | null>(null)
+  const pick = (w: string): void => {
+    setWorkerProblem(null)
+    setWorker(w)
+  }
+  // The agent picked last may have been signed out or removed since.
+  const unusable = async (): Promise<string | null> => {
+    if (!worker) return t('newProject.worker.missing')
+    const s = await bridge.agentStatus(programOf(worker))
+    return s.installed && s.loggedIn
+      ? null
+      : t(!s.installed ? 'newProject.worker.notInstalled' : s.problem ? 'newProject.worker.problem' : 'newProject.worker.notLoggedIn')
+  }
+  const folderProblem = folder?.problem ? t(`newProject.dir.${folder.problem}`) : asked && !folder ? t('newProject.dir.missing') : null
   const create = async (): Promise<void> => {
-    if (!folder || !worker) return
+    setAsked(true)
+    setChecking(true)
+    const why = await unusable().catch(messageOf)
+    setChecking(false)
+    setWorkerProblem(why)
+    if (why || !folder || folder.problem || !worker) return
     if (key.trim() !== '') {
       try {
         await bridge.setGatewayKey(key.trim())
@@ -50,8 +72,8 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
       <button data-testid="new-project-cancel" onClick={onCancel}>
         {t('dialog.cancel')}
       </button>
-      <button className="primary" data-testid="new-project-create" disabled={!ready} onClick={() => void create()}>
-        {t('newProject.create')}
+      <button className="primary" data-testid="new-project-create" disabled={checking} onClick={() => void create()}>
+        {t(checking ? 'setup.state.checking' : 'newProject.create')}
       </button>
     </>
   )
@@ -67,8 +89,8 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
             {t('newProject.pickDir')}
           </button>
         </div>
-        <span className={`hint${folder?.problem ? ' error' : ''}`} data-testid="new-project-dir-hint">
-          {folder?.problem ? t(`newProject.dir.${folder.problem}`) : t('newProject.dir.hint')}
+        <span className={`hint${folderProblem ? ' error' : ''}`} data-testid="new-project-dir-hint">
+          {folderProblem ?? t('newProject.dir.hint')}
         </span>
       </section>
       <label className="field">
@@ -78,7 +100,12 @@ export function NewProjectDialog({ t, onCancel, onCreate }: Props): JSX.Element 
       </label>
       <section className="field">
         <h3>{t('setup.worker')}</h3>
-        <WorkerPicker t={t} worker={worker} onPick={setWorker} />
+        <WorkerPicker t={t} worker={worker} onPick={pick} />
+        {workerProblem && (
+          <span className="hint error" data-testid="new-project-worker-problem">
+            {workerProblem}
+          </span>
+        )}
       </section>
       <GatewayKeyField t={t} value={key} onChange={setKey} hint={t('newProject.gatewayKey.hint')} error={keyError} />
     </Dialog>

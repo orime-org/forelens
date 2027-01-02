@@ -19,6 +19,7 @@ import { PAPERS, paperName, type Paper } from '../script/papers.js'
 import { plannedShots } from '../../../shared/workspace/acting.js'
 import { PanelEdge } from './PanelEdge.js'
 import { TaskTable, ToAnswer } from './TaskTable.js'
+import { SignInCard } from './SignInCard.js'
 import { Composer } from './Composer.js'
 import { useLinks, ChatMarkdown } from './ChatMarkdown.js'
 
@@ -133,7 +134,7 @@ export const AgentPanel = memo(function AgentPanel({ ws, dispatch, t, actions, d
       {/* Each tab of each agent scrolls for itself: the chat from its end, the lists from their newest at the top. */}
       <div key={`${agent.id} ${tab}`} className="agent-body" data-testid="agent-body">
         {tab !== 'chat' && <ToTop t={t} />}
-        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} actions={actions} />}
+        {tab === 'chat' && <Chat ws={ws} agent={agent} t={t} who={who} dispatch={dispatch} actions={actions} />}
         {tab === 'tasks' && (
           <TaskList ws={ws} tasks={tasks} director={isDirector} t={t} who={who} dispatch={dispatch} actions={actions} highlight={highlight} />
         )}
@@ -205,9 +206,19 @@ function ToTop({ t }: { t: Translate }): JSX.Element {
   )
 }
 
-function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: Translate; who(id: string): string; actions: PanelActions }): JSX.Element {
+interface ChatProps {
+  ws: Workspace
+  agent: Agent
+  t: Translate
+  who(id: string): string
+  dispatch(action: WorkspaceAction): void
+  actions: PanelActions
+}
+function Chat({ ws, agent, t, who, dispatch, actions }: ChatProps): JSX.Element {
   const links = useLinks(t)
-  const messages = ws.messages.filter((m) => m.agentId === agent.id)
+  // The log keeps the word that work waits for a sign-in also when that work has gone on since.
+  const waits = (id: string): boolean => ws.tasks.some((k) => k.id === id && k.status === 'failed')
+  const messages = ws.messages.filter((m) => m.agentId === agent.id && (!m.signIn || m.signIn.taskIds.some(waits)))
   const end = useRef<HTMLDivElement>(null)
   // The chat follows its newest line until the user scrolls up to read, and again once they are back at the end.
   const following = useRef(true)
@@ -287,6 +298,7 @@ function Chat({ ws, agent, t, who, actions }: { ws: Workspace; agent: Agent; t: 
               ) : (
                 <span className="message-text">{m.text}</span>
               ))}
+            {m.signIn && <SignInCard t={t} program={m.signIn.program} onReady={() => dispatch({ type: 'workAgain' })} />}
             {tool && <RunLine text={toolText(t, tool)} />}
             {m.ask?.card.questions.map((q, i) => (
               <AskedLine key={i} t={t} question={q} index={i} answers={m.ask!.answers} markdown={(text) => <ChatMarkdown links={links} text={text} />} />

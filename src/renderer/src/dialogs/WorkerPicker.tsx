@@ -41,8 +41,9 @@ export function WorkerPicker({ t, worker, onPick }: { t: Translate; worker: AppS
     setStatuses((all) => (all[id] ? { ...all, [id]: { ...all[id], busy: step } } : all))
     const why = await bridge.prepareProgram(programOf(id), step, method).then(() => null, messageOf)
     if (alive.current && why) fail(id, why)
-    // An agent the user has just installed or signed in to is the one they want.
-    if ((await refresh(id))?.loggedIn && !why && alive.current) onPick(id)
+    // An agent the user has just installed or signed in to is the one they want; its field says when it is not signed in.
+    const now = await refresh(id)
+    if (now?.installed && !now.problem && !why && alive.current) onPick(id)
   }
   // An installation started before this dialog was closed goes on, and the list waits for it again.
   const look = (id: string): void => void refresh(id).then((s) => (s?.busy && alive.current ? prepare(id, s.busy) : undefined))

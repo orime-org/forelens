@@ -90,6 +90,20 @@ async function editOf(
   )
 }
 
+const languagesOf = (ws: Workspace): Languages => (ws.scenes.some((s) => s.subtitles?.some((k) => k.parts.some((p) => p.second?.trim()))) ? 'both' : 'first')
+const targetOf = (ws: Workspace, sceneId?: string): ExportTarget => (sceneId ? { kind: 'final', sceneId } : { kind: 'film', title: ws.project.title })
+
+// Saves the film, or one scene of it, as one video, as the export dialog does; where it is.
+export async function saveFilmOf(
+  ws: Workspace,
+  { languages, ...options }: Omit<FilmOptions, 'languages'> & { languages: Languages | null },
+  sceneId?: string,
+): Promise<string | null> {
+  const own = sceneId ? { ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) } : ws
+  const { film, srt } = await exportFilm(filmParts(own), ws.project.format, () => undefined, { ...options, languages: languages ?? languagesOf(own) })
+  return bridge.saveExport(ws.project.root, targetOf(ws, sceneId), film, srt)
+}
+
 // Saves the film, or one scene of it, as a project of an editing program; where it is, or null when the user gave no place.
 // Without `languages`, its subtitles come in both where there is a second one.
 export function saveEditOf(
@@ -102,8 +116,7 @@ export function saveEditOf(
 ): Promise<string | null> {
   const own = sceneId ? { ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) } : ws
   const title = [ws.project.title, ...(sceneId ? own.scenes.map((s) => s.title.trim() || s.id) : [])].join('-')
-  const second = own.scenes.some((s) => s.subtitles?.some((k) => k.parts.some((p) => p.second?.trim())))
-  return editOf(own, ws.scenes, title, languages ?? (second ? 'both' : 'first'), t, onProgress).then((plan) => bridge.saveEdit(ws.project.root, editor, plan))
+  return editOf(own, ws.scenes, title, languages ?? languagesOf(own), t, onProgress).then((plan) => bridge.saveEdit(ws.project.root, editor, plan))
 }
 
 // The export of a scene's white model or of the whole film, one at a time, kept by the window so it survives a change of scene, page or project. The project
@@ -129,7 +142,6 @@ export function useSceneExport(t: Translate): SceneExport {
       target,
       make.then(({ film, srt }) => bridge.saveExport(root, target, film, srt)),
     )
-  const targetOf = (ws: Workspace, sceneId?: string): ExportTarget => (sceneId ? { kind: 'final', sceneId } : { kind: 'film', title: ws.project.title })
   return {
     progress,
     result,

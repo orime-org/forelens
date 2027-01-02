@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { EDITORS, isDraftEditor, type Editor } from '../shared/edit-plan.js'
 import { LANGUAGES } from '../shared/subtitles.js'
 import type { Tool } from './agent-tools.js'
+import { loadRecords } from './chat-log.js'
 import { draftsFolder } from './edit-files/jianying.js'
+import { filmFiles } from './film-library.js'
 import { tool, type Studio } from './studio.js'
 
 const NAMES: Record<Editor, string> = {
@@ -15,6 +17,40 @@ const NAMES: Record<Editor, string> = {
   otio: 'any program that reads OpenTimelineIO, such as Kdenlive',
 }
 
+const subtitleLanguages = z
+  .enum(LANGUAGES)
+  .optional()
+  .describe('The language of the script, the second one, or both; left out, both where the subtitles have a second language')
+
+// The film as a file, for an agent the user asks for it. Without this an agent joined the scenes with a command of its own,
+// and their voices stayed as loud as each clip happened to come.
+export const exportFilmTool = (root: string, studio: Studio): Tool =>
+  tool(
+    'export_film',
+    'Exports the whole film, or one scene of it, as one video file into `exports`, as the export dialog does: the finished videos that stand in the scenes, one after the other, with their voices equally loud. Use it whenever the user wants the film as a file, and never join the scenes of the film with a command: their loudness would be left as each clip came. A scene without a finished video is shown by its previz. Each call makes a new file, and nothing in the film changes.',
+    z.object({
+      scene: z.string().optional().describe('A scene id; left out, the whole film'),
+      subtitles: z.enum(['picture', 'file']).optional().describe('Drawn into the picture, or as an .srt file beside the video; left out, none'),
+      languages: subtitleLanguages,
+      previz: z
+        .enum(['under', 'right', 'left'])
+        .optional()
+        .describe(
+          'Shows the previz with the film, shot by shot: below it (beside it when the film is upright), or small in the top right or left corner; left out, the film alone',
+        ),
+    }),
+    async ({ scene, subtitles, languages, previz }) => {
+      const made = new TextDecoder().decode(
+        await studio.window({
+          ...{ kind: 'exportFilm', root, sceneId: scene ?? null },
+          ...{ beside: previz ?? null, subtitles: subtitles ?? null, languages: languages ?? null },
+        }),
+      )
+      const without = filmFiles(loadRecords(root)).filter((s) => !s.file && (!scene || s.id === scene))
+      return `Exported to ${relative(root, made)}${subtitles === 'file' ? ', with the subtitles in an .srt file of the same name beside it' : ''}.${without.length > 0 ? ` No finished video yet, so shown by the previz, or left out when there is none: ${without.map((s) => s.title).join(', ')}.` : ''}`
+    },
+  )
+
 // Takes the film to an editing program without the user having to go through the export dialog.
 export const exportEditTool = (root: string, studio: Studio, home: string): Tool =>
   tool(
@@ -23,10 +59,7 @@ export const exportEditTool = (root: string, studio: Studio, home: string): Tool
     z.object({
       editor: z.enum(EDITORS).optional().describe('The program the user chose'),
       scene: z.string().optional().describe('A scene id; left out, the whole film'),
-      subtitles: z
-        .enum(LANGUAGES)
-        .optional()
-        .describe('The language of the script, the second one, or both; left out, both where the subtitles have a second language'),
+      subtitles: subtitleLanguages,
     }),
     async ({ editor, scene, subtitles }) => {
       const here = (e: Editor): boolean => !isDraftEditor(e) || draftsFolder(e, home) !== null
