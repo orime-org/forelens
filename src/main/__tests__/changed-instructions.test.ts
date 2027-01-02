@@ -1,9 +1,12 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCodex } from '../agent-drivers.js'
 import { saveSession, skillsAnew, type AgentRun } from '../agent-run.js'
+
+// The PATH of the login shell, read while the tests run, would take the place of the one with the stand-in.
+vi.hoisted(() => (process.env['SHELL'] = '/usr/bin/false'))
 
 // Stands in for Codex: notes down what it is asked, and answers every turn at once. `old`: it cannot have anything put
 // into a thread.

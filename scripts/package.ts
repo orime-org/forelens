@@ -47,7 +47,6 @@ try {
   await build({
     projectDir: stage,
     dir: !installers,
-    publish: 'never',
     config: {
       appId: 'ai.orime.forelens',
       productName,
@@ -57,6 +56,8 @@ try {
       directories: { output: out },
       files: ['**/*'],
       npmRebuild: false,
+      // With a GitHub token around it would publish, and ask which repository.
+      publish: null,
       artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
       // A program cannot be started from inside the archive.
       ...(withDriver ? { extraResources: [{ from: DRIVER_DIR, to: 'cua-driver' }] } : {}),
