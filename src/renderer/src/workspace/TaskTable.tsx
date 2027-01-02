@@ -148,7 +148,13 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
       ))}
       {r.left.map((x, i) => (
         <p key={i}>
-          <b>{t(x.accepted ? 'review.accepted' : `review.weight.${x.weight}`)}</b> {x.mend}
+          <b>{t(x.accepted ? 'review.accepted' : `review.weight.${x.weight}`)}</b> {x.mend}{' '}
+          {x.disputed && <span className="hint">{t('review.disputed', x.disputed)}</span>}
+        </p>
+      ))}
+      {r.settled.map((x) => (
+        <p key={x.what}>
+          <b>{t('review.settled')}</b> {x.what} <span className="hint">{t('review.settledWhy', { why: x.why, found: x.found })}</span>
         </p>
       ))}
       {r.proposals.map((p) => (

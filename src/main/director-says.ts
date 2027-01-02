@@ -7,7 +7,7 @@ import type { Studio } from './studio.js'
 // What three rounds did not mend goes to the director before the user: the maker has tried what they know. The director
 // gives them another way once. What is still wrong then goes to the user, with what the director did and advises.
 
-const DIRECTS = `You are the director of this film. Something made for it was judged by somebody with no part in it, and after several rounds of mending a severe fault is still there. Whoever makes it has tried what they know; now it is yours. Open the files that are named, read what was asked for, and find out why it does not come right: most often what is asked cannot be made like this, or it is not what the story needs.
+const DIRECTS = `You are the director of this film. Something made for it was judged by somebody with no part in it, and after several rounds of mending a severe fault is still there. Whoever makes it has tried what they know, or does not agree that it is one: their reason, and what somebody new made of it, then stand beside it. Now it is yours. Look for yourself who is right; when it is good as it is, give no other way and tell the user so. Open the files that are named, read what was asked for, and find out why it does not come right: most often what is asked cannot be made like this, or it is not what the story needs.
 
 Say it in the language the film is written in, in plain words, to somebody who has not read the review. Change neither what the user decided nor what the story tells. Answer once with the judge tool, then end.`
 const ADVICE = z

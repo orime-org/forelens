@@ -128,6 +128,12 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .describe(
           "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, which picture it is made from has been replaced since, or what came out wrong in a clip made from it because of it; small things its review left are no reason",
         ),
+      meant: z
+        .array(z.string().min(1))
+        .default([])
+        .describe(
+          'When its words were turned down and you do not agree with a point, or what it asks for is meant so: which point, and why it is no fault, by what the words, a file, the plan or the user says. Whoever judges the words next reads it and decides',
+        ),
       full_size_wanted: z
         .string()
         .min(1)
@@ -166,6 +172,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           scene,
           shows,
           not_seen = [],
+          meant,
           state,
           new_base: anew,
           without_white_model: free,
@@ -213,7 +220,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           .flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
         if (faulty.length > 0)
           throw new Error(
-            `Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first, or, when the user has said that one is good as it is, put that down with accept_result.`,
+            `Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first; when you do not agree with what was found, answer_review has somebody new decide; or, when the user has said that one is good as it is, put that down with accept_result.`,
           )
         const files = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string')
         const unknown = ofUnknownOrigin(
@@ -408,6 +415,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               ...given,
               plan,
               whole: scene !== undefined,
+              meant,
               ...(clip ? { room: roomFor(String(asked['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
               causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
               ...(clip

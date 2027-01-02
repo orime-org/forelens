@@ -45,6 +45,7 @@ export const KeptSchema = ReviewRecordSchema.extend({
   title: z.string().catch(''),
   history: ReviewRecordSchema.shape.history.catch([]),
   left: ReviewRecordSchema.shape.left.catch([]),
+  settled: ReviewRecordSchema.shape.settled.catch([]),
   proposals: ReviewRecordSchema.shape.proposals.catch([]),
   rounds: z.number().catch(0),
   // These rounds were those of a scene's first clip.
@@ -63,6 +64,7 @@ export const unjudged = (stage: Stage, title: string): Kept => ({
   title,
   history: [],
   left: [],
+  settled: [],
   rounds: 0,
   proposals: [],
   verdicts: {},
@@ -79,7 +81,7 @@ export interface Question {
 }
 export type Fault = Question & Verdict
 
-const weights = (
+export const weights = (
   stage: Stage,
 ): string => `- severe: it could never happen in the real world, or nobody would ever do it so: a body whose parts go against each other, a hand, a thing or a person that passes through something, hangs in the air, moves by itself or is suddenly elsewhere, light that goes although its lamp is on or stays when it is out, a thing larger than the one it lies in, goes into or came out of, something that has happened before a cut and happens again after it, snow without a track behind somebody who is seen walking through it. Whoever watches knows this from their own life, so it is severe wherever it can be seen, however short or small, and never put down as a matter of acting or of a detail. Or ${once(stage) || stage === 'words' ? 'two things that are said or shown contradict each other, so that nobody could make a film that follows both' : 'somebody watching the film could no longer follow what happens or tell who is who'}.
 - major: somebody who knows the story and its shots, but has read no prompt and seen no list, watches it once at its own speed and would say by themselves that something is wrong: a person who should not be there, a line in the wrong shot, an action or a feeling that is missing, a camera so much nearer, further or to the side than its white model that it is another picture.
@@ -129,7 +131,7 @@ const WAYS = [
   'Others judge it too, each in their own way. Yours is to measure and to follow. Take every person, hand and thing one at a time through all there is to see. How large is it beside what it touches, lies in or comes out of, in every picture where both are seen: say it as a ratio, and hold the ratios against each other, against the sizes that are given and against what the thing is in life; what fits into something cannot be larger than it. Where is it, which way does it face, in whose hand, in what state, and how did it get from there to where the next picture has it? Whatever changes without somebody changing it is a fault, and a wrong size that can be seen is one too.',
 ]
 
-const AnswerSchema = z.object({
+export const AnswerSchema = z.object({
   verdicts: z.array(
     z.object({
       n: z.number().int().positive().describe('The number of the question'),
@@ -177,7 +179,7 @@ export interface Judging {
   words?: string
 }
 
-const plain = (words: string): string => words.replace(/\s+/g, ' ').trim()
+export const plain = (words: string): string => words.replace(/\s+/g, ' ').trim()
 
 // Whether nobody has to be called: every question is answered, or is not looked at twice.
 export const allSettled = (questions: Question[], known: Kept): boolean => unanswered(questions, known, null).length === 0
@@ -251,6 +253,7 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
         verdicts: Object.fromEntries(verdicts),
         seen: seen(),
         taken,
+        settled: known.settled,
         proposals: [...known.proposals, ...proposed],
         ...(directed ? { directed } : {}),
       },
@@ -272,6 +275,11 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
       ...(taken.length > 0
         ? [
             `The user knows of these and takes them as they are:\n${taken.map((x) => `- ${x}`).join('\n')}\nNone of them is a fault any more, however it would be put now: weigh what else you find by itself.`,
+          ]
+        : []),
+      ...(known.settled.length > 0
+        ? [
+            `These were named before. Whoever made it gave a reason, and somebody new held it against the files and found that they are no fault:\n${known.settled.map((x) => `- ${x.what}\n  The reason: ${x.why}`).join('\n')}\nWhere the same reason still holds, it is no fault now either.`,
           ]
         : []),
       ...(own?.proposes && known.proposals.length > 0

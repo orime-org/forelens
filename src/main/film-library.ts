@@ -146,6 +146,7 @@ export function affectedBy(root: string, files: string[]): string {
     from.filter((f) => assetOf(library, f)),
   ).filter((f) => !files.includes(f))
   return [
+    'What you do not agree with, answer with answer_review before you make anything again. The rest you mend.',
     'It was made from the following. Find the step the fault came in at and mend it there, not further down:',
     ...listedFiles(library, from),
     ...(rest.length > 0

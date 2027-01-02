@@ -36,6 +36,7 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__review_scene: 'review',
   mcp__forelens__judge: 'review',
   mcp__forelens__review_film: 'review',
+  mcp__forelens__answer_review: 'review',
   mcp__forelens__accept_result: 'library',
   mcp__forelens__record_video: 'record',
   mcp__forelens__photograph_set: 'shoot',

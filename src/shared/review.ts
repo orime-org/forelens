@@ -49,7 +49,17 @@ export const ReviewRecordSchema = z.object({
   by: z.string().optional(),
   history: z.array(RoundSchema),
   // What is still to be mended or was let go, as the judge put it.
-  left: z.array(z.object({ weight: z.enum(WEIGHTS), mend: z.string(), accepted: z.boolean().default(false) })),
+  left: z.array(
+    z.object({
+      weight: z.enum(WEIGHTS),
+      mend: z.string(),
+      accepted: z.boolean().default(false),
+      // The one who made it does not agree, and what somebody new found who read their reason.
+      disputed: z.object({ why: z.string(), found: z.string() }).optional(),
+    }),
+  ),
+  // What is no fault after all: the reason of the one who made it held.
+  settled: z.array(z.object({ what: z.string(), why: z.string(), found: z.string() })).default([]),
   // How often it was turned down since it last went on.
   rounds: z.number(),
   proposals: z.array(ProposalSchema).default([]),

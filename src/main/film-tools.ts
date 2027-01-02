@@ -54,6 +54,7 @@ import { reviewFilmTool } from './film-review-tool.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
+import { disagreeTool } from './disagree.js'
 import { exportEditTool } from './edit-tool.js'
 import { reviewSceneTool } from './white-review.js'
 
@@ -607,6 +608,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         return letGo(root, file) || old ? `${file} is taken as it is.` : `Nothing holds ${file} back.`
       },
     ),
+    disagreeTool(root, studio, judge, asActor),
     reviewFilmTool(root, studio, agentId, judge, keep, asActor),
     tool(
       'list_models',

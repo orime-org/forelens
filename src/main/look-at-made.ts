@@ -185,6 +185,34 @@ async function seenWith(root: string, studio: Studio, keep: (file: string, bytes
 // character, the others by THINGS or DIRECTOR.
 export type AsActor = (name: string, title: string, look: (judge: Judge) => Promise<string>) => Promise<string>
 
+// Somebody's look at what is their own in something that was made, as their own work.
+async function theirLook(
+  root: string,
+  studio: Studio,
+  look: Look,
+  own: Owned,
+  asActor: AsActor,
+  more: { pictures: string[]; given: string[] } = { pictures: [], given: [] },
+): Promise<string> {
+  const said = await asActor(own.name, look.title, async (self) => {
+    const mine = {
+      ...look,
+      subject: `own ${own.name} ${look.subject}`,
+      own,
+      pictures: [...look.pictures, ...more.pictures],
+      given: [...look.given, ...more.given],
+    }
+    const found = await lookAt(root, mine, self)
+    return inOwnWords([found.open, found.left], found.proposed, (key) => studio.text(key))
+  })
+  return `${studio.text(`gen.looked.own${byKey(own.name)}`, { name: own.name })}\n${said}`
+}
+// The director looks last at the clip of a scene, once nobody else has anything severe left; empty when it is not their turn.
+export async function directorLooks(root: string, studio: Studio, look: Look, asActor: AsActor | undefined): Promise<string> {
+  if (!asActor || look.shots.length === 0 || look.plan.scenes.length === 0 || look.files.some((f) => wrongWith(root, f))) return ''
+  return theirLook(root, studio, look, { name: DIRECTOR, about: wholeFilm(planIn(loadRecords(root))), of: 'clip' }, asActor)
+}
+
 // Has somebody who did not make it look at and read what is heard of what came back, whoever plays in it look at themself,
 // and the one who has the places, things and sounds at those; at the scene of a clip the director looks last, once nothing
 // severe is left. Says what they found, in the words of a report. Nothing for the full size of a clip that was looked at as
@@ -299,20 +327,7 @@ export async function lookAtMade(
     const of: NonNullable<Look['own']>['of'] =
       media === 'audio' || (media === 'video' && made.scenes.length === 0) ? 'voice' : media === 'video' ? 'clip' : 'picture'
     const inScene = media === 'video' && made.scenes.length > 0
-    const theirs = async (own: Owned, more: { pictures: string[]; given: string[] } = { pictures: [], given: [] }): Promise<string> => {
-      const said = await asActor!(own.name, look.title, async (self) => {
-        const mine = {
-          ...look,
-          subject: `own ${own.name} ${look.subject}`,
-          own,
-          pictures: [...pictures, ...more.pictures],
-          given: [...look.given, ...more.given],
-        }
-        const found = await lookAt(root, mine, self)
-        return inOwnWords([found.open, found.left], found.proposed, text)
-      })
-      return `${studio.text(`gen.looked.own${byKey(own.name)}`, { name: own.name })}\n${said}`
-    }
+    const theirs = (own: Owned, more?: { pictures: string[]; given: string[] }): Promise<string> => theirLook(root, studio, look, own, asActor!, more)
     const things = asActor && (inScene || (media === 'image' && made.shows && !isCharacter(library, made.shows)))
     const [{ open, left }, ...selves] = await Promise.all([
       lookAt(root, look, judge),
@@ -325,7 +340,7 @@ export async function lookAtMade(
           ]
         : []),
     ])
-    if (asActor && inScene && files.every((f) => !wrongWith(root, f))) selves.push(await theirs({ name: DIRECTOR, about: wholeFilm(film), of: 'clip' }))
+    selves.push(await directorLooks(root, studio, look, asActor))
     const points = left ? left.split(/\n(?=- \[)/) : []
     const major = points.filter((p) => !p.startsWith('- [minor]')).join('\n')
     const minor = points.filter((p) => p.startsWith('- [minor]')).length

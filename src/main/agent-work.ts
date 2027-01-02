@@ -105,6 +105,7 @@ const OUTLASTING: Record<string, Stage> = {
   generate: 'words',
   review_scene: 'white',
   review_film: 'film',
+  answer_review: 'sample',
   write_plan: 'script',
   add_to_library: 'cast',
   task_table: 'work',

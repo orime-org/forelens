@@ -424,6 +424,8 @@ export interface Words {
   causes: string[]
   // What the register says of what is seen in it.
   register?: string | undefined
+  // Why the one who wrote them does not agree with what was found in them.
+  meant?: string[] | undefined
   // How long the words are, and may be.
   room?: { is: number; most: number } | undefined
 }
@@ -454,6 +456,7 @@ export const wordsText = (w: Words, asked: (Question & { n: number })[], of: Que
     ...(w.register ? ['', w.register] : []),
     ...(w.causes.length > 0 ? ['', 'What happens in the white model, and what causes it:', ...w.causes.map((c) => `- ${c}`)] : []),
     '',
+    ...(w.meant?.length ? [saidOn(w.meant), ''] : []),
     `Judge ${asked.length === of.length ? 'all of these' : 'these; the others are settled'}:`,
     ...asked.map((q) => `${q.n}. ${q.text}`),
   ].join('\n')
@@ -540,18 +543,34 @@ export interface Look {
 
 // How much of what somebody found about themself still holds the work back: the director has the last word on it, so
 // once it was turned down as often as anything is, it is only told.
-const holding = (l: Kept & { by?: string | undefined }, strict?: boolean): ReviewRecord['left'] => (l.by && l.rounds >= ROUNDS ? [] : heldBackBy(l, strict))
+const holding = (l: Looked, strict?: boolean): ReviewRecord['left'] => (l.by && l.rounds >= ROUNDS ? [] : heldBackBy(l, strict))
 
 // How what was made for one subject stands: which files the last look was at, besides what every review keeps.
-const LookedSchema = KeptSchema.extend({ files: z.array(z.string()) })
+const LookedSchema = KeptSchema.extend({
+  files: z.array(z.string()),
+  // What those who judged it went by and were given, so that somebody new can hold a reason against the same.
+  asked: z.object({ instructions: z.string(), given: z.string() }).optional().catch(undefined),
+  look: z.custom<Look>().optional(),
+})
+type Looked = z.infer<typeof LookedSchema> & { by?: string | undefined }
 const lookFile = (root: string, subject: string): string => join(folder(root), `made-${hash(subject)}.json`)
-function looked(file: string): z.infer<typeof LookedSchema> | null {
+function looked(file: string): Looked | null {
   try {
-    return LookedSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+    return LookedSchema.extend({ by: z.string().optional() }).parse(JSON.parse(readFileSync(file, 'utf8')))
   } catch {
     return null // nothing was looked at
   }
 }
+
+// Every last look a file was in, by where it is kept.
+export const looksAt = (root: string, file: string): { at: string; l: Looked }[] =>
+  !existsSync(folder(root))
+    ? []
+    : readdirSync(folder(root)).flatMap((name) => {
+        const at = join(folder(root), name)
+        const l = name.startsWith('made-') ? looked(at) : null
+        return l?.files.includes(file) ? [{ at, l }] : []
+      })
 
 // Has somebody who did not make it look at and read what is heard of a picture, clip or sound.
 export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found & { proposed: Proposal[] }> {
@@ -580,6 +599,29 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
   const questions: Question[] = parts.map((text) => ({ key: hash(...l.files, text), text }))
   const file = lookFile(root, l.subject)
   const before = looked(file)
+  const instructions = [...(l.own ? [ownerJudge(l.own.name)] : []), ...(l.own?.name === DIRECTOR ? [] : [LOOK_JUDGE])].join('\n\n')
+  const given = [
+    `It is: ${l.title}.`,
+    ...(l.own ? ['', l.own.about] : []),
+    ...(l.shots.length > 0 && l.own ? ['', 'Its shots:', ...l.shots.map((x) => `- ${x}`)] : []),
+    ...(l.pictures.length > 0 ? ['', 'What to look at:', ...l.pictures.map((p) => `- ${p}`)] : []),
+    ...(l.heard === null ? [] : ['', 'What is heard in it:', l.heard]),
+    ...(l.given.length > 0 ? ['', 'What it was made from, to hold it against:', ...l.given.map((g) => `- ${g}`)] : []),
+    '',
+    'THE WORDS it was made from, from here',
+    l.prompt,
+    'to here.',
+    '',
+    filmText(l.plan),
+    ...l.plan.scenes.map(sceneText),
+    ...(l.causes.length > 0
+      ? [
+          '',
+          'What happens in the white model, and what causes it; look whether each happens here at that moment, and whether its cause is there:',
+          ...l.causes.map((c) => `- ${c}`),
+        ]
+      : []),
+  ].join('\n')
   const { open, left, proposed } = await judgeOpen({
     questions,
     own: l.own && { proposes: l.own.of === 'clip' && proposes(l.own.name) },
@@ -589,35 +631,17 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       history: before?.history ?? [],
       rounds: before?.rounds ?? 0,
       proposals: before?.proposals ?? [],
+      settled: before?.settled ?? [],
       directed: before?.directed,
     },
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify({ ...kept, files: l.files, ...(l.own ? { by: l.own.name } : {}) }, null, 1))
+      writeFileSync(file, JSON.stringify({ ...kept, files: l.files, ...(l.own ? { by: l.own.name } : { asked: { instructions, given }, look: l }) }, null, 1))
     },
-    instructions: [...(l.own ? [ownerJudge(l.own.name)] : []), ...(l.own?.name === DIRECTOR ? [] : [LOOK_JUDGE])].join('\n\n'),
+    instructions,
     message: () =>
       [
-        `It is: ${l.title}.`,
-        ...(l.own ? ['', l.own.about] : []),
-        ...(l.shots.length > 0 && l.own ? ['', 'Its shots:', ...l.shots.map((x) => `- ${x}`)] : []),
-        ...(l.pictures.length > 0 ? ['', 'What to look at:', ...l.pictures.map((p) => `- ${p}`)] : []),
-        ...(l.heard === null ? [] : ['', 'What is heard in it:', l.heard]),
-        ...(l.given.length > 0 ? ['', 'What it was made from, to hold it against:', ...l.given.map((g) => `- ${g}`)] : []),
-        '',
-        'THE WORDS it was made from, from here',
-        l.prompt,
-        'to here.',
-        '',
-        filmText(l.plan),
-        ...l.plan.scenes.map(sceneText),
-        ...(l.causes.length > 0
-          ? [
-              '',
-              'What happens in the white model, and what causes it; look whether each happens here at that moment, and whether its cause is there:',
-              ...l.causes.map((c) => `- ${c}`),
-            ]
-          : []),
+        given,
         '',
         judged(
           questions.map((q, i) => ({ ...q, n: i + 1 })),
@@ -632,11 +656,9 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
 // What was found wrong with a file that was made and has not been let go; null when nothing holds it back. `strict`: from
 // being made in its full size, which waits for more than what is made next.
 export function wrongWith(root: string, file: string, strict?: boolean): string | null {
-  if (!existsSync(folder(root))) return null
-  for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
-    const l = looked(join(folder(root), name))
-    const wrong = l?.files.includes(file) ? holding(l, strict) : []
-    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l!.by ? foundBy(l!.by) : l!.title, ...x })))
+  for (const { l } of looksAt(root, file)) {
+    const wrong = holding(l, strict)
+    if (wrong.length > 0) return told(wrong.map((x) => ({ text: l.by ? foundBy(l.by) : l.title, ...x })))
   }
   return null
 }
@@ -654,14 +676,11 @@ export const lookedSince = (root: string, file: string, then: number): boolean =
 // what those seen in it found about themselves.
 export function letGo(root: string, file: string, own = false): boolean {
   let found = false
-  if (existsSync(folder(root)))
-    for (const name of readdirSync(folder(root)).filter((f) => f.startsWith('made-'))) {
-      const at = join(folder(root), name)
-      const l = looked(at)
-      if (!l?.files.includes(file) || (own && !l.by) || heldBackBy(l, true).length === 0) continue
-      writeFileSync(at, JSON.stringify({ ...l, rounds: 0, left: l.left.map((x) => ({ ...x, accepted: true })) }, null, 1))
-      found = true
-    }
+  for (const { at, l } of looksAt(root, file)) {
+    if ((own && !l.by) || heldBackBy(l, true).length === 0) continue
+    writeFileSync(at, JSON.stringify({ ...l, rounds: 0, left: l.left.map((x) => ({ ...x, accepted: true })) }, null, 1))
+    found = true
+  }
   return found
 }
 
@@ -758,16 +777,17 @@ export async function lookAtFile(
 ): Promise<Found> {
   const at = lookFile(root, l.subject)
   const questions = l.questions.map((text) => ({ key: hash(l.mark, text), text }))
+  const given = [...l.about, '', filmText(l.plan), ...l.plan.scenes.map(sceneText)].join('\n')
   const { open, left } = await judgeOpen({
     questions,
     known: { ...(looked(at) ?? unjudged('sample', l.title)), seen: [] },
     keep: (kept) => {
       mkdirSync(dirname(at), { recursive: true })
-      writeFileSync(at, JSON.stringify({ ...kept, files: [l.file] }, null, 1))
+      writeFileSync(at, JSON.stringify({ ...kept, files: [l.file], asked: { instructions: l.instructions, given } }, null, 1))
     },
     panel: true,
     instructions: l.instructions,
-    message: (asked) => [...l.about, '', filmText(l.plan), ...l.plan.scenes.map(sceneText), '', judged(asked, questions)].join('\n'),
+    message: (asked) => [given, '', judged(asked, questions)].join('\n'),
     // Nobody is asked whether it is made again: whoever had it made decides that.
     judge: (...given) => l.judge(...given),
     signal,
