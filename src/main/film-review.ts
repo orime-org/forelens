@@ -19,6 +19,8 @@ import {
   BODY_IN_CLIP,
   BODY_IN_WORDS,
   COUNT_IN_CLIP,
+  SIZE_IN_CLIP,
+  SIZES,
   COUNT_IN_WORDS,
   LISTED,
   HELD,
@@ -585,6 +587,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
+  const sized = (l.counted ?? []).flatMap((x) => (x.includes(SIZES) ? [`${x.split(':')[0]}: ${x.split(SIZES)[1]}`] : []))
   const noted = l.shots.length > 0 && (!l.own || l.own.name === DIRECTOR) ? await wantedOfFilm(root, judge) : []
   if (l.own && noted.length > 0) parts.push(NOTED(noted))
   if (l.told && !l.own) parts.push(AS_TOLD(l.told))
@@ -592,7 +595,8 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
   if (l.shots.length > 0 && !l.own)
     parts.push(
       BODY_IN_CLIP,
-      ...(l.counted?.length ? [COUNT_IN_CLIP(l.counted)] : []),
+      ...(l.counted?.length ? [COUNT_IN_CLIP(l.counted.map((x) => x.split(SIZES)[0]!))] : []),
+      ...(sized.length > 0 ? [SIZE_IN_CLIP(sized)] : []),
       THINGS_IN_CLIP,
       WEATHER_IN_CLIP,
       EMPTY_IN_CLIP,

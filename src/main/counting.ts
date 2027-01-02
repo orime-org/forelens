@@ -1,8 +1,10 @@
 import { resolveSegments } from '../shared/edit-version.js'
 import { isExtra, type SceneBundle } from '../shared/scene-file.js'
+import { shotFrames } from '../shared/shot-page.js'
 import { countProblems, inShot, pieceNames, type Piece } from '../shared/workspace/things.js'
 import { loadRecords } from './chat-log.js'
 import { planIn } from './plan.js'
+import { SIZES } from './review-questions.js'
 import type { Studio } from './studio.js'
 
 // Holds a scene, and what is made from it, against the film's list of things: first how many of each are there, since
@@ -58,6 +60,46 @@ export interface ShotCount {
   seen: Piece[]
   // On the list for this shot and built of nothing, so nobody can tell from the white model whether it is seen.
   unbuilt: Piece[]
+  // How large the small things in it are, worked out and not guessed.
+  sizes: string[]
+}
+
+// What a hand can take up, in metres, and how long the hand is.
+const SMALL = 0.3
+const HAND = 0.18
+// Less than this part of the picture's height nobody could measure in it.
+const SEEN = 0.04
+
+// The small things of a shot near enough to be measured: words in centimetres did not hold them, so each is told beside
+// a hand and by how much of the picture's height its longest side fills at the moment the camera is nearest to it.
+export function smallInShot(b: SceneBundle, shot: { shotId: string; cameraId: string; startFrame: number; endFrame: number }, ids: string[]): string[] {
+  const small = ids.filter((id) => b.shapes[id] && b.scene.entities[id]?.kind !== 'character' && Math.max(...b.shapes[id].size) <= SMALL)
+  if (small.length === 0) return []
+  const most: Record<string, number> = {}
+  // ponytail: twice a second at 24 frames and the last frame; where something is nearer for less it is told a little too small.
+  for (let at = shot.startFrame; at < shot.endFrame; at = at === shot.endFrame - 1 ? shot.endFrame : Math.min(at + 12, shot.endFrame - 1)) {
+    const { camera, things } = shotFrames(b, { ...shot, startFrame: at, endFrame: at + 1 })[0]!
+    const way = camera.target.map((v, i) => v - camera.position[i]!)
+    const long = Math.hypot(...way)
+    for (const id of small) {
+      const deep = way.reduce((sum, v, i) => sum + (v / long) * (things[id]!.position[i]! - camera.position[i]!), 0)
+      if (deep <= 0) continue
+      const filled = Math.max(...b.shapes[id]!.size) / (2 * deep * Math.tan((camera.fov * Math.PI) / 360))
+      most[id] = Math.max(most[id] ?? 0, filled)
+    }
+  }
+  const told = Object.entries(most)
+    .filter(([, filled]) => filled >= SEEN)
+    .map(([id, filled]) => {
+      const size = b.shapes[id]!.size
+      const cm = [...size]
+        .sort((x, y) => y - x)
+        .slice(0, 2)
+        .map((m) => Number((m * 100).toFixed(1)))
+      const beside = Math.max(...size) / HAND
+      return `${b.names[id] ?? id} ${cm.join(' x ')} cm, ${beside.toFixed(beside < 1 ? 2 : 1)} of a hand's length, ${filled > 1 ? 'larger than the picture is high' : `at most ${Math.round(filled * 100)}% of the picture's height`}`
+    })
+  return [...new Set(told)]
 }
 
 // What each shot of the final cut shows of the list, read from the white model; null while there is no list. `share`:
@@ -73,8 +115,13 @@ export async function countShots(studio: Studio, root: string, scene: string, b:
     id.startsWith('model:') ? [b.models.find((m) => `model:${m.id}` === id)?.no ?? []].flat() : (b.numbers?.[id] ?? [])
   const not = new Set((b.notBuilt ?? []).map((n) => n.no))
   return resolveSegments(b.cut, b.scene.lengthFrames).map((x, i) => {
+    const sizes = smallInShot(
+      b,
+      x,
+      (seen[x.shotId] ?? []).filter((id) => numbersOf(id).length > 0),
+    )
     const no = new Set((seen[x.shotId] ?? []).flatMap(numbersOf))
-    return { shot: i + 1, from: x.startFrame, to: x.endFrame, seen: pieces.filter((p) => no.has(p.no)), unbuilt: pieces.filter((p) => not.has(p.no)) }
+    return { shot: i + 1, from: x.startFrame, to: x.endFrame, seen: pieces.filter((p) => no.has(p.no)), unbuilt: pieces.filter((p) => not.has(p.no)), sizes }
   })
 }
 
@@ -94,5 +141,5 @@ export const shotLists = (shots: ShotCount[], fps: number, start = 0, end = Infi
     .map((s) => {
       const at = (frame: number): string => ((Math.min(Math.max(frame, start), end) - start) / fps).toFixed(1)
       const plain = (all: Piece[]): string => pieceNames(all.map((p) => ({ no: p.no, name: p.name, from: 1, until: Infinity })))
-      return `${at(s.from)}-${at(s.to)} s: ${plain(s.seen) || 'nothing of the list'}${s.unbuilt.length > 0 ? `. Besides these, wherever the camera sees so far: ${plain(s.unbuilt)}` : ''}`
+      return `${at(s.from)}-${at(s.to)} s: ${plain(s.seen) || 'nothing of the list'}${s.unbuilt.length > 0 ? `. Besides these, wherever the camera sees so far: ${plain(s.unbuilt)}` : ''}${s.sizes.length > 0 ? `${SIZES}${s.sizes.join('; ')}` : ''}`
     })
