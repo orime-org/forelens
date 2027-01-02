@@ -58,6 +58,8 @@ try {
       npmRebuild: false,
       // With a GitHub token around it would publish, and ask which repository.
       publish: null,
+      // The usual one starts only where libfuse2 is installed, which Ubuntu no longer does.
+      toolsets: { appimage: '1.0.3' },
       artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
       // A program cannot be started from inside the archive.
       ...(withDriver ? { extraResources: [{ from: DRIVER_DIR, to: 'cua-driver' }] } : {}),

@@ -7,17 +7,18 @@ let unread = ''
 process.stdin.setEncoding('utf8').on('data', (chunk) => (unread += chunk))
 
 const { mcpServers } = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1])
+const told = readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file') + 1], 'utf8')
 const callTool = async (id, name, args) => {
   const reply = await fetch(mcpServers.forelens.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) })
   return (await reply.json()).result
 }
-if (process.argv.some((a) => a.startsWith('You judge '))) {
+if (told.startsWith('You judge ')) {
   // Asked to judge something: everything holds, or the first thing does not while e2e-severe is there. Whoever looks at
   // what is their own finds nothing: the user is asked only about what somebody with no part in it found.
   while (!unread.includes('\n')) await new Promise((done) => setTimeout(done, 5))
   const { message } = JSON.parse(unread.split('\n')[0])
   const asked = typeof message.content === 'string' ? message.content : message.content.map((c) => c.text ?? '').join('\n')
-  const severe = existsSync('e2e-severe') && !process.argv.some((a) => /^You judge (yourself|what is yours|a scene of a film as its director)/.test(a))
+  const severe = existsSync('e2e-severe') && !/^You judge (yourself|what is yours|a scene of a film as its director)/.test(told)
   await callTool(1, 'judge', { verdicts: [...asked.matchAll(/^(\d+)\. /gm)].map((m, i) => severe && i === 0 ? { n: Number(m[1]), noticed: 'The bag is another one', found: 'two bags', holds: false, weight: 'severe', mend: 'one bag' } : { n: Number(m[1]), found: 'as written', holds: true }),
     // The actor of a scene in 3D has an idea of their own.
     ...(asked.includes('Its shots as they stand in 3D') ? { proposals: ['Shot 1: nearer, so that my face is seen'] } : {}),

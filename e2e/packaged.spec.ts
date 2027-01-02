@@ -12,6 +12,8 @@ test('opens as it is installed and shows the sample film', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'forelens-installed-'))
   const app = await electron.launch({
     executablePath: installed!,
+    // As users start it: Playwright turns the sandbox off on Linux unless told otherwise.
+    chromiumSandbox: true,
     args: [`--lang=${LANG}`, `--user-data-dir=${userData}`],
     env: { ...process.env, HOME: userData, USERPROFILE: userData },
   })
