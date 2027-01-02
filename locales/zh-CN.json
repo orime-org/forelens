@@ -279,6 +279,7 @@
   "viewer.followLive": "跟随 · {camera} · {focal} · 正在上画",
   "viewer.preview": "预演 · 当前上画：{camera} · {focal}",
   "viewer.noFinal": "还没有成品",
+  "viewer.undrawable": "这台电脑现在画不出 3D 画面。请更新显卡驱动，再重新打开 ForeLens。",
   "viewer.version": "第 {version} 版",
   "viewer.inUse": "在用",
   "viewer.pipSwap": "点一下换到主屏",

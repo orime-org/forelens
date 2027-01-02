@@ -279,6 +279,7 @@
   "viewer.followLive": "따라가기 · {camera} · {focal} · 송출 중",
   "viewer.preview": "미리보기 · 송출 중: {camera} · {focal}",
   "viewer.noFinal": "아직 완성본이 없습니다",
+  "viewer.undrawable": "지금 이 컴퓨터에서는 3D 화면을 그릴 수 없습니다. 그래픽 드라이버를 업데이트한 뒤 ForeLens를 다시 열어 주세요.",
   "viewer.version": "버전 {version}",
   "viewer.inUse": "사용 중",
   "viewer.pipSwap": "클릭하면 메인 화면과 바뀝니다",

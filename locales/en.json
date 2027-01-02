@@ -279,6 +279,7 @@
   "viewer.followLive": "Following · {camera} · {focal} · on air",
   "viewer.preview": "Preview · on air: {camera} · {focal}",
   "viewer.noFinal": "No finished video yet",
+  "viewer.undrawable": "This computer cannot draw 3D right now. Update the graphics driver, then open ForeLens again.",
   "viewer.version": "Version {version}",
   "viewer.inUse": "In use",
   "viewer.pipSwap": "Click to swap with the main picture",

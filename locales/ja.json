@@ -279,6 +279,7 @@
   "viewer.followLive": "追従 · {camera} · {focal} · オンエア中",
   "viewer.preview": "プレビュー · オンエア：{camera} · {focal}",
   "viewer.noFinal": "まだ完成版はありません",
+  "viewer.undrawable": "このパソコンでは今、3D を描画できません。グラフィックスドライバーを更新してから、ForeLens を開き直してください。",
   "viewer.version": "バージョン {version}",
   "viewer.inUse": "使用中",
   "viewer.pipSwap": "クリックでメイン画面と入れ替え",

@@ -140,6 +140,7 @@ export function Stage(props: Props): JSX.Element {
   const pipBox = useRef<HTMLButtonElement>(null)
   const thumbs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const renderer = useRef<THREE.WebGLRenderer | null>(null)
+  const [undrawable, setUndrawable] = useState(false)
   // Opening the stage asks for several draws at once; they wait for the one that comes when it is laid out.
   const laidOut = useRef(false)
   const video = useRef<HTMLVideoElement>(null)
@@ -401,6 +402,7 @@ export function Stage(props: Props): JSX.Element {
   // Should the graphics card take the picture away, a new one takes its place.
   useEffect(() => {
     let timer = 0
+    let failed = 0
     const put = (): void => {
       renderer.current?.domElement.remove()
       try {
@@ -409,9 +411,12 @@ export function Stage(props: Props): JSX.Element {
         r.domElement.addEventListener('webglcontextlost', lost, { once: true })
         host.current!.prepend(r.domElement)
         renderer.current = r
+        failed = 0
+        setUndrawable(false)
         latestDraw.current()
       } catch {
-        // The graphics process may be on its way back up.
+        // The graphics process may be on its way back up. After two seconds the user is told, and it is tried on.
+        if (++failed === 4) setUndrawable(true)
         lost()
       }
     }
@@ -592,6 +597,11 @@ export function Stage(props: Props): JSX.Element {
           }}
         >
           <div className="viewer-surface" ref={surface} />
+          {undrawable && !finalVideo && (
+            <p className="none viewer-undrawable" data-testid="undrawable">
+              {t('viewer.undrawable')}
+            </p>
+          )}
           {finalVideo &&
             [...new Set([finalVideo, props.nextVideo])].map(
               (url) =>
