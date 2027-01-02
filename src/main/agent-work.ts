@@ -30,6 +30,7 @@ export function inBackground(
     made,
     keep,
     said,
+    forAgent,
   }: {
     jobId?: string
     reportTo?: Task['reportTo'] | null | undefined
@@ -37,6 +38,8 @@ export function inBackground(
     keep?: { cwd: string; asked?: string | undefined; reportTo: Task['reportTo'] }
     // Its report is what the agent has to say, and is not given back to it.
     said?: true
+    // Written to the agent and not to the user.
+    forAgent?: true | undefined
   },
 ): void {
   // What a job starts belongs to the agent whose job it is.
@@ -58,6 +61,7 @@ export function inBackground(
       report: text,
       ...(reportTo === undefined ? {} : { reportTo }),
       ...(made ? { for: made } : {}),
+      ...(forAgent ? { forAgent } : {}),
     })
   }
   report('started', '')
@@ -156,6 +160,8 @@ export function outlasting(
             jobId,
             reportTo: run.reportTo ?? null,
             made: stage === 'words' ? madeFor({ scene, scenes }) : undefined,
+            // What became of a generation is told in the user's language.
+            forAgent: tool.name === 'generate' ? undefined : true,
             keep: { cwd: run.cwd, asked: askedIn(z.object({ input: z.unknown() }).safeParse(raw).data?.input), reportTo: run.reportTo },
           })
         },

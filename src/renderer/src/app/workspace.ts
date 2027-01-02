@@ -92,6 +92,7 @@ export type WorkspaceAction =
       report: string
       state: 'done' | 'failed' | 'stopped' | 'cut' | 'said'
       reportTo?: Task['reportTo']
+      forAgent?: true
     }
   // An agent finished work another agent handed it: its reply goes back to that agent to check and carry on.
   | { type: 'reportBack'; from: string; to: NonNullable<Task['reportTo']>; text: string }

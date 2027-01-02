@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cutsOf, GREY, movesIn, stepBetween, type Step } from '../camera-moves.js'
+import { cutsOf, GREY, movesIn, movesWords, stepBetween, type Step } from '../camera-moves.js'
 
 // A picture of many soft spots, seen with the camera so far to the right and down, in widths of it, and so near. `man`: a
 // dark block that stands so far across it, whatever the camera does.
@@ -32,7 +32,7 @@ describe('a step of the camera', () => {
 
 describe('the moves of a shot', () => {
   const steps = (of: (s: number) => Partial<Step>): Step[] =>
-    Array.from({ length: 60 }, (_, i) => ({ at: (i + 1) / 12, x: 0, y: 0, larger: 1, sure: 1, alike: 1, ...of(i / 12) }))
+    Array.from({ length: 60 }, (_, i) => ({ at: (i + 1) / 12, x: 0, y: 0, larger: 1, sure: 1, alike: 1, own: 0, ...of(i / 12) }))
   it('are told with their seconds, and one that turns round is two', () => {
     const { moves } = movesIn(
       steps((s) => (s >= 1 && s < 2 ? { x: 0.02 } : s >= 2 && s < 3 ? { x: -0.02 } : {})),
@@ -54,6 +54,15 @@ describe('the moves of a shot', () => {
     expect(moves).toEqual([])
     expect(shake).toBeGreaterThan(4)
   })
+  it('are told apart from what moves in the picture, which is only said while the camera stands', () => {
+    const walks = stepBetween(seen(0, 0, 1, { man: -0.1 }), seen(0, 0, 1, { man: -0.05 })).own
+    expect(walks).toBeGreaterThan(0.03)
+    expect(stepBetween(seen(0, 0, 1), seen(0, 0, 1)).own).toBe(0)
+    const told = (of: (s: number) => Partial<Step>): string => movesWords(movesIn(steps(of), 0, 5))
+    expect(told(() => ({ own: 0.08 }))).toBe('the camera stands still; up to 8% of what is seen moves by itself')
+    expect(told(() => ({}))).toBe('the camera stands still; hardly anything in the picture moves')
+    expect(told(() => ({ x: 0.02, own: 0.2 }))).not.toContain('itself')
+  })
 })
 
 describe('the cuts of a film', () => {
@@ -61,7 +70,7 @@ describe('the cuts of a film', () => {
   const film = (step: Record<number, number>, alike: Record<number, number>): number[] =>
     cutsOf(
       Array.from({ length: 48 }, (_, i) => ({ at: (i + 1) / 24, step: step[i + 1] ?? 0.5, over: step[i + 1] ?? 0.5 })),
-      Array.from({ length: 24 }, (_, i) => ({ at: (i + 1) / 12, x: 0, y: 0, larger: 1, sure: 1, alike: alike[i + 1] ?? 0.9 })),
+      Array.from({ length: 24 }, (_, i) => ({ at: (i + 1) / 12, x: 0, y: 0, larger: 1, sure: 1, alike: alike[i + 1] ?? 0.9, own: 0 })),
     )
   it('are found between two views of much the same light, at the very picture', () => {
     expect(film({ 23: 12 }, { 12: 0.02 })).toEqual([23 / 24])

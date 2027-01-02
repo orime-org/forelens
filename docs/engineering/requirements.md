@@ -61,7 +61,7 @@
 
 **MCP Client：** 让 Agent 调用用户本地或远程的 MCP Server，例如 Blender MCP、素材库、资产搜索、本地文件工具、动作生成工具及其他自定义工具。界面上叫「外部工具」：在「设置」里添加的给所有项目用，在「项目信息」里添加的只给那个项目用；ForeLens 自己去连，再跟自带的工具一起交给 Agent，所以换 Agent 程序不用重新配置。每次使用前问用户，用户点「以后都允许」之后不再问；后台任务里没人可问，只能用已经一直允许的。影片的画面、镜头和声音只由 ForeLens 生成：外部工具产出的文件放在项目的 `outside/` 里，不能直接放进「真实视频」轨道。
 
-**操作其他软件：** 没有 MCP 的软件，由 ForeLens 带的驱动 [cua-driver](https://github.com/trycua/cua)（MIT，`pnpm driver` 按固定版本和校验值下载到 `vendor/`，打包时放进应用）操作。驱动由主进程启动，macOS 权限算在 ForeLens 上，关掉了它的使用统计；`src/main/computer-use.ts` 在每个动作之前核对软件、进程和窗口。目前只有 Apple 芯片的 Mac，其他平台上 Agent 没有这组工具。
+**操作其他软件：** 没有 MCP 的软件，由 ForeLens 带的驱动 [cua-driver](https://github.com/trycua/cua)（MIT，`pnpm driver` 按固定版本和校验值下载到 `vendor/`，打包时放进应用）操作。驱动由主进程启动，macOS 权限算在 ForeLens 上，关掉了它的使用统计；`src/main/computer-use.ts` 在每个动作之前核对软件、进程和窗口。目前只有 Mac 有，Windows 和 Linux 上 Agent 没有这组工具。
 
 **MCP Server：** 把 ForeLens 的核心能力暴露给外部 Claude Code、Codex 等 Agent。建议的工具接口（具体命名及参数由工程设计）：
 

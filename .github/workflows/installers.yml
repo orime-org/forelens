@@ -24,6 +24,7 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, name: mac }
+          - { os: macos-15-intel, name: mac-intel }
           - { os: windows-latest, name: win }
           - { os: ubuntu-latest, name: linux }
     runs-on: ${{ matrix.os }}
@@ -73,7 +74,7 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" release/ForeLens-*.dmg
           cp -R "$RUNNER_TEMP/dmg/ForeLens.app" /Applications/
           codesign --verify --deep --strict /Applications/ForeLens.app
-          test -x /Applications/ForeLens.app/Contents/Resources/cua-driver/cua-driver
+          /Applications/ForeLens.app/Contents/Resources/cua-driver/cua-driver --version
           FORELENS_APP=/Applications/ForeLens.app/Contents/MacOS/ForeLens pnpm exec playwright test e2e/packaged.spec.ts
       - name: Install and open (Windows)
         if: runner.os == 'Windows'
@@ -111,12 +112,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: installers-*
           path: installers
           merge-multiple: true
-      # A second run of the same tag fills the release that is there.
+      # It begins with how to install it; whoever releases adds what is new. A second run of the same tag fills the
+      # release that is there.
       - run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "ForeLens ${GITHUB_REF_NAME#v}"
+          gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "ForeLens ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
           gh release upload "$GITHUB_REF_NAME" installers/* --clobber

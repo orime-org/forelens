@@ -136,6 +136,7 @@ interface ForeLensBridge {
             report: string
             reportTo?: Task['reportTo'] | null
             for?: { scene?: string; scenes: string[] }
+            forAgent?: true
           }
         | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: string | null }
         | { runId: string; kind: 'outOfDate'; root: string; files: string[]; is: boolean; rows: Step[] }

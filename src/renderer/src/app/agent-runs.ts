@@ -241,7 +241,8 @@ function toldOf(ws: Told, taskId: string): string {
         ? `From ${ws.agents.find((a) => a.id === said.from)?.name ?? said.from}, of the crew, passes this on to you. It is yours now: do it or hand it out, and tell the user here how it stands; nothing goes back to them.\n\n${said.text}`
         : note
           ? `${said.text}\n\nThe user pinned this note here; ForeLens shows it with the number ${ws.annotations.indexOf(note) + 1}. A note can ask for a change, or only ask or remark on something: then answer it and change nothing. The place (x and y are shares of the picture's width and height; frames are the scene's; paper is the film document the words stand in, the script when it is left out; path is a file of the project folder and seconds the moment in it, page the page it was seen on, which has to show how it stands once you are done; with a note on a video comes the picture of that moment, a red ring where the user pointed; kind scene is about everything made for that scene, which the user looked at together): ${JSON.stringify(note.on)}`
-          : said.text
+          : // What the chat leaves out is in the task.
+            said.text || (said.from === 'background' && task?.content) || ''
   return again + about + withFiles(text, said.attachments)
 }
 // How the film stands, which its director reads at the start of every turn.
@@ -513,6 +514,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
               report: e.report,
               state: e.state,
               ...(reportTo ? { reportTo } : {}),
+              ...(e.forAgent ? { forAgent: e.forAgent } : {}),
             })
           }
           return

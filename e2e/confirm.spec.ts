@@ -728,6 +728,17 @@ test('the director takes an agent in and lets one go, the two the project starte
   await expect(rail.filter({ hasText: 'Second Unit' })).toHaveCount(1)
   // The user goes on talking with the director.
   await expect(win.getByTestId('rail-director')).toHaveClass(/\bon\b/)
+  // In a list longer than the window both groups still have their heading.
+  const heads = await win.locator('.rail-list').evaluate((list: HTMLElement) => {
+    list.style.cssText = 'flex: none; height: 200px'
+    const seen = [...list.querySelectorAll('.rail-group')].map((g) => [g.textContent, g.clientHeight > 10])
+    list.style.cssText = ''
+    return seen
+  })
+  expect(heads).toEqual([
+    [t('rail.group.crew'), true],
+    [t('rail.group.actors'), true],
+  ])
   await change({ remove: ['Mei'] })
   await expect(rail).toHaveCount(before + 1)
   expect(await change({ remove: [t('template.filming')] })).toContain('cannot be removed')
