@@ -1,5 +1,6 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { z } from 'zod'
@@ -21,15 +22,37 @@ if (process.platform !== 'win32') {
     }
   })
 }
-const EXTRA = [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
+// On Windows a program installed while ForeLens runs is on the PATH of the next start only, so those places are named too.
+const EXTRA =
+  process.platform === 'win32'
+    ? [join(homedir(), '.local', 'bin'), join(process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'), 'Programs', 'OpenAI', 'Codex', 'bin')]
+    : [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
 export const env = (): NodeJS.ProcessEnv => {
   const base = shellEnv ?? process.env
   return { ...process.env, ...base, PATH: [base['PATH'] ?? '', ...EXTRA].filter(Boolean).join(delimiter) }
 }
 
+// How `cmd` is started. npm and pnpm put a script beside the program on Windows, which cannot be started without a shell
+// that has its own way of reading arguments; what the script starts is started instead.
+export function starting(cmd: string, args: string[], path = env()['PATH'] ?? '', platform = process.platform): [string, string[]] {
+  if (platform !== 'win32') return [cmd, args]
+  for (const dir of path.split(';').filter(Boolean)) {
+    if (existsSync(join(dir, `${cmd}.exe`))) return [join(dir, `${cmd}.exe`), args]
+    const script = join(dir, `${cmd}.cmd`)
+    if (!existsSync(script)) continue
+    const [, inside] = readFileSync(script, 'utf8').match(/"%(?:dp0%|~dp0)\\?([^"%]+)"\s+%\*/) ?? []
+    if (!inside) continue
+    const target = join(dir, ...inside.split('\\'))
+    if (!/\.[cm]?js$/.test(target)) return [target, args]
+    const node = join(dir, 'node.exe')
+    return [existsSync(node) ? node : 'node', [target, ...args]]
+  }
+  return [cmd, args]
+}
+
 export const run = (cmd: string, args: string[]): Promise<{ ok: boolean; out: string }> =>
   new Promise((resolve) => {
-    execFile(cmd, args, { env: env(), timeout: 15_000 }, (error, stdout, stderr) => resolve({ ok: !error, out: `${stdout}${stderr}` }))
+    execFile(...starting(cmd, args), { env: env(), timeout: 15_000 }, (error, stdout, stderr) => resolve({ ok: !error, out: `${stdout}${stderr}` }))
   })
 
 // Agents start with a process group of their own (`GROUP`), so that stopping one stops the programs it started too: any
@@ -42,7 +65,8 @@ export const stopper = (child: ChildProcess) => (): void => {
 }
 function end(child: ChildProcess, how: 'SIGTERM' | 'SIGKILL'): void {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
-  if (process.platform === 'win32') return void child.kill()
+  // Windows has no such groups: its own tool ends a program with all it started.
+  if (process.platform === 'win32') return void execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => child.kill())
   try {
     process.kill(-child.pid, how)
   } catch (error) {

@@ -726,6 +726,7 @@
   "chat.tool.sound": "正在取出聲音",
   "chat.tool.guide": "正在看做法說明",
   "chat.tool.outside": "正在使用外部工具",
+  "chat.tool.limits": "等 Windows 允許：把命令限制在這個專案裡",
   "chat.tool.computer": "正在操作其他軟體",
   "chat.tool.files": "正在使用專案以外的檔案",
   "chat.crewWorking": "已經安排下去，做完交回來核對",

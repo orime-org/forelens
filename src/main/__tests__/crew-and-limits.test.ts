@@ -53,8 +53,20 @@ describe('what the commands of Codex can touch', () => {
     })
     for (const open of [home, join(home, 'ForeLens'), join(home, 'ForeLens/film')]) expect(paths).not.toHaveProperty([open])
   })
+  it('leaves where Codex itself is installed open, and closes what lies beside it', () => {
+    const project = homeWith(0)
+    mkdirSync(join(home, '.codex/packages'), { recursive: true })
+    writeFileSync(join(home, '.codex/auth.json'), '')
+    const was = process.env['CODEX_HOME']
+    process.env['CODEX_HOME'] = join(home, '.codex')
+    const paths = codexPaths(project, home)
+    if (was === undefined) delete process.env['CODEX_HOME']
+    else process.env['CODEX_HOME'] = was
+    expect(paths).toMatchObject({ [join(home, '.codex/packages')]: 'read', [join(home, '.codex/auth.json')]: 'deny' })
+    expect(paths).not.toHaveProperty([join(home, '.codex')])
+  })
   it('closes a very full home folder as one', () => {
-    expect(codexPaths(homeWith(301), home)).toMatchObject({ [home]: 'deny', ':workspace_roots': 'write' })
+    expect(codexPaths(homeWith(1001), home)).toMatchObject({ [home]: 'deny', ':workspace_roots': 'write' })
   })
   it('takes the signs of a pattern in a name for what they are', () => {
     const project = homeWith(0)

@@ -726,6 +726,7 @@
   "chat.tool.sound": "音声を取り出しています",
   "chat.tool.guide": "手順を読んでいます",
   "chat.tool.outside": "外部ツールを使っています",
+  "chat.tool.limits": "コマンドをこのプロジェクト内に限る設定を Windows が許可するのを待っています",
   "chat.tool.computer": "ほかのソフトを操作中",
   "chat.tool.files": "プロジェクトの外のファイルを使っています",
   "chat.crewWorking": "作業を割り当てました。終わったらここに戻り、確認します",

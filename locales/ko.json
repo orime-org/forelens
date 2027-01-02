@@ -726,6 +726,7 @@
   "chat.tool.sound": "소리 추출 중",
   "chat.tool.guide": "작업 방법 읽는 중",
   "chat.tool.outside": "외부 도구 사용 중",
+  "chat.tool.limits": "명령을 이 프로젝트 안으로 제한하도록 Windows가 허용하기를 기다리는 중",
   "chat.tool.computer": "다른 소프트웨어 조작 중",
   "chat.tool.files": "프로젝트 밖의 파일을 사용하는 중",
   "chat.crewWorking": "작업을 맡겼고, 끝나면 여기로 돌아와 확인합니다",

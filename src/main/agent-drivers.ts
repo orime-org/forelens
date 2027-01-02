@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { TOOLS_BRIDGE, type Answer, type AskUser } from './agent-tools.js'
 import { connect, forgetReady, needsSignIn, opened } from './acp-agents.js'
 import { claudeLimits, codexLimits } from './agent-limits.js'
-import { env, GROUP, lines, rpc, RpcError, stopper } from './agent-process.js'
+import type { WindowsSandbox } from './codex-sandbox.js'
+import { env, GROUP, lines, rpc, RpcError, starting, stopper } from './agent-process.js'
 import { acpTally, claudeTally, codexTally } from './spending.js'
-import { resolve, sep } from 'node:path'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
 import { type AgentTool, type AgentRun, type AgentEvent, loadSession, saveSession, toldAnew, wasTold } from './agent-run.js'
 import { running, finisher } from './agent-work.js'
 
@@ -67,6 +70,9 @@ const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fi
 // `fresh`: this Claude Code can be told to read its instructions anew at every start (--system-prompt-snapshot).
 export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
+  const folder = mkdtempSync(join(tmpdir(), 'forelens-told-'))
+  const told = join(folder, 'instructions.md')
+  writeFileSync(told, run.instructions, { mode: 0o600 })
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
   const args = [
     '-p',
@@ -83,15 +89,16 @@ export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEven
     mcp,
     '--allowedTools',
     'mcp__forelens',
-    '--append-system-prompt',
-    run.instructions,
+    // In a file: Windows allows a command line of 32,767 characters, and the instructions grow with the film.
+    '--append-system-prompt-file',
+    told,
     ...(fresh ? ['--system-prompt-snapshot', 'off'] : []),
     '--settings',
     claudeLimits(),
     ...(session ? ['--resume', session] : []),
   ]
   // An answer can take as long as the user needs.
-  const child = spawn('claude', args, {
+  const child = spawn(...starting('claude', args), {
     cwd: run.cwd,
     env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -156,6 +163,7 @@ export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEven
   child.stderr!.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-2000)
   })
+  for (const over of ['error', 'close']) child.on(over, () => rmSync(folder, { recursive: true, force: true }))
   child.on('error', (error) => end({ runId: run.runId, kind: 'error', message: error.message }))
   child.on('close', (code) =>
     end(code === 0 ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: stderr.trim() || `exited with ${code}` }),
@@ -164,10 +172,9 @@ export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEven
 
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
-export function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
+export function runCodex(run: AgentRun, sandbox: WindowsSandbox | null, emit: (event: AgentEvent) => void): void {
   const child = spawn(
-    'codex',
-    [
+    ...starting('codex', [
       'app-server',
       '-c',
       `mcp_servers.forelens.url="${run.tools}"`,
@@ -178,8 +185,8 @@ export function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void
       // Left alone, Codex sends one call at a time, and those still waiting behind a slow one are lost when the turn ends.
       '-c',
       'mcp_servers.forelens.supports_parallel_tool_calls=true',
-      ...codexLimits(run.cwd),
-    ],
+      ...codexLimits(run.cwd, sandbox),
+    ]),
     { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...GROUP },
   )
   let threadId = ''

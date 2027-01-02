@@ -726,6 +726,7 @@
   "chat.tool.sound": "Taking out the sound",
   "chat.tool.guide": "Reading how it is done",
   "chat.tool.outside": "Using an outside tool",
+  "chat.tool.limits": "Waiting for Windows to allow keeping commands to this project",
   "chat.tool.computer": "Operating other software",
   "chat.tool.files": "Using files outside the project",
   "chat.crewWorking": "Work is handed out and comes back here to be checked",

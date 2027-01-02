@@ -33,7 +33,7 @@ describe.skipIf(process.platform === 'win32')('instructions that changed since a
       writeFileSync(log, '')
       const run = { runId: 'r', program: 'codex', cwd, agentId: 'director', instructions, message: 'Go on.', tools: 'http://127.0.0.1/' }
       await new Promise<void>((resolve, reject) =>
-        runCodex(run as unknown as AgentRun, (e) => {
+        runCodex(run as unknown as AgentRun, null, (e) => {
           if (e.kind === 'done') resolve()
           if (e.kind === 'error') reject(new Error(e.message))
         }),

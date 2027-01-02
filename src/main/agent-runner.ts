@@ -47,6 +47,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { join, relative, resolve } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
 import { run as runProgram } from './agent-process.js'
+import { windowsSandbox } from './codex-sandbox.js'
 import { type AgentRun, type AgentEvent, loadSession, skillsAnew, type Project, type AgentTool } from './agent-run.js'
 import { writePlan, writeTable } from './director-tools.js'
 import { runClaude, runCodex, runAcp } from './agent-drivers.js'
@@ -323,6 +324,8 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   run = { ...run, tools: await toolsAddress(run.runId, run.only ? tools : tools.map((t) => outlasting(run, t, emit))), toolNames: tools.map((t) => t.name) }
   // Claude Code goes on with the instructions a session began with unless it is told not to; older ones know no such setting.
   const anew = run.program === 'claude' && (await runProgram('claude', ['--help'])).out.includes('--system-prompt-snapshot')
+  const sandbox =
+    run.program === 'codex' && process.platform === 'win32' ? await windowsSandbox(() => emit({ runId: run.runId, kind: 'tool', tool: 'limits' })) : null
   if (stopped) {
     running.delete(run.runId)
     forgetRun(run.runId)
@@ -339,7 +342,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   const start = (isNew: boolean): string =>
     `${isNew ? '' : skills}${isNew && run.history ? `Earlier conversation in this project, held in another session:\n\n${run.history}\n\nCarry on from there. Now:\n\n` : ''}${run.message}\n\n${inProject}`
   if (run.program === 'claude') runClaude({ ...run, message: start(fresh) }, anew, emit)
-  else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, emit)
+  else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, sandbox, emit)
   else runAcp(run, start, run.background ? null : ask, emit)
 }
 // In the actor's own chat, as their work, so that the user sees who looked and what they said.
