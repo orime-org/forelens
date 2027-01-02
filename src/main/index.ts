@@ -6,6 +6,7 @@ import { handBackJobs, sayToAgent, stopAgent, stopAgents } from './agent-work.js
 import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
+import { goesOnTranslated } from './wrong-chip.js'
 import { loadSpending } from './spending.js'
 import { joinedFiles, madeFrom } from './made-by.js'
 import { draftsFolder } from './edit-files/jianying.js'
@@ -561,7 +562,7 @@ void app.whenReady().then(() => {
     note.show()
     return true
   })
-  createWindow()
+  void goesOnTranslated(textFor(loadSettings(dir).language)).then((goesOn) => (goesOn ? createWindow() : app.quit()))
 
   // End-to-end runs keep one window open and start each case from here: the settings a first start reads, the project
   // they remember, the system dialogs as they were, the window at its first size. The case then loads the window again.
