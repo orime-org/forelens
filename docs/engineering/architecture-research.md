@@ -145,7 +145,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | 白模视频里不用模型：立柱加圆锥，按真实身高，动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮）。预演里是人形，头顶显示名字：走跑的步子按走过的距离算，坐下时臀部落在座位上，手伸到要拿或拿着的东西上 | Universal Animation Library（Quaternius，CC0），`src/renderer/src/engine/assets/person.glb` |
+| 人物 | 白模视频里不用模型：立柱加圆锥，按真实身高，动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮）。预演里是人形，头顶显示名字：走跑的步子按走过的距离算，坐下时臀部落在座位上，手伸到要拿或拿着的东西上；打电话、出拳、扔、倒下等 24 个动作按名字播放（`src/shared/acts.ts`），上半身和腿分开混合 | Universal Animation Library 1 和 2（Quaternius，CC0），`src/renderer/src/engine/assets/person.glb`、`acts.glb`（后者由 `scripts/pick-acts.mjs` 从原文件剪出） |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
 | 布景、车辆、其他道具 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景和道具（它的 194 个关节动作不搬，见 4.1 节） | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |

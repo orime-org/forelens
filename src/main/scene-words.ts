@@ -1,3 +1,4 @@
+import { ACTS } from '../shared/acts.js'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { colorName, colorsOf } from '../shared/entity-colors.js'
@@ -11,6 +12,15 @@ import type { Studio } from './studio.js'
 export const HOW_SCENES_ARE_DRAWN = [
   'How ForeLens draws a scene (the white model):',
   '- The user watches the preview: people walk, run, sit, crouch, lie and talk as they are told to, a hand goes to what it reaches for, holds or works on, and ordinary things look like what they are, lit by the scene\'s "lights". The white-model and depth videos record_video makes for the video model show the same places, paths, timing and cameras with a person as a pillar with a long beak pointing where they face, since a video model copies the stiff motion of a figure with limbs, and a thing in its real form in one colour, so that a chair shows where its back is. Either way a person is as tall as the prefab and its clips make them (walk, sit, read, stand…). Place and move the character, and never build a body out of props.',
+  '- Besides the clips of their prefab, everybody can do the following, each written as a play_clip with that name; the prefab needs no entry for it. In the preview the body does it; in the white model only whoever goes down or up changes height, so what is done still belongs in the words of the clip. ' +
+    Object.entries(ACTS)
+      .map(
+        ([name, { words, seconds, ...act }]) =>
+          `"${name}": ${words} (${'loops' in act ? 'goes on for its "frames"' : `${seconds} s`}${'lands' in act ? `, lands after ${act.lands} s` : ''})`,
+      )
+      .join('; ') +
+    '. Those that go to the floor last until the next clip that gets the person up. All the others leave the way the person stands, walks or sits as it is: somebody talks on the phone while a "go" takes them along, and drinks after "sit" without getting up. What is attached to a hand goes where that hand goes.',
+  '- A blow and the one who takes it, or a throw and the thing that flies, meet on one frame: start the "get-hit", "knocked-down" or "fall" of the other person within the "punch" or the "swing", or end the "attach" of the thing within the "throw" and give it "move" keys along its flight from there. The preview lets the fist arrive, or the hand open, on just that frame. The two who fight stand 0.7 to 0.8 m apart, and whoever falls lies on the back with the head up to 1.5 m behind the place they stood on, so keep that free.',
   '- When a clip with its own height starts (clipHeights, such as sit), the body lowers or rises to it smoothly over the first second of the clip. That height is measured from the floor: a person sitting on something keeps the y they walk at and overlaps the seat named in the clip\'s "on". Raising them by the seat\'s height shows them standing on it. What they wear or carry on their body goes down with them.',
   '- Sitting down, lying down and getting up are one clip each, with "on" naming the thing and its point: ForeLens works out all of it, the way to the front of the seat and round it, the turn of the back towards it, coming down onto it, and on getting up the way forward off it. Write no "go" or "move" for any of that, and leave room in front of a seat for someone to stand (0.35 m), as one pulls a chair out from a table.',
   '- A thing never moves by itself: its "go" or "move" names in "by" who moves it, with which hands, and at which point of the thing (a handle, a backrest, a rim). ForeLens puts the hand there from the first frame the thing moves to the last; the person has to be there by then, within reach, so the movement starts "after" their way there. The one who moves it goes along with it when it goes further than an arm. For a machine (an automatic door, a door closer, a fan), leave "by" out and give the reason in "waivers".',

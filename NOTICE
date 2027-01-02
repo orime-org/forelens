@@ -14,8 +14,9 @@ This product includes software from Blockout
   your documentation and any about/credits surface, per Section 4(d) of
   the Apache License 2.0.
 
-The people of the preview (src/renderer/src/engine/assets/person.glb) are
-from the Universal Animation Library by Quaternius (https://quaternius.com),
+The people of the preview and their movements
+(src/renderer/src/engine/assets/person.glb and acts.glb) are from the
+Universal Animation Library 1 and 2 by Quaternius (https://quaternius.com),
 dedicated to the public domain under CC0 1.0.
 
 The costume library (src/renderer/src/assets/costumes and

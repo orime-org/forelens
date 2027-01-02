@@ -1,3 +1,4 @@
+import { withActs } from '../acts.js'
 import { applyOperation, type Entity, type IntentOperation, type Operation, type SceneIntent, type Vec3 } from '../operations.js'
 import type { WrittenEditVersion } from '../edit-version.js'
 import type { Waiver } from '../physics.js'
@@ -22,7 +23,10 @@ export function sampleOf(
     audioFiles: Record<string, Uint8Array>
   },
 ): Sample {
-  const { scene, cut, sounds, waivers = [], audioFiles, fps, width, height, cameras, shapes, names, world, room } = parts
+  const { cut, sounds, waivers = [], audioFiles, fps, width, height, cameras, names, world, room } = parts
+  const all = Object.entries(parts.scene.entities).map(([id, e]) => [id, withActs(e, parts.shapes[id]!)] as const)
+  const scene = { ...parts.scene, entities: Object.fromEntries(all.map(([id, { entity }]) => [id, entity])) }
+  const shapes = { ...parts.shapes, ...Object.fromEntries(all.map(([id, { shape }]) => [id, shape])) }
   return {
     ...resolveBundle({ fps, width, height, cameras, shapes, names, world, ...(room !== undefined ? { room } : {}), written: { scene, cut, sounds, waivers } }),
     audioFiles,

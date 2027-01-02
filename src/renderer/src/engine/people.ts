@@ -6,6 +6,8 @@ import { contactOf, type AttachTarget, type Hand, type Operation, type SceneData
 import { sizeAt } from '../../../shared/pose.js'
 import type { SceneBundle } from '../../../shared/scene-file.js'
 import { spokenSeconds } from '../../../shared/sound.js'
+import { actsOf, doingAt, halves, inHand, releasesOf } from './acts.js'
+import actsUrl from './assets/acts.glb?url'
 import personUrl from './assets/person.glb?url'
 import type { SceneGraph } from './scene-graph.js'
 
@@ -39,14 +41,21 @@ const STANCE = 0.4
 const CLIPS = ['walk', 'run', 'stand', 'sit', 'talk', 'sit-talk', 'crouch', 'lie'] as const
 type Clip = (typeof CLIPS)[number]
 
-let person: GLTF | null = null
-let reading: Promise<GLTF | null> | null = null
+interface Figure {
+  scene: THREE.Group
+  // Every clip by name, in its two halves.
+  clips: Map<string, ReturnType<typeof halves>>
+}
+let person: Figure | null = null
+let reading: Promise<Figure | null> | null = null
+const read = (url: string): Promise<GLTF | null> => new GLTFLoader().loadAsync(url).catch(() => null)
 // Read once for the whole app; without it people stay pillars.
-const readPerson = (): Promise<GLTF | null> =>
-  (reading ??= new GLTFLoader().loadAsync(personUrl).then(
-    (g) => (person = g),
-    () => null,
-  ))
+const readPerson = (): Promise<Figure | null> =>
+  (reading ??= Promise.all([read(personUrl), read(actsUrl)]).then(([figure, acts]) => {
+    if (!figure) return null
+    const clips = new Map([...(acts?.animations ?? []), ...figure.animations].map((c) => [c.name, halves(c)]))
+    return (person = { scene: figure.scene, clips })
+  }))
 
 // How far someone has gone by a frame, for the legs: backwards counts down, and a jump between two moves counts nothing.
 export function strideAt(moves: Extract<Operation, { op: 'move' }>[], frame: number): number {
@@ -80,6 +89,8 @@ export interface Hold {
   // How many frames it takes to let go.
   fall: number
   at: { entityId: string; point?: string | undefined } | { position: Vec3 }
+  // It is in the hand, and not something the hand reaches for or works on.
+  carried?: true
 }
 const LET_GO = 8
 // A hand with something else to do within so many frames goes there from where it is, not by way of the person's side.
@@ -113,6 +124,7 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
           rise: LET_GO,
           fall: LET_GO,
           at: { entityId: thing },
+          carried: true,
         })
     })
   }
@@ -128,6 +140,12 @@ export function holdsOf(scene: SceneData, id: string): Record<Hand, Hold[]> {
 }
 
 const { clamp, smoothstep } = THREE.MathUtils
+const sumOf = (all: number[]): number => all.reduce((n, v) => n + v, 0)
+const uses = (hands: 'right' | 'both' | undefined, hand: Hand): boolean => hands === 'both' || (hands === 'right' && hand === 'hand_r')
+// Falling and lying, the hips end this much further back than those of one who begins to get up.
+const LIES_BACK = 0.31
+const lyingBack = (clips: { clip: string; startFrame: number }[], frame: number): boolean =>
+  /^(fall|lie)$/.test(clips.findLast((o) => o.startFrame < frame)?.clip ?? '')
 export const strength = ({ from, to, rise, fall }: Hold, frame: number): number => smoothstep(frame, from - rise, from) * (1 - smoothstep(frame, to, to + fall))
 
 const worldOf = (o: THREE.Object3D): THREE.Vector3 => o.getWorldPosition(new THREE.Vector3())
@@ -190,10 +208,10 @@ export function addPeople(bundle: SceneBundle, graph: SceneGraph): People {
   let last: [number, Record<string, EntityFrame>] | null = null
   const dress = (): void => {
     if (!person || cast) return
-    const gltf = person
+    const figure = person
     cast = Object.entries(bundle.scene.entities)
       .filter(([id, e]) => e.kind === 'character' && bundle.shapes[id]!.body !== 'box')
-      .map(([id], i) => actor(gltf, bundle, graph, id, i))
+      .map(([id], i) => actor(figure, bundle, graph, id, i))
     if (last) for (const pose of cast) pose(...last)
   }
   dress()
@@ -206,7 +224,7 @@ export function addPeople(bundle: SceneBundle, graph: SceneGraph): People {
   }
 }
 
-function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, order: number): (frame: number, at: Record<string, EntityFrame>) => void {
+function actor(figure: Figure, bundle: SceneBundle, graph: SceneGraph, id: string, order: number): (frame: number, at: Record<string, EntityFrame>) => void {
   const { scene, fps } = bundle
   const node = graph.nodes[id]!
   const shape = bundle.shapes[id]!
@@ -216,7 +234,7 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
   pillar.visible = false
   node.getObjectByName('cone')!.visible = false
 
-  const body = clone(gltf.scene)
+  const body = clone(figure.scene)
   const scale = h / HEIGHT
   // Broader or slighter than the figure, as far as a person is.
   const breadth = scale * clamp(w / h / 0.28, 0.85, 1.25)
@@ -245,14 +263,26 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
   const clipTurns = bent.map((b) => b.quaternion.clone())
 
   const mixer = new THREE.AnimationMixer(body)
-  const actions = CLIPS.map((name) => [name, mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name)!).play()] as const)
-  // Where the feet rest and how they are turned in a clip, as seen from the person's place.
-  const restOf = (clip: Clip, behind: number): { place: THREE.Vector3; turn: THREE.Quaternion }[] => {
-    for (const [name, action] of actions) {
-      action.setEffectiveWeight(name === clip ? 1 : 0)
-      action.time = 0
+  const acts = actsOf(scene, id, fps, (name) => figure.clips.has(name) && !(CLIPS as readonly string[]).includes(name))
+  const actions = [...CLIPS, ...new Set(acts.map((a) => a.name))].map((name) => {
+    const { upper, lower } = figure.clips.get(name)!
+    return [name, mixer.clipAction(upper).play(), mixer.clipAction(lower).play()] as const
+  })
+  // Puts the halves of every clip at their weight and their part of it.
+  const pose = (at: (name: string, half: 'upper' | 'lower') => number, time: (name: string, duration: number) => number): void => {
+    for (const [name, upper, lower] of actions) {
+      upper.setEffectiveWeight(at(name, 'upper'))
+      lower.setEffectiveWeight(at(name, 'lower'))
+      upper.time = lower.time = time(name, upper.getClip().duration)
     }
     mixer.update(0)
+  }
+  // Where the feet rest and how they are turned in a clip, as seen from the person's place.
+  const restOf = (clip: Clip, behind: number): { place: THREE.Vector3; turn: THREE.Quaternion }[] => {
+    pose(
+      (name) => (name === clip ? 1 : 0),
+      () => 0,
+    )
     body.position.set(0, 0, behind)
     node.updateWorldMatrix(true, true)
     const here = node.matrixWorld.clone().invert()
@@ -277,6 +307,52 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
   const moves = track.filter((o) => o.op === 'move')
   const clips = track.filter((o) => o.op === 'play_clip')
   const holds = holdsOf(scene, id)
+  // Where the palm is, and which way a stick in it points.
+  const palmOf = (hand: Hand): { palm: THREE.Vector3; grip: THREE.Vector3 } => {
+    const [, lower, end] = arms[hand]
+    const at = worldOf(end)
+    const side = hand === 'hand_l' ? 'l' : 'r'
+    return {
+      palm: at.add(
+        at
+          .clone()
+          .sub(worldOf(lower))
+          .setLength(PALM * scale),
+      ),
+      grip: worldOf(bone(`index_01_${side}`))
+        .sub(worldOf(bone(`pinky_01_${side}`)))
+        .normalize(),
+    }
+  }
+  // Where the hand lets go of a thing in the middle of an act, as seen from the person: the thing leaves from there.
+  const thrown = releasesOf(scene, id).flatMap(({ thing, hand, frame }) => {
+    const act = acts.find((a) => a.from < frame && frame <= a.to && uses(a.hands, hand))
+    const size = bundle.shapes[thing]?.size
+    if (!act || !size) return []
+    const second = doingAt([act], frame - 1, fps)[0]!.second
+    pose(
+      (name) => (name === act.name ? 1 : 0),
+      () => second,
+    )
+    body.position.set(0, 0, 0)
+    node.updateWorldMatrix(true, true)
+    const { palm, grip } = palmOf(hand)
+    const turned = node.getWorldQuaternion(new THREE.Quaternion()).invert()
+    const { place, turn } = placeAt(frame - 1)
+    const left = inHand(size, new THREE.Quaternion(), node.worldToLocal(palm), grip.applyQuaternion(turned))
+    return [
+      {
+        thing,
+        frame,
+        off: left.position
+          .applyQuaternion(turn)
+          .add(place)
+          .sub(new THREE.Vector3(...evaluateFrame(scene, frame)[thing]!.position)),
+        turn: turn.clone().multiply(left.quaternion),
+      },
+    ]
+  })
+  bent.forEach((b, i) => clipTurns[i]!.copy(b.quaternion))
   const lines = bundle.sounds
     .filter((s) => s.track === 'dialogue' && s.speaker === bundle.names[id] && s.text)
     .map((s) => [s.startFrame, s.startFrame + spokenSeconds(s.text!) * fps] as const)
@@ -320,26 +396,36 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
     const talking = lines.reduce((n, [from, to]) => Math.max(n, smoothstep(frame, from - 4, from + 4) * (1 - smoothstep(frame, to, to + 8))), 0)
     const still = (1 - going) * (1 - low)
     const lowered = (1 - going) * low
-    const weight: Partial<Record<Clip, number>> = { walk: going * (1 - running), run: going * running, stand: still * (1 - talking), talk: still * talking }
+    const doing = doingAt(acts, frame, fps)
+    const has = (half: 'upper' | 'lower') =>
+      doing.map(({ act, weight }) => weight * (half === 'upper' || act.kind === 'floor' ? 1 : act.legs ? (1 - going) * (1 - low) : 0))
+    const taken = { upper: has('upper'), lower: has('lower') }
+    const rest = { upper: 1 - sumOf(taken.upper), lower: 1 - sumOf(taken.lower) }
+    const weight: Partial<Record<string, number>> = { walk: going * (1 - running), run: going * running, stand: still * (1 - talking), talk: still * talking }
     if (kind === 'sit') Object.assign(weight, { sit: lowered * (1 - talking), 'sit-talk': lowered * talking })
     else weight[kind] = lowered
     bent.forEach((b, i) => b.quaternion.copy(clipTurns[i]!))
-    for (const [name, action] of actions) {
-      const { duration } = action.getClip()
-      action.setEffectiveWeight(weight[name] ?? 0)
-      const cycles = name === 'walk' || name === 'run' ? stride / (STRIDE[name] * scale) : name === 'lie' ? 0 : seconds / duration
-      action.time = (cycles - Math.floor(cycles)) * duration
-    }
-    mixer.update(0)
+    pose(
+      (name, half) => (weight[name] ?? 0) * rest[half] + sumOf(taken[half].filter((_, i) => doing[i]!.act.name === name)),
+      (name, duration) => {
+        const act = doing.findLast((d) => d.act.name === name)
+        if (act) return act.second
+        const cycles = name === 'walk' || name === 'run' ? stride / (STRIDE[name] * scale) : name === 'lie' ? 0 : seconds / duration
+        return (cycles - Math.floor(cycles)) * duration
+      },
+    )
     bent.forEach((b, i) => clipTurns[i]!.copy(b.quaternion))
 
     // Down on a seat: the hips over its middle at its height, the feet on the floor it stands on.
     body.position.set(0, 0, kind === 'sit' ? HIPS_BEHIND * scale * low : 0)
+    // Somebody who gets up does so from where they came to lie.
+    for (const { act, weight: w, second } of doing)
+      if (act.name === 'get-up' && lyingBack(clips, act.from)) body.position.z -= LIES_BACK * scale * w * (1 - smoothstep(second, 0, act.seconds))
     body.updateMatrixWorld(true)
     if (low === 0 && !planted && going < 1)
       for (const leg of legs) {
         const place = node.worldToLocal(worldOf(leg[2]))
-        place.z *= THREE.MathUtils.lerp(STANCE, 1, going)
+        place.z *= THREE.MathUtils.lerp(STANCE, 1, 1 - (1 - going) * rest.lower)
         const turn = leg[2].getWorldQuaternion(new THREE.Quaternion())
         bendLimb(leg, node.localToWorld(place), 1)
         leg[2].quaternion.copy(leg[2].parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn))
@@ -392,19 +478,55 @@ function actor(gltf: GLTF, bundle: SceneBundle, graph: SceneGraph, id: string, o
         })
     }
 
+    const busy = { hand_l: 0, hand_r: 0 }
+    for (const [i, { act }] of doing.entries()) for (const hand of ['hand_l', 'hand_r'] as const) if (uses(act.hands, hand)) busy[hand] += taken.upper[i]!
+    const sip = doing.find((d) => d.act.name === 'drink')
+    if (sip) {
+      const near = sip.weight * smoothstep(sip.second, 0.15, 0.45) * (1 - smoothstep(sip.second, 0.85, 1.15))
+      bendLimb(
+        arms.hand_r,
+        worldOf(bone('Head')).add(new THREE.Vector3(-0.03, 0.06, 0.14).multiplyScalar(scale).applyQuaternion(node.quaternion)),
+        near,
+        PALM * scale,
+      )
+    }
     for (const hand of ['hand_l', 'hand_r'] as const) {
       const arm = arms[hand]
       const goal = new THREE.Vector3()
       let sum = 0
       const near = worldOf(arm[2])
       for (const hold of holds[hand]) {
-        const s = strength(hold, frame)
+        // A hand that does something takes what it holds along; what it was told to reach for it still goes to.
+        const s = strength(hold, frame) * (hold.carried ? 1 - busy[hand] : 1)
         const place = s > 0 ? handGoal(hold, near, at) : null
         if (!place) continue
         goal.addScaledVector(place, s)
         sum += s
       }
       if (sum > 0) bendLimb(arm, goal.divideScalar(sum), Math.min(1, sum), PALM * scale)
+    }
+
+    // What the hands hold goes where they take it.
+    for (const [thing, { attachedTo }] of Object.entries(at)) {
+      const held = attachedTo?.entityId === id && /hand/.test(attachedTo.point) ? graph.nodes[thing] : undefined
+      const hand = /hand_l/.test(attachedTo?.point ?? '') ? 'hand_l' : 'hand_r'
+      if (!held || busy[hand] === 0) continue
+      const { palm, grip } = palmOf(hand)
+      const both = doing.findLast((d) => d.act.name === 'carry')
+      const to = both
+        ? { position: palm.add(palmOf(hand === 'hand_l' ? 'hand_r' : 'hand_l').palm).divideScalar(2), quaternion: held.quaternion.clone() }
+        : inHand(sizeAt(bundle.shapes[thing]!, at[thing]!), held.quaternion, palm, grip)
+      held.position.lerp(to.position, Math.min(1, busy[hand]))
+      held.quaternion.slerp(to.quaternion, Math.min(1, busy[hand]))
+    }
+    for (const t of thrown) {
+      const thing = graph.nodes[t.thing]
+      if (!thing || frame < t.frame || frame >= t.frame + LET_GO) continue
+      // The world has eased it from the hand as the scene has it. It left the hand that threw it, flying at once.
+      const then = evaluateFrame(scene, frame)[t.thing]!
+      const left = 1 - smoothstep(frame, t.frame - 1, t.frame - 1 + LET_GO)
+      thing.position.set(...then.position).addScaledVector(t.off, left)
+      thing.quaternion.setFromEuler(new THREE.Euler(0, THREE.MathUtils.degToRad(then.yawDeg), 0)).slerp(t.turn, left)
     }
   }
 }

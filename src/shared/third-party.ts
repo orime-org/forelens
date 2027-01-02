@@ -29,5 +29,5 @@ export const COPIED = [
   { name: 'Camera Shakify', author: 'EatTheFuture', license: 'CC0-1.0' },
   { name: 'OpenFilm', author: 'OpenFilm contributors', license: 'MIT' },
   { name: 'Shisei', author: 'wquguru', license: 'CC0-1.0' },
-  { name: 'Universal Animation Library', author: 'Quaternius', license: 'CC0-1.0' },
+  { name: 'Universal Animation Library 1 and 2', author: 'Quaternius', license: 'CC0-1.0' },
 ] as const

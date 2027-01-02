@@ -17,6 +17,7 @@ import {
 import type { GroundMark, SoftGround } from './ground-marks.js'
 import { SoftGroundSchema } from './ground-marks.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
+import { withActs } from './acts.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { WrittenSoundSchema, type Sound, type WrittenSound } from './sound.js'
 import { frameOfStart, resolveScene, type Span } from './timing.js'
@@ -285,9 +286,11 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
       states: p.states,
       ...(extra && p.kind === 'character' ? { extra } : {}),
     }
-    const { kind: _kind, states: _states, clips: _clips, ...shape } = p
-    const look = shape.look ?? (p.kind === 'prop' ? lookOf(prefab) : undefined)
-    shapes[id] = look ? { ...shape, look } : shape
+    const { kind: _kind, states: _states, clips: _clips, ...own } = p
+    const look = own.look ?? (p.kind === 'prop' ? lookOf(prefab) : undefined)
+    const person = withActs(entities[id], look ? { ...own, look } : own)
+    entities[id] = person.entity
+    shapes[id] = person.shape
   }
   const empty: SceneIntent = { id: file.id, lengthFrames: file.lengthFrames ?? 0, entities, startState: file.startState, tracks: {} }
   validateStartState(empty as SceneData)
@@ -387,7 +390,8 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
   const prefabs: Record<string, Prefab> = {}
   for (const [id, e] of Object.entries(sample.scene.entities)) {
     const shape = sample.shapes[id]!
-    prefabs[id] = { ...shape, kind: e.kind, states: e.states, clips: e.clips }
+    const own = Object.entries(shape.clipHeights ?? {}).filter(([clip]) => e.clips.includes(clip))
+    prefabs[id] = { ...shape, ...(shape.clipHeights ? { clipHeights: Object.fromEntries(own) } : {}), kind: e.kind, states: e.states, clips: e.clips }
   }
   const s = sample.written.scene
   return {

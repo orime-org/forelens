@@ -131,6 +131,8 @@ export type IntentOperation = z.infer<typeof IntentOperationSchema>
 export interface Entity {
   kind: 'character' | 'prop'
   clips: string[]
+  // What every person can do beside them (acts.ts).
+  acts?: string[]
   attachPoints: string[]
   states: string[]
   // Only fills the room: on the list of things, with no actor and no picture of their own.
@@ -204,8 +206,8 @@ function validate(scene: SceneIntent, o: IntentOperation): void {
   if ((o.op === 'play_clip' || o.op === 'reach') && e.kind !== 'character') {
     throw new Error(`${o.op} works on a character; ${o.entityId} is a ${e.kind}`)
   }
-  if (o.op === 'play_clip' && !e.clips.includes(o.clip)) {
-    throw new Error(`${o.entityId} has no clip ${o.clip}; its clips are ${e.clips.join(', ')}`)
+  if (o.op === 'play_clip' && !e.clips.includes(o.clip) && !e.acts?.includes(o.clip)) {
+    throw new Error(`${o.entityId} has no clip ${o.clip}; its clips are ${[...e.clips, ...(e.acts ?? [])].join(', ')}`)
   }
   if (o.op === 'play_clip' && o.on && !entityOf(scene, o.on.entityId).attachPoints.includes(o.on.point))
     throw new Error(`${o.on.entityId} has no attach point ${o.on.point}`)
