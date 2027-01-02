@@ -565,7 +565,7 @@ Agent 不是附加在传统软件上的聊天助手，而是系统的主要操�
 
 支持：用户自己的 Coding Agent；外部工具（本地或远程的 MCP Server，在设置或项目信息里添加）；操作用户电脑上的其他软件；经用户同意使用项目以外的文件；skill（第 6.8 节）；自定义资产生成工具；自定义渲染工具；本地及外部资产库。
 
-剧组用用户自己的 Coding Agent 干活：Claude Code、Codex，以及 [Agent Client Protocol 名单](https://agentclientprotocol.com)里的其他 Agent。新建项目和项目信息里用同一个下拉列表选：每行一个 Agent，写明装没装，没装的点「安装」，没登录的点「登录」，装好的点「使用」；可以按名字搜索。Claude Code、Codex、在 ForeLens 里试过的、本机已装的排在前面，其余排在后面，每两行之间一条横线。剧组运行的命令能联网，在用户自己的文件里只碰项目文件夹：用户在对话里给的文件会先复制进来，个人文件夹里的其他东西，它开口申请、用户同意了才用得到（两种情况除外：Windows 上运行的命令，系统没有对应的限制；名单里其他 Agent 的命令，每条先问用户）。用谁家的账号或 key 在 Agent 自己里面设置，可以填我们的 Orime Token API key；Agent 给出可选的模型时，选中它以后在下面选。自己没有搜索的 Agent 用 ForeLens 的搜索和读网页工具。图像、视频、声音生成统一走我们的 gateway，在设置里填 Orime Token API key（第 6.2 节），也可以用环境变量配置地址和 key，做预演不需要；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
+剧组用用户自己的 Coding Agent 干活：Claude Code、Codex，以及 [Agent Client Protocol 名单](https://agentclientprotocol.com)里的其他 Agent。新建项目和项目信息里用同一个下拉列表选：每行一个 Agent，写明装没装，没装的点「安装」，没登录的点「登录」，装好的点「使用」；可以按名字搜索。Claude Code、Codex、在 ForeLens 里试过的、本机已装的排在前面，其余排在后面，每两行之间一条横线。剧组运行的命令能联网，在用户自己的文件里只碰项目文件夹：用户在对话里给的文件会先复制进来，个人文件夹里的其他东西，它开口申请、用户同意了才用得到（三种情况除外：Windows 上 Claude Code 运行的命令，系统没有限制，按用户自己的设置放行；Windows 上第一次用 Codex 时要管理员同意一次，没有同意的，命令只能改项目里的文件，但读得到其他文件；名单里其他 Agent 的命令，每条先问用户）。用谁家的账号或 key 在 Agent 自己里面设置，可以填我们的 Orime Token API key；Agent 给出可选的模型时，选中它以后在下面选。自己没有搜索的 Agent 用 ForeLens 的搜索和读网页工具。图像、视频、声音生成统一走我们的 gateway，在设置里填 Orime Token API key（第 6.2 节），也可以用环境变量配置地址和 key，做预演不需要；gateway 背后接多家模型厂商，ForeLens 不直接绑定某一家。
 
 **使用项目以外的文件。** 用户在对话里提到桌面上的图、硬盘里的一个素材文件夹，或者想把成片放到桌面，Agent 就向用户申请。剧组里每个 Agent 都能申请，跟它用哪个 Coding Agent 无关。
 

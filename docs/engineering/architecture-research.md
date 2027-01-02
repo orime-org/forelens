@@ -173,7 +173,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 - ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。用 `claude auth status` 看有没有登录；没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `claude auth login`，在浏览器里完成。
 - Claude Code 走 API key 的接法（没有接入）：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
 - 审批、工作目录、MCP 用命令行参数和项目配置传入（审批走 `--permission-prompt-tool` 或 PermissionRequest hook）；每个 Agent 一个独立会话（第 9.2 节），在 S7 里验证。
-- 隔离（`src/main/agent-limits.ts`）：用 `--settings` 打开 Claude Code 的沙箱，命令能访问所有网站，沙箱里的命令直接运行；`blockReadsOutsideWorkingDirectories` 和 `blockWritesOutsideWorkingDirectories` 让命令和读写文件的工具都只碰项目文件夹，另外放行 PATH 上装在个人文件夹里的程序和系统临时文件夹。原生 Windows 没有命令沙箱，命令按用户自己的设置审批。
+- 隔离（`src/main/agent-limits.ts`）：用 `--settings` 打开 Claude Code 的沙箱，命令能访问所有网站，沙箱里的命令直接运行（Linux 上要先装 `bubblewrap` 和 `socat`）；`blockReadsOutsideWorkingDirectories` 和 `blockWritesOutsideWorkingDirectories` 让命令和读写文件的工具都只碰项目文件夹，另外放行 PATH 上装在个人文件夹里的程序和系统临时文件夹。原生 Windows 没有命令沙箱，命令按用户自己的设置审批。
 
 ### 7.2 Codex
 
@@ -181,7 +181,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 - 接着旧对话时，`thread/resume` 传的 `developerInstructions` 不会马上进对话，要等对话太长、自动压缩时才换上；说明变了就用 `thread/inject_items` 补一条 developer 消息（codex-cli 0.180.0 实测）。Claude Code 同样一直用第一次的说明，压缩后才换，启动时加 `--system-prompt-snapshot off` 才每次重读（2.1.358 实测）。
 - 会员账号：没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `codex login`，在浏览器里完成；ForeLens 不碰凭据。
 - 用别家 key 的用户：在自己的 `~/.codex/config.toml` 里配 provider。`account/read` 返回有账号，或 `requiresOpenaiAuth` 为 false，都算能用。
-- 权限用自定义的 permission profile（`src/main/agent-limits.ts`，继承 `:workspace`，用 `-c` 传入，盖过用户自己的 `sandbox_mode`）：能联网，只能写项目文件夹；个人文件夹和外接磁盘里，除了通往项目的那条路径和装着程序的文件夹，其余都读不到。逐项关闭时每条命令会变慢（约 200 项多 0.4 秒），超过 300 项改为整个关闭，这时 Node 运行文件会失败。Windows 只设联网和写的限制。`approvalPolicy` 是 `never`：能做的直接做，做不了的直接失败。
+- 权限用自定义的 permission profile（`src/main/agent-limits.ts`，继承 `:workspace`，用 `-c` 传入，盖过用户自己的 `sandbox_mode`）：能联网，只能写项目文件夹；个人文件夹和外接磁盘里，除了通往项目的那条路径和装着程序的文件夹，其余都读不到。逐项关闭时每条命令会变慢（约 200 项多 0.4 秒），macOS 和 Windows 上超过 300 项、Linux 上超过 1000 项改为整个关闭，这时 Node 运行文件会失败。Windows 用 Codex 自己的沙箱（`src/main/codex-sandbox.ts`）：第一次用之前装好 `elevated`，Windows 请管理员同意一次，限制跟其他系统一样；装不上就用 `unelevated`，只限制写。`approvalPolicy` 是 `never`：能做的直接做，做不了的直接失败。
 - Codex 自己能不能搜索，要看用户的账号或 provider，所以 ForeLens 的工具服务给每个 Agent 都提供 `web_search` 和 `read_web_page`（`src/main/web.ts`），说明里写明自己有搜索就用自己的：在隐藏的沙箱窗口里打开 Bing（不行就 Google）和网页，读出文字；窗口没有用户的登录状态，只能访问公网地址，不能下载。
 
 ### 7.3 使用条款
