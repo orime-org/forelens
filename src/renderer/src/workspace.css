@@ -649,6 +649,8 @@ button.danger {
   gap: var(--spacing-lg);
 }
 .rail-group {
+  /* In a list longer than the window, text that is cut off is otherwise pressed to no height at all. */
+  flex-shrink: 0;
   padding: 0 var(--spacing-xs);
   overflow: hidden;
   text-overflow: ellipsis;
