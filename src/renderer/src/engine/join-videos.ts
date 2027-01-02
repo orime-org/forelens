@@ -1,4 +1,18 @@
-import { ALL_FORMATS, BufferSource, Input, MP4, VideoSampleSink, type InputVideoTrack, type VideoSample } from 'mediabunny'
+import {
+  ALL_FORMATS,
+  BufferSource,
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacketSink,
+  EncodedVideoPacketSource,
+  Input,
+  MP4,
+  Mp4OutputFormat,
+  Output,
+  VideoSampleSink,
+  type InputVideoTrack,
+  type VideoSample,
+} from 'mediabunny'
 import { encodeWav } from '../../../shared/sound.js'
 import { duckOf, levelOf, levelsAmong, ratio, spokenSpans, type Span } from '../../../shared/loudness.js'
 import { plannedSpans, saidIn, spokenLines, type Cue, type Languages } from '../../../shared/subtitles.js'
@@ -98,12 +112,28 @@ function drawBeside(
 
 export const secondsOf = (bytes: Uint8Array): Promise<number> => new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).computeDuration()
 
-// Whether a file is what joining gives: drawn again it would only lose, and playing and exporting the film make its scenes
-// equally loud by themselves.
-async function asJoined(bytes: Uint8Array): Promise<boolean> {
+// A file that is what joining gives, as it is: drawn again it would only lose, and playing and exporting the film make its
+// scenes equally loud by themselves. One that does not say how its colours are meant gets that written into it, as they are
+// read here, its pictures untouched: other programs guess for themselves, and one scene looks lighter than the next. Null for
+// any other file.
+async function asJoined(bytes: Uint8Array): Promise<Uint8Array | null> {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
   const [format, video, audio] = [await input.getFormat(), await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()]
-  return format === MP4 && video?.codec === 'avc' && (!audio || audio.codec === 'aac')
+  if (format !== MP4 || video?.codec !== 'avc' || (audio && audio.codec !== 'aac')) return null
+  if ((await video.getColorSpace()).matrix) return bytes
+  const [read, pictures, sound] = [await new VideoSampleSink(video).getSample(0), await video.getDecoderConfig(), await audio?.getDecoderConfig()]
+  if (!read || !pictures) return null
+  const decoderConfig = { ...pictures, colorSpace: read.colorSpace.toJSON() }
+  read.close()
+  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
+  const [seen, heard] = [new EncodedVideoPacketSource('avc'), audio && sound ? new EncodedAudioPacketSource('aac') : null]
+  output.addVideoTrack(seen)
+  if (heard) output.addAudioTrack(heard)
+  await output.start()
+  for await (const packet of new EncodedPacketSink(video).packets()) await seen.add(packet, { decoderConfig })
+  if (heard) for await (const packet of new EncodedPacketSink(audio!).packets()) await heard.add(packet, { decoderConfig: sound! })
+  await output.finalize()
+  return new Uint8Array(output.target.buffer!)
 }
 
 // The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
@@ -130,7 +160,8 @@ export async function joinVideos(
 ): Promise<Uint8Array> {
   const [only, ...others] = clips
   const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside && !only.silent
-  if (whole && ownSound && laid.length === 0 && !frame && (await asJoined(only.bytes))) return only.bytes
+  const same = whole && ownSound && laid.length === 0 && !frame ? await asJoined(only.bytes) : null
+  if (same) return same
   let seconds = 0
   const spoken = [...lines]
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined; cues: Cue[] }[] = []

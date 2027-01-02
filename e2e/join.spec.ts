@@ -39,7 +39,8 @@ test('one finished clip is placed exactly as it is, however loud its voices are'
   const root = seededProject('place')
   saveProjectWorker(root, 'claude')
   const input = ['-f', 'lavfi', '-i', 'color=c=0x9a7a5a:s=854x480:r=24:d=4', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-af', 'volume=-20dB']
-  execFileSync('ffmpeg', ['-v', 'error', ...input, '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'done.mp4')])
+  const tagged = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
+  execFileSync('ffmpeg', ['-v', 'error', ...input, '-pix_fmt', 'yuv420p', ...tagged, '-c:a', 'aac', join(root, 'done.mp4')])
   writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_real_video', { scene: 'reading', clips: ['done.mp4'] }]]))
   const { app, win } = await launch({ project: root })
   await win.getByTestId('rail-filming').click()
@@ -50,6 +51,47 @@ test('one finished clip is placed exactly as it is, however loud its voices are'
   const placed = /renders\/[^ "]*\/real-\d+\.mp4/.exec(readFileSync(join(root, 'e2e-answers.json'), 'utf8'))
   expect(placed).not.toBeNull()
   expect(readFileSync(join(root, placed![0])).equals(readFileSync(join(root, 'done.mp4')))).toBe(true)
+})
+
+test('a finished clip that does not say how its colours are meant says it once it is placed', async () => {
+  const root = seededProject('untagged')
+  saveProjectWorker(root, 'claude')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc=s=854x480:r=24:d=2',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=d=2',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    join(root, 'done.mp4'),
+  ])
+  const matrix = (file: string): string =>
+    execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=color_space', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim()
+  expect(matrix(join(root, 'done.mp4'))).toBe('unknown')
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_real_video', { scene: 'reading', clips: ['done.mp4'] }]]))
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 60_000 }).toBe(true)
+  await app.close()
+  const placed = /renders\/[^ "]*\/real-\d+\.mp4/.exec(readFileSync(join(root, 'e2e-answers.json'), 'utf8'))
+  expect(placed).not.toBeNull()
+  expect(matrix(join(root, placed![0]))).toBe('bt709')
+  // Every picture and every sound of it, decoded, by its mark.
+  const all = (file: string): string[] =>
+    ['v', 'a'].flatMap((kind) =>
+      execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-map', `0:${kind}`, '-f', 'framemd5', '-'], { encoding: 'utf8' }).match(/[0-9a-f]{32}/g)!,
+    )
+  expect(all(join(root, placed![0]))).toEqual(all(join(root, 'done.mp4')))
 })
 
 test('a clip placed without its own sound is silent, and the one before it keeps its own', async () => {
