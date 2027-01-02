@@ -583,6 +583,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
   const { open, left, proposed } = await judgeOpen({
     questions,
     own: l.own && { proposes: l.own.of === 'clip' && proposes(l.own.name) },
+    panel: !l.own,
     known: {
       ...unjudged(l.cast ? 'cast' : 'sample', l.title),
       history: before?.history ?? [],
@@ -764,6 +765,7 @@ export async function lookAtFile(
       mkdirSync(dirname(at), { recursive: true })
       writeFileSync(at, JSON.stringify({ ...kept, files: [l.file] }, null, 1))
     },
+    panel: true,
     instructions: l.instructions,
     message: (asked) => [...l.about, '', filmText(l.plan), ...l.plan.scenes.map(sceneText), '', judged(asked, questions)].join('\n'),
     // Nobody is asked whether it is made again: whoever had it made decides that.

@@ -24,7 +24,7 @@ import { readLibrary } from '../../shared/workspace/pictures.js'
 import { wayOf } from '../own-look.js'
 import { answerActors, proposalsOpen } from '../actors.js'
 import { besideMoment, notForUse, playersIn, scenesOfStills, stillsBehind, subjectOfMade, tryBefore } from '../look-at-made.js'
-import type { Judge } from '../judging.js'
+import { type Judge, PANEL } from '../judging.js'
 import type { Studio } from '../studio.js'
 
 let root: string
@@ -409,11 +409,11 @@ describe('judging a shot drawn by code', () => {
     expect((await look('a', judge(/^Movement/, [], 'severe'))).open).toContain('which hand')
     expect(wrongWith(root, 's1-code.mp4')).toContain('which hand')
     expect((await look('b', judge(null))).open).toBe('')
-    expect(asked[1]).toHaveLength(4)
-    expect(told[1]).toContain('judged before')
+    expect(asked[PANEL]).toHaveLength(4)
+    expect(told[PANEL]).toContain('judged before')
     expect(wrongWith(root, 's1-code.mp4')).toBeNull()
     await look('b', judge(null))
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(2 * PANEL)
   })
 })
 
@@ -436,6 +436,49 @@ describe('judging what was made', () => {
       },
       by,
     )
+  it('is judged by several, each alone, and one more goes over all they found, also what only one of them saw', async () => {
+    const claims: string[] = []
+    const ways: string[] = []
+    const panel: Judge = async (instructions, message, answer) => {
+      if (instructions.startsWith(DOUBTS)) {
+        claims.push(message.slice(message.indexOf('The faults, by')))
+        const [hand, light] = [...message.matchAll(/^Fault (\d+), found by/gm)].map((m) => Number(m[1]))
+        answer.take({
+          verdicts: [
+            { n: hand, found: 'six fingers', holds: false, weight: 'severe', noticed: 'She has six fingers.', mend: 'five fingers' },
+            { n: light, found: 'the lamp is out', holds: true },
+          ],
+        })
+        return
+      }
+      const me = ways.push(instructions)
+      const verdict = (n: number): object => ({
+        n,
+        found: 'seen',
+        holds: false,
+        weight: me === 1 ? 'severe' : 'major',
+        noticed: `Number ${me} says so.`,
+        mend: 'that',
+      })
+      answer.take({
+        verdicts: [...message.matchAll(/^(\d+)\. /gm)].map(([, n]) =>
+          n === '1' || (n === '2' && me === 3) ? verdict(Number(n)) : { n: Number(n), found: 'well', holds: true },
+        ),
+      })
+    }
+    const { open, left } = await made('1.png', panel)
+    expect(new Set(ways).size).toBe(PANEL)
+    expect(claims).toHaveLength(1)
+    expect(claims[0]).toMatch(/Fault 1, found by 3 of 3:(\n.*){9}\nFault 2, found by 1 of 3:/)
+    expect(open).toContain('She has six fingers. five fingers')
+    expect(open + left).not.toContain('says so')
+  })
+  it('goes on when one of several did not come through', async () => {
+    let calls = 0
+    const two: Judge = (...given) => (calls++ === 0 ? Promise.reject(new Error('gone')) : judge(/Light/, [], 'severe')(...given))
+    expect((await made('1.png', two)).open).toContain('[severe]')
+    expect(calls).toBe(PANEL + 1)
+  })
   it('holds a wrong picture back until a right one is there or the user takes it', async () => {
     await made('1.png', judge(/Light/, [], 'severe'))
     expect(wrongWith(root, '1.png')).toContain('which hand')
@@ -624,13 +667,13 @@ describe('judging what was made', () => {
     expect(await use(judge(null))).toContain('severe')
     noteMaker(root, 'generated/door.png', 'filming', [])
     expect(await use(judge(null), 'generated/door.png')).toBeNull()
-    expect(asked).toHaveLength(1)
+    expect(asked).toHaveLength(PANEL)
     // One an agent made itself and saved beside those is looked at too.
     expect(await use(judge(/Light/, [], 'severe'), at('generated/own.png'))).toContain('severe')
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(2 * PANEL)
     utimesSync(join(root, door), new Date(), new Date(Date.now() + 2000))
     expect(await use(judge(null))).toBeNull()
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(3 * PANEL)
     // Something major keeps it from taking the place of one that clips were made from, unless that one is worse.
     const larger = at('generated/larger.png')
     expect(await use(judge(/Light/), larger, { over: true })).toContain('major')

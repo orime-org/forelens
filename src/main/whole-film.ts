@@ -122,9 +122,11 @@ export async function reviewFilm(
   const { open, left, note } = await judgeOpen({
     ...keptIn(root, edited ? 'film-edited' : 'film', 'film', edited?.title ?? ''),
     questions,
+    panel: true,
     instructions: FILM_JUDGE,
     message: async (asked) => {
-      seen = await toldBlind(scenes, judge, signal)
+      // Whoever confirms what was found reads the same telling.
+      seen ||= await toldBlind(scenes, judge, signal)
       return [
         filmText(plan),
         '',
