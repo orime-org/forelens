@@ -26,7 +26,7 @@ export const FILM_MODELS: Record<string, string> = {
   'kling-v4.5-preview-draft-final': "the full size of a Kling clip, only when the user asked for it larger: `draft` is that clip's file",
   'seedream-v5.5-text-to-image': 'the first picture of someone or something',
   'seedream-v5.5-edit': 'a picture made from pictures: a place over its stills, another view, a change',
-  'qwen3-tts-voice-design': 'a voice from words, when there is no picture of the character yet',
+  'qwen3-tts-voice-design': "a voice from words: a narrator's, who is never seen, or a character's while there is no picture of them yet",
   'seed-audio-1.5-stem-separation': 'taking the sound of a clip apart into voices, effects and music',
   [SOUND_OF_PICTURE]: `the sounds of what is seen in a finished clip, each at its moment: \`video\` is the clip, or the stretch of at most ${SOUND_OF_PICTURE_SECONDS} seconds, without the sound it has now: take_clip with \`silent\``,
   'sfx-1.6-text-to-audio': 'a sound of something that is not seen',

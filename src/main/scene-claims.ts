@@ -12,11 +12,14 @@ export interface Claim {
   frames: number[]
 }
 
+// How what is measured in a scene names a person or a thing: a name that is the id itself stands once.
+export const calledIn = (b: SceneBundle, id: string): string => (b.names[id] && b.names[id] !== id ? `${b.names[id]} (${id})` : id)
+
 export function claimsOf(b: SceneBundle): Claim[] {
   const s = physicsScene(b)
   const { tolerance, gravity } = b.world
   const n = b.scene.lengthFrames
-  const name = (id: string): string => (b.names[id] && b.names[id] !== id ? `${b.names[id]} (${id})` : id)
+  const name = (id: string): string => calledIn(b, id)
   const metres = (v: number): string => `${Math.round(v * 100) / 100} m`
   const time = (from: number, to: number): string =>
     `frames ${from}-${to} (${Math.round((from / b.fps) * 100) / 100}-${Math.round((to / b.fps) * 100) / 100} s)`

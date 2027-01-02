@@ -11,6 +11,7 @@ import { hash, keptIn, lookedSince } from './film-review.js'
 import { fileSeconds } from './gateway.js'
 import { judgeOpen, told, unjudged, type Judge } from './judging.js'
 import { madeFiles } from './made-by.js'
+import { lastPointedOut, NOTED, wantedOfFilm } from './pointed-out.js'
 import { type Studio, write } from './studio.js'
 
 // Every row of the task table goes the same way: it stands on the list, it is made, somebody who did not make it looks
@@ -64,7 +65,11 @@ export async function rowProblem(
 ): Promise<string | null> {
   const files = row.files ?? []
   const media = files.filter(mediaOf)
-  if (!row.remakes && media.length > 0 && media.every((f) => lookedSince(root, f, 0))) return null
+  const clips = media.filter((f) => mediaOf(f) === 'video')
+  const noted = clips.length > 0 ? await wantedOfFilm(root, judge, signal) : []
+  // What the user pointed out after a clip was looked at, mostly in that very clip, nobody has held it against yet.
+  const said = lastPointedOut(root)
+  if (!row.remakes && media.length > 0 && media.every((f) => lookedSince(root, f, clips.includes(f) ? said : 0))) return null
   const key = studio?.gatewayKey()
   const seen = await Promise.all(
     files.map(async (f) => {
@@ -91,6 +96,7 @@ export async function rowProblem(
       key: hash(row.title, row.remakes ?? '', ...files.map((f) => `${f} ${existsSync(join(root, f)) ? statSync(join(root, f)).mtimeMs : ''}`)),
       text: `The row "${row.title}": it is made, it is what the row says, it goes with the film as it is now, and the next step can go on from it.`,
     },
+    ...(noted.length > 0 ? [{ key: hash(...clips, ...noted), text: NOTED(noted) }] : []),
   ]
   const { open, note } = await judgeOpen({
     ...keptIn(root, `work-${hash(row.title)}`, 'work', row.title),

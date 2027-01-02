@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { cameraAt, resolveSegments } from '../../../shared/edit-version.js'
 import { evaluateFrame } from '../../../shared/evaluate.js'
-import type { SceneBundle } from '../../../shared/scene-file.js'
+import { isExtra, type SceneBundle } from '../../../shared/scene-file.js'
 import type { SetView } from '../../../shared/window-request.js'
 import { filmFrames } from './join-videos.js'
 import { alive, createExportRenderer, forPreview, giveBack, takeExportRenderer } from './renderers.js'
@@ -183,11 +183,11 @@ function withoutColor(g: CanvasRenderingContext2D, picture: HTMLCanvasElement): 
   g.filter = 'none'
 }
 
-// The set at its first frame without its people, for the pictures of the place to be painted over: as the preview shows
+// The set at its first frame without its people, or with its extras alone, for the pictures of the place to be painted over: as the preview shows
 // it, in even daylight, from
 // high in the two corners that see the most of it, or from where the caller says. A set often has walls on one side
 // only, and the corner behind them shows nothing but their backs.
-export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: SetView): Promise<Uint8Array> {
+export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: SetView, extras?: true): Promise<Uint8Array> {
   const world = buildWorld({ ...bundle, lights: [] }, { grid: false, as: 'preview' })
   await world.ready
   const canvas = document.createElement('canvas')
@@ -198,7 +198,7 @@ export async function photographSet(bundle: SceneBundle, corner: 0 | 1, view?: S
     world.scene.background = new THREE.Color(0xc8c8c8)
     const things = Object.entries(world.graph.nodes).flatMap(([id, node]) => {
       if (bundle.scene.entities[id]!.kind !== 'character') return [{ node, box: new THREE.Box3().setFromObject(node) }]
-      node.visible = false
+      node.visible = !!extras && isExtra(bundle, id)
       return []
     })
     world.scene.updateMatrixWorld(true)

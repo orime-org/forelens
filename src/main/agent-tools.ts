@@ -51,7 +51,7 @@ export const ASK_DIRECTOR_TOOL = {
 const NewMemberSchema = z.object({
   name: z.string().trim().min(1).max(40).describe("A name nobody in the crew has yet, in the user's language; an actor goes by the character's name"),
   template: JoiningSchema.describe(
-    'filming: builds sets, shoots and makes pictures, sound and video; actor: plays one character; general: whatever its responsibility says',
+    'filming: stages and shoots scenes and makes their clips; actor: plays one character; general: whatever its responsibility says',
   ),
   responsibility: z
     .string()
@@ -68,7 +68,7 @@ export const CREW_TOOL = {
   name: 'change_crew',
   description:
     'Add agents to the crew and remove agents from it. An agent added is there at once: it can be given work in the same reply. ' +
-    'An agent removed stops what it is doing, and what it made stays in the project. The director and the filming agent the project started with cannot be removed.',
+    'An agent removed stops what it is doing, and what it made stays in the project. The director, the filming agent and the audiovisual agent the project started with cannot be removed.',
   inputSchema: z.toJSONSchema(CrewChangeSchema, { io: 'input' }),
 }
 

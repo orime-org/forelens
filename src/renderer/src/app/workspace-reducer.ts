@@ -107,7 +107,7 @@ function deliver(ws: Workspace, agentId: string, text: string, attachments: Atta
 // The colour of the i-th agent about to join.
 const nextColor = (ws: Workspace, i: number): Agent['avatar'] => ({ kind: 'color', value: AVATAR_COLORS[(ws.agents.length + 1 + i) % AVATAR_COLORS.length]! })
 
-// The crew without an agent, with what was still waiting for it; the two the project started with stay.
+// The crew without an agent, with what was still waiting for it; those the project started with stay.
 function withoutAgent(ws: Workspace, agentId: string): Workspace {
   const agent = ws.agents.find((a) => a.id === agentId)
   if (!agent || agent.addedBy === 'default') return ws
@@ -411,7 +411,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
           agentId: defaultDirector(ws).id,
           text:
             change === undefined
-              ? ws.text('table.agreed', { title: step.title })
+              ? ws.text(step.shows?.includes('film') ? 'table.agreedFilm' : 'table.agreed', { title: step.title })
               : change
                 ? ws.text('table.toChange', { title: step.title, change })
                 : ws.text('table.refused', { title: step.title }),
@@ -522,7 +522,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
             from: action.agentId,
             text: '',
             attachments: [],
-            taskId: action.taskId,
+            ...(action.taskId ? { taskId: action.taskId } : {}),
             ask: { callId: action.callId, card: action.card },
             at: now(),
           },
@@ -569,6 +569,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       if (waiting) return { ...ws, generations: ws.generations.map((g) => (g === waiting ? { ...g, ...ready } : g)) }
       return { ...ws, generations: [...ws.generations, { id: newId('gen'), target, version: nextVersion(ws, target), mode: 'delivery', costUsd: 0, ...ready }] }
     }
+    case 'writeSubtitles':
+      return {
+        ...ws,
+        scenes: ws.scenes.map((s) =>
+          s.id === action.sceneId
+            ? { ...s, subtitles: [...(s.subtitles ?? []).filter((k) => !action.lines.some((l) => l.line === k.line)), ...action.lines] }
+            : s,
+        ),
+      }
     // A generation waited for again after a reopen already has its message.
     case 'backgroundStarted': {
       const id = `job-${action.jobId}`
@@ -691,6 +700,7 @@ function applyBreakdown(ws: Workspace, b: Breakdown): Workspace {
       set: s.place ? { id: placeId(s.place), name: s.place } : (same?.set ?? null),
       files: same?.files ?? null,
       lightCues: same?.lightCues ?? [],
+      ...(same?.subtitles ? { subtitles: same.subtitles } : {}),
     }
   })
   const format = b.format ?? ws.script.format

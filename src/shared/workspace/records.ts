@@ -6,6 +6,7 @@ import { GroundMarkSchema } from '../ground-marks.js'
 import { AnswerSchema, CardSchema } from '../ask-user.js'
 import { SceneFileSchema, PrefabSchema } from '../scene-file.js'
 import { MovingSchema, NumberSchema, PlaceThingsSchema } from './things.js'
+import { SubtitleLineSchema } from '../subtitles.js'
 
 // The shapes the interface reads for one project (research doc section 8.2). The sample project and, later, the real
 // project records use the same shapes; how they are stored on disk is decided when each record is wired up.
@@ -21,12 +22,14 @@ export const AvatarSchema = z.discriminatedUnion('kind', [
 ])
 
 // The roles an agent can have; a project can hold any number of each. The director writes the script, knows the whole
-// project and hands out the work; filming builds the sets and makes the pictures, sound and generated assets; an actor
+// project and hands out the work; filming stages the scenes and makes the clips; audiovisual has everything that is seen
+// or heard and is no person, its places, things, light, ambience, effects and music, through the whole film; an actor
 // plays one character of the script (boundEntityId holds the character's name).
-export const TEMPLATES = ['director', 'filming', 'actor', 'general'] as const
+export const TEMPLATES = ['director', 'filming', 'audiovisual', 'actor', 'general'] as const
 export type Template = (typeof TEMPLATES)[number]
-// The kinds that can join a crew: a film has the one director its project started with.
-export const JoiningSchema = z.enum(TEMPLATES).exclude(['director'])
+// The kinds that can join a crew: a film has the one director its project started with, and the one who keeps its places,
+// things and sounds, since two hands would keep them two ways.
+export const JoiningSchema = z.enum(TEMPLATES).exclude(['director', 'audiovisual'])
 // So many filming agents a film can have; how many it needs, the director settles by its scenes.
 export const FILMING_MAX = 20
 
@@ -379,8 +382,8 @@ export type Acting = z.infer<typeof ActingSchema>
 // Someone or something that looks otherwise in a scene than on their base picture: another age, other clothes, hurt, wet,
 // a room after the fire. `of`: the state it is a change of, when that is not the base; `shots`: the planned shots it is
 // so in, counted from 1, left out for the whole scene; `pictured` false: only where it is, how it is turned or opened, or
-// the light on it is another, or a shot itself brings it about (a track, a spill), which the white model and the words
-// carry, so it needs no picture of its own.
+// what a lamp throws on it is another, or a shot itself brings it about (a track, a spill), which the white model and the
+// words carry, so it needs no picture of its own. Another hour of the day or other weather does.
 export const StateSchema = z.object({
   name: z.string().min(1),
   state: z.string().min(1),
@@ -413,6 +416,8 @@ export const WorkspaceSceneSchema = z.object({
   // null until the scene has been staged; the sample's scenes always have one.
   files: SceneFilesSchema.nullable(),
   lightCues: z.array(LightCueSchema),
+  // What was written or moved in its subtitles; the rest follows from its lines and their voices.
+  subtitles: z.array(SubtitleLineSchema).optional(),
 })
 
 export const QueuedMessageSchema = z.object({ id: Id, agentId: Id, text: z.string(), attachments: z.array(AttachmentSchema) })

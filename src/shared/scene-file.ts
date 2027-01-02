@@ -17,6 +17,7 @@ import {
 import type { GroundMark, SoftGround } from './ground-marks.js'
 import { SoftGroundSchema } from './ground-marks.js'
 import { ShapeSchema, type Shapes } from './prefab.js'
+import { withActs } from './acts.js'
 import { RoomSchema, roomBounds, type RoomBounds } from './room.js'
 import { WrittenSoundSchema, type Sound, type WrittenSound } from './sound.js'
 import { frameOfStart, resolveScene, type Span } from './timing.js'
@@ -108,7 +109,13 @@ export const SceneLightSchema = z
   })
 export type SceneLight = z.infer<typeof SceneLightSchema>
 
-const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1), no: NoSchema }))
+const ExtraSchema = z
+  .literal(true)
+  .optional()
+  .describe(
+    'For a person who only fills the room, one of a jury or a guest at another table, and stands on the list of things: no actor and no picture of their own',
+  )
+const EntitiesSchema = z.record(z.string(), z.object({ prefab: z.string().regex(FILE_SAFE_ID), name: z.string().min(1), no: NoSchema, extra: ExtraSchema }))
 
 const SoftSchema = z
   .array(SoftGroundSchema)
@@ -255,6 +262,9 @@ export interface SceneBundle {
   waivers: (Waiver & { gone?: true; by?: 'user' })[]
 }
 
+// One of a jury or of the guests at the other tables, who has no actor and no picture of their own.
+export const isExtra = (b: Pick<SceneBundle, 'scene'>, id: string): boolean => b.scene.entities[id]?.extra === true
+
 // What the physics check reads of a scene. Without a cut it is one shot from beginning to end.
 export type PhysicsInput = Pick<SceneBundle, 'fps' | 'scene' | 'shapes' | 'room' | 'world' | 'waivers'> & Partial<Pick<SceneBundle, 'cut'>>
 export type ProjectFormat = Pick<SceneBundle, 'fps' | 'width' | 'height' | 'world'>
@@ -264,15 +274,23 @@ export function toBundle(project: ProjectFormat, file: SceneFile, prefabs: Recor
   const shapes: Shapes = {}
   const names: Record<string, string> = {}
   const numbers: Record<string, number[]> = {}
-  for (const [id, { prefab, name, no }] of Object.entries(file.entities)) {
+  for (const [id, { prefab, name, no, extra }] of Object.entries(file.entities)) {
     names[id] = name
     if (no !== undefined) numbers[id] = [no].flat()
     const p = prefabs[prefab]
     if (!p) throw new Error(`entity ${id} uses missing prefab ${prefab}`)
-    entities[id] = { kind: p.kind, clips: p.clips, attachPoints: Object.keys(p.attachPoints), states: p.states }
-    const { kind: _kind, states: _states, clips: _clips, ...shape } = p
-    const look = shape.look ?? (p.kind === 'prop' ? lookOf(prefab) : undefined)
-    shapes[id] = look ? { ...shape, look } : shape
+    entities[id] = {
+      kind: p.kind,
+      clips: p.clips,
+      attachPoints: Object.keys(p.attachPoints),
+      states: p.states,
+      ...(extra && p.kind === 'character' ? { extra } : {}),
+    }
+    const { kind: _kind, states: _states, clips: _clips, ...own } = p
+    const look = own.look ?? (p.kind === 'prop' ? lookOf(prefab) : undefined)
+    const person = withActs(entities[id], look ? { ...own, look } : own)
+    entities[id] = person.entity
+    shapes[id] = person.shape
   }
   const empty: SceneIntent = { id: file.id, lengthFrames: file.lengthFrames ?? 0, entities, startState: file.startState, tracks: {} }
   validateStartState(empty as SceneData)
@@ -372,7 +390,8 @@ export function fromSample(sample: SceneBundle): { file: SceneFile; prefabs: Rec
   const prefabs: Record<string, Prefab> = {}
   for (const [id, e] of Object.entries(sample.scene.entities)) {
     const shape = sample.shapes[id]!
-    prefabs[id] = { ...shape, kind: e.kind, states: e.states, clips: e.clips }
+    const own = Object.entries(shape.clipHeights ?? {}).filter(([clip]) => e.clips.includes(clip))
+    prefabs[id] = { ...shape, ...(shape.clipHeights ? { clipHeights: Object.fromEntries(own) } : {}), kind: e.kind, states: e.states, clips: e.clips }
   }
   const s = sample.written.scene
   return {

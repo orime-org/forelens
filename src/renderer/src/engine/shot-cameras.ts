@@ -296,7 +296,7 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
     who,
     other,
     camera: written(
-      placing.of === 'person' && placing.handheld ? { ...now, handheld: placing.handheld } : { id: now.id, sensor: now.sensor },
+      { id: now.id, sensor: now.sensor, ...(placing.of === 'person' ? { handheld: placing.handheld, roll: placing.roll } : {}) },
       best.placed,
       start,
       end,
@@ -310,7 +310,14 @@ export function placeShot(world: World, bundle: SceneBundle, shotId: string, lib
 const lowest = (bundle: SceneBundle): number => bundle.room?.min[1] ?? 0
 
 // The camera as a scene file has it: still, or with its place on frames all through the shot.
-function written(now: Pick<Camera, 'id' | 'sensor' | 'handheld'>, placed: Placed, start: number, end: number, every: number, floor: number): Camera {
+function written(
+  now: Pick<Camera, 'id' | 'sensor'> & { [K in 'handheld' | 'roll']?: Camera[K] | undefined },
+  placed: Placed,
+  start: number,
+  end: number,
+  every: number,
+  floor: number,
+): Camera {
   const round = (v: THREE.Vector3): Vec3 => v.toArray().map((n) => Math.round(n * 1000) / 1000) as Vec3
   const frames = [...Array.from({ length: Math.ceil((end - start) / every) }, (_, i) => start + i * every), end].filter((f, i, all) => all.indexOf(f) === i)
   const keys = frames.map((frame) => {
@@ -329,6 +336,7 @@ function written(now: Pick<Camera, 'id' | 'sensor' | 'handheld'>, placed: Placed
     id: now.id,
     sensor: now.sensor,
     ...(now.handheld ? { handheld: now.handheld } : {}),
+    ...(now.roll ? { roll: now.roll } : {}),
     position,
     target,
     focalLength,

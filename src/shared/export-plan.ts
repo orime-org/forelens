@@ -7,8 +7,8 @@ import type { SceneBundle } from './scene-file.js'
 export const ExportTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cut'), sceneId: z.string() }),
   z.object({ kind: z.literal('camera'), sceneId: z.string(), cameraId: z.string().min(1) }),
-  // A scene's finished video with its preview in the corner.
-  z.object({ kind: z.literal('beside'), sceneId: z.string() }),
+  // A scene's finished video, by itself or with its preview.
+  z.object({ kind: z.literal('final'), sceneId: z.string() }),
   // The whole film, called what the project is called.
   z.object({ kind: z.literal('film'), title: z.string() }),
 ])
@@ -34,17 +34,20 @@ export function exportPlan(bundle: SceneBundle, target: SceneTarget): string[] {
   return Array.from({ length }, () => target.cameraId)
 }
 
+const stampOf = (at: Date): string => at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+// A name for what is exported of the whole film, that any system takes.
+export const exportName = (title: string, at: Date, part = ''): string =>
+  `${
+    title
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60) || 'film'
+  }${part}-${stampOf(at)}`
+
 export function exportFileName(target: ExportTarget, at: Date): string {
-  const stamp = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
-  if (target.kind === 'film')
-    return `${
-      target.title
-        .replace(/[^\p{L}\p{N}]+/gu, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 60) || 'film'
-    }-${stamp}.mp4`
+  if (target.kind === 'film') return `${exportName(target.title, at)}.mp4`
   const { sceneId } = target
   const part = target.kind === 'camera' ? target.cameraId : target.kind
   if (!FILE_SAFE_ID.test(sceneId) || !FILE_SAFE_ID.test(part)) throw new Error(`unsafe id in export name: ${sceneId}/${part}`)
-  return `${sceneId}-${part}-${stamp}.mp4`
+  return `${sceneId}-${part}-${stampOf(at)}.mp4`
 }

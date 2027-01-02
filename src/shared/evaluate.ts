@@ -1,3 +1,4 @@
+import { isOver } from './acts.js'
 import type { AttachTarget, Operation, SceneData, Vec3 } from './operations.js'
 
 type Of<K extends Operation['op']> = Extract<Operation, { op: K }>
@@ -9,7 +10,8 @@ export interface EntityFrame {
   state: string | null
   changing: { to: string; progress: number } | null
   attachedTo: AttachTarget | null
-  // The clip started most recently, kept after it ends until another starts: a person who sat down stays seated.
+  // The clip started most recently, kept after it ends until another starts: a person who sat down stays seated, also
+  // while they do something over it, such as talking on the phone.
   lastClip: string | null
   // While a clip is starting: the one before it and how far the body has got from one to the other (0-1).
   clipFrom?: { clip: string | null; progress: number }
@@ -32,7 +34,10 @@ export function evaluateFrame(scene: SceneData, frame: number): Record<string, E
       ...transformAt(pick('move'), frame, start),
       ...stateAt(pick('change_state'), frame, scene.startState.propStates[id] ?? scene.entities[id]!.states[0] ?? null),
       attachedTo: attachmentAt(pick('attach'), frame, scene.startState.attachments[id] ?? null),
-      ...clipAt(pick('play_clip'), frame),
+      ...clipAt(
+        pick('play_clip').filter((o) => !isOver(scene.entities[id], o.clip)),
+        frame,
+      ),
     }
   }
   return result

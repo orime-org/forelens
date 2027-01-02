@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readingSample } from '../../shared/samples/reading.js'
 import type { Judge } from '../judging.js'
 import { claimsOf } from '../scene-claims.js'
+import { castIn } from '../white-review.js'
 import { brokenChanges, changesOf, reviewScene, shotSize } from '../scene-review.js'
 
 let root: string
@@ -302,10 +303,23 @@ describe('how large somebody is in the picture', () => {
 })
 
 describe('whether somebody stands or sits', () => {
-  it('is told of everyone in each shot, since a pillar does not show it', () => {
+  it('tells the size as one camera sees it, when one is named', () => {
     const b = readingSample()
-    const bodies = changesOf(b).framed.filter((c) => c.includes('stands or sits'))
-    expect(bodies).toHaveLength(b.cut.shots.length * 2)
+    for (const { id } of b.cameras) {
+      const { framed } = changesOf(b, id)
+      const whole = changesOf({ ...b, cut: { ...b.cut, shots: [{ shotId: 'only', startFrame: 0, cameraId: id }] } })
+      expect(framed).toEqual(whole.framed)
+      expect(framed.some((c) => c.startsWith('shot 2'))).toBe(false)
+    }
+    expect(changesOf(b).framed.some((c) => c.startsWith('shot 2'))).toBe(true)
+  })
+
+  it('is told of everyone seen in each shot, since a pillar does not show it', () => {
+    const b = readingSample()
+    const { framed } = changesOf(b)
+    const bodies = framed.filter((c) => c.includes('stands or sits'))
+    const who = (said: string[]): string[] => said.map((c) => `${/^shot \d+/.exec(c)![0]} ${/\((lin|mei)\)/.exec(c)![1]}`).toSorted()
+    expect(who(bodies)).toEqual(who(framed.filter((c) => c.includes('how large'))))
     expect(bodies.join('\n')).toMatch(/\(lin\) stands.*sitting on .*\(chair\) from \d/)
     expect(bodies.join('\n')).toMatch(/\(mei\) stands.*: on their feet from its first frame to its last\./)
   })
@@ -373,4 +387,33 @@ describe('reviewing a scene', () => {
       /say in weight/,
     )
   }, 20_000)
+})
+
+describe('the actors of a white model', () => {
+  it('are everybody of the film its cameras see, also when a name is the id itself', () => {
+    const b = readingSample()
+    const plays = (name: string): boolean => name === 'Lin' || name === 'lin'
+    expect(castIn(b, plays)).toMatchObject([{ name: 'Lin' }])
+    const same = castIn({ ...b, names: { ...b.names, lin: 'lin' } }, plays)
+    expect(same).toMatchObject([{ name: 'lin' }])
+    expect(same[0]!.facts.length).toBeGreaterThan(0)
+  })
+  it('hold the scene back beside what somebody else found, and only as it is now', () => {
+    const own = (mark: string, broken: number, scene = 'reading'): void =>
+      writeFileSync(
+        join(root, '.forelens/reviews', `white-own-${scene}.json`),
+        JSON.stringify({ stage: 'white', title: 'Reading', history: [], left: [], rounds: 0, verdicts: {}, mark, broken, scene, by: 'Lin' }),
+      )
+    mkdirSync(join(root, '.forelens/reviews'), { recursive: true })
+    writeFileSync(
+      join(root, '.forelens/reviews/reading.json'),
+      JSON.stringify({ stage: 'white', title: 'Reading', history: [], left: [], rounds: 0, verdicts: {}, mark: 'now', broken: 0 }),
+    )
+    expect(brokenChanges(root, 'reading', 'now')).toBe(0)
+    own('now', 2)
+    own('before', 1, 'another')
+    expect(brokenChanges(root, 'reading', 'now')).toBe(2)
+    own('before', 0)
+    expect(brokenChanges(root, 'reading', 'now')).toBeNull()
+  })
 })

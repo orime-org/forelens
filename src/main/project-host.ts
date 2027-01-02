@@ -9,7 +9,7 @@ import { WaiverSchema } from '../shared/physics.js'
 import { emptySample } from '../shared/samples/empty.js'
 import { SYSTEM_FILES } from '../shared/system-files.js'
 import { WorldSchema } from '../shared/world.js'
-import { NewerProjectError, writeFileAtomic } from './project-store.js'
+import { NewerProjectError, saveFilm } from './project-store.js'
 import { openSceneProject, seedProject, type SceneProject, type TaskInput } from './scene-store.js'
 import { loadSettings, saveSettings } from './settings.js'
 
@@ -124,14 +124,18 @@ export class ProjectHost {
     saveSettings(this.userData, { ...loadSettings(this.userData), lastProject: null })
   }
 
-  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array): string {
+  exportsOf(root: string): string {
     const folder = resolve(root)
     if (!this.opened.has(folder)) throw new Error(`exports are saved only into a project opened in this run: ${folder}`)
+    return join(folder, 'exports')
+  }
+
+  saveExport(root: string, rawTarget: unknown, bytes: Uint8Array, srt: string | null = null): string {
+    const dir = this.exportsOf(root)
     const target: ExportTarget = ExportTargetSchema.parse(rawTarget)
-    const dir = join(folder, 'exports')
     mkdirSync(dir, { recursive: true })
     const file = join(dir, exportFileName(target, new Date()))
-    writeFileAtomic(file, bytes)
+    saveFilm(file, bytes, srt)
     return file
   }
 

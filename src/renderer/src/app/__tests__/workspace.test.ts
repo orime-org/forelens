@@ -84,10 +84,10 @@ describe('the sample project', () => {
 })
 
 describe('a new project', () => {
-  it('starts with the director and one filming agent, no scenes, and the idea as the first message to the director', () => {
+  it('starts with the director, one filming agent and one audiovisual agent, no scenes, and the idea as the first message to the director', () => {
     const ws = newProjectWorkspace('A girl reads a letter that changes everything', text)
     expect(ws.scenes).toEqual([])
-    expect(ws.agents.map((a) => a.template)).toEqual(['director', 'filming'])
+    expect(ws.agents.map((a) => a.template)).toEqual(['director', 'filming', 'audiovisual'])
     expect(ws.messages).toHaveLength(1)
     expect(ws.messages[0]).toMatchObject({ agentId: ws.agents[0]!.id, from: 'user', text: 'A girl reads a letter that changes everything' })
     expect(ws.project.title).toBe('A girl rea…')

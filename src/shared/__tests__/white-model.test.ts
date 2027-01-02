@@ -29,30 +29,28 @@ const clip = (id: string, file = `generated/${id}.mp4`): { file: string; from: s
 describe('the white model before a clip', () => {
   it('goes step by step: a sound scene, the one model, a recording of the scene as it is now in the input', () => {
     const [s1, input] = [scene('s1'), { videos: [`./${whole('s1')}`] }]
-    expect(whiteModelProblem([scene('s1', { problems: 2 })], input, STORY_VIDEO, [], [])).toContain('2 open for s1')
-    expect(whiteModelProblem([scene('s1', { broken: null })], input, STORY_VIDEO, [], [])).toContain('Nobody has judged yet')
-    expect(whiteModelProblem([scene('s1', { broken: 3 })], input, STORY_VIDEO, [], [])).toContain('3 changes in s1')
-    expect(whiteModelProblem([s1], { image: 'generated/first.png' }, WORDS_VIDEO, [], [])).toContain('would never see the white model')
+    expect(whiteModelProblem([scene('s1', { problems: 2 })], input, STORY_VIDEO, [])).toContain('2 open for s1')
+    expect(whiteModelProblem([scene('s1', { broken: null })], input, STORY_VIDEO, [])).toContain('Nobody has judged yet')
+    expect(whiteModelProblem([scene('s1', { broken: 3 })], input, STORY_VIDEO, [])).toContain('3 changes in s1')
+    expect(whiteModelProblem([s1], { image: 'generated/first.png' }, WORDS_VIDEO, [])).toContain('would never see the white model')
     for (const videos of [undefined, [whole('s1', 'bbbbbbbb')], [recordingFile('s1', undefined, 'depth', '', 'aaaaaaaa')]])
-      expect(whiteModelProblem([s1], { videos }, STORY_VIDEO, [], [])).toContain('missing: renders/s1/cut-white-aaaaaaaa.mp4')
-    expect(whiteModelProblem([s1], input, STORY_VIDEO, [], [])).toBeNull()
+      expect(whiteModelProblem([s1], { videos }, STORY_VIDEO, [])).toContain('missing: renders/s1/cut-white-aaaaaaaa.mp4')
+    expect(whiteModelProblem([s1], input, STORY_VIDEO, [])).toBeNull()
   })
   it('makes a scene whole that fits in one clip, and a stretch of one that does not or is being mended', () => {
     const input = { videos: [recordingFile('s1', undefined, 'white', '-0-48', 'aaaaaaaa')] }
     const ask = (s: StagedScene, made: { file: string; from: string[] }[] = [], again?: string): string | null =>
-      whiteModelProblem([s], input, STORY_VIDEO, made, [], again)
+      whiteModelProblem([s], input, STORY_VIDEO, made, again)
     expect(ask(scene('s1'))).toContain('Make s1 whole')
     expect(ask(scene('s1', { seconds: 41 }))).toBeNull()
     expect(ask(scene('s1', { mixed: true }))).toBeNull()
     expect(ask(scene('s1'), [clip('s1')], 'The door is too low: raised in the set')).toBeNull()
   })
-  it('waits with the second scene until a clip was held against its white model, and asks what was wrong before a scene is made again', () => {
-    const ask = (id: string, held: string[], again?: string): string | null =>
-      whiteModelProblem([scene(id)], { videos: [whole(id)] }, STORY_VIDEO, [clip('s1')], held, again)
-    expect(ask('s2', [])).toContain('One scene first: s1')
-    expect(ask('s2', ['generated/s1.mp4'])).toBeNull()
-    expect(ask('s1', [])).toContain('Say in `again`')
-    expect(ask('s1', [], 'He turned the wrong way')).toBeNull()
+  it('has no scene wait for the clip of another, and asks what was wrong before one is made again', () => {
+    const ask = (id: string, again?: string): string | null => whiteModelProblem([scene(id)], { videos: [whole(id)] }, STORY_VIDEO, [clip('s1')], again)
+    expect(ask('s2')).toBeNull()
+    expect(ask('s1')).toContain('Say in `again`')
+    expect(ask('s1', 'He turned the wrong way')).toBeNull()
   })
   it('knows which shots of a clip nobody held against the white model', () => {
     const shots = [
@@ -80,7 +78,7 @@ describe('the white model before a clip', () => {
     const s = scene('s1', { seconds: 50, shots })
     expect([brokenShot(s, 0, 96), brokenShot(s, 0, 120), brokenShot(s, 90, 288), brokenShot(s, 288, 800)]).toEqual([undefined, undefined, undefined, undefined])
     expect([brokenShot(s, 0, 200), brokenShot(s, 120, 288)]).toEqual(['r2', 'r2'])
-    expect(whiteModelProblem([s], { videos: [recordingFile('s1', undefined, 'white', '-120-288', 'aaaaaaaa')] }, STORY_VIDEO, [], [])).toContain(
+    expect(whiteModelProblem([s], { videos: [recordingFile('s1', undefined, 'white', '-120-288', 'aaaaaaaa')] }, STORY_VIDEO, [])).toContain(
       'only a part of shot r2',
     )
     expect([joinedInside(s, 96, 96), joinedInside(s, 104, 96), joinedInside(s, 80, 110), joinedInside(s, 800, 800)]).toEqual([

@@ -22,26 +22,33 @@ import {
   type Tool,
 } from './agent-tools.js'
 import { programOf } from '../shared/agents.js'
+import { isFinal } from '../shared/film-models.js'
 import { WEB_TOOLS } from './web.js'
 import { affectedBy } from './film-library.js'
 import { filmTools } from './film-tools.js'
-import { lookAtMade } from './look-at-made.js'
+import { lookAtMade, type AsActor } from './look-at-made.js'
+import { ANSWER_TOOL, answerActors, saidOfPlan } from './actors.js'
 import type { Studio } from './studio.js'
-import { noteMaker } from './made-by.js'
+import { noteMaker, sampleOf } from './made-by.js'
 import { whileSending } from './asked-once.js'
 import type { Fault, Judge } from './judging.js'
+import { lookAtFullSize } from './full-size.js'
+import { directorSays } from './director-says.js'
 import { decided, DRAWS, drawingMessage, drawingTools, pointsCard, type Point } from './draw-question.js'
 import { SOUND_OF_PICTURE } from '../shared/film-models.js'
 import { mediaOf } from '../shared/made-files.js'
 import { writeProjectRules } from './project-rules.js'
 import { filesIn, setWaiting, submitTask, waitForTask, type WaitingTask } from './gateway.js'
 import type { GenerationRequest, Task } from '../shared/workspace/records.js'
-import { loadProjectWorker, loadRecords } from './chat-log.js'
+import { loadChat, loadProjectWorker, loadRecords } from './chat-log.js'
 import { readLibrary } from '../shared/workspace/pictures.js'
+import { byKey, DIRECTOR, THINGS } from '../shared/review.js'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
-import { type AgentRun, type AgentEvent, loadSession, type Project, type AgentTool } from './agent-run.js'
+import { run as runProgram } from './agent-process.js'
+import { windowsSandbox } from './codex-sandbox.js'
+import { type AgentRun, type AgentEvent, loadSession, skillsAnew, type Project, type AgentTool } from './agent-run.js'
 import { writePlan, writeTable } from './director-tools.js'
 import { runClaude, runCodex, runAcp } from './agent-drivers.js'
 
@@ -53,7 +60,7 @@ export function agentWorkdir(projectsDir: string, projectId: string): string {
 }
 
 // What the director has of the film tools.
-const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'listen', 'take_apart', 'trace']
+const DIRECTORS = ['check_scene', 'review_film', 'accept_result', 'photograph_page', 'listen', 'subtitles', 'take_apart', 'trace', 'export_edit']
 const BACKGROUND_NOTE =
   'You are now a background worker for this agent. Do the job in the brief completely, without asking the user anything. You have no `generate` here: where something is to be generated, prepare it, its words and files, and say in your report that it is ready to be sent. Then reply with a short report: what you made or changed, where, and anything left open.'
 
@@ -108,9 +115,13 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   writeProjectRules(run.cwd)
   const ask = (card: AskUser, signal?: AbortSignal): Promise<Answer> => {
     const callId = randomUUID()
-    emit({ runId: run.runId, kind: 'ask', callId, card })
-    signal?.addEventListener('abort', () => asking.delete(callId))
-    return new Promise<Answer>((answer) => asking.set(callId, { runId: run.runId, signal, answer }))
+    // In the chat of the agent whose work it is, also when its turn is over or a background job of it asks.
+    emit({ runId: run.runId, kind: 'ask', projectId: run.projectId, agentId: run.agentId.replace(/\.job-.*$/, ''), callId, card })
+    return new Promise<Answer>((answer, reject) => {
+      asking.set(callId, { runId: run.runId, signal, answer })
+      // Work that is stopped waits for nobody, and the next card does not wait for this one.
+      signal?.addEventListener('abort', () => asking.delete(callId) && reject(signal.reason))
+    })
   }
   const submit = (generation: GenerationRequest, signal: AbortSignal): Promise<string> | void => {
     const project = { cwd: run.cwd, projectId: run.projectId }
@@ -134,14 +145,16 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   let crew = run.crew
   const names = (): string[] => crew.map((a) => a.name)
   const lead = crew.find((a) => a.template === 'director')
+  const ownName = crew.find((a) => a.id === run.agentId.replace(/\.job-.*$/, ''))?.name ?? 'ForeLens'
   // One card after the other, when several scenes are judged at once.
   let before: Promise<unknown> = Promise.resolve()
-  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left, given }, signal) => {
+  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left, given, advice }, signal) => {
+    const said = advice && `**${run.text('review.ask.director')}** ${advice}`
     const what = [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80)
     const answered = before.then(async () => {
       const points = run.studio && (await drawnFor(run, run.studio, what, left, given, signal))
       if (points) {
-        const card = pointsCard(points, run.text('review.ask.header'), run.text)
+        const card = pointsCard(points, run.text('review.ask.header'), run.text, said)
         return decided(points, card, await ask(card, signal), left.length)
       }
       const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
@@ -150,9 +163,11 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
         questions: [
           {
             header: run.text('review.ask.header'),
-            question: run.text('review.ask.question', { what }),
-            detail: left
-              .map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`)
+            question: run.text(said ? 'review.ask.directed' : 'review.ask.question', { what }),
+            detail: [
+              ...(said ? [`${said}\n`] : []),
+              ...left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`),
+            ]
               .join('\n')
               .slice(0, 12_000),
             multiSelect: false,
@@ -166,8 +181,12 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
     before = answered.catch(() => undefined)
     return answered
   }
-  // The user is asked in the chat of a turn; what goes on after it reports instead.
-  const judge = Object.defineProperty(judgeIn(run), 'user', { get: () => (run.background || !running.has(run.runId) ? undefined : askWhetherGoodEnough) })
+  // The card comes up by itself wherever the work goes on: one that waited for the agent to ask again never came.
+  // What the director made goes straight to the user.
+  const judge: Judge = Object.assign(judgeIn(run), {
+    user: askWhetherGoodEnough,
+    ...(run.director || !lead ? {} : { director: directorSays(asActorIn(run, run.program, run.text, emit), run.text) }),
+  })
   const tools: Tool[] = run.only ?? [
     ...(run.background
       ? []
@@ -228,8 +247,13 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
       ? [
           {
             ...PLAN_TOOL,
-            run: (raw: unknown, signal: AbortSignal) => writePlan(run, raw, judge, signal, emit),
+            run: async (raw: unknown, signal: AbortSignal) => {
+              const answer = await writePlan(run, raw, judge, signal, emit)
+              void tellOfPlan(run, emit)
+              return answer
+            },
           },
+          { ...ANSWER_TOOL, run: async (raw: unknown) => answerActors(run.cwd, raw) },
         ]
       : []),
     ...(run.director && !run.background
@@ -287,13 +311,21 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
           ]),
     // The director checks; shooting and making is the crew's.
     ...(run.studio
-      ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { submit }).filter((t) => !run.director || DIRECTORS.includes(t.name))
+      ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { submit }, asActorIn(run, run.program, run.text, emit)).filter(
+          (t) => !run.director || DIRECTORS.includes(t.name),
+        )
       : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,
-    ...(run.studio?.outside.tools(run.cwd, run.background ? null : ask) ?? []),
+    ...(run.studio?.outside.tools(run.cwd, ask) ?? []),
+    ...(run.studio?.computer.tools(run.cwd, ownName, ask) ?? []),
+    ...(run.studio?.outsideFiles.tools(run.cwd, ownName, ask) ?? []),
   ]
   run = { ...run, tools: await toolsAddress(run.runId, run.only ? tools : tools.map((t) => outlasting(run, t, emit))), toolNames: tools.map((t) => t.name) }
+  // Claude Code goes on with the instructions a session began with unless it is told not to; older ones know no such setting.
+  const anew = run.program === 'claude' && (await runProgram('claude', ['--help'])).out.includes('--system-prompt-snapshot')
+  const sandbox =
+    run.program === 'codex' && process.platform === 'win32' ? await windowsSandbox(() => emit({ runId: run.runId, kind: 'tool', tool: 'limits' })) : null
   if (stopped) {
     running.delete(run.runId)
     forgetRun(run.runId)
@@ -306,11 +338,66 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
       .map((f) => f.replace(/\.json$/, ''))
       .join(', ') || 'none yet'
   }. Model files in models/: ${models('models').join(', ') || 'none yet'}.`
+  const skills = skillsAnew(run)
   const start = (isNew: boolean): string =>
-    `${isNew && run.history ? `Earlier conversation in this project, held in another session:\n\n${run.history}\n\nCarry on from there. Now:\n\n` : ''}${run.message}\n\n${inProject}`
-  if (run.program === 'claude') runClaude({ ...run, message: start(fresh) }, emit)
-  else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, emit)
+    `${isNew ? '' : skills}${isNew && run.history ? `Earlier conversation in this project, held in another session:\n\n${run.history}\n\nCarry on from there. Now:\n\n` : ''}${run.message}\n\n${inProject}`
+  if (run.program === 'claude') runClaude({ ...run, message: start(fresh) }, anew, emit)
+  else if (run.program === 'codex') runCodex({ ...run, message: start(fresh) }, sandbox, emit)
   else runAcp(run, start, run.background ? null : ask, emit)
+}
+// In the actor's own chat, as their work, so that the user sees who looked and what they said.
+const asActorIn =
+  (run: Project, program: AgentRun['program'], text: Studio['text'], emit: (event: AgentEvent) => void, of?: { files: string[]; job: string }): AsActor =>
+  (name, title, look) => {
+    const { agents } = readLibrary(loadRecords(run.cwd))
+    // A project from before there was one for the places and things has them from when the window saves it next.
+    const agentId =
+      name === THINGS
+        ? (agents.find((a) => a.template === 'audiovisual')?.id ?? 'audiovisual')
+        : agents.find((a) => (name === DIRECTOR ? a.template === 'director' : a.boundEntityId === name))!.id!
+    const own = byKey(name)
+    const judge = judgeIn({ ...run, program, agentId, text })
+    return new Promise((resolve) =>
+      inBackground(
+        { projectId: run.projectId, agentId },
+        text(`own.job${own}`, { title }),
+        async () => {
+          const said = await look(judge).catch((error: unknown) =>
+            text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) }),
+          )
+          resolve(said)
+          return `${of ? text(`own.said${own}`, { title, files: of.files.join(', ') }) : text(`own.saidOf${own}`, { title })}\n\n${said}`
+        },
+        emit,
+        { jobId: `own-${of?.job ?? randomUUID()}-${agentId}`, reportTo: null, said: true },
+      ),
+    )
+  }
+// What the actors, and the one who has the places and things, found in the plan goes into their chats too, once there is an agent for each: the
+// window takes them in with the plan and saves them a moment later.
+const toldOfPlan = new Set<string>()
+async function tellOfPlan(run: AgentRun, emit: (event: AgentEvent) => void): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    const kept = loadChat(run.cwd)
+    for (const { agentId, by, stage, at, said } of saidOfPlan(run.cwd, run.text)) {
+      const title = run.text(`review.stage.${stage}`)
+      const jobId = `own-plan-${agentId}-${at}`
+      if (toldOfPlan.has(jobId) || kept.some((m) => m.id === `job-${jobId}`)) continue
+      toldOfPlan.add(jobId)
+      inBackground(
+        { projectId: run.projectId, agentId },
+        run.text(`own.job${byKey(by)}`, { title }),
+        async () => `${run.text(`own.saidOf${byKey(by)}`, { title })}\n\n${said}`,
+        emit,
+        {
+          jobId,
+          reportTo: null,
+          said: true,
+        },
+      )
+    }
+    await new Promise((done) => setTimeout(done, 1000))
+  }
 }
 const following = new Set<string>()
 
@@ -338,6 +425,12 @@ async function lookedAt(
 ): Promise<string> {
   // Judged by the one who does the project's work, who can be another than when it was asked for.
   const worker = loadProjectWorker(run.cwd)
+  const sample = task.model && isFinal(task.model) ? task.from?.find((f) => sampleOf(run.cwd, f)) : undefined
+  if (worker && sample && files[0]) {
+    const judge = judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text })
+    const scenes = madeFor(task).scenes
+    return `${report}\n\n${await lookAtFullSize(run.cwd, studio, judge, { title: task.title, sample, scenes }, files[0], { key, agentId: task.agentId })}`
+  }
   const looked =
     worker && task.prompt
       ? await lookAtMade(
@@ -355,27 +448,8 @@ async function lookedAt(
           },
           files,
           { key, agentId: task.agentId },
-          // In the actor's own chat, as their work, so that the user sees who looked and what they said.
-          (name, title, look) => {
-            const agentId = readLibrary(loadRecords(run.cwd)).agents.find((a) => a.boundEntityId === name)!.id!
-            const judge = judgeIn({ ...run, program: programOf(worker), agentId, text: studio.text })
-            return new Promise((resolve) =>
-              inBackground(
-                { projectId: run.projectId, agentId },
-                studio.text('own.job', { title }),
-                async () => {
-                  const said = await look(judge).catch((error: unknown) =>
-                    studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) }),
-                  )
-                  resolve(said)
-                  return `${studio.text('own.said', { title, files: files.join(', ') })}\n\n${said}`
-                },
-                emit,
-                // The same again when ForeLens was closed meanwhile and the look is made anew.
-                { jobId: `own-${task.id}-${agentId}`, reportTo: null, said: true },
-              ),
-            )
-          },
+          // The same again when ForeLens was closed meanwhile and the look is made anew.
+          asActorIn(run, programOf(worker), studio.text, emit, { files, job: task.id }),
         )
       : ''
   // Whoever mends it is told at once where the fault can have come in, and what else rests on that.
@@ -589,8 +663,8 @@ function startBackground(parent: AgentRun, title: string, brief: string, emit: (
               tool = e.tool
               progress()
             }
-            // What the director writes into the film is there whoever wrote it.
-            if (e.kind === 'plan') emit(e)
+            // What the director writes into the film is there whoever wrote it, and a card is for the user.
+            if (e.kind === 'plan' || e.kind === 'ask') emit(e)
             if (e.kind === 'done') resolve(e.text)
             if (e.kind === 'error') reject(new Error(e.message))
           },

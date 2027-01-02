@@ -1,3 +1,4 @@
+import { ACTS } from '../../../shared/acts.js'
 import type { IntentOperation, Vec3 } from '../../../shared/operations.js'
 import { toBundle, type Prefab, type ProjectFormat, type SceneBundle, type SceneFile } from '../../../shared/scene-file.js'
 import type { World } from '../../../shared/world.js'
@@ -63,7 +64,7 @@ export function paceText(o: IntentOperation, bundle: Pick<SceneBundle, 'scene' |
 
 // The clips and states the built-in people and props have, in the user's language; one a project made itself keeps its
 // own name.
-const CLIPS = new Set(['walk', 'sit', 'stand', 'read'])
+const CLIPS = new Set(['walk', 'sit', 'stand', 'read', ...Object.keys(ACTS)])
 const STATES = new Set(['open', 'closed', 'folded'])
 export const clipName = (clip: string, t: Translate): string => (CLIPS.has(clip) ? t(`clip.${clip}`) : clip)
 export const stateName = (state: string, t: Translate): string => (STATES.has(state) ? t(`state.${state}`) : state)

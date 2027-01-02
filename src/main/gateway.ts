@@ -190,8 +190,11 @@ export async function hear(
   key: string,
   sound: { bytes: Uint8Array; format: 'wav' | 'mp3' },
   by: { agentId: string; title: string },
+  ask = LISTEN,
 ): Promise<string> {
-  const kept = join(root, '.forelens', 'heard', `${createHash('sha256').update(sound.bytes).digest('hex').slice(0, 16)}.txt`)
+  const what = createHash('sha256').update(sound.bytes)
+  if (ask !== LISTEN) what.update(ask)
+  const kept = join(root, '.forelens', 'heard', `${what.digest('hex').slice(0, 16)}.txt`)
   if (existsSync(kept)) return readFileSync(kept, 'utf8')
   const body = JSON.stringify({
     model: HEARS,
@@ -199,7 +202,7 @@ export async function hear(
       {
         role: 'user',
         content: [
-          { type: 'text', text: LISTEN },
+          { type: 'text', text: ask },
           { type: 'input_audio', input_audio: { data: Buffer.from(sound.bytes).toString('base64'), format: sound.format } },
         ],
       },
@@ -328,6 +331,7 @@ export async function waitForTask(
   key: string,
   { id, title, agentId, model }: WaitingTask,
   text: (key: string, values?: Record<string, string | number>) => string,
+  into = 'generated',
 ): Promise<{ report: string; files: string[]; sample?: string }> {
   const end = Date.now() + TASK_LIMIT_MS
   let recorded = false
@@ -353,7 +357,7 @@ export async function waitForTask(
     if (task.status === 'failed') throw new Error(typeof task.error === 'string' ? task.error : (task.error?.message ?? 'the task failed'))
     const files = task.status === 'succeeded' ? await download(task.outputs ?? []) : null
     if (files) {
-      const dir = join(root, 'generated')
+      const dir = join(root, into)
       mkdirSync(dir, { recursive: true })
       const slug = title.replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 40) || 'output'
       const lines: string[] = []
@@ -371,8 +375,8 @@ export async function waitForTask(
         }
         const name = `${slug}-${id.slice(-8)}-${n++}${EXTENSIONS[out.type.split(';')[0]!] ?? extname(new URL(out.url).pathname) ?? ''}`
         writeFileSync(join(dir, name), out.bytes)
-        lines.push(`generated/${name}`)
-        saved.push(`generated/${name}`)
+        lines.push(`${into}/${name}`)
+        saved.push(`${into}/${name}`)
       }
       const report = `${text('gen.done')}\n\n${lines.map((l) => `- ${l}`).join('\n')}`
       return { report, files: saved, ...(sample ? { sample } : {}) }

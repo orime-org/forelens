@@ -3,10 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { TOOLS_BRIDGE, type Answer, type AskUser } from './agent-tools.js'
 import { connect, forgetReady, needsSignIn, opened } from './acp-agents.js'
 import { claudeLimits, codexLimits } from './agent-limits.js'
-import { env, GROUP, lines, rpc, RpcError, stopper } from './agent-process.js'
+import type { WindowsSandbox } from './codex-sandbox.js'
+import { env, GROUP, lines, rpc, RpcError, starting, stopper } from './agent-process.js'
 import { acpTally, claudeTally, codexTally } from './spending.js'
-import { resolve, sep } from 'node:path'
-import { type AgentTool, type AgentRun, type AgentEvent, loadSession, saveSession } from './agent-run.js'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import { type AgentTool, type AgentRun, type AgentEvent, loadSession, saveSession, toldAnew, wasTold } from './agent-run.js'
 import { running, finisher } from './agent-work.js'
 
 const CLAUDE_TOOLS: Record<string, AgentTool> = {
@@ -36,6 +39,7 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__review_scene: 'review',
   mcp__forelens__judge: 'review',
   mcp__forelens__review_film: 'review',
+  mcp__forelens__answer_review: 'review',
   mcp__forelens__accept_result: 'library',
   mcp__forelens__record_video: 'record',
   mcp__forelens__photograph_set: 'shoot',
@@ -51,15 +55,24 @@ const CLAUDE_TOOLS: Record<string, AgentTool> = {
   mcp__forelens__take_sound: 'sound',
   mcp__forelens__listen: 'check',
   mcp__forelens__take_apart: 'apart',
+  mcp__forelens__subtitles: 'subtitles',
   mcp__forelens__list_models: 'guide',
   mcp__forelens__scene_format: 'guide',
   mcp__forelens__outside_tools: 'outside',
   mcp__forelens__use_outside_tool: 'outside',
+  mcp__forelens__computer: 'computer',
+  mcp__forelens__use_computer: 'computer',
+  mcp__forelens__take_outside_files: 'files',
+  mcp__forelens__put_outside_files: 'files',
 }
 const CODEX_ITEMS: Record<string, AgentTool> = { commandExecution: 'command', fileChange: 'writeFile', webSearch: 'web', plan: 'plan' }
 
-export function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): void {
+// `fresh`: this Claude Code can be told to read its instructions anew at every start (--system-prompt-snapshot).
+export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEvent) => void): void {
   const session = loadSession(run.cwd, run.agentId, 'claude')
+  const folder = mkdtempSync(join(tmpdir(), 'forelens-told-'))
+  const told = join(folder, 'instructions.md')
+  writeFileSync(told, run.instructions, { mode: 0o600 })
   const mcp = JSON.stringify({ mcpServers: { forelens: { type: 'http', url: run.tools } } })
   const args = [
     '-p',
@@ -76,14 +89,16 @@ export function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): voi
     mcp,
     '--allowedTools',
     'mcp__forelens',
-    '--append-system-prompt',
-    run.instructions,
+    // In a file: Windows allows a command line of 32,767 characters, and the instructions grow with the film.
+    '--append-system-prompt-file',
+    told,
+    ...(fresh ? ['--system-prompt-snapshot', 'off'] : []),
     '--settings',
     claudeLimits(),
     ...(session ? ['--resume', session] : []),
   ]
   // An answer can take as long as the user needs.
-  const child = spawn('claude', args, {
+  const child = spawn(...starting('claude', args), {
     cwd: run.cwd,
     env: { ...env(), MCP_TOOL_TIMEOUT: String(24 * 3600 * 1000) },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -148,6 +163,7 @@ export function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): voi
   child.stderr!.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-2000)
   })
+  for (const over of ['error', 'close']) child.on(over, () => rmSync(folder, { recursive: true, force: true }))
   child.on('error', (error) => end({ runId: run.runId, kind: 'error', message: error.message }))
   child.on('close', (code) =>
     end(code === 0 ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: stderr.trim() || `exited with ${code}` }),
@@ -156,10 +172,9 @@ export function runClaude(run: AgentRun, emit: (event: AgentEvent) => void): voi
 
 // Codex streams through its app server (JSON-RPC over stdio): start or resume the agent's thread, start a turn, read
 // the agent message deltas until the turn completes.
-export function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void {
+export function runCodex(run: AgentRun, sandbox: WindowsSandbox | null, emit: (event: AgentEvent) => void): void {
   const child = spawn(
-    'codex',
-    [
+    ...starting('codex', [
       'app-server',
       '-c',
       `mcp_servers.forelens.url="${run.tools}"`,
@@ -170,8 +185,8 @@ export function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void
       // Left alone, Codex sends one call at a time, and those still waiting behind a slow one are lost when the turn ends.
       '-c',
       'mcp_servers.forelens.supports_parallel_tool_calls=true',
-      ...codexLimits(run.cwd),
-    ],
+      ...codexLimits(run.cwd, sandbox),
+    ]),
     { cwd: run.cwd, env: env(), stdio: ['pipe', 'pipe', 'pipe'], ...GROUP },
   )
   let threadId = ''
@@ -240,13 +255,21 @@ export function runCodex(run: AgentRun, emit: (event: AgentEvent) => void): void
     io.notify('initialized')
     const saved = loadSession(run.cwd, run.agentId, run.program)
     const options = { cwd: run.cwd, approvalPolicy: 'never', developerInstructions: run.instructions }
-    const opened = saved
-      ? await io.request('thread/resume', { threadId: saved, ...options }).catch(() => io.request('thread/start', options))
-      : await io.request('thread/start', options)
+    const taken = saved ? await io.request('thread/resume', { threadId: saved, ...options }).catch(() => null) : null
+    const opened = taken ?? (await io.request('thread/start', options))
     threadId = (opened['thread'] as { id: string }).id
     if (typeof opened['model'] === 'string') tally.model = opened['model']
     saveSession(run.cwd, run.agentId, run.program, threadId)
-    await io.request('turn/start', { threadId, input: [{ type: 'text', text: run.message, text_elements: [] }] })
+    // A thread taken up again keeps the instructions it began with, so changed ones are put into it.
+    let message = run.message
+    if (taken && !wasTold(run)) {
+      const anew = toldAnew(run.instructions)
+      const items = [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: anew }] }]
+      // An older Codex cannot have anything put into a thread; there they come with the turn.
+      await io.request('thread/inject_items', { threadId, items }).catch(() => (message = `${anew}\n\n${message}`))
+    }
+    await io.request('turn/start', { threadId, input: [{ type: 'text', text: message, text_elements: [] }] })
+    saveSession(run.cwd, run.agentId, run.program, threadId, run.instructions)
   })().catch((error: unknown) => end({ runId: run.runId, kind: 'error', message: error instanceof Error ? error.message : String(error) }))
 }
 
@@ -387,9 +410,12 @@ export async function runAcp(
     saveSession(run.cwd, run.agentId, run.program, sessionId)
     await opened(run.program, agent.io, sessionId, session)
     listening = true
-    // An agent that takes no role instructions gets them with every turn.
-    const role = can.systemPrompt ? [] : [{ type: 'text', text: `<instructions>\n${run.instructions}\n</instructions>` }]
-    const over = await agent.io.request('session/prompt', { sessionId, prompt: [...role, { type: 'text', text: start(taken === null) }] })
+    // An agent that takes no role instructions gets them with every turn; one that does may go on with those its session
+    // began with, so it gets changed ones with the turn.
+    const role = !can.systemPrompt ? `<instructions>\n${run.instructions}\n</instructions>` : taken && !wasTold(run) ? toldAnew(run.instructions) : null
+    const prompt = [...(role ? [role] : []), start(taken === null)].map((text) => ({ type: 'text', text }))
+    const over = await agent.io.request('session/prompt', { sessionId, prompt })
+    saveSession(run.cwd, run.agentId, run.program, sessionId, run.instructions)
     tally.over(over)
     const reason = String(over['stopReason'])
     end(text.trim() || reason === 'end_turn' ? { runId: run.runId, kind: 'done', text } : { runId: run.runId, kind: 'error', message: reason })

@@ -5,26 +5,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BreakdownSchema, unreadIn } from '../../shared/workspace/breakdown.js'
 import {
   askBeforeNext,
-  filmHolds,
   letGo,
   letGoInWords,
   lookAt,
   lookAtDrawn,
   notedBefore,
-  reviewFilm,
   reviewPlan,
   reviewScript,
   reviewsOf,
   reviewWords,
   wrongWith,
 } from '../film-review.js'
+import { filmHolds, reviewFilm } from '../whole-film.js'
 import { planIn, planOf, type Plan } from '../plan.js'
 import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
 import { readLibrary } from '../../shared/workspace/pictures.js'
 import { wayOf } from '../own-look.js'
+import { answerActors, proposalsOpen } from '../actors.js'
 import { besideMoment, notForUse, playersIn, scenesOfStills, stillsBehind, subjectOfMade, tryBefore } from '../look-at-made.js'
-import type { Judge } from '../judging.js'
+import { type Judge, PANEL } from '../judging.js'
 import type { Studio } from '../studio.js'
 
 let root: string
@@ -66,7 +66,7 @@ describe('judging a plan', () => {
     expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toMatch(
       /Scene "One":\n- \[severe\] Shot 2\. Bodies.*\n +She does it with no hand\. which hand/,
     )
-    expect(asked[0]).toHaveLength(2 * 8 + 2)
+    expect(asked[0]).toHaveLength(2 * 8 + 3)
     expect((await reviewPlan(root, two, judge(/^Shot 2\. Bodies/, [], 'severe'))).open).toContain('which hand')
     expect(asked[1]).toEqual([10])
     // Whoever judges the second time knows what did not hold the first time.
@@ -120,7 +120,7 @@ describe('judging a plan', () => {
     expect((await look('Wide', judge(/Camera/, [], 'severe'))).open).not.toContain('user')
     await look('Wide', judge(/Camera/, [], 'severe'))
     // Nothing goes on by itself, and a job in the background, which cannot ask, says that the user has to be.
-    expect((await look('Wide', judge(/Camera/, [], 'severe'))).open).toMatch(/round 3.*asks the user/s)
+    expect((await look('Wide', judge(/Camera/, [], 'severe'))).open).toMatch(/round 3/)
     // Once there is a chat to ask in, what nobody changed is put to the user without another judgement.
     const said: Judge = Object.assign(judge(/Camera/, [], 'severe'), { user: async () => ({ goOn: false, said: 'closer' }) })
     expect((await look('Wide', said)).open).toContain('"closer"')
@@ -139,6 +139,39 @@ describe('judging a plan', () => {
     expect(asked).toHaveLength(0)
     await reviewPlan(root, mei(), judge(null))
     expect(asked).toHaveLength(1)
+  })
+  it('takes what an actor proposes, never asks the user about them, and has the director answer it once', async () => {
+    const mei = (by: Judge, feels = 'calm'): ReturnType<typeof reviewPlan> =>
+      reviewPlan(
+        root,
+        planOf(BreakdownSchema.parse({ style: 'ink', characters: [{ name: 'Mei' }], scenes: [{ title: 'One', shots: [shot('Wide', feels)] }] })),
+        by,
+      )
+    const acting =
+      (proposals: string[], weight?: string): Judge =>
+      async (instructions, message, answer) => {
+        if (!instructions.includes('You judge yourself')) return judge(null)(instructions, message, answer)
+        if (instructions.startsWith(DOUBTS)) return
+        told.push(message)
+        await judge(weight ? /^How you are seen/ : null, [], weight)(instructions, message, {
+          ...answer,
+          take: (raw) => answer.take({ ...(raw as object), proposals }),
+        })
+      }
+    // Three times severe: the director decides then, and no card comes up.
+    const user = vi.fn()
+    for (const open of [true, true, false]) expect(!!(await mei(Object.assign(acting(['Nearer'], 'severe'), { user }))).open).toBe(open)
+    expect(user).not.toHaveBeenCalled()
+    expect(told.at(-1)).toContain('propose none of it again:\n- Nearer')
+    const waiting = proposalsOpen(root)
+    expect(waiting.match(/Nearer \(Mei, Mei\)/g)).toHaveLength(1)
+    const id = /\[([0-9a-f]{6})\]/.exec(waiting)![1]!
+    expect(answerActors(root, { answers: [{ id: 'nobody', taken: true, why: 'x' }] })).toMatchObject({ error: true })
+    answerActors(root, { answers: [{ id, taken: false, why: 'We have to see the door.' }] })
+    expect(proposalsOpen(root)).toBe('')
+    expect(reviewsOf(root).find((r) => r.by)).toMatchObject({ proposals: [{ what: 'Nearer', taken: false, why: 'We have to see the door.' }] })
+    // Somebody who is no actor proposes nothing.
+    await expect(reviewPlan(root, plan(shot('Close')), acting(['Nearer']))).resolves.toMatchObject({ open: '' })
   })
   it('follows each thing and place through the film, and again when it comes into another scene', async () => {
     const film = (more: string): Plan =>
@@ -210,6 +243,20 @@ describe('judging the words for a model', () => {
     expect(letGoInWords(root, 'Tom', 'the bell')).toBe(false)
     await review('Mei stands up', judge(null))
     expect(told.at(-1)).toContain('- the bell on the lintel')
+  })
+  it('holds the first clip of a scene back three times at the most, and tells with it what is still wrong', async () => {
+    const wrong = Object.assign(judge(/Light/, undefined, 'severe'), { user: vi.fn() })
+    const first = (prompt: string, yet = true): ReturnType<typeof reviewWords> =>
+      reviewWords(root, { title: 'One', first: yet, input: { prompt }, files: [], pictures: [], plan: plan(), whole: true, causes: [] }, wrong)
+    for (const n of ['a', 'b']) expect((await first(n)).open).toContain('which hand')
+    expect(await first('c')).toMatchObject({ open: '', left: expect.stringContaining('which hand') as string })
+    expect(wrong.user).not.toHaveBeenCalled()
+    expect(notedBefore(root, 'One')).toContain('which hand')
+    // The gateway failed it, so the scene still has no clip: it is not held back anew.
+    expect((await first('c2')).open).toBe('')
+    // The next version is mended again, and is not let through at once.
+    expect((await first('d', false)).open).toContain('which hand')
+    expect(wrong.user).not.toHaveBeenCalled()
   })
   it('looks in the words for a picture only for what does not belong in it', async () => {
     const still = (by: Judge, prompt = 'Mei in an office'): ReturnType<typeof reviewWords> =>
@@ -362,11 +409,11 @@ describe('judging a shot drawn by code', () => {
     expect((await look('a', judge(/^Movement/, [], 'severe'))).open).toContain('which hand')
     expect(wrongWith(root, 's1-code.mp4')).toContain('which hand')
     expect((await look('b', judge(null))).open).toBe('')
-    expect(asked[1]).toHaveLength(4)
-    expect(told[1]).toContain('judged before')
+    expect(asked[PANEL]).toHaveLength(4)
+    expect(told[PANEL]).toContain('judged before')
     expect(wrongWith(root, 's1-code.mp4')).toBeNull()
     await look('b', judge(null))
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(2 * PANEL)
   })
 })
 
@@ -389,6 +436,49 @@ describe('judging what was made', () => {
       },
       by,
     )
+  it('is judged by several, each alone, and one more goes over all they found, also what only one of them saw', async () => {
+    const claims: string[] = []
+    const ways: string[] = []
+    const panel: Judge = async (instructions, message, answer) => {
+      if (instructions.startsWith(DOUBTS)) {
+        claims.push(message.slice(message.indexOf('The faults, by')))
+        const [hand, light] = [...message.matchAll(/^Fault (\d+), found by/gm)].map((m) => Number(m[1]))
+        answer.take({
+          verdicts: [
+            { n: hand, found: 'six fingers', holds: false, weight: 'severe', noticed: 'She has six fingers.', mend: 'five fingers' },
+            { n: light, found: 'the lamp is out', holds: true },
+          ],
+        })
+        return
+      }
+      const me = ways.push(instructions)
+      const verdict = (n: number): object => ({
+        n,
+        found: 'seen',
+        holds: false,
+        weight: me === 1 ? 'severe' : 'major',
+        noticed: `Number ${me} says so.`,
+        mend: 'that',
+      })
+      answer.take({
+        verdicts: [...message.matchAll(/^(\d+)\. /gm)].map(([, n]) =>
+          n === '1' || (n === '2' && me === 3) ? verdict(Number(n)) : { n: Number(n), found: 'well', holds: true },
+        ),
+      })
+    }
+    const { open, left } = await made('1.png', panel)
+    expect(new Set(ways).size).toBe(PANEL)
+    expect(claims).toHaveLength(1)
+    expect(claims[0]).toMatch(/Fault 1, found by 3 of 3:(\n.*){9}\nFault 2, found by 1 of 3:/)
+    expect(open).toContain('She has six fingers. five fingers')
+    expect(open + left).not.toContain('says so')
+  })
+  it('goes on when one of several did not come through', async () => {
+    let calls = 0
+    const two: Judge = (...given) => (calls++ === 0 ? Promise.reject(new Error('gone')) : judge(/Light/, [], 'severe')(...given))
+    expect((await made('1.png', two)).open).toContain('[severe]')
+    expect(calls).toBe(PANEL + 1)
+  })
   it('holds a wrong picture back until a right one is there or the user takes it', async () => {
     await made('1.png', judge(/Light/, [], 'severe'))
     expect(wrongWith(root, '1.png')).toContain('which hand')
@@ -459,6 +549,26 @@ describe('judging what was made', () => {
     for (const file of ['4.png', '5.png', '6.png']) await made(file, judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, 'image Mei', user(true))).toContain('takes 6.png as it is')
     expect(wrongWith(root, '6.png')).toBeNull()
+  })
+  it('has the director give another way before the user is asked, once, and tells the user what they advise', async () => {
+    const user = vi.fn(async () => ({ goOn: true, said: '' }))
+    const director = vi.fn(async ({ tried }: { tried?: string | undefined }) => (tried ? { advice: 'keep it' } : { way: 'film it from behind', advice: 'try' }))
+    const asks: Judge = Object.assign(judge(null), { user, director })
+    for (const file of ['1.png', '2.png', '3.png']) await made(file, judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, 'image Mei', asks)).toContain('"film it from behind"')
+    expect(user).not.toHaveBeenCalled()
+    // The way is tried without anybody being asked again.
+    expect(await askBeforeNext(root, 'image Mei', asks)).toBeNull()
+    await made('4.png', judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, 'image Mei', asks)).toContain('takes 4.png as it is')
+    expect(director).toHaveBeenLastCalledWith(expect.objectContaining({ tried: 'film it from behind' }), undefined)
+    expect(user).toHaveBeenCalledWith(expect.objectContaining({ advice: 'keep it' }), undefined)
+    // The same for what is written: brought again unchanged, it is sent back with the same way.
+    const bad = (): Judge => Object.assign(judge(/Camera/, [], 'severe'), { user, director })
+    user.mockClear()
+    for (const _ of [1, 2]) await reviewPlan(root, plan(shot('Wide')), bad())
+    for (const _ of [1, 2]) expect((await reviewPlan(root, plan(shot('Wide')), bad())).open).toContain('film it from behind')
+    expect(user).not.toHaveBeenCalled()
   })
   it('does not ask a user who has said what is wrong since the third try', async () => {
     const asked = vi.fn(async () => ({ goOn: false, said: '' }))
@@ -548,17 +658,48 @@ describe('judging what was made', () => {
       text: (key: string) => key,
       bundle: () => ({ scene: { entities: { d: { kind: 'prop' } } }, names: { d: 'Door' }, shapes: { d: { size: [0.9, 2.1, 0.05] } } }),
     } as unknown as Studio
-    const use = (by: Judge, file = door): ReturnType<typeof notForUse> => notForUse(root, studio, by, file, { title: 'Door', shows: 'Door' }, 'filming')
+    const use = (by: Judge, file = door, more: object = {}): ReturnType<typeof notForUse> =>
+      notForUse(root, studio, by, file, { title: 'Door', shows: 'Door', ...more }, 'filming')
     expect(await use(judge(/Light/, [], 'severe'))).toContain('severe')
     for (const given of [`The white model of "Shop": ${still}`, 'In use beside it: generated/shop.png', 'Door 0.9 x 2.1 x 0.05'])
       expect(told[0]).toContain(given)
     // Not looked at again until it is drawn again; what generate made was looked at when it came.
     expect(await use(judge(null))).toContain('severe')
+    noteMaker(root, 'generated/door.png', 'filming', [])
     expect(await use(judge(null), 'generated/door.png')).toBeNull()
-    expect(asked).toHaveLength(1)
+    expect(asked).toHaveLength(PANEL)
+    // One an agent made itself and saved beside those is looked at too.
+    expect(await use(judge(/Light/, [], 'severe'), at('generated/own.png'))).toContain('severe')
+    expect(asked).toHaveLength(2 * PANEL)
     utimesSync(join(root, door), new Date(), new Date(Date.now() + 2000))
     expect(await use(judge(null))).toBeNull()
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(3 * PANEL)
+    // Something major keeps it from taking the place of one that clips were made from, unless that one is worse.
+    const larger = at('generated/larger.png')
+    expect(await use(judge(/Light/), larger, { over: true })).toContain('major')
+    expect(await use(judge(null), larger, { over: true, because: 'the one in use has two handles' })).toBeNull()
+    expect(await use(judge(null), larger)).toBeNull()
+    // What came from generate is held back by what was found then.
+    writeFileSync(join(root, 'generated/came.png'), 'x')
+    noteMaker(root, 'generated/came.png', 'filming', [])
+    await lookAt(
+      root,
+      {
+        subject: 'image Came',
+        cast: true,
+        title: 'Door',
+        prompt: 'a door',
+        files: ['generated/came.png'],
+        pictures: ['generated/came.png'],
+        heard: null,
+        given: [],
+        plan: plan(),
+        shots: [],
+        causes: [],
+      },
+      judge(/Light/, [], 'severe'),
+    )
+    expect(await use(judge(null), 'generated/came.png')).toContain('severe')
   })
   it('counts the views of a place painted over one still of its set, and takes the second when nothing severe is wrong with it', async () => {
     const still = 'renders/one/set-1-15259ce9.jpg'

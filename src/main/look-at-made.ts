@@ -25,6 +25,10 @@ import { causesOf, changesOf } from './scene-review.js'
 import { lastLookedAt, lookAt, lookedSince, notedBefore, wrongWith, type Look } from './film-review.js'
 import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
+import { wholeFilm, type Owned } from './owners.js'
+import { ofThings } from './things-look.js'
+import { byKey, DIRECTOR } from '../shared/review.js'
+import { inOwnWords } from './actors.js'
 import type { Judge } from './judging.js'
 import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
@@ -143,9 +147,8 @@ export function subjectOfMade(root: string, m: Pick<MadeThing, 'title' | 'scene'
 }
 
 // Who is asked to look at themself: whoever plays the one it shows, and everybody of the film seen or heard in a clip;
-// in one that belongs to no scene, made to get a voice, whoever's picture it was made from. Things and places have no
-// actor: the filming agent makes them, and somebody who did not follows them. A picture of a moment is left to the clip
-// that is made from it.
+// in one that belongs to no scene, made to get a voice, whoever's picture it was made from. A picture of a moment is left
+// to the clip that is made from it.
 export function playersIn(library: Library, made: Pick<MadeThing, 'shows' | 'scene' | 'scenes' | 'prompt' | 'from'>, media: string, inSet: string[]): string[] {
   if (made.shows) return isCharacter(library, made.shows) ? [made.shows] : []
   if (media !== 'video') return []
@@ -178,11 +181,41 @@ async function seenWith(root: string, studio: Studio, keep: (file: string, bytes
   const taken = await clipSheets(root, studio, keep, `renders/looked/${basename(clip).replace(/\.\w+$/, '')}-sound`, clip, spread(moments, 45))
   return taken.map((p) => `${p}: what is seen in the clip this is the sound of; whatever is heard has to come at the moment it is seen to happen`)
 }
-// Runs an actor's look at themself as that actor's own work, and gives what they said.
+// Runs somebody's look at what is their own as their own work, and gives what they said: an actor by the name of their
+// character, the others by THINGS or DIRECTOR.
 export type AsActor = (name: string, title: string, look: (judge: Judge) => Promise<string>) => Promise<string>
 
-// Has somebody who did not make it look at and read what is heard of what came back, and whoever plays in it look at
-// themself, and says what they found, in the words of a report. Nothing for the full size of a clip that was looked at as
+// Somebody's look at what is their own in something that was made, as their own work.
+async function theirLook(
+  root: string,
+  studio: Studio,
+  look: Look,
+  own: Owned,
+  asActor: AsActor,
+  more: { pictures: string[]; given: string[] } = { pictures: [], given: [] },
+): Promise<string> {
+  const said = await asActor(own.name, look.title, async (self) => {
+    const mine = {
+      ...look,
+      subject: `own ${own.name} ${look.subject}`,
+      own,
+      pictures: [...look.pictures, ...more.pictures],
+      given: [...look.given, ...more.given],
+    }
+    const found = await lookAt(root, mine, self)
+    return inOwnWords([found.open, found.left], found.proposed, (key) => studio.text(key))
+  })
+  return `${studio.text(`gen.looked.own${byKey(own.name)}`, { name: own.name })}\n${said}`
+}
+// The director looks last at the clip of a scene, once nobody else has anything severe left; empty when it is not their turn.
+export async function directorLooks(root: string, studio: Studio, look: Look, asActor: AsActor | undefined): Promise<string> {
+  if (!asActor || look.shots.length === 0 || look.plan.scenes.length === 0 || look.files.some((f) => wrongWith(root, f))) return ''
+  return theirLook(root, studio, look, { name: DIRECTOR, about: wholeFilm(planIn(loadRecords(root))), of: 'clip' }, asActor)
+}
+
+// Has somebody who did not make it look at and read what is heard of what came back, whoever plays in it look at themself,
+// and the one who has the places, things and sounds at those; at the scene of a clip the director looks last, once nothing
+// severe is left. Says what they found, in the words of a report. Nothing for the full size of a clip that was looked at as
 // a sample.
 export async function lookAtMade(
   root: string,
@@ -254,7 +287,7 @@ export async function lookAtMade(
     const library = readLibrary(loadRecords(root))
     const beside = media === 'image' && made.shows ? picturesInUse(library, made.shows).filter((f) => !files.includes(f) && !made.from.includes(f)) : []
     const base = made.shows ? baseOf(library, made.shows) : null
-    const own = [...new Set([...(base && media === 'image' ? [base] : []), ...made.from.filter((f) => mediaOf(f) === 'image'), ...beside])]
+    const mine = [...new Set([...(base && media === 'image' ? [base] : []), ...made.from.filter((f) => mediaOf(f) === 'image'), ...beside])]
       .filter((f) => !files.includes(f))
       .map((file) => ({ mark: file === base && made.anew ? `Until now, and to be replaced because "${made.anew}", so that much may differ:` : '', file }))
     const set = media === 'image' && made.shows ? besideCast(root, studio, library, made.shows) : { given: [], sizes: [] }
@@ -266,7 +299,7 @@ export async function lookAtMade(
     const behind =
       media === 'image' ? stillsBehind(root, made.from).map((file) => ({ mark: 'The white model that what it was made from was painted over:', file })) : []
     const around = [...behind, ...moment, ...set.given]
-    const given = [...own, ...around.filter((m, i) => !files.includes(m.file) && ![...own, ...around.slice(0, i)].some((x) => x.file === m.file))]
+    const given = [...mine, ...around.filter((m, i) => !files.includes(m.file) && ![...mine, ...around.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
     const look: Look = {
       subject: subjectOfMade(root, made, media),
@@ -293,16 +326,21 @@ export async function lookAtMade(
       `You play ${library.assets.find((a) => subjectOf(a) === name)?.label ?? name}\n\nYour way through the film:\n${wayOf(film, name)}`
     const of: NonNullable<Look['own']>['of'] =
       media === 'audio' || (media === 'video' && made.scenes.length === 0) ? 'voice' : media === 'video' ? 'clip' : 'picture'
+    const inScene = media === 'video' && made.scenes.length > 0
+    const theirs = (own: Owned, more?: { pictures: string[]; given: string[] }): Promise<string> => theirLook(root, studio, look, own, asActor!, more)
+    const things = asActor && (inScene || (media === 'image' && made.shows && !isCharacter(library, made.shows)))
     const [{ open, left }, ...selves] = await Promise.all([
       lookAt(root, look, judge),
-      ...(asActor ? playersIn(library, made, media, inSet) : []).map(async (name) => {
-        const said = await asActor!(name, look.title, async (self) => {
-          const found = await lookAt(root, { ...look, subject: `own ${name} ${look.subject}`, own: { name, about: about(name), of } }, self)
-          return weighed([found.open, found.left].filter(Boolean).join('\n'), text) || text('own.right')
-        })
-        return `${studio.text('gen.looked.own', { name })}\n${said}`
-      }),
+      ...(asActor ? playersIn(library, made, media, inSet) : []).map((name) => theirs({ name, about: about(name), of })),
+      ...(things
+        ? [
+            ofThings(root, studio, keep, library, made, media, by)
+              .then(({ own: mine, ...more }) => theirs(mine, more))
+              .catch((error: unknown) => studio.text('gen.looked.failed', { reason: error instanceof Error ? error.message : String(error) })),
+          ]
+        : []),
     ])
+    selves.push(await directorLooks(root, studio, look, asActor))
     const points = left ? left.split(/\n(?=- \[)/) : []
     const major = points.filter((p) => !p.startsWith('- [minor]')).join('\n')
     const minor = points.filter((p) => p.startsWith('- [minor]')).length
@@ -320,18 +358,22 @@ export async function lookAtMade(
   }
 }
 
-// Why a picture that was drawn by code or cut out of a file cannot go into use; null when nothing severe is wrong with
-// it. One that came back from generate was looked at then; the user's own files are theirs.
+// Why a picture cannot go into use; null when nothing severe is wrong with it. One that came back from generate was
+// looked at then, and one an agent drew by code or cut out itself is looked at now, wherever it saved it; the user's own
+// files are theirs. `over`: it takes the place of one that clips were made from, all of which are then made again, so
+// something major holds it back too, unless `because` says what is worse in that one.
 export async function notForUse(
   root: string,
   studio: Studio,
   judge: Judge,
   file: string,
-  as: { title: string; shows: string; cut?: string | undefined; anew?: string | undefined },
+  as: { title: string; shows: string; cut?: string | undefined; anew?: string | undefined; over?: boolean; because?: string | undefined },
   agentId: string,
 ): Promise<string | null> {
-  if (mediaOf(file) !== 'image' || /^(assets|generated)\//.test(file)) return null
-  if (!lookedSince(root, file, statSync(join(root, file)).mtimeMs))
+  if (mediaOf(file) !== 'image' || file.startsWith('assets/')) return null
+  const known = madeFiles(root).find((m) => m.file.normalize() === file.normalize())
+  const own = !file.startsWith('generated/') || !!as.cut || !known || !!known.own
+  if (own && !lookedSince(root, file, statSync(join(root, file)).mtimeMs))
     await lookAtMade(
       root,
       studio,
@@ -347,5 +389,5 @@ export async function notForUse(
       [file],
       { key: '', agentId },
     )
-  return wrongWith(root, file)
+  return wrongWith(root, file, as.over && !as.because)
 }

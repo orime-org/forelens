@@ -11,7 +11,7 @@
 | 模型接入 | Coding Agent 用用户自己装、自己登录的，账号或 key 由用户在 Agent 里设置。图像、视频、声音生成走我们的 gateway，地址和 key 在设置页填，或由环境变量 `ORIME_BASE_URL`、`ORIME_API_KEY` 配置 | Anthropic 法务页允许终端用户用自己的订阅凭据登录原版 Claude Code；OpenAI 的 Sign in with ChatGPT 允许开源本地应用使用用户的 ChatGPT 套餐（第 7 节） |
 | Agent 接入 | ForeLens 调用 Claude Code（用户自己安装的原版 `claude` 程序）、Codex（`codex app-server`）和 Agent Client Protocol 名单里的其他 Agent | 都有流式输出、取消、逐次审批；名单里的 Agent 说同一种协议，接一次就都能用 |
 | 场景真相源 | 我们自己的 JSON 项目格式（zod 定义，稳定 ID、整数帧时间） | [requirements.md](requirements.md) 第 5 节要求的稳定 ID、确认状态、来源追溯，现成格式都不带 |
-| 交换格式 | 导出 OTIO（剪辑与声音时间）、glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
+| 交换格式 | 导出剪辑工程：剪映和 CapCut 草稿、FCP7 XML（Premiere Pro、DaVinci Resolve）、FCPXML（Final Cut Pro）、OTIO，都从同一张剪辑表写出（`src/shared/edit-plan.ts`、`src/main/edit-files`，写法参照 MIT 的 OpenFilm）；glTF/GLB（几何、机位动画）、USD（可选）、Fountain（剧本导入） | 各自是行业通行格式 |
 | Agent 分工 | 四个种类：编导、摄制、演员、通用。新建项目时有一个编导和一个摄制；编导拆完剧本，每个有名字的角色加一个演员；用户可以加任何种类，每种几个都行，可以改名，写明每个 Agent 负责什么。只有编导派活；每个 Agent 只能写自己名下的数据 | FilmAgent、MovieAgent 的剧组分工；breatic 项目页的 Agent 栏（名字、头像、角色模板） |
 | 剧本显示 | React 直接按剧本格式排版；剧本、视听方案、分镜都由编导写，用户选中文字写批注 | 第 9.1 节 |
 | Asset Analyzer | 按镜头采样帧，渲染 ID 缓冲（每个实体一种颜色），算出每个镜头出现了哪些人物和道具；出现的给它那一整张参考图 | 已核实的同类项目都没做这一步，这是 ForeLens 的差异点 |
@@ -145,7 +145,7 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 
 | 内容 | 来源 | 许可证 |
 |---|---|---|
-| 人物 | 白模视频里不用模型：立柱加圆锥，按真实身高，动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮）。预演里是人形，头顶显示名字：走跑的步子按走过的距离算，坐下时臀部落在座位上，手伸到要拿或拿着的东西上 | Universal Animation Library（Quaternius，CC0），`src/renderer/src/engine/assets/person.glb` |
+| 人物 | 白模视频里不用模型：立柱加圆锥，按真实身高，动作交给视频模型生成，白模只管位置、朝向和机位（S6 第 2 轮）。预演里是人形，头顶显示名字：走跑的步子按走过的距离算，坐下时臀部落在座位上，手伸到要拿或拿着的东西上；打电话、出拳、扔、倒下等 24 个动作按名字播放（`src/shared/acts.ts`），上半身和腿分开混合 | Universal Animation Library 1 和 2（Quaternius，CC0），`src/renderer/src/engine/assets/person.glb`、`acts.glb`（后者由 `scripts/pick-acts.mjs` 从原文件剪出） |
 | 家具 | Kenney [Furniture Kit](https://kenney.nl/assets/furniture-kit)，140 件 | CC0 |
 | 布景、车辆、其他道具 | [Blockout](https://github.com/wassermanproductions/blockout) 用代码生成的 50 多套布景和道具（它的 194 个关节动作不搬，见 4.1 节） | Apache-2.0，保留 NOTICE |
 | 补充的模型 | [Poly Haven](https://polyhaven.com/license) | CC0 |
@@ -173,14 +173,15 @@ ForeLens 的白模视频是交给视频模型的参考，表达机位和空间�
 - ForeLens 启动用户自己安装的原版 `claude` 程序，用它的非交互流式模式（`claude -p --output-format stream-json`）收发消息；用户在 Claude Code 里自己登录会员账号，ForeLens 不碰凭据。用 `claude auth status` 看有没有登录；没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `claude auth login`，在浏览器里完成。
 - Claude Code 走 API key 的接法（没有接入）：配自己的 Anthropic API key，或把 `ANTHROPIC_BASE_URL` 指向我们的 gateway、`ANTHROPIC_AUTH_TOKEN` 设为 gateway key，走 gateway 的 `/v1/messages`（Claude Code 官方支持经 `ANTHROPIC_BASE_URL` 接 LLM gateway，见 [文档](https://code.claude.com/docs/en/llm-gateway.md)）。设置页填的 key 用 Electron 的 `safeStorage` 加密存在本机。
 - 审批、工作目录、MCP 用命令行参数和项目配置传入（审批走 `--permission-prompt-tool` 或 PermissionRequest hook）；每个 Agent 一个独立会话（第 9.2 节），在 S7 里验证。
-- 隔离（`src/main/agent-limits.ts`）：用 `--settings` 打开 Claude Code 的沙箱，命令能访问所有网站，沙箱里的命令直接运行；`blockReadsOutsideWorkingDirectories` 和 `blockWritesOutsideWorkingDirectories` 让命令和读写文件的工具都只碰项目文件夹，另外放行 PATH 上装在个人文件夹里的程序和系统临时文件夹。原生 Windows 没有命令沙箱，命令按用户自己的设置审批。
+- 隔离（`src/main/agent-limits.ts`）：用 `--settings` 打开 Claude Code 的沙箱，命令能访问所有网站，沙箱里的命令直接运行（Linux 上要先装 `bubblewrap` 和 `socat`）；`blockReadsOutsideWorkingDirectories` 和 `blockWritesOutsideWorkingDirectories` 让命令和读写文件的工具都只碰项目文件夹，另外放行 PATH 上装在个人文件夹里的程序和系统临时文件夹。原生 Windows 没有命令沙箱，命令按用户自己的设置审批。
 
 ### 7.2 Codex
 
 - 用 `codex app-server`：stdio 上的 JSON-RPC 2.0；`thread/start`、`thread/resume`、`turn/start`。
+- 接着旧对话时，`thread/resume` 传的 `developerInstructions` 不会马上进对话，要等对话太长、自动压缩时才换上；说明变了就用 `thread/inject_items` 补一条 developer 消息（codex-cli 0.180.0 实测）。Claude Code 同样一直用第一次的说明，压缩后才换，启动时加 `--system-prompt-snapshot off` 才每次重读（2.1.358 实测）。
 - 会员账号：没装时点「安装」运行官方安装脚本，没登录时点「登录」运行 `codex login`，在浏览器里完成；ForeLens 不碰凭据。
 - 用别家 key 的用户：在自己的 `~/.codex/config.toml` 里配 provider。`account/read` 返回有账号，或 `requiresOpenaiAuth` 为 false，都算能用。
-- 权限用自定义的 permission profile（`src/main/agent-limits.ts`，继承 `:workspace`，用 `-c` 传入，盖过用户自己的 `sandbox_mode`）：能联网，只能写项目文件夹；个人文件夹和外接磁盘里，除了通往项目的那条路径和装着程序的文件夹，其余都读不到。逐项关闭时每条命令会变慢（约 200 项多 0.4 秒），超过 300 项改为整个关闭，这时 Node 运行文件会失败。Windows 只设联网和写的限制。`approvalPolicy` 是 `never`：能做的直接做，做不了的直接失败。
+- 权限用自定义的 permission profile（`src/main/agent-limits.ts`，继承 `:workspace`，用 `-c` 传入，盖过用户自己的 `sandbox_mode`）：能联网，只能写项目文件夹；个人文件夹和外接磁盘里，除了通往项目的那条路径和装着程序的文件夹，其余都读不到。逐项关闭时每条命令会变慢（约 200 项多 0.4 秒），macOS 和 Windows 上超过 300 项、Linux 上超过 1000 项改为整个关闭，这时 Node 运行文件会失败。Windows 用 Codex 自己的沙箱（`src/main/codex-sandbox.ts`）：第一次用之前装好 `elevated`，Windows 请管理员同意一次，限制跟其他系统一样；装不上就用 `unelevated`，只限制写。`approvalPolicy` 是 `never`：能做的直接做，做不了的直接失败。
 - Codex 自己能不能搜索，要看用户的账号或 provider，所以 ForeLens 的工具服务给每个 Agent 都提供 `web_search` 和 `read_web_page`（`src/main/web.ts`），说明里写明自己有搜索就用自己的：在隐藏的沙箱窗口里打开 Bing（不行就 Google）和网页，读出文字；窗口没有用户的登录状态，只能访问公网地址，不能下载。
 
 ### 7.3 使用条款

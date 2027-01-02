@@ -1,8 +1,9 @@
+import { ACTS } from '../shared/acts.js'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { colorName, colorsOf } from '../shared/entity-colors.js'
 import { LOOKS } from '../shared/look.js'
-import { PlaceFileSchema, PrefabSchema, SceneFileSchema, type SceneBundle } from '../shared/scene-file.js'
+import { PlaceFileSchema, PrefabSchema, SceneFileSchema, isExtra, type SceneBundle } from '../shared/scene-file.js'
 import { checkPhysics } from './physics-check.js'
 import { wavSeconds } from './voice.js'
 import type { Studio } from './studio.js'
@@ -11,6 +12,15 @@ import type { Studio } from './studio.js'
 export const HOW_SCENES_ARE_DRAWN = [
   'How ForeLens draws a scene (the white model):',
   '- The user watches the preview: people walk, run, sit, crouch, lie and talk as they are told to, a hand goes to what it reaches for, holds or works on, and ordinary things look like what they are, lit by the scene\'s "lights". The white-model and depth videos record_video makes for the video model show the same places, paths, timing and cameras with a person as a pillar with a long beak pointing where they face, since a video model copies the stiff motion of a figure with limbs, and a thing in its real form in one colour, so that a chair shows where its back is. Either way a person is as tall as the prefab and its clips make them (walk, sit, read, stand…). Place and move the character, and never build a body out of props.',
+  '- Besides the clips of their prefab, everybody can do the following, each written as a play_clip with that name; the prefab needs no entry for it. In the preview the body does it; in the white model only whoever goes down or up changes height, so what is done still belongs in the words of the clip. ' +
+    Object.entries(ACTS)
+      .map(
+        ([name, { words, seconds, ...act }]) =>
+          `"${name}": ${words} (${'loops' in act ? 'goes on for its "frames"' : `${seconds} s`}${'lands' in act ? `, lands after ${act.lands} s` : ''})`,
+      )
+      .join('; ') +
+    '. Those that go to the floor last until the next clip that gets the person up. All the others leave the way the person stands, walks or sits as it is: somebody talks on the phone while a "go" takes them along, and drinks after "sit" without getting up. What is attached to a hand goes where that hand goes.',
+  '- A blow and the one who takes it, or a throw and the thing that flies, meet on one frame: start the "get-hit", "knocked-down" or "fall" of the other person within the "punch" or the "swing", or end the "attach" of the thing within the "throw" and give it "move" keys along its flight from there. The preview lets the fist arrive, or the hand open, on just that frame. The two who fight stand 0.7 to 0.8 m apart, and whoever falls lies on the back with the head up to 1.5 m behind the place they stood on, so keep that free.',
   '- When a clip with its own height starts (clipHeights, such as sit), the body lowers or rises to it smoothly over the first second of the clip. That height is measured from the floor: a person sitting on something keeps the y they walk at and overlaps the seat named in the clip\'s "on". Raising them by the seat\'s height shows them standing on it. What they wear or carry on their body goes down with them.',
   '- Sitting down, lying down and getting up are one clip each, with "on" naming the thing and its point: ForeLens works out all of it, the way to the front of the seat and round it, the turn of the back towards it, coming down onto it, and on getting up the way forward off it. Write no "go" or "move" for any of that, and leave room in front of a seat for someone to stand (0.35 m), as one pulls a chair out from a table.',
   '- A thing never moves by itself: its "go" or "move" names in "by" who moves it, with which hands, and at which point of the thing (a handle, a backrest, a rim). ForeLens puts the hand there from the first frame the thing moves to the last; the person has to be there by then, within reach, so the movement starts "after" their way there. The one who moves it goes along with it when it goes further than an arm. For a machine (an automatic door, a door closer, a fan), leave "by" out and give the reason in "waivers".',
@@ -24,6 +34,7 @@ export const HOW_SCENES_ARE_DRAWN = [
   '- Ground listed in "soft" (snow, mud, sand) keeps what goes over it: a print for each step of everybody who walks there, a line for the wheels of a bicycle, a car or a prop whose prefab has "wheels", each from the frame it is made, and those of the scenes played earlier in the same place from the first frame on. They follow from who goes where, also over what a cut leaves out, so none is ever written.',
   '- A camera that moves (orbit, push in, pull out, pan, crane, follow, zoom) is one camera with "moves": [{"frame", "position", "target", "focalLength" (only where the lens changes)}, …], at least two, frames going up on the scene\'s own count. It passes smoothly through them and holds still before the first and after the last; an arc wants a key every 30 to 45 degrees. "position" and "target" are still given and are where the first key is. One continuous move is one camera and one shot: the storyboard shows a card and the preview a thumbnail for each.',
   '- A camera without "handheld" is on a tripod or a track, perfectly steady. "handheld" adds the movement of real hands, recorded, to its place and its moves: "still" (somebody who stands and holds it, hardly more than breath), "walking", "running", "riding" (in a car, on a bike), "searching" (nervous, looking about, the most). Give it only where the plan has the shot carried by hand, and never as key frames of your own; the video follows it.',
+  '- "roll" on a camera leans the whole picture by so many degrees, -45 to 45; above 0 the horizon falls to the right. It stays the same all through that camera. Give it only where the plan has the picture lean.',
   '- "sounds" is what is heard, each on its track (dialogue, narration, sfx, music), starting at "startFrame" or "with"/"after" an action. A line of dialogue or narration is {"id", "track", "speaker" (as named in the script; left out for a narrator), "voice" ("female" or "male"), "text" (the exact words of the script), "startFrame"}: the timeline shows the words, and ForeLens reads them out in a stand-in voice of the computer, at no cost, as soon as the file is saved. "file" is for a recorded or generated clip, copied into audio/ (.wav, .mp3, .m4a, .flac, .ogg; letters, digits, - and _ in its name). A line keeps its "text" beside its "file"; when the words change, take the "file" out so the new words are heard.',
   "- The scene file, this tool, check_scene and record_video are everything needed to build and check a scene; ForeLens's own program files are not part of the project.",
 ].join('\n')
@@ -48,12 +59,15 @@ export function actionFrames(b: SceneBundle): string {
 export function whoIsWhichColor(b: SceneBundle): string {
   const ids = Object.keys(b.scene.entities)
   const colors = colorsOf(b.scene.entities)
-  return ids
-    .map((id) => {
+  const extras = ids.filter((id) => isExtra(b, id))
+  return [
+    ...ids.flatMap((id) => {
+      if (extras.includes(id)) return []
       const person = b.scene.entities[id]!.kind === 'character'
       return `${colorName(colors[id]!)} ${person ? 'pillar' : 'shape'}: ${b.names[id] ?? id}`
-    })
-    .join('; ')
+    }),
+    ...(extras.length > 0 ? [`${extras.length} grey pillars: the extras`] : []),
+  ].join('; ')
 }
 
 // The people of a scene whose name is not that of a character with an actor: the user would see them under another name
@@ -64,7 +78,9 @@ export function strangers(b: SceneBundle, records: unknown): string {
     .catch({ agents: [] })
     .parse(records)
   const cast = agents.flatMap((a) => a.boundEntityId ?? [])
-  const unknown = Object.keys(b.scene.entities).filter((id) => b.scene.entities[id]!.kind === 'character' && !cast.includes(id) && !cast.includes(b.names[id]!))
+  const unknown = Object.keys(b.scene.entities).filter(
+    (id) => b.scene.entities[id]!.kind === 'character' && !isExtra(b, id) && !cast.includes(id) && !cast.includes(b.names[id]!),
+  )
   if (cast.length === 0 || unknown.length === 0) return ''
   return `Names: ${unknown.map((id) => `"${b.names[id]}" (${id})`).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not the name of a character with an actor, who are: ${cast.join(', ')}. If one of these is meant, set the entity's "name" to exactly that, in the same script and spelling: it is how ForeLens finds the actor and the name the user reads above the person's head. Someone without an actor, such as a passer-by, keeps a name in the language of the script.\n`
 }

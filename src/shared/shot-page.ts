@@ -8,8 +8,9 @@ import { verticalFov } from './vendor/blockout/camera.js'
 const IMPORTS = '<script type="importmap">{"imports":{"three":"/~three/build/three.module.js","three/addons/":"/~three/examples/jsm/"}}</script>'
 
 // The clock and the dice of a page that draws a shot: both stand where the frame says (`forelensAt`), so whatever is
-// read from them, by the page or by a library in it, is the same each time the frame is drawn. All on one line: an error
-// in the page is told by the page's own lines.
+// read from them, by the page or by a library in it, is the same each time the frame is drawn. The dice start far apart
+// from frame to frame, or the first throw of each would be next to nothing. All on one line: an error in the page is told
+// by the page's own lines.
 const CLOCK = `<script>(() => {
   const RealDate = Date, paint = requestAnimationFrame.bind(window), start = RealDate.UTC(2026, 0, 1);
   let ms = 0, seed = 1;
@@ -21,7 +22,7 @@ const CLOCK = `<script>(() => {
     get: (D, key) => (key === 'now' ? () => start + ms : D[key]),
   });
   window.requestAnimationFrame = (draw) => paint(() => draw(ms));
-  window.forelensAt = (at) => { ms = at.seconds * 1000; seed = at.frame + 1 }
+  window.forelensAt = (at) => { ms = at.seconds * 1000; seed = ((at.frame + 1) * 1000003) % 2147483647 }
 })()</script>`.replace(/\n\s*/g, ' ')
 
 // The page with its clock, and with Three.js to import by name, as `three` and `three/addons/…`. The map has to come
@@ -44,7 +45,8 @@ export interface ShotFrame {
   height: number
   // The scene's own frame, which its actions and sounds are timed by.
   sceneFrame: number
-  camera: { position: number[]; target: number[]; fov: number }
+  // `roll` is how far the picture leans, in degrees: camera.lookAt(target), then camera.rotateZ of it.
+  camera: { position: number[]; target: number[]; fov: number; roll: number }
   things: Record<string, { position: number[]; quaternion: number[] }>
 }
 
@@ -75,7 +77,7 @@ export function shotFrames(b: SceneBundle, shot: Segment): ShotFrame[] {
       width,
       height,
       sceneFrame,
-      camera: { position, target, fov: (verticalFov(camera.sensor, focalLength, width / height) * 180) / Math.PI },
+      camera: { position, target, fov: (verticalFov(camera.sensor, focalLength, width / height) * 180) / Math.PI, roll: camera.roll ?? 0 },
       things,
     }
   })

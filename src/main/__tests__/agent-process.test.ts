@@ -1,7 +1,31 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { GROUP, stopper } from '../agent-process.js'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { GROUP, starting, stopper } from '../agent-process.js'
+
+// The last line of the scripts npm writes for Codex and Claude Code.
+const CODEX_CMD = 'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n'
+const CLAUDE_CMD = '"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n'
+
+describe('starting a program on Windows', () => {
+  it('starts what the script npm put there starts, or the program itself', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'starting-'))
+    const own = join(dir, 'own')
+    mkdirSync(own)
+    writeFileSync(join(dir, 'codex.cmd'), CODEX_CMD)
+    writeFileSync(join(dir, 'claude.cmd'), CLAUDE_CMD)
+    writeFileSync(join(own, 'claude.exe'), '')
+    const on = (cmd: string, path: string): [string, string[]] => starting(cmd, ['-p'], path, 'win32')
+    expect(on('codex', `${own};${dir}`)).toEqual(['node', [join(dir, 'node_modules/@openai/codex/bin/codex.js'), '-p']])
+    expect(on('claude', dir)).toEqual([join(dir, 'node_modules/@anthropic-ai/claude-code/bin/claude.exe'), ['-p']])
+    expect(on('claude', `${own};${dir}`)).toEqual([join(own, 'claude.exe'), ['-p']])
+    expect(on('codex', own)).toEqual(['codex', ['-p']])
+    rmSync(dir, { recursive: true })
+  })
+})
 
 describe.skipIf(process.platform === 'win32')('stopping an agent', () => {
   it('stops the programs it started, so that its output closes', async () => {

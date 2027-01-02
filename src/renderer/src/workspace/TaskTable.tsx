@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { Check, ChevronDown, ChevronRight, Circle, CircleDot, ScanSearch } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Circle, CircleDot, ScanSearch, X } from 'lucide-react'
 import type { Step } from '../../../shared/workspace/records.js'
-import { heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
+import { byKey, heldBackBy, ROUNDS, WEIGHTS, type ReviewRecord } from '../../../shared/review.js'
 import { bridge } from '../bridge.js'
 import type { Translate } from '../i18n.js'
 import { useFromFolder } from './MadeFiles.js'
@@ -25,6 +25,9 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
   }, [open, at])
   // A row that passed says so itself.
   const reviews = (useFromFolder(root, bridge.reviews) ?? []).filter((r) => r.stage !== 'work' || r.left.length > 0)
+  const points = useFromFolder(root, bridge.points) ?? []
+  const [forgotten, setForgotten] = useState<string[]>([])
+  const wanted = points.filter((p) => !forgotten.includes(p.id))
   if (steps.length === 0) return null
   return (
     <section className="task-table" data-testid="task-table">
@@ -62,6 +65,27 @@ export function TaskTable({ root, steps, t, onAnswer }: { root: string | null; s
               </li>
             )
           })}
+          {wanted.length > 0 && (
+            <li className="reviews points" data-testid="points">
+              <b>{t('points.title')}</b>
+              <span className="hint">{t('points.about')}</span>
+              {wanted.map((p) => (
+                <p key={p.id}>
+                  <span>{p.must}</span>
+                  <button
+                    className="icon-button"
+                    title={t('points.forget')}
+                    onClick={() => {
+                      setForgotten([...forgotten, p.id])
+                      void bridge.forgetPoint(root!, p.id)
+                    }}
+                  >
+                    <X />
+                  </button>
+                </p>
+              ))}
+            </li>
+          )}
           {reviews.length > 0 && (
             <li className="reviews">
               <b>{t('review.title')}</b>
@@ -103,7 +127,11 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
   return (
     <details data-testid="review" open={open > 0}>
       <summary>
-        <span>{[t(`review.stage.${r.stage}`), r.title, r.by && r.by !== r.title && r.by, r.by && t('review.own')].filter(Boolean).join(' · ')}</span>
+        <span>
+          {[t(`review.stage.${r.stage}`), r.title, r.by && !byKey(r.by) && r.by !== r.title && r.by, r.by && t(`review.own${byKey(r.by)}`)]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
         <span className="hint">
           <span className={`task-status-${now}`}>{t(`review.${now}`, { count: open })}</span>
           {noted > 0 && t('review.noted', { count: noted })}
@@ -120,7 +148,21 @@ function Review({ review: r, t }: { review: ReviewRecord; t: Translate }): JSX.E
       ))}
       {r.left.map((x, i) => (
         <p key={i}>
-          <b>{t(x.accepted ? 'review.accepted' : `review.weight.${x.weight}`)}</b> {x.mend}
+          <b>{t(x.accepted ? 'review.accepted' : `review.weight.${x.weight}`)}</b> {x.mend}{' '}
+          {x.disputed && <span className="hint">{t('review.disputed', x.disputed)}</span>}
+        </p>
+      ))}
+      {r.settled.map((x) => (
+        <p key={x.what}>
+          <b>{t('review.settled')}</b> {x.what} <span className="hint">{t('review.settledWhy', { why: x.why, found: x.found })}</span>
+        </p>
+      ))}
+      {r.proposals.map((p) => (
+        <p key={p.id}>
+          <b>{t('review.proposal')}</b> {p.what}{' '}
+          <span className="hint">
+            {p.taken === undefined ? t('review.unanswered') : `${t(p.taken ? 'review.taken' : 'review.notTaken')}${p.why ? `: ${p.why}` : ''}`}
+          </span>
         </p>
       ))}
     </details>

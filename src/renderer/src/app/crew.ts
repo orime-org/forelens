@@ -27,7 +27,8 @@ export function newDirector(text: Text): Agent {
   }
 }
 
-// The crew every project starts with: a director and a filming agent; actors come with the script's characters.
+// The crew every project starts with: a director, a filming agent and the one who has the places, things and sounds;
+// actors come with the script's characters.
 export const startingCrew = (text: Text): Agent[] => [
   newDirector(text),
   {
@@ -39,7 +40,25 @@ export const startingCrew = (text: Text): Agent[] => [
     addedBy: 'default',
     skills: [],
   },
+  {
+    id: 'audiovisual',
+    name: text('template.audiovisual'),
+    avatar: { kind: 'color', value: 'green' },
+    template: 'audiovisual',
+    description: text('templateDescription.audiovisual'),
+    addedBy: 'default',
+    skills: [],
+  },
 ]
+// The crew of a project as it was kept: whoever it did not start with yet joins in their place, and the filming agent,
+// which used to have the places and things too, no longer says so.
+export function keptCrew(text: Text, kept: Agent[]): Agent[] {
+  const first = startingCrew(text).map((d) => kept.find((a) => a.template === d.template) ?? d)
+  const was = text('templateWas.filming')
+  return [...first, ...kept.filter((a) => !first.includes(a))].map((a) =>
+    a.template === 'filming' && a.description === was ? { ...a, description: text('templateDescription.filming') } : a,
+  )
+}
 
 export const byTemplate = (ws: Pick<Workspace, 'agents'>, template: Agent['template']): Agent | undefined => ws.agents.find((a) => a.template === template)
 export const defaultDirector = (ws: Pick<Workspace, 'agents'>): Agent => byTemplate(ws, 'director')!

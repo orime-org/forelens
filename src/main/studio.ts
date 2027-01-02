@@ -7,7 +7,8 @@ import type { ShotFrame } from '../shared/shot-page.js'
 import type { WindowRequest } from '../shared/window-request.js'
 import type { GenerationRequest, Step } from '../shared/workspace/records.js'
 import type { SceneBundle } from '../shared/scene-file.js'
-import type { Library, Made } from '../shared/workspace/pictures.js'
+import type { SubtitleLine } from '../shared/subtitles.js'
+import type { Library } from '../shared/workspace/pictures.js'
 import { standsIn, type Placed } from '../shared/workspace/standing.js'
 import { joinedInside, madeOfStretch, shotsNotHeld, type StagedScene } from '../shared/workspace/white-model.js'
 import { madeFrom } from './made-by.js'
@@ -18,6 +19,8 @@ import { planIn } from './plan.js'
 import { countOpen } from './counting.js'
 import { picturesOpen } from './cuts.js'
 import type { Judge } from './judging.js'
+import type { ComputerUse } from './computer-use.js'
+import type { OutsideFiles } from './outside-files.js'
 import type { OutsideTools } from './outside-tools.js'
 import type { Tool } from './agent-tools.js'
 import { loadRecords } from './chat-log.js'
@@ -37,18 +40,31 @@ export interface Studio {
     frames: ShotFrame[],
     size: { width: number; height: number },
     again?: number[],
-  ): Promise<{ pictures: Uint8Array[]; marks: Uint8Array[]; problems: string[]; texts: { text: string; frames: number }[]; unsteady: number[] }>
+  ): Promise<{
+    pictures: Uint8Array[]
+    marks: Uint8Array[]
+    problems: string[]
+    texts: { text: string; frames: number }[]
+    clashes: { text: string; frames: number }[]
+    unsteady: number[]
+  }>
   // A page written for the user to read, all of it in one picture.
   photographWhole(page: string, height?: number): Promise<{ picture: Uint8Array; problems: string[] }>
   gatewayKey(): string | null
   // The programs and services of others the user has added.
   outside: OutsideTools
+  // The other software on this computer.
+  computer: ComputerUse
+  // Files and folders of the user outside the project.
+  outsideFiles: OutsideFiles
   // The file a line without one is read out from, by the computer's own voice.
   speak(root: string, line: SpokenLine): Promise<string>
   text(key: string, values?: Record<string, string | number>): string
   // A real video of a scene is ready: the window shows it as the scene's newest finished version. null: none is coming
   // any more, so the scene stops saying that one is being generated.
   realVideo(root: string, sceneId: string, file: string | null): void
+  // Lines of a scene's subtitles, written anew; the other lines stay.
+  writeSubtitles(root: string, sceneId: string, lines: SubtitleLine[]): void
   // A file of the project goes into the asset library, where the user sees it: `shows`, who or what it is of; `inUse`,
   // it is right and goes into every clip they are in; `base`, it is the one picture the rest of them is drawn from;
   // `state`, how they look in it; `out`, the files of them that are no longer in use.
@@ -170,16 +186,6 @@ export function notHeldYet(studio: Studio, root: string, file: string): string |
   return open.length > 0
     ? `${file} has not been held against its white model in ${open.join(', ')}. Have the one who made it call photograph_shot for each of these shots, with the clip as \`over\` and \`at\` a second inside the shot, open every picture and look whether people stand where the red lines are, at that distance and size, seen from that side. What does not is mended.`
     : null
-}
-
-// Whether a clip made from a white model was held against it in every shot. A scene that is gone has none to hold it to.
-export function heldClip(studio: Studio, root: string, made: Made): boolean {
-  if (!madeOfStretch(made.from ?? [])) return false
-  try {
-    return notHeldYet(studio, root, made.file) === null
-  } catch {
-    return true
-  }
 }
 
 // The names of the people standing in a scene's set; none when the scene has no set yet.

@@ -22,6 +22,7 @@ const use = (ask: Parameters<OutsideTools['tools']>[1], raw: object) =>
     .tools(root, ask)
     .find((t) => t.name === 'use_outside_tool')!
     .run(raw, new AbortController().signal)
+const nobody = (): Promise<never> => Promise.reject(new Error('nobody is to be asked'))
 const CUBE = { name: 'Toy', function: 'draw_cube', arguments: { size: 2 } }
 
 beforeEach(() => {
@@ -37,7 +38,7 @@ describe('an outside tool on this computer', () => {
 
   it('says what it can do, and is offered to every project', async () => {
     expect(await outside.check(kept[0]!.id)).toEqual({ tools: ['draw_cube', 'break'] })
-    const [look] = outside.tools(root, null)
+    const [look] = outside.tools(root, nobody)
     expect((await look!.run({}, new AbortController().signal)).text).toBe('# Toy\n- draw_cube: Draws a cube.\n- break: Always fails.')
     expect((await look!.run({ name: 'Toy', functions: ['draw_cube'] }, new AbortController().signal)).text).toContain('"size"')
   })
@@ -50,10 +51,10 @@ describe('an outside tool on this computer', () => {
     await use(answering('outside.always'), CUBE)
     expect(cards).toHaveLength(2)
     expect(cards[0]!.questions[0]!.detail).toContain('"size": 2')
-    // From then on nobody is asked, in the background either.
-    expect((await use(null, CUBE)).error).toBeUndefined()
+    // From then on nobody is asked.
+    expect((await use(nobody, CUBE)).error).toBeUndefined()
     outside.setAlways(kept[0]!.id, false)
-    expect((await use(null, CUBE)).text).toContain('has not let Toy')
+    expect((await use(nobody, CUBE)).text).toContain('nobody is to be asked')
   })
 
   it('does nothing when the user does not allow it', async () => {
@@ -63,7 +64,7 @@ describe('an outside tool on this computer', () => {
 
   it('passes on what went wrong in it', async () => {
     outside.setAlways(kept[0]!.id, true)
-    expect(await use(null, { name: 'Toy', function: 'break' })).toEqual({ text: 'broken', error: true })
+    expect(await use(nobody, { name: 'Toy', function: 'break' })).toEqual({ text: 'broken', error: true })
   })
 })
 
@@ -71,8 +72,8 @@ it('one of a project is not there in another, and two are never called the same'
   outside.add(null, [{ name: 'Toy', server: TOY }])
   outside.add(root, [{ name: 'Toy', server: TOY }])
   expect(outside.list(root).map((t) => t.name)).toEqual(['Toy 2'])
-  expect(outside.tools(root, null)[0]!.description).toContain('Toy, Toy 2')
-  expect(outside.tools('/another', null)[0]!.description).not.toContain('Toy 2')
+  expect(outside.tools(root, nobody)[0]!.description).toContain('Toy, Toy 2')
+  expect(outside.tools('/another', nobody)[0]!.description).not.toContain('Toy 2')
 })
 
 it('one that does not start says why', async () => {

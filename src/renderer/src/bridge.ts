@@ -1,4 +1,5 @@
-import type { ReviewRecord } from '../../shared/review.js'
+import type { ClipState, ReviewRecord } from '../../shared/review.js'
+import type { Point } from '../../shared/pointed-out.js'
 import type { Maker } from '../../shared/edit-version.js'
 import type { WindowRequest } from '../../shared/window-request.js'
 import type { AgentStatus, ListedAgent, Program } from '../../shared/agents.js'
@@ -6,13 +7,15 @@ import type { AskUser } from '../../shared/ask-user.js'
 import type { ChatMessage, CrewMember, Spending, Step, Task } from '../../shared/workspace/records.js'
 import type { Breakdown } from '../../shared/workspace/breakdown.js'
 import type { Release } from '../../shared/release.js'
-import type { Settings } from '../../shared/settings.js'
+import type { Settings, Software } from '../../shared/settings.js'
+import type { DraftEditor, Editor, EditPlan, Joined, SoundApart } from '../../shared/edit-plan.js'
 import type { ExportTarget } from '../../shared/export-plan.js'
 import type { ProjectOpenResult, ProjectProblem } from '../../shared/project-problem.js'
 import type { PhysicsReport, Waiver } from '../../shared/physics.js'
 import type { PhysicsInput, Prefab, SceneBundle, SceneFile } from '../../shared/scene-file.js'
 import type { LinkedFile, MadeFile, OwnRecord } from '../../shared/made-files.js'
 import type { Sound } from '../../shared/sound.js'
+import type { SubtitleLine } from '../../shared/subtitles.js'
 import type { OutsideState, OutsideTool } from '../../shared/outside-tools.js'
 import type { World } from '../../shared/world.js'
 import type { IntentOperation } from '../../shared/operations.js'
@@ -81,6 +84,11 @@ interface ForeLensBridge {
   madeFiles(root: string): Promise<MadeFile[]>
   // How every review of the film stands, in the order of the stages.
   reviews(root: string): Promise<ReviewRecord[]>
+  // What the user said in a chat that the film has to hold to, and one of it taken off.
+  // The clips somebody still looks at, or found something severe in.
+  clipStates(root: string): Promise<ClipState[]>
+  points(root: string): Promise<Point[]>
+  forgetPoint(root: string, id: string): Promise<void>
   loadRecords(root: string): Promise<unknown>
   // What the project used: every agent call and generation, newest first.
   loadSpending(root: string): Promise<Spending[]>
@@ -108,7 +116,7 @@ interface ForeLensBridge {
         | { runId: string; kind: 'delta'; text: string }
         | { runId: string; kind: 'done'; text: string }
         | { runId: string; kind: 'error'; message: string }
-        | { runId: string; kind: 'ask'; callId: string; card: AskUser }
+        | { runId: string; kind: 'ask'; projectId: string; agentId: string; callId: string; card: AskUser }
         | { runId: string; kind: 'thinking'; text: string }
         | { runId: string; kind: 'heard' }
         | { runId: string; kind: 'tool'; tool: string | null }
@@ -144,7 +152,8 @@ interface ForeLensBridge {
             state?: string
             out?: string[]
           }
-        | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null },
+        | { runId: string; kind: 'realVideo'; root: string; sceneId: string; url: string | null }
+        | { runId: string; kind: 'subtitles'; root: string; sceneId: string; lines: SubtitleLine[] },
     ) => void,
   ): () => void
   // Work the main process asks the window for (recording and joining video), answered with the file's bytes.
@@ -165,8 +174,18 @@ interface ForeLensBridge {
   // Serves an agent's page apart from the window; resolves to the address the frame loads it from. Pages with the same
   // key share what they store.
   showPage(key: string, html: string, file?: string): Promise<string>
-  // root is the folder of the project the export started in; null asks where to save. Resolves to null when cancelled.
-  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array): Promise<string | null>
+  // root is the folder of the project the export started in; null asks where to save. `srt`: its subtitles, saved beside
+  // it under the same name. Resolves to null when cancelled.
+  saveExport(root: string | null, target: ExportTarget, bytes: Uint8Array, srt: string | null): Promise<string | null>
+  // Saves the film as a project of an editing program, a folder with every file it uses; for 剪映 and CapCut among their
+  // own drafts. Resolves to what there is to open, or null when cancelled.
+  saveEdit(root: string | null, editor: Editor, plan: EditPlan): Promise<string | null>
+  // The sound of a clip in parts, as files of the project; null without the key.
+  soundApart(root: string, wav: Uint8Array, spoken: boolean): Promise<SoundApart | null>
+  // Which of 剪映 and CapCut keep their drafts on this computer.
+  draftEditors(): Promise<DraftEditor[]>
+  // How the finished videos of a project were put together, as far as it was noted.
+  joinedFiles(root: string): Promise<Record<string, Joined>>
   // Shows a file exported in this run in the system's file manager.
   showExport(file: string): Promise<void>
   // Ask for a name and a place in a save dialog and create the project as a new folder there, in place; null when the
@@ -186,6 +205,12 @@ interface ForeLensBridge {
   addOutsideTools(root: string | null, pasted: string): Promise<boolean>
   removeOutsideTool(id: string): Promise<void>
   askAgainForOutsideTool(id: string): Promise<void>
+  // The other software on this computer the crew operates without asking.
+  allowedSoftware(): Promise<Software[]>
+  askAgainForSoftware(id: string): Promise<void>
+  // The folders and files outside the projects the crew uses without asking.
+  allowedFiles(): Promise<string[]>
+  askAgainForFiles(path: string): Promise<void>
   checkOutsideTool(id: string): Promise<OutsideState>
   // Opens the service's own page in the browser and waits for the user to come back from it.
   signInToOutsideTool(id: string): Promise<OutsideState>

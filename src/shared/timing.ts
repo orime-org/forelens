@@ -1,3 +1,4 @@
+import { ACTS } from './acts.js'
 import { findAttachmentCycle, POSTURE_FRAMES } from './evaluate.js'
 import { Refusal } from './refusal.js'
 import { HAND_FRAMES, type IntentOperation, type Operation, type SceneData, type SceneIntent, type StartRef, type Vec3 } from './operations.js'
@@ -51,7 +52,11 @@ export function startStopRates(
 // No action is worked out to last longer than this.
 const MAX_SECONDS = 3600
 const REACH_SECONDS = 0.9
-const USUAL_CLIP_SECONDS: Record<string, number> = { sit: 1.6, stand: 1.1 }
+const USUAL_CLIP_SECONDS: Record<string, number> = {
+  ...Object.fromEntries(Object.entries(ACTS).map(([name, { seconds }]) => [name, seconds])),
+  sit: 1.6,
+  stand: 1.1,
+}
 // Sideways acceleration a path's bends allow, half the person limit of 6 m/s²; an inference, as no study was found.
 const BEND_ACCELERATION = 3
 // Slopes from this angle up are stairs, taken more slowly (Fujiyama and Tyler 2010); gentler ones are walked as flat.

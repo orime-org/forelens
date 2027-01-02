@@ -66,16 +66,9 @@ export function whiteModelNotRight(scenes: StagedScene[]): string | null {
 
 // Why a clip of these scenes cannot be made yet; null when every step before it is done. The order is the order of the
 // work: a sound set and performance, its recording, a clip that is given it.
-// `made`: the files of the project, those still being generated with them; `held`: the clips that were held against their
-// white model in every shot; `again`: what was wrong with the clip before.
-export function whiteModelProblem(
-  scenes: StagedScene[],
-  input: Record<string, unknown>,
-  model: string,
-  made: Made[],
-  held: string[],
-  again?: string,
-): string | null {
+// `made`: the files of the project, those still being generated with them; `again`: what was wrong with the clip before.
+// No scene waits for the clip of another one.
+export function whiteModelProblem(scenes: StagedScene[], input: Record<string, unknown>, model: string, made: Made[], again?: string): string | null {
   const wrong = whiteModelNotRight(scenes)
   if (wrong) return wrong
   const whole = (s: StagedScene): string => recordingFile(s.id, undefined, 'white', '', s.mark)
@@ -98,9 +91,6 @@ export function whiteModelProblem(
       if (shot)
         return `${f} holds only a part of shot ${shot}. A shot is made in one piece: two clips of the same view never meet, and the picture jumps where they are joined. Record the whole shot (record_video, from the cut it begins at to the cut it ends at), or give the final cut a clearly different shot at that point.`
     }
-  const elsewhere = clips.filter((c) => !c.scenes.some((id) => scenes.some((s) => s.id === id)))
-  if (elsewhere.length > 0 && !clips.some((c) => held.includes(c.file)))
-    return `One scene first: ${elsewhere[0]!.scenes.join(', ')} has been generated and nobody has held it against its white model yet. What is wrong there would be wrong in every scene. When it is there, hold every shot of it (photograph_shot with \`over\` and \`at\`), mend what the check shows, and then go on with the others.`
   if (before.length > 0 && !again?.trim())
     return `${before.map((s) => s.id).join(', ')} has been generated before. Say in \`again\` what is wrong with that clip, which step it comes from (the white model, a picture, a voice, the words) and what you changed there. The same input again is only another throw of the dice, paid for by the user.`
   return null

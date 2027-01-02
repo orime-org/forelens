@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { acpStatus, installAgent, signIn, type Preparing } from './acp-agents.js'
-import { env, GROUP, rpc, run, stopper } from './agent-process.js'
+import { env, GROUP, rpc, run, starting, stopper } from './agent-process.js'
 import type { AgentStatus, Program } from '../shared/agents.js'
 import { homedir } from 'node:os'
 
@@ -30,7 +30,7 @@ export async function agentStatus(program: Program): Promise<AgentStatus> {
 
 // Codex can work when it is signed in, and when its own configuration points it at a provider with a key of the user's.
 async function codexReady(): Promise<boolean> {
-  const child = spawn('codex', ['app-server'], { cwd: homedir(), env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(...starting('codex', ['app-server']), { cwd: homedir(), env: env(), stdio: ['pipe', 'pipe', 'pipe'] })
   const late = setTimeout(() => child.kill(), 15_000)
   try {
     const io = rpc(child, { notification: () => undefined })
@@ -48,7 +48,11 @@ async function codexReady(): Promise<boolean> {
 
 // Each maker's own installer, which puts the program in the user's home folder and needs no administrator, and its own
 // sign-in, which opens the user's browser.
-const INSTALLERS: Record<MakerProgram, string> = { claude: 'https://claude.ai/install.sh', codex: 'https://chatgpt.com/codex/install.sh' }
+const INSTALLERS: Record<MakerProgram, string> = { claude: 'https://claude.ai/install', codex: 'https://chatgpt.com/codex/install' }
+const installing = (program: MakerProgram): [string, string[]] =>
+  process.platform === 'win32'
+    ? ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference='Stop'; irm ${INSTALLERS[program]}.ps1 | iex`]]
+    : ['bash', ['-c', `set -o pipefail; curl -fsSL ${INSTALLERS[program]}.sh | bash`]]
 const LOGIN: Record<MakerProgram, string[]> = { claude: ['auth', 'login'], codex: ['login'] }
 const LOGIN_MS = 10 * 60_000
 
@@ -69,8 +73,7 @@ export function prepareProgram(program: Program, step: 'install' | 'login', meth
 }
 
 function withMaker(program: MakerProgram, step: 'install' | 'login', by: Preparing): Promise<void> {
-  const [cmd, args]: [string, string[]] =
-    step === 'install' ? ['bash', ['-c', `set -o pipefail; curl -fsSL ${INSTALLERS[program]} | bash`]] : [program, LOGIN[program]]
+  const [cmd, args] = step === 'install' ? installing(program) : starting(program, LOGIN[program])
   const child = spawn(cmd, args, { cwd: homedir(), env: { ...env(), CODEX_NON_INTERACTIVE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], ...GROUP })
   by.stop.signal.addEventListener('abort', stopper(child))
   return new Promise<void>((resolve, reject) => {

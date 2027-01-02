@@ -14,10 +14,11 @@ import { fromSample } from '../../shared/scene-file.js'
 import { AppMenu } from './dialogs/AppMenu.js'
 import { NewProjectDialog, type NewProjectChoice } from './dialogs/NewProjectDialog.js'
 import { bridge, messageOf, type AppSettings } from './bridge.js'
-import { createTranslator, pickLocale } from './i18n.js'
+import { createTranslator, pickLocale, type Translate } from './i18n.js'
 import { fileName, folderWorkspace } from './app/folder.js'
 import { nameOf, type Workspace, type WorkspaceAction } from './app/workspace.js'
 import { withFirstMessage, workspaceReducer } from './app/workspace-reducer.js'
+import type { WindowRequest } from '../../shared/window-request.js'
 import type { Attachment } from '../../shared/workspace/records.js'
 import { ownProject, sampleLaterNotification, sampleWorkspace, SAMPLE_NOTIFICATION_DELAY_MS, SAMPLE_PROJECT_ID, wantsAnswer } from './sample/project.js'
 import { SettingsDialog } from './dialogs/SettingsDialog.js'
@@ -26,11 +27,24 @@ import { Home } from './home/Home.js'
 import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
 import { newFreeRig } from './workspace/Stage.js'
 import { worldRefusal } from './workspace/actions.js'
-import { useSceneExport } from './workspace/SceneExportMenu.js'
+import { filmParts, saveEditOf, useSceneExport } from './workspace/scene-export.js'
 
 type Page = 'home' | 'project'
 
 const COVER_DELAY_MS = 2000
+
+// The edit an agent asked for, and where it was saved.
+async function exportFor(
+  { root, editor, sceneId, languages }: Extract<WindowRequest, { kind: 'exportEdit' }>,
+  { projects, t }: { projects: Workspace[]; t: Translate },
+): Promise<Uint8Array> {
+  const ws = projects.find((p) => p.project.root === root)
+  if (!ws) throw new Error('this project is not open in the window')
+  if (sceneId && !ws.scenes.some((s) => s.id === sceneId)) throw new Error(`there is no scene ${sceneId}`)
+  const film = sceneId ? { ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) } : ws
+  if (filmParts(film).length === 0) throw new Error('there is nothing to show yet: no finished video and no previz')
+  return new TextEncoder().encode((await saveEditOf(ws, editor, languages, t, () => undefined, sceneId ?? undefined))!)
+}
 
 export function App(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -210,6 +224,8 @@ export function App(): JSX.Element {
   useTakenFiles(ws, dispatchTo)
   useChatLog(ws)
   useRecordsLog(ws)
+  const now = useRef({ projects, t })
+  now.current = { projects, t }
   // Recording and joining video for the agents: only the window renders and encodes.
   useEffect(
     () =>
@@ -228,7 +244,7 @@ export function App(): JSX.Element {
                   ),
                 )
             : request.kind === 'photographSet'
-              ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view))
+              ? bridge.sceneBundle(request.sceneId).then((bundle) => photographSet(bundle, request.corner, request.view, request.extras))
               : request.kind === 'photographShot'
                 ? Promise.all([
                     bridge.sceneBundle(request.sceneId),
@@ -243,7 +259,9 @@ export function App(): JSX.Element {
                   : request.kind === 'whiteFrames'
                     ? bridge.sceneBundle(request.sceneId).then((bundle) => whiteFrames(bundle, request.frames))
                     : request.kind === 'seenInShots'
-                      ? bridge.sceneBundle(request.sceneId).then(async (bundle) => new TextEncoder().encode(JSON.stringify(await seenInShots(bundle))))
+                      ? bridge
+                          .sceneBundle(request.sceneId)
+                          .then(async (bundle) => new TextEncoder().encode(JSON.stringify(await seenInShots(bundle, request.share))))
                       : request.kind === 'sheetOf'
                         ? sheetOf(request.pictures)
                         : request.kind === 'takeFrame'
@@ -269,9 +287,11 @@ export function App(): JSX.Element {
                                       ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds, request.spoken))
                                     : request.kind === 'takeSound'
                                       ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
-                                      : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>
-                                          encodePictures(request.pictures, request.fps, sound || null),
-                                        )
+                                      : request.kind === 'exportEdit'
+                                        ? exportFor(request, now.current)
+                                        : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>
+                                            encodePictures(request.pictures, request.fps, sound || null),
+                                          )
         work.then(
           (bytes) => void bridge.replyWindow(id, bytes, null),
           (error: unknown) => void bridge.replyWindow(id, null, messageOf(error)),

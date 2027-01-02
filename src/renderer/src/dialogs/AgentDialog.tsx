@@ -19,7 +19,7 @@ interface Props {
 }
 
 export function AgentDialog({ ws, dispatch, t, agent, onClose }: Props): JSX.Element {
-  // The director and filming agent the project started with stay: they cannot be removed or turned into another kind.
+  // Those the project started with stay: they cannot be removed or turned into another kind.
   const builtIn = agent !== null && agent.addedBy === 'default'
   const [draft, setDraft] = useState<NewAgent>(() => ({
     name: agent?.name ?? '',

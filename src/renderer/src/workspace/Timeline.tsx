@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type JSX, type PointerEvent } from 'react'
+import { Fragment, useRef, useState, type CSSProperties, type JSX, type PointerEvent } from 'react'
 import { CornerDownRight, Equal, Pause, Play, Video } from 'lucide-react'
 import { soundRows } from '../../../shared/sound.js'
 import { frameAtPointer, timelineRows } from '../../../shared/timeline.js'
@@ -11,6 +11,9 @@ import type { PhysicsMark } from '../app/physics-marks.js'
 import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { blockText } from './block-text.js'
 import { durationOf, paceText, writtenActions } from './actions.js'
+import { SubtitleLane } from './Subtitles.js'
+import type { Cue } from '../../../shared/subtitles.js'
+import type { Span } from '../../../shared/loudness.js'
 
 export type PlayState = 'start' | 'playing' | 'paused'
 
@@ -54,6 +57,10 @@ interface Props {
   onInspect(entityId: string): void
   // The right edge of an action dragged: it lasts this many frames from now on, as written.
   onDuration(opId: string, frames: number): void
+  // Null in a scene where nobody speaks.
+  subtitles: Cue[] | null
+  onSubtitle(cue: Cue, at: Anchor): void
+  onSubtitleMoved(cue: Cue, span: Span): void
   t: Translate
   formatSeconds(seconds: number): string
 }
@@ -165,35 +172,38 @@ export function Timeline(props: Props): JSX.Element {
           <div className="row ruler" />
           <div className="row name marks">{t('timeline.notes')}</div>
           {rows.map((row) => (
-            <div className={`row name${placed.has(row.key) ? ' spoken' : ''}`} key={row.key} style={tall(row)} title={row.name}>
-              {row.kind === 'cut' && editVersions.length > 1 ? (
-                <span className="cut-versions">
-                  <select data-testid="cut-select" value={bundle.cut.id} onChange={(e) => props.onCut(e.target.value)}>
-                    {editVersions.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.id === finalCutId ? t('timeline.finalCut', { cut: v.id }) : v.id}
-                      </option>
-                    ))}
-                  </select>
-                  {bundle.cut.id !== finalCutId && (
-                    <button data-testid="set-final-cut" onClick={() => props.onSetFinal(bundle.cut.id)}>
-                      {t('timeline.setFinal')}
-                    </button>
-                  )}
-                </span>
-              ) : 'entityId' in row && row.entityId ? (
-                <button
-                  className="row-name"
-                  data-testid={`row-${row.entityId}`}
-                  title={t('physics.inspect', { name: row.name })}
-                  onClick={() => props.onInspect(row.entityId!)}
-                >
-                  {row.name}
-                </button>
-              ) : (
-                <span className="row-text">{placed.has(row.key) ? t(`timeline.${row.kind}`) : row.name}</span>
-              )}
-            </div>
+            <Fragment key={row.key}>
+              <div className={`row name${placed.has(row.key) ? ' spoken' : ''}`} style={tall(row)} title={row.name}>
+                {row.kind === 'cut' && editVersions.length > 1 ? (
+                  <span className="cut-versions">
+                    <select data-testid="cut-select" value={bundle.cut.id} onChange={(e) => props.onCut(e.target.value)}>
+                      {editVersions.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.id === finalCutId ? t('timeline.finalCut', { cut: v.id }) : v.id}
+                        </option>
+                      ))}
+                    </select>
+                    {bundle.cut.id !== finalCutId && (
+                      <button data-testid="set-final-cut" onClick={() => props.onSetFinal(bundle.cut.id)}>
+                        {t('timeline.setFinal')}
+                      </button>
+                    )}
+                  </span>
+                ) : 'entityId' in row && row.entityId ? (
+                  <button
+                    className="row-name"
+                    data-testid={`row-${row.entityId}`}
+                    title={t('physics.inspect', { name: row.name })}
+                    onClick={() => props.onInspect(row.entityId!)}
+                  >
+                    {row.name}
+                  </button>
+                ) : (
+                  <span className="row-text">{placed.has(row.key) ? t(`timeline.${row.kind}`) : row.name}</span>
+                )}
+              </div>
+              {row.kind === 'cut' && props.subtitles && <div className="row name">{t('subtitles.title')}</div>}
+            </Fragment>
           ))}
         </div>
         <div
@@ -262,102 +272,122 @@ export function Timeline(props: Props): JSX.Element {
             })}
           </div>
           {rows.map((row) => (
-            <div className="row" key={row.key} style={tall(row)}>
-              {row.blocks.map((b, n) => {
-                const opId = 'opId' in b ? b.opId : undefined
-                const action = opId !== undefined ? written.get(opId) : undefined
-                const text =
-                  'missing' in b && b.missing ? t('timeline.soundMissing', { sound: b.label }) : 'entityId' in row ? blockText(b, bundle, t, written) : b.label
-                // The first block of an action carries its marks; a walk's clip and its move share the action.
-                const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
-                const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
-                const pace = first && action ? paceText(action, bundle, t) : null
-                const ends = row.kind === 'cut' ? props.shotEnds.find((s) => s.startFrame === b.startFrame) : undefined
-                const retaken =
-                  row.kind === 'cut' && bundle.cut.id === props.finalCutId
-                    ? resolveSegments(bundle.cut, bundle.scene.lengthFrames).find((s) => s.startFrame === b.startFrame)?.shotId
-                    : undefined
-                const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
-                // A block too short for its label ends in an ellipsis; the full label shows on hover.
-                return (
-                  <button
-                    key={`${b.label}-${b.startFrame}-${opId ?? ''}`}
-                    className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}${'move' in b && !('move' in row.blocks[0]!) ? ' under' : ''}`}
-                    data-op={first ? opId : undefined}
-                    style={{ left: pct(b.startFrame), width: `calc(${pct(end - b.startFrame)} - var(--spacing-2xs))`, '--lane': row.line[n] } as CSSProperties}
-                    title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
-                    onClick={(e) => {
-                      if ((e.target as HTMLElement).closest('.block-grip')) return
-                      if (retaken && (e.target as HTMLElement).closest('.block-retake')) return props.onRetake(retaken)
-                      // The playhead goes to where the click was, so the picture above is what the note is about. A key
-                      // has no place on the block: that is its beginning.
-                      const at = e.detail === 0 ? b.startFrame : Math.min(Math.max(frameAt(e.clientX), b.startFrame), b.endFrame - 1)
-                      props.onFrame(at)
-                      props.onBlock(
-                        { row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, frame: at, label: text },
-                        { x: e.clientX, y: e.clientY },
-                      )
-                    }}
-                  >
-                    {follows && (
-                      <i className="block-follows" title={t(`action.${follows}Hint`)}>
-                        {follows === 'after' ? <CornerDownRight /> : <Equal />}
-                      </i>
-                    )}
-                    <span className="block-text">
-                      {text}
-                      {pace && <span className="block-pace">{pace}</span>}
-                    </span>
-                    {row.kind === 'cut' && (
-                      <span className="shot-ends" data-testid="shot-ends">
-                        {[ends?.first, ends?.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
-                      </span>
-                    )}
-                    {retaken && (
-                      <i className="block-retake" data-testid={`retake-${retaken}`} title={t('shot.change')}>
-                        <Video />
-                      </i>
-                    )}
-                    {first && action && durationOf(action) !== null && (
-                      <i
-                        className="block-grip"
-                        data-testid={`grip-${opId}`}
-                        title={t('action.dragToFix')}
-                        onPointerDown={(e) => {
-                          e.stopPropagation()
-                          e.currentTarget.setPointerCapture(e.pointerId)
-                          setStretch({ opId: opId!, end: b.endFrame, fromX: e.clientX })
-                        }}
-                        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && stretch && setStretch({ ...stretch, end: frameAt(e.clientX) })}
-                        onPointerUp={(e) => {
-                          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-                          // A press on the edge that does not drag leaves the length as it is.
-                          const dragged = stretch !== null && Math.abs(e.clientX - stretch.fromX) >= 3
-                          setStretch(null)
-                          if (dragged) props.onDuration(opId!, Math.max(1, frameAt(e.clientX) - b.startFrame))
-                        }}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-              {'entityId' in row &&
-                props.physics
-                  .filter((m) => m.entityId === row.entityId)
-                  .map((m) => (
+            <Fragment key={row.key}>
+              <div className="row" style={tall(row)}>
+                {row.blocks.map((b, n) => {
+                  const opId = 'opId' in b ? b.opId : undefined
+                  const action = opId !== undefined ? written.get(opId) : undefined
+                  const text =
+                    'missing' in b && b.missing
+                      ? t('timeline.soundMissing', { sound: b.label })
+                      : 'entityId' in row
+                        ? blockText(b, bundle, t, written)
+                        : b.label
+                  // The first block of an action carries its marks; a walk's clip and its move share the action.
+                  const first = action && row.blocks.find((x) => 'opId' in x && x.opId === opId) === b
+                  const end = stretch && stretch.opId === opId && first ? Math.max(b.startFrame + 1, stretch.end) : b.endFrame
+                  const pace = first && action ? paceText(action, bundle, t) : null
+                  const ends = row.kind === 'cut' ? props.shotEnds.find((s) => s.startFrame === b.startFrame) : undefined
+                  const retaken =
+                    row.kind === 'cut' && bundle.cut.id === props.finalCutId
+                      ? resolveSegments(bundle.cut, bundle.scene.lengthFrames).find((s) => s.startFrame === b.startFrame)?.shotId
+                      : undefined
+                  const follows = first && action && action.op !== 'move' ? (action.after ? 'after' : action.with ? 'with' : null) : null
+                  // A block too short for its label ends in an ellipsis; the full label shows on hover.
+                  return (
                     <button
-                      key={`${m.startFrame}-${m.endFrame}-${m.stale?.id ?? ''}`}
-                      className={`physics-mark${m.stale ? ' stale' : m.problems[0]!.waiver ? ' kept' : ''}`}
-                      data-testid={`physics-${m.entityId}`}
-                      style={{
-                        left: `calc(${pct(m.startFrame)} + ${pct(Math.min(m.endFrame + 1, length) - m.startFrame)} / 2)`,
-                        width: pct(Math.min(m.endFrame + 1, length) - m.startFrame),
+                      key={`${b.label}-${b.startFrame}-${opId ?? ''}`}
+                      className={`timeline-block ${TRACK_CLASS[row.kind]}${'missing' in b && b.missing ? ' missing' : ''}${'move' in b && !('move' in row.blocks[0]!) ? ' under' : ''}`}
+                      data-op={first ? opId : undefined}
+                      style={
+                        { left: pct(b.startFrame), width: `calc(${pct(end - b.startFrame)} - var(--spacing-2xs))`, '--lane': row.line[n] } as CSSProperties
+                      }
+                      title={`${pace ? `${pace} · ` : ''}${text} · ${t('timeline.clickToAnnotate')}`}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest('.block-grip')) return
+                        if (retaken && (e.target as HTMLElement).closest('.block-retake')) return props.onRetake(retaken)
+                        // The playhead goes to where the click was, so the picture above is what the note is about. A key
+                        // has no place on the block: that is its beginning.
+                        const at = e.detail === 0 ? b.startFrame : Math.min(Math.max(frameAt(e.clientX), b.startFrame), b.endFrame - 1)
+                        props.onFrame(at)
+                        props.onBlock(
+                          { row: row.key, rowName: row.name, startFrame: b.startFrame, endFrame: b.endFrame, frame: at, label: text },
+                          { x: e.clientX, y: e.clientY },
+                        )
                       }}
-                      title={m.stale ? t('physics.reason.stale') : t(`physics.rule.${m.problems[0]!.detail}`)}
-                      onClick={(e) => props.onProblem(m, anchorOf(e.currentTarget))}
-                    />
-                  ))}
-            </div>
+                    >
+                      {follows && (
+                        <i className="block-follows" title={t(`action.${follows}Hint`)}>
+                          {follows === 'after' ? <CornerDownRight /> : <Equal />}
+                        </i>
+                      )}
+                      <span className="block-text">
+                        {text}
+                        {pace && <span className="block-pace">{pace}</span>}
+                      </span>
+                      {row.kind === 'cut' && (
+                        <span className="shot-ends" data-testid="shot-ends">
+                          {[ends?.first, ends?.last].map((src, i) => (src ? <img key={i} src={src} alt="" draggable={false} /> : <i key={i} />))}
+                        </span>
+                      )}
+                      {retaken && (
+                        <i className="block-retake" data-testid={`retake-${retaken}`} title={t('shot.change')}>
+                          <Video />
+                        </i>
+                      )}
+                      {first && action && durationOf(action) !== null && (
+                        <i
+                          className="block-grip"
+                          data-testid={`grip-${opId}`}
+                          title={t('action.dragToFix')}
+                          onPointerDown={(e) => {
+                            e.stopPropagation()
+                            e.currentTarget.setPointerCapture(e.pointerId)
+                            setStretch({ opId: opId!, end: b.endFrame, fromX: e.clientX })
+                          }}
+                          onPointerMove={(e) =>
+                            e.currentTarget.hasPointerCapture(e.pointerId) && stretch && setStretch({ ...stretch, end: frameAt(e.clientX) })
+                          }
+                          onPointerUp={(e) => {
+                            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                            // A press on the edge that does not drag leaves the length as it is.
+                            const dragged = stretch !== null && Math.abs(e.clientX - stretch.fromX) >= 3
+                            setStretch(null)
+                            if (dragged) props.onDuration(opId!, Math.max(1, frameAt(e.clientX) - b.startFrame))
+                          }}
+                        />
+                      )}
+                    </button>
+                  )
+                })}
+                {'entityId' in row &&
+                  props.physics
+                    .filter((m) => m.entityId === row.entityId)
+                    .map((m) => (
+                      <button
+                        key={`${m.startFrame}-${m.endFrame}-${m.stale?.id ?? ''}`}
+                        className={`physics-mark${m.stale ? ' stale' : m.problems[0]!.waiver ? ' kept' : ''}`}
+                        data-testid={`physics-${m.entityId}`}
+                        style={{
+                          left: `calc(${pct(m.startFrame)} + ${pct(Math.min(m.endFrame + 1, length) - m.startFrame)} / 2)`,
+                          width: pct(Math.min(m.endFrame + 1, length) - m.startFrame),
+                        }}
+                        title={m.stale ? t('physics.reason.stale') : t(`physics.rule.${m.problems[0]!.detail}`)}
+                        onClick={(e) => props.onProblem(m, anchorOf(e.currentTarget))}
+                      />
+                    ))}
+              </div>
+              {row.kind === 'cut' && props.subtitles && (
+                <SubtitleLane
+                  cues={props.subtitles}
+                  seconds={length / bundle.fps}
+                  fps={bundle.fps}
+                  t={t}
+                  onOpen={props.onSubtitle}
+                  onMove={props.onSubtitleMoved}
+                />
+              )}
+            </Fragment>
           ))}
           <div className="playhead" style={{ left: pct(frame) }} />
         </div>

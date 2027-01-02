@@ -14,5 +14,7 @@ export async function latestRelease(current: string): Promise<Release | null> {
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
   const { tag_name, html_url, body, published_at } = ReleaseSchema.parse(await response.json())
   const version = tag_name.replace(/^v/, '')
-  return { version, url: html_url, notes: body ?? '', at: published_at, newer: version.localeCompare(current, 'en', { numeric: true }) > 0 }
+  // A build of the code itself has no place among the published versions.
+  const newer = !current.endsWith('-dev') && version.localeCompare(current, 'en', { numeric: true }) > 0
+  return { version, url: html_url, notes: body ?? '', at: published_at, newer }
 }

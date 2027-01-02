@@ -19,8 +19,17 @@ export interface Stance {
 }
 export type Placing =
   // `to`: what it has become by the end of the shot; `follow`: the camera goes along with them; `quick`: the change
-  // takes a third of a second in the middle of the shot; `handheld`: how somebody carries it; `at`: the part of them looked at.
-  | { of: 'person'; from: Stance; to?: Partial<Stance>; follow?: true; quick?: true; handheld?: NonNullable<Camera['handheld']>; at?: 'hand' | 'feet' }
+  // takes a third of a second in the middle of the shot; `handheld`: how somebody carries it; `roll`: how far the picture leans; `at`: the part of them looked at.
+  | {
+      of: 'person'
+      from: Stance
+      to?: Partial<Stance>
+      follow?: true
+      quick?: true
+      handheld?: NonNullable<Camera['handheld']>
+      roll?: number
+      at?: 'hand' | 'feet'
+    }
   | { of: 'shoulder' | 'eyes' | 'profile' | 'whip' }
   | { of: 'thing' }
   | { of: 'set' }
@@ -77,6 +86,13 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     words: 'From above, looking down on somebody. Small, watched, beaten, or the ground they cross. Works when the shots beside it are level.',
   },
   {
+    id: 'overhead',
+    group: 'size',
+    place: person('FS', 32, 0, 80, { follow: true }),
+    words:
+      "Straight down: people become shapes on the ground, and what counts is where they are and what lies round them. A bed, a table with everyone at it, somebody who has fallen. Nobody's face is read, so the feeling has to be there already.",
+  },
+  {
     id: 'low-angle',
     group: 'size',
     place: person('MS', 28, 25, -28),
@@ -88,6 +104,19 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     place: person('MS', 50, 0, 0),
     words:
       'The camera at the height of the eyes, straight on. Nobody is made larger or smaller: honest and equal. The ground from which high and low angles get their meaning.',
+  },
+  {
+    id: 'two-together',
+    group: 'relation',
+    words:
+      'Two people in one picture, side by side or a little apart, from the waist up, for as long as they have something to do with each other. How near they stand, who turns away and who looks is seen at once and needs no cutting to and fro. Part them with a cut when something has come between them.',
+  },
+  {
+    id: 'dutch-angle',
+    group: 'size',
+    place: person('MS', 35, 25, -8, { roll: 15 }),
+    words:
+      'The camera leans, and the horizon and every upright with it. Something is wrong, or somebody is losing their hold: dread, madness, drink, a lie. Level shots before it, and level again once it is over; for a whole scene it is a mannerism.',
   },
   {
     id: 'ultra-wide',
@@ -158,6 +187,13 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     group: 'move',
     place: person('MS', 28, 165, 8, { follow: true }),
     words: 'Behind somebody, through doors and passages, into what they are about to find.',
+  },
+  {
+    id: 'leading',
+    group: 'move',
+    place: person('MS', 35, 12, 0, { follow: true }),
+    words:
+      'Before somebody who walks, going backwards at their pace: their face all the way, and the place they leave behind them. For a talk on the move, or for somebody who has made up their mind. Say that the distance stays the same.',
   },
   {
     id: 'orbit',
@@ -358,6 +394,19 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     group: 'feeling',
     words: 'Somebody turns round to something behind them, and we stay on their face before we are shown it. Say over which shoulder and how fast.',
   },
+  {
+    id: 'into-the-lens',
+    group: 'feeling',
+    place: person('CU', 50, 0, 0),
+    words:
+      'Somebody looks straight into the lens, so at the viewer. It is a confession, a challenge or a joke shared with them, and it tears a hole in a story that otherwise does not know it is watched. Once, or as the way the whole film speaks.',
+  },
+  {
+    id: 'empty-side',
+    group: 'feeling',
+    words:
+      'Somebody stands at the edge towards which they look, and all the room is at their back. It feels cut off and wrong: nothing ahead of them, and something could come from behind. Ordinarily the room is before their eyes, so the shots beside this one have it there.',
+  },
 
   {
     id: 'through-a-gap',
@@ -511,6 +560,12 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     words: 'A small warm flame close to a face, moving; all else is dark. Secrets, closeness, a plan. The light flickers with the air and with who passes.',
   },
   {
+    id: 'lit-from-below',
+    group: 'light',
+    words:
+      'Light from under the face: a torch held low, a screen, a fire, footlights. Shadows go up where they always go down, and a face one knows is strange. Say what it is that shines there.',
+  },
+  {
     id: 'fog',
     group: 'light',
     words: 'Shapes that come out of the mist and go back into it. Each layer paler than the one before it. What is far is guessed at.',
@@ -590,6 +645,18 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     words: 'From quiet straight into noise, from dark into bright, from close into wide. The cut itself is the blow. Nothing prepares it.',
   },
   {
+    id: 'to-and-fro',
+    group: 'join',
+    words:
+      'Two places in turn while the same time runs in both: one who hurries and one who waits, a hand at the fuse and the crowd that knows nothing. Each time something has got on, and the pieces get shorter until the two meet, or miss each other.',
+  },
+  {
+    id: 'jump-cut',
+    group: 'join',
+    words:
+      'The same view of the same person, with a piece of time cut out of the middle: they are suddenly somewhere else in the picture. For waiting, trying again and again, a head that cannot rest. Three or more in a row, so that it is seen to be meant; a single one is a mistake.',
+  },
+  {
     id: 'fade',
     group: 'join',
     words: 'Slowly out of black at the beginning, slowly into black at the end. A chapter opens or closes. Not between two shots of one scene.',
@@ -616,6 +683,12 @@ export const SHOT_LIBRARY: LibraryShot[] = [
     id: 'time-lapse',
     group: 'time',
     words: 'Hours in seconds: clouds race, shadows wander, lamps go on. The camera stands still, and so does one thing in the picture.',
+  },
+  {
+    id: 'freeze',
+    group: 'time',
+    words:
+      'The picture stops and stays, in the middle of a movement, while a voice or music goes on. To hold on to one moment for good, to introduce somebody, or to end before the outcome is known. It is the last frame of a clip, held in the cut; no model has to draw it.',
   },
   {
     id: 'smeared',

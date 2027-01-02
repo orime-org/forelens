@@ -27,7 +27,8 @@ import { feelingProblem, plannedShots } from '../shared/workspace/acting.js'
 import { madeOfStretch, whiteFramesIn, whiteModelProblem } from '../shared/workspace/white-model.js'
 import { madeFiles } from './made-by.js'
 import { causesOf } from './scene-review.js'
-import { askBeforeNext, reviewWords, wrongWith } from './film-review.js'
+import { askBeforeNext, reviewWords, wrongWith, type Words } from './film-review.js'
+import { scenesBegun } from './scene-order.js'
 import { planIn } from './plan.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, filesIn, listModels, beingJudged, waitingTasks } from './gateway.js'
@@ -41,7 +42,6 @@ import {
   tool,
   FILE_INPUTS,
   staged,
-  heldClip,
   namesInSet,
   comparedFile,
   hasCameras,
@@ -49,9 +49,13 @@ import {
   planProblem,
   weighed,
 } from './studio.js'
-import { finalInput, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
+import { finalInput, neverShown, roomFor, unnamedReferences, shapeProblem, pictureSizes, referenceFiles, givenFiles, besideIt } from './clip-input.js'
 import { ofUnknownOrigin, outOfDate } from './film-library.js'
-import { scenesOfStills, subjectOfMade, tryBefore } from './look-at-made.js'
+import { colouredAsInModel, thingsColoured, withModelOnly } from './white-colors.js'
+import { THINGS } from '../shared/review.js'
+import { ownersOnWords } from './owners-look.js'
+import { lackingOf, plainlySeen, readRegister, registerText } from './register.js'
+import { playersIn, scenesOfStills, subjectOfMade, tryBefore, type AsActor } from './look-at-made.js'
 
 // The library for a clip made from a stretch of its scene: only the shots seen in it, counted as the plan counts them. A
 // shot that only leads in or out, for the join, is there for a second at most.
@@ -70,10 +74,10 @@ function inThisClip(root: string, studio: Studio, library: Library, from: string
 }
 
 // Generates with a model of the gateway, once everything that can be known before it is paid for has been checked.
-export const generateTool = (root: string, studio: Studio, judge: Judge, keep: Keep, make: Submitting): Tool =>
+export const generateTool = (root: string, studio: Studio, judge: Judge, keep: Keep, make: Submitting, asActor?: AsActor): Tool =>
   tool(
     'generate',
-    'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body that goes, turns, sits or takes something what carries its weight and what each hand touches (for a picture the whole pose: the reference-pictures skill, "The words settle it"). Of what each person feels at that moment, calm included, give the feeling, its strength and the sign that shows it, and leave the playing to the model; only a face near enough to be read, whose feeling turns in the shot or is hidden, has its brow, eyes and mouth told as the seedance-video-prompt skill says. It is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has nothing open for the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before a video is submitted ForeLens has somebody who did not write the prompt judge it once, which takes some minutes: only what contradicts itself or cannot happen is sent back, and once you have changed it, it goes through. The words of a picture or a sound are read for one thing only, whatever would come into it that does not belong there, and it is looked at when it is there. Until this call has answered nothing is being generated yet, so do not say that it is; when your reply ends before that, it goes on by itself and the answer comes to you as a new message. ' +
+    'Generates with a model of the gateway: images, video, audio. It starts at once and asks the user nothing: they look at the result and pin notes on it, and you mend what they name. It is paid for, so call it when the input is ready and every check before it is done, one call per clip. Files in the input may be given as paths in the project folder (renders/…, generated/…, models/…); they are uploaded for the model. The files in `images`, `videos` and `audios` are named in the prompt by their place: {{ref:images:1}} is the first of `images`. What the prompt leaves open the model makes up, so the words have to settle everything that matters, every turn, look, step and reach with its direction where it is first named (over which shoulder, to which side of the picture), and for a body that goes, turns, sits or takes something what carries its weight and what each hand touches (for a picture the whole pose: the reference-pictures skill, "The words settle it"). Of what each person feels at that moment, calm included, give the feeling, its strength and the sign that shows it, and leave the playing to the model; only a face near enough to be read, whose feeling turns in the shot or is hidden, has its brow, eyes and mouth told as the seedance-video-prompt skill says. It is turned down when `feelings` or the prompt leaves out anyone seen or heard. The ways-to-generate skill says which way of generating fits. A clip in which anyone or any place of the film is seen is made with seedance-2.5-text-to-video from the white-model video, and is turned down until check_scene has nothing open, review_scene has nothing open for the scene as it is now, and that recording is in `videos`. Follow the reference-pictures skill for a picture of a character, place or thing, and the voices-and-sound skill for a character\'s voice and for music. A video needs the picture in use of everyone and every place seen in it and the voice in use of everyone who has a line in it, and is turned down without; so is a scene cut into pieces that fits in one clip, a second scene before the clip of the first has been held against its white model in every shot, and a clip made again without saying what was wrong. Follow the seedance-video-prompt skill for a Seedance video. Before a video is submitted ForeLens has somebody who did not write the prompt judge it once, and at the same time its actors what it says of them and the audiovisual agent what it says of places, things, light and sound, which takes some minutes: only what contradicts itself or cannot happen is sent back, and once you have changed it, it goes through. The words of a picture or a sound are read for one thing only, whatever would come into it that does not belong there, and it is looked at when it is there. Until this call has answered nothing is being generated yet, so do not say that it is; when your reply ends before that, it goes on by itself and the answer comes to you as a new message. ' +
       'The task runs in the background and its report, naming the files saved under generated/, comes back to you as a new message after your reply has ended: do not wait for it in this one. It says too what somebody who did not make it found when they looked at it.',
     z.object({
       title: z.string().min(1).max(60).describe("What is generated, in the user's language"),
@@ -124,6 +128,12 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         .describe(
           "For a scene that has a clip already: what is wrong with it, which step that comes from and what you changed there, in the user's language. For a picture of a moment or a view of a place that has been painted twice with nothing severe left: what the user wants different in it, which picture it is made from has been replaced since, or what came out wrong in a clip made from it because of it; small things its review left are no reason",
         ),
+      meant: z
+        .array(z.string().min(1))
+        .default([])
+        .describe(
+          'When its words were turned down and you do not agree with a point, or what it asks for is meant so: which point, and why it is no fault, by what the words, a file, the plan or the user says. Whoever judges the words next reads it and decides',
+        ),
       full_size_wanted: z
         .string()
         .min(1)
@@ -162,6 +172,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           scene,
           shows,
           not_seen = [],
+          meant,
           state,
           new_base: anew,
           without_white_model: free,
@@ -187,7 +198,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
         // Every clip is a sample first, which the user sees before its full size is paid for.
         const input = isFinal(model)
           ? finalInput(root, model, asked, wanted)
-          : onlyTimbre(readLibrary(records), model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked)
+          : withModelOnly(onlyTimbre(readLibrary(records), model in FINAL_OF ? { ...asked, draft: true, resolution: '480p' } : asked))
         const unnamed = unnamedReferences(input)
         if (unnamed.length > 0)
           throw new Error(
@@ -209,7 +220,7 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
           .flatMap((f) => (wrongWith(root, f) ? [`${f}:\n${wrongWith(root, f)}`] : []))
         if (faulty.length > 0)
           throw new Error(
-            `Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first, or, when the user has said that one is good as it is, put that down with accept_result.`,
+            `Somebody who did not make them found these wrong, and what is wrong in them would be wrong in what is made from them:\n${faulty.join('\n')}\nMake them again first; when you do not agree with what was found, answer_review has somebody new decide; or, when the user has said that one is good as it is, put that down with accept_result.`,
           )
         const files = FILE_INPUTS.flatMap((name) => input[name]).filter((f): f is string => typeof f === 'string')
         const unknown = ofUnknownOrigin(
@@ -238,11 +249,21 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             `${model} makes the sound of the first ${SOUND_OF_PICTURE_SECONDS} seconds only, and this clip is ${fileSeconds(root, String(input['video']))} seconds long. Take the stretch whose sound is wanted with take_clip and silent.`,
           )
         const listed = (await listModels()).find((m) => m.id === model)
+        const strange = listed?.modality === 'audio' ? [] : neverShown(String(input['prompt'] ?? ''))
+        if (strange.length > 0)
+          throw new Error(
+            `the model sees this prompt and its files, and nothing else of the film: ${strange.join(', ')} says nothing to it, or is painted into the picture as writing. Say a colour and a light as anyone sees them ("warm lamplight", "dull brick red"), and of another scene or clip what it is that is to be the same, or give its picture. Where the words come from the film's style, put them right there too.`,
+          )
         if (listed?.modality === 'video' && !isFinal(model)) {
           const shapes = shapeProblem(await pictureSizes(root, input))
           if (shapes) throw new Error(shapes)
           if (!scenes) throw new Error('say in `scenes` which scenes this video shows')
-          const room = roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0)
+          const green = colouredAsInModel(String(asked['prompt'] ?? ''), thingsColoured(studio, root, readLibrary(records), filesIn(root, input)))
+          if (green.length > 0)
+            throw new Error(
+              `${green.join(', ')}: these are colours of the white model, where they only tell things apart, and the model paints what it reads: "the green chair" came out green beside a picture with a blue one. Name a thing by what it is and where it stands and say whose picture it has ("the chair at the window, as in {{ref:images:2}}"), and a colour only when it is the one it has in that picture, as anyone would describe it. People may still be told apart by the colour of their pillar.`,
+            )
+          const room = roomFor(String(asked['prompt'] ?? ''), Number(input['duration']) || 0)
           if (room.is > room.most)
             throw new Error(
               `the prompt is ${room.is} long, and there is room for ${room.most} (Chinese characters, or half an English word each; spoken lines and file marks are not counted). The more it says, the less the model follows the white model, and what it does right by itself comes apart. Do not shorten sentence by sentence: write it anew. Say who is who in the white model and what each picture is; then for each shot its size, as it is in the white model, and what happens, as whole movements with the way they go in the picture, what is felt, and what a hand touches; then what is heard. Leave out what the white model shows (places, paths, seconds), what the pictures show, how a body does what everybody does, and what would be so anyway.`,
@@ -266,12 +287,14 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
               input,
               model,
               [...madeFiles(root), ...coming],
-              madeFiles(root)
-                .filter((m) => heldClip(studio, root, m))
-                .map((m) => m.file),
               again,
             )
             if (problem) throw new Error(problem)
+            const unregistered = lackingOf(library, readRegister(root), await plainlySeen(studio, root, filesIn(root, input)), scenes)
+            if (unregistered.length > 0)
+              throw new Error(
+                `Plainly seen in this clip, and nobody has settled what they look like: ${unregistered.join(', ')}. What is only somewhere on the picture of a room comes out another way in every clip: the chair of one scene blue, in the next one green. The audiovisual agent reads them from their base picture into the register, which takes minutes: pass these names to it through the director with ask_director, and call this again when they are registered. Then name each as the register in \`library\` has it.`,
+              )
           }
           const things =
             scenes.length > 0
@@ -377,28 +400,41 @@ export const generateTool = (root: string, studio: Studio, judge: Judge, keep: K
             const of = shows && `${shows}${state ? ` as "${state}"` : ''}`
             const still =
               listed?.modality === 'audio'
-                ? `"${title}", a sound: ${of ? `the voice of ${of}, alone` : 'music, an effect or an ambience, by itself'}`
+                ? `"${title}", a sound: ${of ? `the voice of ${of}, alone` : 'music, an effect, an ambience or the words of a narrator, by itself'}`
                 : of
                   ? isPlace(library, shows)
                     ? `the picture that settles what the place ${of} looks like, with nobody in it`
                     : `the picture that settles what ${of} looks like, alone on empty ground, given to every clip`
                   : `"${title}", a picture of one moment or of what its words say`
-            const seen = await reviewWords(
-              root,
-              {
-                title: clip ? (shows ?? scene ?? title) : still,
-                still: !clip,
-                called: shows ?? (clip ? undefined : title) ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title,
-                input,
-                ...given,
-                plan,
-                whole: scene !== undefined,
-                ...(clip ? { room: roomFor(String(input['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
-                causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
-              },
-              judge,
-              signal,
-            )
+            const words: Words = {
+              title: clip ? (shows ?? scene ?? title) : still,
+              still: !clip,
+              first: clip && !!scenes?.length && !scenes.some((id) => scenesBegun(root).includes(id)),
+              called: shows ?? (clip ? undefined : title) ?? plan.scenes.find((_, i) => scenes?.[i] === scene)?.title,
+              input,
+              ...given,
+              plan,
+              whole: scene !== undefined,
+              meant,
+              ...(clip ? { room: roomFor(String(asked['prompt'] ?? ''), Number(input['duration']) || 0) } : {}),
+              causes: free || !clip ? [] : (scenes ?? []).flatMap((id) => (hasCameras(studio, root, id) ? causesOf(root, id, studio.bundle(root, id)) : [])),
+              ...(clip
+                ? { register: registerText(root, [...plan.scenes.map((s) => s.place), ...plan.scenes.flatMap((s) => (s.things ?? []).map((p) => p.name))]) }
+                : {}),
+            }
+            const inSet = (scenes ?? []).flatMap((id) => namesInSet(studio, root, id))
+            const owners = [
+              ...playersIn(library, { shows, scene, scenes: scenes ?? [], prompt: String(input['prompt'] ?? ''), from: filesIn(root, input) }, 'video', inSet),
+              THINGS,
+            ]
+            const [seen, theirs] = await Promise.all([
+              reviewWords(root, words, judge, signal),
+              clip && scenes?.length && asActor
+                ? ownersOnWords(root, studio, planIn(records), words, owners, asActor, signal)
+                : { open: '', left: '', said: [] },
+            ])
+            seen.open = [seen.open, theirs.open].filter(Boolean).join('\n')
+            seen.left = [seen.left, theirs.left].filter(Boolean).join('\n')
             if (seen.open)
               throw new Error(
                 `${studio.text('gen.words.wrong')}\n${weighed(seen.open, studio.text)}${seen.asked ? '' : `\n\n${studio.text('gen.words.next')}`}`,

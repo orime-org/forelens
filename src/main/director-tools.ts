@@ -3,11 +3,13 @@ import { mediaOf } from '../shared/made-files.js'
 import { TableSchema, PlanSchema, type ToolAnswer } from './agent-tools.js'
 import { filmNotJudged, restingOn } from './film-library.js'
 import { notHeldYet } from './studio.js'
+import { sceneOrder } from './scene-order.js'
 import { clipsToRemake, rowProblem, stillOld } from './row-check.js'
 import { KeptLookSchema, StepSchema, withRemakes, type Step } from '../shared/workspace/records.js'
 import { pieceNames } from '../shared/workspace/things.js'
 import type { Judge } from './judging.js'
 import { reviewLook, reviewPlan, reviewScript, wrongWith } from './film-review.js'
+import { proposalsOpen } from './actors.js'
 import { planIn, planOf } from './plan.js'
 import { baseOf, fileOf, picturesOf, readLibrary } from '../shared/workspace/pictures.js'
 import { listProblem, statesProblem, unreadIn } from '../shared/workspace/breakdown.js'
@@ -81,6 +83,8 @@ export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signa
   }
   // One stage after the other: nobody plans the look of a script that does not work, or shots in a look that is not settled.
   const small: string[] = []
+  // The actors look at the shots in the same go, whether or not these hold.
+  const proposed = (): string => (proposalsOpen(run.cwd) ? `\n\n${proposalsOpen(run.cwd)}` : '')
   for (const [stage, review] of [
     ['the script', reviewScript],
     ['the look and sound of the film', reviewLook],
@@ -89,14 +93,14 @@ export async function writePlan(run: AgentRun, raw: unknown, judge: Judge, signa
     const { open, left } = await review(run.cwd, whole, judge, meant, signal)
     if (open)
       return {
-        text: `Nothing was written yet. Somebody who did not write it judged ${stage} and found:\n${open}\nSettle each in the words themselves and call write_plan again${stage === 'the shots' ? '' : '; what comes after it is judged once this holds'}. What only the user can decide, or what goes against something they asked for, you ask them.`,
+        text: `Nothing was written yet. Somebody who did not write it judged ${stage} and found:\n${open}\nSettle each in the words themselves and call write_plan again${stage === 'the shots' ? '' : '; what comes after it is judged once this holds'}. What only the user can decide, or what goes against something they asked for, you ask them.${proposed()}`,
       }
     if (left) small.push(left)
   }
   emit({ runId: run.runId, kind: 'plan', projectId: run.projectId, plan })
   const rests = restingOn(run.cwd, now, whole)
   return {
-    text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}\n\nThe film's list of things as it stands now, each piece with the number it keeps:\n${given.scenes.flatMap((s) => (s.things ? [`- ${s.title}: ${pieceNames(s.things)}`] : [])).join('\n')}${rests ? `\n\n${rests}` : ''}`,
+    text: `It is in the project, and the user can read it there.${small.length > 0 ? ` Noted, for when you next change it and not before; nothing waits for it:\n${small.join('\n')}` : ' Nothing in it is open.'}\n\nThe film's list of things as it stands now, each piece with the number it keeps:\n${given.scenes.flatMap((s) => (s.things ? [`- ${s.title}: ${pieceNames(s.things)}`] : [])).join('\n')}${rests ? `\n\n${rests}` : ''}${proposed()}`,
   }
 }
 
@@ -209,8 +213,10 @@ export async function writeTable(
   return {
     text: [
       'The user sees the table now.',
+      ...(run.studio ? [sceneOrder(run.studio, run.cwd)].filter(Boolean) : []),
       ...(fresh.length > found.length ? [`Checked by somebody who did not make it, and done: ${fresh.length - found.length} of ${fresh.length}.`] : []),
       ...found,
+      ...[proposalsOpen(run.cwd)].filter(Boolean),
       ...(added.length > 0
         ? [
             `ForeLens put these in, since the film still shows what was made from something no longer in use. Hand each out, keep its \`remakes\` when you write the table, and mark it done when the new one stands in its place:\n${added.map((r) => `- ${r.title} (remakes: ${r.remakes})`).join('\n')}`,

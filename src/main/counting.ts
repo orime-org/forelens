@@ -1,5 +1,5 @@
 import { resolveSegments } from '../shared/edit-version.js'
-import type { SceneBundle } from '../shared/scene-file.js'
+import { isExtra, type SceneBundle } from '../shared/scene-file.js'
 import { countProblems, inShot, pieceNames, type Piece } from '../shared/workspace/things.js'
 import { loadRecords } from './chat-log.js'
 import { planIn } from './plan.js'
@@ -10,11 +10,11 @@ import type { Studio } from './studio.js'
 
 const piecesIn = (root: string, scene: string): Piece[] | null => planIn(loadRecords(root), [scene]).scenes[0]?.things ?? null
 
-// What does not agree between the white model and the list; nothing while the place has no list.
+// What does not agree between the white model and the list; nothing while the place has no list. Extras are counted too.
 export function countOpen(root: string, scene: string, b: SceneBundle): string[] {
   const pieces = piecesIn(root, scene)
   if (!pieces) return []
-  const things = Object.entries(b.scene.entities).filter(([, e]) => e.kind !== 'character')
+  const things = Object.entries(b.scene.entities).filter(([id, e]) => e.kind !== 'character' || isExtra(b, id))
   return countProblems(
     pieces,
     [
@@ -60,11 +60,15 @@ export interface ShotCount {
   unbuilt: Piece[]
 }
 
-// What each shot of the final cut shows of the list, read from the white model; null while there is no list.
-export async function countShots(studio: Studio, root: string, scene: string, b: SceneBundle): Promise<ShotCount[] | null> {
+// What each shot of the final cut shows of the list, read from the white model; null while there is no list. `share`:
+// only what takes up that much of the picture at some moment.
+export async function countShots(studio: Studio, root: string, scene: string, b: SceneBundle, share?: number): Promise<ShotCount[] | null> {
   const pieces = piecesIn(root, scene)
   if (!pieces) return null
-  const seen = JSON.parse(new TextDecoder().decode(await studio.window({ kind: 'seenInShots', root, sceneId: scene }))) as Record<string, string[]>
+  const seen = JSON.parse(new TextDecoder().decode(await studio.window({ kind: 'seenInShots', root, sceneId: scene, ...(share ? { share } : {}) }))) as Record<
+    string,
+    string[]
+  >
   const numbersOf = (id: string): number[] =>
     id.startsWith('model:') ? [b.models.find((m) => `model:${m.id}` === id)?.no ?? []].flat() : (b.numbers?.[id] ?? [])
   const not = new Set((b.notBuilt ?? []).map((n) => n.no))

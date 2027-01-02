@@ -260,6 +260,12 @@ test('pictures and videos are made without a question once every step before the
   )
   expect(unjudged).toContain('Nobody has judged yet')
   expect(judged).toContain('Nothing keeps scene reading from going on')
+  // Mei's actor looked at how the cameras have her, in her own chat, and what she proposes waits for the director.
+  expect(judged).toMatch(/- \[[0-9a-f]{6}\] Shot 1: nearer, so that my face is seen/)
+  expect(existsSync(join(root, `renders/${scene}/own-1.jpg`))).toBe(true)
+  await expect
+    .poll(() => (existsSync(join(root, '.forelens/agents/actor-mei.jsonl')) ? readFileSync(join(root, '.forelens/agents/actor-mei.jsonl'), 'utf8') : ''))
+    .toContain('Shot 1: nearer')
   expect(other).toContain('is none of them')
   const white = /renders\/\S+\/cut-white-[0-9a-f]{8}\.mp4/.exec(recorded!)![0]
   expect(notYet).toContain('Nobody has judged yet')
@@ -353,7 +359,8 @@ test('pictures and videos are made without a question once every step before the
     ['photograph_shot', { scene, frame: 10, without: ['mei'] }],
     ['photograph_shot', { scene, frame: 10, without: ['nobody'] }],
   )
-  expect(empty).toContain(`renders/${scene}/cut-frame-10-empty.jpg`)
+  // Lin stays in it, so the name says so: without everyone it is another picture.
+  expect(empty).toMatch(new RegExp(`renders/${scene}/cut-frame-10-[0-9a-f]{6}-empty\\.jpg`))
   expect(strange).toContain('has no nobody')
   expect(notHeld).toContain(`Not held against the white model yet: ${first}`)
   expect(still).toContain(`renders/${scene}/cut-frame-10.jpg`)
@@ -567,9 +574,16 @@ test('a picture ForeLens was closed on while it was being judged is judged when 
   await win.getByTestId('rail-filming').click()
   await expect.poll(() => readFileSync(waiting, 'utf8'), { timeout: 30_000 }).toBe('[]')
   const reviews = readdirSync(join(root, '.forelens/reviews')).map(
-    (f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string },
+    (f) => JSON.parse(readFileSync(join(root, '.forelens/reviews', f), 'utf8')) as { stage: string; title: string; by?: string },
   )
-  expect(reviews.map((r) => [r.stage, r.title])).toEqual([['cast', 'Mei']])
+  // Once by somebody who did not make it, and once by the one who has what nobody plays.
+  expect(reviews.map((r) => [r.stage, r.title, r.by ?? ''])).toEqual(
+    expect.arrayContaining([
+      ['cast', 'Mei', ''],
+      ['cast', 'Mei', '@things'],
+    ]),
+  )
+  expect(reviews).toHaveLength(2)
   await app.close()
 })
 
@@ -655,10 +669,23 @@ test('the task table the director writes stands in its tasks tab, changes with t
     }),
   )
 
+  // And what the user pointed out in a chat, above it.
+  const list = join(root, '.forelens/pointed-out.json')
+  const points = ['The bag stands on the table or the floor; it never hangs in the air behind the chair.', 'There are two balls all through the scene.']
+  writeFileSync(list, JSON.stringify({ read: [], points: points.map((must, i) => ({ id: `m${i}`, at: round.at, must })) }))
+
   const again = await launch({ project: root, userData })
   await again.win.getByTestId('rail-director').click()
   await again.win.getByTestId('tab-tasks').click()
   await expect(again.win.getByTestId('step')).toHaveCount(3)
+  const pointed = again.win.getByTestId('points')
+  await expect(pointed).toContainText(points[0]!)
+  await pointed.scrollIntoViewIfNeeded()
+  if (process.env['SHOT']) await again.win.screenshot({ path: process.env['SHOT'] })
+  await pointed.getByTitle(t('points.forget')).first().click()
+  await expect(pointed).not.toContainText(points[0]!)
+  await expect(pointed).toContainText(points[1]!)
+  await expect.poll(() => readFileSync(list, 'utf8')).not.toContain(points[0]!)
   const review = again.win.getByTestId('review')
   await expect(review).toContainText(`${t('review.stage.shots')} · Kitchen`)
   await expect(review).toContainText(t('review.in_progress', { count: 1 }))
@@ -1796,6 +1823,38 @@ test('the user picks another way to film a shot from pictures of their own scene
   await expect
     .poll(() => ['costumes/rc-qipao-teal', 'hairstyles/hime-cut'].every((f) => existsSync(join(root, `assets/${f}.jpg`))), { timeout: 30_000 })
     .toBe(true)
+  await app.close()
+})
+
+test('what was turned down three times is put to the user on a card, also by work in the background, which goes on with the answer', async () => {
+  test.setTimeout(90_000)
+  const root = seededProject()
+  saveProjectWorker(root, 'claude')
+  const scene = readdirSync(join(root, 'scenes'))[0]!.replace(/\.json$/, '')
+  writeFileSync(join(root, 'e2e-severe'), '')
+  const { app, win } = await launch({ project: root })
+  const review = ['review_scene', { scene }]
+  writeFileSync(
+    join(root, 'e2e-calls.json'),
+    JSON.stringify([
+      ['next', [review, review, review]],
+      ['run_in_background', { title: 'Look at the scene', brief: 'Have it looked at' }],
+    ]),
+  )
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  const card = win.getByTestId('ask-card')
+  await expect(card).toContainText('The bag is another one', { timeout: 30_000 })
+  // The turn that sent it off is over.
+  await expect(win.getByTestId('stop')).toHaveCount(0)
+  await expect(win.getByTestId('rail-filming').locator('.rail-asking')).toHaveText('?')
+  await card.getByText(t('review.ask.goOn'), { exact: true }).click()
+  await expect(win.getByText(t('agent.backgroundDone', { title: 'Look at the scene' }))).toBeVisible({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+  const answers = (JSON.parse(readFileSync(join(root, 'e2e-answers.json'), 'utf8')) as { content: { text: string }[] }[]).map((r) => r.content[0]!.text)
+  expect(answers[0]).toContain('one bag')
+  expect(answers[2]).toContain('Nothing keeps')
   await app.close()
 })
 

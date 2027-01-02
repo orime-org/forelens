@@ -579,6 +579,28 @@ button.danger {
   background: var(--color-surface-control);
   color: var(--color-on-surface);
 }
+/* A scene that has its finished video. */
+.scene-made {
+  width: var(--spacing-lg);
+  height: var(--spacing-lg);
+  color: var(--color-success);
+}
+.scene-made.judging {
+  color: var(--color-count);
+}
+.scene-made.wrong {
+  color: var(--color-error);
+}
+.clip-state {
+  margin-left: var(--spacing-xs);
+  font-weight: 600;
+}
+.clip-state.judging {
+  color: var(--color-count);
+}
+.clip-state.wrong {
+  color: var(--color-on-air-viewport);
+}
 .tab-done {
   display: inline-flex;
   align-items: center;
@@ -968,6 +990,11 @@ button.danger {
   margin-top: var(--spacing-md);
   padding-top: var(--spacing-md);
   border-top: 1px solid var(--color-border);
+}
+.task-table .points p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
 }
 .task-table summary {
   display: flex;
@@ -1756,6 +1783,15 @@ button.annotating-on {
   object-fit: contain;
   background: var(--color-viewport);
 }
+/* As an export draws them, over a film or the preview. */
+.subtitles-over {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 /* A film still loading: a ring that turns, not shown for one that comes at once. */
 .film-loading {
   position: absolute;
@@ -1820,24 +1856,15 @@ button.annotating-on {
   border-radius: var(--rounded-full);
   border-width: 1px;
 }
+/* Apart from the list under it, and over the canvas its picture is painted on. */
 .pip {
-  position: absolute;
-  z-index: 3;
-  top: var(--spacing-lg);
-  right: var(--spacing-lg);
-  width: 30%;
-  aspect-ratio: 16 / 9;
-  padding: 0;
-  border: 2px solid var(--color-on-air-viewport);
-  border-radius: var(--rounded-md);
-  background: transparent;
+  margin-bottom: var(--spacing-sm);
+  border-color: var(--color-on-air-viewport);
   overflow: hidden;
-  height: auto;
-  display: block;
 }
-.pip:hover:not(:disabled),
-.pip:active:not(:disabled) {
-  background: transparent;
+.pip .viewport-label,
+.viewer-second .viewport-label {
+  z-index: 2;
 }
 .pip-final {
   border-color: var(--color-on-viewport);
@@ -1847,11 +1874,6 @@ button.annotating-on {
   height: 100%;
   object-fit: contain;
   background: var(--color-viewport);
-}
-.pip .viewport-label {
-  position: absolute;
-  left: var(--spacing-sm);
-  bottom: var(--spacing-xs);
 }
 .in-use-badge {
   position: absolute;
@@ -3183,6 +3205,19 @@ input[aria-invalid='true'] {
   height: 100%;
   cursor: ew-resize;
 }
+.block-grip.start {
+  right: auto;
+  left: 0;
+}
+.subtitle-block {
+  cursor: grab;
+  touch-action: none;
+}
+.subtitle-box label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+}
 .block-grip:hover {
   background: var(--color-primary);
 }
@@ -3286,6 +3321,7 @@ input[aria-invalid='true'] {
   flex: 1;
 }
 .ask-detail {
+  overflow-wrap: anywhere;
   max-height: 16vh;
   overflow: auto;
   padding-right: var(--spacing-sm);

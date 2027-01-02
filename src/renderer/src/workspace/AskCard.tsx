@@ -247,6 +247,7 @@ export function AgreeCard({
         </div>
       )}
       {shown.length > 0 && <span className="hint">{t(shown.includes('film') ? 'table.noteFilm' : 'table.notePaper')}</span>}
+      {shown.includes('film') && <span className="hint">{t('film.next')}</span>}
       <ToSee t={t} files={files} onOpen={open} />
       {problem && <span className="hint">{t(problem)}</span>}
       <div className="ask-options">

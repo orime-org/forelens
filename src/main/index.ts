@@ -7,17 +7,25 @@ import { listAgents, openInTerminal, pickModel } from './acp-agents.js'
 import { waitingTasks } from './gateway.js'
 import { latestRelease } from './release.js'
 import { loadSpending } from './spending.js'
-import { madeFrom } from './made-by.js'
+import { joinedFiles, madeFrom } from './made-by.js'
+import { draftsFolder } from './edit-files/jianying.js'
+import { saveEdit } from './edit-files/save.js'
+import { DRAFT_EDITORS, EDITORS, isDraftEditor } from '../shared/edit-plan.js'
 import { ownRecord, sameHere } from './own-records.js'
 import { loadGatewayKey, saveGatewayKey } from './gateway-key.js'
+import { soundApart } from './sound-apart.js'
 import { viewedAs, type LinkedFile, type OwnRecord } from '../shared/made-files.js'
+import { clipStates } from './clip-states.js'
 import { reviewsOf } from './film-review.js'
+import { forgetPoint, pointsOf } from './pointed-out.js'
 import { addressOf, chatWithFiles, madeFiles, takeFile } from './given-files.js'
 import { MAKERS } from '../shared/edit-version.js'
 import { photographPage, photographWhole, serveShotPages } from './shot-pages.js'
 import { askWindow, MEDIA_SCHEME, serveProjectMedia } from './project-media.js'
 import type { Studio } from './studio.js'
 import { textFor } from './text.js'
+import { ComputerUse } from './computer-use.js'
+import { OutsideFiles } from './outside-files.js'
 import { OutsideTools } from './outside-tools.js'
 import { loadOutsideTools, saveOutsideTools } from './outside-tools-kept.js'
 import { readServers } from '../shared/outside-tools.js'
@@ -40,7 +48,7 @@ import {
   saveRecords,
 } from './chat-log.js'
 import { ChatMessageSchema, CrewMemberSchema, ReportToSchema } from '../shared/workspace/records.js'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, Notification, shell, systemPreferences } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -51,7 +59,7 @@ import type { ProjectOpenResult, ProjectProblem } from '../shared/project-proble
 import type { PhysicsInput, SceneBundle } from '../shared/scene-file.js'
 import { forgetPages, serveAgentPages, staysPut, trackPages } from './agent-pages.js'
 import { setAppMenu } from './menu.js'
-import { writeFileAtomic } from './project-store.js'
+import { saveFilm } from './project-store.js'
 import { checkPhysics } from './physics-check.js'
 import { ProjectHost, SCENE_ID } from './project-host.js'
 import { speak, SpokenLineSchema } from './voice.js'
@@ -137,6 +145,27 @@ void app.whenReady().then(() => {
     open: (address) => void shell.openExternal(address),
     text,
   })
+  const driver = app.isPackaged ? join(process.resourcesPath, 'cua-driver/cua-driver') : join(app.getAppPath(), 'vendor/cua-driver/cua-driver')
+  const computer = new ComputerUse({
+    program: process.platform === 'darwin' && existsSync(driver) ? driver : null,
+    dir,
+    always: () => loadSettings(dir).software,
+    setAlways: (software) => saveSettings(dir, { ...loadSettings(dir), software }),
+    // Each of these puts ForeLens in the system's list; the page with the switch is opened for the one macOS does not ask about itself.
+    permit: ({ accessibility, screen }) => {
+      if (accessibility) systemPreferences.isTrustedAccessibilityClient(true)
+      if (!screen) return
+      void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => undefined)
+      void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
+    },
+    text,
+  })
+  const outsideFiles = new OutsideFiles({
+    home: app.getPath('home'),
+    always: () => loadSettings(dir).files,
+    setAlways: (files) => saveSettings(dir, { ...loadSettings(dir), files }),
+    text,
+  })
   const studio: Studio = {
     bundle: (root, sceneId) => {
       if (host.state().root !== root) throw new Error('this project is not the one open in the window; open it to check its scenes')
@@ -155,9 +184,12 @@ void app.whenReady().then(() => {
     speak: (root, line) => speak(join(dir, 'voices'), root, line),
     text,
     outside,
+    computer,
+    outsideFiles,
     addToLibrary: (root, { file, ...rest }) =>
       windowContents?.send('agent:event', { runId: '', kind: 'library', root, url: addressOf(root, join(root, file)), ...rest }),
     outOfDate: (root, files, is, rows = []) => windowContents?.send('agent:event', { runId: '', kind: 'outOfDate', root, files, is, rows }),
+    writeSubtitles: (root, sceneId, lines) => windowContents?.send('agent:event', { runId: '', kind: 'subtitles', root, sceneId, lines }),
     realVideo: (root, sceneId, file) =>
       windowContents?.send('agent:event', { runId: '', kind: 'realVideo', root, sceneId, url: file && `${MEDIA_SCHEME}://project/${file}` }),
   }
@@ -173,6 +205,7 @@ void app.whenReady().then(() => {
   app.on('will-quit', () => {
     stopAgents()
     outside.closeAll()
+    computer.close()
     host.dispose()
   })
   ipcMain.handle('agent:status', (_event, program: unknown) => agentStatus(WorkerSchema.parse(program)))
@@ -244,6 +277,9 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:saveRecords', (_event, root: unknown, records: unknown) => saveRecords(z.string().parse(root), records))
   ipcMain.handle('project:madeFiles', (_event, root: unknown) => madeFiles(z.string().parse(root)))
   ipcMain.handle('project:reviews', (_event, root: unknown) => reviewsOf(z.string().parse(root)))
+  ipcMain.handle('project:clipStates', (_event, root: unknown) => clipStates(z.string().parse(root)))
+  ipcMain.handle('project:points', (_event, root: unknown) => pointsOf(z.string().parse(root)))
+  ipcMain.handle('project:forgetPoint', (_event, root: unknown, id: unknown) => forgetPoint(z.string().parse(root), z.string().parse(id)))
   ipcMain.handle('project:loadRecords', (_event, root: unknown) => loadRecords(z.string().parse(root)))
   ipcMain.handle('project:spending', (_event, root: unknown) => loadSpending(z.string().parse(root)))
   ipcMain.handle('project:saveCover', (_event, root: unknown, bytes: unknown) => saveCover(z.string().parse(root), z.instanceof(Uint8Array).parse(bytes)))
@@ -342,6 +378,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('project:madeFrom', (_event, root: unknown, file: unknown) => madeFrom(z.string().parse(root), z.string().parse(file)))
   ipcMain.handle('project:sceneBundle', (_event, id: unknown): SceneBundle => host.project().bundle(z.string().parse(id)))
   // A file of the open project folder, such as a model an agent made; nothing outside the folder is read.
+  ipcMain.handle('project:joinedFiles', (_event, root: unknown) => joinedFiles(z.string().parse(root)))
   ipcMain.handle('project:readFile', (_event, rawRoot: unknown, rawFile: unknown): Uint8Array => {
     const root = resolve(z.string().parse(rawRoot))
     const file = resolve(root, z.string().parse(rawFile))
@@ -456,6 +493,10 @@ void app.whenReady().then(() => {
   })
   ipcMain.handle('outside:remove', (_event, id: unknown) => outside.remove(z.string().parse(id)))
   ipcMain.handle('outside:askAgain', (_event, id: unknown) => outside.setAlways(z.string().parse(id), false))
+  ipcMain.handle('computer:allowed', () => loadSettings(dir).software)
+  ipcMain.handle('computer:askAgain', (_event, id: unknown) => computer.askAgain(z.string().parse(id)))
+  ipcMain.handle('files:allowed', () => loadSettings(dir).files)
+  ipcMain.handle('files:askAgain', (_event, path: unknown) => outsideFiles.askAgain(z.string().parse(path)))
   ipcMain.handle('outside:check', (_event, id: unknown) => outside.check(z.string().parse(id)))
   ipcMain.handle('outside:signIn', (_event, id: unknown) => outside.signIn(z.string().parse(id)))
   ipcMain.handle('gateway:set', (_event, key: unknown) => saveGatewayKey(dir, z.string().parse(key).trim()))
@@ -474,16 +515,32 @@ void app.whenReady().then(() => {
     return file
   }
   // A project with a folder saves into its exports/; one without (the sample, a project made on the home page) asks.
-  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown): Promise<string | null> => {
+  ipcMain.handle('export:save', async (event, root: unknown, target: unknown, bytes: unknown, rawSrt: unknown): Promise<string | null> => {
     if (!(bytes instanceof Uint8Array)) throw new Error('export bytes must be a Uint8Array')
-    if (typeof root === 'string') return remember(host.saveExport(root, target, bytes))
+    const srt = z.string().nullable().parse(rawSrt)
+    if (typeof root === 'string') return remember(host.saveExport(root, target, bytes, srt))
     const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender)!, {
       defaultPath: exportFileName(ExportTargetSchema.parse(target), new Date()),
     })
     if (picked.canceled || !picked.filePath) return null
-    writeFileAtomic(picked.filePath, bytes)
+    saveFilm(picked.filePath, bytes, srt)
     return remember(picked.filePath)
   })
+  ipcMain.handle('export:edit', async (event, rawRoot: unknown, rawEditor: unknown, plan: unknown): Promise<string | null> => {
+    const root = z.string().nullable().parse(rawRoot)
+    const editor = z.enum(EDITORS).parse(rawEditor)
+    let beside = root === null ? '' : host.exportsOf(root)
+    if (root === null && !isDraftEditor(editor)) {
+      const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender)!, { properties: ['openDirectory', 'createDirectory'] })
+      if (picked.canceled || !picked.filePaths[0]) return null
+      beside = picked.filePaths[0]
+    }
+    return remember(await saveEdit(editor, plan, root, beside, app.getPath('home')))
+  })
+  ipcMain.handle('export:soundApart', (_event, root: unknown, wav: unknown, spoken: unknown) =>
+    soundApart(z.string().parse(root), loadGatewayKey(dir), z.custom<Uint8Array>((v) => v instanceof Uint8Array).parse(wav), z.boolean().parse(spoken), text),
+  )
+  ipcMain.handle('export:draftEditors', () => DRAFT_EDITORS.filter((e) => draftsFolder(e, app.getPath('home'))))
   ipcMain.handle('export:show', (_event, file: unknown) => {
     if (saved.has(z.string().parse(file))) shell.showItemInFolder(file as string)
   })

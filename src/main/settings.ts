@@ -6,7 +6,17 @@ import { writeJsonAtomic } from './project-store.js'
 
 export { SettingsSchema, type Settings }
 
-const DEFAULTS: Settings = { language: null, theme: 'system', lastProject: null, setupDone: false, worker: null, projectsDir: null, recentProjects: [] }
+const DEFAULTS: Settings = {
+  language: null,
+  theme: 'system',
+  lastProject: null,
+  setupDone: false,
+  worker: null,
+  projectsDir: null,
+  recentProjects: [],
+  software: [],
+  files: [],
+}
 const withProjectsDir = (s: Settings): Settings => ({ ...s, projectsDir: s.projectsDir ?? join(homedir(), 'ForeLens') })
 
 // App preferences are not creative work: a damaged file falls back to defaults.

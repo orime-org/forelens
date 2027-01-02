@@ -77,11 +77,12 @@ export function createIdPass(bundle: SceneBundle, count = false): IdPass {
   }
 }
 
-// What each shot of the final cut shows, by entity id or "model:<id>", as far as somebody watching could make it out.
+// What each shot of the final cut shows, by entity id or "model:<id>", as far as somebody watching could make it out, or
+// takes up this `share` of the picture.
 // ponytail: every third frame; what is in the picture for less than an eighth of a second is not counted.
-export async function seenInShots(bundle: SceneBundle): Promise<Record<string, string[]>> {
+export async function seenInShots(bundle: SceneBundle, share = 1 / 10_000): Promise<Record<string, string[]>> {
   const small = { ...bundle, width: 640, height: Math.round((640 * bundle.height) / bundle.width) }
-  const least = (small.width * small.height) / 10_000
+  const least = small.width * small.height * share
   const pass = createIdPass(small, true)
   try {
     await pass.ready

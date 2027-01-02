@@ -120,6 +120,24 @@ it('calls a row done only once somebody who did not make it has passed it, and e
   expect(again.events[0]).toMatchObject({ steps: [{ state: 'done', checked: true }, { state: 'todo' }] })
 })
 
+it('has a clip that passed looked at again for what the user pointed out after that', async () => {
+  const row: Step = { title: 'Clip', state: 'done', files: ['generated/new.mp4'] }
+  const list = (at: string): void =>
+    writeFileSync(join(root, '.forelens/pointed-out.json'), JSON.stringify({ read: [], points: [{ id: 'm', at, must: 'Two balls' }] }))
+  mkdirSync(join(root, '.forelens/reviews'))
+  writeFileSync(
+    join(root, '.forelens/reviews/made-x.json'),
+    JSON.stringify({ stage: 'sample', title: 'Clip', history: [], left: [], rounds: 0, verdicts: {}, seen: [], taken: [], files: row.files }),
+  )
+  const { judge, asked } = judging((q) => !q.includes('said of it so far'))
+  list('2020-01-01T00:00:00.000Z')
+  expect(await rowProblem(root, undefined, row, 'filming', judge)).toBeNull()
+  expect(asked).toEqual([])
+  list('2099-01-01T00:00:00.000Z')
+  expect(await rowProblem(root, undefined, row, 'filming', judge)).toContain('Make it.')
+  expect(asked[0]).toContain('Said in a chat: Two balls')
+})
+
 it('keeps a clip made from an exchanged picture on the table until the scene is seen with a new one', async () => {
   records([], [clip('old', 1, 'stale')])
   const { judge, asked } = judging(() => true)

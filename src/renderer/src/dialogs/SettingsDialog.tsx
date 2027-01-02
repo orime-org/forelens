@@ -5,6 +5,7 @@ import type { AppSettings } from '../bridge.js'
 import { Dialog } from './Dialog.js'
 import { GatewayKeyField } from './GatewayKeyField.js'
 import { OutsideToolsSection } from './OutsideToolsSection.js'
+import { FilesSection, SoftwareSection } from './AllowedSections.js'
 
 interface Props {
   t: Translate
@@ -86,6 +87,8 @@ export function SettingsDialog({ t, locale, settings, firstRun, onChange, onClos
         </select>
       </label>
       {!firstRun && <OutsideToolsSection t={t} root={null} />}
+      {!firstRun && <SoftwareSection t={t} />}
+      {!firstRun && <FilesSection t={t} />}
     </Dialog>
   )
 }

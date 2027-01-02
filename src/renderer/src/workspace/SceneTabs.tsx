@@ -1,8 +1,11 @@
+import type { StateOf } from './clip-states.js'
+import { Check, Clock, X } from 'lucide-react'
 import { useRef, useState, type JSX } from 'react'
 import { sceneBundle } from '../app/media.js'
 import type { Checked } from '../app/physics.js'
 import { physicsEntries, type PhysicsMark } from '../app/physics-marks.js'
-import type { Workspace } from '../app/workspace.js'
+import { versionInUse, type Workspace } from '../app/workspace.js'
+import type { Generation } from '../../../shared/workspace/records.js'
 import { anchorOf, type Anchor } from '../dialogs/pointed-dialog.js'
 import { ProblemList } from '../drawers/ProblemList.js'
 import { sceneLabel, type Translate } from '../i18n.js'
@@ -12,25 +15,40 @@ interface Props {
   // The scene on show, none while the film, a page or a film document is.
   openId: string | null
   physicsOf(sceneId: string): Checked | undefined
+  // How a finished video stands; none when it passed.
+  stateOf: StateOf
   t: Translate
   onOpen(sceneId: string): void
   onProblem(mark: PhysicsMark, at: Anchor, sceneId: string): void
 }
 
-// The scenes of the film in a row, each with how many problems of its white model are still open.
-export function SceneTabs({ ws, openId, physicsOf, t, onOpen, onProblem }: Props): JSX.Element {
+// The scenes of the film in a row, each with a tick once it has a finished video that passed, a clock
+// while that is looked at and a cross when something in it is wrong, and how many problems of its white model are open.
+export function SceneTabs({ ws, openId, physicsOf, stateOf, t, onOpen, onProblem }: Props): JSX.Element {
   return (
     <div className="scene-strip" data-testid="scene-strip">
       {ws.scenes.length === 0 && <span className="none">{t('scene.none')}</span>}
       {ws.scenes.map((s, i) => (
         <div key={s.id} className="scene-tab">
           <button data-testid={`scene-${s.id}`} className={`scene-chip${s.id === openId ? ' on' : ''}`} onClick={() => onOpen(s.id)}>
+            <Made version={versionInUse(ws, s.id)} id={s.id} stateOf={stateOf} t={t} />
             {sceneLabel(t, i, s.title)}
           </button>
           <ProblemCount ws={ws} sceneId={s.id} checked={physicsOf(s.id)} t={t} onProblem={onProblem} />
         </div>
       ))}
     </div>
+  )
+}
+
+function Made({ version, id, stateOf, t }: { version: Generation | null | undefined; id: string } & Pick<Props, 'stateOf' | 't'>): JSX.Element | null {
+  if (!version) return null
+  const state = stateOf(version.videoUrl)
+  const Mark = state === 'judging' ? Clock : state === 'wrong' ? X : Check
+  return (
+    <span title={t(state ? `scene.made.${state}` : 'scene.made')} data-testid={`made-${id}`} data-state={state}>
+      <Mark className={`scene-made ${state ?? ''}`} />
+    </span>
   )
 }
 

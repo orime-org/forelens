@@ -11,6 +11,8 @@ describe('the version published last', () => {
     expect(await latestRelease('0.9.0')).toMatchObject({ version: '0.10.0', notes: '', newer: true })
     expect((await latestRelease('0.10.0'))?.newer).toBe(false)
     expect((await latestRelease('0.11.0'))?.newer).toBe(false)
+    // A build of the code, which carries no published version.
+    expect((await latestRelease('0.0.0-dev'))?.newer).toBe(false)
   })
   it('is null while none is published, and an error says why it is not known', async () => {
     answer(404, {})

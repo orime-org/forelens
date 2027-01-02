@@ -15,6 +15,7 @@ export function poseCamera(c: THREE.PerspectiveCamera, camera: Camera, frame: nu
   c.fov = THREE.MathUtils.radToDeg(verticalFov(camera.sensor, pose.focalLength, c.aspect))
   c.position.set(...pose.position)
   c.lookAt(...pose.target)
+  c.rotateZ(THREE.MathUtils.degToRad(camera.roll ?? 0))
   c.updateMatrixWorld(true)
   c.updateProjectionMatrix()
 }

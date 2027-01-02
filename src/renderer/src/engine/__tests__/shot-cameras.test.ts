@@ -62,6 +62,9 @@ it('shows somebody as large as the shot says', () => {
   expect(close.feet.y).toBeLessThan(-3)
   expect(close.ahead).toBeGreaterThan(0.5)
   expect(inPicture(place('from-behind', { who }), who, middle).ahead).toBeLessThan(-0.5)
+  expect(inPicture(place('leading', { who }), who, middle).ahead).toBeGreaterThan(0.5)
+  const { position, target } = place('overhead', { who }).camera
+  expect(position[1] - target[1]).toBeGreaterThan(2 * Math.hypot(position[0] - target[0], position[2] - target[2]))
 })
 
 it('looks at one past the shoulder of the other', () => {

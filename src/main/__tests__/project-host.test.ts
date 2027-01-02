@@ -166,6 +166,8 @@ describe('the project host', () => {
     const file = host.saveExport(first, target, bytes)
     expect(file.startsWith(join(first, 'exports'))).toBe(true)
     expect(readdirSync(join(first, 'exports'))).toHaveLength(1)
+    const withWords = host.saveExport(first, { kind: 'film', title: 'a film' }, bytes, '1\n')
+    expect(readFileSync(withWords.replace('.mp4', '.srt'), 'utf8')).toBe('1\n')
     host.close()
   })
 

@@ -64,9 +64,7 @@ test('the theme setting switches the interface colours and leaves the viewport b
   const insideViewer = async (): Promise<Buffer> => {
     const shot = async (): Promise<Buffer> => {
       const b = (await win.getByTestId('viewer').boundingBox())!
-      // The picture-in-picture plays the finished video, whose decoded frames are not the 3D picture under test; its
-      // frame and everything around it are.
-      return win.screenshot({ clip: { x: b.x + 4, y: b.y + 30, width: b.width - 8, height: b.height - 34 }, mask: [win.getByTestId('pip').locator('video')] })
+      return win.screenshot({ clip: { x: b.x + 4, y: b.y + 30, width: b.width - 8, height: b.height - 34 } })
     }
     let last = await shot()
     await expect

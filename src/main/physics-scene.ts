@@ -1,3 +1,4 @@
+import { isOver } from '../shared/acts.js'
 import { Quaternion, Vector3 } from 'three'
 import { evaluateFrame, type EntityFrame } from '../shared/evaluate.js'
 import { contactOf, type Operation, type Vec3 } from '../shared/operations.js'
@@ -105,7 +106,7 @@ export function physicsScene({ scene, cut, shapes, room, world }: PhysicsInput) 
 
   // The clip last started is the one whose pose a person keeps; `on` is the thing they do it on.
   const clipAt = (id: string, f: number): Extract<Operation, { op: 'play_clip' }> | undefined =>
-    (scene.tracks[id] ?? []).filter((o) => o.op === 'play_clip').findLast((o) => o.startFrame <= f)
+    (scene.tracks[id] ?? []).filter((o) => o.op === 'play_clip').findLast((o) => o.startFrame <= f && !isOver(scene.entities[id], o.clip))
   // The thing a person sits, lies or stands on by their clip, when they really are at it.
   const restingOn = (id: string, f: number): string | undefined => {
     const on = clipAt(id, f)?.on?.entityId

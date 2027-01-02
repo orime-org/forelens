@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import artDirection from './skills/art-direction/SKILL.md?raw'
+import drawnByCode from './skills/drawn-by-code/SKILL.md?raw'
 import drawnMovement from './skills/drawn-movement/SKILL.md?raw'
 import explainOnAPage from './skills/explain-on-a-page/SKILL.md?raw'
+import fineEditing from './skills/fine-editing/SKILL.md?raw'
 import referencePictures from './skills/reference-pictures/SKILL.md?raw'
 import screenwriting from './skills/screenwriting/SKILL.md?raw'
 import seedancePrompt from './skills/seedance-video-prompt/SKILL.md?raw'
@@ -22,8 +25,10 @@ import { WEAR, type WearShelf } from '../shared/wear.js'
 // .claude/skills, Codex reads .agents/skills.
 const SKILLS = {
   'art-direction': artDirection,
+  'drawn-by-code': drawnByCode,
   'drawn-movement': drawnMovement,
   'explain-on-a-page': explainOnAPage,
+  'fine-editing': fineEditing,
   'reference-pictures': referencePictures,
   screenwriting,
   'seedance-video-prompt': seedancePrompt,
@@ -83,6 +88,8 @@ const FILES = {
   'art-direction/hairstyles.md': wearList('hair', 'hairstyles'),
   'storyboard/shots.md': SHOTS,
 }
+// Tells one set of the skills from another.
+export const SKILLS_MARK = createHash('sha256').update(JSON.stringify(FILES)).digest('hex')
 const SKILL_FOLDERS = ['.claude/skills', '.agents/skills']
 
 // The project folder's own rules for the crew, read by both programs from the folder they work in: Codex reads

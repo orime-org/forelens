@@ -88,7 +88,7 @@ export function standingProblem(library: Library, made: Made[], scenes: Placed[]
 
 // A view of a place is painted over a still of its set, or of a shot without its people, and is told by that still whatever
 // each try is called: it is not counted with the other views.
-export const SET = /^renders\/[^/]+\/(set-[^/]*|[^/]+-frame-\d+-empty)\.jpg$/
+export const SET = /^renders\/[^/]+\/(set-[^/]*|[^/]+-frame-\d+(-[0-9a-f]{6})?-empty)\.jpg$/
 
 // Why a further view of a place cannot be drawn: over a drawing of the agent's own, nobody can tell which view it is, how
 // often it was painted and where the furniture stood.
