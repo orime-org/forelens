@@ -22,15 +22,18 @@ import {
   type Tool,
 } from './agent-tools.js'
 import { programOf } from '../shared/agents.js'
+import { isFinal } from '../shared/film-models.js'
 import { WEB_TOOLS } from './web.js'
 import { affectedBy } from './film-library.js'
 import { filmTools } from './film-tools.js'
 import { lookAtMade, type AsActor } from './look-at-made.js'
 import { ANSWER_TOOL, answerActors, saidOfPlan } from './actors.js'
 import type { Studio } from './studio.js'
-import { noteMaker } from './made-by.js'
+import { noteMaker, sampleOf } from './made-by.js'
 import { whileSending } from './asked-once.js'
 import type { Fault, Judge } from './judging.js'
+import { lookAtFullSize } from './full-size.js'
+import { directorSays } from './director-says.js'
 import { decided, DRAWS, drawingMessage, drawingTools, pointsCard, type Point } from './draw-question.js'
 import { SOUND_OF_PICTURE } from '../shared/film-models.js'
 import { mediaOf } from '../shared/made-files.js'
@@ -144,12 +147,13 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
   const ownName = crew.find((a) => a.id === run.agentId.replace(/\.job-.*$/, ''))?.name ?? 'ForeLens'
   // One card after the other, when several scenes are judged at once.
   let before: Promise<unknown> = Promise.resolve()
-  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left, given }, signal) => {
+  const askWhetherGoodEnough: NonNullable<Judge['user']> = ({ stage, title, left, given, advice }, signal) => {
+    const said = advice && `**${run.text('review.ask.director')}** ${advice}`
     const what = [title, run.text(`review.stage.${stage}`)].filter(Boolean).join(' · ').slice(0, 80)
     const answered = before.then(async () => {
       const points = run.studio && (await drawnFor(run, run.studio, what, left, given, signal))
       if (points) {
-        const card = pointsCard(points, run.text('review.ask.header'), run.text)
+        const card = pointsCard(points, run.text('review.ask.header'), run.text, said)
         return decided(points, card, await ask(card, signal), left.length)
       }
       const [goOn, again] = [run.text('review.ask.goOn'), run.text('review.ask.again')]
@@ -158,9 +162,11 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
         questions: [
           {
             header: run.text('review.ask.header'),
-            question: run.text('review.ask.question', { what }),
-            detail: left
-              .map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`)
+            question: run.text(said ? 'review.ask.directed' : 'review.ask.question', { what }),
+            detail: [
+              ...(said ? [`${said}\n`] : []),
+              ...left.map((f) => `- **${run.text(`review.weight.${f.weight ?? 'major'}`)}** ${[f.noticed, f.mend].filter(Boolean).join(' ')}`),
+            ]
               .join('\n')
               .slice(0, 12_000),
             multiSelect: false,
@@ -175,7 +181,11 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
     return answered
   }
   // The card comes up by itself wherever the work goes on: one that waited for the agent to ask again never came.
-  const judge: Judge = Object.assign(judgeIn(run), { user: askWhetherGoodEnough })
+  // What the director made goes straight to the user.
+  const judge: Judge = Object.assign(judgeIn(run), {
+    user: askWhetherGoodEnough,
+    ...(run.director || !lead ? {} : { director: directorSays(asActorIn(run, run.program, run.text, emit), run.text) }),
+  })
   const tools: Tool[] = run.only ?? [
     ...(run.background
       ? []
@@ -412,6 +422,12 @@ async function lookedAt(
 ): Promise<string> {
   // Judged by the one who does the project's work, who can be another than when it was asked for.
   const worker = loadProjectWorker(run.cwd)
+  const sample = task.model && isFinal(task.model) ? task.from?.find((f) => sampleOf(run.cwd, f)) : undefined
+  if (worker && sample && files[0]) {
+    const judge = judgeIn({ ...run, program: programOf(worker), agentId: task.agentId, text: studio.text })
+    const scenes = madeFor(task).scenes
+    return `${report}\n\n${await lookAtFullSize(run.cwd, studio, judge, { title: task.title, sample, scenes }, files[0], { key, agentId: task.agentId })}`
+  }
   const looked =
     worker && task.prompt
       ? await lookAtMade(

@@ -17,7 +17,7 @@ import { WEAR } from '../shared/wear.js'
 import { madeFiles, noteMaker } from './made-by.js'
 import { standsIn } from '../shared/workspace/standing.js'
 import { changesOf } from './scene-review.js'
-import { letGo, letGoInWords, lookAtDrawn, reviewFilm, type FilmScene } from './film-review.js'
+import { letGo, letGoInWords, lookAtDrawn } from './film-review.js'
 import { planIn } from './plan.js'
 import type { Judge } from './judging.js'
 import { fileSeconds, listModels, priceText } from './gateway.js'
@@ -44,14 +44,13 @@ import { clipSheets, heardIn, spread } from './clip-input.js'
 import { picturesText } from './cuts.js'
 import { OUTSIDE_DIR } from '../shared/outside-tools.js'
 import { countShots, countText, shotLists } from './counting.js'
-import { cutsIn } from './frames-measured.js'
 import { notForUse, type AsActor } from './look-at-made.js'
 import { clipsToRemake, remake, showingOld } from './row-check.js'
 import { blinks, blinksInWords, closely, drawn, drawnBefore, framesChanged, goneTooSoon, keepDrawn, stretches, wordsInTheWay } from './drawn-shot.js'
 import { generateTool } from './generate-tool.js'
 import { registerText } from './register.js'
 import { registerTool } from './register-tool.js'
-import { ownersOnFilm } from './owners-look.js'
+import { reviewFilmTool } from './film-review-tool.js'
 import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
@@ -608,70 +607,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         return letGo(root, file) || old ? `${file} is taken as it is.` : `Nothing holds ${file} back.`
       },
     ),
-    tool(
-      'review_film',
-      'Has somebody who took no part in it judge the finished film as a whole, as its first viewer: the joins from scene to scene, whether people, voices, places and style stay the same, sound, music, pace, words on the screen, and whether the story is understood. At the same time every actor looks at the one they play from the first scene to the last, and the audiovisual agent at every place, thing and sound. It judges the finished video that stands in each scene, as the user plays and exports them, and is called once they are all there and each is right by itself; what you mended elsewhere, sound too, is put into its scene with place_real_video first. It takes a few minutes and judges again when a scene has a new video.',
-      z.object({
-        meant: z
-          .array(z.string().min(1))
-          .default([])
-          .describe('What is meant to be so, each with the reason, such as a character who looks different after ten years'),
-      }),
-      async ({ meant }, signal) => {
-        const scenes = filmFiles(loadRecords(root))
-        const without = scenes.filter((s) => !s.file)
-        const old = outOfDate(
-          root,
-          scenes.flatMap((s) => s.file ?? []),
-        )
-        if (old) throw new Error(old)
-        if (scenes.length === 0 || without.length > 0)
-          throw new Error(`There is no finished video yet of: ${without.map((s) => s.title).join(', ') || 'any scene'}.`)
-        const plan = planIn(loadRecords(root))
-        const key = studio.gatewayKey()
-        const film: FilmScene[] = []
-        for (const [i, s] of scenes.entries()) {
-          const file = s.file!
-          const seconds = fileSeconds(root, file)
-          const last = Math.max(0, seconds - 0.1)
-          const moments = [...new Set(Array.from({ length: 9 }, (_, n) => Math.round(((last * n) / 8) * 100) / 100))]
-          // The start of every shot, whatever the clip was made from and whenever: one made before its scene was built, or
-          // brought by the user, was never held against it.
-          const b = studio.bundle(root, s.id)
-          const beside: string[] = []
-          const shots = Object.keys(b.scene.entities).length > 0 ? resolveSegments(b.cut, b.scene.lengthFrames) : []
-          for (const shot of shots) {
-            const at = Math.round((shot.startFrame / b.fps) * 100) / 100
-            if (at < last)
-              beside.push(
-                `${keep(comparedFile(file, at), await studio.window({ kind: 'photographShot', root, sceneId: s.id, camera: null, frame: shot.startFrame, over: file, at }))} (${at} s)`,
-              )
-          }
-          const planned = shots.length > 0 ? shots.slice(1).map((x) => x.startFrame / b.fps) : null
-          beside.push(...(await cutsIn(root, studio, keep, `renders/looked/film-${i + 1}`, file, planned)))
-          film.push({
-            beside,
-            title: s.title,
-            file,
-            seconds,
-            pictures: await clipSheets(root, studio, keep, `renders/looked/film-${i + 1}`, file, moments),
-            heard: key ? await heardIn(root, studio, file, { key, agentId }) : null,
-            script: plan.scenes[i]?.script ?? '',
-          })
-        }
-        const [found, theirs] = await Promise.all([
-          reviewFilm(root, plan, film, judge, meant, signal),
-          asActor ? ownersOnFilm(root, studio, plan, film, meant, asActor, signal) : { open: '', left: '', said: [] },
-        ])
-        const { seen } = found
-        const open = [found.open, theirs.open].filter(Boolean).join('\n')
-        const left = [found.left, theirs.left].filter(Boolean).join('\n')
-        const blind = seen && `\nThe film as somebody told it who watched it and knew nothing about it; give it to the user in their words:\n${seen}`
-        if (!open)
-          return `The film holds together.${left ? ` Small things, for the user to know:\n${left}` : ''}${blind && `${blind}\n`} Put it to the user as an awaiting_user row of the task table that shows the film: they play it whole from its card, pin notes on it and agree, or say what to change.`
-        return `The film does not hold together yet:\n${open}${blind}\nHave each mended where it comes from by the agent whose work it is, and call review_film again.`
-      },
-    ),
+    reviewFilmTool(root, studio, agentId, judge, keep, asActor),
     tool(
       'list_models',
       "The models ForeLens makes films with, each with its job and its price; there are no others to choose from. A price is the gateway's estimate (what is charged can differ with resolution or reference media); Which way of generating fits which job is in the ways-to-generate skill: read it before you choose. Each model is listed with the files it takes: `images` are references, `image` is the first frame of a video or the picture worked on, `end_image` the last frame, `max_images` a set of related pictures in one call; one that takes none works from words alone. Take the one for the job, then call this again with `model` to read the parameters it takes, their limits and defaults, before you fill in its input.",

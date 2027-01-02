@@ -5,19 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BreakdownSchema, unreadIn } from '../../shared/workspace/breakdown.js'
 import {
   askBeforeNext,
-  filmHolds,
   letGo,
   letGoInWords,
   lookAt,
   lookAtDrawn,
   notedBefore,
-  reviewFilm,
   reviewPlan,
   reviewScript,
   reviewsOf,
   reviewWords,
   wrongWith,
 } from '../film-review.js'
+import { filmHolds, reviewFilm } from '../whole-film.js'
 import { planIn, planOf, type Plan } from '../plan.js'
 import { appendChat } from '../chat-log.js'
 import { noteMaker } from '../made-by.js'
@@ -507,6 +506,26 @@ describe('judging what was made', () => {
     for (const file of ['4.png', '5.png', '6.png']) await made(file, judge(/Light/, [], 'severe'))
     expect(await askBeforeNext(root, 'image Mei', user(true))).toContain('takes 6.png as it is')
     expect(wrongWith(root, '6.png')).toBeNull()
+  })
+  it('has the director give another way before the user is asked, once, and tells the user what they advise', async () => {
+    const user = vi.fn(async () => ({ goOn: true, said: '' }))
+    const director = vi.fn(async ({ tried }: { tried?: string | undefined }) => (tried ? { advice: 'keep it' } : { way: 'film it from behind', advice: 'try' }))
+    const asks: Judge = Object.assign(judge(null), { user, director })
+    for (const file of ['1.png', '2.png', '3.png']) await made(file, judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, 'image Mei', asks)).toContain('"film it from behind"')
+    expect(user).not.toHaveBeenCalled()
+    // The way is tried without anybody being asked again.
+    expect(await askBeforeNext(root, 'image Mei', asks)).toBeNull()
+    await made('4.png', judge(/Light/, [], 'severe'))
+    expect(await askBeforeNext(root, 'image Mei', asks)).toContain('takes 4.png as it is')
+    expect(director).toHaveBeenLastCalledWith(expect.objectContaining({ tried: 'film it from behind' }), undefined)
+    expect(user).toHaveBeenCalledWith(expect.objectContaining({ advice: 'keep it' }), undefined)
+    // The same for what is written: brought again unchanged, it is sent back with the same way.
+    const bad = (): Judge => Object.assign(judge(/Camera/, [], 'severe'), { user, director })
+    user.mockClear()
+    for (const _ of [1, 2]) await reviewPlan(root, plan(shot('Wide')), bad())
+    for (const _ of [1, 2]) expect((await reviewPlan(root, plan(shot('Wide')), bad())).open).toContain('film it from behind')
+    expect(user).not.toHaveBeenCalled()
   })
   it('does not ask a user who has said what is wrong since the third try', async () => {
     const asked = vi.fn(async () => ({ goOn: false, said: '' }))

@@ -118,12 +118,14 @@ export const drawingMessage = (title: string, left: Fault[], about: string): str
   ].join('\n')
 
 // The card made of what was drawn, and what the answers to it come to.
-export function pointsCard(points: Point[], header: string, text: (key: string, values?: Record<string, string>) => string): AskUser {
+// `said`: what the director did about it and advises, over the first point.
+export function pointsCard(points: Point[], header: string, text: (key: string, values?: Record<string, string>) => string, said?: string): AskUser {
   return {
     renewed: true,
-    questions: points.map(({ question, now, mended }) => ({
+    questions: points.map(({ question, now, mended }, i) => ({
       header,
       question,
+      ...(said && i === 0 ? { detail: said } : {}),
       multiSelect: false,
       options: (
         [

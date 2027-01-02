@@ -6,15 +6,12 @@ import { filmText, sceneText, shotText, type Plan, type PlannedScene } from './p
 import { heardSince, spokenSince } from './made-by.js'
 import { NOTED, wantedOfFilm } from './pointed-out.js'
 import { DIRECTOR, heldBackBy, once, THINGS, ReviewRecordSchema, ROUNDS, STAGES, type Proposal, type ReviewRecord, type Stage } from '../shared/review.js'
-import { judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
+import { afterRounds, byDirector, judgeOpen, KeptSchema, told, unjudged, type Judge, type Judging, type Kept, type Question } from './judging.js'
 import { wayOf } from './own-look.js'
-import { loadRecords } from './chat-log.js'
-import { readLibrary } from '../shared/workspace/pictures.js'
 import { asksOf, foundBy, ownerJudge, proposes, thingsWay, type Owned } from './owners.js'
 import {
   asOnPicture,
   BETWEEN,
-  BY_EAR,
   CARRIED,
   CARRY_JUDGE,
   DRAWN,
@@ -37,7 +34,6 @@ import {
   LETTERS_IN_CLIP,
   CAMERA_IN_PLAN,
   CUTS_IN_PLAN,
-  CUTS_IN_FILM,
   WORDS_FIRST,
   WORDS_JUDGE,
 } from './review-questions.js'
@@ -113,16 +109,6 @@ ${WORDS_FIRST}
 ${TEST}
 
 What is settled elsewhere in what you are given counts for every shot: the style of the film, the light of the scene, the shot before, the script.`
-
-const FILM_JUDGE = `You judge a finished film as its first viewer: every scene of it is made, one after the other. You took no part in it. Look at what shows when its scenes stand together, and at whether each still stands where the film was planned. Open every picture first, in order.
-
-Some pictures have a frame of the white model at the left and the same moment of the clip at the right, with the outlines of the white model on it in red. The white model is the scene as it was built and judged, and the scenes that play in one place are built in the same one: it settles where everybody and everything is. Say for each of these pictures, first from the left half alone and then from the right half alone, who is at which side, end or corner of what, in front of or behind what, and facing where; then hold the two against each other, and against the other scenes in that place. Light, faces and how finely a thing is made are not the white model's to say. Somebody who sits, stands or goes on another side of a thing than there is severe.
-
-What is heard was written down for you by somebody who listened to each scene and was not told what it should be. A word written with another character that sounds the same is the same word.${BY_EAR}
-
-The film is the files of its scenes named below, and nothing else: that is what the user plays and takes out. What was mended in another file, such as a version of the whole film put together beside them, is not in the film; judge the scenes as they are, and call it major when a mend stands only there.
-
-Say only what you see or read there, with the scene and the second. For what does not hold, say in mend in which scene it is mended and what it comes from: the script, a picture or voice it was made from, the white model, or how the clips are joined.`
 
 function planQuestions(plan: Plan, s: PlannedScene): Question[] {
   const film = hash(filmText(plan), s.light, s.music, s.place)
@@ -602,6 +588,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       history: before?.history ?? [],
       rounds: before?.rounds ?? 0,
       proposals: before?.proposals ?? [],
+      directed: before?.directed,
     },
     keep: (kept) => {
       mkdirSync(dirname(file), { recursive: true })
@@ -708,20 +695,29 @@ export async function askBeforeNext(root: string, subject: string, judge: Judge,
   if (twice && heldBackBy(l).length === 0)
     return `Not generated: this ${view ? 'view of the place' : 'moment'} has been painted ${l.history.length} times, and nothing severe is wrong with ${l.files.join(', ')}. ${view ? 'Hold it and the view that was in use before against the base picture, lamp, walls, door and furniture, put the one that is more like it in use, say in the words where small things stand,' : 'Use that one'} and go on to the sample, where what is left shows in movement. Small things the review left are no reason to paint it another time. When the user wants it otherwise, a picture it is made from has been replaced, or a clip made from it came out wrong because of it, say that in \`again\`.`
   if (!l || l.rounds < ROUNDS || heldBackBy(l).length === 0 || !judge.user) return null
+  // The director's other way is tried before anybody is asked again.
+  if (l.directed?.at === l.rounds) return null
   // They have seen what came back and spoken since: that is the answer, and asking again would only make them wait.
   if (spokenSince(root, last)) {
     writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
     return null
   }
-  const { goOn, said } = await judge.user(
+  const answer = await afterRounds(
+    judge,
     {
       stage: l.stage,
       title: l.title,
       left: heldBackBy(l).map((x) => ({ key: '', text: l.title, found: x.mend, holds: false, ...x })),
       given: `The files: ${l.files.join(', ')}`,
     },
+    l.directed?.way,
     signal,
   )
+  if ('way' in answer) {
+    writeFileSync(file, JSON.stringify({ ...l, directed: { at: l.rounds, way: answer.way } }, null, 1))
+    return `Not generated yet: ${byDirector(answer.way)} Then call generate again.`
+  }
+  const { goOn, said } = answer
   if (goOn) for (const f of l.files) letGo(root, f)
   else writeFileSync(file, JSON.stringify({ ...l, rounds: 0 }, null, 1))
   if (goOn) return `Not generated: it has been made ${ROUNDS} times, so the user was asked, and takes ${l.files.join(', ')} as it is. Go on with that.`
@@ -742,19 +738,49 @@ export interface DrawnLook {
   beside: string[]
   plan: Plan
 }
-export async function lookAtDrawn(root: string, d: DrawnLook, judge: Judge, signal?: AbortSignal): Promise<Found> {
-  const at = lookFile(root, `drawn ${d.file}`)
-  const questions = DRAWN.map((text) => ({ key: hash(d.mark, text), text }))
+// A file held against questions of its own, by its own standard: a shot drawn by code, the full size of a clip.
+export async function lookAtFile(
+  root: string,
+  l: {
+    // By which its tries are counted together, and what makes this try another one.
+    subject: string
+    mark: string
+    title: string
+    file: string
+    questions: string[]
+    instructions: string
+    about: string[]
+    plan: Plan
+    judge: Judge
+  },
+  signal?: AbortSignal,
+): Promise<Found> {
+  const at = lookFile(root, l.subject)
+  const questions = l.questions.map((text) => ({ key: hash(l.mark, text), text }))
   const { open, left } = await judgeOpen({
     questions,
-    known: { ...(looked(at) ?? unjudged('sample', d.title)), seen: [] },
+    known: { ...(looked(at) ?? unjudged('sample', l.title)), seen: [] },
     keep: (kept) => {
       mkdirSync(dirname(at), { recursive: true })
-      writeFileSync(at, JSON.stringify({ ...kept, files: [d.file] }, null, 1))
+      writeFileSync(at, JSON.stringify({ ...kept, files: [l.file] }, null, 1))
     },
-    instructions: DRAWN_JUDGE,
-    message: (asked) =>
-      [
+    instructions: l.instructions,
+    message: (asked) => [...l.about, '', filmText(l.plan), ...l.plan.scenes.map(sceneText), '', judged(asked, questions)].join('\n'),
+    // Nobody is asked whether it is made again: whoever had it made decides that.
+    judge: (...given) => l.judge(...given),
+    signal,
+  })
+  return { open: told(open), left: told(left) }
+}
+export const lookAtDrawn = (root: string, d: DrawnLook, judge: Judge, signal?: AbortSignal): Promise<Found> =>
+  lookAtFile(
+    root,
+    {
+      ...d,
+      subject: `drawn ${d.file}`,
+      questions: DRAWN,
+      instructions: DRAWN_JUDGE,
+      about: [
         `It is ${d.shot}`,
         '',
         'Its pictures:',
@@ -762,122 +788,8 @@ export async function lookAtDrawn(root: string, d: DrawnLook, judge: Judge, sign
         ...(d.beside.length > 0
           ? ['', 'The scene it goes into, as it was finished last; an older version of this shot can be in it:', ...d.beside.map((p) => `- ${p}`)]
           : []),
-        '',
-        filmText(d.plan),
-        ...d.plan.scenes.map(sceneText),
-        '',
-        judged(asked, questions),
-      ].join('\n'),
-    // Drawing it again costs nothing, so nobody is asked whether to.
-    judge: (...given) => judge(...given),
-    signal,
-  })
-  return { open: told(open), left: told(left) }
-}
-
-export interface FilmScene {
-  title: string
-  file: string
-  seconds: number
-  pictures: string[]
-  heard: string | null
-  script: string
-  // Moments of it beside its white model; none for a scene that has no white model.
-  beside: string[]
-}
-export const filmMark = (files: string[]): string => hash(...files)
-// Whether the film, made of these files, has been judged as it is and nothing holds it back.
-export function filmHolds(root: string, files: string[]): boolean {
-  const holds = ({ known }: Pick<Judging, 'known'>, by?: string): boolean =>
-    Object.keys(known.verdicts).some((k) => k.startsWith(filmMark(files))) && ((by && known.rounds >= ROUNDS) || heldBackBy(known).length === 0)
-  const { agents } = readLibrary(loadRecords(root))
-  // Whoever is not in the film any more has nothing to say of it.
-  const own = reviewsOf(root).flatMap((r) => (r.stage === 'film' && r.by && (r.by === THINGS || agents.some((a) => a.boundEntityId === r.by)) ? [r.by] : []))
-  return holds(keptIn(root, 'film', 'film', '')) && own.every((by) => holds(keptIn(root, `film-own-${hash(by)}`, 'film', '', by), by))
-}
-
-// The film told by somebody who has read nothing about it, which whoever knows the plan cannot do.
-const VIEWER = `You judge whether a film can be understood, by watching it and telling it. You know nothing about it, and nobody will tell you more: that is what you are asked for. Open every picture first, in order, and read what is heard with them. Then answer once with the judge tool, in the language that is spoken or written in the film: the story as you understood it, who these people are, what happens, why, and how it ends, in three to six sentences; and what you did not understand, took for something else only to find out later, or had to guess. Guess nothing silently. Then end.`
-const ToldSchema = z.object({
-  story: z.string().min(1).describe('The story as you understood it'),
-  unclear: z.array(z.string()).describe('What you did not understand or had to guess, each with the part and second; none when there is nothing'),
-})
-async function toldBlind(scenes: FilmScene[], judge: Judge, signal?: AbortSignal): Promise<string> {
-  let said = ''
-  await judge(
-    VIEWER,
-    scenes
-      .map((s, i) => `Part ${i + 1}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\nWhat is heard in it:\n${s.heard ?? '(nothing)'}`)
-      .join('\n\n'),
-    {
-      schema: ToldSchema,
-      take: (raw) => {
-        const { story, unclear } = ToldSchema.parse(raw)
-        said = [story, ...unclear.map((u) => `- not clear: ${u}`)].join('\n')
-        return 'Thank you. End now.'
-      },
+      ],
+      judge,
     },
     signal,
   )
-  return said
-}
-
-export const filmScenes = (scenes: FilmScene[]): string[] =>
-  scenes.map(
-    (s, i) =>
-      `Scene ${i + 1} "${s.title}", ${s.file}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\n${s.beside.length > 0 ? `Beside its white model: ${s.beside.join('; ')}\n` : ''}What is heard in it:\n${s.heard ?? '(it has no sound, or nobody could hear it)'}\nIts script:\n${s.script}\n`,
-  )
-
-// `seen`: the film as somebody told it who had read nothing about it; empty when it was judged before.
-export async function reviewFilm(
-  root: string,
-  plan: Plan,
-  scenes: FilmScene[],
-  judge: Judge,
-  meant: string[] = [],
-  signal?: AbortSignal,
-): Promise<Found & { seen: string }> {
-  let seen = ''
-  const mark = filmMark(scenes.map((s) => s.file))
-  const noted = await wantedOfFilm(root, judge, signal)
-  const questions = [
-    'The joins: from the last picture of each scene to the first of the next, a viewer knows at once where and when they are, and nothing jumps that should go on (people, clothes, things, light, hour).',
-    'The people: everyone is the same person in every scene, by face, hair, build, clothes and what they carry, unless the story changes it.',
-    'The voices: everyone speaks with the same voice in every scene, as far as what was heard tells, and every line of the script is said, whole, once, by the right person.',
-    'The places and the style: a place seen twice is the same place, and all scenes belong to one film in kind of picture, colour and light.',
-    'The sound: loudness, ambience and music go on over the cuts or end where they should; nothing breaks off, and music is where the plan has it.',
-    'The pace: every scene has the time it needs and no more, and the film neither rushes past what matters nor stands still.',
-    'The story: somebody who sees only this, and has read nothing, understands who these people are, what happens, why, and how it ends. Somebody like that has watched it, and what they told is given: hold it against the script. Whatever that viewer missed, mixed up or had to guess, and the story needs, does not hold; whatever the film leaves open on purpose does.',
-    'Words on the screen: titles and subtitles, if there are any, are spelled right, can be read in the time they stand, and say what is spoken.',
-    ...scenes.flatMap((s, i) =>
-      s.beside.length > 0
-        ? [
-            `Scene ${i + 1} "${s.title}" beside its white model: everybody and everything is where the white model has them, at the same side and end of what they are at.`,
-          ]
-        : [],
-    ),
-    CUTS_IN_FILM,
-  ].map((text, i) => ({ key: `${mark}-${i}`, text }))
-  // What is pinned later is asked of the same film.
-  if (noted.length > 0) questions.push({ key: `${mark}-${hash('noted', ...noted)}`, text: NOTED(noted) })
-  const { open, left, note } = await judgeOpen({
-    ...keptIn(root, 'film', 'film', ''),
-    questions,
-    instructions: FILM_JUDGE,
-    message: async (asked) => {
-      seen = await toldBlind(scenes, judge, signal)
-      return [
-        filmText(plan),
-        '',
-        `What somebody told who watched it and had read nothing:\n${seen || '(nobody has)'}\n`,
-        ...filmScenes(scenes),
-        saidOn(meant),
-        '',
-        judged(asked, questions),
-      ].join('\n')
-    },
-    judge,
-    signal,
-  })
-  return { open: told(open, note), left: told(left), seen }
-}

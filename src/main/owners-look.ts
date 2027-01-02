@@ -2,7 +2,8 @@ import { THINGS } from '../shared/review.js'
 import { isCharacter, readLibrary } from '../shared/workspace/pictures.js'
 import { inOwnWords } from './actors.js'
 import { loadRecords } from './chat-log.js'
-import { filmMark, filmScenes, hash, judged, keptIn, saidOn, wordsIn, wordsText, type FilmScene, type Words } from './film-review.js'
+import { hash, judged, keptIn, saidOn, wordsIn, wordsText, type Words } from './film-review.js'
+import { filmMark, filmScenes, type EditedFilm, type FilmScene } from './whole-film.js'
 import { allSettled, judgeOpen, told, type Judge, type Judging } from './judging.js'
 import { wayOf } from './own-look.js'
 import { asksOf, foundBy, ownerJudge, thingsWay } from './owners.js'
@@ -106,10 +107,11 @@ export const ownersOnFilm = (
   meant: string[],
   asActor: AsActor,
   signal?: AbortSignal,
+  edited?: EditedFilm,
 ): Promise<OwnersFound> => {
   const library = readLibrary(loadRecords(root))
   const cast = [...new Set(plan.scenes.flatMap((s) => s.shots.flatMap((x) => x.acting.map((a) => a.name))))].filter((name) => isCharacter(library, name))
-  const mark = filmMark(scenes.map((s) => s.file))
+  const mark = filmMark(edited ? [edited.mark] : scenes.map((s) => s.file))
   return askOwners(
     studio,
     studio.text('review.stage.film'),
@@ -118,10 +120,21 @@ export const ownersOnFilm = (
       const questions = asksOf({ name, of: 'film' }).map((text, i) => ({ key: `${mark}-${i}`, text }))
       const about = aboutIn(root, plan, name)
       return {
-        ...keptIn(root, `film-own-${hash(name)}`, 'film', '', name),
+        ...keptIn(root, `film-own-${hash(name, ...(edited ? ['edited'] : []))}`, 'film', edited?.title ?? '', name),
         questions,
         instructions: `${ownerJudge(name)}\n\nWhat you look at is the finished film, every scene of it, one after the other. Open every picture first, in order. What is heard was written down by somebody who listened.${BY_EAR} In "mend" say in which scene it is mended.`,
-        message: (asked) => [about, '', filmText(plan), '', ...filmScenes(scenes), saidOn(meant), '', judged(asked, questions)].join('\n'),
+        message: (asked) =>
+          [
+            about,
+            '',
+            filmText(plan),
+            '',
+            ...filmScenes(scenes),
+            ...(edited ? ['The film before it was edited:', ...edited.before] : []),
+            saidOn(meant),
+            '',
+            judged(asked, questions),
+          ].join('\n'),
       }
     },
     asActor,

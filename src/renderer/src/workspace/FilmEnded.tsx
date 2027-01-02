@@ -6,6 +6,7 @@ export function FilmEnded({ t, onAnswer, onRestart }: { t: Translate; onAnswer: 
   return (
     <div className="overlay" data-testid="film-ended">
       <p>{t('film.ended')}</p>
+      {onAnswer && <p className="hint">{t('film.next')}</p>}
       <div className="overlay-actions">
         {onAnswer && (
           <>

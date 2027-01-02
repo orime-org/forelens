@@ -7,11 +7,19 @@ import { holdsBack, once, ReviewRecordSchema, ROUNDS, WEIGHTS, type Proposal, ty
 // The program lists the questions, so that none is passed over; the judge has to answer every one of them.
 
 // A judge is given only what is here: the instructions, the question and the one tool to answer with, and ends when
-// they are through. `user` asks the user what is to be done with what is still wrong after three rounds; a job in the
-// background has no chat to ask in, and leaves it out.
+// they are through. `user` asks the user what is to be done with what is still wrong after three rounds, and after the
+// director has given another way; a job in the background has no chat to ask in, and leaves it out.
 export interface Judge {
   (instructions: string, message: string, answer: { schema: z.ZodType; take: (raw: unknown) => string }, signal?: AbortSignal): Promise<void>
-  user?: (about: { stage: Stage; title: string; left: Fault[]; given: string }, signal?: AbortSignal) => Promise<Decision>
+  user?: (about: Stuck & { advice?: string | undefined }, signal?: AbortSignal) => Promise<Decision>
+  // The director is asked before the user; left out where the director made it. `tried`: the way they gave before.
+  director?: (about: Stuck & { tried?: string | undefined }, signal?: AbortSignal) => Promise<{ way?: string | undefined; advice: string } | null>
+}
+interface Stuck {
+  stage: Stage
+  title: string
+  left: Fault[]
+  given: string
 }
 // `goOn`: as it is; `said`: the user's own words, empty when they only want it mended further;
 // `keeps`: which of the faults, by their place in `left`, they take as they are while the others are mended.
@@ -44,6 +52,8 @@ export const KeptSchema = ReviewRecordSchema.extend({
   verdicts: z.record(z.string(), VerdictSchema),
   // The places that were looked at, for the stages that are looked at once.
   seen: z.array(z.string()).catch([]),
+  // The other way the director gave after that round, until the user has decided or it is right.
+  directed: z.object({ at: z.number(), way: z.string() }).optional().catch(undefined),
   // What the user takes as it is, in words: it holds nothing back, however the work is changed around it.
   taken: z.array(z.string()).catch([]),
 })
@@ -163,6 +173,19 @@ function unanswered<Q extends Question>(questions: Q[], known: Kept, given: stri
   return questions.filter((q) => !(known.verdicts[q.key] && standing(known, known.verdicts[q.key]!, given)) && !passed(q))
 }
 
+// What is still wrong after the last round: another way from the director, once, and then what the user decides.
+export async function afterRounds(judge: Judge, about: Stuck, tried: string | undefined, signal?: AbortSignal): Promise<{ way: string } | Decision> {
+  const said = await judge.director?.({ ...about, tried }, signal).catch((error: unknown) => {
+    // Without the director the user is asked all the same.
+    if (signal?.aborted) throw error
+    return null
+  })
+  if (said?.way && !tried) return { way: said.way }
+  return judge.user!({ ...about, advice: said?.advice }, signal)
+}
+export const byDirector = (way: string): string =>
+  `After ${ROUNDS} rounds the director was asked, and says how it is to be made instead: "${way}". Do that; when it is still wrong then, the user decides.`
+
 // Has every question judged that is still open. `open`: what keeps it from going on, and `note` what is to be done about
 // it besides mending; `left`: what goes on as it is, being small or let go by the user.
 export async function judgeOpen({ questions, known, keep, instructions, message, judge, signal, own, words }: Judging): Promise<{
@@ -192,6 +215,7 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
   const missing = (): number[] => asked.filter((q) => !verdicts.has(q.key)).map((q) => q.n)
   const not = (): (Fault & { n: number })[] => numbered.flatMap((q) => (verdicts.get(q.key)?.holds === false ? [{ ...q, ...verdicts.get(q.key)! }] : []))
   let { history, rounds, taken } = known
+  let directed = rounds >= ROUNDS ? known.directed : undefined
   const save = (): void =>
     keep(
       {
@@ -208,6 +232,7 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
         seen: seen(),
         taken,
         proposals: [...known.proposals, ...proposed],
+        ...(directed ? { directed } : {}),
       },
       missing().length === 0,
     )
@@ -316,15 +341,27 @@ export async function judgeOpen({ questions, known, keep, instructions, message,
   }
   let note = ''
   const wrong = not().filter(blocks)
-  if (wrong.length === 0) rounds = 0
+  if (wrong.length === 0) {
+    rounds = 0
+    directed = undefined
+  }
   save()
   // What an actor still finds wrong after the last round is told, and holds nothing back.
   if (own && rounds >= ROUNDS) return { verdicts, open: [], left: not(), note: '', proposed }
   if (wrong.length > 0 && rounds >= ROUNDS) {
+    // Brought again as it was: the director's other way is still to be tried.
+    if (waited && directed?.at === rounds) return { verdicts, open: wrong, left: not().filter((q) => !blocks(q)), note: byDirector(directed.way), proposed }
     if (askUser) {
-      const { goOn, said, keeps = [] } = await askUser({ stage: known.stage, title: known.title, left: wrong, given: await message(wrong) }, signal)
+      const answer = await afterRounds(judge, { stage: known.stage, title: known.title, left: wrong, given: await message(wrong) }, directed?.way, signal)
+      if ('way' in answer) {
+        directed = { at: rounds, way: answer.way }
+        save()
+        return { verdicts, open: wrong, left: not().filter((q) => !blocks(q)), note: byDirector(answer.way), proposed }
+      }
+      const { goOn, said, keeps = [] } = answer
       const kept = goOn ? wrong : wrong.filter((_, i) => keeps.includes(i))
       rounds = 0
+      directed = undefined
       taken = [...taken, ...kept.map((q) => [q.noticed, q.mend ?? q.found].filter(Boolean).join(' '))]
       // Let go as it stands now: other words are judged anew.
       for (const q of kept) verdicts.set(q.key, { ...verdicts.get(q.key)!, accepted: true, ...(given === null ? {} : { words: [given] }) })
