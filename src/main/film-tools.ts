@@ -7,7 +7,7 @@ import { CameraSchema } from '../shared/camera.js'
 import { resolveSegments } from '../shared/edit-version.js'
 import { spokenSpans } from '../shared/loudness.js'
 import { SHOT_LIBRARY } from '../shared/shot-library.js'
-import { shotFrames, shotOf } from '../shared/shot-page.js'
+import { shotFrames, shotOf, whileOpen } from '../shared/shot-page.js'
 import { mediaOf, titleOf, viewedAs } from '../shared/made-files.js'
 import { FILM_MODELS, modelProblem } from '../shared/film-models.js'
 import { baseOf, picturesInUse, readLibrary, voicesInUse } from '../shared/workspace/pictures.js'
@@ -56,6 +56,7 @@ import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
 import { disagreeTool } from './disagree.js'
 import { exportEditTool } from './edit-tool.js'
+import { paintTargetTool } from './paint-target.js'
 import { reviewSceneTool } from './white-review.js'
 
 // What the window answers to placeCamera.
@@ -189,11 +190,18 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
           .object({ from: z.number().nonnegative(), to: z.number().positive() })
           .optional()
           .describe('The seconds of the shot that are meant to be another picture than in its last rendering, when all the rest has to stay as it is'),
+        motion_blur: z
+          .boolean()
+          .default(false)
+          .describe(
+            'For a shot that is to look filmed, three-dimensional as a rule, when something in it or its camera goes fast: each frame is blurred by what moves in half its time, as a film camera does. What moves has to be worked out from at.seconds, at.camera and at.things, since at.frame and the dice stand still meanwhile; <video> is not blurred again. Takes several times as long. Never for flat graphics, words, or a style of held drawings, which stay sharp. Once a shot has it, give it each time, with `at` and `changes` too',
+          ),
       }),
-      async ({ scene, shot, page, sound, at, changes }, signal) => {
+      async ({ scene, shot, page, sound, at, changes, motion_blur: blur }, signal) => {
         const b = studio.bundle(root, scene)
         if (!/\.html?$/i.test(page) || !existsSync(join(root, page))) throw new Error(`there is no page ${page} in the project folder`)
         const frames = shotFrames(b, shotOf(b, shot))
+        const open = blur ? frames.map((_, i) => whileOpen(frames, i)) : []
         const name = `renders/${scene}/${shot.replace(/[^\w-]/g, '_')}-code`
         const logged = (problems: string[]): string => (problems.length > 0 ? `\nThe page logged:\n${problems.join('\n')}` : '')
         if (at) {
@@ -202,14 +210,17 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
             page,
             wanted.map((f) => frames[f]!),
             { width: b.width, height: b.height },
+            [],
+            wanted.map((f) => open[f] ?? []),
           )
           return `Took ${keep(`${name}-sheet.jpg`, await studio.window({ kind: 'sheetOf', root, pictures }))}: seconds ${wanted.map((f) => (f / b.fps).toFixed(2)).join(', ')} of ${(frames.length / b.fps).toFixed(1)}, left to right, then down.${wordsInTheWay(clashes, 1)}${logged(problems)}`
         }
-        const { pictures, marks, problems, texts, clashes, unsteady } = await studio.photographPage(
+        const { pictures, marks, problems, texts, clashes, unsteady, blurred } = await studio.photographPage(
           page,
           frames,
           { width: b.width, height: b.height },
           [0.8, 0.5, 0.2].map((part) => Math.floor(part * frames.length)),
+          open,
         )
         const now = drawn(marks, b)
         const before = drawnBefore(root, `${name}.mp4`)
@@ -244,7 +255,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
               title: `${plan.scenes[0]?.title ?? scene} · ${shot}`,
               file,
               mark: createHash('sha256').update(kept.marks.join()).digest('hex'),
-              shot: `shot ${b.cut.shots.findIndex((s) => s.shotId === shot) + 1} of the scene, ${seconds.toFixed(1)} s long.`,
+              shot: `shot ${b.cut.shots.findIndex((s) => s.shotId === shot) + 1} of the scene, ${seconds.toFixed(1)} s long.${blur ? ' What moves fast is blurred on purpose, as a film camera shows it.' : ''}`,
               pictures: await clipSheets(
                 root,
                 studio,
@@ -276,9 +287,10 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
         const found = looked.open
           ? `\nSomebody who did not make it found it wrong; mend the page and render it again:\n${looked.open}`
           : looked.left && `\nSomebody who did not make it looked at it, and nothing keeps it back. What they noted:\n${looked.left}`
-        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${wordsInTheWay(clashes, b.fps / 2)}${blinksInWords(blinks(marks, b.width), b.fps)}${unsteady.length > 0 ? `\nDrawn once more by itself, the picture at ${unsteady.map((i) => (i / b.fps).toFixed(2)).join(', ')} s came out otherwise: the page adds something up from frame to frame. The video has it as it ran from the first frame on, but the sheet of single moments shows it otherwise. Work it out from \`at\`.` : ''}${logged(problems)}${found}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
+        return `Rendered ${file}: ${pictures.length} frames, ${(pictures.length / b.fps).toFixed(1)} seconds, ${b.width}x${b.height}. Its first, middle and last frame, to look at: ${stills.join(', ')}.${changed ? ` Another picture than in the last rendering: ${changed.length > 0 ? `${stretches(changed, b.fps)} s, no other` : 'none'}.` : ''}${soon.length > 0 ? `\nWords that are gone before a viewer has found and read them: ${soon.join('; ')}. Fewer words or more time, unless they are only there to be glimpsed.` : ''}${wordsInTheWay(clashes, b.fps / 2)}${blinksInWords(blinks(marks, b.width), b.fps)}${unsteady.length > 0 ? `\nDrawn once more by itself, the picture at ${unsteady.map((i) => (i / b.fps).toFixed(2)).join(', ')} s came out otherwise: the page adds something up from frame to frame. The video has it as it ran from the first frame on, but the sheet of single moments shows it otherwise. Work it out from \`at\`.` : ''}${blur && blurred === 0 ? '\nNothing was blurred: no picture changes within a frame. Work out what moves from `at.seconds` and not from `at.frame`.' : ''}${logged(problems)}${found}\nplace_real_video puts it into the scene, with the clips of the other shots in shot order.`
       },
     ),
+    paintTargetTool(root, studio, agentId),
     tool(
       'photograph_page',
       'One picture of a page you wrote for the user to read (pages/<name>.html), all of it from top to bottom as ForeLens shows it, with what in it could not be loaded. Look at it before you link the page: the skill is explain-on-a-page.',

@@ -84,6 +84,9 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
   await expect(win.getByTestId('maker-reading/s3')).toHaveValue('code')
 
   mkdirSync(join(root, 'shots'))
+  // Another shot has had both of its targets.
+  mkdirSync(join(root, '.forelens/targets/reading/s4'), { recursive: true })
+  for (const n of [1, 2]) writeFileSync(join(root, `.forelens/targets/reading/s4/${n}.jpg`), '')
   const page = (name: string, html: string): string => (writeFileSync(join(root, 'shots', name), html), `shots/${name}`)
   // A clip that is red for its first 0.3 seconds and blue after, with a tone in its first 3 seconds, long enough to reach the second shot.
   execFileSync('ffmpeg', [
@@ -187,6 +190,24 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
           ),
         },
       ],
+      // Blurred by what moves while the shutter is open, which nothing does that goes by the number of the frame.
+      render(
+        page(
+          'fast.html',
+          '<div id="d" style="position:absolute;top:300px;width:300px;height:300px;background:red"></div><script>window.renderFrame = (at) => { d.style.left = at.seconds * 960 + "px" }</script>',
+        ),
+        { motion_blur: true },
+      ),
+      render(
+        page(
+          'steps.html',
+          '<img src="/.forelens/targets/reading/s4/1.jpg"><div id="d" style="position:absolute;width:300px;height:300px;background:red"></div><script>window.renderFrame = (at) => { d.style.left = at.frame * 40 + "px" }</script>',
+        ),
+        { motion_blur: true },
+      ),
+      ['paint_target', { scene: 'reading', shot: 's4', page: 'shots/fast.html', second: 0, wanted: 'evening light' }],
+      // The last rendering, which the one after the restart is held against.
+      render('shots/title.html'),
     ]),
   )
   await win.getByTestId('scene-reading').click()
@@ -252,6 +273,11 @@ test("a shot picked on the storyboard to be made by code is drawn by the page an
   expect(answers[22]).not.toContain('Shadow')
   expect(answers[1]).not.toContain('Words that are hard to read')
   expect(answers[1]).not.toContain('For one frame only')
+  expect(answers[23]).not.toContain('Nothing was blurred')
+  expect(answers[24]).toContain('Nothing was blurred')
+  // A target is no picture of the film.
+  expect(answers[24]).toContain('targets/reading/s4/1.jpg could not be loaded')
+  expect(answers[25]).toContain('has had its 2 targets')
   // The storyboard shows each shot at its own time of the finished video.
   await win.getByTestId('scene-film').click()
   const video = win.getByTestId('shot-reading/s2').locator('video')

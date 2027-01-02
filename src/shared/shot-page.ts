@@ -1,3 +1,4 @@
+import { Quaternion } from 'three'
 import { cameraPose } from './camera.js'
 import { evaluateFrame } from './evaluate.js'
 import { poses } from './pose.js'
@@ -79,6 +80,42 @@ export function shotFrames(b: SceneBundle, shot: Segment): ShotFrame[] {
       sceneFrame,
       camera: { position, target, fov: (verticalFov(camera.sensor, focalLength, width / height) * 180) / Math.PI, roll: camera.roll ?? 0 },
       things,
+    }
+  })
+}
+
+// How many instants make one blurred picture, and for what part of a frame they are spread out: a film camera's shutter
+// of 180 degrees. ponytail: what goes more than about 60 pixels in a frame begins to show as steps; take more instants
+// where that is seen.
+const INSTANTS = 16
+const OPEN = 0.5
+
+// The further instants of a frame while the shutter is open: the time goes on, and with it the scene's camera and things,
+// on the straight way to the next frame (in the last frame, on the way they came). `frame` stays, and the dice with it,
+// so grain is not rubbed out.
+export function whileOpen(frames: ShotFrame[], index: number): ShotFrame[] {
+  const at = frames[index]!
+  const [a, b, on] = frames[index + 1] ? [at, frames[index + 1]!, 0] : [frames[index - 1] ?? at, at, 1]
+  return Array.from({ length: INSTANTS - 1 }, (_, i) => {
+    const gone = (OPEN * (i + 1)) / INSTANTS
+    const way = (x: number, y: number): number => x + (y - x) * (on + gone)
+    const place = (x: number[], y: number[]): number[] => x.map((v, k) => way(v, y[k]!))
+    return {
+      ...at,
+      seconds: at.seconds + gone / at.fps,
+      camera: {
+        position: place(a.camera.position, b.camera.position),
+        target: place(a.camera.target, b.camera.target),
+        fov: way(a.camera.fov, b.camera.fov),
+        roll: at.camera.roll,
+      },
+      things: Object.fromEntries(
+        Object.entries(at.things).map(([id, own]) => {
+          const [from, to] = [a.things[id] ?? own, b.things[id] ?? own]
+          const turned = new Quaternion().fromArray(from.quaternion).slerp(new Quaternion().fromArray(to.quaternion), on + gone)
+          return [id, { position: place(from.position, to.position), quaternion: turned.toArray() }]
+        }),
+      ),
     }
   })
 }
