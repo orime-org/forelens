@@ -107,7 +107,7 @@ async function asJoined(bytes: Uint8Array): Promise<boolean> {
 }
 
 // The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
-// of `frame`. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
+// of `frame`. A clip's sound is kept unless `ownSound` is false or it is `silent`, as loud as the others where somebody speaks
 // (`spoken`, in seconds of the whole, and each clip's own, in seconds of the clip), and `laid` is heard with it: music goes down by itself under the voices.
 // With `place` each clip's preview plays with it there; "under" makes the picture twice as large, and a clip that is itself
 // a preview stands in the half of the previews. `subtitles`: the languages in which each clip's `cues` are drawn into its picture.
@@ -119,6 +119,7 @@ export async function joinVideos(
     spoken?: Span[]
     beside?: Beside | undefined
     cues?: Cue[] | undefined
+    silent?: boolean | undefined
   }[],
   ownSound = true,
   laid: { bytes: Uint8Array; at: number; volume: number; music: boolean }[] = [],
@@ -128,19 +129,19 @@ export async function joinVideos(
   { place, subtitles }: { place?: Place | undefined; subtitles?: Languages | undefined } = {},
 ): Promise<Uint8Array> {
   const [only, ...others] = clips
-  const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside
+  const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside && !only.silent
   if (whole && ownSound && laid.length === 0 && !frame && (await asJoined(only.bytes))) return only.bytes
   let seconds = 0
   const spoken = [...lines]
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined; cues: Cue[] }[] = []
-  for (const [i, { bytes, from = 0, to, spoken: own = [], beside, cues = [] }] of clips.entries()) {
+  for (const [i, { bytes, from = 0, to, spoken: own = [], beside, cues = [], silent }] of clips.entries()) {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error(`clip ${i + 1} has no video`)
     const whole = await input.computeDuration()
     const end = Math.min(whole, to ?? whole)
     if (from >= end) throw new Error(`clip ${i + 1} is ${whole.toFixed(1)} seconds long: there is nothing of it from ${from} to ${end.toFixed(1)}`)
-    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null, beside, cues: subtitles ? cues : [] })
+    parts.push({ track, at: seconds, from, to: end, sound: ownSound && !silent ? await soundOf(bytes) : null, beside, cues: subtitles ? cues : [] })
     spoken.push(...own.map((s) => ({ from: s.from + seconds - from, to: s.to + seconds - from })))
     seconds += end - from
   }

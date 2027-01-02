@@ -80,6 +80,13 @@ describe('the clips of an edit', () => {
     ])
   })
 
+  it('leave out the sound of a clip that is placed without it', async () => {
+    const quiet = { 'quiet.mp4': { clips: [{ file: 'one.mp4' }, { file: 'joined.mp4', silent: true }], ownSound: true, sounds: [] } }
+    const { pieces, laid } = await partsOf('quiet.mp4', { ...joined, ...quiet }, async (f) => seconds[f]!)
+    expect(pieces.map((p) => p.heard)).toEqual([true, false, false])
+    expect(laid).toEqual([])
+  })
+
   it('share their cuts and never go past the end of their file', () => {
     const piece = { file: 'x', heard: true, media: 'x', name: 'x', volume: 1 }
     const clips = shotClips(

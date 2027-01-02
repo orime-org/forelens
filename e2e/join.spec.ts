@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -50,4 +50,31 @@ test('one finished clip is placed exactly as it is, however loud its voices are'
   const placed = /renders\/[^ "]*\/real-\d+\.mp4/.exec(readFileSync(join(root, 'e2e-answers.json'), 'utf8'))
   expect(placed).not.toBeNull()
   expect(readFileSync(join(root, placed![0])).equals(readFileSync(join(root, 'done.mp4')))).toBe(true)
+})
+
+test('a clip placed without its own sound is silent, and the one before it keeps its own', async () => {
+  const root = seededProject('quiet')
+  saveProjectWorker(root, 'claude')
+  const input = ['-f', 'lavfi', '-i', 'color=c=0x9a7a5a:s=854x480:r=24:d=4', '-f', 'lavfi', '-i', 'sine=f=300:d=4', '-af', 'volume=-20dB']
+  execFileSync('ffmpeg', ['-v', 'error', ...input, '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(root, 'done.mp4')])
+  const clips = [
+    { file: 'done.mp4', to: 2 },
+    { file: 'done.mp4', from: 2, silent: true },
+  ]
+  writeFileSync(join(root, 'e2e-calls.json'), JSON.stringify([['place_real_video', { scene: 'reading', clips }]]))
+  const { app, win } = await launch({ project: root })
+  await win.getByTestId('rail-filming').click()
+  await win.getByTestId('composer').fill('go')
+  await win.getByTestId('send').click()
+  await expect.poll(() => existsSync(join(root, 'e2e-answers.json')), { timeout: 60_000 }).toBe(true)
+  await app.close()
+  const placed = /renders\/[^ "]*\/real-\d+\.mp4/.exec(readFileSync(join(root, 'e2e-answers.json'), 'utf8'))
+  expect(placed).not.toBeNull()
+  const loudest = (from: number, to: number): number => {
+    const filter = `atrim=${from}:${to},volumedetect`
+    const { stderr } = spawnSync('ffmpeg', ['-nostdin', '-i', join(root, placed![0]), '-vn', '-af', filter, '-f', 'null', '-'], { encoding: 'utf8' })
+    return Number(/max_volume: (-?[\d.]+) dB/.exec(stderr)![1])
+  }
+  expect(loudest(0.2, 1.8)).toBeGreaterThan(-45)
+  expect(loudest(2.2, 3.8)).toBeLessThan(-80)
 })

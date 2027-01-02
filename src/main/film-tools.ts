@@ -709,11 +709,17 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
                 file: z.string(),
                 from: z.number().nonnegative().optional().describe('Seconds of the clip; left out, its beginning'),
                 to: z.number().positive().optional().describe('Seconds of the clip; left out, its end'),
+                silent: z
+                  .boolean()
+                  .optional()
+                  .describe(
+                    'true: the sound this clip came with is left out, such as a voice nobody has a line for; lay the sound of the place there with `sounds`',
+                  ),
               }),
             ]),
           )
           .min(1)
-          .describe('Files in the project folder, in shot order; as an object, only that part of the clip is used'),
+          .describe('Files in the project folder, in shot order; as an object, only that part of the clip is used, or without its sound'),
         sounds: z
           .array(
             z.object({

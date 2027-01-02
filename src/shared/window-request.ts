@@ -25,6 +25,8 @@ export interface ClipPart {
   file: string
   from?: number | undefined
   to?: number | undefined
+  // Its own sound is left out.
+  silent?: boolean | undefined
 }
 
 // Work the main process asks the window for, since only a window draws the scene and encodes video; each is answered
