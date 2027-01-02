@@ -13,8 +13,8 @@ const release = join(root, 'release')
 const installers = process.argv.includes('--installers')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const electron = join(root, 'node_modules/electron')
-// The driver for operating other software is published for Apple silicon.
-const withDriver = process.platform === 'darwin' && process.arch === 'arm64'
+// The driver for operating other software is taken along on a Mac.
+const withDriver = process.platform === 'darwin'
 
 if (withDriver) await fetchDriver()
 execFileSync('pnpm', ['-s', 'build'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' })

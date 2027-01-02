@@ -22,15 +22,22 @@ Get the newest version from the **[releases page](https://github.com/orime-org/f
 
 | Your computer | File |
 |---|---|
-| Mac with Apple silicon, macOS 13 or later | `.dmg` |
+| Mac with Apple silicon (M1 or later), macOS 13 or later | `mac-arm64.dmg` |
+| Mac with an Intel processor, macOS 13 or later | `mac-x64.dmg` |
 | Windows, 64-bit | `.exe` |
 | Ubuntu or Debian, 64-bit | `.deb` |
 | Other Linux, 64-bit | `.AppImage` |
 
-The installers do not carry a paid signing certificate yet, so your system asks before the first start:
+To see which Mac you have, open the Apple menu and choose **About This Mac**: it names an Apple chip or an Intel processor.
 
-- **Mac**: try to open ForeLens once, then go to System Settings → Privacy & Security and choose **Open Anyway**.
-- **Windows**: choose **More info**, then **Run anyway**.
+The installers do not carry a paid signing certificate yet, so your system stops ForeLens the first time. On a Mac:
+
+1. Open the `.dmg` and drag **ForeLens** into **Applications**.
+2. Open ForeLens. macOS says it cannot check it for malicious software: choose **Done**, not **Move to Trash**.
+3. Go to **System Settings → Privacy & Security**, scroll down to **Security**, and choose **Open Anyway**. The button is there for about an hour after step 2.
+4. Confirm with **Open** and your login password. From then on it opens as any other app.
+
+On Windows, choose **More info**, then **Run anyway**.
 
 On the first start, **Look at the sample first** opens a short film with three scenes. It needs no account. To make your own film you need:
 
@@ -63,7 +70,7 @@ On the first start, **Look at the sample first** opens a short film with three s
 - **Point at what you mean.** Click the picture, a line of the script or a block on the timeline, and write what should change.
 - **Shots drawn by code.** Titles, charts, screens and abstract effects are drawn frame by frame with the scene's own camera, without a video model.
 - **On to your editor.** Export an MP4 with subtitles in one or two languages, or a project for JianYing, CapCut, Premiere Pro, DaVinci Resolve, Final Cut Pro or OpenTimelineIO with shots, dialogue, sounds and music on tracks of their own.
-- **Your own tools.** Connect MCP servers once and the whole crew can use them. On a Mac with Apple silicon, agents can also operate other software, each one only after you allow it.
+- **Your own tools.** Connect MCP servers once and the whole crew can use them. On a Mac, agents can also operate other software, each one only after you allow it.
 
 The interface comes in English, 简体中文, 繁體中文, 日本語 and 한국어. The crew answers in the language you write in.
 
@@ -85,7 +92,7 @@ With any other agent, ForeLens asks you before each command.
 
 ## Not there yet
 
-- Signed installers, and one for Macs with an Intel processor.
+- Signed installers.
 - Stand-in voices that read the lines in the 3D preview on Windows and Linux. On a Mac the computer's own voices do it.
 - Agents operating other software on Windows and Linux.
 
