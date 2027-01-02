@@ -55,7 +55,7 @@ import { sceneOrder } from './scene-order.js'
 import { takeApart } from './take-apart.js'
 import { subtitleTool } from './subtitle-tool.js'
 import { disagreeTool } from './disagree.js'
-import { exportEditTool } from './edit-tool.js'
+import { exportEditTool, exportFilmTool } from './edit-tool.js'
 import { paintTargetTool } from './paint-target.js'
 import { reviewSceneTool } from './white-review.js'
 
@@ -115,6 +115,7 @@ export function filmTools(root: string, studio: Studio, agentId: string, judge: 
       },
     ),
     exportEditTool(root, studio, homedir()),
+    exportFilmTool(root, studio),
     reviewSceneTool(root, studio, judge, keep, asActor),
     tool(
       'record_video',

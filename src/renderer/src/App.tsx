@@ -27,23 +27,28 @@ import { Home } from './home/Home.js'
 import { ProjectPage, type Drawer } from './workspace/ProjectPage.js'
 import { newFreeRig } from './workspace/Stage.js'
 import { worldRefusal } from './workspace/actions.js'
-import { filmParts, saveEditOf, useSceneExport } from './workspace/scene-export.js'
+import { filmParts, saveEditOf, saveFilmOf, useSceneExport } from './workspace/scene-export.js'
 
 type Page = 'home' | 'project'
 
 const COVER_DELAY_MS = 2000
 
-// The edit an agent asked for, and where it was saved.
+// The film or the edit an agent asked for, and where it was saved.
 async function exportFor(
-  { root, editor, sceneId, languages }: Extract<WindowRequest, { kind: 'exportEdit' }>,
+  request: Extract<WindowRequest, { kind: 'exportEdit' | 'exportFilm' }>,
   { projects, t }: { projects: Workspace[]; t: Translate },
 ): Promise<Uint8Array> {
+  const { root, sceneId, languages } = request
   const ws = projects.find((p) => p.project.root === root)
   if (!ws) throw new Error('this project is not open in the window')
   if (sceneId && !ws.scenes.some((s) => s.id === sceneId)) throw new Error(`there is no scene ${sceneId}`)
   const film = sceneId ? { ...ws, scenes: ws.scenes.filter((s) => s.id === sceneId) } : ws
   if (filmParts(film).length === 0) throw new Error('there is nothing to show yet: no finished video and no previz')
-  return new TextEncoder().encode((await saveEditOf(ws, editor, languages, t, () => undefined, sceneId ?? undefined))!)
+  const saved =
+    request.kind === 'exportEdit'
+      ? saveEditOf(ws, request.editor, languages, t, () => undefined, sceneId ?? undefined)
+      : saveFilmOf(ws, { place: request.beside ?? undefined, subtitles: request.subtitles ?? undefined, languages }, sceneId ?? undefined)
+  return new TextEncoder().encode((await saved)!)
 }
 
 export function App(): JSX.Element {
@@ -289,7 +294,7 @@ export function App(): JSX.Element {
                                         ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds, request.spoken))
                                       : request.kind === 'takeSound'
                                         ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
-                                        : request.kind === 'exportEdit'
+                                        : request.kind === 'exportEdit' || request.kind === 'exportFilm'
                                           ? exportFor(request, now.current)
                                           : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>
                                               encodePictures(request.pictures, request.fps, sound || null),
