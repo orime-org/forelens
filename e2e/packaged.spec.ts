@@ -9,6 +9,7 @@ const installed = process.env['FORELENS_APP']
 test.skip(!installed, 'FORELENS_APP names no installed app')
 
 test('opens as it is installed and shows the sample film', async () => {
+  test.setTimeout(120_000)
   const userData = mkdtempSync(join(tmpdir(), 'forelens-installed-'))
   const app = await electron.launch({
     executablePath: installed!,
@@ -27,7 +28,9 @@ test('opens as it is installed and shows the sample film', async () => {
   await win.getByTestId('scene-reading').click()
   const viewer = win.getByTestId('viewer')
   await expect(viewer).toBeVisible()
-  await viewer.screenshot({ path: `test-results/installed-${process.platform}.png` })
+  // An empty view makes a picture of about 4 KB, the room one of more than 20.
+  const shot = async (): Promise<number> => (await viewer.screenshot({ path: `test-results/installed-${process.platform}.png` })).length
+  await expect.poll(shot, { timeout: 60_000 }).toBeGreaterThan(12_000)
   await win.screenshot({ path: `test-results/installed-window-${process.platform}.png` })
   expect(existsSync(join(userData, 'settings.json'))).toBe(true)
   expect(errors).toEqual([])

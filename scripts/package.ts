@@ -67,6 +67,8 @@ try {
       mac: { target: ['dmg'], category: 'public.app-category.video', identity: '-', hardenedRuntime: false },
       win: { target: ['nsis'] },
       nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true },
+      // Without a font that has them, Chinese, Japanese and Korean are shown as boxes.
+      deb: { recommends: ['fonts-noto-cjk'] },
       linux: { target: ['AppImage', 'deb'], category: 'AudioVideo', maintainer: 'Orime, Inc. <https://github.com/orime-org/forelens/issues>' },
     },
   })
