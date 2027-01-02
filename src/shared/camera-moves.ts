@@ -10,8 +10,17 @@ export const GREY = { width: 128, height: 72 }
 
 // What the picture does from one moment to the next: how far the view goes to the right and down, in widths of the picture,
 // and how much larger things get. `sure`: how much of the picture goes along, 0 to 1. `alike`: how alike the outlines in the
-// two pictures are where they stand, 1 for the same.
-export const StepSchema = z.object({ at: z.number(), x: z.number(), y: z.number(), larger: z.number(), sure: z.number(), alike: z.number() })
+// two pictures are where they stand, 1 for the same. `own`: how much of what has an outline moves by itself, whatever the
+// camera does, 0 to 1.
+export const StepSchema = z.object({
+  at: z.number(),
+  x: z.number(),
+  y: z.number(),
+  larger: z.number(),
+  sure: z.number(),
+  alike: z.number(),
+  own: z.number(),
+})
 export type Step = z.infer<typeof StepSchema>
 
 interface Grey {
@@ -63,14 +72,14 @@ const OFF = 6
 
 // Gauss-Newton from a guess on. Whatever is far off the rest counts for nothing (Tukey's weights). `cost`: how far the two
 // pictures are from each other after it, over the points that have something to be seen by.
-function fit([a, b]: [Grey, Grey], from: Fit, stride: number): { fit: Fit; cost: number; sure: number } | null {
+function fit([a, b]: [Grey, Grey], from: Fit, stride: number): { fit: Fit; cost: number; sure: number; own: number } | null {
   const [w, h] = [a.width, a.height]
   let { x: tx, y: ty, larger: zoom, gain, offset } = from
-  let [scale, sure, cost] = [255, 0, Infinity]
+  let [scale, sure, cost, own] = [255, 0, Infinity, 0]
   for (let turn = 0; turn < 8; turn++) {
     const m = Array.from({ length: 5 }, () => [0, 0, 0, 0, 0, 0])
     const off: number[] = []
-    let [all, along, seen, far] = [0, 0, 0, 0]
+    let [all, along, seen, far, astray] = [0, 0, 0, 0, 0]
     for (let y = 1; y < h - 1; y += stride)
       for (let x = 1; x < w - 1; x += stride) {
         all++
@@ -91,6 +100,7 @@ function fit([a, b]: [Grey, Grey], from: Fit, stride: number): { fit: Fit; cost:
         if (Math.abs(dx) + Math.abs(dy) > 2) {
           seen++
           far += Math.min(r * r, OFF * OFF)
+          if (Math.abs(r) > OFF) astray++
         }
         const q = r / (4.685 * scale)
         if (Math.abs(q) >= 1) continue
@@ -106,6 +116,7 @@ function fit([a, b]: [Grey, Grey], from: Fit, stride: number): { fit: Fit; cost:
     if (off.length < all / 4) return null
     cost = seen > 0 ? far / seen : 0
     sure = along / all
+    own = seen > 0 ? astray / seen : 0
     const by = solve(m)
     if (!by) break
     tx += by[0]!
@@ -118,7 +129,7 @@ function fit([a, b]: [Grey, Grey], from: Fit, stride: number): { fit: Fit; cost:
     scale = Math.max(1.4826 * off[off.length >> 1]!, 0.5)
     if (Math.hypot(by[0]!, by[1]!, by[2]!) < 1e-5) break
   }
-  return { fit: { x: tx, y: ty, larger: zoom, gain, offset }, cost, sure }
+  return { fit: { x: tx, y: ty, larger: zoom, gain, offset }, cost, sure, own }
 }
 
 // Whatever the light does: a lamp that goes out leaves the outlines where they were.
@@ -152,7 +163,9 @@ export function stepBetween(before: Float32Array, after: Float32Array, { width, 
   for (const level of levels.slice(1).toReversed()) coarse = coarse && fit(level, coarse, 1)?.fit
   const best = [fit(levels[0]!, SAME, 2), coarse ? fit(levels[0]!, coarse, 2) : null].flatMap((x) => x ?? []).sort((a, b) => a.cost - b.cost)[0]
   // What is seen moves the other way than the camera does.
-  return best ? { x: -best.fit.x, y: -best.fit.y, larger: best.fit.larger, sure: best.sure, alike } : { x: 0, y: 0, larger: 1, sure: 0, alike }
+  return best
+    ? { x: -best.fit.x, y: -best.fit.y, larger: best.fit.larger, sure: best.sure, alike, own: best.own }
+    : { x: 0, y: 0, larger: 1, sure: 0, alike, own: 1 }
 }
 
 // The cuts of a film: those that change the whole picture, but for a change of the light alone, and those between two views
@@ -182,6 +195,9 @@ export interface Moves {
   moves: Move[]
   // How far the view goes to and fro a second, beyond its moves, in per cent of the picture's width.
   shake: number
+  // How much of the picture moves by itself while the camera stands, at its most; null when it never stands for long.
+  // While the camera goes, near and far things part as well, so there it says nothing.
+  own: number | null
 }
 
 // ponytail: figures from two dozen shots whose cameras are known; to be weighed again on more films.
@@ -193,7 +209,7 @@ export function movesIn(steps: Step[], from: number, to: number): Moves {
   const every = steps.length > 1 ? (steps.at(-1)!.at - steps[0]!.at) / (steps.length - 1) : 0
   // Both pictures of a step are of this shot: one over a cut tells of no movement.
   const own = steps.filter((s) => s.at - every >= from - 1e-3 && s.at < to - 1e-3 && s.sure > 0.3)
-  if (own.length < 3) return { moves: [], shake: 0 }
+  if (own.length < 3) return { moves: [], shake: 0, own: null }
   // How fast it goes, over half a second: of a growth, what it does at the edge of the picture.
   const near = Math.max(1, Math.round(0.25 / every))
   const speed = own.map((_, i) => {
@@ -216,10 +232,13 @@ export function movesIn(steps: Step[], from: number, to: number): Moves {
     return Math.hypot(x, y, grown / 2) < SEEN ? [] : [{ from: Math.max(from, part[0]!.at - every), to: part.at(-1)!.at, x, y, larger: Math.exp(grown) }]
   })
   const left = own.reduce((a, s, i) => a + Math.hypot(s.x - speed[i]![0] * every, s.y - speed[i]![1] * every), 0)
-  return { moves, shake: (100 * left) / (own.length * every) }
+  const stands = own.filter((s) => !moves.some((m) => s.at > m.from && s.at - every < m.to)).map((s) => s.own)
+  stands.sort((a, b) => a - b)
+  // Not the very most: a lamp that goes on is no movement.
+  return { moves, shake: (100 * left) / (own.length * every), own: stands.length < 6 ? null : stands[Math.floor(0.9 * (stands.length - 1))]! }
 }
 
-export function movesWords({ moves, shake }: Moves): string {
+export function movesWords({ moves, shake, own }: Moves): string {
   const said = moves.map(({ from, to, x, y, larger }) => {
     const parts = [
       ...(Math.abs(x) >= 0.02 ? [`the view goes ${x > 0 ? 'right' : 'left'} by ${Math.abs(x).toFixed(2)} of the picture's width`] : []),
@@ -228,5 +247,11 @@ export function movesWords({ moves, shake }: Moves): string {
     ]
     return `${from.toFixed(1)}-${to.toFixed(1)} s ${parts.join(', ') || 'a little movement'}${Math.hypot(x, y, Math.log(larger) / 2) < SLIGHT ? ' (so little that it may be somebody moving instead: look)' : ''}`
   })
-  return `${said.join('; ') || 'the camera stands still'}${shake > 4 ? '; it shakes as if carried' : ''}`
+  const itself =
+    own === null
+      ? ''
+      : own < 0.015
+        ? `; ${said.length > 0 ? 'while the camera stands, ' : ''}hardly anything in the picture moves`
+        : `; ${said.length > 0 ? 'while the camera stands, ' : ''}up to ${Math.round(100 * own)}% of what is seen moves by itself`
+  return `${said.join('; ') || 'the camera stands still'}${shake > 4 ? '; it shakes as if carried' : ''}${itself}`
 }

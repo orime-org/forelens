@@ -22,15 +22,34 @@ describe('a film taken apart', () => {
   })
   it('is shown with each shot cut out of the sheet it is on, and what was written as text', () => {
     const shots = shotsOf([1, 2, 3, 4, 5, 6], 0, 7)
-    const seen = shots.map((_, i) => ({ n: i + 1, size: 'close', camera: 'still', shows: i === 6 ? '<b>last</b>' : 'x', why: 'y' }))
+    const seen = shots.map((_, i) => ({
+      n: i + 1,
+      size: 'close',
+      camera: 'still',
+      moves: 'people',
+      made: 'filmed',
+      over: 'subtitles',
+      shows: i === 6 ? '<b>last</b>' : 'x',
+      why: 'y',
+    }))
     const sheets = [
       { file: 'renders/apart/a-1.jpg', rows: 5 },
       { file: 'renders/apart/a-2.jpg', rows: 2 },
     ]
-    const page = pageOf('assets/originals/a b.mp4', shots, seen, 'l', sheets, { width: 1920, height: 1080 }, (key) => key)
+    const page = pageOf(
+      'assets/originals/a b.mp4',
+      shots,
+      seen,
+      'l',
+      sheets,
+      { width: 1920, height: 1080 },
+      { kind: 'on', on: 5, cuts: 6, chance: 0.3, perMinute: 120 },
+      (key) => key,
+    )
     expect(page.match(/class="shot"/g)).toHaveLength(7)
     expect(page).toContain('src="/renders/apart/a-2.jpg" alt="" style="aspect-ratio:5760/1080;object-fit:cover;object-position:0 100.000%"')
     expect(page).toContain('&#60;b&#62;last')
+    expect(page).toContain('apart.beat.on')
     expect(page).toContain('src="/assets/originals/a%20b.mp4"')
   })
 })

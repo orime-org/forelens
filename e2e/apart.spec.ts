@@ -29,7 +29,16 @@ test('a film is taken apart into its shots, and a page shows them', async () => 
 
   expect(count).toBe(readingSample().cut.shots.length)
 
-  const shots = Array.from({ length: count }, (_, i) => ({ n: i + 1, size: 'medium', camera: 'still', shows: `shot ${i + 1}`, why: 'why' }))
+  const shots = Array.from({ length: count }, (_, i) => ({
+    n: i + 1,
+    size: 'medium',
+    camera: 'still',
+    moves: 'people',
+    made: 'drawn',
+    over: 'nothing',
+    shows: `shot ${i + 1}`,
+    why: 'why',
+  }))
   const [short, made] = await run([
     ['take_apart', { file: film, shots: shots.slice(1), lesson: 'l' }],
     ['take_apart', { file: film, shots, lesson: 'l' }],

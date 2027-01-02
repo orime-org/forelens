@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { basename, join, parse } from 'node:path'
 import { z } from 'zod'
+import { BeatSchema, beatWords, onBeat, type OnBeat } from '../shared/beat.js'
 import { cutsOf, movesIn, movesWords, StepSchema } from '../shared/camera-moves.js'
 import { mediaOf } from '../shared/made-files.js'
 import { MeasuredSchema, unevenIn } from '../shared/uneven.js'
@@ -11,7 +12,14 @@ import { tool, type Keep, type Studio } from './studio.js'
 // near it is and what it is there for is seen by the agent, and both go on a page for the user.
 
 // What the window answers to measureShots.
-const FilmSchema = z.object({ seconds: z.number(), width: z.number(), height: z.number(), frames: MeasuredSchema, steps: z.array(StepSchema) })
+const FilmSchema = z.object({
+  seconds: z.number(),
+  width: z.number(),
+  height: z.number(),
+  frames: MeasuredSchema,
+  steps: z.array(StepSchema),
+  beat: BeatSchema.nullable(),
+})
 
 // ponytail: ten minutes at a time, since every picture is held against the last one in the window; a longer film in parts.
 const MOST = 600
@@ -43,6 +51,20 @@ const Seen = z.object({
   n: z.number().int().positive().describe('Its number'),
   size: z.string().min(1).describe('How near it is and from where, such as "close-up, a little from below"'),
   camera: z.string().min(1).describe('How the camera moves and why then, in words a viewer uses; that it stands still, when it does'),
+  moves: z
+    .string()
+    .min(1)
+    .describe('What the viewer sees moving: the people and things in it, the camera, both or neither; and which of them carries the shot'),
+  made: z
+    .string()
+    .min(1)
+    .describe(
+      'How its picture was made, as far as it shows: filmed, drawn, a 3D scene, a recorded screen, a still picture moved by a program, letters and shapes drawn by code',
+    ),
+  over: z
+    .string()
+    .min(1)
+    .describe('What was laid over it afterwards, such as subtitles, a title, arrows, a frame, a second picture; that there is nothing, when there is nothing'),
   shows: z.string().min(1).describe('What happens in it, in a sentence'),
   why: z.string().min(1).describe('What this shot does for the viewer that the ones beside it do not, and how it is joined to the next'),
 })
@@ -59,6 +81,7 @@ export function pageOf(
   lesson: string,
   sheets: { file: string; rows: number }[],
   shape: { width: number; height: number },
+  beat: OnBeat,
   text: Studio['text'],
 ): string {
   const seconds = (s: number): string => text('apart.seconds', { n: s.toFixed(1) })
@@ -71,7 +94,7 @@ export function pageOf(
     return `<section class="shot"><img src="/${encodeURI(sheet.file)}" alt="" style="aspect-ratio:${3 * shape.width}/${shape.height};object-fit:cover;object-position:0 ${at.toFixed(3)}%">
 <p><b>${i + 1}</b> <span class="tag">${seconds(long(p))}</span> <small>${clock(p.from)}–${clock(p.to)}</small></p>
 <p>${safe(s.shows)}</p>
-<dl><dt>${text('apart.size')}</dt><dd>${safe(s.size)}</dd><dt>${text('apart.camera')}</dt><dd>${safe(s.camera)}</dd><dt>${text('apart.why')}</dt><dd>${safe(s.why)}</dd></dl></section>`
+<dl><dt>${text('apart.size')}</dt><dd>${safe(s.size)}</dd><dt>${text('apart.camera')}</dt><dd>${safe(s.camera)}</dd><dt>${text('apart.moves')}</dt><dd>${safe(s.moves)}</dd><dt>${text('apart.made')}</dt><dd>${safe(s.made)}</dd><dt>${text('apart.over')}</dt><dd>${safe(s.over)}</dd><dt>${text('apart.why')}</dt><dd>${safe(s.why)}</dd></dl></section>`
   }
   return `<style>
 .rhythm{display:flex;gap:2px;height:36px;margin:20px 0 32px}
@@ -85,7 +108,7 @@ export function pageOf(
 <div class="numbers">${number(shots.length, 'apart.shots')}${number(seconds(mean(shots)), 'apart.average')}${number(seconds(Math.min(...lengths)), 'apart.shortest')}${number(seconds(Math.max(...lengths)), 'apart.longest')}</div>
 <h2>${text('apart.rhythm')}</h2>
 <div class="rhythm">${shots.map((p, i) => `<i style="flex:${long(p).toFixed(3)}">${long(p) / long({ from: shots[0]!.from, to: shots.at(-1)!.to }) > 0.02 ? i + 1 : ''}</i>`).join('')}</div>
-<h2>${text('apart.each')}</h2>
+${beat.kind === 'on' || beat.kind === 'off' ? `<p>${text(`apart.beat.${beat.kind}`, { on: beat.on, cuts: beat.cuts, beats: beat.perMinute.toFixed(0) })}</p>\n` : ''}<h2>${text('apart.each')}</h2>
 ${shots.map(row).join('\n')}
 <h2>${text('apart.film')}</h2>
 <video src="/${encodeURI(file)}" controls preload="metadata"></video>
@@ -107,7 +130,7 @@ function measured(root: string, studio: Studio, file: string, from: number, to: 
 export const takeApart = (root: string, studio: Studio, keep: Keep): Tool =>
   tool(
     'take_apart',
-    "Takes a film apart into its shots, for when the user gives one to go by: how it is shot, never its pictures. Called with the file alone, it measures where the film cuts, how long every shot is, how its camera moves and how the lengths go through the film, and photographs every shot at its beginning, middle and end. Look at every sheet, and `listen` to the film. Then call it again with `shots`, all of them, and `lesson`: it writes a page for the user with the pictures, the figures and your words. The storyboard skill says what to do with it. The camera's move is measured from the pictures: a turn cannot be told from a walk to the side by it, nor a longer lens from a step nearer, so look which it is, by whether near things pass far ones; and something large that moves before a bare wall can pass for the camera: where the lines of walls and floor stay, it stood still.",
+    "Takes a film apart into its shots, for when the user gives one to go by: how it is shot, never its pictures. Called with the file alone, it measures where the film cuts, how long every shot is, how its camera moves, how much moves in the picture by itself, how the lengths go through the film and whether it cuts on the beat of its sound, and photographs every shot at its beginning, middle and end. Look at every sheet, and `listen` to the film. Then call it again with `shots`, all of them, and `lesson`: it writes a page for the user with the pictures, the figures and your words. The storyboard skill says what to do with it. The camera's move is measured from the pictures: a turn cannot be told from a walk to the side by it, nor a longer lens from a step nearer, so look which it is, by whether near things pass far ones; and something large that moves before a bare wall can pass for the camera: where the lines of walls and floor stay, it stood still.",
     z.object({
       file: z.string().describe('The video in the project folder'),
       from: z.number().nonnegative().default(0).describe('Seconds; only that part is taken apart'),
@@ -131,6 +154,10 @@ export const takeApart = (root: string, studio: Studio, keep: Keep): Tool =>
         throw new Error(`The film is ${film.seconds.toFixed(0)} s long: take it apart in parts of at most ${MOST} s, with \`from\` and \`to\`.`)
       const { flashes } = unevenIn(film.frames)
       const shots = shotsOf(cutsOf(film.frames, film.steps), from, end, cut_at, no_cut_at)
+      const beat = onBeat(
+        shots.slice(1).map((p) => p.from),
+        film.beat,
+      )
       if (seen) {
         const missing = shots.flatMap((_, i) => (seen.filter((s) => s.n === i + 1).length === 1 ? [] : [i + 1]))
         if (missing.length > 0 || seen.length !== shots.length)
@@ -153,13 +180,14 @@ export const takeApart = (root: string, studio: Studio, keep: Keep): Tool =>
       if (seen) {
         const page = keep(
           `pages/${studio.text('apart.title', { name: called })}.html`,
-          Buffer.from(pageOf(file, shots, seen, lesson!, sheets, film, studio.text)),
+          Buffer.from(pageOf(file, shots, seen, lesson!, sheets, film, beat, studio.text)),
           [file],
         )
         return `The page is ${page}. Look at it with photograph_page, then, before you ask the user anything or write on, link it for them with what their film takes over. The storyboard goes by it.`
       }
       return [
         `${file}, ${from.toFixed(1)}-${end.toFixed(1)} s. ${rhythmWords(shots)}`,
+        beatWords(beat),
         ...shots.map(
           (p, i) => `${i + 1}. ${p.from.toFixed(2)}-${p.to.toFixed(2)} s (${long(p).toFixed(1)} s): ${movesWords(movesIn(film.steps, p.from, p.to))}`,
         ),

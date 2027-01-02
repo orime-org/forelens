@@ -4,7 +4,9 @@ import { duckOf, levelOf, levelsAmong, ratio, spokenSpans, type Span } from '../
 import { plannedSpans, saidIn, spokenLines, type Cue, type Languages } from '../../../shared/subtitles.js'
 import type { Sound } from '../../../shared/sound.js'
 import type { Measured } from '../../../shared/uneven.js'
+import type { Beat } from '../../../shared/beat.js'
 import { GREY, stepBetween, type Step } from '../../../shared/camera-moves.js'
+import { BEAT_RATE, beatIn } from './beat.js'
 import { channelsOf, encodeCanvas, soundOf, soundTogether } from './encode-pictures.js'
 import { drawSubtitles, loadSubtitleFont } from './subtitles.js'
 
@@ -188,17 +190,21 @@ export async function joinVideos(
   })
 }
 
+async function monoOf(sound: AudioBuffer, from: number, end: number, rate: number): Promise<Float32Array> {
+  const mono = new OfflineAudioContext(1, Math.round((end - from) * rate), rate)
+  const source = new AudioBufferSourceNode(mono, { buffer: sound })
+  source.connect(mono.destination)
+  source.start(0, from)
+  return (await mono.startRendering()).getChannelData(0)
+}
+
 // What is heard from one second to another, as a mono WAV file.
 export async function takeSound(bytes: Uint8Array, from: number, to: number | null): Promise<Uint8Array> {
   const sound = await soundOf(bytes)
   if (!sound) throw new Error('the file has no sound in it')
   const end = Math.min(sound.duration, to ?? sound.duration)
   if (from >= end) throw new Error(`the sound is ${sound.duration.toFixed(1)} seconds long`)
-  const mono = new OfflineAudioContext(1, Math.round((end - from) * sound.sampleRate), sound.sampleRate)
-  const source = new AudioBufferSourceNode(mono, { buffer: sound })
-  source.connect(mono.destination)
-  source.start(0, from)
-  return encodeWav((await mono.startRendering()).getChannelData(0), sound.sampleRate)
+  return encodeWav(await monoOf(sound, from, end, sound.sampleRate), sound.sampleRate)
 }
 
 // One picture of a clip, at a second of it or, left out, its last, as a JPEG file.
@@ -248,12 +254,12 @@ export async function measureFrames(bytes: Uint8Array, from = 0, to = Infinity, 
   return measured
 }
 
-// The same of a part of a film, with how its camera moves, twelve times a second.
+// The same of a part of a film, with how its camera moves, twelve times a second, and the beat of its sound.
 export async function measureShots(
   bytes: Uint8Array,
   from: number,
   to: number,
-): Promise<{ seconds: number; width: number; height: number; frames: Measured; steps: Step[] }> {
+): Promise<{ seconds: number; width: number; height: number; frames: Measured; steps: Step[]; beat: Beat | null }> {
   const track = await new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).getPrimaryVideoTrack()
   if (!track) throw new Error('the file has no video in it')
   const grey = greyCopies(GREY.width, GREY.height)
@@ -266,7 +272,11 @@ export async function measureShots(
     if (last) steps.push({ at, ...stepBetween(last.copy, copy) })
     last = { at, copy }
   })
-  return { seconds: await track.computeDuration(), width: track.displayWidth, height: track.displayHeight, frames, steps }
+  const sound = await soundOf(bytes)
+  const end = Math.min(to, sound?.duration ?? 0)
+  const beat = sound && end > from ? beatIn(await monoOf(sound, from, end, BEAT_RATE)) : null
+  if (beat) beat.at = beat.at.map((s) => s + from)
+  return { seconds: await track.computeDuration(), width: track.displayWidth, height: track.displayHeight, frames, steps, beat }
 }
 
 // Small pictures of a video at these seconds, as data URLs; null past its end.
