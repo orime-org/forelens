@@ -27,6 +27,7 @@ import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
 import { wholeFilm, type Owned } from './owners.js'
 import { ofThings } from './things-look.js'
+import { thingBlind } from './whole-film.js'
 import { byKey, DIRECTOR } from '../shared/review.js'
 import { inOwnWords } from './actors.js'
 import type { Judge } from './judging.js'
@@ -301,6 +302,15 @@ export async function lookAtMade(
     const around = [...behind, ...moment, ...set.given]
     const given = [...mine, ...around.filter((m, i) => !files.includes(m.file) && ![...mine, ...around.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
+    // As small as a film shows a thing, and by no name, which would tell what it is.
+    const seenSmall = async (f: string): Promise<string> => {
+      const { nativeImage } = await import('electron')
+      const image = nativeImage.createFromPath(join(root, f))
+      const { width, height } = image.getSize()
+      const small = image.resize({ ...(width > height ? { width: 400 } : { height: 400 }), quality: 'best' })
+      return keep(`renders/looked/${createHash('sha256').update(f).digest('hex').slice(0, 8)}.jpg`, new Uint8Array(small.toJPEG(90)))
+    }
+    const thing = media === 'image' && made.shows && !isCharacter(library, made.shows) && !isPlace(library, made.shows)
     const look: Look = {
       subject: subjectOfMade(root, made, media),
       cast: !!made.shows,
@@ -320,6 +330,11 @@ export async function lookAtMade(
       counted,
       causes,
       looks: media === 'video' ? looksIn(library, made, inSet) : [],
+      told: thing
+        ? await Promise.all(files.map(seenSmall))
+            .then((small) => thingBlind(small, text('review.blind'), judge))
+            .catch(() => undefined) // it is looked at all the same
+        : undefined,
     }
     const film = planIn(loadRecords(root))
     const about = (name: string): string =>

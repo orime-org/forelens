@@ -938,6 +938,7 @@
   "review.stage.sample": "샘플",
   "review.stage.film": "전체 영상",
   "review.stage.work": "작업 검토",
+  "review.blind": "무엇이 보이나요?",
   "review.ask.header": "결정해 주세요",
   "review.ask.question": "‘{what}’을(를) 세 번 검토했지만 아직 맞지 않습니다. 어떻게 할까요?",
   "review.ask.directed": "‘{what}’을(를) 여러 번 고치고 감독도 확인했지만 아직 맞지 않습니다. 어떻게 할까요?",

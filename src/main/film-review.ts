@@ -36,6 +36,7 @@ import {
   CUTS_IN_PLAN,
   WORDS_FIRST,
   WORDS_JUDGE,
+  AS_TOLD,
 } from './review-questions.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
@@ -537,6 +538,8 @@ export interface Look {
   causes: string[]
   // The things and places seen in a clip that have a picture, and which of theirs it was made from.
   looks?: { name: string; files: string[] }[] | undefined
+  // What somebody saw on the picture of a thing who knows nothing of the film.
+  told?: string | undefined
   // Looked at by somebody as their own.
   own?: Owned | undefined
 }
@@ -584,6 +587,7 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
         : Object.values(HEARD).map((about) => `${about}.`)
   const noted = l.shots.length > 0 && (!l.own || l.own.name === DIRECTOR) ? await wantedOfFilm(root, judge) : []
   if (l.own && noted.length > 0) parts.push(NOTED(noted))
+  if (l.told && !l.own) parts.push(AS_TOLD(l.told))
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
     parts.push(

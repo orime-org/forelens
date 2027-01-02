@@ -938,6 +938,7 @@
   "review.stage.sample": "樣片",
   "review.stage.film": "整片",
   "review.stage.work": "任務檢查",
+  "review.blind": "你看到了什麼？",
   "review.ask.header": "你來定",
   "review.ask.question": "「{what}」審了三輪還沒改好，接下來怎麼辦？",
   "review.ask.directed": "「{what}」改了幾輪，編導也看過了，還是不對，你來定？",

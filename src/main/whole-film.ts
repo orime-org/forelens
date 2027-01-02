@@ -46,16 +46,27 @@ export function filmHolds(root: string, files: string[]): boolean {
 // The film told by somebody who has read nothing about it, which whoever knows the plan cannot do.
 const VIEWER = `You judge whether a film can be understood, by watching it and telling it. You know nothing about it, and nobody will tell you more: that is what you are asked for. Open every picture first, in order, and read what is heard with them. Then answer once with the judge tool, in the language that is spoken or written in the film: the story as you understood it, who these people are, what happens, why, and how it ends, in three to six sentences; and what you did not understand, took for something else only to find out later, or had to guess. Guess nothing silently. Then end.`
 const ToldSchema = z.object({
-  story: z.string().min(1).describe('The story as you understood it'),
-  unclear: z.array(z.string()).describe('What you did not understand or had to guess, each with the part and second; none when there is nothing'),
+  story: z.string().min(1).describe('What you are asked to tell, as you understood it'),
+  unclear: z.array(z.string()).describe('What you did not understand or had to guess, each with where; none when there is nothing'),
 })
-async function toldBlind(scenes: FilmScene[], judge: Judge, signal?: AbortSignal): Promise<string> {
-  let said = ''
-  await judge(
+const filmBlind = (scenes: FilmScene[], judge: Judge, signal?: AbortSignal): Promise<string> =>
+  toldBlind(
     VIEWER,
     scenes
       .map((s, i) => `Part ${i + 1}, ${s.seconds.toFixed(1)} s. Pictures: ${s.pictures.join('; ')}.\nWhat is heard in it:\n${s.heard ?? '(nothing)'}`)
       .join('\n\n'),
+    judge,
+    signal,
+  )
+// A thing a story hangs on, such as a photograph, a letter or a sign, is understood by who made it and by nobody else.
+const THING_VIEWER = `You judge whether a thing in a film can be recognised, by looking at its picture, as small as a film shows it, and telling what you see. You know nothing about it or what it is for, and nobody will tell you more: that is what you are asked for. Open the picture first. Then answer once with the judge tool, in the language of the question you get: what the thing is, in a few words; and when something is shown or written on it, a photograph, a drawing, a letter, a sign, a dial, what that is: who is on it, how old they seem, what each of them does with their hands and where they look, what is between them, or what the words say, letter by letter. And what you could not make out or had to guess. Guess nothing silently. Then end.`
+export const thingBlind = (pictures: string[], question: string, judge: Judge): Promise<string> =>
+  toldBlind(THING_VIEWER, `${question}\n${pictures.map((f) => `- ${f}`).join('\n')}`, judge)
+async function toldBlind(instructions: string, message: string, judge: Judge, signal?: AbortSignal): Promise<string> {
+  let said = ''
+  await judge(
+    instructions,
+    message,
     {
       schema: ToldSchema,
       take: (raw) => {
@@ -131,7 +142,7 @@ export async function reviewFilm(
     instructions: FILM_JUDGE,
     message: async (asked) => {
       // Whoever confirms what was found reads the same telling.
-      seen ||= await toldBlind(scenes, judge, signal)
+      seen ||= await filmBlind(scenes, judge, signal)
       return [
         filmText(plan),
         '',

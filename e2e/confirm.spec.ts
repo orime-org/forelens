@@ -584,6 +584,8 @@ test('a picture ForeLens was closed on while it was being judged is judged when 
     ]),
   )
   expect(reviews).toHaveLength(2)
+  // What nobody plays was told first by somebody who saw it small and by no name.
+  expect(readdirSync(join(root, 'renders/looked'))).toEqual([expect.stringMatching(/^[0-9a-f]{8}\.jpg$/)])
   await app.close()
 })
 
