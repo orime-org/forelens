@@ -382,6 +382,8 @@ describe('judging the script and the whole film', () => {
     await film('a.mp4')
     expect(filmHolds(root, ['a.mp4'])).toBe(true)
     expect(filmHolds(root, ['b.mp4'])).toBe(false)
+    writeFileSync(join(root, 'a.mp4'), 'another film, saved over under the same name')
+    expect(filmHolds(root, ['a.mp4'])).toBe(false)
   })
   it('has the film told by somebody who is shown nothing of the plan, and holds what they told against it', async () => {
     const blind: string[] = []

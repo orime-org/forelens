@@ -1,4 +1,18 @@
-import { ALL_FORMATS, BufferSource, Input, MP4, VideoSampleSink, type InputVideoTrack, type VideoSample } from 'mediabunny'
+import {
+  ALL_FORMATS,
+  BufferSource,
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacketSink,
+  EncodedVideoPacketSource,
+  Input,
+  MP4,
+  Mp4OutputFormat,
+  Output,
+  VideoSampleSink,
+  type InputVideoTrack,
+  type VideoSample,
+} from 'mediabunny'
 import { encodeWav } from '../../../shared/sound.js'
 import { duckOf, levelOf, levelsAmong, ratio, spokenSpans, type Span } from '../../../shared/loudness.js'
 import { plannedSpans, saidIn, spokenLines, type Cue, type Languages } from '../../../shared/subtitles.js'
@@ -98,16 +112,36 @@ function drawBeside(
 
 export const secondsOf = (bytes: Uint8Array): Promise<number> => new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).computeDuration()
 
-// Whether a file is what joining gives: drawn again it would only lose, and playing and exporting the film make its scenes
-// equally loud by themselves.
-async function asJoined(bytes: Uint8Array): Promise<boolean> {
+// A file that is what joining gives, as it is: drawn again it would only lose, and playing and exporting the film make its
+// scenes equally loud by themselves. One that does not say how its colours are meant gets that written into it, as they are
+// read here, its pictures untouched: other programs guess for themselves, and one scene looks lighter than the next. Null for
+// any other file.
+async function asJoined(bytes: Uint8Array): Promise<Uint8Array | null> {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
   const [format, video, audio] = [await input.getFormat(), await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()]
-  return format === MP4 && video?.codec === 'avc' && (!audio || audio.codec === 'aac')
+  if (format !== MP4 || video?.codec !== 'avc' || (audio && audio.codec !== 'aac')) return null
+  if ((await video.getColorSpace()).matrix) return bytes
+  const [read, pictures, sound] = [
+    await new VideoSampleSink(video).getSample(await video.getFirstTimestamp()),
+    await video.getDecoderConfig(),
+    await audio?.getDecoderConfig(),
+  ]
+  if (!read || !pictures) return null
+  const decoderConfig = { ...pictures, colorSpace: read.colorSpace.toJSON() }
+  read.close()
+  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() })
+  const [seen, heard] = [new EncodedVideoPacketSource('avc'), audio && sound ? new EncodedAudioPacketSource('aac') : null]
+  output.addVideoTrack(seen)
+  if (heard) output.addAudioTrack(heard)
+  await output.start()
+  for await (const packet of new EncodedPacketSink(video).packets()) await seen.add(packet, { decoderConfig })
+  if (heard) for await (const packet of new EncodedPacketSink(audio!).packets()) await heard.add(packet, { decoderConfig: sound! })
+  await output.finalize()
+  return new Uint8Array(output.target.buffer!)
 }
 
 // The clips one after another, each whole or from one second to another, as one H.264 MP4 the size of the largest clip or
-// of `frame`. A clip's sound is kept unless `ownSound` is false, as loud as the others where somebody speaks
+// of `frame`. A clip's sound is kept unless `ownSound` is false or it is `silent`, as loud as the others where somebody speaks
 // (`spoken`, in seconds of the whole, and each clip's own, in seconds of the clip), and `laid` is heard with it: music goes down by itself under the voices.
 // With `place` each clip's preview plays with it there; "under" makes the picture twice as large, and a clip that is itself
 // a preview stands in the half of the previews. `subtitles`: the languages in which each clip's `cues` are drawn into its picture.
@@ -119,6 +153,7 @@ export async function joinVideos(
     spoken?: Span[]
     beside?: Beside | undefined
     cues?: Cue[] | undefined
+    silent?: boolean | undefined
   }[],
   ownSound = true,
   laid: { bytes: Uint8Array; at: number; volume: number; music: boolean }[] = [],
@@ -128,19 +163,20 @@ export async function joinVideos(
   { place, subtitles }: { place?: Place | undefined; subtitles?: Languages | undefined } = {},
 ): Promise<Uint8Array> {
   const [only, ...others] = clips
-  const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside
-  if (whole && ownSound && laid.length === 0 && !frame && (await asJoined(only.bytes))) return only.bytes
+  const whole = only && others.length === 0 && !only.from && only.to === undefined && !only.beside && !only.silent
+  const same = whole && ownSound && laid.length === 0 && !frame ? await asJoined(only.bytes) : null
+  if (same) return same
   let seconds = 0
   const spoken = [...lines]
   const parts: { track: InputVideoTrack; at: number; from: number; to: number; sound: AudioBuffer | null; beside: Beside | undefined; cues: Cue[] }[] = []
-  for (const [i, { bytes, from = 0, to, spoken: own = [], beside, cues = [] }] of clips.entries()) {
+  for (const [i, { bytes, from = 0, to, spoken: own = [], beside, cues = [], silent }] of clips.entries()) {
     const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) })
     const track = await input.getPrimaryVideoTrack()
     if (!track) throw new Error(`clip ${i + 1} has no video`)
     const whole = await input.computeDuration()
     const end = Math.min(whole, to ?? whole)
     if (from >= end) throw new Error(`clip ${i + 1} is ${whole.toFixed(1)} seconds long: there is nothing of it from ${from} to ${end.toFixed(1)}`)
-    parts.push({ track, at: seconds, from, to: end, sound: ownSound ? await soundOf(bytes) : null, beside, cues: subtitles ? cues : [] })
+    parts.push({ track, at: seconds, from, to: end, sound: ownSound && !silent ? await soundOf(bytes) : null, beside, cues: subtitles ? cues : [] })
     spoken.push(...own.map((s) => ({ from: s.from + seconds - from, to: s.to + seconds - from })))
     seconds += end - from
   }
@@ -214,7 +250,8 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
   if (!track) throw new Error('the file has no video in it')
   const seconds = await track.computeDuration()
   if (at !== null && at >= seconds) throw new Error(`the clip is ${seconds.toFixed(1)} seconds long`)
-  const sample = await new VideoSampleSink(track).getSample(at ?? seconds)
+  // The first picture of a clip that was cut by a command may come a frame after its beginning.
+  const sample = await new VideoSampleSink(track).getSample(Math.max(at ?? seconds, await track.getFirstTimestamp()))
   if (!sample) throw new Error('the clip has no picture there')
   const canvas = new OffscreenCanvas(track.displayWidth, track.displayHeight)
   sample.draw(canvas.getContext('2d')!, 0, 0, canvas.width, canvas.height)
@@ -252,6 +289,44 @@ export async function measureFrames(bytes: Uint8Array, from = 0, to = Infinity, 
     sample.close()
   }
   return measured
+}
+
+// A picture out of the middle of a stretch of a clip, with every part of it covered in red in which nothing changes from
+// the stretch's beginning to its end: rain that stands still on a window is not seen in pictures half a second apart.
+const STILL = { width: 480, height: 270, cell: 30, grey: 8, share: 0.0005, apart: 0.25 }
+export async function stillParts(bytes: Uint8Array, from: number, to: number): Promise<Uint8Array> {
+  const { width, height, cell } = STILL
+  const track = await new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).getPrimaryVideoTrack()
+  if (!track) throw new Error('the file has no video in it')
+  const grey = greyCopies(width, height)
+  const across = width / cell
+  const moved = new Float64Array(across * (height / cell))
+  const kept: { at: number; copy: Float32Array }[] = []
+  let pairs = 0
+  for await (const sample of new VideoSampleSink(track).samples(from, to)) {
+    const now = { at: sample.timestamp, copy: grey(sample) }
+    sample.close()
+    kept.push(now)
+    while (kept[1] && now.at - kept[1].at >= STILL.apart - 1e-3) kept.shift()
+    const before = kept[0]!
+    if (now.at - before.at < STILL.apart - 1e-3) continue
+    pairs += 1
+    now.copy.forEach((v, i) => {
+      if (Math.abs(v - before.copy[i]!) > STILL.grey) moved[Math.floor(i / width / cell) * across + Math.floor((i % width) / cell)]! += 1
+    })
+  }
+  if (pairs === 0) throw new Error('the stretch is too short')
+  const picture = await createImageBitmap(new Blob([(await takeFrame(bytes, (from + to) / 2)) as Uint8Array<ArrayBuffer>]))
+  const canvas = new OffscreenCanvas(picture.width, picture.height)
+  const context = canvas.getContext('2d')!
+  context.drawImage(picture, 0, 0)
+  const [w, h] = [(cell / width) * picture.width, (cell / height) * picture.height]
+  picture.close()
+  context.fillStyle = 'rgba(255, 0, 0, 0.45)'
+  moved.forEach((n, i) => {
+    if (n / (pairs * cell * cell) < STILL.share) context.fillRect((i % across) * w, Math.floor(i / across) * h, w, h)
+  })
+  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer())
 }
 
 // The same of a part of a film, with how its camera moves, twelve times a second, and the beat of its sound.

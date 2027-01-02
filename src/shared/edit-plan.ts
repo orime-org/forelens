@@ -110,8 +110,9 @@ export async function partsOf(
   let at = 0
   for (const clip of whole.clips) {
     const own = await partsOf(clip.file, joined, secondsOf, clip.from, clip.to)
-    all.pieces.push(...own.pieces.map((p) => ({ ...p, at: p.at + at, heard: p.heard && whole.ownSound })))
-    if (whole.ownSound) all.laid.push(...own.laid.map((l) => ({ ...l, at: l.at + at })))
+    const heard = whole.ownSound && !clip.silent
+    all.pieces.push(...own.pieces.map((p) => ({ ...p, at: p.at + at, heard: p.heard && heard })))
+    if (heard) all.laid.push(...own.laid.map((l) => ({ ...l, at: l.at + at })))
     const last = own.pieces.at(-1)!
     at += last.at + last.to - last.from
   }

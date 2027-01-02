@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { type AgentTool, type AgentRun, type AgentEvent, loadSession, saveSession, toldAnew, wasTold } from './agent-run.js'
-import { running, finisher } from './agent-work.js'
+import { running, finisher, heard } from './agent-work.js'
 
 const CLAUDE_TOOLS: Record<string, AgentTool> = {
   Bash: 'command',
@@ -151,7 +151,7 @@ export function runClaude(run: AgentRun, fresh: boolean, emit: (event: AgentEven
     }
     if (event['type'] === 'user' && event['isReplay'] === true && unread.includes(event['uuid'] as string)) {
       unread.splice(unread.indexOf(event['uuid'] as string), 1)
-      if (event['uuid'] !== first) emit({ runId: run.runId, kind: 'heard' })
+      if (event['uuid'] !== first) heard(run.runId, emit)
     }
     // What was said while it wrote the end of its reply it reads right after.
     if (event['type'] === 'result' && (event['is_error'] === true || unread.length === 0))
@@ -219,7 +219,7 @@ export function runCodex(run: AgentRun, sandbox: WindowsSandbox | null, emit: (e
         emit({ runId: run.runId, kind: 'thinking', text: params['delta'] })
       const item = params['item'] as { type?: string; tool?: string; server?: string } | undefined
       // The first is the turn's own.
-      if (method === 'item/started' && item?.type === 'userMessage' && read++ > 0) emit({ runId: run.runId, kind: 'heard' })
+      if (method === 'item/started' && item?.type === 'userMessage' && read++ > 0) heard(run.runId, emit)
       // Each agent message of a turn is its own paragraph, as the text blocks of a Claude reply are.
       if (method === 'item/started' && item?.type === 'agentMessage' && text !== '' && !text.endsWith('\n\n')) {
         text += '\n\n'

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { resolveSegments } from '../shared/edit-version.js'
 import { mediaOf } from '../shared/made-files.js'
@@ -22,11 +22,12 @@ import { assetOf, roleOf } from '../shared/workspace/roots.js'
 import { SET, viewsAsNow } from '../shared/workspace/standing.js'
 import { madeOfStretch } from '../shared/workspace/white-model.js'
 import { causesOf, changesOf } from './scene-review.js'
-import { lastLookedAt, lookAt, lookedSince, notedBefore, wrongWith, type Look } from './film-review.js'
+import { lastLookedAt, lookAt, lookedSince, notedBefore, savedAt, wrongWith, type Look } from './film-review.js'
 import { planIn } from './plan.js'
 import { wayOf } from './own-look.js'
 import { wholeFilm, type Owned } from './owners.js'
 import { ofThings } from './things-look.js'
+import { thingBlind } from './whole-film.js'
 import { byKey, DIRECTOR } from '../shared/review.js'
 import { inOwnWords } from './actors.js'
 import type { Judge } from './judging.js'
@@ -34,7 +35,7 @@ import { fileSeconds } from './gateway.js'
 import { loadRecords } from './chat-log.js'
 import { madeFiles, madeFrom } from './made-by.js'
 import { type Studio, write, showsNow, comparedFile, namesInSet, placedIn, weighed } from './studio.js'
-import { measuredIn } from './frames-measured.js'
+import { measuredIn, stillIn } from './frames-measured.js'
 import { countShots, shotLists } from './counting.js'
 import { heardIn, clipSheets, spread, edges, givenFiles, besideIt } from './clip-input.js'
 
@@ -275,6 +276,8 @@ export async function lookAtMade(
         if (seen) counted.push(...shotLists(seen, b.fps, start, stretch!.to))
       }
       pictures.push(...(await measuredIn(root, studio, file, same ? segments.slice(1).map((x) => second(x.startFrame)) : null)))
+      const parts = segments.length > 0 ? segments.map((x) => ({ from: second(x.startFrame), to: second(x.endFrame) })) : [{ from: 0, to: seconds }]
+      pictures.push(...(await stillIn(root, studio, keep, stem, file, parts)))
       shots.push(
         ...(segments.length > 0
           ? segments.map((x, i) => `Shot ${i + 1} of the clip, ${second(x.startFrame).toFixed(1)}-${second(x.endFrame).toFixed(1)} s.`)
@@ -301,6 +304,15 @@ export async function lookAtMade(
     const around = [...behind, ...moment, ...set.given]
     const given = [...mine, ...around.filter((m, i) => !files.includes(m.file) && ![...mine, ...around.slice(0, i)].some((x) => x.file === m.file))]
     const called = made.scene && library.scenes.find((s) => s.id === made.scene)?.title
+    // As small as a film shows a thing, and by no name, which would tell what it is.
+    const seenSmall = async (f: string): Promise<string> => {
+      const { nativeImage } = await import('electron')
+      const image = nativeImage.createFromPath(join(root, f))
+      const { width, height } = image.getSize()
+      const small = image.resize({ ...(width > height ? { width: 400 } : { height: 400 }), quality: 'best' })
+      return keep(`renders/looked/${createHash('sha256').update(f).digest('hex').slice(0, 8)}.jpg`, new Uint8Array(small.toJPEG(90)))
+    }
+    const thing = media === 'image' && made.shows && !isCharacter(library, made.shows) && !isPlace(library, made.shows)
     const look: Look = {
       subject: subjectOfMade(root, made, media),
       cast: !!made.shows,
@@ -320,6 +332,11 @@ export async function lookAtMade(
       counted,
       causes,
       looks: media === 'video' ? looksIn(library, made, inSet) : [],
+      told: thing
+        ? await Promise.all(files.map(seenSmall))
+            .then((small) => thingBlind(small, text('review.blind'), judge))
+            .catch(() => undefined) // it is looked at all the same
+        : undefined,
     }
     const film = planIn(loadRecords(root))
     const about = (name: string): string =>
@@ -373,7 +390,7 @@ export async function notForUse(
   if (mediaOf(file) !== 'image' || file.startsWith('assets/')) return null
   const known = madeFiles(root).find((m) => m.file.normalize() === file.normalize())
   const own = !file.startsWith('generated/') || !!as.cut || !known || !!known.own
-  if (own && !lookedSince(root, file, statSync(join(root, file)).mtimeMs))
+  if (own && !lookedSince(root, file, savedAt(root, file)))
     await lookAtMade(
       root,
       studio,

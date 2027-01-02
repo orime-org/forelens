@@ -163,6 +163,9 @@ describe('one base picture, and what is drawn from it', () => {
     expect(ask('Table', ['generated/shop.png', 'generated/table.png'], { anew: 'another table than in the shop' })).toContain(
       'Take generated/table.png out of `images`',
     )
+    // What the user chose on a card goes in, whatever it was drawn over.
+    const chosen = { shows: 'Table', anew: 'its leg is on the wrong side' }
+    expect(drawnFromProblem(library, chosen, { images: ['renders/s1/set-1-a.jpg', 'generated/fallen.png'] }, [], ['generated/fallen.png'])).toBeNull()
     expect(ask('Table', ['generated/table.png'], { state: 'burnt' })).toContain('knows no state "burnt"')
     expect(ask('Boy', ['boy.png'], { state: 'old, in a coat' })).toContain('of which no picture is in use yet')
     expect(ask('Lamp', [])).toBeNull()

@@ -46,3 +46,18 @@ export async function cutsIn(root: string, studio: Studio, keep: Keep, name: str
   }
   return [measuredWords(measured, planned), ...(shown.length > 0 ? [`Each of its cuts, before at the left and after at the right: ${shown.join('; ')}`] : [])]
 }
+
+// A picture of each shot with everything in red that never changes in it. None of one too short to tell, or that the window
+// cannot read. A clip may cut a little beside the white model, so a third of a second at both ends is left out.
+export async function stillIn(root: string, studio: Studio, keep: Keep, name: string, file: string, shots: { from: number; to: number }[]): Promise<string[]> {
+  const shown: string[] = []
+  for (const [from, to] of shots.map((s) => [s.from + 0.3, s.to - 0.3] as const).filter(([a, b]) => b - a >= 1)) {
+    const picture = await studio.window({ kind: 'stillParts', root, file, from, to }).catch(() => null)
+    if (picture) shown.push(`${keep(`${name}-still-${from.toFixed(2)}.jpg`, picture)} (${from.toFixed(1)} to ${to.toFixed(1)} s)`)
+  }
+  return shown.length > 0
+    ? [
+        `Measured by the program: what is covered in red does not change at all for the whole time given. Walls, furniture and somebody who waits may well stand still. What cannot, rain on a window or in the air, running water, smoke, steam, fire, leaves in a wind, has stopped there, and that is major: ${shown.join('; ')}`,
+      ]
+    : []
+}

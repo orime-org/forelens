@@ -45,7 +45,7 @@ import { readLibrary } from '../shared/workspace/pictures.js'
 import { byKey, DIRECTOR, THINGS } from '../shared/review.js'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn } from './agent-work.js'
+import { running, calls, jobs, stopAgent, outlasting, madeFor, inBackground, askedIn, unheard } from './agent-work.js'
 import { run as runProgram } from './agent-process.js'
 import { windowsSandbox } from './codex-sandbox.js'
 import { type AgentRun, type AgentEvent, loadSession, skillsAnew, type Project, type AgentTool } from './agent-run.js'
@@ -227,7 +227,7 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
               const list = [
                 ...tasks.map((k) => ({
                   id: k.id,
-                  line: `${crew.find((a) => a.id === k.agentId)?.name ?? k.agentId}, ${k.status === 'queued' ? 'waiting' : 'going on'}: ${k.content.slice(0, 160)}`,
+                  line: `${crew.find((a) => a.id === k.agentId)?.name ?? k.agentId}, ${k.status === 'queued' ? 'waiting' : 'going on'}${k.assignedBy === 'user' ? ', said by the user' : ''}: ${k.content.slice(0, 160)}`,
                 })),
                 ...own.map(([id, job]) => ({ id, line: `${crew.find((a) => a.id === job.agentId)?.name ?? job.agentId}, in the background: ${job.title}` })),
               ]
@@ -235,8 +235,11 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
               if (args.data.ids.length === 0) return { text: now }
               const strange = args.data.ids.filter((id) => !list.some((x) => x.id === id))
               if (strange.length > 0) return { text: `There is no such work now: ${strange.join(', ')}. What there is:\n${now}`, error: true }
+              const { why } = args.data
+              if (!why) return { text: 'Say in `why` what it is stopped for: the agent is told, or it begins the same again.', error: true }
               const taskIds = args.data.ids.filter((id) => !jobs.has(id))
-              if (taskIds.length > 0) emit({ runId: run.runId, kind: 'stopWork', taskIds })
+              if (taskIds.length > 0)
+                emit({ runId: run.runId, kind: 'stopWork', taskIds, by: crew.find((a) => a.id === run.agentId)?.name ?? run.agentId, why })
               for (const id of args.data.ids) if (jobs.has(id)) stopAgent(id)
               return { text: 'Stopped. Tell the user what was stopped.' }
             },
@@ -311,9 +314,14 @@ async function startTurn(run: AgentRun, emit: (event: AgentEvent) => void): Prom
           ]),
     // The director checks; shooting and making is the crew's.
     ...(run.studio
-      ? filmTools(run.cwd, run.studio, run.agentId, judge, run.background ? undefined : { submit }, asActorIn(run, run.program, run.text, emit)).filter(
-          (t) => !run.director || DIRECTORS.includes(t.name),
-        )
+      ? filmTools(
+          run.cwd,
+          run.studio,
+          run.agentId,
+          judge,
+          run.background ? undefined : { submit, spokenTo: () => unheard(run.runId) },
+          asActorIn(run, run.program, run.text, emit),
+        ).filter((t) => !run.director || DIRECTORS.includes(t.name))
       : []),
     // Whether a program can search by itself depends on the account or key the user gave it.
     ...WEB_TOOLS,

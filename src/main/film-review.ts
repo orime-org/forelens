@@ -19,6 +19,8 @@ import {
   BODY_IN_CLIP,
   BODY_IN_WORDS,
   COUNT_IN_CLIP,
+  SIZE_IN_CLIP,
+  SIZES,
   COUNT_IN_WORDS,
   LISTED,
   HELD,
@@ -36,6 +38,7 @@ import {
   CUTS_IN_PLAN,
   WORDS_FIRST,
   WORDS_JUDGE,
+  AS_TOLD,
 } from './review-questions.js'
 
 // The words of a film are only as good as what two people who cannot ask each other would make of them. What they leave
@@ -537,6 +540,8 @@ export interface Look {
   causes: string[]
   // The things and places seen in a clip that have a picture, and which of theirs it was made from.
   looks?: { name: string; files: string[] }[] | undefined
+  // What somebody saw on the picture of a thing who knows nothing of the film.
+  told?: string | undefined
   // Looked at by somebody as their own.
   own?: Owned | undefined
 }
@@ -582,13 +587,16 @@ export async function lookAt(root: string, l: Look, judge: Judge): Promise<Found
       : l.pictures.length > 0
         ? OF_PICTURE.map((a) => `${ASPECTS[a]}.`)
         : Object.values(HEARD).map((about) => `${about}.`)
+  const sized = (l.counted ?? []).flatMap((x) => (x.includes(SIZES) ? [`${x.split(':')[0]}: ${x.split(SIZES)[1]}`] : []))
   const noted = l.shots.length > 0 && (!l.own || l.own.name === DIRECTOR) ? await wantedOfFilm(root, judge) : []
   if (l.own && noted.length > 0) parts.push(NOTED(noted))
+  if (l.told && !l.own) parts.push(AS_TOLD(l.told))
   // Each try is judged whole, and is one more round of the same subject.
   if (l.shots.length > 0 && !l.own)
     parts.push(
       BODY_IN_CLIP,
-      ...(l.counted?.length ? [COUNT_IN_CLIP(l.counted)] : []),
+      ...(l.counted?.length ? [COUNT_IN_CLIP(l.counted.map((x) => x.split(SIZES)[0]!))] : []),
+      ...(sized.length > 0 ? [SIZE_IN_CLIP(sized)] : []),
       THINGS_IN_CLIP,
       WEATHER_IN_CLIP,
       EMPTY_IN_CLIP,
@@ -665,6 +673,8 @@ export function wrongWith(root: string, file: string, strict?: boolean): string 
 
 export const lastLookedAt = (root: string, subject: string): string[] => looked(lookFile(root, subject))?.files ?? []
 
+// When a file was saved: one saved over under the same name is another picture or clip, which nobody has looked at yet.
+export const savedAt = (root: string, file: string): number => statSync(join(root, file), { throwIfNoEntry: false })?.mtimeMs ?? 0
 // Whether somebody has looked at a file since then, in milliseconds.
 export const lookedSince = (root: string, file: string, then: number): boolean =>
   existsSync(folder(root)) &&

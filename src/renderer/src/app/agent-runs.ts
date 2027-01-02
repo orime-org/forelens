@@ -210,8 +210,20 @@ export function turnMessage(ws: Told, taskIds: string[]): string {
     told.length === 1
       ? told[0]!
       : `${told.length} things came back while you were at work, oldest first. Read all of them before you do anything: a later one can have settled an earlier one, and one step can settle several.\n\n${told.map((x, i) => `=== ${i + 1} of ${told.length} ===\n${x}`).join('\n\n')}`
-  return text + standing(ws, taskIds[0]!)
+  return stoppedBefore(ws, taskIds[0]!) + text + standing(ws, taskIds[0]!)
 }
+// The turn before this one, when it was stopped: what comes back next would have the agent begin the same again.
+function stoppedBefore(ws: Pick<Workspace, 'tasks'>, taskId: string): string {
+  const agentId = ws.tasks.find((k) => k.id === taskId)?.agentId
+  // One that was stopped while it waited was never begun, and has no result.
+  const ended = ws.tasks.filter((k) => k.agentId === agentId && (k.status === 'done' || k.status === 'failed' || (k.status === 'stopped' && k.result)))
+  const last = ended.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).at(-1)
+  return last?.status === 'stopped'
+    ? `Your turn before this one was stopped, as the chat says: "${last.result}" It was about: "${last.content.slice(0, 300)}". Do not go on with what was stopped or send it anew, unless the user or what follows asks for it.\n\n`
+    : ''
+}
+// What an agent does next: first what the user said, which can change everything that waits before it.
+export const nextOf = (queued: Task[]): Task | undefined => queued.find((k) => k.assignedBy === 'user') ?? queued[0]
 // What came back to an agent while it was at work, on the same piece of work as this, is read with it in one turn: one
 // turn for each would keep what came first waiting for hours.
 export function cameBackWith(ws: Pick<Workspace, 'tasks'>, task: Task): Task[] {
@@ -376,9 +388,9 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
   // Background jobs of each piece of handed-out work whose result the agent has not checked yet: the work goes back
   // once, when the last of them is checked.
   const unchecked = useRef(new Map<string, number>())
-  // The end of a turn; without `e` the user stopped it.
+  // The end of a turn; without `e` it was stopped, by the user when it does not say by whom.
   const over = useCallback(
-    (runId: string, run: Run, e?: { kind: 'done'; text: string } | { kind: 'error'; message: string }) => {
+    (runId: string, run: Run, e?: { kind: 'done'; text: string } | { kind: 'error'; message: string }, by?: { name: string; why: string }) => {
       run.tool = null
       if (run.thinking && run.thoughtMs === undefined) run.thoughtMs = Date.now() - run.startedAt
       running.current.delete(runId)
@@ -391,7 +403,7 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
         // Work handed out during the turn starts once the turn, and the breakdown it may rest on, is in.
         handOut(dispatchTo, run)
       } else {
-        said = e ? t('agent.failed', { message: e.message }) : t('agent.stopped')
+        said = e ? t('agent.failed', { message: e.message }) : by ? t('agent.stoppedBy', by) : t('agent.stopped')
         dispatchTo(run.projectId, { type: 'agentReply', agentId: run.agentId, taskId: run.taskId, text: said })
       }
       // Handed-out work goes back to whoever handed it out once it is done; work sent to the background reports back
@@ -409,19 +421,19 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           type: 'taskStatus',
           taskId,
           status: e ? (e.kind === 'done' ? 'done' : 'failed') : 'stopped',
-          ...(e?.kind === 'error' ? { result: said } : {}),
+          ...(e?.kind === 'done' ? {} : { result: said }),
         })
     },
     [dispatchTo, t],
   )
   // Over in the window at once, wherever its program is: that ends in its own time, and what it still says is not heard.
   const halt = useCallback(
-    (runId: string, run: Run) => {
+    (runId: string, run: Run, by?: { name: string; why: string }) => {
       run.stopped = true
       run.tool = null
       void bridge.stopAgent(runId)
       reply(dispatchTo, runId, run, shownWhileWriting(run.raw))
-      over(runId, run)
+      over(runId, run, undefined, by)
     },
     [dispatchTo, over],
   )
@@ -543,13 +555,14 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
           return
         }
         if (e.kind === 'stopWork') {
+          const by = { name: e.by, why: e.why }
           for (const taskId of e.taskIds) {
             const going = [...running.current].find(([, r]) => r.projectId === run.projectId && [r.taskId, ...r.also].includes(taskId))
             if (going) {
               // Who stopped the work it handed out need not be told.
               if (going[1].reportTo?.agentId === run.agentId) delete going[1].reportTo
-              halt(...going)
-            } else dispatchTo(run.projectId, { type: 'withdrawTask', taskId, by: run.agentId, said: t('agent.stopped') })
+              halt(...going, by)
+            } else dispatchTo(run.projectId, { type: 'withdrawTask', taskId, by: run.agentId, said: t('agent.stoppedBy', by) })
           }
           return
         }
@@ -614,13 +627,15 @@ export function useAgentRuns(ws: Workspace | null, dispatchTo: Dispatch, worker:
   useEffect(() => {
     if (!ws || ws.project.source === 'sample') return
     const busy = new Set([...running.current.values()].filter((r) => r.projectId === ws.project.id).map((r) => r.agentId))
-    const task = ws.tasks.find(
-      (x) =>
-        x.status === 'queued' &&
-        ['message', 'annotation', 'delegation', 'report'].includes(x.source) &&
-        !busy.has(x.agentId) &&
-        ws.agents.some((a) => a.id === x.agentId) &&
-        !(ws.project.root && ws.messages.some((m) => m.taskId === x.id && m.attachments.some((a) => toKeep(ws.project.root!, a)))),
+    const task = nextOf(
+      ws.tasks.filter(
+        (x) =>
+          x.status === 'queued' &&
+          ['message', 'annotation', 'delegation', 'report'].includes(x.source) &&
+          !busy.has(x.agentId) &&
+          ws.agents.some((a) => a.id === x.agentId) &&
+          !(ws.project.root && ws.messages.some((m) => m.taskId === x.id && m.attachments.some((a) => toKeep(ws.project.root!, a)))),
+      ),
     )
     if (!task) return
     const projectId = ws.project.id

@@ -25,6 +25,8 @@ export interface ClipPart {
   file: string
   from?: number | undefined
   to?: number | undefined
+  // Its own sound is left out.
+  silent?: boolean | undefined
 }
 
 // Work the main process asks the window for, since only a window draws the scene and encodes video; each is answered
@@ -54,6 +56,8 @@ export type WindowRequest =
   | { kind: 'takeFrame'; root: string; file: string; at: number | null }
   // How much each picture of a clip differs from the two before it: JSON, not a picture.
   | { kind: 'measureFrames'; root: string; file: string }
+  // A picture of the stretch with every part in red that never changes in it.
+  | { kind: 'stillParts'; root: string; file: string; from: number; to: number }
   // The same of a part of a film, with how its camera moves from each twelfth of a second to the next, and the beat of its
   // sound: JSON, not a picture.
   | { kind: 'measureShots'; root: string; file: string; from: number; to: number }

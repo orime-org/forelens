@@ -7,7 +7,7 @@ import { assetOf, madeOutOf, replacedIn } from '../shared/workspace/roots.js'
 import { clipSheets, heardIn, spread } from './clip-input.js'
 import { loadRecords } from './chat-log.js'
 import { filmFiles } from './film-library.js'
-import { hash, keptIn, lookedSince } from './film-review.js'
+import { hash, keptIn, lookedSince, savedAt } from './film-review.js'
 import { fileSeconds } from './gateway.js'
 import { judgeOpen, told, unjudged, type Judge } from './judging.js'
 import { madeFiles } from './made-by.js'
@@ -69,7 +69,7 @@ export async function rowProblem(
   const noted = clips.length > 0 ? await wantedOfFilm(root, judge, signal) : []
   // What the user pointed out after a clip was looked at, mostly in that very clip, nobody has held it against yet.
   const said = lastPointedOut(root)
-  if (!row.remakes && media.length > 0 && media.every((f) => lookedSince(root, f, clips.includes(f) ? said : 0))) return null
+  if (!row.remakes && media.length > 0 && media.every((f) => lookedSince(root, f, Math.max(savedAt(root, f), clips.includes(f) ? said : 0)))) return null
   const key = studio?.gatewayKey()
   const seen = await Promise.all(
     files.map(async (f) => {
