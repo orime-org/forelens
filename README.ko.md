@@ -10,7 +10,7 @@ ForeLens는 AI로 영상을 만드는 오픈 소스 데스크톱 앱입니다. �
 
 ![ForeLens 작업 화면: 왼쪽은 제작진, 가운데는 3D 장면, 아래는 타임라인](docs/images/workspace-ko.png)
 
-> **초기 버전(0.1.0).** 아이디어에서 실제 영상까지의 흐름은 동작하지만 기능은 아직 자주 바뀝니다. 부족한 점은 [아직 안 되는 것](#아직-안-되는-것)을 참고하세요.
+> **초기 버전(0.0.1).** 아이디어에서 실제 영상까지의 흐름은 동작하지만 기능은 아직 자주 바뀝니다. 부족한 점은 [아직 안 되는 것](#아직-안-되는-것)을 참고하세요.
 
 ## 할 수 있는 일
 
@@ -45,7 +45,8 @@ ForeLens는 AI로 영상을 만드는 오픈 소스 데스크톱 앱입니다. �
 git clone https://github.com/orime-org/forelens.git
 cd forelens
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
+pnpm exec install-electron
 pnpm dev
 ```
 
