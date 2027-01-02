@@ -34,7 +34,8 @@ export type AgentEvent =
   | { runId: string; kind: 'plan'; projectId: string; plan: Breakdown }
   // A job an agent started in the background, as it starts and ends; the run that started it may be over by then.
   // `reportTo`: for a generation, who handed out the work it belongs to, or null. `cut`: ForeLens was closed before it was
-  // over. `said`: over, and its report is the agent's own word in its chat, which nothing follows on.
+  // over. `said`: over, and its report is the agent's own word in its chat, which nothing follows on. `forAgent`: its report is
+  // what a tool answers the agent, who tells the user what it comes to; the chat only says that it ended.
   | {
       runId: string
       kind: 'background'
@@ -45,6 +46,7 @@ export type AgentEvent =
       report: string
       reportTo?: Task['reportTo'] | null
       for?: JobFor
+      forAgent?: true
     }
   // What a background job is doing now: the last thing its worker said, and the tool it is using.
   | { runId: string; kind: 'backgroundProgress'; projectId: string; said: string; tool: AgentTool | null }

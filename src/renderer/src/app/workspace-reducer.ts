@@ -615,7 +615,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
       const agentId = ws.agents.some((a) => a.id === action.agentId) ? action.agentId : defaultDirector(ws).id
       // Said and done: whoever had the look made has it too, and goes on with it.
       if (action.state === 'said') return workspaceReducer({ ...ws, messages }, { type: 'agentReply', agentId, text: action.report })
-      return handOver(
+      const next = handOver(
         { ...ws, messages },
         agentId,
         'background',
@@ -629,6 +629,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         action.reportTo,
         `done-${action.jobId}`,
       )
+      return action.forAgent ? { ...next, messages: next.messages.map((m) => (m.id === `done-${action.jobId}` ? { ...m, text: '' } : m)) } : next
     }
     case 'reportBack': {
       if (!ws.agents.some((a) => a.id === action.to.agentId)) return ws

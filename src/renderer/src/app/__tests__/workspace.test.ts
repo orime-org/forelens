@@ -25,6 +25,7 @@ import {
   type Workspace,
 } from '../workspace.js'
 import { isAway, shownNames, railOf, firstGraphemes, avatarColor, avatarLetter, byTemplate } from '../crew.js'
+import { turnMessage } from '../agent-runs.js'
 
 const text = (key: string): string => key
 const sample = (): Workspace => sampleWorkspace(text)
@@ -276,6 +277,15 @@ describe('the bounds of a piece of work in a chat', () => {
     expect(done(filming.id)).toEqual(['It is right'])
     turn(filming.id, 'There')
     expect(done(filming.id)).toEqual(['It is right', 'There'])
+    vi.useRealTimers()
+  })
+
+  it('only says in the chat that a tool ended, and gives its agent what the tool answered', () => {
+    const { act, filming, ws } = run()
+    act({ type: 'backgroundDone', jobId: 'table', agentId: filming.id, title: 'Task check', report: 'Row 2 is open again', state: 'done', forAgent: true })
+    const shown = ws().messages.at(-1)!
+    expect(shown).toMatchObject({ text: '', note: 'agent.backgroundDone' })
+    expect(turnMessage(ws(), [shown.taskId!])).toContain('Row 2 is open again')
     vi.useRealTimers()
   })
 
