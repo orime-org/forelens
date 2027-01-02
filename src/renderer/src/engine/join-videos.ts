@@ -121,7 +121,11 @@ async function asJoined(bytes: Uint8Array): Promise<Uint8Array | null> {
   const [format, video, audio] = [await input.getFormat(), await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()]
   if (format !== MP4 || video?.codec !== 'avc' || (audio && audio.codec !== 'aac')) return null
   if ((await video.getColorSpace()).matrix) return bytes
-  const [read, pictures, sound] = [await new VideoSampleSink(video).getSample(0), await video.getDecoderConfig(), await audio?.getDecoderConfig()]
+  const [read, pictures, sound] = [
+    await new VideoSampleSink(video).getSample(await video.getFirstTimestamp()),
+    await video.getDecoderConfig(),
+    await audio?.getDecoderConfig(),
+  ]
   if (!read || !pictures) return null
   const decoderConfig = { ...pictures, colorSpace: read.colorSpace.toJSON() }
   read.close()
@@ -246,7 +250,8 @@ export async function takeFrame(bytes: Uint8Array, at: number | null): Promise<U
   if (!track) throw new Error('the file has no video in it')
   const seconds = await track.computeDuration()
   if (at !== null && at >= seconds) throw new Error(`the clip is ${seconds.toFixed(1)} seconds long`)
-  const sample = await new VideoSampleSink(track).getSample(at ?? seconds)
+  // The first picture of a clip that was cut by a command may come a frame after its beginning.
+  const sample = await new VideoSampleSink(track).getSample(Math.max(at ?? seconds, await track.getFirstTimestamp()))
   if (!sample) throw new Error('the clip has no picture there')
   const canvas = new OffscreenCanvas(track.displayWidth, track.displayHeight)
   sample.draw(canvas.getContext('2d')!, 0, 0, canvas.width, canvas.height)
@@ -284,6 +289,44 @@ export async function measureFrames(bytes: Uint8Array, from = 0, to = Infinity, 
     sample.close()
   }
   return measured
+}
+
+// A picture out of the middle of a stretch of a clip, with every part of it covered in red in which nothing changes from
+// the stretch's beginning to its end: rain that stands still on a window is not seen in pictures half a second apart.
+const STILL = { width: 480, height: 270, cell: 30, grey: 8, share: 0.0005, apart: 0.25 }
+export async function stillParts(bytes: Uint8Array, from: number, to: number): Promise<Uint8Array> {
+  const { width, height, cell } = STILL
+  const track = await new Input({ formats: ALL_FORMATS, source: new BufferSource(bytes) }).getPrimaryVideoTrack()
+  if (!track) throw new Error('the file has no video in it')
+  const grey = greyCopies(width, height)
+  const across = width / cell
+  const moved = new Float64Array(across * (height / cell))
+  const kept: { at: number; copy: Float32Array }[] = []
+  let pairs = 0
+  for await (const sample of new VideoSampleSink(track).samples(from, to)) {
+    const now = { at: sample.timestamp, copy: grey(sample) }
+    sample.close()
+    kept.push(now)
+    while (kept[1] && now.at - kept[1].at >= STILL.apart - 1e-3) kept.shift()
+    const before = kept[0]!
+    if (now.at - before.at < STILL.apart - 1e-3) continue
+    pairs += 1
+    now.copy.forEach((v, i) => {
+      if (Math.abs(v - before.copy[i]!) > STILL.grey) moved[Math.floor(i / width / cell) * across + Math.floor((i % width) / cell)]! += 1
+    })
+  }
+  if (pairs === 0) throw new Error('the stretch is too short')
+  const picture = await createImageBitmap(new Blob([(await takeFrame(bytes, (from + to) / 2)) as Uint8Array<ArrayBuffer>]))
+  const canvas = new OffscreenCanvas(picture.width, picture.height)
+  const context = canvas.getContext('2d')!
+  context.drawImage(picture, 0, 0)
+  const [w, h] = [(cell / width) * picture.width, (cell / height) * picture.height]
+  picture.close()
+  context.fillStyle = 'rgba(255, 0, 0, 0.45)'
+  moved.forEach((n, i) => {
+    if (n / (pairs * cell * cell) < STILL.share) context.fillRect((i % across) * w, Math.floor(i / across) * h, w, h)
+  })
+  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer())
 }
 
 // The same of a part of a film, with how its camera moves, twelve times a second, and the beat of its sound.

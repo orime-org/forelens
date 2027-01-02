@@ -7,7 +7,7 @@ import { recordVideo } from './engine/export-video.js'
 import { encodePictures } from './engine/encode-pictures.js'
 import { wearPicture } from './library/WearGallery.js'
 import { seenInShots } from './engine/id-buffer.js'
-import { joinVideos, measureFrames, measureShots, takeFrame, takeSound } from './engine/join-videos.js'
+import { joinVideos, measureFrames, measureShots, stillParts, takeFrame, takeSound } from './engine/join-videos.js'
 import { drawCover, framesOf, photographSet, photographShot, placeCamera, sheetOf, whiteFrames } from './engine/cover.js'
 import { sceneBundle } from './app/media.js'
 import { fromSample } from '../../shared/scene-file.js'
@@ -266,32 +266,34 @@ export function App(): JSX.Element {
                         ? sheetOf(request.pictures)
                         : request.kind === 'takeFrame'
                           ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeFrame(bytes, request.at))
-                          : request.kind === 'measureFrames'
-                            ? bridge
-                                .readProjectFile(request.root, request.file)
-                                .then(async (bytes) => new TextEncoder().encode(JSON.stringify(await measureFrames(bytes))))
-                            : request.kind === 'measureShots'
+                          : request.kind === 'stillParts'
+                            ? bridge.readProjectFile(request.root, request.file).then((bytes) => stillParts(bytes, request.from, request.to))
+                            : request.kind === 'measureFrames'
                               ? bridge
                                   .readProjectFile(request.root, request.file)
-                                  .then(async (bytes) => new TextEncoder().encode(JSON.stringify(await measureShots(bytes, request.from, request.to))))
-                              : request.kind === 'framesOf'
-                                ? bridge.readProjectFile(request.root, request.file).then((bytes) => framesOf(bytes, request.at))
-                                : request.kind === 'wearPicture'
-                                  ? wearPicture(request.shelf, request.id)
-                                  : request.kind === 'joinVideos'
-                                    ? Promise.all([
-                                        Promise.all(
-                                          request.clips.map(async (clip) => ({ ...clip, bytes: await bridge.readProjectFile(request.root, clip.file) })),
-                                        ),
-                                        Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) }))),
-                                      ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds, request.spoken))
-                                    : request.kind === 'takeSound'
-                                      ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
-                                      : request.kind === 'exportEdit'
-                                        ? exportFor(request, now.current)
-                                        : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>
-                                            encodePictures(request.pictures, request.fps, sound || null),
-                                          )
+                                  .then(async (bytes) => new TextEncoder().encode(JSON.stringify(await measureFrames(bytes))))
+                              : request.kind === 'measureShots'
+                                ? bridge
+                                    .readProjectFile(request.root, request.file)
+                                    .then(async (bytes) => new TextEncoder().encode(JSON.stringify(await measureShots(bytes, request.from, request.to))))
+                                : request.kind === 'framesOf'
+                                  ? bridge.readProjectFile(request.root, request.file).then((bytes) => framesOf(bytes, request.at))
+                                  : request.kind === 'wearPicture'
+                                    ? wearPicture(request.shelf, request.id)
+                                    : request.kind === 'joinVideos'
+                                      ? Promise.all([
+                                          Promise.all(
+                                            request.clips.map(async (clip) => ({ ...clip, bytes: await bridge.readProjectFile(request.root, clip.file) })),
+                                          ),
+                                          Promise.all(request.sounds.map(async (s) => ({ ...s, bytes: await bridge.readProjectFile(request.root, s.file) }))),
+                                        ]).then(([clips, sounds]) => joinVideos(clips, request.ownSound, sounds, request.spoken))
+                                      : request.kind === 'takeSound'
+                                        ? bridge.readProjectFile(request.root, request.file).then((bytes) => takeSound(bytes, request.from, request.to))
+                                        : request.kind === 'exportEdit'
+                                          ? exportFor(request, now.current)
+                                          : Promise.resolve(request.sound && bridge.readProjectFile(request.root, request.sound)).then((sound) =>
+                                              encodePictures(request.pictures, request.fps, sound || null),
+                                            )
         work.then(
           (bytes) => void bridge.replyWindow(id, bytes, null),
           (error: unknown) => void bridge.replyWindow(id, null, messageOf(error)),

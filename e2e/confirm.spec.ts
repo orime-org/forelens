@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -587,6 +588,63 @@ test('a picture ForeLens was closed on while it was being judged is judged when 
   // What nobody plays was told first by somebody who saw it small and by no name.
   expect(readdirSync(join(root, 'renders/looked'))).toEqual([expect.stringMatching(/^[0-9a-f]{8}\.jpg$/)])
   await app.close()
+})
+
+test('whoever judges a clip is shown which parts of it never change', async () => {
+  const root = seededProject()
+  const userData = mkdtempSync(join(tmpdir(), 'forelens-'))
+  saveProjectWorker(root, 'claude')
+  const first = await launch({ project: root, userData })
+  await first.app.evaluate(
+    ({ safeStorage }, file) => process.getBuiltinModule('node:fs').writeFileSync(file, safeStorage.encryptString('test-key')),
+    join(userData, 'gateway-key.bin'),
+  )
+  await first.app.close()
+  mkdirSync(join(root, 'generated'), { recursive: true })
+  mkdirSync(join(root, 'renders'), { recursive: true })
+  // Grey and still at the left, always moving at the right.
+  const halves = [
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=gray:s=480x480:r=24:d=3',
+    '-f',
+    'lavfi',
+    '-i',
+    'mandelbrot=s=480x480:r=24',
+    '-filter_complex',
+    'hstack=shortest=1',
+  ]
+  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...halves, '-pix_fmt', 'yuv420p', join(root, 'generated/rain.mp4')])
+  appendFileSync(join(root, '.forelens/made-by.jsonl'), `${JSON.stringify({ file: 'generated/rain.mp4', by: 'filming' })}\n`)
+  const waiting = join(root, '.forelens/generating.json')
+  const got = { report: 'It is there.', files: ['generated/rain.mp4'] }
+  writeFileSync(waiting, JSON.stringify([{ id: 'task_1', title: 'Rain', agentId: 'filming', prompt: 'rain on a window', got }]))
+  const { app } = await launch({ project: root, userData })
+  const still = (): string | undefined =>
+    readdirSync(join(root, 'renders'), { recursive: true })
+      .map(String)
+      .find((f) => f.includes('-still-'))
+  await expect.poll(still, { timeout: 30_000 }).toBeDefined()
+  await app.close()
+  const red = (x: number): boolean => {
+    const rgb = execFileSync('ffmpeg', [
+      '-nostdin',
+      '-v',
+      'error',
+      '-i',
+      join(root, 'renders', still()!),
+      '-vf',
+      `crop=2:2:${x}:240,scale=1:1`,
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      '-',
+    ])
+    return rgb[0]! - rgb[1]! > 60 && rgb[0]! - rgb[2]! > 60
+  }
+  expect([red(200), red(720)]).toEqual([true, false])
 })
 
 test('the task table the director writes stands in its tasks tab, changes with the next one, and is there again after a restart', async () => {
