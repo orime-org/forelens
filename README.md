@@ -10,7 +10,7 @@ A video model charges for every try. In the white model, moving an actor, changi
 
 ![The ForeLens workspace: the crew on the left, the scene in 3D, and the timeline below](docs/images/workspace-en.png)
 
-> **Early version (0.1.0).** The way from an idea to real video works, and things still change from week to week. [What is not there yet](#not-there-yet) lists the gaps.
+> **Early version (0.0.1).** The way from an idea to real video works, and things still change from week to week. [What is not there yet](#not-there-yet) lists the gaps.
 
 ## What you can do
 
@@ -45,7 +45,8 @@ There is no download yet, so ForeLens runs from source.
 git clone https://github.com/orime-org/forelens.git
 cd forelens
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
+pnpm exec install-electron
 pnpm dev
 ```
 

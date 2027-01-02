@@ -10,7 +10,7 @@ ForeLens は、AI で映像作品を作るためのオープンソースのデ�
 
 ![ForeLens の作業画面：左にスタッフ、中央に 3D のシーン、下にタイムライン](docs/images/workspace-ja.png)
 
-> **初期バージョン（0.1.0）。** アイデアから本番の動画までの流れは動いていますが、機能はまだ頻繁に変わります。足りないものは[まだできないこと](#まだできないこと)をご覧ください。
+> **初期バージョン（0.0.1）。** アイデアから本番の動画までの流れは動いていますが、機能はまだ頻繁に変わります。足りないものは[まだできないこと](#まだできないこと)をご覧ください。
 
 ## できること
 
@@ -45,7 +45,8 @@ ForeLens は、AI で映像作品を作るためのオープンソースのデ�
 git clone https://github.com/orime-org/forelens.git
 cd forelens
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
+pnpm exec install-electron
 pnpm dev
 ```
 
