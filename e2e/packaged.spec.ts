@@ -22,10 +22,8 @@ const open = async (...more: string[]): Promise<{ app: ElectronApplication; user
 
 test('opens as it is installed and shows the sample film', async () => {
   test.setTimeout(120_000)
-  // The Linux machine of CI has no graphics card, and Chromium draws WebGL without one only when it is told to. Its Intel
-  // Mac has a virtual one that Chromium cannot use and does not give up by itself (actions/runner-images#14836).
-  const noCard = process.env['CI'] && process.platform === 'darwin' && process.arch === 'x64'
-  const { app, userData } = await open('--enable-unsafe-swiftshader', ...(noCard ? ['--use-angle=swiftshader'] : []))
+  // The Linux machine of CI has no graphics card, and Chromium draws WebGL without one only when it is told to.
+  const { app, userData } = await open('--enable-unsafe-swiftshader')
   const win = await app.firstWindow()
   const errors: string[] = []
   win.on('pageerror', (e) => errors.push(e.message))
@@ -36,9 +34,15 @@ test('opens as it is installed and shows the sample film', async () => {
   await win.getByTestId('scene-reading').click()
   const viewer = win.getByTestId('viewer')
   await expect(viewer).toBeVisible()
-  // An empty view makes a picture of about 4 KB, the room one of more than 20.
-  const shot = async (): Promise<number> => (await viewer.screenshot({ path: `test-results/installed-${process.platform}.png` })).length
-  await expect.poll(shot, { timeout: 60_000 }).toBeGreaterThan(12_000)
+  // GitHub's Intel Mac has a virtual card that Chromium cannot draw with, and on a Mac Chromium has no drawing in software
+  // (actions/runner-images#14836). The picture of the Intel app is looked at on a Mac with a real one.
+  if (process.env['CI'] && process.platform === 'darwin' && process.arch === 'x64') {
+    await expect(win.getByTestId('undrawable')).toBeVisible({ timeout: 60_000 })
+  } else {
+    // An empty view makes a picture of about 4 KB, the room one of more than 20.
+    const shot = async (): Promise<number> => (await viewer.screenshot({ path: `test-results/installed-${process.platform}.png` })).length
+    await expect.poll(shot, { timeout: 60_000 }).toBeGreaterThan(12_000)
+  }
   await win.screenshot({ path: `test-results/installed-window-${process.platform}.png` })
   expect(existsSync(join(userData, 'settings.json'))).toBe(true)
   expect(errors).toEqual([])
